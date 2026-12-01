@@ -6,8 +6,7 @@
 
 **A new digital home for communities and public debate.** Theta is where
 associations, local groups, parent groups, patient associations and hobby
-networks (the communities many people today keep in Facebook groups) can
-gather around posts, messages and events.
+networks gather around posts, messages and events.
 
 Theta is non-profit and democratically owned. It is an initiative of
 Os & Data, a cooperative that has studied social media for ten years, and is
@@ -21,11 +20,6 @@ The app is in Danish, English and Greenlandic.
 **[app.theta.dk](https://app.theta.dk)** is the hosted instance; this
 repository is its source, published under the AGPL so that the people who use
 it can see how it works.
-
-Groups are the unit everything hangs off. A group is public, private or secret,
-it can have sub-groups, and that one fact decides what every reader is allowed
-to see. Most of the hard parts of this codebase are downstream of getting that
-question right in one place instead of forty.
 
 > **Status.** This is the code we run in production, published for
 > transparency. It builds and runs locally (below), but we don't yet support
