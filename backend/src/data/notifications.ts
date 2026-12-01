@@ -4074,7 +4074,7 @@ export async function expireTempBansForJob(
  * group's series did not crash to three the month it was imported. That is no
  * longer the headline number, and a series drawn on a different rule from the
  * label above it is the disagreement this issue was about. The historical
- * Facebook series is preserved as its own `source = 'import'` rows, which the
+ * imported series is preserved as its own `source = 'import'` rows, which the
  * chart already sums alongside these.
  *
  * One statement, so the snapshot is a single consistent read rather than a

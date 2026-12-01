@@ -693,7 +693,7 @@ function mentionChip(userId: number, displayName: string, short = false): HTMLSp
 }
 
 /**
- * BACKSPACE INTO A MENTION DROPS ITS LAST WORD (OSO-1127, Facebook's gesture):
+ * BACKSPACE INTO A MENTION DROPS ITS LAST WORD (OSO-1127, a familiar gesture):
  * "@Lisa Hansen" becomes "@Lisa", still a mention, stored as `@[id|Lisa]`.
  * Only for a person's chip with more than one word directly before a collapsed
  * caret; otherwise null, and the browser deletes as it always did. Returns the

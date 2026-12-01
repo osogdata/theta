@@ -191,7 +191,7 @@ export function ShellProvider({ me, token, children }: { me: Me | null; token: s
    * popped to its root — never a second copy of it — with the page's query as
    * the root's params (`/profil/12?mitid=verified`); anything else as a FRESH
    * screen on the tab the reader is in (feed → post 5 → group → post 5 is
-   * three screens, as on Facebook) or, from Beskeder, on the tab the path
+   * three screens) or, from Beskeder, on the tab the path
    * belongs to (a profile, a post, a group or an event, and what those lead
    * to: on Beskeder's own stack). `outside`: a link from outside the app
    * (Mail, one held through sign-in), which opens on its own tab even with

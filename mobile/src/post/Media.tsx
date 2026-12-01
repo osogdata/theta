@@ -98,7 +98,7 @@ export function Attachments({ attachments, active, t, edge = false, tap }: { att
 }
 
 // ---------------------------------------------------------------------------
-// Images — the Facebook grid
+// Images — the grid
 
 /**
  * 1 / 2 / 1+2 / 2×2 / "+N", from the web's gallery (RichContent). The cells of
@@ -159,7 +159,7 @@ export function ImageGrid({ images, t, onOpen, whole = false, bubble = false, ta
   if (n === 1) {
     const a = images[0];
     const ratio = a.width && a.height ? a.width / a.height : 4 / 3;
-    // Facebook's bounds: no taller than 4:5, no flatter than 1.91:1.
+    // Bounds: no taller than 4:5, no flatter than 1.91:1.
     return cell(0, { width: "100%", aspectRatio: whole ? ratio : bubble ? Math.min(1.91, ratio) : Math.min(1.91, Math.max(0.8, ratio)), maxHeight: 520 });
   }
   if (n === 2) return <View style={[styles.row, bubble ? { aspectRatio: 2 } : { height: 240 }]}>{[cell(0, styles.flex), cell(1, styles.flex)]}</View>;

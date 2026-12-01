@@ -9,7 +9,7 @@ import InviteLinkClient from "./InviteLinkClient";
  * THE CARD AN INVITATION LINK MAKES WHEN IT IS SHARED — OSO-456, OSO-1556
  *
  * An open invitation link is mostly pasted OFF Theta — into Messenger, into a
- * Facebook group, into an SMS thread — which is the whole reason it exists.
+ * group chat, into an SMS thread — which is the whole reason it exists.
  * Without metadata of its own every one of those scrapers drew the platform's
  * generic card, naming neither the group nor the fact that it was an
  * invitation. `generateMetadata` needs a server file, which is why the screen
@@ -40,7 +40,7 @@ import InviteLinkClient from "./InviteLinkClient";
  * AND IT IS NOINDEX, because the URL is itself a live credential. The path
  * segment IS the join token: anyone who can read this address can walk into
  * the group. `public/robots.txt` is `Allow: /`, so without a directive here a
- * crawler that reached one of these links — pasted into a public Facebook
+ * crawler that reached one of these links — pasted into a public social media
  * group, forwarded into an indexed forum thread — would put the working token
  * in a search index. The picture's response says the same (`X-Robots-Tag`).
  *

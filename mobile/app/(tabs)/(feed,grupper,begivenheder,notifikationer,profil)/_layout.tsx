@@ -20,7 +20,7 @@ import { pageMenus } from "../../../src/ui/ContextMenu";
  * after it (`(feed)/feed.tsx`), which is also the group's anchor.
  *
  * No `getId`: every open is a fresh screen, even of a post already deeper in
- * the stack (Facebook's feed → post → group → the same post is three screens).
+ * the stack (feed → post → group → the same post is three screens).
  */
 export default function TabStack({ segment }: { segment: string }) {
   const tab = stackTabOf(segment) as StackTab;

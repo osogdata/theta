@@ -38,7 +38,7 @@ const SETTINGS_PATH = "/indstillinger/notifikationer";
 /**
  * The Notifikationer tab's root (OSO-803): the web's /notifikationer, native.
  * One row per (collapsed) notification — faces, the server's sentence, time
- * and quote, an unread tint and dot — in Facebook's "I dag" / "Tidligere"
+ * and quote, an unread tint and dot — in "I dag" / "Tidligere"
  * sections. A tap marks the row read and opens its `href` through the route
  * table: posts, groups and event discussions natively, the rest as web pages
  * pushed on this tab. Swipe right toggles read/unread, as in the DM inbox.
