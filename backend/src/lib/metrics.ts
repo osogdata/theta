@@ -27,6 +27,10 @@ import { renderDmMetrics } from "../crypto/dm/metrics.ts";
  *   theta_transcode_scratch_bytes            the job's /tmp use, worker only
  *   theta_bunny_videos_left                  host=bunny rows per status, worker
  *                                            only (OSO-1450 stage 4)
+ *   theta_client_video_*                     what the PLAYER saw: startup, failed
+ *                                            starts, stalls, seconds played, per
+ *                                            platform (OSO-1616 #20; fed by
+ *                                            POST /api/v1/client-metrics)
  *   nodejs_eventloop_lag_*, nodejs_gc_*, …   the library's defaults, entry
  *                                            points only (startRuntimeMetrics)
  *
@@ -275,6 +279,71 @@ new Gauge({
     }
   },
 });
+
+/**
+ * WHAT THE PLAYER SAW — OSO-1616 #20. A fast `/media` answer says nothing about
+ * when a video started playing, so the clients measure it and post it to
+ * `POST /api/v1/client-metrics` (routes/v1/client-metrics.ts), which observes
+ * into these. The data that decides whether self-hosted video needs an HLS
+ * ladder (OSO-1616 #22, reviewed in OSO-1649).
+ *
+ * ONE LABEL, `platform`, FROM A CLOSED LIST. The body is a strict schema of
+ * enums and bounded numbers, so a client cannot mint a series; and nothing
+ * names a person, a video or a URL.
+ *
+ *   theta_client_video_start_attempts_total  per outcome: started, failed
+ *                                            (an error before the first frame),
+ *                                            abandoned (paused or left first)
+ *   theta_client_video_startup_seconds       Play pressed → first frame shown
+ *   theta_client_video_stall_seconds         each stall after playback began;
+ *                                            its _count is the number of stalls
+ *   theta_client_video_played_seconds_total  media seconds actually played, the
+ *                                            denominator of stalls per minute
+ *
+ * A client's own pauses and seeks are not stalls; that is decided where it is
+ * measured (next-app/lib/videoPlaybackMetrics.ts).
+ */
+export const CLIENT_PLATFORMS = ["web", "ios", "android"] as const;
+export const VIDEO_START_OUTCOMES = ["started", "failed", "abandoned"] as const;
+
+export const clientVideoStartAttempts = new Counter({
+  name: "theta_client_video_start_attempts_total",
+  help: "Presses of Play on a video that had not started yet, per platform and outcome (started, failed, abandoned).",
+  labelNames: ["platform", "outcome"] as const,
+  registers: [registry],
+});
+
+/** A tenth of a second (cached, close by) to the half minute past which nobody is still waiting. */
+export const clientVideoStartupSeconds = new Histogram({
+  name: "theta_client_video_startup_seconds",
+  help: "Time from Play pressed to the first video frame shown, as the client measured it, per platform.",
+  labelNames: ["platform"] as const,
+  buckets: [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5, 7.5, 10, 15, 20, 30],
+  registers: [registry],
+});
+
+/** Anything under a quarter second is a hiccup; the question is how many reach seconds. */
+export const clientVideoStallSeconds = new Histogram({
+  name: "theta_client_video_stall_seconds",
+  help: "Duration of each stall (buffering after playback began, not a pause or a seek), per platform.",
+  labelNames: ["platform"] as const,
+  buckets: [0.25, 0.5, 1, 2, 3, 5, 10, 20, 30],
+  registers: [registry],
+});
+
+export const clientVideoPlayedSeconds = new Counter({
+  name: "theta_client_video_played_seconds_total",
+  help: "Media seconds of video actually played, as the client measured it, per platform.",
+  labelNames: ["platform"] as const,
+  registers: [registry],
+});
+// At 0 from the start, as `videoOutcomes` above and for its reason.
+for (const platform of CLIENT_PLATFORMS) {
+  for (const outcome of VIDEO_START_OUTCOMES) clientVideoStartAttempts.inc({ platform, outcome }, 0);
+  clientVideoPlayedSeconds.inc({ platform }, 0);
+  clientVideoStartupSeconds.zero({ platform });
+  clientVideoStallSeconds.zero({ platform });
+}
 
 /** "200" → "2xx". A label per status code would multiply every route's series by a dozen. */
 export function statusClass(status: number): string {

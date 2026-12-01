@@ -299,6 +299,8 @@ describe("the write gate", () => {
     "POST /api/v1/conversations/:id/reports",
     "POST /api/v1/groups/:ref/reports",
     "POST /api/v1/feedback",
+    // Measurement, not participation (OSO-1616 #20).
+    "POST /api/v1/client-metrics",
     // A public event's sign-up: a signed-in unverified person is a guest.
     "POST /api/v1/events/:id/signups",
     "POST /api/v1/event-signups/redeem",

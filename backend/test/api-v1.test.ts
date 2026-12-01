@@ -318,6 +318,7 @@ describe("GET /api/v1/openapi.json", () => {
       "/admin/verification-requests",
       "/admin/verification-requests/{id}/dismiss",
       "/admin/verification/announcement",
+      "/client-metrics",
       "/conversations",
       "/conversations/with",
       "/conversations/{id}",
