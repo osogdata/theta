@@ -23,7 +23,7 @@
 # resolve here, because a failed ACME challenge burns Let's Encrypt rate limit
 # and then makes you wait.
 #
-# WHAT THIS BUILDS. The same stack stage runs (see ../redeploy-stage.sh), in
+# WHAT THIS BUILDS. The same stack stage runs (theta-internal/scripts/redeploy-stage.sh), in
 # watch mode: Postgres in Docker, the Fastify backend, the Next.js frontend and
 # the background worker as systemd *user* units, behind Caddy on your hostname.
 # The units mean the box keeps serving your working tree after you log out, and
@@ -365,7 +365,7 @@ sudo tee /etc/caddy/Caddyfile >/dev/null <<CADDY
 # Background jobs and transcodes run in theta-dev-worker.service.
 #
 # This is NOT stage. stage.theta.dk lives on its own machine and is deployed
-# with ./redeploy-stage.sh; do not add a block for it here.
+# with theta-internal/scripts/redeploy-stage.sh; do not add a block for it here.
 $DOMAIN {
     reverse_proxy localhost:$FRONTEND_PORT
 }
@@ -421,10 +421,11 @@ worker, next dev reloads the frontend. There is no deploy step on this box.
   journalctl --user -u theta-dev-backend -f     # logs (also -nextjs, -worker)
   git pull && pnpm install && (cd backend && pnpm install && pnpm db:migrate)
 
-The database ($DB_NAME) starts EMPTY. To develop against stage's corpus instead
-— ~100k users, ~47k groups, real posts and media:
+The database ($DB_NAME) starts EMPTY. To develop against stage's data instead
+(team only — the script lives in the private theta-internal repo), from this
+checkout:
 
-  ./scripts/sync-from-stage.sh --scrub-emails
+  ../theta-internal/scripts/sync-from-stage.sh --scrub-emails
 
 Read-only against stage, and it empties the job queue, push subscriptions,
 sessions and reset tokens before you can drain them at real people.
@@ -438,6 +439,6 @@ a copy of real data, that flag is the only thing standing between a job runner
 and a mail to an actual member.
 
 When the change works here, it goes to stage the normal way — a PR to main,
-then ./redeploy-stage.sh on the stage host. Stage is shared QA; it is not
+then theta-internal/scripts/redeploy-stage.sh on the stage host. Stage is shared QA; it is not
 where you find out whether your branch compiles.
 DONE

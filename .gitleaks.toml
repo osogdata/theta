@@ -100,3 +100,17 @@ condition = "AND"
 paths = ['''(^|/)mobile/src/i18n/messages/ui\.ts$''']
 regexTarget = "line"
 regexes = ['''"showPassword"''']
+
+# Calls experiment tests: a repeated-pattern stand-in for an APNs device token,
+# and a PEM with "x" as its whole body, there only to satisfy the
+# "is the key configured" check. Neither is a key.
+[[allowlists]]
+description = "Fake APNs token and PEM in the calls tests"
+targetRules = ["generic-api-key", "private-key"]
+condition = "AND"
+paths = ['''(^|/)backend/test/experiments/calls/[^/]+\.test\.ts$''']
+regexTarget = "line"
+regexes = [
+  '''"abc0123456789def"\.repeat\(4\)''',
+  '''-----BEGIN PRIVATE KEY-----\\nx\\n-----END PRIVATE KEY-----''',
+]

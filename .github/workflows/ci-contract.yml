@@ -115,7 +115,9 @@ jobs:
       - name: No breaking contract change
         id: breaking
         if: steps.base.outputs.exists == 'true'
-        uses: oasdiff/oasdiff-action/breaking@main
+        # Pinned by SHA (@main as of 2026-12-01): a moving third-party ref runs
+        # whatever its owner pushes, on every PR. Bump deliberately.
+        uses: oasdiff/oasdiff-action/breaking@a3c563c3a5cd6a75eb8d9b24dad4206a8a4dc2a7
         with:
           base: origin/main:backend/openapi.json
           revision: backend/openapi.json

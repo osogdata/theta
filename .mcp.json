@@ -1,9 +1,0 @@
-{
-  "mcpServers": {
-    "codegraph": {
-      "type": "stdio",
-      "command": "npx",
-      "args": ["@colbymchenry/codegraph", "serve", "--mcp", "--path", "/home/theta/theta-app"]
-    }
-  }
-}

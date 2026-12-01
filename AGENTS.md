@@ -20,7 +20,8 @@ Conventions for agents and contributors working in this repo.
   loop — see [CI](#ci)), the four contract gates,
   the git hooks, the two that get you a signed-in screenshot of stage
   (`mint-session.sh`, `screenshot.py`), and the two that build and feed a
-  development box (`setup-dev-box.sh`, `sync-from-stage.sh` — see
+  development box (`setup-dev-box.sh`; filling one with stage's data and
+  deploying stage are team scripts in `theta-internal/scripts/` — see
   `theta-internal/runbooks/dev-box.md`).
   See [its README](scripts/README.md).
 - `next-app/experiments/` and `backend/src/experiments/` — features on trial

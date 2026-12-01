@@ -17,12 +17,12 @@
 # one-minute jobs instead of the whole run.
 #
 # NOT COVERED HERE, on purpose:
-#   * next-app/e2e/       needs a running stage — see redeploy-stage.sh
-#                         or the stage box.
+#   * next-app/e2e/       needs a running stage (deployed by
+#                         theta-internal/scripts/redeploy-stage.sh).
 #   * next-app/e2e-port/  needs a running stage too; it is pointed at
 #                         https://stage.theta.dk and asserts against real data,
 #                         so it verifies a DEPLOY rather than a commit. Run it
-#                         after ./redeploy-stage.sh. (The directory name is a
+#                         after a stage deploy. (The directory name is a
 #                         leftover from when it targeted a second site; both
 #                         suites now aim at the one stage.)
 # Both are real suites. Neither is a unit test, and pretending otherwise in CI
