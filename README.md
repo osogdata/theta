@@ -152,7 +152,14 @@ Security issues: please report privately — see [SECURITY.md](SECURITY.md).
 ## Where the code lives
 
 The primary repository is **[github.com/osogdata/theta](https://github.com/osogdata/theta)**.
-A read-only mirror is kept at **[codeberg.org/osogdata/theta](https://codeberg.org/osogdata/theta)**.
+
+We are on GitHub for legacy reasons: it is where the code has lived since
+the start, and our CI, builds and tooling are wired to it. We are actively
+planning a move to a European provider, most likely
+[Codeberg](https://codeberg.org) — it fits a Danish community platform better
+than a US one, and it is the same reason we keep our hosting and data in
+Europe. Until the move, a read-only mirror is kept at
+**[codeberg.org/osogdata/theta](https://codeberg.org/osogdata/theta)**.
 
 ## References you can't follow
 
