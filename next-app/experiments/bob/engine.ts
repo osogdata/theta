@@ -339,7 +339,8 @@ export class BobEngine {
     for (const el of this.o.stage.querySelectorAll<HTMLElement>(CONTROLS)) {
       if (el.closest("[data-bob]")) continue;
       const b = el.getBoundingClientRect();
-      if (!b.width || b.bottom < top) continue;
+      // Hidden or screen-reader-only (1px) controls are nothing to stand on.
+      if (b.width < 4 || b.height < 4 || b.bottom < top) continue;
       this.keepOut.push([(b.left - r.left) / PX - pad, (b.right - r.left) / PX + pad]);
     }
     return this.keepOut;
@@ -607,6 +608,8 @@ export class BobEngine {
       this.state = "walk";
       this.gaitT = 0;
     } else {
+      // Reduced motion: he never walks off on his own, so off a button he goes at once.
+      if (this.o.reducedMotion()) this.x = this.freeNear(this.x);
       this.toIdle(this.t < this.dizzyUntil ? 2.4 : rand(1, 2.5));
     }
   }

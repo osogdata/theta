@@ -42,7 +42,7 @@ function BobSlot({ groupId, stageRef }: { groupId: number; stageRef: RefObject<H
   const focusIfMoved = (el: HTMLElement | null) => {
     if (el && moveFocus.current) {
       moveFocus.current = false;
-      el.focus();
+      el.focus({ preventScroll: true });
     }
   };
   if (asleep) {
@@ -67,10 +67,14 @@ function BobSlot({ groupId, stageRef }: { groupId: number; stageRef: RefObject<H
     <BobLayer
       stageRef={stageRef}
       handleRef={focusIfMoved}
+      // Decided when "Læg Bob i seng" is chosen; dropped if focus has gone
+      // somewhere else on the page by the time he has faded out.
+      onTuck={() => {
+        moveFocus.current = true;
+      }}
       onAsleep={() => {
-        // Only when focus was on him (or fell to the page as his menu closed), never from elsewhere.
         const at = document.activeElement;
-        moveFocus.current = !at || at === document.body || !!stageRef.current?.contains(at);
+        if (at && at !== document.body && !stageRef.current?.contains(at)) moveFocus.current = false;
         setAsleep(true);
       }}
     />
@@ -80,10 +84,12 @@ function BobSlot({ groupId, stageRef }: { groupId: number; stageRef: RefObject<H
 function BobLayer({
   stageRef,
   handleRef: onHandle,
+  onTuck,
   onAsleep,
 }: {
   stageRef: RefObject<HTMLDivElement | null>;
   handleRef: (el: HTMLElement | null) => void;
+  onTuck: () => void;
   onAsleep: () => void;
 }) {
   const t = useT(m);
@@ -161,8 +167,10 @@ function BobLayer({
           data-bob
           role="menu"
           aria-label={t.menuLabel}
+          // Only when focus went somewhere: Safari blurs a pressed button with
+          // no target, which would close the menu before its click lands.
           onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget)) setMenu(null);
+            if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setMenu(null);
           }}
           className="absolute z-[3] rounded-lg border border-border bg-surface p-1 shadow-lg"
           style={{ left: menu.x, top: menu.y, transform: "translate(-50%, calc(-100% - 6px))" }}
@@ -173,6 +181,7 @@ function BobLayer({
             role="menuitem"
             onClick={() => {
               setMenu(null);
+              onTuck();
               engineRef.current?.leave();
             }}
             className="block whitespace-nowrap rounded-md px-3 py-1.5 text-left text-sm text-foreground hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none"
