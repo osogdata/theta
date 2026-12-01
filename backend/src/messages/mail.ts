@@ -162,7 +162,7 @@ export default defineMessages({
       "Administrerer du en gruppe? Indtil du er verificeret, kan du ikke godkende medlemmer, fjerne " +
       "indhold eller ændre gruppens indstillinger.",
     verificationAnnouncementHow: "Det tager under et minut med MitID.",
-    verificationAnnouncementCta: "Verificer med MitID",
+    verificationAnnouncementCta: "Verificer din bruger",
     verificationAnnouncementFallback:
       "Har du ikke MitID? Så kan du samme sted bede om et kort videomøde med os, hvor du viser " +
       "billedlegitimation med dit CPR-nummer. Også der gemmer vi kun en envejskode af nummeret, ikke " +
@@ -370,7 +370,7 @@ export default defineMessages({
       "Do you administer a group? Until you are verified, you can't approve members, remove " +
       "content or change the group's settings.",
     verificationAnnouncementHow: "It takes less than a minute with MitID.",
-    verificationAnnouncementCta: "Verify with MitID",
+    verificationAnnouncementCta: "Verify your account",
     verificationAnnouncementFallback:
       "Don't have MitID? Then, in the same place, you can ask for a short video meeting with us, where " +
       "you show photo ID carrying your CPR number. There too we keep only a one-way code of the " +
