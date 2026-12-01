@@ -1,14 +1,19 @@
-# Dependency update PRs. Three pnpm workspace roots — the root (next-app +
-# packages/*), backend/ and mobile/ are separate on purpose (see README) — plus
-# the GitHub Actions the workflows use.
+# Dependency update PRs. Three pnpm workspace roots (the root with next-app and
+# packages/*, backend/ and mobile/, separate on purpose; see README) plus the
+# GitHub Actions the workflows use.
 #
 # Kept quiet on purpose: every PR here needs a review (main ruleset), so minor
-# and patch bumps are grouped into one PR per workspace per month. Security
-# fixes are separate: with "Dependabot security updates" on in the repo
-# settings they open as soon as an advisory lands, regardless of this schedule.
+# and patch bumps are grouped into one PR per workspace per month.
 #
-# Expo / React Native versions move together with the SDK and are upgraded by
-# hand (`npx expo install --fix`), so mobile ignores major bumps of those.
+# NO MAJOR VERSIONS. A major bump is a migration (a queue schema, a database
+# driver, a compiler), not a routine update, so it is planned as its own issue
+# and done by hand. Routine updates ignore semver-major for every npm package.
+# Security fixes are not affected: "Dependabot security updates" (on in the
+# repo settings) opens a PR for a vulnerable package whatever this file says.
+#
+# Mobile also ignores React Native minors: they move with the Expo SDK and are
+# upgraded by hand (`npx expo install --fix`), and any native change needs a
+# store build.
 
 version: 2
 updates:
@@ -19,6 +24,9 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /backend
@@ -27,6 +35,9 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /mobile
@@ -36,16 +47,10 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
     ignore:
-      - dependency-name: "expo"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "expo-*"
+      - dependency-name: "*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "react-native"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      - dependency-name: "react-native-*"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@expo/*"
-        update-types: ["version-update:semver-major"]
+        update-types: ["version-update:semver-minor"]
 
   - package-ecosystem: github-actions
     directory: /
