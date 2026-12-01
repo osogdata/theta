@@ -2,8 +2,8 @@
 
 Thank you for your interest in Theta.
 
-**We don't accept external contributions yet.** Pull requests from outside the
-team will be closed unmerged. That may change later.
+**We don't accept external contributions yet.** Only the team can open pull
+requests, and issues are turned off. That will change; see below.
 
 - **Feedback, questions, ideas:** write to [hej@theta.dk](mailto:hej@theta.dk).
 - **Security issues:** see [SECURITY.md](SECURITY.md). Please don't report them

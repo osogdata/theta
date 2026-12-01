@@ -111,8 +111,8 @@ The backend suite needs a Postgres it may create and drop databases in; see
 
 ## Contributing
 
-**We don't accept outside contributions yet.** Pull requests from outside the
-team are closed unmerged, and issues are turned off. We intend to open up, and
+**We don't accept outside contributions yet.** Only the team can open pull
+requests, and issues are turned off. We intend to open up, and
 [CONTRIBUTING.md](CONTRIBUTING.md) says what has to be in place first. Until
 then, feedback, bug reports and questions are very welcome at
 [hej@theta.dk](mailto:hej@theta.dk).
