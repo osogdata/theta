@@ -13,19 +13,28 @@ it can have sub-groups, and that one fact decides what every reader is allowed
 to see. Most of the hard parts of this codebase are downstream of getting that
 question right in one place instead of forty.
 
-The app is Danish-language. **[app.theta.dk](https://app.theta.dk)** is the
-hosted instance, run by Os & Data FMBA; this repository is its source.
+The app is Danish-language (with Greenlandic in progress).
+**[app.theta.dk](https://app.theta.dk)** is the hosted instance, run by
+Os & Data FMBA; this repository is its source, published under the AGPL so that
+the people who use it can see how it works.
+
+> **Status.** This is the code we run in production, published for
+> transparency. It builds and runs locally (below), but we don't yet support
+> self-hosting, and we don't yet accept outside contributions — see
+> [Contributing](#contributing).
 
 ## Stack
 
 | | |
 |---|---|
 | **Frontend** | Next.js (App Router), React, TypeScript, Tailwind, TanStack Query |
+| **Mobile** | Expo / React Native (iOS and Android) — native screens plus WebViews of the web app |
 | **Backend** | Fastify, TypeScript on `node --experimental-strip-types` |
 | **Database** | PostgreSQL, Drizzle ORM, row-level security |
 | **Jobs** | pg-boss — the queue is a schema in the same database |
 | **Contract** | Zod → OpenAPI → a generated, branded TypeScript client |
 | **Mail / push** | nodemailer over SMTP; Web Push (VAPID) and Expo |
+| **Identity** | Email + password, and MitID (via an OIDC broker) for verified profiles |
 
 No Redis, no separate job runner, no ORM-level cache. One database, one service,
 one frontend.
@@ -53,8 +62,7 @@ tables, not tokens inside a markdown body. Nothing needs parsing back out.
 
 **One door per concern.** One mail transport and one kill switch. One
 repository barrel — `test/chokepoint.test.ts` fails if a route reaches past it
-into a table. One definition of what a thread is. Where there used to be two of
-something, the git history usually explains which one was silently broken.
+into a table. One definition of what a thread is.
 
 **Nothing is named after the system we came from.** No `topic`, no
 `post_number`, no `cooked`, no `raw`. `/api/v1` is written in the vocabulary of
@@ -74,38 +82,50 @@ backend/        Fastify service, Drizzle schema, and jobs
   src/db/         schema, migrations, RLS, the visibility predicate
   src/modules/    domain logic: content, groups, notifications, mail, uploads
 next-app/       the Next.js app
+mobile/         the Expo app (its own pnpm workspace)
 packages/
   api-client/     generated from openapi.json — never edited by hand
-scripts/ci/     the four contract gates
+scripts/        CI contract gates, the publishability check, dev tooling
 docs/           design, i18n and accessibility notes
 ```
 
+Each of `backend/`, `next-app/`, `mobile/` and `scripts/` has its own README.
+[`AGENTS.md`](AGENTS.md) holds the project conventions — written for coding
+agents, but it is the most complete guide for people too.
+
 ## Getting started
 
+You need **Node 22+**, **pnpm 10** (`corepack enable` picks the pinned version)
+and **Docker** (or Podman) for Postgres.
+
 ```bash
-docker compose up -d                 # Postgres
+docker compose up -d                 # Postgres 17 on 127.0.0.1:5432
 pnpm install                         # root workspace: next-app + packages/*
 cd backend && pnpm install           # backend is its own workspace root
-cp .env.example .env
+cp .env.example .env                 # works as-is for local development
 pnpm db:migrate
 pnpm db:seed                         # made-up people, groups and posts (local only)
-pnpm dev                             # :4000
+pnpm dev                             # API on :4000
 ```
+
+In a second terminal:
 
 ```bash
-cd next-app && pnpm dev              # :3000
+cd next-app && pnpm dev              # web on :3000, talks to :4000
 ```
 
-That is a laptop; `theta-internal/runbooks/local-laptop.md`
-is the step-by-step version for a Mac and an iPhone, written for design work.
-For a box of your own with a real hostname and a real
-certificate — which is what the cookie, origin, push and MitID paths need in
-order to behave the way they will on stage — see
-`theta-internal/runbooks/dev-box.md`.
+Open <http://localhost:3000> and log in as `mette@theta.test` (or any other
+seeded `*@theta.test` address) with the password `theta-test-1234`.
+
+The mobile app is a separate workspace; see [`mobile/README.md`](mobile/README.md).
 
 `backend/` is deliberately a separate pnpm workspace root. Sharing one store
 put two major versions of vitest in the same place and broke the frontend's
 types; the split is load-bearing, not an accident.
+
+Mail is off by default (`THETA_EMAILS_ENABLED=0`). MitID, push notifications,
+error reporting and calls need accounts with third-party services;
+`backend/.env.example` documents every variable and what it is for.
 
 ## Testing
 
@@ -113,48 +133,44 @@ types; the split is load-bearing, not an accident.
 cd backend && pnpm test              # the backend suite, against a real Postgres
 cd next-app && pnpm test             # component tests
 pnpm contract:check                  # the four API contract gates
+scripts/check-publishable.sh         # nothing internal or secret in the tracked tree
 ```
 
-## Issues
+The backend suite needs a Postgres it may create and drop databases in; see
+[`backend/README.md`](backend/README.md) for the variables.
 
-Work is tracked in Linear, our internal tracker, and commit messages, PR titles
-and code comments cite issues by their `OSO-` number. Those numbers point into
-that tracker and are not public; the comment next to a citation says what was
-decided. Two things keep those numbers resolvable:
+## Contributing
 
-- **[`ogtal/linear-tools`](https://github.com/ogtal/linear-tools)** — a small
-  CLI over the Linear API for reading an issue, triaging the queue and writing
-  the result back when a PR merges:
-  `python3 ~/linear-tools/linear_helpers.py get-issue-full OSO-123`.
-- **`theta-internal/linear-archive/`** — every issue, dumped to
-  disk. Linear's plan caps issue count, so old issues get deleted to make room
-  and the trash empties itself after ~30 days. A number this repo cites but
-  Linear no longer knows is looked up here.
+**We don't accept outside contributions yet** — pull requests from outside the
+team are closed unmerged, and issues are turned off. We intend to open up, and
+[CONTRIBUTING.md](CONTRIBUTING.md) says what has to be in place first. Until
+then, feedback, bug reports and questions are very welcome at
+[hej@theta.dk](mailto:hej@theta.dk).
 
-## Internal references
+Security issues: please report privately — see [SECURITY.md](SECURITY.md).
 
-Paths written as `theta-internal/…` — design specs, the port's design record,
-runbooks, the Linear archive — point into our private `theta-internal`
-repository. They are kept so the team can follow the trail behind a decision;
-everything needed to build and run the code is in this repository.
+## Where the code lives
 
-## A note on history
+The primary repository is **[github.com/osogdata/theta](https://github.com/osogdata/theta)**.
+A read-only mirror is kept at **[codeberg.org/osogdata/theta](https://codeberg.org/osogdata/theta)**.
 
-This service replaced a Discourse installation with a `theta-groups` plugin.
-That plugin is gone from the tree, but comments throughout the codebase cite
-paths inside it — `discourse-plugin/app/...` — as the origin of a behaviour or
-the reason for a decision. Those citations are historical and still accurate:
+## References you can't follow
 
-```bash
-git log --all --diff-filter=D -- discourse-plugin   # find the removing commit
-git show <sha>^:discourse-plugin/lib/theta/linear_client.rb
-```
+The code is developed by a small team, and some of its context lives elsewhere:
 
-Behaviours that were deliberately kept, deliberately changed, or found broken
-are explained at the code that embodies the decision. The quirk register that
-used to catalogue them centrally is deleted — it described a system that no
-longer exists — and its two standing rules are in
-[`backend/CONVENTIONS.md`](backend/CONVENTIONS.md) §9.
+- **`OSO-123`** in commits, PR titles and comments are issue numbers in our
+  internal tracker. They are not public; the comment next to a citation says
+  what was decided.
+- **`theta-internal/…`** paths point into our private repository of design
+  specs, runbooks and plans. They are kept so the team can follow the trail
+  behind a decision; everything needed to build and run the code is here.
+- **History before the public release is not public.** This repository starts
+  from a single commit. Comments that cite `discourse-plugin/…`, `src/etl/…`
+  or "the git history" refer to the private history behind it — Theta replaced
+  a Discourse installation, and those citations record where a behaviour came
+  from. The behaviour that matters is explained at the code that embodies it;
+  the two standing rules from that migration are in
+  [`backend/CONVENTIONS.md`](backend/CONVENTIONS.md) §9.
 
 ## Licence
 
@@ -170,5 +186,3 @@ and logos are not covered by the licence; see [TRADEMARKS.md](TRADEMARKS.md).
 
 - Feedback and questions: [hej@theta.dk](mailto:hej@theta.dk)
 - Security issues: [SECURITY.md](SECURITY.md)
-- Contributing: we don't accept external contributions yet; see
-  [CONTRIBUTING.md](CONTRIBUTING.md)
