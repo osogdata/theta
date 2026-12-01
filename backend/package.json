@@ -41,7 +41,7 @@
     "@fastify/rate-limit": "^11.3.0",
     "@fastify/swagger": "^9.9.5",
     "@prometheus-io/client": "^0.16.1",
-    "@sentry/node": "^10.71.0",
+    "@sentry/node": "^10.78.0",
     "argon2": "^0.45.2",
     "drizzle-orm": "^0.45.4",
     "fast-xml-parser": "^5.12.1",
@@ -62,8 +62,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/markdown-it": "^14.1.2",
-    "@types/node": "^22.19.4",
+    "@types/markdown-it": "^14.2.0",
+    "@types/node": "^22.20.7",
     "@types/nodemailer": "^8.0.1",
     "@types/oidc-provider": "^9.15.0",
     "@types/sanitize-html": "^2.16.2",
@@ -72,7 +72,7 @@
     "drizzle-kit": "^0.31.11",
     "mapshaper": "^0.8.14",
     "typescript": "^5.9.3",
-    "vitest": "^3.2.4",
+    "vitest": "^3.2.7",
     "yauzl": "^3.4.0"
   },
   "pnpm": {
