@@ -3009,13 +3009,15 @@ describe("the origin bucket does not punish an address for signing in", () => {
  * the proxy, and there is a proxy" — is exactly how it comes back.
  */
 describe("TRUST_PROXY", () => {
-  it("takes presets, lists and hop counts, and refuses 'trust everything'", () => {
+  it("takes presets and lists, and refuses 'trust everything' and hop counts", () => {
     expect(parseTrustProxy("loopback")).toEqual(["loopback"]);
     expect(parseTrustProxy("10.0.0.0/8, 172.18.0.1")).toEqual([
       "10.0.0.0/8",
       "172.18.0.1",
     ]);
-    expect(parseTrustProxy("hops:2")).toBe(2);
+    // Fastify 5.12 fails a numeric trustProxy closed, so a hop count would
+    // silently make request.ip the proxy's address. Refused at boot instead.
+    expect(() => parseTrustProxy("hops:2")).toThrow(/hop count/);
     expect(parseTrustProxy("")).toBe(false);
     expect(parseTrustProxy("off")).toBe(false);
     for (const everything of ["true", "1", "all", "*", "on"]) {

@@ -107,7 +107,7 @@ const schema = z.object({
    *
    * It does NOT accept "true" — or "1", which every other switch here reads as
    * true: trusting the whole chain makes `request.ip` a string the caller
-   * writes. A hop count is spelled `hops:2`.
+   * writes. Nor a hop count (`hops:<n>`): Fastify no longer honours one.
    */
   TRUST_PROXY: z.string().default("loopback"),
 
