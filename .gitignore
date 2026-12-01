@@ -86,3 +86,7 @@ theta-internal/plans/superpowers/
 mobile/assets/fonts/Neureal-Regular.otf
 next-app/public/fonts/neureal-regular.woff
 next-app/public/fonts/neureal-regular.woff2
+
+# Claude Code instruction files are personal, not part of the repo: keep
+# your own (e.g. one that points at AGENTS.md) without committing it.
+CLAUDE.md
