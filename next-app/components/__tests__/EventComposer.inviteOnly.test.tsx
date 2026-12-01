@@ -406,8 +406,9 @@ describe("EventComposer — editing an invite-only event", () => {
     );
     const box = (await screen.findByLabelText("Inviterede e-mailadresser")) as HTMLTextAreaElement;
     expect(box.value).toBe("anna@x.dk\nbo@x.dk");
-    expect(screen.getByText("1 af 2 inviterede deltager")).toBeInTheDocument();
-    expect(screen.getByText("Ingen ændringer i listen.")).toBeInTheDocument();
+    // The summary under the box can land a render after the box is filled.
+    expect(await screen.findByText("1 af 2 inviterede deltager")).toBeInTheDocument();
+    expect(await screen.findByText("Ingen ændringer i listen.")).toBeInTheDocument();
 
     fireEvent.change(box, { target: { value: "anna@x.dk\ncarl@x.dk" } });
     expect(await screen.findByText("+1 / −1")).toBeInTheDocument();
