@@ -1,4 +1,7 @@
+import { lookup as dnsLookup, type LookupAddress, type LookupAllOptions } from "node:dns";
 import { lookup } from "node:dns/promises";
+import { BlockList, isIP, type LookupFunction } from "node:net";
+import { Agent, buildConnector } from "undici";
 
 /**
  * FETCHING SOMEBODY ELSE'S PAGE — the SSRF surface, in one file
@@ -9,7 +12,9 @@ import { lookup } from "node:dns/promises";
  *
  *   1. http/https only — no `file:`, no `gopher:`, no `data:`.
  *   2. The host must not be a private, loopback, link-local or reserved
- *      address, checked BOTH as a literal and as what DNS actually resolves to.
+ *      address, checked BOTH as a literal and as what DNS actually resolves to
+ *      — and enforced AT CONNECT TIME by `guardedDispatcher`, on the address
+ *      the socket is actually opened to (see `createGuardedAgent`).
  *   3. Every redirect hop is re-checked against 1 and 2. A public URL is free
  *      to redirect at `169.254.169.254`, and an automatic follow would go.
  *   4. Bounded: a timeout, a redirect cap, and a read cap.
@@ -21,10 +26,10 @@ import { lookup } from "node:dns/promises";
  * like `evil.example` pointing at `127.0.0.1` passed it — the ordinary way this
  * class of guard is defeated.
  *
- * `isAllowedUrl` IS EXPORTED, because `image-proxy.ts` fetches a second kind of
- * user-chosen address — the `og:image` this file just read out of somebody's
- * page — and a second copy of rules 1-3 is how the two drift apart. It is the
- * only thing exported from here that is not a preview.
+ * `isAllowedUrl` AND `guardedDispatcher` ARE EXPORTED, because `image-proxy.ts`
+ * fetches a second kind of user-chosen address — the `og:image` this file just
+ * read out of somebody's page — and a second copy of rules 1-3 is how the two
+ * drift apart.
  */
 
 export interface ExternalPreview {
@@ -56,50 +61,117 @@ function isBlockedLiteral(hostname: string): boolean {
   if (h === "localhost" || h.endsWith(".localhost")) return true;
   // IPv6 in any form: bracketed, or bare with colons.
   if (h.startsWith("[") || h.includes(":")) return true;
-  return false;
-}
-
-/** Is a resolved address one we must not talk to? */
-export function isPrivateAddress(ip: string, family: number): boolean {
-  if (family === 6) {
-    const v = ip.toLowerCase();
-    if (v === "::1" || v === "::") return true;
-    // Unique-local (fc00::/7) and link-local (fe80::/10).
-    if (v.startsWith("fc") || v.startsWith("fd")) return true;
-    if (v.startsWith("fe8") || v.startsWith("fe9") || v.startsWith("fea") || v.startsWith("feb")) {
-      return true;
-    }
-    // IPv4-mapped (::ffff:127.0.0.1) — check the embedded v4.
-    const mapped = v.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (mapped) return isPrivateAddress(mapped[1]!, 4);
-    return false;
-  }
-
-  const p = ip.split(".").map(Number);
-  if (p.length !== 4 || p.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
-  const [a, b] = p as [number, number, number, number];
-  if (a === 0) return true; //            0.0.0.0/8
-  if (a === 10) return true; //           private
-  if (a === 127) return true; //          loopback
-  if (a === 169 && b === 254) return true; // link-local, incl. cloud metadata
-  if (a === 172 && b >= 16 && b <= 31) return true; // private
-  if (a === 192 && b === 168) return true; //         private
-  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
-  if (a === 192 && b === 0) return true; //  192.0.0.0/24 + 192.0.2.0/24
-  if (a >= 224) return true; //             multicast + reserved + broadcast
+  // An IPv4 literal is judged as itself, not by what a resolver says about it.
+  if (isIP(h) === 4) return isPrivateAddress(h);
   return false;
 }
 
 /**
- * May we fetch this URL? Resolves DNS, so it is the check that catches a
- * public-looking name pointing somewhere internal.
+ * WHAT WE REFUSE TO TALK TO, as parsed ranges rather than string prefixes.
  *
- * NOTE THE RESIDUAL RACE, because it should be written down rather than
- * discovered: the name is resolved here and resolved again by `fetch`, so a
- * record that changes between the two could still slip through (classic DNS
- * rebinding). Closing it properly means connecting to the address we validated,
- * which needs a custom agent. At this scale the check below is the 95% fix and
- * the remaining 5% is recorded, not ignored.
+ * The prefix version this replaced matched text, and an address has many
+ * spellings: `::ffff:7f00:1` is 127.0.0.1 and matched none of its patterns,
+ * and neither did NAT64 or 6to4, both of which carry an IPv4 address inside an
+ * IPv6 one. `BlockList` compares the parsed bits, so the spelling stops
+ * mattering. Anything not globally routable is here, not only the RFC 1918
+ * trio — documentation and benchmarking ranges are not "private", but nothing
+ * legitimate lives there and some networks route them internally anyway.
+ */
+const BLOCKED = new BlockList();
+for (const [net, prefix] of [
+  ["0.0.0.0", 8], //        "this network"; 0.0.0.0 reaches localhost on Linux
+  ["10.0.0.0", 8], //       private
+  ["100.64.0.0", 10], //    CGNAT — the provider's side of the NAT
+  ["127.0.0.0", 8], //      loopback
+  ["169.254.0.0", 16], //   link-local, incl. cloud metadata
+  ["172.16.0.0", 12], //    private
+  ["192.0.0.0", 24], //     IETF protocol assignments
+  ["192.0.2.0", 24], //     documentation
+  ["192.88.99.0", 24], //   6to4 relay anycast, deprecated
+  ["192.168.0.0", 16], //   private
+  ["198.18.0.0", 15], //    benchmarking
+  ["198.51.100.0", 24], //  documentation
+  ["203.0.113.0", 24], //   documentation
+  ["224.0.0.0", 4], //      multicast
+  ["240.0.0.0", 4], //      reserved, incl. 255.255.255.255
+] as const) {
+  BLOCKED.addSubnet(net, prefix, "ipv4");
+}
+for (const [net, prefix] of [
+  // IPv4-compatible (deprecated), which includes :: and ::1. IPv4-MAPPED
+  // (::ffff:0:0/96) is not listed: `isPrivateAddress` judges the IPv4 inside.
+  ["::", 96],
+  // NAT64, well-known and local-use. Refused outright rather than unwrapped:
+  // on a network with a NAT64 gateway these reach whatever IPv4 is embedded,
+  // and this service runs on IPv4, so nothing legitimate needs them.
+  ["64:ff9b::", 96],
+  ["64:ff9b:1::", 48],
+  ["100::", 64], //       discard-only
+  ["2001::", 32], //      Teredo — an obfuscated IPv4 tunnel endpoint
+  ["2001:2::", 48], //    benchmarking
+  ["2001:db8::", 32], //  documentation
+  ["3fff::", 20], //      documentation (RFC 9637)
+  ["fc00::", 7], //       unique-local
+  ["fe80::", 10], //      link-local
+  ["fec0::", 10], //      site-local, deprecated but still routed by some stacks
+  ["ff00::", 8], //       multicast
+] as const) {
+  BLOCKED.addSubnet(net, prefix, "ipv6");
+}
+
+/** Sixteen bytes of an address `isIP` already said is IPv6, zone stripped. */
+function ipv6Bytes(ip: string): number[] {
+  let s = ip.split("%")[0]!;
+  // A trailing dotted quad (`::ffff:1.2.3.4`) becomes the two groups it spells.
+  const dotted = s.match(/^(.*:)(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (dotted) {
+    const [a, b, c, d] = dotted.slice(2).map(Number) as [number, number, number, number];
+    s = `${dotted[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const [left, right] = s.includes("::") ? s.split("::") : [s, undefined];
+  const groupsOf = (part: string | undefined) => (part ? part.split(":") : []);
+  const l = groupsOf(left);
+  const r = groupsOf(right);
+  const groups = [...l, ...Array<string>(8 - l.length - r.length).fill("0"), ...r];
+  return groups.flatMap((g) => {
+    const n = Number.parseInt(g, 16);
+    return [n >> 8, n & 0xff];
+  });
+}
+
+/**
+ * Is a resolved address one we must not talk to? Unparseable answers yes:
+ * an address we cannot read is one we cannot vouch for.
+ */
+export function isPrivateAddress(ip: string): boolean {
+  const bare = ip.split("%")[0]!;
+  const family = isIP(bare);
+  if (family === 4) return BLOCKED.check(bare, "ipv4");
+  if (family !== 6) return true;
+
+  const b = ipv6Bytes(bare);
+  const v4At = (i: number) => b.slice(i, i + 4).join(".");
+  // IPv4-mapped, ::ffff:0:0/96, in whatever spelling: the IPv4 inside decides.
+  if (b.slice(0, 10).every((x) => x === 0) && b[10] === 0xff && b[11] === 0xff) {
+    return BLOCKED.check(v4At(12), "ipv4");
+  }
+  // 6to4, 2002::/16, routes to the IPv4 in bits 16-47. A public one may pass;
+  // `2002:7f00:1::` is loopback in a costume.
+  if (b[0] === 0x20 && b[1] === 0x02) return BLOCKED.check(v4At(2), "ipv4");
+  return BLOCKED.check(bare, "ipv6");
+}
+
+/**
+ * May we fetch this URL? Resolves DNS, so it is the check that catches a
+ * public-looking name pointing somewhere internal — and the cheap one: it
+ * refuses before a socket is opened, and gives the redirect loops a per-hop
+ * answer without a request.
+ *
+ * IT IS A PRE-FILTER, NOT THE GUARD. The name is resolved here and resolved
+ * again when the request connects, so a record with a zero TTL can answer a
+ * public address now and a private one a millisecond later (DNS rebinding).
+ * What closes that is `guardedDispatcher`, which checks the address the socket
+ * is actually opened to. Every fetch of a user-chosen address must pass it.
  */
 export async function isAllowedUrl(raw: string): Promise<URL | null> {
   let url: URL;
@@ -116,12 +188,75 @@ export async function isAllowedUrl(raw: string): Promise<URL | null> {
     if (addrs.length === 0) return null;
     // EVERY address, not just the first: a name with one public and one private
     // record must be refused, or which one we get is luck.
-    if (addrs.some((a) => isPrivateAddress(a.address, a.family))) return null;
+    if (addrs.some((a) => isPrivateAddress(a.address))) return null;
   } catch {
     return null;
   }
   return url;
 }
+
+/** `dns.lookup` with `all: true` — the shape `createGuardedAgent` resolves with. */
+export type Resolver = (
+  hostname: string,
+  options: LookupAllOptions,
+  callback: (err: NodeJS.ErrnoException | null, addresses: LookupAddress[]) => void,
+) => void;
+
+function refused(target: string): NodeJS.ErrnoException {
+  return Object.assign(new Error(`refusing to connect to ${target}`), { code: "ERR_SSRF_BLOCKED" });
+}
+
+/**
+ * THE ADDRESS CHECK WHERE IT CANNOT BE RACED: inside the connect.
+ *
+ * Node's socket asks this lookup for the address it is about to dial, so the
+ * address judged here is the one connected to — there is no second resolution
+ * for a rebinding record to answer differently. Every address is judged, as in
+ * `isAllowedUrl`, because Happy Eyeballs may dial any of them.
+ */
+function guardedLookup(resolve: Resolver): LookupFunction {
+  return (hostname, options, callback) => {
+    resolve(hostname, { ...options, all: true }, (err, addresses) => {
+      if (err) return callback(err, "");
+      if (addresses.length === 0 || addresses.some((a) => isPrivateAddress(a.address))) {
+        return callback(refused(hostname), "");
+      }
+      if (options.all) return callback(null, addresses);
+      callback(null, addresses[0]!.address, addresses[0]!.family);
+    });
+  };
+}
+
+/**
+ * An undici `Agent` that will only open sockets to addresses `isPrivateAddress`
+ * allows. `resolve` is injectable so a test can play the rebinding DNS server.
+ *
+ * A LITERAL IP NEVER REACHES THE LOOKUP — `net.connect` dials it directly — so
+ * the connector checks it first; otherwise `http://127.0.0.1/` would rely on
+ * the pre-filter alone.
+ */
+export function createGuardedAgent(resolve: Resolver = dnsLookup): Agent {
+  const connect = buildConnector({ lookup: guardedLookup(resolve) });
+  return new Agent({
+    connect: (opts, callback) => {
+      const host = opts.hostname.replace(/^\[(.*)\]$/, "$1");
+      if (isIP(host) && isPrivateAddress(host)) return callback(refused(host), null);
+      connect(opts, callback);
+    },
+  });
+}
+
+/**
+ * The one dispatcher for every outbound request to a user-chosen address.
+ *
+ * TYPED AS WHAT THE GLOBAL `fetch` TAKES, by a cast, because `@types/node`
+ * declares that through its own copy of undici's types (`undici-types`), which
+ * TypeScript will not unify with the `undici` package's even at the same major.
+ * The runtime contract is real — the `undici` dependency is pinned to the major
+ * Node bundles, and `link-preview-connect-guard.test.ts` drives this agent
+ * through the global `fetch`, so a Node upgrade that broke it fails a test.
+ */
+export const guardedDispatcher = createGuardedAgent() as unknown as NonNullable<RequestInit["dispatcher"]>;
 
 /**
  * NAMED REFERENCES, NOT ONLY NUMERIC ONES — OSO-1575.
@@ -341,6 +476,7 @@ export async function fetchGuarded(
       const res = await fetch(url, {
         signal: controller.signal,
         redirect: "manual",
+        dispatcher: guardedDispatcher,
         headers: {
           "User-Agent": CRAWLER_USER_AGENT,
           Accept: options.accept,

@@ -10,49 +10,90 @@ import { extractMeta, isPrivateAddress } from "../src/modules/link-previews/fetc
  * a list is the only way to see that at a glance.
  */
 describe("isPrivateAddress", () => {
-  const blocked: Array<[string, number, string]> = [
-    ["127.0.0.1", 4, "loopback"],
-    ["127.1.2.3", 4, "the rest of 127/8, which people forget"],
-    ["0.0.0.0", 4, "unspecified"],
-    ["10.1.2.3", 4, "private"],
-    ["172.16.0.1", 4, "private, bottom of the range"],
-    ["172.31.255.255", 4, "private, top of the range"],
-    ["192.168.1.1", 4, "private"],
-    ["169.254.169.254", 4, "cloud metadata — the one that matters most"],
-    ["100.64.0.1", 4, "CGNAT"],
-    ["224.0.0.1", 4, "multicast"],
-    ["255.255.255.255", 4, "broadcast"],
-    ["::1", 6, "IPv6 loopback"],
-    ["fd00::1", 6, "IPv6 unique-local"],
-    ["fe80::1", 6, "IPv6 link-local"],
-    ["::ffff:127.0.0.1", 6, "IPv4-mapped loopback, the sneaky one"],
+  const blocked: Array<[string, string]> = [
+    ["127.0.0.1", "loopback"],
+    ["127.1.2.3", "the rest of 127/8, which people forget"],
+    ["0.0.0.0", "unspecified"],
+    ["0.1.2.3", "the rest of 0/8"],
+    ["10.1.2.3", "private"],
+    ["172.16.0.1", "private, bottom of the range"],
+    ["172.31.255.255", "private, top of the range"],
+    ["192.168.1.1", "private"],
+    ["169.254.169.254", "cloud metadata — the one that matters most"],
+    ["100.64.0.1", "CGNAT, bottom"],
+    ["100.127.255.254", "CGNAT, top"],
+    ["192.0.0.8", "IETF protocol assignments"],
+    ["192.0.2.1", "documentation"],
+    ["198.18.0.1", "benchmarking, bottom"],
+    ["198.19.255.254", "benchmarking, top"],
+    ["198.51.100.7", "documentation"],
+    ["203.0.113.7", "documentation"],
+    ["224.0.0.1", "multicast"],
+    ["239.255.255.250", "multicast (SSDP)"],
+    ["240.0.0.1", "reserved"],
+    ["255.255.255.255", "broadcast"],
+    ["::", "IPv6 unspecified"],
+    ["::1", "IPv6 loopback"],
+    ["0:0:0:0:0:0:0:1", "IPv6 loopback, uncompressed"],
+    ["::127.0.0.1", "IPv4-compatible, deprecated"],
+    ["fd00::1", "IPv6 unique-local"],
+    ["fc12:3456::1", "IPv6 unique-local, fc half"],
+    ["fe80::1", "IPv6 link-local"],
+    ["fe80::1%eth0", "IPv6 link-local with a zone"],
+    ["febf::1", "IPv6 link-local, top"],
+    ["fec0::1", "IPv6 site-local"],
+    ["ff02::1", "IPv6 multicast"],
+    ["2001:db8::1", "IPv6 documentation"],
+    ["::ffff:127.0.0.1", "IPv4-mapped loopback, dotted"],
+    ["::ffff:7f00:1", "IPv4-mapped loopback, in hex — what the prefix check missed"],
+    ["0:0:0:0:0:ffff:7f00:1", "IPv4-mapped loopback, uncompressed"],
+    ["::ffff:a9fe:a9fe", "IPv4-mapped metadata address"],
+    ["::ffff:10.0.0.1", "IPv4-mapped private"],
+    ["64:ff9b::7f00:1", "NAT64 well-known prefix"],
+    ["64:ff9b::808:808", "NAT64 is refused outright, even around a public IPv4"],
+    ["64:ff9b:1::a00:1", "NAT64 local-use prefix"],
+    ["2002:7f00:1::1", "6to4 around loopback"],
+    ["2002:a9fe:a9fe::", "6to4 around the metadata address"],
+    ["2002:c0a8:101::1", "6to4 around 192.168.1.1"],
+    ["2001:0:4136:e378:8000:63bf:3fff:fdd2", "Teredo"],
+    ["2001:2::1", "IPv6 benchmarking"],
+    ["100::1", "IPv6 discard-only"],
   ];
 
-  for (const [ip, family, why] of blocked) {
+  for (const [ip, why] of blocked) {
     it(`blocks ${ip} (${why})`, () => {
-      expect(isPrivateAddress(ip, family)).toBe(true);
+      expect(isPrivateAddress(ip)).toBe(true);
     });
   }
 
-  const allowed: Array<[string, number]> = [
-    ["93.184.216.34", 4],
-    ["8.8.8.8", 4],
-    ["172.15.0.1", 4], // just outside 172.16/12
-    ["172.32.0.1", 4], // just outside the other end
-    ["2606:2800:220:1:248:1893:25c8:1946", 6],
+  const allowed: string[] = [
+    "93.184.216.34",
+    "8.8.8.8",
+    "172.15.0.1", // just outside 172.16/12
+    "172.32.0.1", // just outside the other end
+    "100.63.255.255", // just below CGNAT
+    "100.128.0.1", // just above it
+    "198.17.255.255", // just below benchmarking
+    "198.20.0.1", // just above it
+    "223.255.255.254", // just below multicast
+    "2606:2800:220:1:248:1893:25c8:1946",
+    "::ffff:93.184.216.34", // mapped, but public inside
+    "::ffff:808:808", // the same, in hex
+    "2002:808:808::1", // 6to4 around a public IPv4
   ];
 
-  for (const [ip, family] of allowed) {
+  for (const ip of allowed) {
     it(`allows the public address ${ip}`, () => {
-      expect(isPrivateAddress(ip, family)).toBe(false);
+      expect(isPrivateAddress(ip)).toBe(false);
     });
   }
 
-  it("rejects a malformed v4 address rather than letting it through", () => {
+  it("rejects a malformed address rather than letting it through", () => {
     // Fail closed: an address we cannot parse is one we cannot vouch for.
-    expect(isPrivateAddress("999.1.1.1", 4)).toBe(true);
-    expect(isPrivateAddress("nonsense", 4)).toBe(true);
-    expect(isPrivateAddress("1.2.3", 4)).toBe(true);
+    expect(isPrivateAddress("999.1.1.1")).toBe(true);
+    expect(isPrivateAddress("nonsense")).toBe(true);
+    expect(isPrivateAddress("1.2.3")).toBe(true);
+    expect(isPrivateAddress("")).toBe(true);
   });
 });
 
