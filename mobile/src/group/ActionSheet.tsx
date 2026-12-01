@@ -20,7 +20,7 @@ export type SheetAction = {
 };
 
 /**
- * Facebook's action sheet: a few rows from the bottom. The picked row closes
+ * An action sheet: a few rows from the bottom. The picked row closes
  * it and runs; whatever the row opens follows at once (ui/Sheet.tsx).
  */
 export function ActionSheet({ open, onClose, title, actions }: { open: boolean; onClose: () => void; title?: string; actions: SheetAction[] }) {

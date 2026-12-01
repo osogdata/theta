@@ -14,7 +14,7 @@ import { loadEmojiCatalog } from "@/lib/standard-emojis";
  *
  * The page now offers a share button, so the first thing that button does is
  * put this URL somewhere it will be UNFURLED — a Messenger thread, an SMS, a
- * Facebook group. Every one of those scrapers was falling back to the root
+ * social media group. Every one of those scrapers was falling back to the root
  * layout's metadata and drawing the platform's generic card, "Theta / Find dit
  * fællesskab": a link to an event named the event nowhere.
  *

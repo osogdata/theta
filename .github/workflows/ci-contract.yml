@@ -43,15 +43,15 @@ jobs:
     steps:
       # Full history: the breaking-change check diffs against
       # origin/main:backend/openapi.json, which a shallow clone does not have.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           package_json_file: next-app/package.json
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -172,7 +172,7 @@ jobs:
         run: |
           python3 -c 'import sys; print("minor=%d.%d" % sys.version_info[:2])' >> "$GITHUB_OUTPUT"
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         if: ${{ !cancelled() }}
         with:
           path: ~/.semgrep-pipx

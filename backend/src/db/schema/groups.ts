@@ -58,7 +58,7 @@ export const groups = pgTable(
     name: text().notNull(),
     /**
      * THE SLUG THE GROUP HAD BEFORE OSO-883, kept only so the links made with
-     * it (`/grupper/albumklubben` in mail, on Facebook) still resolve. A group's
+     * it (`/grupper/albumklubben` in mail, on social media) still resolve. A group's
      * address is `/grupper/{id}/{slug}` now, with the slug derived from the
      * CURRENT name on every render (`slugify`) and checked by nothing but a
      * redirect. NULL for every group created since; never written again.
@@ -139,15 +139,15 @@ export const groups = pgTable(
     locationLat: doublePrecision(),
     locationLng: doublePrecision(),
 
-    /** Facebook import join key. Was category_custom_fields["theta_fb_source_group_id"]. */
+    /** Group import join key. Was category_custom_fields["theta_fb_source_group_id"]. */
     fbSourceGroupId: text(),
     /**
-     * The size the Facebook group had at import. Was a custom field.
+     * The size the source group had at import. Was a custom field.
      *
      * NOTHING READS IT since OSO-401: a member count in Theta is rows in
      * `memberships`, on every surface. The column stays because dropping it is
      * irreversible and the imported figure is a fact somebody may yet want to
-     * show as what it is ("208 i Facebook-gruppen") rather than as Theta's own
+     * show as what it is ("208 i den oprindelige gruppe") rather than as Theta's own
      * count. Do not reintroduce it into a count without saying which number it
      * is.
      */
@@ -659,7 +659,7 @@ export const customEmojis = pgTable(
 
 /**
  * A point-in-time member count. Was `theta_group_stat_snapshots`:
- * `import` rows are the historical Facebook series, `live` rows are captured
+ * `import` rows are the historical imported series, `live` rows are captured
  * monthly from on-platform membership.
  */
 export const groupStatSnapshots = pgTable(

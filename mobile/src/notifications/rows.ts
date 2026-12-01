@@ -75,7 +75,7 @@ export const idsOf = (n: Pick<Notification, "id" | "groupedIds">): NotificationI
 export type Row = { kind: "header"; title: string } | { kind: "item"; n: Notification };
 
 /**
- * Facebook's sections, by the reader's calendar day: "I dag", then
+ * Sections by the reader's calendar day: "I dag", then
  * "Tidligere" — and no header at all when nothing is from today. The web has
  * none; by day and not by read state, so a row does not jump sections under
  * the reader's thumb when it is marked read. The server's order (newest

@@ -1371,7 +1371,7 @@ a.hashtag-cooked,
   min-height: 1.5em;
 }
 /* "Skriv en kommentar…", "Skriv en besked…", "Hvad vil du dele med gruppen?":
-   WCAG 1.4.3 (OSO-1339), as Facebook's. The field keeps its grey fill and no
+   WCAG 1.4.3 (OSO-1339). The field keeps its grey fill and no
    edge; its words say where it is. Light 5.2:1 on the grey field (#f3f4f6),
    dark 5.8:1 on #1f2937. They were gray-400 / gray-500: 2.3:1 and 3.0:1. */
 .theta-rich-text-input[data-empty="true"]::before {

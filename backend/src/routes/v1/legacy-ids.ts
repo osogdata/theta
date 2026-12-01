@@ -9,7 +9,7 @@ import { Problem } from "../../http/problems.ts";
 /**
  * `GET /legacy-ids/{kind}/{old}` — WHERE AN ADDRESS FROM BEFORE OSO-883 POINTS NOW.
  *
- * Every link made before the random ids — in sent mail, on Facebook, pasted
+ * Every link made before the random ids — in sent mail, on social media, pasted
  * into posts — names a group by its old slug and everything else by its old
  * sequential id. next-app turns those into redirects, forever, and this is
  * what it asks. It answers the id and nothing else: whether the viewer may

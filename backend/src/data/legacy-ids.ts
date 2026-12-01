@@ -7,7 +7,7 @@ import type { DataContext } from "./context.ts";
  * OLD ID -> NEW ID (OSO-883). drizzle/0076 rewrote every wire-visible key to a
  * random fifteen-digit number and recorded the old one here; this is how an
  * address made before that — a link in sent mail, a push already on a phone,
- * a post shared on Facebook — still finds its row.
+ * a post shared on social media — still finds its row.
  *
  * NO VIEWER FILTER, on purpose: this answers "which new number is old 187",
  * not "may you see it". The row's own read decides that, exactly as it would

@@ -86,7 +86,7 @@ const MITID_ERRORS: Record<string, "mitidCprTaken" | "mitidNoCpr"> = {
 
 /**
  * A profile — the web's /profil/{id} (next-app/app/profil/[id]/ProfileClient.tsx),
- * native (spec 2026-09-25 §2.3), laid out as Facebook does: cover, the avatar
+ * native (spec 2026-09-25 §2.3), laid out as: cover, the avatar
  * over its edge, name, MitID badge, bio, place, and the shared groups as rows.
  * Your own (the Profil tab's root, or `can.edit`) adds the picture changes,
  * Redigér profil and the MitID card; someone else's, Send besked and a "…"

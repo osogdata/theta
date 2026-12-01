@@ -78,7 +78,7 @@ export type CommentRowProps = BodyLinks & {
 };
 
 /**
- * One comment, Facebook-shaped: avatar, a bubble with the name and the body,
+ * One comment: avatar, a bubble with the name and the body,
  * its reaction pills on a line of their own under it, then "time · Reagér · Svar". Reacting is handled here (optimistic, like the card);
  * everything that leaves the row is a callback. Reused by the post screen.
  */

@@ -75,7 +75,7 @@ const QrDialog = dynamic(() => import("@/components/QrDialog").then((mod) => mod
  *
  * TWO WAYS TO LET SOMEBODY IN, and they answer different questions. An
  * invitation names a person; the OPEN LINK names nobody and is meant to be
- * posted — in a Facebook group, a newsletter, on a poster. One live link per
+ * posted — in a group chat, a newsletter, on a poster. One live link per
  * group, revocable, and the URL is minted on click exactly as an invitation's
  * is, because this token is NOT spent by being used: a copy of it anywhere is
  * a standing door into the group until somebody revokes it.

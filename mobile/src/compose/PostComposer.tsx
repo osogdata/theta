@@ -327,7 +327,7 @@ function ComposerForm({ slug, group, post, share }: { slug: string; group: Group
 
   /**
    * Every way out — ✕, the iOS swipe-down, Android's back — asks first while
-   * there is something to lose. A new post: Facebook's three choices; the
+   * there is something to lose. A new post: three choices; the
    * draft is kept as it is typed, so "Gem som kladde" just leaves (pictures,
    * files and a poll are not part of a draft, and the row says so). An edit: the web's "Kassér ændringer?".
    */

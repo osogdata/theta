@@ -9,7 +9,7 @@ import { describe, it, expect, vi } from "vitest";
  *
  * AND IT IS NOINDEX. The path segment of this route IS the join token: the
  * URL is a live credential, and `public/robots.txt` is `Allow: /`. A crawler
- * that reached one of these — pasted into a public Facebook group, forwarded
+ * that reached one of these — pasted into a public social media group, forwarded
  * into an indexed forum thread — would otherwise put a working token into a
  * search index. So the directive is asserted on every branch, the token that
  * resolves and the token that does not. Removing it from either is the

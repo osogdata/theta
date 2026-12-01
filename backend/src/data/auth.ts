@@ -1948,7 +1948,7 @@ export interface GroupInviteLinkTarget {
  *
  * IT HAS TO BE THE FUNCTION. The reader may be anonymous, may be signed in as
  * somebody with no relationship to the group, and the group may be SECRET —
- * all three are the ordinary case for a link posted in a Facebook group. A
+ * all three are the ordinary case for a link posted in a group chat or on social media. A
  * revoked link resolves to nothing here, which is the whole of revocation.
  */
 export async function findGroupInviteLinkByTokenHash(
