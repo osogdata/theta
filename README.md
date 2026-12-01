@@ -1,6 +1,7 @@
-<p align="center">
-  <img src="https://app.theta.dk/opengraph-image" alt="Theta: Find dit fællesskab" width="640">
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.png">
+  <img src=".github/assets/banner-light.png" alt="Theta" width="100%">
+</picture>
 
 # Theta
 
