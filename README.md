@@ -158,8 +158,7 @@ the start, and our CI, builds and tooling are wired to it. We are actively
 planning a move to a European provider, most likely
 [Codeberg](https://codeberg.org) — it fits a Danish community platform better
 than a US one, and it is the same reason we keep our hosting and data in
-Europe. A read-only mirror on Codeberg is the first step; this section will
-link to it once it exists.
+Europe.
 
 ## References you can't follow
 
