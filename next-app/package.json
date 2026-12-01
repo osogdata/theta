@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@criipto/verify-react": "4.1.4",
-    "@sentry/nextjs": "^10.71.0",
+    "@sentry/nextjs": "^10.78.0",
     "@tanstack/react-query": "^5.108.4",
     "@theta/api-client": "workspace:*",
     "@types/leaflet": "^1.9.23",
@@ -48,7 +48,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^5.1.4",
-    "@vitest/coverage-v8": "4.0.18",
+    "@vitest/coverage-v8": "4.1.12",
     "emojibase-data": "^17.0.0",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
@@ -58,7 +58,8 @@
     "msw": "^2.12.10",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "undici": "7.22.0",
-    "vitest": "^4.0.18"
+    "undici": "7.30.2",
+    "vite": "^7.3.8",
+    "vitest": "^4.1.12"
   }
 }
