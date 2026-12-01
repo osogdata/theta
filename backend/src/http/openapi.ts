@@ -74,7 +74,7 @@ export async function installOpenapi(app: FastifyInstance): Promise<void> {
     // Lifts every schema carrying `.meta({id})` into components/schemas and
     // leaves a $ref behind. Without it the generated client has no `Me` type,
     // only an anonymous object repeated at every use (§3.2, rule 1).
-    transformObject: (args) => optionalBodies(jsonSchemaTransformObject(args)),
+    transformObject: (args) => optionalBodies(nullableAsAnyOf(jsonSchemaTransformObject(args))),
   });
 }
 
@@ -97,5 +97,36 @@ function optionalBodies<T>(doc: T): T {
       if (requestBody && schema?.anyOf?.some((s) => s.type === "null")) requestBody.required = false;
     }
   }
+  return doc;
+}
+
+/**
+ * zod 4.6 started emitting a nullable primitive as `type: ["string", "null"]`
+ * where 4.4 wrote `anyOf: [{type: "string"}, {type: "null"}]`. Both mean the
+ * same in JSON Schema 2020-12, but oasdiff reads the switch as "list-of-types
+ * narrowed by removing null" on every such request property (a false
+ * breaking change), and it churned ~200 places in openapi.json for nothing.
+ * So the document keeps the `anyOf` spelling: every multi-type `type` array
+ * (`[T, "null"]`, and the odd primitive union) is rewritten back to one
+ * `anyOf` branch per type, in place, everywhere in the doc. Only bare type
+ * arrays are produced this way; zod still writes `anyOf` itself whenever a
+ * branch carries more than a `type`.
+ */
+function nullableAsAnyOf<T>(doc: T): T {
+  const visit = (node: unknown): void => {
+    if (Array.isArray(node)) {
+      node.forEach(visit);
+      return;
+    }
+    if (!node || typeof node !== "object") return;
+    const record = node as Record<string, unknown>;
+    const type = record.type;
+    if (Array.isArray(type) && type.length > 1 && !("anyOf" in record)) {
+      delete record.type;
+      record.anyOf = type.map((t) => ({ type: t }));
+    }
+    Object.values(record).forEach(visit);
+  };
+  visit(doc);
   return doc;
 }

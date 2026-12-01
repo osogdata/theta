@@ -1150,10 +1150,17 @@ describe("what gets in", () => {
     })
       .withExif({
         IFD0: { Software: "theta-test", Copyright: "theta" },
-        // sharp's `Exif` type names the standard IFDs; the GPS block — the one
-        // that says WHERE THE PHOTO WAS TAKEN — goes in as `GPSIFD`.
-        GPSIFD: { GPSLatitudeRef: "N", GPSLongitudeRef: "E" },
-      } as Parameters<ReturnType<typeof sharp>["withExif"]>[0])
+        // The GPS block — the one that says WHERE THE PHOTO WAS TAKEN — is
+        // IFD3 in libvips' numbering. sharp 0.35.6 refuses keys that are not
+        // `IFD<n>`, so the old `GPSIFD` spelling (silently ignored before)
+        // now throws.
+        IFD3: {
+          GPSLatitudeRef: "N",
+          GPSLatitude: "55/1 40/1 0/1",
+          GPSLongitudeRef: "E",
+          GPSLongitude: "12/1 34/1 0/1",
+        },
+      })
       .jpeg()
       .toBuffer();
     expect((await sharp(original).metadata()).exif).toBeDefined();
