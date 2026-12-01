@@ -39,42 +39,6 @@ it can see how it works.
 | **Mail / push** | nodemailer over SMTP; Web Push (VAPID) and Expo |
 | **Identity** | Email + password, and MitID (via an OIDC broker) for verified profiles |
 
-No Redis, no separate job runner, no ORM-level cache. One database, one service,
-one frontend.
-
-## Principles
-
-These are not aspirations: each one is enforced by something that fails when
-it is broken.
-
-**A shape is written down once.** Every request and response body is a Zod
-schema in `backend/src/schemas/`. That schema generates `openapi.json`, which
-generates `@theta/api-client`, which the frontend compiles against. Rename a
-field and the frontend stops building. Four CI gates keep the chain honest;
-see [`scripts/ci/`](scripts/ci/).
-
-**Visibility is a database predicate, not a habit.** Who may read what is one
-SQL expression in `backend/src/db/visibility.ts`, with row-level security
-underneath it as a backstop. A route that does not declare its visibility does
-not compile: `defineRoute` requires it, and `tsc` rejects a route that omits
-it. This exists because the old system assembled result sets from several
-tables and every branch had to *remember* to filter. One of them did not.
-
-**Rows, not encoded strings.** Attachments, polls and anonymity are columns and
-tables, not tokens inside a markdown body. Nothing needs parsing back out.
-
-**One door per concern.** One mail transport and one kill switch. One
-repository barrel: `test/chokepoint.test.ts` fails if a route reaches past it
-into a table. One definition of what a thread is.
-
-**Nothing is named after the system we came from.** No `topic`, no
-`post_number`, no `cooked`, no `raw`. `/api/v1` is written in the vocabulary of
-the product.
-
-**Comments say why.** What the code does is readable from the code. The
-comments are for the ruling that was made, the alternative that was rejected,
-and the failure that motivated it.
-
 ## Layout
 
 ```
