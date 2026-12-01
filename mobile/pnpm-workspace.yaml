@@ -41,3 +41,13 @@ patchedDependencies:
   react-native-enriched-html@1.2.0: patches/react-native-enriched-html@1.2.0.patch
   react-native-keyboard-controller@1.23.0: patches/react-native-keyboard-controller@1.23.0.patch
   react-native-screens@4.26.2: patches/react-native-screens@4.26.2.patch
+
+# Security floors for transitive dependencies whose dependent pins an exact
+# version, so `pnpm update` cannot move them. Same major as the pin, so the
+# dependent gets what it asked for in everything but the patch. Drop an entry
+# once the dependent's own pin reaches it.
+# - dompurify: react-native-enriched-html 1.2.0 pins 3.4.16; 3.4.17 is the
+#   first release patched for a Dependabot alert. Pure JS (the editor's HTML
+#   sanitising), no native code.
+overrides:
+  dompurify@3: ^3.4.17
