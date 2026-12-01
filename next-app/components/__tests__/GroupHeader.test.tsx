@@ -23,6 +23,8 @@ const copyText = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/hooks/useGroupChat", () => ({ useGroupChatLink: () => groupChatLink }));
 let groupChatLink: { href: string; unread: number; onClick: (e: { preventDefault: () => void }) => void } | null = null;
 vi.mock("@/lib/clipboard", () => ({ copyToClipboard: copyText }));
+// Bob (the `bob` experiment) has his own query and tests; here he is only the box around the card.
+vi.mock("@/experiments/bob/Bob", () => ({ BobStage: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock("next/link", () => ({
   __esModule: true,
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode; [k: string]: unknown }) => (

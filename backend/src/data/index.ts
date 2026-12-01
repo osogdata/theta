@@ -17,6 +17,7 @@ export * as signupRequestsRepo from "./signup-requests.ts";
 export * as botsRepo from "./bots.ts";
 export * as botTracesRepo from "./bot-traces.ts";
 export * as groupFeaturesRepo from "./group-features.ts";
+export * as bobRepo from "./bob.ts";
 export * as userFeaturesRepo from "./user-features.ts";
 export * as contentRepo from "./content.ts";
 export * as postReadsRepo from "./post-reads.ts";
