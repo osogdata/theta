@@ -47,7 +47,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@vitejs/plugin-react": "^5.1.4",
+    "@vitejs/plugin-react": "^6.3.0",
     "@vitest/coverage-v8": "4.0.18",
     "emojibase-data": "^17.0.0",
     "eslint": "^9",
