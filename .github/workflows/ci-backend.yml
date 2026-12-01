@@ -49,22 +49,26 @@ jobs:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
 
-  # TWO HALVES AT ONCE (2026-10-13): the tests were 7.6 of the job's 9 minutes,
-  # and each half gets its own runner, its own Postgres and its own OpenBao —
-  # the suite runs one file at a time against one database per process, so it
-  # cannot be spread over more workers on one machine, but it can over two
-  # machines. The typecheck and the footprint check run in the first half only.
+  # FOUR SHARDS AT ONCE: each gets its own runner, its own Postgres and its own
+  # OpenBao — the suite runs one file at a time against one database per
+  # process, so it cannot be spread over more workers on one machine, but it
+  # can over several machines. Two halves (2026-10-13) had grown to 9-11
+  # minutes each by 2026-12-01; four quarters cost ~1 min of setup apiece and
+  # halve the wall clock. The typecheck and the footprint check run in the
+  # first shard only.
+  # SHARD COUNT is in three places below: the job name, the matrix and the
+  # `--shard` flag. Change them together.
   backend:
-    name: Backend (${{ matrix.shard }}/2)
+    name: Backend (${{ matrix.shard }}/4)
     needs: changes
     if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
-      # Both halves to the end: a failure in one says nothing about the other.
+      # Every shard to the end: a failure in one says nothing about the others.
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     defaults:
       run:
         working-directory: backend
@@ -181,7 +185,7 @@ jobs:
       # is also the migration test: a migration that cannot apply to an empty
       # database fails the suite rather than the next deploy.
       - name: Tests
-        run: pnpm test --shard=${{ matrix.shard }}/2
+        run: pnpm test --shard=${{ matrix.shard }}/4
         env:
           # The suite runs every file in ONE worker (vitest.config.ts,
           # singleFork), and its heap peaks around 2.3-2.6 GB (measured with
@@ -197,7 +201,7 @@ jobs:
           OPENBAO_TEST_ROOT_TOKEN: root
 
   # THE REQUIRED CHECK — see `gate` in ci-frontend.yml. `backend` is a matrix,
-  # so its result is `success` only when both halves passed.
+  # so its result is `success` only when every shard passed.
   gate:
     name: Backend gate
     needs: [changes, backend]

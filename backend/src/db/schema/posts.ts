@@ -194,6 +194,12 @@ export const posts = pgTable(
     index("posts_parent_id_created_at_idx")
       .on(t.parentId, t.createdAt)
       .where(sql`${t.deletedAt} IS NULL`),
+    // The comment walks (`WITH RECURSIVE thread`): previews, the post page,
+    // fingerprints, counts. They walk THROUGH deleted comments (OSO-583), so
+    // they cannot use the partial index above, and without this one each walk
+    // read all of `posts` and ran RLS on every row (load test 2026-12-01:
+    // 1.3 s per feed page at 3k posts).
+    index("posts_parent_id_idx").on(t.parentId),
     // Everything in one container (an event's discussion, a conversation).
     index("posts_container_idx")
       .on(t.containerType, t.containerId, t.createdAt)

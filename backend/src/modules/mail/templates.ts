@@ -620,9 +620,9 @@ export function chat(lines: string[], head: { title: string; url: string; link: 
 /**
  * The call to action.
  *
- * `background-color` is declared before `background-image` on purpose: Gmail
- * and Outlook drop the gradient, and what they must be left holding is a solid
- * indigo button, not a transparent one with white text.
+ * A SOLID BUTTON, NO GRADIENT: Theta's buttons dropped the brand gradient
+ * (2026-12-01), and the mails follow. `center` puts it in the middle of the
+ * card, for a mail whose whole point is the one button.
  *
  * THE SPACE AROUND IT IS A TABLE ROW AND NOT A MARGIN. Outlook's Word renderer
  * drops margins on an inline-block anchor, so `margin-top:12px` was advisory
@@ -638,12 +638,17 @@ export function chat(lines: string[], head: { title: string; url: string; link: 
  * over it — a button visibly sagging out of its card. `last` says the foot
  * padding is the space, and 8 + 24 lands back on the same 32.
  */
-export function cta(url: string, label: string, options: { last?: boolean } = {}): string {
+export function cta(url: string, label: string, options: { last?: boolean; center?: boolean } = {}): string {
+  const table = options.center
+    ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>'
+    : '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>';
+  const align = options.center ? ' align="center"' : "";
+  const textAlign = options.center ? "text-align:center;" : "";
   return (
-    '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>' +
-    `<td style="padding:16px 0 ${options.last ? 8 : 24}px;">` +
+    table +
+    `<td${align} style="${textAlign}padding:16px 0 ${options.last ? 8 : 24}px;">` +
     `<a href="${escapeHtml(url)}" style="display:inline-block;padding:14px 32px;` +
-    `background-color:${BRAND.primary};background-image:${BRAND.gradient};color:#ffffff;` +
+    `background-color:${BRAND.primary};color:#ffffff;` +
     `border-radius:12px;font-size:15px;font-weight:600;line-height:1.2;text-decoration:none;">${escapeHtml(label)}</a>` +
     "</td></tr></table>"
   );
@@ -1300,20 +1305,29 @@ export function buildVerificationRequestEmail(args: {
  * unsubscribe link and no settings footer, like the account mails above. The
  * kill switch still applies; `deliverEmail` reads it.
  */
-export function buildVerificationAnnouncementEmail(args: { to: string; date: string }): ComposedEmail {
+export function buildVerificationAnnouncementEmail(args: {
+  to: string;
+  date: string;
+  /** The date has passed: the rule binds now, so the mail says "nu" and "siden", not "fra". */
+  passed?: boolean;
+}): ComposedEmail {
   const m = t(mailMessages);
   const url = appUrl(VERIFICATION_SETTINGS_PATH);
+  const subject = args.passed ? m.verificationAnnouncementPassedSubject : m.verificationAnnouncementSubject(args.date);
+  const title = args.passed ? m.verificationAnnouncementPassedHeading : m.verificationAnnouncementHeading;
+  const body = args.passed ? m.verificationAnnouncementPassedBody(args.date) : m.verificationAnnouncementBody(args.date);
+  const admins = args.passed ? m.verificationAnnouncementPassedAdmins : m.verificationAnnouncementAdmins(args.date);
   return {
     kind: "verification_announcement",
     to: args.to,
-    subject: m.verificationAnnouncementSubject(args.date),
+    subject,
     text: [
-      m.verificationAnnouncementHeading,
-      m.verificationAnnouncementBody(args.date),
+      title,
+      body,
       m.verificationAnnouncementHow,
       `${m.verificationAnnouncementCta}: ${url}`,
       m.verificationAnnouncementFallback,
-      m.verificationAnnouncementAdmins(args.date),
+      admins,
       m.verificationAnnouncementWhyTitle,
       m.verificationAnnouncementWhy,
       m.verificationAnnouncementDataTitle,
@@ -1323,12 +1337,12 @@ export function buildVerificationAnnouncementEmail(args: { to: string; date: str
       m.verificationAnnouncementFine,
     ].join("\n\n"),
     html: layout(
-      heading(m.verificationAnnouncementHeading) +
-        paragraph(m.verificationAnnouncementBody(args.date)) +
+      heading(title) +
+        paragraph(body) +
         paragraph(m.verificationAnnouncementHow) +
-        cta(url, m.verificationAnnouncementCta) +
+        cta(url, m.verificationAnnouncementCta, { center: true }) +
         paragraph(m.verificationAnnouncementFallback) +
-        paragraph(m.verificationAnnouncementAdmins(args.date)) +
+        paragraph(admins) +
         // Why we ask and what we keep, after what to do: the same promises as the settings page.
         paragraphHtml(`<strong>${escapeHtml(m.verificationAnnouncementWhyTitle)}</strong>`) +
         paragraph(m.verificationAnnouncementWhy) +

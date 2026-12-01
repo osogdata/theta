@@ -152,8 +152,17 @@ export default defineMessages({
     verificationAnnouncementBody: (date: string) =>
       `Fra ${date} skal alle på Theta have bekræftet, hvem de er, for at kunne skrive opslag, ` +
       "kommentere, reagere, sende beskeder og blive medlem af grupper. Du kan stadig læse med uden.",
+    // Once the date has passed (OSO-1577): the same mail, saying it is so now.
+    verificationAnnouncementPassedSubject: "Nu skal du være verificeret for at deltage på Theta",
+    verificationAnnouncementPassedHeading: "Verificering er nu et krav",
+    verificationAnnouncementPassedBody: (date: string) =>
+      `Siden ${date} skal alle på Theta have bekræftet, hvem de er, for at kunne skrive opslag, ` +
+      "kommentere, reagere, sende beskeder og blive medlem af grupper. Du kan stadig læse med.",
+    verificationAnnouncementPassedAdmins:
+      "Administrerer du en gruppe? Indtil du er verificeret, kan du ikke godkende medlemmer, fjerne " +
+      "indhold eller ændre gruppens indstillinger.",
     verificationAnnouncementHow: "Det tager under et minut med MitID.",
-    verificationAnnouncementCta: "Verificer med MitID",
+    verificationAnnouncementCta: "Verificer din bruger",
     verificationAnnouncementFallback:
       "Har du ikke MitID? Så kan du samme sted bede om et kort videomøde med os, hvor du viser " +
       "billedlegitimation med dit CPR-nummer. Også der gemmer vi kun en envejskode af nummeret, ikke " +
@@ -352,8 +361,16 @@ export default defineMessages({
     verificationAnnouncementBody: (date) =>
       `From ${date}, everyone on Theta needs to have confirmed who they are in order to post, ` +
       "comment, react, send messages and join groups. You can still read without it.",
+    verificationAnnouncementPassedSubject: "You now need to be verified to take part on Theta",
+    verificationAnnouncementPassedHeading: "Verification is now a requirement",
+    verificationAnnouncementPassedBody: (date) =>
+      `Since ${date}, everyone on Theta needs to have confirmed who they are in order to post, ` +
+      "comment, react, send messages and join groups. You can still read along.",
+    verificationAnnouncementPassedAdmins:
+      "Do you administer a group? Until you are verified, you can't approve members, remove " +
+      "content or change the group's settings.",
     verificationAnnouncementHow: "It takes less than a minute with MitID.",
-    verificationAnnouncementCta: "Verify with MitID",
+    verificationAnnouncementCta: "Verify your account",
     verificationAnnouncementFallback:
       "Don't have MitID? Then, in the same place, you can ask for a short video meeting with us, where " +
       "you show photo ID carrying your CPR number. There too we keep only a one-way code of the " +
@@ -579,6 +596,13 @@ export default defineMessages({
     verificationAnnouncementBody: (date) =>
       `${date} aallarnerfigalugu Theta-mi kikkut tamarmik kinaassutsiminnik uppernarsaasimassapput, allagarsiussanik allannissamut, ` +
       "oqaaseqarnissamut, qisuariarnissamut, oqariartuutinik nassiussinissamut eqimattanilu ilaasortanngornissamut. Uppernarsarneqanngikkaluarlutit suli atuarsinnaavutit.",
+    // Placeholders for the translator (OSO-1577): klPending, so readers get the Danish.
+    verificationAnnouncementPassedSubject: "Theta-mi peqataaniaruit uppernarsarneqarsimassaatit",
+    verificationAnnouncementPassedHeading: "Uppernarsaaneq piumasaqaataalissaaq",
+    verificationAnnouncementPassedBody: (date) =>
+      `${date} aallarnerfigalugu Theta-mi kikkut tamarmik kinaassutsiminnik uppernarsaasimassapput.`,
+    verificationAnnouncementPassedAdmins:
+      "Eqimattamik aqutsisuuvit? Uppernarsarneqarnissavit tungaanut ilaasortanik akuersisinnaanngilatit.",
     verificationAnnouncementHow: "MitID atorlugu minutsi ataaseq inorlugu sivisussuseqarpoq.",
     verificationAnnouncementCta: "Kinaassutsit MitID atorlugu uppernarsaruk",
     verificationAnnouncementFallback:
@@ -646,6 +670,8 @@ export default defineMessages({
     "verificationAnnouncementFine", "verificationAnnouncementHash",
     "verificationAnnouncementHeading", "verificationAnnouncementHow",
     "verificationAnnouncementMore", "verificationAnnouncementSubject",
+    "verificationAnnouncementPassedAdmins", "verificationAnnouncementPassedBody",
+    "verificationAnnouncementPassedHeading", "verificationAnnouncementPassedSubject",
     "verificationAnnouncementWhy", "verificationAnnouncementWhyTitle",
   ],
 });

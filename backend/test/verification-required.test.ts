@@ -1624,6 +1624,35 @@ describe("the announcement mail", () => {
     expect((await send(boss.cookie)).statusCode).toBe(202);
   });
 
+  it("says \"nu\" and \"siden\" when it is sent after the date", async () => {
+    await admin`DELETE FROM verification_announcements`;
+    const boss = await person({ admin: true, verified: true });
+    const lurker = await person({ name: "Sen Læser" });
+    const english = await person({ name: "Late Reader" });
+    await admin`UPDATE users SET locale = 'en' WHERE id = ${english.id}`;
+    requiredFrom("2026-11-30");
+    expect(verificationPolicy().enforced).toBe(true);
+    expect((await send(boss.cookie)).statusCode).toBe(202);
+
+    await runVerificationAnnouncementJob({ requiredFrom: "2026-11-30" });
+    const mails = outbox.ofKind("verification_announcement");
+    const danish = mails.find((m) => m.to === lurker.email)!;
+    expect(danish.subject).toBe("Nu skal du være verificeret for at deltage på Theta");
+    expect(danish.text).toContain("Verificering er nu et krav");
+    expect(danish.text).toContain("Siden 30. november 2026 skal alle på Theta");
+    expect(danish.text).toContain("Indtil du er verificeret, kan du ikke godkende medlemmer");
+    expect(danish.text).not.toMatch(/Fra 30\. november/);
+    expect(danish.text).toMatch(/Har du ikke MitID/);
+    expect(`${danish.subject}${danish.text}${danish.html}`).not.toContain("—");
+    // One solid, centred button: "Verificer din bruger".
+    expect(danish.html).toContain(">Verificer din bruger</a>");
+    expect(danish.html).toMatch(/<td align="center" style="text-align:center;/);
+    expect(danish.html).not.toMatch(/<a [^>]*background-image[^>]*>Verificer din bruger/);
+    const en = mails.find((m) => m.to === english.email)!;
+    expect(en.subject).toBe("You now need to be verified to take part on Theta");
+    expect(en.text).toContain("Since 30 November 2026");
+  });
+
   it("does not spend the send while mail is switched off", async () => {
     await admin`DELETE FROM verification_announcements`;
     const boss = await person({ admin: true, verified: true });

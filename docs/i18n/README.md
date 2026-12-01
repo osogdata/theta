@@ -216,7 +216,7 @@ or å in it, and a module with no `kl` block.
 
 Native speakers review the translations in a separate app that lives in the
 private repo
-[ogtal/theta-translation-review](https://github.com/ogtal/theta-translation-review).
+[osogdata/theta-translation-review](https://github.com/osogdata/theta-translation-review).
 It is served at https://oversaet.theta.dk, but only while a review round is
 open. The app reads the messages modules and glossaries from a checkout of
 this repo. It never writes code itself: a reviewer's corrections come back as

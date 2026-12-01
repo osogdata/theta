@@ -16,8 +16,8 @@
  *   src/etl/transform/body.ts      0-9 a-z A-Z   (correct)
  *   src/modules/content/legacy.ts  0-9 A-Z a-z   (wrong)
  *
- * (The ETL is deleted — the cutover ran; `git log --all --diff-filter=D --
- * backend/src/etl` recovers it. The correct alphabet lives HERE now, and the
+ * (The ETL is deleted — the cutover ran; it is in the private pre-release
+ * history, see AGENTS.md → Layout. The correct alphabet lives HERE now, and the
  * four real token/sha1 pairs from the live corpus that pinned it — plus the
  * `upload://f.png` vector that the wrong table got away with — are in
  * `test/content-legacy.test.ts`.)

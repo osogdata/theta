@@ -102,7 +102,7 @@ and **Docker** (or Podman) for Postgres.
 docker compose up -d                 # Postgres 17 on 127.0.0.1:5432
 pnpm install                         # root workspace: next-app + packages/*
 cd backend && pnpm install           # backend is its own workspace root
-cp .env.example .env                 # works as-is for local development
+cp .env.example .env                 # works as-is locally (dev keys, loopback only)
 pnpm db:migrate
 pnpm db:seed                         # made-up people, groups and posts (local only)
 pnpm dev                             # API on :4000
