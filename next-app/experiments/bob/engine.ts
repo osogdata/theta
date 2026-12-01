@@ -5,8 +5,8 @@
  * He is drawn on a pixel grid (one grid pixel = `PX` CSS pixels) into a small
  * offscreen canvas, then scaled up without smoothing, so every squash, tilt
  * and roll stays chunky. Side view with gravity: his floor is the bottom of
- * the stage (the bottom of the group's tab row), and he never leaves the
- * stage, not even when thrown.
+ * the stage (the inside bottom edge of the group card), and he never leaves
+ * the stage, not even when thrown.
  *
  * Nothing he does is stored or sent anywhere.
  */
@@ -180,7 +180,7 @@ export function drawBob(g: CanvasRenderingContext2D, o: Face) {
 type Particle = { type: "crumb" | "z"; x: number; y: number; vx: number; vy: number; life: number; age: number };
 
 export interface BobOptions {
-  /** The positioned element he lives in: the group card and its tab row. */
+  /** The positioned element he lives in: the group card. */
   stage: HTMLElement;
   canvas: HTMLCanvasElement;
   /** The invisible button over him: the thing you poke, drag and focus. */

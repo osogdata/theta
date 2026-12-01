@@ -1,8 +1,8 @@
 # Experiment: Bob, the group's feta (`bob`)
 
 A little pixelated cube of feta who lives on a group page: he stands on the
-group's tab row, under its card, and hops (sometimes inches, shuffles or tips
-over) back and forth. You can poke him (four quick pokes make him grumpy and he
+bottom edge of the group's card, inside it, and hops (sometimes inches,
+shuffles or tips over) back and forth. You can poke him (four quick pokes make him grumpy and he
 moves away), pick him up and drop or throw him within the card, and his eyes
 follow your pointer. Left alone he looks around, blinks, stretches and naps. No
 games, nothing to feed, nothing he needs. He is silent.
@@ -17,8 +17,9 @@ games, nothing to feed, nothing he needs. He is silent.
   long-press him) tucks him away in that browser, per group
   (`localStorage` `theta:bob:asleep:<groupId>`); the "zzz" in the card's
   corner wakes him.
-- **Covers a tab:** he stands in front of the tab row, so the tab he stands on
-  is his to click until he moves or someone drags him off. Accepted.
+- **Covers the card:** he stands in front of the card's content, so whatever
+  is under him (a member avatar, say) is his to click until he moves or someone
+  drags him off. Accepted.
 - **Reduced motion:** he stays put, still blinks, watches and squishes (less).
 - **Web only.** The app shows no Bob.
 - Design sheet with the four looks that were considered (Crumbly won):
@@ -29,7 +30,7 @@ games, nothing to feed, nothing he needs. He is silent.
 | file | what |
 |---|---|
 | `engine.ts` | Bob himself: drawing (a 24×24 sprite at 3×), squash and stretch, gaits, gravity, pokes, drag and throw, eyes, naps. No React |
-| `Bob.tsx` | `BobStage`, the box around the card and tabs he lives in; his canvas, his button and his menu; the "zzz" |
+| `Bob.tsx` | `BobStage`, the box around the card he lives in; his canvas, his button and his menu; the "zzz" |
 | `BobSetting.tsx` | the group admins' switch on Indstillinger |
 | `useBob.ts` | `GET`/`PUT /groups/{ref}/bob`, and the per-browser "asleep" |
 | `messages.ts` | its UI text (kl is Danish until reviewed) |
@@ -37,7 +38,7 @@ games, nothing to feed, nothing he needs. He is silent.
 
 ## Touch points
 
-- `next-app/components/GroupHeader.tsx` — `<BobStage>` wraps the card and the tab row — remove the wrapper and its import, leaving `<Card>` and the `TabRow` block as they were
+- `next-app/components/GroupHeader.tsx` — `<BobStage>` wraps the card — remove the wrapper and its import, leaving `<Card>` as it was
 - `next-app/components/__tests__/GroupHeader.test.tsx` — mocks `BobStage` as a bare wrapper — remove the mock
 - `next-app/components/__tests__/GroupHeader.en.test.tsx` — the same mock — remove it
 - `next-app/app/grupper/[slug]/admin/indstillinger/SettingsBody.tsx` — `<BobSetting group={group} />` after the rules section — remove it and its import

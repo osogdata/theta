@@ -311,8 +311,9 @@ export function GroupHeader({ group }: { group: Group }) {
      * One element owning both is what makes that unrepresentable: a frame
      * cannot outlive its contents when it IS its contents' element.
      */}
-    {/* The `bob` group experiment: the card and its tabs share one box, the
-        stage he walks on (experiments/bob). Without him it is a plain box. */}
+    {/* The `bob` group experiment: the box around the card is the stage he
+        walks on, its bottom his floor (experiments/bob). Without him it is a
+        plain box. */}
     <BobStage group={group}>
     <Card>
     {/* No bottom border of its own: the card's frame above is the edge. A
@@ -546,6 +547,7 @@ export function GroupHeader({ group }: { group: Group }) {
       />
     </div>
     </Card>
+    </BobStage>
       {/* UNDER THE CARD, ON THE PAGE'S OWN GROUND: the tabs are the group's
           pages, not part of its card, and are the site's one tab row
           (`ui/TabRow`), which fades where there is more to scroll (OSO-545).
@@ -604,7 +606,6 @@ export function GroupHeader({ group }: { group: Group }) {
           )}
         </TabRow>
       )}
-    </BobStage>
     </>
   );
 }

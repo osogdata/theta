@@ -9,20 +9,19 @@ import { useBobAsleep, useGroupBob } from "./useBob";
 import m from "./messages";
 
 /**
- * BOB'S STAGE: the group card and the tab row under it, in one positioned box.
+ * BOB'S STAGE: the group card, in one positioned box. He stands on its inside
+ * bottom edge and stays within it.
  *
  * Always the same wrapper, Bob or no Bob, so turning him on never remounts the
- * card. `space-y-4` repeats the page column's own spacing (GroupFrame), so the
- * card and the tabs sit exactly as they did as its direct children. Bob goes
- * FIRST: he is absolutely placed, and the last child must stay the tab row,
- * which `space-y` leaves without a bottom margin.
+ * card. The box takes the card's place in the page column, so the column's
+ * spacing (GroupFrame's `space-y-4`) still falls between it and the tabs.
  */
 export function BobStage({ group, children }: { group: Group; children: ReactNode }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const { data } = useGroupBob(group);
   const on = data?.granted === true && data.enabled;
   return (
-    <div ref={stageRef} className="relative space-y-4">
+    <div ref={stageRef} className="relative">
       {on && <BobSlot key={group.id} groupId={group.id} stageRef={stageRef} />}
       {children}
     </div>
