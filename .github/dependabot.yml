@@ -7,9 +7,11 @@
 #
 # NO MAJOR VERSIONS. A major bump is a migration (a queue schema, a database
 # driver, a compiler), not a routine update, so it is planned as its own issue
-# and done by hand. Routine updates ignore semver-major for every npm package.
-# Security fixes are not affected: "Dependabot security updates" (on in the
-# repo settings) opens a PR for a vulnerable package whatever this file says.
+# and done by hand. Updates ignore semver-major for every npm package.
+# THE IGNORE RULES APPLY TO SECURITY UPDATES TOO: a vulnerability whose only fix
+# is a new major gets an alert on the Security tab but no automatic PR (that is
+# how the nodemailer 7 to 10 PR was closed). Check the alerts, and do those
+# upgrades by hand.
 #
 # Mobile also ignores React Native minors: they move with the Expo SDK and are
 # upgraded by hand (`npx expo install --fix`), and any native change needs a
