@@ -51,7 +51,7 @@
     "markdown-it": "^14.1.0",
     "nodemailer": "^7.0.13",
     "oidc-provider": "9.12.2",
-    "pg-boss": "^11.0.4",
+    "pg-boss": "^12.40.0",
     "pino-std-serializers": "7.1.0",
     "postgres": "^3.4.7",
     "sanitize-html": "^2.17.7",
