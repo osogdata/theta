@@ -211,6 +211,10 @@ else
          template does not define is carried over below."
   fi
   THETA_MASTER_KEYS="k1:$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
+  # Its own DM KEK too, not the published dev one: the backend binds loopback
+  # here, so config.ts would accept the dev KEK — but the box is public behind
+  # its reverse proxy, and DMs wrapped with a key in the repo are readable.
+  DM_LOCAL_KEK="$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
   sed \
     -e "s#^DATABASE_URL=.*#DATABASE_URL=postgres://theta_app:theta_app@127.0.0.1:5432/$DB_NAME#" \
     -e "s#^DATABASE_ADMIN_URL=.*#DATABASE_ADMIN_URL=postgres://theta:theta@127.0.0.1:5432/$DB_NAME#" \
@@ -218,6 +222,7 @@ else
     -e "s#^FRONTEND_URL=.*#FRONTEND_URL=https://$DOMAIN#" \
     -e "s#^COOKIE_SECURE=.*#COOKIE_SECURE=1#" \
     -e "s#^\# THETA_MASTER_KEYS=.*#THETA_MASTER_KEYS=$THETA_MASTER_KEYS#" \
+    -e "s#^\# DM_LOCAL_KEK=.*#DM_LOCAL_KEK=$DM_LOCAL_KEK#" \
     -e "s#^PORT=.*#PORT=$BACKEND_PORT#" \
     -e "s#^THETA_JOBS=.*#THETA_JOBS=enqueue#" \
     -e "s#^THETA_EMAILS_ENABLED=.*#THETA_EMAILS_ENABLED=0#" \
@@ -233,7 +238,7 @@ else
     echo "  carried over the keys from $CARRIED that the template does not define"
   fi
   chmod 600 backend/.env
-  echo "  written for https://$DOMAIN against database $DB_NAME, with a fresh THETA_MASTER_KEYS"
+  echo "  written for https://$DOMAIN against database $DB_NAME, with a fresh THETA_MASTER_KEYS and DM_LOCAL_KEK"
   echo "  THETA_EMAILS_ENABLED=0 — leave it that way. See the note at the end."
 fi
 mkdir -p backend/var/uploads

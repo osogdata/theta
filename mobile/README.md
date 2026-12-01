@@ -50,7 +50,7 @@ npx eas-cli whoami                 # → os-and-data-fmba
 **Builds** upload from disk, and EAS packs the whole git root: build only from
 a clean checkout (`requireCommit` enforces it), never from one with local
 untracked files. **Workflows** run from GitHub — the EAS project is connected
-to `ogtal/theta-app` with base directory `/mobile` — so always pass `--ref`:
+to `osogdata/theta` with base directory `/mobile` — so always pass `--ref`:
 
 ```sh
 npx eas-cli workflow:run .eas/workflows/e2e-ios.yml --ref feat/mobile-shell

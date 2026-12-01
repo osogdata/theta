@@ -6,10 +6,15 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
  * reads; the DNS answer is public so the SSRF guard runs as it does live.
  */
 vi.mock("node:dns/promises", () => ({
-  lookup: async () => [{ address: "93.184.216.34", family: 4 }],
+  // One name that resolves inside, for the redirect re-checks; every other public.
+  lookup: async (host: string) => [
+    { address: host === "internal.example.com" ? "10.0.0.5" : "93.184.216.34", family: 4 },
+  ],
 }));
 
-const { fetchExternalPreview, fetchGuarded } = await import("../src/modules/link-previews/fetch.ts");
+const { fetchExternalPreview, fetchGuarded, guardedDispatcher } = await import(
+  "../src/modules/link-previews/fetch.ts"
+);
 
 let reads = 0;
 function body(text: string): ReadableStream<Uint8Array> {
@@ -22,11 +27,18 @@ function body(text: string): ReadableStream<Uint8Array> {
   }, { highWaterMark: 0 }); // no pull until somebody reads
 }
 
-let answer: () => Response;
-vi.stubGlobal("fetch", async () => answer());
+let answer: (url: string) => Response;
+/** Every request that went out: where, and through which dispatcher. */
+let calls: Array<{ url: string; dispatcher: unknown }> = [];
+vi.stubGlobal("fetch", async (input: string | URL, init?: { dispatcher?: unknown }) => {
+  const url = input.toString();
+  calls.push({ url, dispatcher: init?.dispatcher });
+  return answer(url);
+});
 
 beforeEach(() => {
   reads = 0;
+  calls = [];
 });
 afterAll(() => {
   vi.unstubAllGlobals();
@@ -92,4 +104,30 @@ describe("fetchGuarded", () => {
     };
     expect(await fetchGuarded("http://127.0.0.1/", { accept: "*/*" })).toBeNull();
   });
+
+  it("sends every hop through the connect-time guard", async () => {
+    answer = (url) =>
+      url.endsWith("/start")
+        ? new Response(null, { status: 302, headers: { location: "/end" } })
+        : new Response("ok", { status: 200, headers: { "content-type": "text/plain" } });
+    expect(await fetchGuarded("https://www.example.com/start", { accept: "*/*" })).toMatchObject({ status: 200 });
+    expect(calls.map((c) => c.url)).toEqual(["https://www.example.com/start", "https://www.example.com/end"]);
+    // The pre-check is not the guard (see `isAllowedUrl`); the dispatcher is.
+    for (const call of calls) expect(call.dispatcher).toBe(guardedDispatcher);
+  });
+
+  for (const [target, why] of [
+    ["http://169.254.169.254/latest/meta-data/", "a private literal"],
+    ["http://[::ffff:7f00:1]/", "an IPv6 literal"],
+    ["http://internal.example.com/", "a name that resolves inside"],
+  ] as const) {
+    it(`refuses a redirect to ${why} without requesting it`, async () => {
+      answer = (url) =>
+        url.startsWith("https://www.example.com/")
+          ? new Response(null, { status: 302, headers: { location: target } })
+          : new Response("internal", { status: 200, headers: { "content-type": "text/html" } });
+      expect(await fetchGuarded("https://www.example.com/go", { accept: "*/*" })).toBeNull();
+      expect(calls.map((c) => c.url)).toEqual(["https://www.example.com/go"]);
+    });
+  }
 });

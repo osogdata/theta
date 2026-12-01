@@ -41,8 +41,10 @@ wrapper), `lib/types.ts` (its wire types) and `lib/api/v1-compat.ts` (which
 mapped v1 shapes onto legacy ones) are all deleted, and `ratchets.json` keeps
 `legacySurfaceAllowlist` empty so nothing reintroduces the old surface. Comments
 across `lib/` still cite those files as the origin of a rule — those citations
-are historical and still accurate. To read one, find the deleting commit and
-take the file from its parent:
+are historical and still accurate. Those files are in the pre-release history,
+which is not public; the team reads one in the private archive
+(`osogdata/theta-app-archive`) by finding the deleting commit and taking the
+file from its parent:
 
 ```bash
 git log --all --diff-filter=D -- next-app/lib/legacy-api.ts

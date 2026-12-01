@@ -86,7 +86,7 @@ docs/           design, i18n and accessibility notes
 docker compose up -d                 # Postgres
 pnpm install                         # root workspace: next-app + packages/*
 cd backend && pnpm install           # backend is its own workspace root
-cp .env.example .env
+cp .env.example .env                 # dev keys: loopback only, see backend/README.md
 pnpm db:migrate
 pnpm db:seed                         # made-up people, groups and posts (local only)
 pnpm dev                             # :4000

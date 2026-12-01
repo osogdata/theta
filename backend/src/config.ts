@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { z } from "zod";
 import { parseTrustProxy, type TrustProxyOption } from "./auth/trust-proxy.ts";
 import { DEV_MASTER_KEYS, KEY_ID_PATTERN, parseMasterKeys } from "./crypto/key-ring.ts";
@@ -193,7 +194,8 @@ const schema = z.object({
    * cursor is keyed by an HKDF derivation of one of these, per purpose. New
    * values use THETA_ACTIVE_KEY_ID; every key in the ring still verifies, so a
    * rotation is "add k2, make it active, remove k1 later" — see
-   * theta-internal/runbooks/rotate-master-key.md. Required in production.
+   * theta-internal/runbooks/rotate-master-key.md. Required in production; the
+   * dev default is refused anywhere but local development (assertDevKeysAllowed).
    */
   THETA_MASTER_KEYS: z.string().min(1).default(DEV_MASTER_KEYS),
   THETA_ACTIVE_KEY_ID: z.string().regex(KEY_ID_PATTERN).default("k1"),
@@ -204,11 +206,18 @@ const schema = z.object({
    * Production refuses `local` unless SENTRY_ENVIRONMENT is stage.
    */
   DM_KEY_PROVIDER: z.enum(["openbao", "local"]).default("local"),
-  /** 32 bytes, base64. Stage sets its own; unset = the fixed dev KEK. */
+  /** 32 bytes, base64. Stage sets its own; unset = the fixed dev KEK, local development only. */
   DM_LOCAL_KEK: z.string().min(1).default(DEV_DM_LOCAL_KEK),
   OPENBAO_ADDR: z.string().default(""),
-  /** `token` is for the dev-server test and local development; refused in production. */
+  /** `token` is for the dev-server test and local development; refused anywhere else. */
   OPENBAO_AUTH: z.enum(["kubernetes", "token"]).default("kubernetes"),
+  /**
+   * `1` = accept the published dev keys (the dev ring, the dev KEK, static
+   * OpenBao token auth) on a non-loopback HOST — a container or VM you reach
+   * from your own machine. Never honoured in production. See
+   * `assertDevKeysAllowed`.
+   */
+  THETA_ALLOW_DEV_KEYS: booleanish.default(false),
   OPENBAO_TOKEN: z.string().default(""),
   OPENBAO_K8S_MOUNT: z.string().default("k8s-backend"),
   /** `theta-backend` for web and worker; `theta-dm-rotate` for the monthly rewrap job. */
@@ -997,6 +1006,53 @@ function verificationRequiredFrom(value: string | null): { date: string; from: D
   return { date: value, from: from ?? new Date(utc - 3_600_000) };
 }
 
+/**
+ * THE DEV KEYS FAIL CLOSED. The dev ring and the dev KEK are in this
+ * repository, which is public: a process running on them issues invite and
+ * session tokens anybody can forge and wraps DM keys anybody can unwrap. The
+ * production checks above only fire on `NODE_ENV=production`, and NODE_ENV
+ * defaults to `development` — so without this, a staging box or a fork that
+ * forgot the one variable would boot on published keys and say nothing.
+ *
+ * So outside production they need BOTH:
+ *   - NODE_ENV set explicitly to development or test (the schema default
+ *     does not count — an unset NODE_ENV is the forgetful deploy itself), and
+ *   - a loopback HOST, or THETA_ALLOW_DEV_KEYS=1 for a container or VM you
+ *     reach from your own machine.
+ *
+ * Why not flip the NODE_ENV default to production instead: it also turns on
+ * secure cookies, the DB CA requirement and the mail checks, which would make
+ * every ad-hoc tool run and fresh checkout fail on things that are not
+ * secrets. This guards exactly the keys.
+ *
+ * A loopback HOST is not proof of being unreachable — a reverse proxy can
+ * front it — which is why scripts/setup-dev-box.sh writes its own keys.
+ */
+function assertDevKeysAllowed(env: z.infer<typeof schema>, devMaterial: readonly string[]): void {
+  if (devMaterial.length === 0) return;
+  const nodeEnvExplicit = process.env.NODE_ENV !== undefined && process.env.NODE_ENV !== "";
+  const local = isLoopbackHost(env.HOST) || env.THETA_ALLOW_DEV_KEYS;
+  if (nodeEnvExplicit && local) return;
+  const why = !nodeEnvExplicit
+    ? "NODE_ENV is not set"
+    : `HOST=${env.HOST} is not a loopback address`;
+  throw new Error(
+    `Refusing to boot on the published development keys (${why}):\n` +
+      devMaterial.map((m) => `  ${m}\n`).join("") +
+      "They are in the public source, so tokens signed with them can be forged. " +
+      "Set the variables above, or — for local development only — set NODE_ENV=development " +
+      "and bind HOST=127.0.0.1 (or set THETA_ALLOW_DEV_KEYS=1).",
+  );
+}
+
+function isLoopbackHost(host: string): boolean {
+  const h = host.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (h === "localhost") return true;
+  if (isIP(h) === 4) return h.startsWith("127.");
+  if (isIP(h) === 6) return h === "::1" || h === "0:0:0:0:0:0:0:1";
+  return false;
+}
+
 let cached: Config | null = null;
 
 export function config(): Config {
@@ -1024,7 +1080,8 @@ export function config(): Config {
   // production ring, not only as the whole value — "k1:<dev>,k2:<real>" would
   // otherwise verify tokens anybody with the source could forge.
   const devKey = parseMasterKeys(DEV_MASTER_KEYS).get("k1")!;
-  if (isProduction && [...masterKeys.values()].some((k) => k.equals(devKey))) {
+  const ringHasDevKey = [...masterKeys.values()].some((k) => k.equals(devKey));
+  if (isProduction && ringHasDevKey) {
     throw new Error("THETA_MASTER_KEYS must be set in production (it contains the dev key)");
   }
 
@@ -1051,6 +1108,17 @@ export function config(): Config {
   }
   if (isProduction && env.DM_KEY_PROVIDER === "openbao" && env.OPENBAO_AUTH === "token") {
     throw new Error("OPENBAO_AUTH=token is for tests and development; production uses kubernetes auth");
+  }
+  // Production refuses all three above. Everything else gets them only when
+  // it is demonstrably a development process — see assertDevKeysAllowed.
+  if (!isProduction) {
+    assertDevKeysAllowed(env, [
+      ringHasDevKey && "THETA_MASTER_KEYS (set your own: k1:$(openssl rand -base64 32))",
+      env.DM_KEY_PROVIDER === "local" && dmLocalKek.equals(parseLocalKek(DEV_DM_LOCAL_KEK)) &&
+        "DM_LOCAL_KEK (set your own: $(openssl rand -base64 32))",
+      env.DM_KEY_PROVIDER === "openbao" && env.OPENBAO_AUTH === "token" &&
+        "OPENBAO_AUTH=token (use kubernetes auth)",
+    ].filter((v): v is string => typeof v === "string"));
   }
 
   /**
