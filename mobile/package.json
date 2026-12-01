@@ -43,7 +43,7 @@
     "expo-updates": "~57.0.28",
     "expo-video": "~57.0.5",
     "expo-web-browser": "~57.0.3",
-    "qrcode-generator": "1.4.4",
+    "qrcode-generator": "2.0.4",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.86.3",
