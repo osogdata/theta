@@ -121,6 +121,17 @@ cp .env.example .env          # then edit; THETA_MASTER_KEYS is required in prod
 pnpm dev                      # or: node --experimental-strip-types src/index.ts
 ```
 
+The template boots on the **published development keys** (the dev
+`THETA_MASTER_KEYS` ring and the dev `DM_LOCAL_KEK`). They are in this
+repository, so anything signed or encrypted with them is forgeable and
+readable. `config.ts` therefore accepts them only when `NODE_ENV` is set
+explicitly to `development` or `test` **and** `HOST` is a loopback address;
+otherwise the boot fails and names the variables to set. Anything reachable
+by someone other than you — even behind a reverse proxy on loopback — should
+set its own (`echo "k1:$(openssl rand -base64 32)"`, `openssl rand -base64 32`).
+A container or VM you reach only from your own machine can opt in with
+`THETA_ALLOW_DEV_KEYS=1`; production never honours it.
+
 ```bash
 $ curl -s localhost:4000/health
 {"status":"ok","database":"ok","database_latency_ms":24.48,"uptime_s":6}
