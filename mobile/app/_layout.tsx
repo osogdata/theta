@@ -46,7 +46,7 @@ export default wrapRoot(RootLayout);
  * Fixture mode speaks Danish unless the browser says otherwise: on the web
  * target, `localStorage.theta_fixture_locale = "kl"` (or "en") before load
  * shows the fixture screens in that language — how the translation-review
- * capture (ogtal/theta-translation-review) photographs them, and a quick look
+ * capture (osogdata/theta-translation-review) photographs them, and a quick look
  * for anyone else.
  */
 function fixtureLocale() {

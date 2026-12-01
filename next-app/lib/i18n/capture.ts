@@ -2,7 +2,7 @@ import type { MessageShape, Messages } from "./core";
 
 /**
  * CAPTURE MODE — for the translation-review app only: the private repo
- * https://github.com/ogtal/theta-translation-review, live at oversaet.theta.dk
+ * https://github.com/osogdata/theta-translation-review, live at oversaet.theta.dk
  * while a review round is open.
  *
  * A build made with `NEXT_PUBLIC_I18N_CAPTURE=1` wraps every message in

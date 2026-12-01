@@ -19,11 +19,11 @@ PBKDF2 hashes transparently rehashed on first sign-in), the repository
 chokepoint, the markdown pipeline and the shared HTTP conventions.
 
 **The ETL is gone.** `src/etl/` held the one-shot migration off the live
-Discourse database — 100,949 users, 47,514 groups, 122,613 memberships, 7,431
-posts, 144,904 stat snapshots, every count reconciled against the source and
-every deliberate drop declared. The production cutover has run, so the code was
+Discourse database, every count reconciled against the source and every
+deliberate drop declared. The production cutover has run, so the code was
 deleted along with `tools/dm-fixture/`, `tools/uploads-fixture/` and
-`tools/etl-k8s/`. Recover any of it with
+`tools/etl-k8s/`. That history is not public; the team recovers any of it
+from the private archive (`osogdata/theta-app-archive`) with
 `git log --all --diff-filter=D -- backend/src/etl` and
 `git show <sha>^:backend/src/etl/<file>`. Comments below and throughout `src/`
 still cite `src/etl/...` as the origin of a rule; the rules still bind, and the
@@ -563,9 +563,8 @@ Two directions, one domain (`src/routes/v1/uploads.ts`, `src/data/uploads.ts`,
 `enable_s3_uploads = false` — Discourse's local file store. Production runs
 SeaweedFS behind the S3 API with path-style addressing and a CDN in front; the
 three patches the plugin carried for exactly that are the reason the storage
-driver is swappable here. (`discourse-plugin/` is deleted — recover the file
-with `git log --all --diff-filter=D -- discourse-plugin` and then
-`git show <sha>^:<path>`.) Anything hardcoded to one is broken on the other.
+driver is swappable here. (`discourse-plugin/` is deleted, in history that
+is not public; see `AGENTS.md` → *Layout*.) Anything hardcoded to one is broken on the other.
 
 ```
 UPLOADS_DRIVER=local            a directory tree under UPLOADS_LOCAL_ROOT
@@ -613,8 +612,8 @@ address that only works because every row holds that one shape. If you add a
 writer to `uploads.url`, it builds the reference; it does not copy a path.
 
 `src/modules/uploads/store.ts` and `src/modules/media/url.ts` carry the same
-statement next to the code. Their `src/etl/...` citations are historical —
-`git log --all --diff-filter=D -- backend/src/etl` recovers the shape table.
+statement next to the code. Their `src/etl/...` citations are historical — the
+shape table is in the private pre-release history (`AGENTS.md` → *Layout*).
 
 ### Checking a whole corpus resolves
 

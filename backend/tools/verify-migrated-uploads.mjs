@@ -5,8 +5,8 @@
  * upload through every URL shape that addresses it. Nothing here writes.
  *
  * Written for `theta_port`, the Discourse migration's target. That migration
- * has run and `src/etl/` is deleted (`git log --all --diff-filter=D --
- * backend/src/etl`), but this tool never imported it — it imports the live
+ * has run and `src/etl/` is deleted (it is in the private pre-release
+ * history), but this tool never imported it — it imports the live
  * server, `src/lib/short-url.ts` and `src/data/media.ts` — so it still runs,
  * against any database, and is the fastest way to prove a whole upload corpus
  * still resolves after a store move.

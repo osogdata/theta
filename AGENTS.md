@@ -41,9 +41,12 @@ Conventions for agents and contributors working in this repo.
 
 **The Discourse plugin is gone.** Comments and documents throughout the tree
 cite `discourse-plugin/...` paths as the origin of a behaviour. Those citations
-are historical and still accurate — recover a file with
+are historical and still accurate. **The history before the public release
+is not in this repository** — it starts from a single commit. The team recovers
+a file from the private archive (`osogdata/theta-app-archive`) with
 `git log --all --diff-filter=D -- discourse-plugin` and then
-`git show <sha>^:<path>`.
+`git show <sha>^:<path>`; for everyone else the comment at the citation is the
+record.
 
 **The ETL is gone too, and the same rule applies.** `backend/src/etl/` was the
 one-shot Discourse→Theta migration. **The production cutover has run**
@@ -54,7 +57,8 @@ the live tree still cite `src/etl/...` as *why* something has the shape it has
 — that `uploads.url` is rebuilt rather than copied, that `@handle` was rewritten
 to `@[id]` in `body_raw`, that `upload://` tokens were stripped from migrated
 bodies. Those constraints still bind the running code and the citations are
-still accurate about the commit they were written against:
+still accurate about the commit they were written against. In the private
+archive (see above):
 
 ```bash
 git log --all --diff-filter=D -- backend/src/etl
@@ -63,6 +67,12 @@ git show <sha>^:backend/src/etl/transform/upload-url.ts
 
 There is no other path from a Discourse database into this schema. A future
 re-migration means resurrecting that code from history, not running it.
+
+**Old PR numbers belong to the archive.** A `PR #123` or `#123` cited in a
+comment or doc written before the public release (2026-12-01) is a pull request
+in `osogdata/theta-app-archive`, not in this repository, whose numbering started
+again at #1. When you cite a new PR, there is no ambiguity to resolve; when you
+touch a comment that cites an old one, write it as `archive PR #123`.
 
 ## Making a change
 

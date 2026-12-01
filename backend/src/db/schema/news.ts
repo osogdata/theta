@@ -22,7 +22,7 @@ import { users } from "./users.ts";
  * and until somebody uses it there is nothing worth persisting.
  *
  * WHY NOT the fediverse tables this resembles. `theta_fediverse_items` (in the
- * deleted Discourse plugin — `git log --all --diff-filter=D`) was per-user
+ * deleted Discourse plugin, in the private pre-release history) was per-user
  * subscriptions to remote accounts, and ruling O-23 removed it along with the
  * union it interleaved into the feed. This is deliberately the OTHER shape: no
  * subscriptions, and no interleave in SQL. `GET /feed` still returns one

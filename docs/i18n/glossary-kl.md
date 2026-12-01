@@ -2,7 +2,7 @@
 
 **Status: reviewed (2026-10-08).** A professional Greenlandic translator read
 every term and every string in the review app
-([theta-translation-review](https://github.com/ogtal/theta-translation-review),
+([theta-translation-review](https://github.com/osogdata/theta-translation-review), private,
 oversaet.theta.dk). The Kalaallisut column holds her choices; where she
 answered a question by email, that answer is what stands here. The ⚠ marks and
 the source column are from the first, machine-assisted draft (2026-09-29) and
