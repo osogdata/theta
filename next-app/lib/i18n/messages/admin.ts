@@ -256,4 +256,6 @@ export default defineMessages({
     reviewAccountHint:
       "Kontoq App Store aamma Google Play-p misiliutigisartagaat. Ikikkukku eqimattani maannakkut ilaaffigisamini kisimi atorneqarsinnaavoq.",
   },
+  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
+  klPending: ["bobFeature", "bobFeatureIntro"],
 });

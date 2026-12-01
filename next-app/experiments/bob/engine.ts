@@ -192,6 +192,9 @@ export interface BobOptions {
   onLeft?: () => void;
 }
 
+/** What a visitor clicks on the card: the controls Bob stops beside, never on. */
+const CONTROLS = 'a[href], button, input, select, textarea, [role="button"], [tabindex]:not([tabindex="-1"])';
+
 const pointer = { x: -1e5, y: -1e5, t: -1e9 };
 let pointerUsers = 0;
 const track = (e: PointerEvent) => {
@@ -213,6 +216,10 @@ export class BobEngine {
   private io: IntersectionObserver | null = null;
   private ro: ResizeObserver | null = null;
   private rect: DOMRect;
+  private rectAt = -1e9;
+  private drawn = "";
+  private keepOut: [number, number][] = [];
+  private keepOutAt = -1e9;
   private ink = "#666";
   private inkAt = -1e9;
   private dpr = 1;
@@ -317,6 +324,38 @@ export class BobEngine {
     return this.lowW - BODY.W / 2 - 3;
   }
 
+  /**
+   * The x spans (grid px) where standing would put him on top of one of the
+   * card's controls: Bliv medlem, the ⋯, a member's avatar. Measured at most
+   * once a second; his own button and menu don't count.
+   */
+  private spans() {
+    if (this.t - this.keepOutAt < 1) return this.keepOut;
+    this.keepOutAt = this.t;
+    const r = this.o.stage.getBoundingClientRect();
+    const top = r.top + (this.floorY - BODY.H - 2) * PX;
+    const pad = BODY.W / 2 + 2;
+    this.keepOut = [];
+    for (const el of this.o.stage.querySelectorAll<HTMLElement>(CONTROLS)) {
+      if (el.closest("[data-bob]")) continue;
+      const b = el.getBoundingClientRect();
+      if (!b.width || b.bottom < top) continue;
+      this.keepOut.push([(b.left - r.left) / PX - pad, (b.right - r.left) / PX + pad]);
+    }
+    return this.keepOut;
+  }
+
+  /** The spot nearest `x` where he covers no control; `x` itself when it is free, or when nowhere is. */
+  private freeNear(x: number) {
+    x = clamp(x, this.minX, Math.max(this.minX, this.maxX));
+    const spans = this.spans();
+    const blocked = (v: number) => spans.some(([a, b]) => v > a && v < b);
+    if (!blocked(x)) return x;
+    // A little past the edge: a hop can stop a few grid pixels short of its target.
+    const spots = spans.flatMap(([a, b]) => [a - 6, b + 6]).filter((v) => v >= this.minX && v <= this.maxX && !blocked(v));
+    return spots.reduce((best, v) => (Math.abs(v - x) < Math.abs(best - x) ? v : best), spots[0] ?? x);
+  }
+
   private start() {
     if (this.raf || !this.visible) return;
     this.last = performance.now();
@@ -345,9 +384,11 @@ export class BobEngine {
     this.low.height = this.lowH;
     this.floorY = this.lowH - 2;
     if (this.x < 0) {
-      this.x = rand(this.minX + 8, Math.max(this.minX + 8, this.maxX - 8));
+      this.x = this.freeNear(rand(this.minX + 8, Math.max(this.minX + 8, this.maxX - 8)));
       this.y = this.floorY;
     }
+    this.keepOutAt = -1e9;
+    this.drawn = "";
     this.x = clamp(this.x, this.minX, Math.max(this.minX, this.maxX));
     if (this.state !== "air" && this.state !== "held") this.y = this.floorY;
   }
@@ -441,16 +482,18 @@ export class BobEngine {
   }
 
   private startWalk(tx: number) {
-    tx = clamp(tx, this.minX, this.maxX);
-    if (Math.abs(tx - this.x) < 6) return;
+    tx = this.freeNear(tx);
+    if (Math.abs(tx - this.x) < 6) return false;
     this.target = tx;
     this.facing = tx > this.x ? 1 : -1;
     this.state = "walk";
     this.gaitT = 0;
     this.tp = -1;
+    this.rot = 0;
     // Mostly hopping; now and then another way of getting there.
     const r = Math.random();
     this.gait = r < 0.55 ? "hop" : r < 0.7 ? "inch" : r < 0.85 ? "shuffle" : "tumble";
+    return true;
   }
 
   private toIdle(pause?: number) {
@@ -575,11 +618,17 @@ export class BobEngine {
   private update(dt: number) {
     const t = (this.t += dt);
     const rm = this.o.reducedMotion();
-    this.rect = this.o.stage.getBoundingClientRect();
+    // Where the card is on screen: for his eyes and for dragging, so measured
+    // when the pointer has moved, and otherwise a few times a second.
+    const now = performance.now();
+    if (pointer.t > this.rectAt || now - this.rectAt > 250) {
+      this.rect = this.o.stage.getBoundingClientRect();
+      this.rectAt = now;
+    }
     const r = this.rect;
     const pX = (pointer.x - r.left) / PX;
     const pY = (pointer.y - r.top) / PX;
-    const recent = performance.now() - pointer.t < 4000;
+    const recent = now - pointer.t < 4000;
     const near = recent && pX > -70 && pX < this.lowW + 70 && pY > -70 && pY < this.lowH + 70;
 
     this.pokeDecay += dt;
@@ -592,7 +641,8 @@ export class BobEngine {
       case "idle":
         this.sT = 1;
         if (near && Math.abs(pX - this.x) > 6) this.facing = pX > this.x ? 1 : -1;
-        if (!rm && t > this.next && t > this.grumpyUntil) this.pickAction();
+        // Put down on top of a button, he gets off it before anything else.
+        if (!rm && t > this.next && t > this.grumpyUntil && !this.startWalk(this.x)) this.pickAction();
         break;
       case "stretch": {
         const left = this.until - t;
@@ -799,13 +849,26 @@ export class BobEngine {
   private render() {
     const { lg, sg, g } = this;
     if (!lg || !sg || !g) return;
-    lg.clearRect(0, 0, this.lowW, this.lowH);
     const d = dimsFor(this.s);
 
     if (performance.now() - this.inkAt > 1000) {
       this.inkAt = performance.now();
       this.ink = getComputedStyle(this.o.stage).color || this.ink;
     }
+
+    const bob = this.state === "walk" && this.gait === "shuffle" ? Math.floor(this.gaitT / 0.14) % 2 : 0;
+    const f = this.face();
+    // Most frames he looks exactly as he did: sitting, watching, asleep. Draw
+    // only when a pixel of him would change (crumbs, z's and stars always move).
+    const key =
+      this.parts.length || this.t < this.dizzyUntil
+        ? ""
+        : [d.w, d.h, Math.round(this.x), Math.round(this.y), bob, this.facing, this.state === "held",
+           Math.round(this.lx * 8), Math.round(this.ly * 8), Math.round(this.rot * 50), Math.round(this.fade * 50),
+           f.eyes, f.mouth, f.blush, this.ink].join();
+    if (key && key === this.drawn) return;
+    this.drawn = key;
+    lg.clearRect(0, 0, this.lowW, this.lowH);
 
     lg.globalAlpha = this.fade;
     // His shadow, smaller the higher he is.
@@ -815,8 +878,6 @@ export class BobEngine {
     lg.fillRect(Math.round(this.x - sw / 2), this.floorY, sw, 1);
     if (sw > 6) lg.fillRect(Math.round(this.x - sw / 2) + 2, this.floorY + 1, sw - 4, 1);
 
-    const bob = this.state === "walk" && this.gait === "shuffle" ? Math.floor(this.gaitT / 0.14) % 2 : 0;
-    const f = this.face();
     sg.clearRect(0, 0, 48, 48);
     drawBob(sg, { w: d.w, h: d.h, facing: this.state === "held" ? 0 : this.facing, lx: this.lx, ly: this.ly, ...f });
 

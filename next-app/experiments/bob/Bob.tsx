@@ -15,6 +15,8 @@ import m from "./messages";
  * Always the same wrapper, Bob or no Bob, so turning him on never remounts the
  * card. The box takes the card's place in the page column, so the column's
  * spacing (GroupFrame's `space-y-4`) still falls between it and the tabs.
+ * Bob comes AFTER the card: the card's own content is read and tabbed to
+ * first, and his z-index keeps him in front of it.
  */
 export function BobStage({ group, children }: { group: Group; children: ReactNode }) {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -22,21 +24,37 @@ export function BobStage({ group, children }: { group: Group; children: ReactNod
   const on = data?.granted === true && data.enabled;
   return (
     <div ref={stageRef} className="relative">
-      {on && <BobSlot key={group.id} groupId={group.id} stageRef={stageRef} />}
       {children}
+      {on && <BobSlot key={group.id} groupId={group.id} stageRef={stageRef} />}
     </div>
   );
 }
 
-/** Bob, or where he sleeps when this browser put him to bed. */
+/**
+ * Bob, or where he sleeps when this browser put him to bed. Putting him to bed
+ * or waking him swaps one control for the other, so focus moves with it.
+ */
 function BobSlot({ groupId, stageRef }: { groupId: number; stageRef: RefObject<HTMLDivElement | null> }) {
   const t = useT(m);
   const [asleep, setAsleep] = useBobAsleep(groupId);
+  // Set by the swap itself, so a page that merely loads with him asleep or awake steals no focus.
+  const moveFocus = useRef(false);
+  const focusIfMoved = (el: HTMLElement | null) => {
+    if (el && moveFocus.current) {
+      moveFocus.current = false;
+      el.focus();
+    }
+  };
   if (asleep) {
     return (
       <button
+        ref={focusIfMoved}
+        data-bob
         type="button"
-        onClick={() => setAsleep(false)}
+        onClick={() => {
+          moveFocus.current = true;
+          setAsleep(false);
+        }}
         aria-label={t.wake}
         title={t.wake}
         className="absolute left-2 top-2 z-[2] rounded-md border border-border bg-surface/85 px-1.5 py-0.5 font-mono text-[11px] leading-4 tracking-wider text-muted-foreground backdrop-blur-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -45,14 +63,27 @@ function BobSlot({ groupId, stageRef }: { groupId: number; stageRef: RefObject<H
       </button>
     );
   }
-  return <BobLayer stageRef={stageRef} onAsleep={() => setAsleep(true)} />;
+  return (
+    <BobLayer
+      stageRef={stageRef}
+      handleRef={focusIfMoved}
+      onAsleep={() => {
+        // Only when focus was on him (or fell to the page as his menu closed), never from elsewhere.
+        const at = document.activeElement;
+        moveFocus.current = !at || at === document.body || !!stageRef.current?.contains(at);
+        setAsleep(true);
+      }}
+    />
+  );
 }
 
 function BobLayer({
   stageRef,
+  handleRef: onHandle,
   onAsleep,
 }: {
   stageRef: RefObject<HTMLDivElement | null>;
+  handleRef: (el: HTMLElement | null) => void;
   onAsleep: () => void;
 }) {
   const t = useT(m);
@@ -64,9 +95,11 @@ function BobLayer({
   const reduced = usePrefersReducedMotion();
   const reducedRef = useRef(reduced);
   const onAsleepRef = useRef(onAsleep);
+  const onHandleRef = useRef(onHandle);
   useEffect(() => {
     reducedRef.current = reduced;
     onAsleepRef.current = onAsleep;
+    onHandleRef.current = onHandle;
   });
 
   useEffect(() => {
@@ -74,6 +107,7 @@ function BobLayer({
     const canvas = canvasRef.current;
     const handle = handleRef.current;
     if (!stage || !canvas || !handle) return;
+    onHandleRef.current(handle);
     const engine = new BobEngine({
       stage,
       canvas,
@@ -117,15 +151,19 @@ function BobLayer({
       />
       <button
         ref={handleRef}
+        data-bob
         type="button"
         aria-label={t.handleLabel}
-        aria-haspopup="menu"
         className="absolute left-0 top-0 z-[2] cursor-grab touch-none select-none rounded-md bg-transparent [-webkit-tap-highlight-color:transparent] active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       />
       {menu && (
         <div
+          data-bob
           role="menu"
           aria-label={t.menuLabel}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) setMenu(null);
+          }}
           className="absolute z-[3] rounded-lg border border-border bg-surface p-1 shadow-lg"
           style={{ left: menu.x, top: menu.y, transform: "translate(-50%, calc(-100% - 6px))" }}
         >

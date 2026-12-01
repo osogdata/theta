@@ -38,7 +38,7 @@ export function BobSetting({ group }: { group: Group }) {
           className="ml-4"
         />
       </div>
-      {setBob.isError && <p className="text-sm text-destructive">{t.settingFailed}</p>}
+      {setBob.isError && <p role="alert" className="text-sm text-destructive">{t.settingFailed}</p>}
     </section>
   );
 }

@@ -38,6 +38,14 @@ describe("BobStage", () => {
     expect(screen.queryByRole("button", { name: /Bob/ })).toBeNull();
   });
 
+  it("comes after the card, so the card is read and tabbed to first", () => {
+    bob.data = { granted: true, enabled: true };
+    render(<BobStage group={group()}><button type="button">kortet</button></BobStage>);
+    const [first, second] = screen.getAllByRole("button");
+    expect(first?.textContent).toBe("kortet");
+    expect(second?.getAttribute("aria-label")).toMatch(/gruppens fetaost/);
+  });
+
   it("stays away while granted but not switched on", () => {
     bob.data = { granted: true, enabled: false };
     render(<BobStage group={group()}><p>kortet</p></BobStage>);
@@ -60,7 +68,8 @@ describe("BobStage", () => {
     render(<BobStage group={group()}><p>kortet</p></BobStage>);
     expect(screen.queryByRole("button", { name: /gruppens fetaost/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Væk Bob" }));
-    expect(screen.getByRole("button", { name: /gruppens fetaost/ })).toBeTruthy();
+    // Focus goes from the zzz to Bob, not to the page.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /gruppens fetaost/ }));
     expect(localStorage.getItem("theta:bob:asleep:101")).toBeNull();
   });
 });

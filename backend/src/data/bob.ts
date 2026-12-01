@@ -3,7 +3,7 @@ import { groupBob } from "../db/schema/index.ts";
 import type { DataContext } from "./context.ts";
 
 /**
- * BOB, THE GROUP'S FETA: the group admins' switch (`group_bob`, drizzle/0165).
+ * BOB, THE GROUP'S FETA: the group admins' switch (`group_bob`, drizzle/0166).
  * Whether staff granted the experiment at all is `groupFeaturesRepo`'s
  * question; this is only the switch behind it. Both run under the caller's
  * RLS: anyone who may see the group's content reads it, its admins write it.

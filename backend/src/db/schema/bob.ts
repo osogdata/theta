@@ -9,7 +9,7 @@ import { groups } from "./groups.ts";
  * experiment to the group; this row says the group's admins have switched Bob
  * on. He shows only with both. An absent row means off, which is what every
  * granted group starts as. Read like the group's content, written by its
- * admins (drizzle/0165).
+ * admins (drizzle/0166).
  */
 export const groupBob = pgTable(
   "group_bob",
@@ -19,7 +19,7 @@ export const groupBob = pgTable(
     ...timestamps,
   },
   (t) => [
-    // Named as Postgres names them in 0165, which schema-drift compares.
+    // Named as Postgres names them in 0166, which schema-drift compares.
     primaryKey({ name: "group_bob_pkey", columns: [t.groupId] }),
     foreignKey({
       name: "group_bob_group_id_fkey",

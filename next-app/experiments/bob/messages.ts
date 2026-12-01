@@ -32,5 +32,7 @@ export default defineMessages({
       "A little cube of feta who lives at the bottom of the group's card. Everyone who can see the group can poke him and move him around.",
     settingFailed: "Bob could not be switched on or off. Try again.",
   },
+  // Greenlandic not yet written: shown in Danish until it is reviewed (OSO-1646).
   kl: da,
+  klPending: Object.keys(da) as (keyof typeof da)[],
 });
