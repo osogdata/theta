@@ -13,16 +13,16 @@ team will be closed unmerged. That may change later.
 
 We want to accept contributions, in stages:
 
-1. **Public bug reports** — issues turned on, with templates and a code of
+1. **Public bug reports:** issues turned on, with templates and a code of
    conduct, and someone answering them.
-2. **Invited contributors** — translators, partner organisations and a few
+2. **Invited contributors:** translators, partner organisations and a few
    developers we know, sending pull requests.
-3. **Open contributions** — anyone.
+3. **Open contributions:** anyone.
 
 The first thing that has to be settled is licensing. We distribute the mobile
 app through Apple's and Google's app stores, which we can do because Os & Data
 holds the copyright to all of the code. Before we merge code from anyone else,
-we have to settle how contributions are licensed so that stays possible — most
+we have to settle how contributions are licensed so that stays possible, most
 likely a licence exception permitting app-store distribution, with commits
 signed off under the
 [Developer Certificate of Origin](https://developercertificate.org/). Until

@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="https://app.theta.dk/opengraph-image" alt="Theta — Find dit fællesskab" width="640">
+  <img src="https://app.theta.dk/opengraph-image" alt="Theta: Find dit fællesskab" width="640">
 </p>
 
 # Theta
 
 **A new digital home for communities and public debate.** Theta is where
 associations, local groups, parent groups, patient associations and hobby
-networks — the communities many people today keep in Facebook groups — can
+networks (the communities many people today keep in Facebook groups) can
 gather around posts, messages and events.
 
 Theta is non-profit and democratically owned. It is an initiative of
@@ -29,7 +29,7 @@ question right in one place instead of forty.
 
 > **Status.** This is the code we run in production, published for
 > transparency. It builds and runs locally (below), but we don't yet support
-> self-hosting, and we don't yet accept outside contributions — see
+> self-hosting, and we don't yet accept outside contributions; see
 > [Contributing](#contributing).
 
 ## Stack
@@ -37,10 +37,10 @@ question right in one place instead of forty.
 | | |
 |---|---|
 | **Frontend** | Next.js (App Router), React, TypeScript, Tailwind, TanStack Query |
-| **Mobile** | Expo / React Native (iOS and Android) — native screens plus WebViews of the web app |
+| **Mobile** | Expo / React Native (iOS and Android): native screens plus WebViews of the web app |
 | **Backend** | Fastify, TypeScript on `node --experimental-strip-types` |
 | **Database** | PostgreSQL, Drizzle ORM, row-level security |
-| **Jobs** | pg-boss — the queue is a schema in the same database |
+| **Jobs** | pg-boss; the queue is a schema in the same database |
 | **Contract** | Zod → OpenAPI → a generated, branded TypeScript client |
 | **Mail / push** | nodemailer over SMTP; Web Push (VAPID) and Expo |
 | **Identity** | Email + password, and MitID (via an OIDC broker) for verified profiles |
@@ -50,7 +50,7 @@ one frontend.
 
 ## Principles
 
-These are not aspirations — each one is enforced by something that fails when
+These are not aspirations: each one is enforced by something that fails when
 it is broken.
 
 **A shape is written down once.** Every request and response body is a Zod
@@ -62,7 +62,7 @@ see [`scripts/ci/`](scripts/ci/).
 **Visibility is a database predicate, not a habit.** Who may read what is one
 SQL expression in `backend/src/db/visibility.ts`, with row-level security
 underneath it as a backstop. A route that does not declare its visibility does
-not compile — `defineRoute` requires it, and `tsc` rejects a route that omits
+not compile: `defineRoute` requires it, and `tsc` rejects a route that omits
 it. This exists because the old system assembled result sets from several
 tables and every branch had to *remember* to filter. One of them did not.
 
@@ -70,7 +70,7 @@ tables and every branch had to *remember* to filter. One of them did not.
 tables, not tokens inside a markdown body. Nothing needs parsing back out.
 
 **One door per concern.** One mail transport and one kill switch. One
-repository barrel — `test/chokepoint.test.ts` fails if a route reaches past it
+repository barrel: `test/chokepoint.test.ts` fails if a route reaches past it
 into a table. One definition of what a thread is.
 
 **Nothing is named after the system we came from.** No `topic`, no
@@ -85,21 +85,21 @@ and the failure that motivated it.
 
 ```
 backend/        Fastify service, Drizzle schema, and jobs
-  src/schemas/    Zod — the source of every wire shape
-  src/routes/     /api/v1 — the only surface the frontend speaks
+  src/schemas/    Zod, the source of every wire shape
+  src/routes/     /api/v1, the only surface the frontend speaks
   src/data/       the repository chokepoint; all SQL lives here
   src/db/         schema, migrations, RLS, the visibility predicate
   src/modules/    domain logic: content, groups, notifications, mail, uploads
 next-app/       the Next.js app
 mobile/         the Expo app (its own pnpm workspace)
 packages/
-  api-client/     generated from openapi.json — never edited by hand
+  api-client/     generated from openapi.json, never edited by hand
 scripts/        CI contract gates, the publishability check, dev tooling
 docs/           design, i18n and accessibility notes
 ```
 
 Each of `backend/`, `next-app/`, `mobile/` and `scripts/` has its own README.
-[`AGENTS.md`](AGENTS.md) holds the project conventions — written for coding
+[`AGENTS.md`](AGENTS.md) holds the project conventions. It is written for coding
 agents, but it is the most complete guide for people too.
 
 ## Getting started
@@ -150,13 +150,13 @@ The backend suite needs a Postgres it may create and drop databases in; see
 
 ## Contributing
 
-**We don't accept outside contributions yet** — pull requests from outside the
+**We don't accept outside contributions yet.** Pull requests from outside the
 team are closed unmerged, and issues are turned off. We intend to open up, and
 [CONTRIBUTING.md](CONTRIBUTING.md) says what has to be in place first. Until
 then, feedback, bug reports and questions are very welcome at
 [hej@theta.dk](mailto:hej@theta.dk).
 
-Security issues: please report privately — see [SECURITY.md](SECURITY.md).
+Security issues: please report privately; see [SECURITY.md](SECURITY.md).
 
 ## Where the code lives
 
@@ -165,8 +165,8 @@ The primary repository is **[github.com/osogdata/theta](https://github.com/osogd
 We are on GitHub for legacy reasons: it is where the code has lived since
 the start, and our CI, builds and tooling are wired to it. We are actively
 planning a move to a European provider, most likely
-[Codeberg](https://codeberg.org) — it fits a Danish community platform better
-than a US one, and it is the same reason we keep our hosting and data in
+[Codeberg](https://codeberg.org), which suits a Danish community platform
+better than a US one. It is the same reason we keep our hosting and data in
 Europe.
 
 ## References you can't follow
@@ -181,7 +181,7 @@ The code is developed by a small team, and some of its context lives elsewhere:
   behind a decision; everything needed to build and run the code is here.
 - **History before the public release is not public.** This repository starts
   from a single commit. Comments that cite `discourse-plugin/…`, `src/etl/…`
-  or "the git history" refer to the private history behind it — Theta replaced
+  or "the git history" refer to the private history behind it. Theta replaced
   a Discourse installation, and those citations record where a behaviour came
   from. The behaviour that matters is explained at the code that embodies it;
   the two standing rules from that migration are in
