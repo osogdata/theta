@@ -50,7 +50,7 @@
     "@vitejs/plugin-react": "^5.1.4",
     "@vitest/coverage-v8": "4.0.18",
     "emojibase-data": "^17.0.0",
-    "eslint": "^9",
+    "eslint": "^10",
     "eslint-config-next": "16.1.6",
     "eslint-plugin-jsx-a11y": "6.10.2",
     "jsdom": "^28.1.0",
