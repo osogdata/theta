@@ -378,7 +378,7 @@ type Props = {
 export type LikeButtonHandle = { open: () => void };
 
 /**
- * Facebook's like button. A TAP likes (or un-likes) — or, without `onLike`,
+ * The like button. A TAP likes (or un-likes) — or, without `onLike`,
  * opens the bar, where it stays up for a tap on a face. A LONG-PRESS raises
  * the bar above the button; slide along it — a haptic tick per face — and let
  * go on one to pick it, or on "+" for every emoji incl. the group's own. Let

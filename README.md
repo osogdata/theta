@@ -1,13 +1,13 @@
-<p align="center">
-  <img src="https://app.theta.dk/opengraph-image" alt="Theta: Find dit fællesskab" width="640">
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.png">
+  <img src=".github/assets/banner-light.png" alt="Theta" width="100%">
+</picture>
 
 # Theta
 
 **A new digital home for communities and public debate.** Theta is where
 associations, local groups, parent groups, patient associations and hobby
-networks (the communities many people today keep in Facebook groups) can
-gather around posts, messages and events.
+networks gather around posts, messages and events.
 
 Theta is non-profit and democratically owned. It is an initiative of
 Os & Data, a cooperative that has studied social media for ten years, and is
@@ -21,11 +21,6 @@ The app is in Danish, English and Greenlandic.
 **[app.theta.dk](https://app.theta.dk)** is the hosted instance; this
 repository is its source, published under the AGPL so that the people who use
 it can see how it works.
-
-Groups are the unit everything hangs off. A group is public, private or secret,
-it can have sub-groups, and that one fact decides what every reader is allowed
-to see. Most of the hard parts of this codebase are downstream of getting that
-question right in one place instead of forty.
 
 > **Status.** This is the code we run in production, published for
 > transparency. It builds and runs locally (below), but we don't yet support
@@ -42,44 +37,10 @@ question right in one place instead of forty.
 | **Database** | PostgreSQL, Drizzle ORM, row-level security |
 | **Jobs** | pg-boss; the queue is a schema in the same database |
 | **Contract** | Zod → OpenAPI → a generated, branded TypeScript client |
-| **Mail / push** | nodemailer over SMTP; Web Push (VAPID) and Expo |
-| **Identity** | Email + password, and MitID (via an OIDC broker) for verified profiles |
-
-No Redis, no separate job runner, no ORM-level cache. One database, one service,
-one frontend.
-
-## Principles
-
-These are not aspirations: each one is enforced by something that fails when
-it is broken.
-
-**A shape is written down once.** Every request and response body is a Zod
-schema in `backend/src/schemas/`. That schema generates `openapi.json`, which
-generates `@theta/api-client`, which the frontend compiles against. Rename a
-field and the frontend stops building. Four CI gates keep the chain honest;
-see [`scripts/ci/`](scripts/ci/).
-
-**Visibility is a database predicate, not a habit.** Who may read what is one
-SQL expression in `backend/src/db/visibility.ts`, with row-level security
-underneath it as a backstop. A route that does not declare its visibility does
-not compile: `defineRoute` requires it, and `tsc` rejects a route that omits
-it. This exists because the old system assembled result sets from several
-tables and every branch had to *remember* to filter. One of them did not.
-
-**Rows, not encoded strings.** Attachments, polls and anonymity are columns and
-tables, not tokens inside a markdown body. Nothing needs parsing back out.
-
-**One door per concern.** One mail transport and one kill switch. One
-repository barrel: `test/chokepoint.test.ts` fails if a route reaches past it
-into a table. One definition of what a thread is.
-
-**Nothing is named after the system we came from.** No `topic`, no
-`post_number`, no `cooked`, no `raw`. `/api/v1` is written in the vocabulary of
-the product.
-
-**Comments say why.** What the code does is readable from the code. The
-comments are for the ruling that was made, the alternative that was rejected,
-and the failure that motivated it.
+| **Mail** | Resend's HTTP API in production; SMTP (nodemailer) as the alternative transport |
+| **Push** | Web Push (VAPID) for the browser, Expo push for the app |
+| **Files** | S3-compatible object storage; images resized with sharp, video transcoded by the backend's own worker |
+| **Identity** | Email with a password or a one-time code; MitID (via an OIDC broker) for verified profiles |
 
 ## Layout
 
@@ -150,8 +111,8 @@ The backend suite needs a Postgres it may create and drop databases in; see
 
 ## Contributing
 
-**We don't accept outside contributions yet.** Pull requests from outside the
-team are closed unmerged, and issues are turned off. We intend to open up, and
+**We don't accept outside contributions yet.** Only the team can open pull
+requests, and issues are turned off. We intend to open up, and
 [CONTRIBUTING.md](CONTRIBUTING.md) says what has to be in place first. Until
 then, feedback, bug reports and questions are very welcome at
 [hej@theta.dk](mailto:hej@theta.dk).

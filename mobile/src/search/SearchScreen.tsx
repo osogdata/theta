@@ -49,7 +49,7 @@ type Filter = (typeof FILTERS)[number];
  * the magnifier at the right of the feed's "Theta" row (OSO-990).
  *
  * Before typing: your last few searches, kept on this phone and removable one
- * by one (Facebook's), and "Udforsk grupper". While typing: `GET /search`,
+ * by one, and "Udforsk grupper". While typing: `GET /search`,
  * debounced as the web's 300 ms, in the server's one ranked list, with the
  * web's chips — Alle · Grupper · Opslag · Begivenheder · Personer — over
  * `?types=`. A hit opens the app's own screen for it through

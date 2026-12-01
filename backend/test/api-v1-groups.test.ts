@@ -329,7 +329,7 @@ describe("GET /api/v1/groups", () => {
    * The half of G1 the sort test below cannot reach is that the LABEL and the
    * ORDERING agree, and that can only be checked if the label is pinned too.
    */
-  it("counts live membership rows only — the Facebook import never moves it (OSO-401)", async () => {
+  it("counts live membership rows only — the group import never moves it (OSO-401)", async () => {
     const read = async (): Promise<{ memberCount: number; memberCountBasis: string }> => {
       const res = await get(`/api/v1/groups?q=${parentG.slug}&limit=100`);
       const rows = res.json<{ data: { id: number; memberCount: number; memberCountBasis: string }[] }>().data;

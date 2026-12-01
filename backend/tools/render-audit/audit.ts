@@ -43,7 +43,7 @@ const outDir = arg("out");
  *
  * This exists because the corpus is not one population. 50,109 of the 55,049
  * posts are the first post of their topic and the site has 47,515 groups —
- * i.e. the bulk of the corpus is imported Facebook group descriptions, text
+ * i.e. the bulk of the corpus is imported group descriptions, text
  * that no Theta composer ever produced and that no Theta composer will ever
  * produce again. The 4,940 replies are the closest thing to native output. A
  * single blended parity number hides the difference, so the audit can be run

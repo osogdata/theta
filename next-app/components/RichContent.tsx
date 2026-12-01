@@ -464,7 +464,7 @@ export function RichContent({
         </div>
       ))}
 
-      {/* Facebook-style grid with a *fixed* height on the multi-image layouts:
+      {/* Grid with a *fixed* height on the multi-image layouts:
           without one the cells grow to the images' natural aspect ratio and a
           couple of portrait phone screenshots turn the gallery into a wall
           taller than the post itself (OSO-324). */}

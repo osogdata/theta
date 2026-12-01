@@ -8,7 +8,7 @@
  * Imported groups got only their admins as live members, so the legacy wire
  * carried TWO figures and every screen had to know which one to believe. The
  * v1 `Group` carries ONE `memberCount`, and since OSO-401 it counts the people
- * who are actually in the group — the Facebook import is not a member count
+ * who are actually in the group — the group import is not a member count
  * and no longer stands in for one. `?sort=largest` orders by that same number
  * (G1), so the list order and the label on each card cannot disagree.
  * `memberCountBasis` is deprecated and always `"live"`; nothing reads it.

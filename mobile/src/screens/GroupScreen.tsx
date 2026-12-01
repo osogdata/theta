@@ -61,7 +61,7 @@ const TAB_BODIES: Record<GroupTab, ComponentType<TabProps>> = {
  * header, a row of tab chips, then the tab — Opslag (native cards, pinned
  * first with "Fastgjort"), Om, or one of the others, each a list whose header
  * is this same header. `tab` is where it opened (`/grupper/{slug}/{tab}`);
- * the chips switch in place, as Facebook's do.
+ * the chips switch in place.
  *
  * No header above it: the card names the group, and the header said it a
  * second time (Thea, 2026-10-07). The page keeps clear of the phone's clock

@@ -60,7 +60,7 @@ const VIEWABILITY = { viewAreaCoveragePercentThreshold: 40 };
  * time. Polled with `ifChanged` while in front — and what the poll finds does
  * NOT move the list: posts already on screen are refreshed in place, new ones
  * wait behind a "N nye opslag" pill that swaps the fresh first page in and
- * scrolls to the top (Facebook; the web's frozen order, OSO-622). Pull to
+ * scrolls to the top (the web's frozen order, OSO-622). Pull to
  * refresh does the same at once. A second tap on the tab scrolls to the top
  * (on Nyheder already there, it switches to Grupper).
  *
@@ -244,7 +244,7 @@ export function FeedScreen() {
     setVisit((v) => v + 1);
   };
 
-  /** The pill: the fresh first page replaces the list (Facebook), from the top. */
+  /** The pill: the fresh first page replaces the list, from the top. */
   const reveal = () => {
     if (!incoming) return;
     // A new visit, as the web's reveal: the live order, bumped threads in their new places.
@@ -277,7 +277,7 @@ export function FeedScreen() {
   // header that slides away while scrolling down and back on the way up, as
   // every tab's (HidingHeader; Thea, 2026-10-13). A tap takes the feed
   // smoothly to its top.
-  // Search is the magnifier at its right end (OSO-990; Facebook's top row),
+  // Search is the magnifier at its right end (OSO-990),
   // which pushes the search screen (OSO-973).
   const top = (
     <View style={styles.logoRow}>

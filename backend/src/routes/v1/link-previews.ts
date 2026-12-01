@@ -368,7 +368,7 @@ export async function linkPreviewRoutes(app: FastifyInstance): Promise<void> {
            * THE SAME LOOKUP `GET /invite-links/token/{token}` PERFORMS, and it
            * has to be: the reader may be anonymous, may be a stranger to the
            * group, and the group may be secret — all three are ordinary for a
-           * link posted in a Facebook group — so the capability function is
+           * link posted in a group elsewhere — so the capability function is
            * what resolves it, not the table (A10, drizzle/0027). A REVOKED
            * link resolves to nothing, falls to the 404 below, and the composer
            * renders a plain link: revocation takes the group's name back out

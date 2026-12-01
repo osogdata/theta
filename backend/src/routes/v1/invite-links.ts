@@ -54,7 +54,7 @@ import sharedMessages from "../../messages/shared.ts";
  * THE OPEN INVITATION LINK — OSO-409
  *
  * `invites.ts` is one address, one use, sent by us. This is the other shape:
- * ONE URL per group that an admin posts wherever people are — a Facebook
+ * ONE URL per group that an admin posts wherever people are — a social media
  * group, a newsletter, a poster — that anybody holding may follow to create an
  * account and land inside the group.
  *

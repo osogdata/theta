@@ -607,7 +607,7 @@ export function GroupHeader({ group }: { group: Group }) {
 /**
  * YOUR MEMBERSHIP, BESIDE THE BELL — the way out of the group where people
  * look for it: on the group itself (NN/g, information scent), in the shape
- * Facebook and LinkedIn groups use for it — a "member" button whose menu
+ * other group platforms use for it — a "member" button whose menu
  * holds "Leave" (Jakob's law). A person with a tick says you are in; the
  * menu, not the button, does the leaving, and asks first (`LeaveGroupFlow`).
  * The same size and frame as the bell; the same menu as your own row under

@@ -36,7 +36,7 @@ jobs:
     outputs:
       run: ${{ steps.paths.outputs.run }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: scripts/ci
       - id: paths
@@ -99,16 +99,16 @@ jobs:
           --health-retries 20
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # backend/package.json, not next-app's: backend is its OWN pnpm root, with
       # its own lockfile and store. See pnpm-workspace.yaml in both places for
       # why they are deliberately not one workspace.
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           package_json_file: backend/package.json
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -130,7 +130,7 @@ jobs:
       # a cache miss, and is checked against its sha256.
       - name: Cache ffmpeg
         id: ffmpeg-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/ffmpeg
           key: ffmpeg-5.1.1-amd64-static

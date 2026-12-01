@@ -3739,7 +3739,7 @@ describe("member snapshot", () => {
   it("records live membership, never the imported count (OSO-401)", async () => {
     // The `live` series is the number of people who are in the group in Theta.
     // It used to be `max(live, fb_member_count)`, which drew a flat line at the
-    // Facebook figure under a label that said something else.
+    // imported figure under a label that said something else.
     const live = await createGroup({ privacyLevel: "public_group" });
     const imported = await createGroup({ privacyLevel: "public_group" });
     await createMembership(alice.id, live.id, { status: "active" });

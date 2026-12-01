@@ -19,7 +19,7 @@ export const DOCK_HEIGHT = 60;
 
 /**
  * On iOS the dock floats: a pill clear of the screen's sides, sitting low over
- * the home indicator's strip, as the system's own tab bars (and Facebook's)
+ * the home indicator's strip, as the system's own tab bars do
  * do. Android keeps the edge-to-edge bar over its own buttons.
  */
 const PILL = Platform.OS === "ios";

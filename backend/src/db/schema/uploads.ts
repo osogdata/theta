@@ -170,7 +170,7 @@ export const uploads = pgTable(
     // scope-compatibility check both address the pair, never one half.
     index("uploads_scope_idx").on(t.scopeType, t.scopeId),
     // The sweep (`stuckProcessingIds`) scans for status = 'processing'; prod
-    // `uploads` holds the Facebook import's media, so this is not a small
+    // `uploads` holds the group import's media, so this is not a small
     // table there (OSO-490 slice 3, drizzle/0035).
     index("uploads_processing_idx")
       .on(t.id)

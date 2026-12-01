@@ -68,7 +68,7 @@ export function useNotifications(focused: boolean, unreadOnly = false) {
 
   // The poll: page one alone, merged in front of the loaded pages (`mergeHead`).
   // Enabled only on screen, so coming back to the tab or the app — enabled
-  // again, and stale — reads at once, as Facebook's does.
+  // again, and stale — reads at once.
   useQuery({
     queryKey: headKey(unreadOnly),
     enabled: onScreen && !!query.data,

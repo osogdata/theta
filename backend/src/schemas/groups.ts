@@ -311,7 +311,7 @@ export const GroupSchema = z
      * `memberships` with `status = 'active'`, and nothing else.
      *
      * It used to be `max(live, groups.fb_member_count)` — the imported
-     * Facebook figure won wherever it existed, because an imported group's
+     * figure won wherever it existed, because an imported group's
      * live membership was just the admins who came across. On the migrated
      * corpus that meant "208 medlemmer" over a roster of 13 (OSO-401). The
      * product owner's ruling is the honest number, and it is now the only
@@ -329,14 +329,14 @@ export const GroupSchema = z
      *
      * `groups.fb_member_count` still holds the imported figure — no reader is
      * left, and dropping the column would be an irreversible migration for a
-     * fact somebody may yet want to show as "208 i Facebook-gruppen".
+     * fact somebody may yet want to show as "208 i den oprindelige gruppe".
      */
     memberCount: z.number().int().nonnegative(),
     /**
      * DEPRECATED (OSO-401): always `"live"`.
      *
      * It existed so a UI could say "ca." over a figure that came from the
-     * Facebook import. No figure comes from the import any more, so the field
+     * group import. No figure comes from the import any more, so the field
      * is a constant. It stays on the wire because removing a response field is
      * a break under §3.5 gate 3, and §1.13 says a field leaves through
      * deprecation rather than through a deploy. Nothing in `next-app/` reads

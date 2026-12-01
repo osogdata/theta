@@ -1032,7 +1032,7 @@ describe("RichTextInput insertEmoji", () => {
 });
 
 /**
- * OSO-1127 — Backspace into a mention drops its last word, Facebook's way:
+ * OSO-1127 — Backspace into a mention drops its last word:
  * "@Lisa Marie Hansen" -> "@Lisa Marie" -> "@Lisa", stored as `@[42|Lisa]`.
  */
 describe("trimming a mention", () => {
