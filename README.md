@@ -36,8 +36,10 @@ it can see how it works.
 | **Database** | PostgreSQL, Drizzle ORM, row-level security |
 | **Jobs** | pg-boss; the queue is a schema in the same database |
 | **Contract** | Zod → OpenAPI → a generated, branded TypeScript client |
-| **Mail / push** | nodemailer over SMTP; Web Push (VAPID) and Expo |
-| **Identity** | Email + password, and MitID (via an OIDC broker) for verified profiles |
+| **Mail** | Resend's HTTP API in production; SMTP (nodemailer) as the alternative transport |
+| **Push** | Web Push (VAPID) for the browser, Expo push for the app |
+| **Files** | S3-compatible object storage; images resized with sharp, video transcoded by the backend's own worker |
+| **Identity** | Email with a password or a one-time code; MitID (via an OIDC broker) for verified profiles |
 
 ## Layout
 
