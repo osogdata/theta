@@ -1,6 +1,7 @@
 import { identityVerificationRepo, notificationsRepo } from "../../data/index.ts";
 import { INTL_TAG, withLocale, type Locale } from "../../lib/i18n.ts";
 import { reportError } from "../../sentry.ts";
+import { verificationPolicy } from "../verification/policy.ts";
 import { buildVerificationAnnouncementEmail, sendEmail } from "../mail/index.ts";
 
 /**
@@ -38,6 +39,9 @@ export async function runVerificationAnnouncementJob(
   const recipients = await notificationsRepo.withSystemData((ctx) =>
     identityVerificationRepo.listUnverifiedRecipientsForJob(ctx),
   );
+  // Sent after the date (the rule binds already): the mail says so, not "fra".
+  const policy = verificationPolicy();
+  const passed = policy.enforced && policy.requiredFrom === requiredFrom;
   let queued = 0;
   for (const person of recipients) {
     try {
@@ -46,6 +50,7 @@ export async function runVerificationAnnouncementJob(
           buildVerificationAnnouncementEmail({
             to: person.email,
             date: announcementDate(requiredFrom, person.locale),
+            passed,
           }),
         ),
       );

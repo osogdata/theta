@@ -1300,20 +1300,29 @@ export function buildVerificationRequestEmail(args: {
  * unsubscribe link and no settings footer, like the account mails above. The
  * kill switch still applies; `deliverEmail` reads it.
  */
-export function buildVerificationAnnouncementEmail(args: { to: string; date: string }): ComposedEmail {
+export function buildVerificationAnnouncementEmail(args: {
+  to: string;
+  date: string;
+  /** The date has passed: the rule binds now, so the mail says "nu" and "siden", not "fra". */
+  passed?: boolean;
+}): ComposedEmail {
   const m = t(mailMessages);
   const url = appUrl(VERIFICATION_SETTINGS_PATH);
+  const subject = args.passed ? m.verificationAnnouncementPassedSubject : m.verificationAnnouncementSubject(args.date);
+  const title = args.passed ? m.verificationAnnouncementPassedHeading : m.verificationAnnouncementHeading;
+  const body = args.passed ? m.verificationAnnouncementPassedBody(args.date) : m.verificationAnnouncementBody(args.date);
+  const admins = args.passed ? m.verificationAnnouncementPassedAdmins : m.verificationAnnouncementAdmins(args.date);
   return {
     kind: "verification_announcement",
     to: args.to,
-    subject: m.verificationAnnouncementSubject(args.date),
+    subject,
     text: [
-      m.verificationAnnouncementHeading,
-      m.verificationAnnouncementBody(args.date),
+      title,
+      body,
       m.verificationAnnouncementHow,
       `${m.verificationAnnouncementCta}: ${url}`,
       m.verificationAnnouncementFallback,
-      m.verificationAnnouncementAdmins(args.date),
+      admins,
       m.verificationAnnouncementWhyTitle,
       m.verificationAnnouncementWhy,
       m.verificationAnnouncementDataTitle,
@@ -1323,12 +1332,12 @@ export function buildVerificationAnnouncementEmail(args: { to: string; date: str
       m.verificationAnnouncementFine,
     ].join("\n\n"),
     html: layout(
-      heading(m.verificationAnnouncementHeading) +
-        paragraph(m.verificationAnnouncementBody(args.date)) +
+      heading(title) +
+        paragraph(body) +
         paragraph(m.verificationAnnouncementHow) +
         cta(url, m.verificationAnnouncementCta) +
         paragraph(m.verificationAnnouncementFallback) +
-        paragraph(m.verificationAnnouncementAdmins(args.date)) +
+        paragraph(admins) +
         // Why we ask and what we keep, after what to do: the same promises as the settings page.
         paragraphHtml(`<strong>${escapeHtml(m.verificationAnnouncementWhyTitle)}</strong>`) +
         paragraph(m.verificationAnnouncementWhy) +
