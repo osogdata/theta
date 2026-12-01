@@ -2896,8 +2896,8 @@ describe("daily digest", () => {
  *
  * "New comments and new posts should be grouped by post in the email digest,
  * with the post text muted if the post is old but the comment is new." The
- * two flat sections it replaced meant a comment arrived as "Terne kommenterede
- * i CAISA / I got in", with nothing anywhere in the mail saying what it was a
+ * two flat sections it replaced meant a comment arrived as "Vibeke kommenterede
+ * i Læsekredsen / Vi ses torsdag", with nothing anywhere in the mail saying what it was a
  * comment ON.
  *
  * These drive the ASSEMBLY — two database reads into clusters, buckets and
@@ -3043,7 +3043,7 @@ describe("digest clustering", () => {
       groupId: group.id,
       authorId: bob.id,
       parentId: root,
-      bodyRaw: "I got in!",
+      bodyRaw: "Vi ses torsdag!",
     });
 
     expect(await runDigestForUser(alice.id, new Date())).toBe(true);

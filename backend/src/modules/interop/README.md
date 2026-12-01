@@ -183,7 +183,7 @@ end the `_t` session (Theta's own logout does that).
   (0600, `wx`) on first boot when missing and read from then on, so ID tokens
   (and an app's `id_token_hint` at logout) survive restarts. Production refuses
   to boot the provider without it; elsewhere an unset path means a throwaway
-  key per process. On the demo: `/home/theta/theta-dn-data/oidc-jwks.json`.
+  key per process. Keep the file outside the checkout, on persistent storage.
   Rotation: add a second key to the file (the first signs, all verify).
 - Cookies (oidc-provider's `_session`, `_interaction`, `_interaction_resume`):
   Keygrip keys derived from the key ring, `purposeKey("oidc-cookie", kid)` for

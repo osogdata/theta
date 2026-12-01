@@ -29,14 +29,14 @@ describe("ThetaShareCard — an open invitation", () => {
     kind: "invite",
     url: "https://app.theta.dk/invitationer/link/abc123",
     path: "/invitationer/link/abc123",
-    groupName: "Halsnæs Grønne Nabofællesskab",
+    groupName: "Halsnæs Grønne Gårdlaug",
   };
 
   it("says who is being invited where", () => {
     render(<ThetaShareCard preview={invite} />);
 
     expect(
-      screen.getByText("Du er inviteret til Halsnæs Grønne Nabofællesskab"),
+      screen.getByText("Du er inviteret til Halsnæs Grønne Gårdlaug"),
     ).toBeInTheDocument();
     expect(screen.getByText("Invitation")).toBeInTheDocument();
   });

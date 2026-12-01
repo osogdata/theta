@@ -40,7 +40,7 @@ const BOT = user(90, "Havebotten", true);
 
 const HAVE: GroupSummary = { id: eid<"group">(71), slug: "faelleshaven", name: "Fælleshaven" };
 const CYKEL: GroupSummary = { id: eid<"group">(72), slug: "cykelvaerkstedet", name: "Cykelværkstedet" };
-const NABO: GroupSummary = { id: eid<"group">(70), slug: "groenne-nabofaellesskaber", name: "Grønne Nabofællesskaber" };
+const NABO: GroupSummary = { id: eid<"group">(70), slug: "groenne-gaardlaug", name: "Grønne Gårdlaug" };
 const EVENT_ID = 501;
 
 const now = Date.now();
@@ -441,7 +441,7 @@ comment(booking, VORES_DN_BOT, 190, ["Anna får besked, når lånet er behandlet
 // --- groups ----------------------------------------------------------------------
 // The group page's cases: Fælleshaven (Jakob is its ADMIN: Invitér, Administrer,
 // the requests badge), Cykelværkstedet (private, a plain member), Grønne
-// Nabofællesskaber (public, not a member: Bliv medlem) and Lastcykellauget
+// Gårdlaug (public, not a member: Bliv medlem) and Lastcykellauget
 // (private, not a member, with application questions: header + Om only).
 const LAST: GroupSummary = { id: eid<"group">(73), slug: "lastcykellauget", name: "Lastcykellauget" };
 const GROUPS = [HAVE, CYKEL, NABO, LAST];

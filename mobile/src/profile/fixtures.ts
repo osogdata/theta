@@ -104,11 +104,11 @@ export const FIXTURE_ME: Me = {
 const ok = (data: unknown, extra: object = {}): ApiResponse => ({ status: 200, body: { data, meta: {}, ...extra } });
 
 // --- groups -----------------------------------------------------------------------
-const SHARED = ["faelleshaven", "cykelvaerkstedet", "groenne-nabofaellesskaber", "lastcykellauget"];
+const SHARED = ["faelleshaven", "cykelvaerkstedet", "groenne-gaardlaug", "lastcykellauget"];
 const postGroup = (slug: string) => (handlePostRequest({ method: "GET", path: `/groups/${slug}` })!.body as { data: Group }).data;
 
 function extra(id: number, slug: string, name: string, o: Partial<Group>): Group {
-  const base = postGroup("groenne-nabofaellesskaber");
+  const base = postGroup("groenne-gaardlaug");
   return {
     ...base,
     id: eid<"group">(id),
@@ -207,7 +207,7 @@ const ROLES: Record<number, [string, "member" | "moderator" | "admin"][]> = {
   1: [["faelleshaven", "admin"], ["cykelvaerkstedet", "member"], ["haveudvalget", "member"]],
   2: [["faelleshaven", "admin"], ["cykelvaerkstedet", "moderator"]],
   3: [["faelleshaven", "member"]],
-  4: [["faelleshaven", "member"], ["groenne-nabofaellesskaber", "member"]],
+  4: [["faelleshaven", "member"], ["groenne-gaardlaug", "member"]],
   5: [["cykelvaerkstedet", "member"]],
   6: [["faelleshaven", "moderator"]],
 };
@@ -285,7 +285,7 @@ export function handleProfileRequest({ method, path, query, body }: ApiRequest):
     const g = EXTRAS.find((x) => x.slug === decodeURIComponent(m![1]));
     if (g) {
       g.viewerMembership = method === "PUT" ? MEMBER : null;
-      g.can = { ...postGroup(method === "PUT" ? "cykelvaerkstedet" : "groenne-nabofaellesskaber").can };
+      g.can = { ...postGroup(method === "PUT" ? "cykelvaerkstedet" : "groenne-gaardlaug").can };
       return method === "PUT" ? ok(null) : { status: 204, body: null };
     }
   }
@@ -318,7 +318,7 @@ export function handleProfileRequest({ method, path, query, body }: ApiRequest):
     const rec = (g: Group) => ({ id: g.id, slug: g.slug, name: g.name, privacyLevel: g.privacyLevel, coverImageUrl: g.coverImageUrl });
     return ok({
       inviter: { name: "Anna Holm", avatar: av("anna") },
-      groups: ["groenne-nabofaellesskaber", "lastcykellauget", "cykelvaerkstedet"].map((slug) => rec(postGroup(slug))),
+      groups: ["groenne-gaardlaug", "lastcykellauget", "cykelvaerkstedet"].map((slug) => rec(postGroup(slug))),
     });
   }
   if (method === "POST" && path === "/me/welcome/seen") return { status: 204, body: null };

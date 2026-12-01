@@ -40,7 +40,7 @@ import { signIn } from "./groups-factories.ts";
  *   1. THE STATISTICS CROSS A VISIBILITY BOUNDARY ON PURPOSE. A parent's admin
  *      who is a member of NO sub-group still gets the whole network's numbers,
  *      including a PRIVATE sub-group's posts. That is §1.9's second declared
- *      carve-out, and it is the real-world shape (Grønne Nabofællesskaber)
+ *      carve-out, and it is the real-world shape (Grønne Gårdlaug)
  *      that breaks the moment somebody "fixes" the aggregates to respect the
  *      reader's memberships. The fixture below is built for exactly that
  *      shape, which is why the assertions stayed with it rather than moving
@@ -135,7 +135,7 @@ beforeAll(async () => {
   secretGroup = await createGroup({ privacyLevel: "secret_group" });
 
   // Admin of the PARENT only — a member of neither sub-group. That is the
-  // real-world shape (Grønne Nabofællesskaber) and the one that breaks if
+  // real-world shape (Grønne Gårdlaug) and the one that breaks if
   // statistics or the fan-out are filtered by the viewer's memberships.
   await createMembership(parentAdmin.id, parentGroup.id, {
     status: "active",

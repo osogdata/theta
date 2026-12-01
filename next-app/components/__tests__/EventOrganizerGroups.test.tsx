@@ -41,7 +41,7 @@ function group(id: number, name: string, over: Partial<Group> = {}): Group {
 }
 
 const osData = { id: 7 as EntityId<"group">, slug: "7", name: "Os & Data" };
-const caisa = { id: 8 as EntityId<"group">, slug: "8", name: "CAISA / Os & Data" };
+const laesekredsen = { id: 8 as EntityId<"group">, slug: "8", name: "Læsekredsen / Vesterbro" };
 
 function event(over: Partial<ThetaEvent>): ThetaEvent {
   return { hostGroup: null, groups: [], ...over } as ThetaEvent;
@@ -59,7 +59,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("EventOrganizerGroups", () => {
   it("shows the organizing group alone, as its card under 'Arrangeret af'", () => {
     groups.set("7", group(7, "Os & Data"));
-    render(<EventOrganizerGroups event={event({ hostGroup: { ...osData, imageUrl: null }, groups: [osData, caisa] })} />);
+    render(<EventOrganizerGroups event={event({ hostGroup: { ...osData, imageUrl: null }, groups: [osData, laesekredsen] })} />);
     expect(screen.getByRole("region", { name: "Arrangeret af" })).toBeDefined();
     const link = screen.getByRole("link");
     expect(link.getAttribute("href")).toBe("/grupper/7");
@@ -71,8 +71,8 @@ describe("EventOrganizerGroups", () => {
 
   it("without an organizing group, names the event's groups, one row each", () => {
     groups.set("7", group(7, "Os & Data"));
-    groups.set("8", group(8, "CAISA / Os & Data", { viewerMembership: null, privacyLevel: "public_group", memberCount: 1 }));
-    render(<EventOrganizerGroups event={event({ groups: [osData, caisa] })} />);
+    groups.set("8", group(8, "Læsekredsen / Vesterbro", { viewerMembership: null, privacyLevel: "public_group", memberCount: 1 }));
+    render(<EventOrganizerGroups event={event({ groups: [osData, laesekredsen] })} />);
     expect(screen.getByRole("heading", { name: "Arrangeret af" })).toBeDefined();
     const [first, second] = screen.getAllByRole("link");
     expect(within(first!).getByText("Medlem")).toBeDefined();
@@ -89,7 +89,7 @@ describe("EventOrganizerGroups", () => {
 
   it("draws and reads nothing where the column does not show", () => {
     wide = false;
-    const { container } = render(<EventOrganizerGroups event={event({ groups: [osData, caisa] })} />);
+    const { container } = render(<EventOrganizerGroups event={event({ groups: [osData, laesekredsen] })} />);
     expect(container.innerHTML).toBe("");
   });
 

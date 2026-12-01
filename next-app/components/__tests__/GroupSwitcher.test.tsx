@@ -17,8 +17,8 @@ import type { ReactNode } from "react";
  *
  * The second test is the other half of "which group am I on": `includes()`
  * substring-matched the pathname, so a slug that PREFIXES another one lit up
- * both rows. That is what the report's screenshot shows — "CAISA" and
- * "CAISA / Os & Data" highlighted together.
+ * both rows. That is what the report's screenshot shows — "Læsekredsen" and
+ * "Læsekredsen / Vesterbro" highlighted together.
  */
 
 let pathname = "/grupper/alfa";
@@ -30,8 +30,8 @@ vi.mock("next/navigation", () => ({
 /** The sidebar's own list — server-ordered, favourites first (§1.4). */
 const MY_GROUPS = [
   { id: 10, slug: "albumklubben", name: "Albumklubben" },
-  { id: 11, slug: "caisa", name: "CAISA" },
-  { id: 12, slug: "caisa-os-data", name: "CAISA / Os & Data" },
+  { id: 11, slug: "laesekredsen", name: "Læsekredsen" },
+  { id: 12, slug: "laesekredsen-vesterbro", name: "Læsekredsen / Vesterbro" },
   { id: 13, slug: "cykelbanden", name: "Cykelbanden" },
 ].map((g) => ({
   ...g,
@@ -115,9 +115,9 @@ function wrapper({ children }: { children: ReactNode }) {
 describe("the group switcher", () => {
   it("names the newly picked group while its document is still loading", async () => {
     server.use(
-      http.get("*/api/v1/groups/caisa-os-data", () =>
+      http.get("*/api/v1/groups/laesekredsen-vesterbro", () =>
         HttpResponse.json({
-          data: groupDocument("caisa-os-data", "CAISA / Os & Data"),
+          data: groupDocument("laesekredsen-vesterbro", "Læsekredsen / Vesterbro"),
           meta: { requestId: "r" },
         }),
       ),
@@ -128,56 +128,56 @@ describe("the group switcher", () => {
       }),
     );
 
-    pathname = "/grupper/caisa-os-data";
-    const view = render(<UnifiedGroupSidebar slug="caisa-os-data" />, { wrapper });
+    pathname = "/grupper/laesekredsen-vesterbro";
+    const view = render(<UnifiedGroupSidebar slug="laesekredsen-vesterbro" />, { wrapper });
     expect(
-      await screen.findByRole("button", { name: /CAISA \/ Os & Data/ }),
+      await screen.findByRole("button", { name: /Læsekredsen \/ Vesterbro/ }),
     ).toBeInTheDocument();
 
     pathname = "/grupper/cykelbanden";
     view.rerender(<UnifiedGroupSidebar slug="cykelbanden" />);
 
     expect(await screen.findByRole("button", { name: /Cykelbanden/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /CAISA/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Læsekredsen/ })).not.toBeInTheDocument();
   });
 
   it("marks one row current — not every group whose slug is a prefix of it", async () => {
     server.use(
-      http.get("*/api/v1/groups/caisa-os-data", () =>
+      http.get("*/api/v1/groups/laesekredsen-vesterbro", () =>
         HttpResponse.json({
-          data: groupDocument("caisa-os-data", "CAISA / Os & Data"),
+          data: groupDocument("laesekredsen-vesterbro", "Læsekredsen / Vesterbro"),
           meta: { requestId: "r" },
         }),
       ),
     );
 
-    pathname = "/grupper/caisa-os-data/opslag/7";
-    render(<UnifiedGroupSidebar slug="caisa-os-data" />, { wrapper });
+    pathname = "/grupper/laesekredsen-vesterbro/opslag/7";
+    render(<UnifiedGroupSidebar slug="laesekredsen-vesterbro" />, { wrapper });
 
     // `true`, not `page`: the row links to the group, the viewer is on a post
     // inside it.
     const current = await screen.findAllByRole("link", { current: true });
     expect(current).toHaveLength(1);
-    expect(current[0]).toHaveAttribute("href", "/grupper/caisa-os-data");
+    expect(current[0]).toHaveAttribute("href", "/grupper/laesekredsen-vesterbro");
     expect(screen.queryAllByRole("link", { current: "page" })).toHaveLength(0);
   });
 
   it("says `page` when the row IS the page", async () => {
     server.use(
-      http.get("*/api/v1/groups/caisa-os-data", () =>
+      http.get("*/api/v1/groups/laesekredsen-vesterbro", () =>
         HttpResponse.json({
-          data: groupDocument("caisa-os-data", "CAISA / Os & Data"),
+          data: groupDocument("laesekredsen-vesterbro", "Læsekredsen / Vesterbro"),
           meta: { requestId: "r" },
         }),
       ),
     );
 
-    pathname = "/grupper/caisa-os-data";
-    render(<UnifiedGroupSidebar slug="caisa-os-data" />, { wrapper });
+    pathname = "/grupper/laesekredsen-vesterbro";
+    render(<UnifiedGroupSidebar slug="laesekredsen-vesterbro" />, { wrapper });
 
     const current = await screen.findAllByRole("link", { current: "page" });
     expect(current).toHaveLength(1);
-    expect(current[0]).toHaveAttribute("href", "/grupper/caisa-os-data");
+    expect(current[0]).toHaveAttribute("href", "/grupper/laesekredsen-vesterbro");
   });
 
   /**

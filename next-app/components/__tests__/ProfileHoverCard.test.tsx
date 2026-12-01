@@ -278,7 +278,7 @@ describe("ProfileHoverCardPanel", () => {
           role: "moderator",
           joinedAt: "2025-01-15T00:00:00.000Z",
         },
-        affiliation: { id: 3, slug: "groenne", name: "Grønne Nabofællesskaber" },
+        affiliation: { id: 3, slug: "groenne", name: "Grønne Gårdlaug" },
       } as Partial<UserProfile>),
     );
 
@@ -293,7 +293,7 @@ describe("ProfileHoverCardPanel", () => {
     expect(screen.getByText("Verificeret med MitID")).toBeDefined();
     expect(screen.getByText("Moderator")).toBeDefined();
     expect(screen.getByText(/Medlem af gruppen siden/)).toBeDefined();
-    expect(screen.getByText("Grønne Nabofællesskaber")).toBeDefined();
+    expect(screen.getByText("Grønne Gårdlaug")).toBeDefined();
   });
 
   it("falls back to the site-wide join date with no membership", async () => {

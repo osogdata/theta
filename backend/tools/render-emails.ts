@@ -77,7 +77,7 @@ const previews: { name: string; mail: ComposedEmail }[] = [
     name: "01-invitation-ny-bruger",
     mail: buildInviteEmail({
       to: "ny.bruger@example.dk",
-      groupName: "Grønne Nabofællesskaber",
+      groupName: "Grønne Gårdlaug",
       url: signupInviteUrl(TOKEN),
     }),
   },
@@ -85,7 +85,7 @@ const previews: { name: string; mail: ComposedEmail }[] = [
     name: "02-invitation-eksisterende-bruger",
     mail: buildExistingUserInviteEmail({
       to: "kendt.bruger@example.dk",
-      groupName: "Grønne Nabofællesskaber",
+      groupName: "Grønne Gårdlaug",
       url: existingUserInviteUrl(TOKEN),
     }),
   },
@@ -251,15 +251,15 @@ const previews: { name: string; mail: ComposedEmail }[] = [
   /**
    * THE REPORTER'S SCENARIO, exactly (OSO-451): two new posts and one comment
    * on a post that is NOT new, all in one group. Before the fix this rendered
-   * as "Nye opslag" + "Nye kommentarer" and the comment said only "Terne
-   * kommenterede i CAISA", with nothing to say what it was a comment on.
+   * as "Nye opslag" + "Nye kommentarer" and the comment said only "Vibeke
+   * kommenterede i Læsekredsen", with nothing to say what it was a comment on.
    */
   {
     name: "10-digest",
     mail: buildDigestEmail(
       [
         {
-          heading: "Grønne Nabofællesskaber",
+          heading: "Grønne Gårdlaug",
           clusters: [
             {
               lead: {
@@ -293,9 +293,9 @@ const previews: { name: string; mail: ComposedEmail }[] = [
               },
               comments: [
                 {
-                  title: "Terne kommenterede",
+                  title: "Vibeke kommenterede",
                   meta: "i går kl. 21.40",
-                  body: "I got in!",
+                  body: "Vi ses torsdag!",
                   url: "/opslag/3#kommentar-12",
                 },
                 {

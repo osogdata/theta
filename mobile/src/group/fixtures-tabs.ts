@@ -36,7 +36,7 @@ const BOT = user(90, "Havebotten", true);
 
 const HAVE: GroupSummary = { id: eid<"group">(71), slug: "faelleshaven", name: "Fælleshaven" };
 const CYKEL: GroupSummary = { id: eid<"group">(72), slug: "cykelvaerkstedet", name: "Cykelværkstedet" };
-const NABO: GroupSummary = { id: eid<"group">(70), slug: "groenne-nabofaellesskaber", name: "Grønne Nabofællesskaber" };
+const NABO: GroupSummary = { id: eid<"group">(70), slug: "groenne-gaardlaug", name: "Grønne Gårdlaug" };
 const LAST: GroupSummary = { id: eid<"group">(73), slug: "lastcykellauget", name: "Lastcykellauget" };
 /** Events the fixture reader may not see, by id, and the groups each names. */
 const HIDDEN_EVENTS: Record<number, GroupSummary[]> = { 590: [LAST], 591: [LAST, HAVE] };

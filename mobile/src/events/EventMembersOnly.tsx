@@ -169,7 +169,7 @@ function GroupRow({ group, t, onOpen, onMember, onHeld }: { group: GroupSummary;
   const tg = useT(groupMessages);
   const locale = useLocale();
   const doc = useGroup(group.slug).data;
-  // A long name ("Grønne Nabofællesskaber") gets the row's width and the
+  // A long name ("Grønne Gårdlaug") gets the row's width and the
   // button goes under it; a short one keeps the button at its right, as on the web.
   const long = group.name.length > 18 || group.name.split(/\s+/).some((w) => w.length > 12);
   return (

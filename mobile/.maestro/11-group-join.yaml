@@ -3,7 +3,7 @@ name: Group membership — join, the member sheet, leave; apply to a private gro
 ---
 - launchApp:
     clearState: true
-- openLink: "theta:///grupper/groenne-nabofaellesskaber"
+- openLink: "theta:///grupper/groenne-gaardlaug"
 # iOS asks "Open in “Theta”?" for a custom-scheme link on the simulator;
 # left up, that system dialog blocks this flow and every flow after it.
 - tapOn:

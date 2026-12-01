@@ -45,7 +45,7 @@ export class ToolLoopExhausted extends Error {
  * and `job.ts` wrote `transcript = []`. So every LLM-level failure produced a
  * trace with zero entries and no logged message: the member saw "noget gik
  * galt", and the debug log that exists precisely to explain that reply said
- * nothing at all. Four such traces (11, 12, 13, 21 on caisa) could not be told
+ * nothing at all. Four such traces (11, 12, 13, 21 on a test instance) could not be told
  * apart — a refused request, a dropped socket and a malformed response all
  * looked identical from the outside.
  */

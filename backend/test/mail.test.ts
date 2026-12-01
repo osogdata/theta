@@ -1184,7 +1184,7 @@ describe("the feedback alert", () => {
 /**
  * The digest nests — OSO-451.
  *
- * The reported bug in one line: "Terne kommenterede i CAISA / I got in" told
+ * The reported bug in one line: "Vibeke kommenterede i Læsekredsen / Vi ses torsdag" told
  * the reader nothing, because a comment was an entry in a flat "Nye
  * kommentarer" list with no post above it. These assertions are about the
  * SHAPE the builder produces from a nested input — the assembly of that input
@@ -1203,21 +1203,21 @@ describe("the digest's clusters", () => {
 
   it("names the group on every card, as the web card's eyebrow does (OSO-1130)", () => {
     const mail = buildDigestEmail(
-      [{ heading: "CAISA", clusters: [cluster("Ada skrev", []), cluster("Bo skrev", [])] }],
+      [{ heading: "Læsekredsen", clusters: [cluster("Ada skrev", []), cluster("Bo skrev", [])] }],
       "a@x.test",
       1,
     )!;
-    expect(mail.html.match(/>CAISA<\/div>/g)).toHaveLength(2);
+    expect(mail.html.match(/>Læsekredsen<\/div>/g)).toHaveLength(2);
     expect(mail.html).not.toContain("<h3");
     // The plain-text twin keeps the group as a heading: there it is all the
     // grouping a reader has.
-    expect(mail.text).toContain("CAISA");
-    expect(mail.html).not.toContain("Ada skrev i CAISA");
+    expect(mail.text).toContain("Læsekredsen");
+    expect(mail.html).not.toContain("Ada skrev i Læsekredsen");
   });
 
   it("nests a comment under the post it is on, in BOTH parts", () => {
     const mail = buildDigestEmail(
-      [{ heading: "CAISA", clusters: [cluster("Frederik skrev", ["Terne kommenterede"])] }],
+      [{ heading: "Læsekredsen", clusters: [cluster("Frederik skrev", ["Vibeke kommenterede"])] }],
       "a@x.test",
       1,
     )!;
@@ -1225,20 +1225,20 @@ describe("the digest's clusters", () => {
     // HTML: the comment is a bubble under the card's rule, the post above it.
     const rule = mail.html.indexOf(`border-top:1px solid ${BRAND.border}`);
     expect(rule).toBeGreaterThan(-1);
-    expect(mail.html.indexOf("Terne kommenterede")).toBeGreaterThan(rule);
+    expect(mail.html.indexOf("Vibeke kommenterede")).toBeGreaterThan(rule);
     expect(mail.html.indexOf("Frederik skrev")).toBeLessThan(rule);
 
     // Text: two spaces of indentation, which is the whole of what a plain-text
     // reader has. A flat text twin would have kept the exact reported bug.
     expect(mail.text).toContain("- Frederik skrev · i dag kl. 10.00");
-    expect(mail.text).toContain("  - Terne kommenterede · i dag kl. 11.00");
+    expect(mail.text).toContain("  - Vibeke kommenterede · i dag kl. 11.00");
   });
 
   it("quotes an OLD post as a muted context strip above its new comments", () => {
     const mail = buildDigestEmail(
       [
         {
-          heading: "CAISA",
+          heading: "Læsekredsen",
           clusters: [
             {
               context: {
@@ -1247,7 +1247,7 @@ describe("the digest's clusters", () => {
                 url: "/opslag/3",
               },
               comments: [
-                { title: "Terne kommenterede", meta: "i går kl. 21.40", body: "I got in!", url: "/opslag/3#kommentar-9" },
+                { title: "Vibeke kommenterede", meta: "i går kl. 21.40", body: "Vi ses torsdag!", url: "/opslag/3#kommentar-9" },
               ],
             },
           ],
@@ -1271,7 +1271,7 @@ describe("the digest's clusters", () => {
     const mail = buildDigestEmail(
       [
         {
-          heading: "CAISA",
+          heading: "Læsekredsen",
           clusters: [{ ...cluster("Ada skrev", ["Bo kommenterede"]), more: { count: 4, url: "/opslag/1" } }],
         },
       ],
@@ -1290,7 +1290,7 @@ describe("the digest's clusters", () => {
     const mail = buildDigestEmail(
       [
         {
-          heading: "CAISA",
+          heading: "Læsekredsen",
           clusters: [{ ...cluster("Ada skrev", ["Bo kommenterede"]), more: { count: 1, url: "/opslag/1" } }],
         },
       ],
@@ -1335,7 +1335,7 @@ describe("the digest's clusters", () => {
     const mail = buildDigestEmail(
       [
         { heading: "Tom", clusters: [{ comments: [] }] },
-        { heading: "CAISA", clusters: [cluster("Ada skrev", [])] },
+        { heading: "Læsekredsen", clusters: [cluster("Ada skrev", [])] },
       ],
       "a@x.test",
       1,
@@ -1366,7 +1366,7 @@ describe("the digest's clusters", () => {
     const mail = buildDigestEmail(
       [
         {
-          heading: "CAISA",
+          heading: "Læsekredsen",
           clusters: [
             cluster("Ada skrev", ["Bo kommenterede", "Cille kommenterede"]),
             cluster("Dan skrev", []),
@@ -1383,7 +1383,7 @@ describe("the digest's clusters", () => {
 
   it("inflects each count on its own — \"1 nyt opslag, 1 ny kommentar\"", () => {
     const mail = buildDigestEmail(
-      [{ heading: "CAISA", clusters: [cluster("Ada skrev", ["Bo kommenterede"])] }],
+      [{ heading: "Læsekredsen", clusters: [cluster("Ada skrev", ["Bo kommenterede"])] }],
       "a@x.test",
       1,
     )!;
@@ -1398,7 +1398,7 @@ describe("the digest's clusters", () => {
     const mail = buildDigestEmail(
       [
         {
-          heading: "CAISA",
+          heading: "Læsekredsen",
           clusters: [
             {
               context: { name: "Bo", snippet: "Bos opslag", url: "/opslag/3" },
@@ -1420,7 +1420,7 @@ describe("the digest's clusters", () => {
     const mail = buildDigestEmail(
       [
         {
-          heading: "CAISA",
+          heading: "Læsekredsen",
           clusters: [
             {
               ...cluster("Ada skrev", ["Bo kommenterede"]),

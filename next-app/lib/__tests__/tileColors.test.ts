@@ -3,7 +3,7 @@ import { defaultTileColors, initialsOf } from "../tileColors";
 
 describe("a group's picture when it has none", () => {
   it("takes the first letters of the first two words", () => {
-    expect(initialsOf("Sønderlundskvarteret Grønne Nabofællesskaber")).toBe("SG");
+    expect(initialsOf("Sønderlundskvarteret Grønne Gårdlaug")).toBe("SG");
     expect(initialsOf("forældre i 3.B")).toBe("FI");
   });
 

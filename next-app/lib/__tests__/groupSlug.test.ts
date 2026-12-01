@@ -9,14 +9,14 @@ import { activeGroupSlug, isComposerRoute } from "../groupSlug";
  */
 describe("activeGroupSlug", () => {
   it("takes the first segment, whole, however deep the path goes", () => {
-    expect(activeGroupSlug("/grupper/caisa")).toBe("caisa");
-    expect(activeGroupSlug("/grupper/caisa-os-data/opslag/7")).toBe("caisa-os-data");
-    expect(activeGroupSlug("/grupper/caisa/admin/medlemmer")).toBe("caisa");
+    expect(activeGroupSlug("/grupper/laesekredsen")).toBe("laesekredsen");
+    expect(activeGroupSlug("/grupper/laesekredsen-vesterbro/opslag/7")).toBe("laesekredsen-vesterbro");
+    expect(activeGroupSlug("/grupper/laesekredsen/admin/medlemmer")).toBe("laesekredsen");
   });
 
   it("does not let one slug answer for another it prefixes (OSO-553)", () => {
-    // The bug: `"/grupper/caisa-os-data".includes("/grupper/caisa")` is true.
-    expect(activeGroupSlug("/grupper/caisa-os-data")).not.toBe("caisa");
+    // The bug: `"/grupper/laesekredsen-vesterbro".includes("/grupper/laesekredsen")` is true.
+    expect(activeGroupSlug("/grupper/laesekredsen-vesterbro")).not.toBe("laesekredsen");
   });
 
   it("answers null where there is no group — including the two reserved routes", () => {

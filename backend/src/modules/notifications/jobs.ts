@@ -1362,7 +1362,7 @@ function digestUrl(post: DigestPostRow): string {
  * every one — so the line is who and what they did, and the body is the
  * excerpt.
  *
- * "Terne kommenterede", NOT "Terne kommenterede i CAISA" (OSO-451): the group
+ * "Vibeke kommenterede", NOT "Vibeke kommenterede i Læsekredsen" (OSO-451): the group
  * is the heading this row sits under now, and repeating it on every card was
  * only ever standing in for a structure the digest did not have.
  */
@@ -1461,7 +1461,7 @@ async function digestCards(
 /**
  * CLUSTERS: A POST AND THE COMMENTS ON IT — OSO-451
  *
- * The reported bug: "Terne kommenterede i CAISA / I got in" told the reader
+ * The reported bug: "Vibeke kommenterede i Læsekredsen / Vi ses torsdag" told the reader
  * nothing, because a comment was a row in a flat "Nye kommentarer" list with
  * no post above it. The plugin grouped by group and nested comments under
  * their post (`discourse-plugin/lib/theta/digest_mailer.rb:100-147`); this is

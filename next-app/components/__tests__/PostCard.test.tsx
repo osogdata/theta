@@ -183,14 +183,14 @@ describe("PostCard", () => {
   });
 
   it("lets the overgruppe chip truncate inside the header row, so it never runs past the time and the menu (OSO-1460)", () => {
-    renderPostCard(makePost({ authorAffiliation: { id: 2 as never, name: "Grønne Nabofællesskaber i hele Danmark", slug: "gronne" } }));
-    const chip = screen.getByTitle("Administrator i overgruppen Grønne Nabofællesskaber i hele Danmark");
+    renderPostCard(makePost({ authorAffiliation: { id: 2 as never, name: "Grønne Gårdlaug i hele Danmark", slug: "gronne" } }));
+    const chip = screen.getByTitle("Administrator i overgruppen Grønne Gårdlaug i hele Danmark");
     // jsdom cannot measure: the class contract is what keeps it inside. It may
     // shrink (min-w-0), never past its line (max-w-full), and its name ellipses.
     expect(chip.className).toContain("min-w-0");
     expect(chip.className).toContain("max-w-full");
     expect(chip.className).not.toContain("shrink-0");
-    expect(within(chip).getByText("Grønne Nabofællesskaber i hele Danmark").className).toContain("truncate");
+    expect(within(chip).getByText("Grønne Gårdlaug i hele Danmark").className).toContain("truncate");
     // Its row wraps and may itself shrink, so the menu beside it keeps its place.
     const row = chip.parentElement!;
     expect(row.className).toContain("flex-wrap");
@@ -764,7 +764,7 @@ describe("PostCard", () => {
   });
 
   /**
-   * OSO-1600 (Hans Jørgen Wiberg): a screen reader reaches the comments only
+   * OSO-1600: a screen reader reaches the comments only
    * after the whole post, so the top line says how lively it is first — and
    * each post is a heading, so "next heading" reaches it, title or not.
    */

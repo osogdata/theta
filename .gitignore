@@ -50,11 +50,9 @@ theta-kube-setup
 
 # Group import
 data/import/
-# GNF source spreadsheet — contains member/contact PII. Only the derived,
-# de-identified group list was ever committed, and that lived in the Discourse
-# plugin; the spreadsheet stays ignored regardless.
-Grønne Nabofællesskaber*.xlsx
-*medlemmer og følgere*.xlsx
+# Source spreadsheets from partner organisations contain member/contact PII.
+# Never commit one, wherever it lands in the tree.
+*.xlsx
 
 # Build stamp — written per-deploy by redeploy-port-stage.sh, read by
 # platform-info.ts for GET /theta/info. Per-stage, never committed.

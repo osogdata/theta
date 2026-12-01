@@ -17,7 +17,7 @@ interface AffiliationLike {
 }
 
 // Small chip shown next to a username to indicate they administer a parent
-// group (e.g. "Grønne Nabofællesskaber"). `inherited` marks the case where the
+// group (e.g. "Grønne Gårdlaug"). `inherited` marks the case where the
 // person reaches the current sub-group through that parent rather than a direct
 // membership. `compact` (channel mode, OSO-855) shows the ✓ alone and leaves
 // the group's name to the title and the accessible name.

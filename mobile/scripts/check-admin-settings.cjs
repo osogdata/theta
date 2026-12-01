@@ -40,7 +40,7 @@ assert.deepStrictEqual(moved(["a", "b", "c"], 2, 1), ["a", "b", "c"]);
 
 // THE FIXTURE CHAIN (src/dm/fixtures.ts AREAS): this file's handler is asked
 // first and must answer only what it owns — the admin queues' counts on
-// Fælleshaven and the tabs' sub-groups of Grønne Nabofællesskaber come
+// Fælleshaven and the tabs' sub-groups of Grønne Gårdlaug come
 // through it, and a write it does not store reaches the area that does.
 // The whole chain, transpiled with its relative imports — as ES modules: a
 // fixture file may name a variable `exports`, which CommonJS output cannot hold.
@@ -68,8 +68,8 @@ emit(path.resolve("src/dm/fixtures"));
   const pending = await get("/groups/faelleshaven/members", { status: "pending" });
   const flags = await get("/groups/faelleshaven/flags", { status: "pending" });
   assert.deepStrictEqual([have.pendingCounts.requests, have.pendingCounts.flags], [pending.length, flags.length], "Fælleshaven carries the admin queues' counts");
-  const kids = await get("/groups", { parent: "groenne-nabofaellesskaber", sort: "newest" });
-  assert.ok(kids.length > 0, "Grønne Nabofællesskaber lists its sub-groups");
+  const kids = await get("/groups", { parent: "groenne-gaardlaug", sort: "newest" });
+  assert.ok(kids.length > 0, "Grønne Gårdlaug lists its sub-groups");
   assert.strictEqual((await get("/groups", { parent: "klimagruppen" })).length, 2);
   // A setting saved here shows over the admin area's document; its counts stay.
   await fixtureTransport.request({ method: "PATCH", path: "/groups/faelleshaven", body: { name: "Haven" } });

@@ -12,7 +12,7 @@ name: Udforsk grupper — cards, the order menu, Kort from an old place link
 - assertVisible: "Udforsk grupper"
 - assertVisible: ".*Fælleshaven, Medlem.*"
 - takeScreenshot: 21-directory
-# By size: Grønne Nabofællesskaber (1.204), then Bogklubben (312) — whose
+# By size: Grønne Gårdlaug (1.204), then Bogklubben (312) — whose
 # imported description's HTML entities are decoded ("&amp;" → "&"). The order
 # is a menu behind the ↑↓ button (its label names the order in use).
 - tapOn: "Sortér grupper: Anbefalet"
