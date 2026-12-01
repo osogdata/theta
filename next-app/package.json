@@ -19,7 +19,7 @@
     "gen:mail-header": "node scripts/generate-mail-header.mjs"
   },
   "dependencies": {
-    "@criipto/verify-react": "4.1.4",
+    "@criipto/verify-react": "6.0.3",
     "@sentry/nextjs": "^10.71.0",
     "@tanstack/react-query": "^5.90.21",
     "@theta/api-client": "workspace:*",
