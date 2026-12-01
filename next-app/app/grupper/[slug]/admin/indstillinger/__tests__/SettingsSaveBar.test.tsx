@@ -65,6 +65,7 @@ vi.mock("@/components/GroupRulesEditor", () => ({ GroupRulesEditor: () => null }
 vi.mock("@/components/GroupAdminFrame", () => ({ AdminPageTitle: () => null }));
 vi.mock("../AudienceSetting", () => ({ AudienceSetting: () => null }));
 vi.mock("../MoveSection", () => ({ MoveSection: () => null }));
+vi.mock("@/experiments/bob/BobSetting", () => ({ BobSetting: () => null }));
 
 import { SettingsBody } from "../SettingsBody";
 

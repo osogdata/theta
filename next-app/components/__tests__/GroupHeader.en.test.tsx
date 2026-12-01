@@ -6,6 +6,8 @@ import { GroupHeader } from "../GroupHeader";
 
 // The group's own chat (OSO-1016) is an experiment with its own query; outside it the button is "Ny besked".
 vi.mock("@/lib/hooks/useGroupChat", () => ({ useGroupChatLink: () => null }));
+// Bob (the `bob` experiment) has his own query and tests; here he is only the box around the card.
+vi.mock("@/experiments/bob/Bob", () => ({ BobStage: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock("next/link", () => ({
   __esModule: true,
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode; [k: string]: unknown }) => (

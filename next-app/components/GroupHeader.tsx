@@ -31,6 +31,7 @@ import { ApplicationModal } from "./ApplicationModal";
 import { COVER_ASPECT, COVER_ASPECT_CLASS } from "@/lib/coverAspect";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useChannelMode } from "@/experiments/channels/mode";
+import { BobStage } from "@/experiments/bob/Bob";
 import m from "@/lib/i18n/messages/cGroupHeader";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
@@ -310,6 +311,9 @@ export function GroupHeader({ group }: { group: Group }) {
      * One element owning both is what makes that unrepresentable: a frame
      * cannot outlive its contents when it IS its contents' element.
      */}
+    {/* The `bob` group experiment: the card and its tabs share one box, the
+        stage he walks on (experiments/bob). Without him it is a plain box. */}
+    <BobStage group={group}>
     <Card>
     {/* No bottom border of its own: the card's frame above is the edge. A
         leftover `border-b` from before the card had one drew a second,
@@ -600,6 +604,7 @@ export function GroupHeader({ group }: { group: Group }) {
           )}
         </TabRow>
       )}
+    </BobStage>
     </>
   );
 }

@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/Input";
 import { RichTextInput } from "@/components/RichTextInput";
 import { editorRoundTrip } from "@/lib/richText/roundTrip";
 import { Switch } from "@/components/ui/Switch";
+import { BobSetting } from "@/experiments/bob/BobSetting";
 import { Card } from "@/components/ui/Card";
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/Dialog";
 import { useT } from "@/lib/i18n/client";
@@ -564,6 +565,9 @@ export function SettingsBody({ slug }: { slug: string }) {
           <section>
             <GroupRulesEditor group={group} />
           </section>
+
+          {/* The `bob` group experiment's switch: nothing unless staff granted it (experiments/bob). */}
+          <BobSetting group={group} />
 
           {effectiveRequiresApproval && (
             <section>
