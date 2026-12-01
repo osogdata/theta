@@ -10,6 +10,6 @@
     "db:seed:reset": "pnpm --dir backend db:seed:reset"
   },
   "devDependencies": {
-    "playwright": "^1.59.1"
+    "playwright": "^1.65.1"
   }
 }
