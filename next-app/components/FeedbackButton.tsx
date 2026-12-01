@@ -179,6 +179,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
   // `available` returned. The full close, not just `setOpen(false)`, is the
   // cleanup that covers both.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the close stops the mic stream and recorder (external systems), and its state resets ride along
     if (!available && open) handleClose();
   }, [available, open, handleClose]);
 

@@ -389,7 +389,9 @@ export function EventComposer({
     setAdvancedChoice(null);
     setConfirmInviteOff(false);
     setListPendingFor(null);
-  }, []);
+    // Setters are stable, so listing them changes nothing at runtime; the React
+    // Compiler infers these two as dependencies and skips the component without them.
+  }, [setPickingCover, setConfirmInviteOff]);
 
   /** The freshest `initial`, for the callbacks that outlive their render. */
   const initialRef = useRef(initial);

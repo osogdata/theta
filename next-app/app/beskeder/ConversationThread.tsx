@@ -175,6 +175,8 @@ export function ConversationThread({
   const pendingScrollRef = useRef<{ prevHeight: number; prevTop: number } | null>(
     null
   );
+  // The newest system line seen, so a NEW one re-reads the roster (below).
+  const seenSystemRef = useRef<number | null>(null);
 
   // The message the composer is currently quoting a reply to, if any. Lives
   // here (not in MessageComposer) because it is set from a MessageBubble
@@ -195,10 +197,19 @@ export function ConversationThread({
     index: number;
   } | null>(null);
 
+  // Reset the per-conversation state when the route changes — during render,
+  // React's pattern for state that follows a prop, so the new thread never
+  // paints with the old one's error or quoted reply.
+  const [stateFor, setStateFor] = useState(conversationId);
+  if (stateFor !== conversationId) {
+    setStateFor(conversationId);
+    setOlderError(null);
+    setReplyingTo(null);
+  }
+
   // Reset the imperative scroll/read bookkeeping when the route changes.
   // (The message store resets itself inside `useConversationThread`.)
   useEffect(() => {
-    setOlderError(null);
     atBottomRef.current = true;
     didInitialScrollRef.current = false;
     prevNewestRef.current = 0;
@@ -206,7 +217,6 @@ export function ConversationThread({
     lastReactionTotalRef.current = 0;
     pendingScrollRef.current = null;
     seenSystemRef.current = null;
-    setReplyingTo(null);
   }, [conversationId]);
 
   const { messages, frontCursor, patchReactions } = thread;
@@ -236,8 +246,6 @@ export function ConversationThread({
     }
     return null;
   }, [messages]);
-  const seenSystemRef = useRef<number | null>(null);
-
   useEffect(() => {
     if (newestSystemId == null) return;
     const previous = seenSystemRef.current;

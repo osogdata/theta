@@ -1026,6 +1026,9 @@ export function SideMenu({
     // it unfolds to, so it simply stays open; folding it shut first only to
     // open it again would be a flicker.
     const wasPeeking = peek.pointer || peek.keys;
+    // A pending peek must not reopen the strip this fold just reset. Clearing a
+    // timer is idempotent, so a repeated or discarded render does no harm.
+    // eslint-disable-next-line react-hooks/refs -- see above
     clearTimeout(peekTimer.current);
     setPeek({ pointer: false, keys: false, peeked: false });
     setShown({ folded, slug: adminSlug, animate: !wasPeeking });

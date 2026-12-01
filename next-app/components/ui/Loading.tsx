@@ -209,6 +209,7 @@ export function useLoadGate(
   // Here at once: it fades in only if it came after a wait (the tap's), worked
   // out before the first paint — the server drew it without one.
   useLayoutEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a one-time mount read of the clock, which render may not call; a layout effect, so it lands before the first paint
     if (state.show && !painted && arrivedAfterWait(Date.now())) setState({ show: true, fade: true });
     // On arrival only.
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -271,6 +271,7 @@ export function ReactionChips({
   const rowId = useId();
   useEffect(() => {
     if (refocusAfter === null) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a one-shot request, consumed here because the focus move needs the committed DOM
     setRefocusAfter(null);
     // The pill is still drawn for a moment on its way out, where it was.
     const gone = [...document.querySelectorAll<HTMLElement>("[data-leaving]")].find(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useId } from "react";
+import { useState, useId } from "react";
 import { useTitle } from "@/lib/hooks/useTitle";
 import {
   useNotificationPreferences,
@@ -166,24 +166,30 @@ function GroupOverrideModal({
   const groupSelectId = useId();
   const setOverride = useSetGroupOverride();
   const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
-  const [draft, setDraft] = useState<GroupOverrideDraft | null>(null);
   const defaults = accountDefaults(prefs);
   const stored = prefs?.groupOverrides.find((o) => o.groupId === selectedGroupId);
+  const [draft, setDraft] = useState<GroupOverrideDraft | null>(() => draftFrom(stored));
 
   // EVERY group the member is in, not only the ones with no override yet. The
   // dialog edits a row now rather than composing one from nothing, so
   // "Alle dine grupper har allerede en tilpasset indstilling" — a dead end
   // that appeared as soon as you had covered your groups — is gone with the
   // filter that produced it.
-  useEffect(() => {
-    if (!isOpen) return;
-    setSelectedGroupId(groups.length > 0 ? groups[0].id : null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
-
-  useEffect(() => {
+  //
+  // Both resets happen during render (React's pattern for state that follows
+  // a prop), not in an effect: opening picks the first group, and a new
+  // stored row — another group picked, or the saved one coming back —
+  // replaces the draft.
+  const [wasOpen, setWasOpen] = useState(false);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) setSelectedGroupId(groups.length > 0 ? groups[0].id : null);
+  }
+  const [draftFor, setDraftFor] = useState(stored);
+  if (draftFor !== stored) {
+    setDraftFor(stored);
     setDraft(draftFrom(stored));
-  }, [stored]);
+  }
 
   useBodyScrollLock(isOpen);
 
