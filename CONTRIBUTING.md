@@ -22,9 +22,9 @@ We want to accept contributions, in stages:
 The first thing that has to be settled is licensing. We distribute the mobile
 app through Apple's and Google's app stores, which we can do because Os & Data
 holds the copyright to all of the code. Before we merge code from anyone else,
-we have to settle how contributions are licensed so that stays possible, most
-likely a licence exception permitting app-store distribution, with commits
-signed off under the
+we have to settle how contributions are licensed so that stays possible.
+Most likely that means a licence exception permitting app-store distribution,
+with commits signed off under the
 [Developer Certificate of Origin](https://developercertificate.org/). Until
 that is in place we can't merge outside code, however good it is.
 
