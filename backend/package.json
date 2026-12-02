@@ -65,7 +65,7 @@
   "devDependencies": {
     "@types/markdown-it": "^14.2.0",
     "@types/node": "^22.20.7",
-    "@types/nodemailer": "^8.0.1",
+    "@types/nodemailer": "^8.0.2",
     "@types/oidc-provider": "^9.15.0",
     "@types/sanitize-html": "^2.16.2",
     "@types/yauzl": "^3.4.0",
