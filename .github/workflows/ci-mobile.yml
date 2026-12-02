@@ -10,7 +10,7 @@
 # imports dependency-free code from next-app/lib/, so a change to either can
 # break it without touching mobile/ — both are in the filter.
 #
-# Typecheck, the one back arrow (AGENTS.md "One back arrow"), and haptics
+# Typecheck, the one back arrow (CONVENTIONS.md "One back arrow"), and haptics
 # only through the Vibrationer switch. Of the app's
 # `scripts/check-*.cjs` only check-appearance, check-routes, check-event-form, check-rich-markdown, check-primitives, check-subgroups, check-admin, check-cache, check-group-tree, check-tus, check-video-phases, check-scroll-taps, check-notifications, check-comment-view, check-youtube-rows, check-verification and check-calls run here: three of the others
 # currently fail on Node 22's type stripping inside node_modules, on main too.
@@ -98,7 +98,7 @@ jobs:
         working-directory: mobile
         run: node scripts/check-routes.cjs
 
-      # Buttons, text boxes and Text through src/ui/ (AGENTS.md "Shared
+      # Buttons, text boxes and Text through src/ui/ (CONVENTIONS.md "Shared
       # primitives", the app's table): counts in mobile/ratchets.json that
       # may only fall.
       - name: Shared primitives
