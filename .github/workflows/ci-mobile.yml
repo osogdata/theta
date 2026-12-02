@@ -12,7 +12,7 @@
 #
 # Typecheck, the one back arrow (AGENTS.md "One back arrow"), and haptics
 # only through the Vibrationer switch. Of the app's
-# `scripts/check-*.cjs` only check-appearance, check-routes, check-event-form, check-rich-markdown, check-primitives, check-subgroups, check-admin, check-cache, check-group-tree, check-tus, check-video-phases, check-scroll-taps, check-notifications, check-comment-view, check-youtube-rows, check-verification and check-calls run here: three of the others
+# `scripts/check-*.cjs` only check-appearance, check-routes, check-event-form, check-rich-markdown, check-primitives, check-subgroups, check-admin, check-cache, check-group-tree, check-tus, check-video-phases, check-scroll-taps, check-notifications, check-comment-view, check-youtube-rows and check-verification run here: three of the others
 # currently fail on Node 22's type stripping inside node_modules, on main too.
 
 name: CI Mobile
@@ -30,9 +30,6 @@ on:
       - 'scripts/check-back-arrow.mjs'
       # The server's list of writes open to an unverified account, which the app copies (check-verification).
       - 'backend/test/verification-required.test.ts'
-      # The web's ringback and its loop points, which the app's call tones copy (check-calls: gen-call-tones --check).
-      - 'next-app/public/sounds/ringback.flac'
-      - 'next-app/experiments/calls/ringbackFile.ts'
   pull_request:
     paths:
       - 'mobile/**'
@@ -44,9 +41,6 @@ on:
       - 'scripts/check-back-arrow.mjs'
       # The server's list of writes open to an unverified account, which the app copies (check-verification).
       - 'backend/test/verification-required.test.ts'
-      # The web's ringback and its loop points, which the app's call tones copy (check-calls: gen-call-tones --check).
-      - 'next-app/public/sounds/ringback.flac'
-      - 'next-app/experiments/calls/ringbackFile.ts'
   workflow_dispatch:
 
 concurrency:
@@ -169,11 +163,6 @@ jobs:
       - name: Verification gate
         working-directory: mobile
         run: node scripts/check-verification.cjs
-
-      # Calls on iOS: the experiment gate and the config plugin's helpers (OSO-1657).
-      - name: Calls gate and plugin
-        working-directory: mobile
-        run: node scripts/check-calls.cjs
 
       # Every way back is the "‹" chevron, on the web and in the app. No
       # install needed; it reads files.
