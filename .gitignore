@@ -26,11 +26,8 @@ out/
 .DS_Store
 Thumbs.db
 
-# Claude Code. Everything in .claude/ stays local except launch.json, which
-# tells the Claude desktop app how to start the backend and the site
-# (docs/design/figma.md).
-**/.claude/*
-!/.claude/launch.json
+# Local tool and AI-assistant config stays out of the repo.
+**/.claude/
 
 # The Linear CLI lives outside this repo (/home/theta/linear-tools/) but still
 # reads its API key from this repository root as its documented fallback, so

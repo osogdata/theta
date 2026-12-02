@@ -78,7 +78,8 @@ step fails, say what it means and what you are doing about it.
    still running from earlier: check `http://localhost:3000`, and if it is
    Theta, just open it instead of starting a second copy.
 2. Start the database from the repository root: `docker compose up -d`.
-3. Start the two servers in `.claude/launch.json` (`backend` on 4000, then
+3. Start the two servers in `.claude/launch.json` (a local file; the team's
+   copy is `theta-internal/design/claude-launch.json`: `backend` on 4000, then
    `site` on 3000) and open the site in the app's browser window. Without the
    preview, start them yourself as background processes: `pnpm dev` in
    `backend/`, and `THETA_I18N=1 pnpm dev` in `next-app/`.
