@@ -5,6 +5,7 @@ import type { UploadStatus } from "@/lib/postRaw";
 import { FileChip } from "./FileChip";
 import { cn } from "./ui/cn";
 import { useT } from "@/lib/i18n/client";
+import { trackVideoPlayback } from "@/lib/videoPlaybackMetrics";
 import m from "@/lib/i18n/messages/cVideo";
 import common from "@/lib/i18n/messages/common";
 
@@ -284,6 +285,19 @@ export function VideoPlayer({
       hls?.destroy();
     };
   }, [hlsUrl, src, status, attempt]);
+
+  /**
+   * PLAYBACK MEASURED, NOT CHANGED (OSO-1616 #20): time to the first frame,
+   * failed starts and stalls, reported in batches — `lib/videoPlaybackMetrics.ts`.
+   * Re-run per element: a retry remounts it (`key={attempt}`), and `failed`, a
+   * non-ready status or no source at all unmounts it.
+   */
+  const hasSource = src != null || hlsUrl != null;
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    return trackVideoPlayback(video);
+  }, [attempt, failed, status, hasSource]);
 
   const framed = maxHeight != null;
   /**

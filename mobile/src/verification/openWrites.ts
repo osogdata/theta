@@ -87,6 +87,7 @@ export const OPEN_TO_UNVERIFIED: readonly string[] = [
   "POST /conversations/:id/reports",
   "POST /groups/:ref/reports",
   "POST /feedback",
+  "POST /client-metrics",
   "POST /events/:id/signups",
   "POST /event-signups/redeem",
   "PUT /groups/:ref/membership",

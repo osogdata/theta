@@ -45,6 +45,7 @@ import { uploadTusRoutes } from "./uploads-tus.ts";
 import { verificationRoutes } from "./verifications.ts";
 import { appApiRoutes } from "./app.ts";
 import { cardActionRoutes } from "./card-actions.ts";
+import { clientMetricsRoutes } from "./client-metrics.ts";
 import { isInteropEnabled } from "../../modules/interop/flag.ts";
 // LAST, on purpose: its schemas extend auth's and invites', and importing it
 // any earlier evaluates those first and reorders `openapi.json`'s components.
@@ -224,6 +225,8 @@ export async function apiV1Routes(app: FastifyInstance): Promise<void> {
   await app.register(notificationRoutes);
   // OSO-924: the signed footer link and RFC 8058's one-click target.
   await app.register(emailPreferencesRoutes);
+  // OSO-1616 #20: what the video player measured, into Prometheus. No table.
+  await app.register(clientMetricsRoutes);
   /**
    * External verification (contracts §6). Behind `THETA_INTEROP`: with the
    * flag off these paths are the scope's ordinary 404.

@@ -445,6 +445,15 @@ export const AUTH_LIMITS = {
    * hammer Idura.
    */
   mitidAppFlow: { perOriginFailure: 20, perOriginTotal: 40, perSubject: 10, windowMs: 15 * 60_000 },
+  /**
+   * `POST /client-metrics` (OSO-1616 #20) — not a credential, but the same
+   * question: how much one signed-in caller may make this route do. Always
+   * signed in, so keyed on the account (every device of it), with no subject.
+   * The web client posts at most once a minute while a video plays, plus once
+   * when the tab is hidden, so 180 an hour is three tabs' worth; it is what
+   * bounds how far one account can push the played-seconds counter.
+   */
+  clientMetrics: { perOriginFailure: 180, perOriginTotal: 180, perSubject: 180, windowMs: 60 * 60_000 },
 } as const satisfies Record<string, Allowance>;
 
 /**
