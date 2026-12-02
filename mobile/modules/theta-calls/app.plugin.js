@@ -40,6 +40,24 @@ function addCallPermissions(manifest, blocked = []) {
   return manifest;
 }
 
+// LiveKit's own manifest declares a screen-share service (type mediaProjection) and its permission. Calls never
+// share a screen, and Play asks for a declaration of every foreground service type the app ships, so both go.
+const LIVEKIT_SCREEN_CAPTURE = "io.livekit.android.room.track.screencapture.ScreenCaptureService";
+const LIVEKIT_SCREEN_CAPTURE_PERMISSION = "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION";
+
+/** `tools:node="remove"` for LiveKit's screen-capture service and its permission, once each. */
+function removeScreenCapture(manifest) {
+  const mine = manifest.manifest;
+  mine.$ = { ...mine.$, "xmlns:tools": "http://schemas.android.com/tools" };
+  const removal = (name) => ({ $: { "android:name": name, "tools:node": "remove" } });
+  const others = (list, name) => (list ?? []).filter((e) => e.$?.["android:name"] !== name);
+  mine["uses-permission"] = [...others(mine["uses-permission"], LIVEKIT_SCREEN_CAPTURE_PERMISSION), removal(LIVEKIT_SCREEN_CAPTURE_PERMISSION)];
+  const app = mine.application?.[0] ?? {};
+  app.service = [...others(app.service, LIVEKIT_SCREEN_CAPTURE), removal(LIVEKIT_SCREEN_CAPTURE)];
+  mine.application = [app, ...(mine.application?.slice(1) ?? [])];
+  return manifest;
+}
+
 /** UIBackgroundModes plus voip and audio, once each; what was there stays. */
 function addBackgroundModes(plist) {
   const modes = Array.isArray(plist.UIBackgroundModes) ? plist.UIBackgroundModes : [];
@@ -54,12 +72,12 @@ function addPodSources(podfile) {
 
 /**
  * Calls: on iOS the voip and audio background modes and LiveKit's podspec
- * source; on Android the call permissions. PushKit needs `aps-environment`, which expo-notifications adds, so
+ * source; on Android the call permissions, without LiveKit's screen capture. PushKit needs `aps-environment`, which expo-notifications adds, so
  * it must run before this plugin (app.json order).
  */
 function withThetaCalls(config) {
   config = withAndroidManifest(config, (c) => {
-    c.modResults = addCallPermissions(c.modResults, c.android?.blockedPermissions ?? []);
+    c.modResults = removeScreenCapture(addCallPermissions(c.modResults, c.android?.blockedPermissions ?? []));
     return c;
   });
   config = withInfoPlist(config, (c) => {
@@ -81,3 +99,4 @@ module.exports.addPodSources = addPodSources;
 module.exports.addCallPermissions = addCallPermissions;
 module.exports.CALL_PERMISSIONS = CALL_PERMISSIONS;
 module.exports.FORBIDDEN = FORBIDDEN;
+module.exports.removeScreenCapture = removeScreenCapture;

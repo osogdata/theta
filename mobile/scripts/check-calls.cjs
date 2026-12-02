@@ -243,6 +243,24 @@ test("addCallPermissions refuses a call permission the app blocks", () => {
   assert.throws(() => plugin.addCallPermissions(permManifest(), ["android.permission.CAMERA"]), /blocked/);
   assert.doesNotThrow(() => plugin.addCallPermissions(permManifest(), ["android.permission.READ_CONTACTS"]));
 });
+test("removeScreenCapture strips LiveKit's mediaProjection service and permission, once", () => {
+  const svc = "io.livekit.android.room.track.screencapture.ScreenCaptureService";
+  const perm = "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION";
+  const base = permManifest("android.permission.INTERNET");
+  base.manifest.application = [{ $: { "android:name": ".MainApplication" }, service: [{ $: { "android:name": ".Other" } }] }];
+  const once = plugin.removeScreenCapture(base);
+  const twice = plugin.removeScreenCapture(JSON.parse(JSON.stringify(once)));
+  for (const m of [once, twice]) {
+    assert.strictEqual(m.manifest.$["xmlns:tools"], "http://schemas.android.com/tools");
+    const perms = m.manifest["uses-permission"].filter((p) => p.$["android:name"] === perm);
+    assert.deepStrictEqual(perms, [{ $: { "android:name": perm, "tools:node": "remove" } }]);
+    const app = m.manifest.application[0];
+    assert.strictEqual(app.$["android:name"], ".MainApplication");
+    assert.deepStrictEqual(app.service.map((s) => [s.$["android:name"], s.$["tools:node"]]), [[".Other", undefined], [svc, "remove"]]);
+    assert.ok(permNames(m).includes("android.permission.INTERNET"));
+  }
+  assert.ok(plugin.removeScreenCapture({ manifest: {} }).manifest.application[0].service.length === 1);
+});
 test("Kotlin Core imports nothing Android", () => {
   const dir = path.resolve("modules/theta-calls/android/src/main/java/dk/theta/calls/core");
   const kt = (d) =>
