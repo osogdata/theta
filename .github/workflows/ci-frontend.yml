@@ -136,7 +136,7 @@ jobs:
       - name: Experiment footprints
         run: node ../scripts/check-experiments.mjs
 
-      # Every way back is the "‹" chevron, on the web and in the app (AGENTS.md
+      # Every way back is the "‹" chevron, on the web and in the app (CONVENTIONS.md
       # "One back arrow"). No install needed; it reads files.
       - name: One back arrow
         run: node scripts/check-back-arrow.mjs

@@ -422,7 +422,7 @@ export function ShellProvider({ me, token, children }: { me: Me | null; token: s
         open(path, host.tab, false);
         return;
       }
-      // ponytail: a pushed screen's entry stays after it is popped — a few
+      // Kept simple: a pushed screen's entry stays after it is popped — a few
       // strings a session; forget them on unmount if that ever matters.
       setPaths((p) => (p[host.id] === path ? p : { ...p, [host.id]: path }));
     },

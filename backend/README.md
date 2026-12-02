@@ -575,7 +575,7 @@ Two directions, one domain (`src/routes/v1/uploads.ts`, `src/data/uploads.ts`,
 SeaweedFS behind the S3 API with path-style addressing and a CDN in front; the
 three patches the plugin carried for exactly that are the reason the storage
 driver is swappable here. (`discourse-plugin/` is deleted, in history that
-is not public; see `AGENTS.md` → *Layout*.) Anything hardcoded to one is broken on the other.
+is not public; see `CONVENTIONS.md` → *Layout*.) Anything hardcoded to one is broken on the other.
 
 ```
 UPLOADS_DRIVER=local            a directory tree under UPLOADS_LOCAL_ROOT
@@ -624,7 +624,7 @@ writer to `uploads.url`, it builds the reference; it does not copy a path.
 
 `src/modules/uploads/store.ts` and `src/modules/media/url.ts` carry the same
 statement next to the code. Their `src/etl/...` citations are historical — the
-shape table is in the private pre-release history (`AGENTS.md` → *Layout*).
+shape table is in the private pre-release history (`CONVENTIONS.md` → *Layout*).
 
 ### Checking a whole corpus resolves
 

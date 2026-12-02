@@ -60,7 +60,7 @@ export const metadata: Metadata = (() => {
 /**
  * A DAY IS READ AS A HEADLINE, NOT AS A WORK LOG
  *
- * Every change writes its own file (see AGENTS.md), which is right for the
+ * Every change writes its own file (see CONVENTIONS.md), which is right for the
  * writing and wrong for the reading: a busy day landed here as thirty-nine
  * bullets of equal weight, and the new group screen sat between two spelling
  * fixes. Nobody scrolls that.

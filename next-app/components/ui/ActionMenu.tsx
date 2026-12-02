@@ -495,7 +495,7 @@ export function ActionMenu({
    * to be a LAYOUT effect so the panel never paints in the wrong place and
    * then moves.
    *
-   * ponytail: it runs on open and on the flip, and nowhere else. A scroll
+   * Kept simple: it runs on open and on the flip, and nowhere else. A scroll
    * listener and a `ResizeObserver` were both tried and both removed: see the
    * note below the panel for what they cost and what the exposure is.
    */
@@ -585,7 +585,7 @@ export function ActionMenu({
   }, [inDropdown, popover, close]);
 
   /**
-   * ponytail: NOTHING RE-PLACES THE PANEL AFTER IT OPENS, and two mechanisms
+   * Kept simple: NOTHING RE-PLACES THE PANEL AFTER IT OPENS, and two mechanisms
    * that did were written and then deleted.
    *
    * A SCROLL LISTENER first. An open menu is not dismissed by scrolling, so it

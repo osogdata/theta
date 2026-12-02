@@ -21,7 +21,7 @@ const nextConfig: NextConfig = {
    * hydrates: it renders, but nothing can be clicked. Dev-only; a build
    * ignores it. `*.local` and the private address ranges are a designer's
    * Mac seen from their iPhone on the same wifi (`http://<mac>.local:3000`,
-   * or its address when the name does not resolve; docs/design/figma.md).
+   * or its address when the name does not resolve; theta-internal/design/figma.md).
    */
   allowedDevOrigins: ["*.theta.dk", "*.local", "10.*.*.*", "192.168.*.*", "172.*.*.*"],
   /**

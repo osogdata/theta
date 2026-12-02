@@ -61,7 +61,7 @@ export function MyGroupsView() {
         <Loader />
       ) : (
         <div className={cn("space-y-4", gate.fade && "animate-arrive")}>
-          {/* ponytail: this was gated on a `SEARCH_THRESHOLD` of five that
+          {/* Kept simple: this was gated on a `SEARCH_THRESHOLD` of five that
               nobody asked for, which then needed a second clause to stop the
               field vanishing with a query still in it. "Is there a list" is
               the whole question — and it makes that bug unreachable rather

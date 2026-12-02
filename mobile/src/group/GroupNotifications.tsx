@@ -50,7 +50,7 @@ export function GroupNotificationsBody({ group, channels = false }: { group: { i
   const isThis = (o: GroupOverride) => o.groupId === group.id || o.group?.slug === group.slug;
   const stored = prefs.data?.groupOverrides.find(isThis);
   // Left the group: the row can only be removed (the server refuses a change with a 403).
-  // ponytail: a group left with no row yet is not caught — rare, and its 403 still alerts.
+  // Kept simple: a group left with no row yet is not caught — rare, and its 403 still alerts.
   const locked = !!stored && !stored.can.update;
   const defaults = accountDefaults(prefs.data);
   const draft = pending ?? draftFrom(stored);

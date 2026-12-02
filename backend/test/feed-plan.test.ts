@@ -92,7 +92,7 @@ interface PlanFacts {
  * dropped. Verified both ways against this fixture — see the fingerprint block
  * at the bottom of the file.
  *
- * ponytail: an inline option type rather than a declared `ExplainOptions`. One
+ * Kept simple: an inline option type rather than a declared `ExplainOptions`. One
  * optional flag, one call site.
  */
 async function explain(

@@ -18,7 +18,7 @@ export type { Category, CategoryCounts } from "./changelogCategories";
 /**
  * THE CHANGELOG ON DISK — read here and nowhere else.
  *
- * Every user-facing change writes its own file (see AGENTS.md). `/om` renders
+ * Every user-facing change writes its own file (see CONVENTIONS.md). `/om` renders
  * the record; the feed card's "Nye funktioner" chip shows the last few days as
  * counts. One reader is what stops the two disagreeing about what a day
  * contains.

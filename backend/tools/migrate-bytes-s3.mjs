@@ -6,7 +6,7 @@
  * migration ran and `src/etl/` was deleted; this file is kept because the key
  * mapping it encodes is the one a re-migration would need again, and because
  * the CopyObject loop is worth not rewriting. The producer is in the private
- * pre-release history (AGENTS.md → Layout) if that day comes.
+ * pre-release history (CONVENTIONS.md → Layout) if that day comes.
  *
  * Production Discourse kept its uploads in SeaweedFS (S3 API) under Discourse's
  * own keys (`original/1X/<sha1>.<ext>` — no `default/` prefix); the new service

@@ -211,7 +211,7 @@ export function ParticipantPicker({
     // for the open it caused, and not otherwise.
     if (!byKeyboard.current) return;
     const scroller = scrollerRef.current;
-    // ponytail: `aria-selected` is already on the row and already means this.
+    // Kept simple: `aria-selected` is already on the row and already means this.
     const row = scroller?.querySelector<HTMLElement>('[aria-selected="true"]');
     if (!scroller || !row) return;
     const r = row.getBoundingClientRect();

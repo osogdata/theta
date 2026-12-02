@@ -342,7 +342,7 @@ export function FeedScreen() {
         {/* Keyed: FlashList recycles the cell, and a card (and its media,
             poll, reaction bar) holds per-post state — hidden, the unread
             baseline, "Vis mere", a started video — that must not pass to the
-            next post in it. The price is a mount per card, FlatList's; ponytail:
+            next post in it. The price is a mount per card, FlatList's; kept simple:
             useRecyclingState through the card's tree if scrolling ever stutters. */}
         <PostCard
           key={`${visit}:${item.post.id}`}

@@ -56,12 +56,12 @@ mobile/         the Expo app (its own pnpm workspace)
 packages/
   api-client/     generated from openapi.json, never edited by hand
 scripts/        CI contract gates, the publishability check, dev tooling
-docs/           design, i18n and accessibility notes
+docs/           i18n and accessibility notes
 ```
 
 Each of `backend/`, `next-app/`, `mobile/` and `scripts/` has its own README.
-[`AGENTS.md`](AGENTS.md) holds the project conventions. It is written for coding
-agents, but it is the most complete guide for people too.
+[`CONVENTIONS.md`](CONVENTIONS.md) holds the project conventions, for people
+and coding agents alike.
 
 ## Getting started
 

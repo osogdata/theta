@@ -30,6 +30,18 @@ the whole git root *including untracked files*, which on a working machine
 means local exports with personal data. With it, EAS builds from a shallow
 clone of the commit — commit before you build.
 
+
+## Before you write code
+
+- **Expo changes between SDKs.** Read the versioned docs for the SDK in use,
+  <https://docs.expo.dev/versions/v57.0.0/>, rather than memory of an older one.
+- **Build screens from `src/ui/`.** A button, a text box, a label, a sheet, a
+  list row: the app has one of each there, and the table is in the root
+  [CONVENTIONS.md](../CONVENTIONS.md) ("Shared primitives", "In the app"). Use
+  it rather than a `Pressable` with its own `StyleSheet`.
+  `node scripts/check-primitives.cjs` fails when a raw `<TextInput>` or a
+  hand-filled `t.primary` button is added outside `src/ui/`.
+
 ## On a new machine
 
 Nothing secret is in git. What a fresh checkout needs, and where it came from:

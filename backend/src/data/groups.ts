@@ -2656,7 +2656,7 @@ export async function listMembersPage(
   // `avatarFirst` leads with "has no picture", ascending, in the cursor's
   // `unpinned` slot — the group feed's pinned-first keyset, same shape. The
   // default order leaves the slot a constant `true` and its SQL untouched.
-  // ponytail: sorts the group's whole roster to take eight; fine at today's
+  // Kept simple: sorts the group's whole roster to take eight; fine at today's
   // group sizes, an index on the flag if a group reaches thousands.
   const flag = sql`(${users.avatarUploadId} IS NULL)`;
   if (input.after) {

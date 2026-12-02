@@ -55,7 +55,7 @@ export function SanctionScreen({ slug: route, userId, action }: { slug: string; 
   });
   const who = row?.user.name ?? "";
   const belowLine = below.data?.length ? tt.removalAlso(who, below.data) : below.isError ? tt.removalUnknown(who) : null;
-  // It lands after the screen was read out (AGENTS.md "Accessibility").
+  // It lands after the screen was read out (CONVENTIONS.md "Accessibility").
   useEffect(() => {
     if (belowLine) AccessibilityInfo.announceForAccessibility(belowLine);
   }, [belowLine]);

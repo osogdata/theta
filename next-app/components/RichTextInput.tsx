@@ -159,7 +159,7 @@ interface RichTextInputProps {
    * editor's verdict on "is this a mention" identical to the page's; see
    * `mentionLabelsFromHtml`.
    *
-   * ponytail: the html rather than a prepared map, so callers hand over the
+   * Kept simple: the html rather than a prepared map, so callers hand over the
    * field they already hold and the one `useMemo` here covers all of them.
    *
    * A composer that starts empty passes nothing: there is no stored text to

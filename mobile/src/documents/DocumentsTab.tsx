@@ -99,7 +99,7 @@ export function DocumentsTab({ group, header, refreshGroup }: TabProps) {
   // The open folder, looked up rather than held: one deleted on the web (via
   // "Administrer på nettet") drops you back to the root instead of leaving
   // you — and your uploads — in a folder that is gone.
-  // ponytail: a folder past the list's first page reads as deleted (back to the root); rare, and the root is a safe place.
+  // Kept simple: a folder past the list's first page reads as deleted (back to the root); rare, and the root is a safe place.
   const openFolder = allFolders.find((f) => f.id === pickedFolder);
   const folderId = folders.data && !openFolder ? null : pickedFolder;
   // A search looks everywhere; `undefined` is "no folder filter", `null` the loose files.

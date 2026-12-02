@@ -1,6 +1,6 @@
 #!/bin/bash
 # Opt in per clone:  ln -s ../../scripts/git-hooks/pre-commit .git/hooks/pre-commit
-# There is no installer; see AGENTS.md ("Ratchets") for why it is a symlink and
+# There is no installer; see CONVENTIONS.md ("Ratchets") for why it is a symlink and
 # not core.hooksPath.
 #
 # A fast local echo of CI, not a gate: CI (.github/workflows/ci.yml) is what

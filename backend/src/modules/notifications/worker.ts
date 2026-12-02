@@ -585,7 +585,7 @@ export async function startNotificationJobs(
     // open. This block had the bug it was written beside the fix for.
     await instance.stop({ graceful: true });
     starting = null;
-    // ponytail: THROWN, not returned. Returning the instance made this
+    // Kept simple: THROWN, not returned. Returning the instance made this
     // function's success path a lie — it had opened nothing — and both
     // entrypoints then needed a `shuttingDown` check around their "queue
     // open"/"background jobs started" line to avoid printing it. One throw
@@ -745,7 +745,7 @@ export async function stopNotificationJobs(): Promise<void> {
   // pool never closed, and the rejection arrived in `src/index.ts`'s shutdown
   // `catch` as `exit 1` on a clean SIGTERM.
   //
-  // ponytail: NOT also serialised behind a shared promise. Two overlapping
+  // Kept simple: NOT also serialised behind a shared promise. Two overlapping
   // calls would both reach `stop()` and the second would return immediately on
   // pg-boss's `#stoppingOn` — telling its caller the drain had finished while
   // a job was still in flight. That needs a second caller to exist: both

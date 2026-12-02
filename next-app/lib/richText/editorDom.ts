@@ -83,7 +83,7 @@ function appendTextWithUrlHighlights(el: HTMLElement, text: string): void {
  * byte-identical and the token stays literal. That is the same promotion this
  * file already refuses for `Hej@[292]`, at the one other place it can happen.
  *
- * ponytail: IT ASKS `serializeEditorToRaw` RATHER THAN PREDICTING IT. The
+ * Kept simple: IT ASKS `serializeEditorToRaw` RATHER THAN PREDICTING IT. The
  * question is "what will the serializer be holding when it reaches this
  * chip", and the DOM built so far IS that answer — this builds left to right
  * and never revisits — so running the real serializer over the real tree

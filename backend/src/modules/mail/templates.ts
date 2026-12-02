@@ -28,7 +28,7 @@ import type { ComposedEmail } from "./transport.ts";
  *
  * The shell below is the PLUGIN'S, recovered from history —
  * `discourse-plugin/lib/theta/email_styler.rb`, readable at
- * `86b5110^` per the recipe in AGENTS.md. Same nested-table layout, same
+ * `86b5110^` per the recipe in CONVENTIONS.md. Same nested-table layout, same
  * page/card/footer proportions, same gradient call to action. Two things are
  * new, and only two: the wordmark now sits next to the REAL logo mark instead
  * of standing alone — as one rasterised image, set in Neureal, because a mail

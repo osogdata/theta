@@ -80,4 +80,4 @@ instead.
 
 User-facing changes get a file in `app/om/changelog/{YYYY-MM-DD}-{ID}.json`,
 written in plain Danish. `app/om/page.tsx` reads the directory — do not edit
-that page to add an entry. See [AGENTS.md](../AGENTS.md#changelog).
+that page to add an entry. See [CONVENTIONS.md](../AGENTS.md#changelog).

@@ -390,7 +390,7 @@ const FULL_SWIPE = 0.55;
  * on the UI thread (FullSwipeWatch), with this pan only saying when a finger
  * is down: the swipeable tells JS about a release only after its spring has
  * started back toward the button, which can cross the line first.
- * ponytail: no setting to turn the tick off yet; OSO-1188 brings one.
+ * Kept simple: no setting to turn the tick off yet; OSO-1188 brings one.
  */
 export function useFullSwipe(run: () => void, enabled: boolean) {
   // The latest `run` (it reads the row's unread) behind state that stays the same object.

@@ -767,7 +767,7 @@ export function extractMentionRefs(raw: string): MentionRefs {
  * fence from being rewritten.
  *
  * It survives now because, although the ETL is deleted (the cutover ran — see
- * AGENTS.md), `tools/render-audit/audit.ts` reconciles the mentions in a
+ * CONVENTIONS.md), `tools/render-audit/audit.ts` reconciles the mentions in a
  * rendered body against the ones the parser finds, and a body the migration
  * never reached still keeps its handle as prose. If render-audit goes, this
  * goes with it.

@@ -94,7 +94,7 @@ export const AdminStatsSchema = z
      * the dashboard drew before `newUsers` and `newGroups`; nothing in this
      * tree reads them any more, but the web build still serving during a
      * rollout does. Removing them is the contract half, in a later deploy
-     * (AGENTS.md: add fields, do not rename or remove them).
+     * (CONVENTIONS.md: add fields, do not rename or remove them).
      */
     mostActiveUsers: z.array(
       z.object({

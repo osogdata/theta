@@ -344,7 +344,7 @@ export async function uploadRoutes(app: FastifyInstance): Promise<void> {
        */
       /**
        * THE SIZE ANSWER IS THE WRONG ONE FOR A VIDEO IN BUNNY MODE (found by
-       * /code-review 399). The stop above leaves the video class out there, so
+       * review of archive PR 399). The stop above leaves the video class out there, so
        * a 200 MB clip posted here trips it and would be told the limit is 100
        * MB — while `/meta` advertises 4 GB and the bytes belong on
        * `POST /uploads/video`. A caller that shrinks the file to obey would

@@ -34,7 +34,7 @@ When this changes, this file will say so.
 
 The [README](README.md#getting-started) has the steps; they work from a fresh
 clone with nothing but Node, pnpm and Docker. Project conventions are in
-[AGENTS.md](AGENTS.md).
+[CONVENTIONS.md](CONVENTIONS.md).
 
 ## Licence
 

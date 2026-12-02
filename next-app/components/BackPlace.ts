@@ -35,7 +35,7 @@ export interface Place {
 /**
  * THE PLACE BEHIND THIS PAGE, NAMED — or `fallback` when there is none. A
  * back link names where it goes ("‹ Albumklubben", never "‹ Tilbage";
- * AGENTS.md, "One back arrow"), and a task page is opened from many places:
+ * CONVENTIONS.md, "One back arrow"), and a task page is opened from many places:
  * a post in the feed or in a group, a conversation, a profile, Inviter til
  * Theta.
  *

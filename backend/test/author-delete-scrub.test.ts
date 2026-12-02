@@ -406,7 +406,7 @@ describe("an author deleting their own message", () => {
   });
 
   /**
-   * /code-review 395: an edit (OSO-607) rewrites the body and not the
+   * review of archive PR 395: an edit (OSO-607) rewrites the body and not the
    * recipient's notification, so the excerpt the delete computes quotes the
    * EDITED words and matches nothing — and the notification keeps the words
    * the author first edited away and then deleted. An edited message cannot

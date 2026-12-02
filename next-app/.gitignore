@@ -40,12 +40,10 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# design-sync (claude.ai/design)
+# Local design-sync tooling and its output (team only; config in the private ops repo)
 /.ds-sync/
 /ds-bundle/
-/.design-sync/.cache/
-/.design-sync/learnings/
-/.design-sync/node_modules
+/.design-sync/
 
 # Vitest shard reports (CI merges them; locally they are leftovers).
 .vitest-reports/

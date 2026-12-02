@@ -387,7 +387,7 @@ export function VideoPlayer({
                 // The chip's whole body is an anchor when it has an href, and
                 // this button is inside it: without stopping the event, one
                 // press also opens the file that just failed in a new tab
-                // (/code-review 404).
+                // (review of archive PR 404).
                 event.preventDefault();
                 event.stopPropagation();
                 setFailed(false);

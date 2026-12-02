@@ -17,7 +17,7 @@
  *   src/modules/content/legacy.ts  0-9 A-Z a-z   (wrong)
  *
  * (The ETL is deleted — the cutover ran; it is in the private pre-release
- * history, see AGENTS.md → Layout. The correct alphabet lives HERE now, and the
+ * history, see CONVENTIONS.md → Layout. The correct alphabet lives HERE now, and the
  * four real token/sha1 pairs from the live corpus that pinned it — plus the
  * `upload://f.png` vector that the wrong table got away with — are in
  * `test/content-legacy.test.ts`.)

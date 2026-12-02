@@ -52,7 +52,7 @@ const ALLOWED_PREFIXES = ["src/db/", "src/data/"];
  * true: nothing on the request path could import `src/etl/`, and no other file
  * under it could open a connection.
  *
- * The cutover has run and the ETL is deleted (AGENTS.md says how to recover it
+ * The cutover has run and the ETL is deleted (CONVENTIONS.md says how to recover it
  * from git history), so the carve-out and its guard test went with it. The rule
  * is now absolute: `src/db` and `src/data` are the only directories that may
  * name a table, a client, or `postgres`. Do not write the next exemption — put
