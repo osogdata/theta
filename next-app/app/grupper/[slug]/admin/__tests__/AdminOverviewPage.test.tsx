@@ -124,6 +124,8 @@ describe("the group's admin overview", () => {
     await renderPage();
 
     await screen.findByRole("heading", { level: 1, name: "Administration" });
+    // The title is drawn before the group has loaded; the sections only after.
+    await screen.findByRole("heading", { level: 2, name: "Medlemmer" });
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Medlemmer", "Indhold"]);
     expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([
       "/grupper/alfa/admin/anmodninger",
