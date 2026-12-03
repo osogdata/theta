@@ -42131,7 +42131,7 @@ export interface paths {
         };
         /**
          * Notifikationer, nyeste først — server-renderet tekst, link og skabelon. Kan polles med ?ifChanged=.
-         * @description Cursor-paged (§1.3) — the legacy 60-row cap is gone. Each row carries `text` (Danish), `href` and `template:{key,params}` (§1.12), and `notificationType` is a STRING open enum (D15), so a client renders a type it has never heard of. Rows are COLLAPSED by (root post, type) plus the specific post for reactions, and an event's sign-ups by (event, type), in SQL, so a page boundary cannot fall inside a group. The type filter is the bell set: everything but direct messages, which have their own inbox. Pollable with `?ifChanged=`.
+         * @description Cursor-paged (§1.3) — the legacy 60-row cap is gone. Each row carries `text` (Danish), `href` and `template:{key,params}` (§1.12), and `notificationType` is a STRING open enum (D15), so a client renders a type it has never heard of. Rows are COLLAPSED by (root post, type) plus the specific post for reactions, and an event's sign-ups by (event, type), in SQL, so a page boundary cannot fall inside a group. The type filter is the bell set: everything but direct messages, which have their own inbox. Pollable with `?ifChanged=`. `?wait=1..25` (seconds) asks for a LONG-POLL: when the server has it switched on (it then sends `X-Theta-Long-Poll` on every answer) and `ifChanged` still matches, the answer is held until one of the caller's notifications is written or the wait runs out, and then carries the smallest `pollAfterMs` the server allows (its poll floor), meaning ask again now. Switched off, `wait` is accepted and ignored.
          */
         get: {
             parameters: {
@@ -42140,6 +42140,8 @@ export interface paths {
                     cursor?: string;
                     limit?: number;
                     ifChanged?: string;
+                    /** @description Long-poll: hold an unchanged answer up to this many seconds. Ignored unless the server has the long-poll on. */
+                    wait?: number;
                 };
                 header?: never;
                 path?: never;

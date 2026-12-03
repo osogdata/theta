@@ -255,6 +255,14 @@ const schema = z.object({
    * default; THETA_POLL_AFTER_FLOOR_MS still holds as the lower bound.
    */
   THETA_POLL_FLOOR_ADAPTIVE: booleanish.default(false),
+  /**
+   * LONG-POLL ON `GET /notifications` (src/http/notification-wakeups.ts): a
+   * bell read that is unchanged and asks `?wait=` is held until a notification
+   * for that member is written, or the wait runs out. Off by default; off, the
+   * route ignores `wait`, answers exactly as before and opens no LISTEN
+   * connection.
+   */
+  THETA_NOTIFICATIONS_LONG_POLL: booleanish.default(false),
   /** Lifetime of a `_t` session cookie. Discourse used a year; so do we. */
   SESSION_TTL_DAYS: z.coerce.number().int().positive().default(365),
   /**
