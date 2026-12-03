@@ -16,6 +16,7 @@ import { installOpenapi } from "./http/openapi.ts";
 import { installRateLimit } from "./http/rate-limit.ts";
 import { installRequestLog } from "./http/request-log.ts";
 import { installRequestMetrics } from "./http/request-metrics.ts";
+import { closeNotificationWakeups, openNotificationWakeups } from "./http/notification-wakeups.ts";
 import { isInteropEnabled } from "./modules/interop/flag.ts";
 import { compatUploadRoutes } from "./routes/compat-uploads.ts";
 import { oidcRoutes } from "./routes/oidc.ts";
@@ -220,6 +221,18 @@ export async function buildServer(opts: { logStream?: NodeJS.WritableStream } = 
   // 429) is timed too. See src/http/request-metrics.ts.
   installRequestMetrics(app);
   installRequestLog(app);
+
+  /**
+   * The bell's long-polls answer at once when the server starts closing
+   * (src/http/notification-wakeups.ts). `preClose`, not `onClose`: Fastify
+   * runs `onClose` only after in-flight requests have finished, and a parked
+   * long-poll would hold a pod's shutdown for its whole wait.
+   */
+  openNotificationWakeups();
+  app.addHook("preClose", (done) => {
+    closeNotificationWakeups();
+    done();
+  });
   installLocale(app);
   installPasswordWork(app);
   await installAuth(app);

@@ -168,6 +168,59 @@ describe("useNotifications({ unreadOnly }) (OSO-1280)", () => {
   });
 });
 
+describe("useNotifications: the long-poll (backend THETA_NOTIFICATIONS_LONG_POLL)", () => {
+  /**
+   * `?wait=` goes out only after the server has said, with its header, that it
+   * holds requests. A server with the flag off, or a build whose strict
+   * querystring does not know `wait`, must keep getting today's request.
+   */
+  async function secondRequest(longPollHeader: boolean): Promise<URLSearchParams> {
+    const asked: URLSearchParams[] = [];
+    server.use(
+      http.get("/api/v1/notifications", ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        asked.push(params);
+        const headers = longPollHeader ? { "X-Theta-Long-Poll": "25" } : undefined;
+        if (params.get("ifChanged") === "st_1") {
+          return HttpResponse.json(
+            { data: null, meta: { ...meta, unchanged: true, state: "st_1", pollAfterMs: 1 } },
+            { headers },
+          );
+        }
+        return HttpResponse.json(
+          {
+            data: [notification()],
+            page: { nextCursor: null, prevCursor: null, hasMore: false, limit: 20 },
+            meta: { ...meta, state: "st_1", pollAfterMs: 5000 },
+          },
+          { headers },
+        );
+      }),
+    );
+    const { result } = renderHook(() => useNotifications(), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    await act(async () => {
+      await result.current.refetch();
+    });
+    expect(asked).toHaveLength(2);
+    // The held answer was "unchanged": the rows on screen are the first answer's.
+    expect(notificationsOf(result.current.data)).toHaveLength(1);
+    return asked[1]!;
+  }
+
+  it("adds wait=25 to the ifChanged poll once the server advertises the long-poll", async () => {
+    const params = await secondRequest(true);
+    expect(params.get("ifChanged")).toBe("st_1");
+    expect(params.get("wait")).toBe("25");
+  });
+
+  it("sends today's request, with no wait, while the server does not", async () => {
+    const params = await secondRequest(false);
+    expect(params.get("ifChanged")).toBe("st_1");
+    expect(params.has("wait")).toBe(false);
+  });
+});
+
 describe("useMarkNotificationRead", () => {
   /**
    * The assertions read the CACHE rather than a re-rendered hook result: the
