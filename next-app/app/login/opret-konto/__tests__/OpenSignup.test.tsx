@@ -210,3 +210,30 @@ describe("open sign-up from an invitation link", () => {
     expect(routerReplace).not.toHaveBeenCalledWith("/feed");
   });
 });
+
+/**
+ * FROM A FRIEND'S PERSONAL LINK ("Inviter en ven", 2026-12-04): "Opret konto"
+ * on `/invitationer/personlig/{token}` is this sign-up with `?personlig=`. The
+ * link goes along with the code, so the new account records who invited it,
+ * and the reader lands back on the link, where its groups are.
+ */
+describe("open sign-up from a personal invitation link", () => {
+  it("sends the link with the code, and lands back on it", async () => {
+    query.value = "personlig=t0ken";
+    await fillAndSend();
+    fireEvent.change(screen.getByLabelText("Indtast kode"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
+
+    await waitFor(() => expect(routerReplace).toHaveBeenCalledWith("/invitationer/personlig/t0ken"));
+    expect(redeemed).toEqual([expect.objectContaining({ code: "123456", personalLink: "t0ken" })]);
+  });
+
+  it("sends no link from an ordinary sign-up", async () => {
+    await fillAndSend();
+    fireEvent.change(screen.getByLabelText("Indtast kode"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
+
+    await waitFor(() => expect(routerReplace).toHaveBeenCalledWith("/feed"));
+    expect(redeemed[0]).not.toHaveProperty("personalLink");
+  });
+});

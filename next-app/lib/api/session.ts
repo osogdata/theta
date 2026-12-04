@@ -400,9 +400,12 @@ export async function requestSignup(input: {
  * an existing one in) and answers the session. Every refusal is one `401
  * invalidCredentials`, on purpose.
  */
-export async function redeemSignupCode(email: string, code: string, request: string): Promise<Me> {
+/** `personalLink`: the friend's personal invitation link the sign-up began from, which records who invited. */
+export async function redeemSignupCode(email: string, code: string, request: string, personalLink?: string): Promise<Me> {
   return dataOf<AuthenticatedSession>(
-    await thetaApi.http.POST("/signup-requests/redeem-code", { body: { email, code, request } }),
+    await thetaApi.http.POST("/signup-requests/redeem-code", {
+      body: { email, code, request, ...(personalLink ? { personalLink } : {}) },
+    }),
   ).user;
 }
 

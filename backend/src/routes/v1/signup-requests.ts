@@ -4,8 +4,8 @@ import { admitPasswordWork } from "../../auth/password-work.ts";
 import { chargeAuthAttempt } from "../../auth/rate-limit.ts";
 import { startSession } from "../../auth/session.ts";
 import { hashLoginCode, hashToken, loginCodeMatches } from "../../auth/tokens.ts";
-import { mintEmailToken } from "../../modules/auth/tokens.ts";
-import { authRepo, signupRequestsRepo, usersRepo } from "../../data/index.ts";
+import { expandInviteToken, mintEmailToken } from "../../modules/auth/tokens.ts";
+import { authRepo, personalInvitesRepo, signupRequestsRepo, usersRepo } from "../../data/index.ts";
 import type { DataContext } from "../../data/context.ts";
 import type { SignupRequest } from "../../data/signup-requests.ts";
 import { defineRoute, PUBLIC } from "../../http/define-route.ts";
@@ -71,16 +71,31 @@ const REQUEST_KEPT_MS = 24 * 60 * 60_000;
  * it. `null` for an address whose account may not sign in (a deleted one
  * still holds its address): the caller answers that as a wrong code.
  */
-async function signUp(ctx: DataContext, request: FastifyRequest, reply: FastifyReply, found: SignupRequest) {
+async function signUp(
+  ctx: DataContext,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  found: SignupRequest,
+  personalLink: string | undefined,
+) {
   const name = { firstName: found.firstName, lastName: found.lastName };
   let account = await authRepo.findUserByEmail(ctx, found.email);
   let firstActivation = false;
   if (!account) {
+    // Begun from a friend's personal link: the new account is theirs to have
+    // brought in, as the link's own sign-up records it (OSO-454).
+    const via = personalLink
+      ? await personalInvitesRepo.findLiveLinkByTokenHash(
+          ctx,
+          hashToken(expandInviteToken("personal-invite-link", personalLink)),
+        )
+      : null;
     const created = await authRepo.createUserIfEmailFree(ctx, {
       ...name,
       email: found.email,
       passwordHash: found.passwordHash,
       active: true,
+      ...(via ? { invitedById: via.creatorId, inviteLinkId: via.linkId } : {}),
     });
     if (created) {
       await authRepo.ensureProfile(ctx, created.id);
@@ -200,7 +215,10 @@ export async function signupRequestRoutes(app: FastifyInstance): Promise<void> {
       "refusal is the same 401 `invalidCredentials`: no request, an expired " +
       "or spent code, a wrong code, too many wrong codes today. Five wrong " +
       "guesses spend a code; ten in 24 hours refuse codes for the address " +
-      "until the window rolls. No account is looked at before the code matches.",
+      "until the window rolls. No account is looked at before the code matches. " +
+      "`personalLink`, the token of a personal invitation link the sign-up began " +
+      "from, makes its creator the NEW account's inviter (and tells them); a dead " +
+      "link is ignored.",
     schema: { body: SignupCodeBodySchema },
     response: { data: AuthenticatedSessionSchema },
     handler: async (request, reply) => {
@@ -210,7 +228,7 @@ export async function signupRequestRoutes(app: FastifyInstance): Promise<void> {
       const minted = await request.data(async (ctx) => {
         // RETURNED, NOT THROWN: a wrong code's count has to commit.
         const found = await spendCode(ctx, email, code, key);
-        return found && signUp(ctx, request, reply, found);
+        return found && signUp(ctx, request, reply, found, request.body.personalLink);
       });
 
       // The code invalid text the e-mail change uses: "forkert eller udløbet. Bed om en ny kode."

@@ -1233,6 +1233,13 @@
       "when": 1796297767941,
       "tag": "0175_group_invite_rights",
       "breakpoints": true
+    },
+    {
+      "idx": 176,
+      "version": "7",
+      "when": 1796384167941,
+      "tag": "0176_invite_message",
+      "breakpoints": true
     }
   ]
 }

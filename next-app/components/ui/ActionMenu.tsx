@@ -941,6 +941,8 @@ export interface ActionMenuItemProps {
   checked?: boolean;
   /** Where focus lands when the menu comes back to this row's step (`view`). */
   landing?: boolean;
+  /** Extra classes for a row drawn apart from the rest, e.g. a setting under the actions. */
+  className?: string;
   children: ReactNode;
 }
 
@@ -951,6 +953,7 @@ export function ActionMenuItem({
   keepOpen,
   checked,
   landing,
+  className,
   children,
 }: ActionMenuItemProps) {
   const ctx = useContext(ActionMenuContext);
@@ -988,6 +991,7 @@ export function ActionMenuItem({
           // gray-100 under the pointer in light mode: gray-50 (`surface-2`)
           // on a white panel all but vanished. The same in every dropdown.
           : "text-foreground hover:bg-muted",
+        className,
       )}
     >
       {children}

@@ -340,21 +340,8 @@ export function usePublicPersonalInviteLink(token: string | null) {
   });
 }
 
-/** `useRegisterViaInviteLink` through a personal link: the same empty `202`, whatever happened. */
-export function useRegisterViaPersonalInviteLink(token: string) {
-  return useMutation({
-    mutationFn: (body: { firstName: string; lastName: string; email: string }) =>
-      thetaApi.http
-        .POST("/personal-invite-links/token/{token}/registrations", {
-          params: { path: { token } },
-          body,
-        })
-        .then(() => null),
-  });
-}
-
 /* ---------------------------------------------------------------------------
- * MY OWN INVITATION LINKS — "Inviter til Theta" (OSO-975 in the app, OSO-1015
+ * MY OWN INVITATION LINKS — "Inviter en ven" (OSO-975 in the app, OSO-1015
  * on the web). Live links only, newest first, and no URL in them (A9):
  * `useMyInviteLinkUrl` mints one when it is asked for.
  * ------------------------------------------------------------------------- */
@@ -371,7 +358,7 @@ export function useMyInviteLinks() {
   });
 }
 
-/** The groups are fixed once it is made; the server takes up to 20 and a name up to 80. */
+/** The server takes up to 20 groups, a name up to 80 and a message up to 500. */
 export function useCreateMyInviteLink() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -441,6 +428,27 @@ export function useSetInviteLinkNotify() {
     },
     onError: (error, { linkId, notifySignups }) => {
       patch(linkId, !notifySignups);
+      if (isThetaError(error, "notFound")) void queryClient.invalidateQueries({ queryKey: MY_INVITE_LINKS_KEY });
+    },
+  });
+}
+
+/**
+ * "Rediger link" (2026-12-04): the name, the message and the groups. A blank
+ * name or message removes it. A 404 is a link deactivated elsewhere: the list
+ * is read again, and the row goes.
+ */
+export function useUpdateMyInviteLink() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ linkId, ...body }: { linkId: number } & Schemas["UpdatePersonalInviteLinkBodyInput"]) =>
+      thetaApi.http
+        .PATCH("/me/invite-links/{id}", { params: { path: { id: linkId } }, body })
+        .then(dataOf<MyInviteLink>),
+    onSuccess: (link) => {
+      queryClient.setQueryData<MyInviteLink[]>(MY_INVITE_LINKS_KEY, (old) => old?.map((l) => (l.id === link.id ? link : l)));
+    },
+    onError: (error) => {
       if (isThetaError(error, "notFound")) void queryClient.invalidateQueries({ queryKey: MY_INVITE_LINKS_KEY });
     },
   });

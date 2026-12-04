@@ -65,13 +65,21 @@ function SignupForm() {
    * the account exists — kept until verified, like any join (OSO-1577).
    */
   const linkToken = inviteToken ? null : searchParams.get("link");
+  /**
+   * A FRIEND'S PERSONAL LINK'S "OPRET KONTO" (2026-12-04): the ordinary open
+   * sign-up, with the link sent along with the code so that the new account
+   * records who invited it, and they are told. Back to the link afterwards,
+   * where the groups it recommends are.
+   */
+  const personalToken = inviteToken || linkToken ? null : searchParams.get("personlig");
+  const personalPage = personalToken ? `/invitationer/personlig/${encodeURIComponent(personalToken)}` : null;
   // Back to the invitation the sign-up came from, or to the login.
   const back = {
     href: inviteToken
       ? `/invitationer/${encodeURIComponent(inviteToken)}`
       : linkToken
         ? `/invitationer/link/${encodeURIComponent(linkToken)}`
-        : "/login",
+        : (personalPage ?? "/login"),
     onClick: stepBack,
   };
   // OSO-1504: a browser can still be signed in as somebody else (the launch
@@ -206,11 +214,11 @@ function SignupForm() {
     setSentAgain(false);
     setLoading(true);
     try {
-      const me = await redeemSignupCode(email, code, requestKey);
+      const me = await redeemSignupCode(email, code, requestKey, personalToken ?? undefined);
       // To the feed, where a new account's welcome posts stand (`WelcomePosts`),
       // an invitation's groups and all, as the app does — or, from an open
       // link, into its group (or back to the link, which says the join is kept).
-      const next = linkToken ? await joinThroughLink(linkToken) : "/feed";
+      const next = linkToken ? await joinThroughLink(linkToken) : (personalPage ?? "/feed");
       // The account's language before `GET /me` hears it, as the login does (OSO-1166).
       if (adopt(me.locale)) {
         window.location.replace(next);

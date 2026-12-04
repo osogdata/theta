@@ -20,6 +20,8 @@ import PersonalInviteClient from "../PersonalInviteClient";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
   useParams: () => ({ token: "tok" }),
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/invitationer/personlig/tok",
 }));
 
 const server = setupServer();
@@ -33,10 +35,10 @@ const avatar = { small: "", medium: "", large: "" };
 const OPEN = { id: 11, slug: "11", name: "Cykelklubben", privacyLevel: "public_group", coverImageUrl: null };
 const CLOSED = { id: 12, slug: "12", name: "Strikkeholdet", privacyLevel: "private_group", coverImageUrl: null };
 
-function linkRoute(status = 200) {
+function linkRoute(status = 200, message: string | null = null) {
   return http.get("/api/v1/personal-invite-links/token/:token", () =>
     status === 200
-      ? HttpResponse.json({ data: { inviter: { name: "Mette Hansen", avatar }, groups: [OPEN, CLOSED] }, meta })
+      ? HttpResponse.json({ data: { inviter: { name: "Mette Hansen", avatar }, message, groups: [OPEN, CLOSED] }, meta })
       : HttpResponse.json(
           { error: { code: "notFound", message: "Findes ikke.", fields: null, retryAfter: null }, meta },
           { status: 404 },
@@ -80,16 +82,8 @@ function renderPage() {
 }
 
 describe("a personal invitation link", () => {
-  it("shows a stranger who invited them, the groups, the signup and the app", async () => {
-    let registered: unknown = null;
-    server.use(
-      linkRoute(),
-      meRoute(false),
-      http.post("/api/v1/personal-invite-links/token/:token/registrations", async ({ request }) => {
-        registered = await request.json();
-        return HttpResponse.json({ data: null, meta }, { status: 202 });
-      }),
-    );
+  it("shows a stranger who invited them, the groups, the way to sign up and the app", async () => {
+    server.use(linkRoute(), meRoute(false));
     renderPage();
 
     expect(await screen.findByText("Mette Hansen har inviteret dig til Theta")).toBeTruthy();
@@ -99,22 +93,12 @@ describe("a personal invitation link", () => {
     expect(screen.queryByRole("button", { name: /Bliv medlem|Ansøg/ })).toBeNull();
     expect(screen.getByRole("link", { name: "App Store" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Google Play" })).toBeTruthy();
-    // Someone with an account is told so before the signup form (OSO-1055).
     const login = screen.getByRole("link", { name: "Log ind" });
     expect(login.getAttribute("href")).toBe("/login/log-ind?redirect=%2Finvitationer%2Fpersonlig%2Ftok");
-    expect(login.compareDocumentPosition(screen.getByLabelText("E-mail")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // OSO-1390: how the information is handled, said where the account is made.
-    const policy = screen.getByRole("link", { name: "privatlivspolitik" });
-    expect(policy.getAttribute("href")).toBe("/privatlivspolitik");
-    expect(policy.parentElement!.textContent).toBe("Når du opretter en konto, behandler vi dine oplysninger som beskrevet i vores privatlivspolitik.");
-
-    fireEvent.change(screen.getByLabelText("Fornavn(e)"), { target: { value: "Ny" } });
-    fireEvent.change(screen.getByLabelText("Efternavn(e)"), { target: { value: "Person" } });
-    fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "ny@example.com" } });
-    fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
-
-    expect(await screen.findByText("Tjek din mail")).toBeTruthy();
-    expect(registered).toEqual({ firstName: "Ny", lastName: "Person", email: "ny@example.com" });
+    // The open sign-up's own page, with the link along (2026-12-04): no form here.
+    const signUp = screen.getByRole("link", { name: "Opret konto" });
+    expect(signUp.getAttribute("href")).toBe("/login/opret-konto?personlig=tok");
+    expect(screen.queryByLabelText("E-mail")).toBeNull();
   });
 
   it("offers a signed-in member each group's own door, and keeps the list after a tap", async () => {
@@ -136,6 +120,13 @@ describe("a personal invitation link", () => {
     // Both rows are still there: the page does not go anywhere on a join.
     expect(screen.getByText("Cykelklubben")).toBeTruthy();
     expect(screen.getByText("Strikkeholdet")).toBeTruthy();
+  });
+
+  it("shows the inviter's personal message under who invited them (2026-12-04)", async () => {
+    server.use(linkRoute(200, "Kom med i cykelklubben!\nVi ses."), meRoute(false));
+    renderPage();
+    const message = await screen.findByText(/Kom med i cykelklubben!/);
+    expect(message.textContent).toBe("Kom med i cykelklubben!\nVi ses.");
   });
 
   it("says a dead link no longer works, naming nobody", async () => {

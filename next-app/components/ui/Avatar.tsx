@@ -13,6 +13,8 @@ const SIZE_CLASSES = {
   sm: "w-8 h-8",
   md: "w-10 h-10",
   lg: "w-12 h-12",
+  /** Who invited you, over an invitation's heading (2026-12-04). */
+  xl: "w-16 h-16",
   full: "w-full h-full",
 } as const;
 
