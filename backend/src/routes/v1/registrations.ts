@@ -706,11 +706,9 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
         state,
         nonce: derive("nonce"),
         verifier: derive("verifier"),
-        // iOS only: on Android the resume link brings Theta to the front, and
-        // expo-web-browser then closes the Custom Tab before Idura has sent the
-        // code back (see `appSwitchPlatform`). The resume path is an app link the
-        // app already owns (mobile/app.json); older apps just show that screen.
-        appSwitch: platform === "ios" ? { platform, resumeUrl: appUrl(MITID_RESUME_PATH) } : null,
+        // An app link the app already owns on both platforms (mobile/app.json):
+        // apps without the flow's own handling just show this screen.
+        appSwitch: platform && { platform, resumeUrl: appUrl(MITID_RESUME_PATH) },
       });
       return ok({ authorizeUrl, state });
     },

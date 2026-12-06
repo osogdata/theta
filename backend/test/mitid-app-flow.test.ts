@@ -198,18 +198,15 @@ describe("POST /me/identity-verification/app-flow", () => {
     });
   });
 
-  it("asks MitID to switch back to the iOS app", async () => {
+  it.each([
+    ["Theta-app/1.0.9 (ios 18.1)", "ios"],
+    ["Theta-app/1.0.9 (android 35)", "android"],
+  ])("asks MitID to switch back to the app for %s", async (userAgent, platform) => {
     const { cookie } = await member();
-    const { url } = await startFlow(cookie, "Theta-app/1.0.9 (ios 18.1)");
+    const { url } = await startFlow(cookie, userAgent);
     expect(url.searchParams.get("login_hint")).toBe(
-      `appswitch:ios appswitch:resumeUrl:${config().frontendUrl}/indstillinger/verificering`,
+      `appswitch:${platform} appswitch:resumeUrl:${config().frontendUrl}/indstillinger/verificering`,
     );
-  });
-
-  it("sends no app switch for the Android app: its resume link would close the Custom Tab", async () => {
-    const { cookie } = await member();
-    const { url } = await startFlow(cookie, "Theta-app/1.0.9 (android 35)");
-    expect(url.searchParams.has("login_hint")).toBe(false);
   });
 
   it("sends no app switch for a caller that is not the app", async () => {
