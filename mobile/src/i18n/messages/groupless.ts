@@ -1,14 +1,20 @@
 import { defineMessages } from "../core";
 
 /**
- * GROUPLESS EVENTS (OSO-1643), the app's words: "Ingen gruppe" and who can
- * find the event in the form, and on the event page the organizers' "Fjern
- * fra begivenheden" with its undo, and what a removed person sees instead of
- * the answer button.
+ * GROUPLESS EVENTS (OSO-1643), the app's words: the form's Begivenhedstype
+ * (OSO-1714), Personlig or Gruppebegivenhed, and who can find the event; on
+ * the event page the organizers' "Fjern fra begivenheden" with its undo, and
+ * what a removed person sees instead of the answer button.
  */
 export default defineMessages({
   da: {
-    noGroup: "Ingen gruppe",
+    eventType: "Begivenhedstype",
+    personal: "Personlig",
+    groupEvent: "Gruppebegivenhed",
+    eventTypeInfo: "Hvad er forskellen?",
+    personalExplained: "Personlig: Du er selv arrangør, og begivenheden hører ikke til en gruppe. Alle med linket kan se den og tilmelde sig, og du vælger, om den også vises på Theta.",
+    groupEventExplained: "Gruppebegivenhed: Begivenheden hører til en af dine grupper, og gruppens medlemmer kan se den og tilmelde sig.",
+    groupSearch: "Søg efter en gruppe",
     visibility: "Hvem kan finde den?",
     linkOnly: "Kun dem med linket",
     listed: "Vis på Theta",
@@ -29,7 +35,13 @@ export default defineMessages({
     searchAttendees: "Find en deltager",
   },
   en: {
-    noGroup: "No group",
+    eventType: "Event type",
+    personal: "Personal",
+    groupEvent: "Group event",
+    eventTypeInfo: "What's the difference?",
+    personalExplained: "Personal: You are the organiser, and the event belongs to no group. Anyone with the link can see it and sign up, and you choose whether it is also shown on Theta.",
+    groupEventExplained: "Group event: The event belongs to one of your groups, and the group's members can see it and sign up.",
+    groupSearch: "Search for a group",
     visibility: "Who can find it?",
     linkOnly: "Only people with the link",
     listed: "Show on Theta",
@@ -48,7 +60,14 @@ export default defineMessages({
   },
   // Drafts after docs/i18n/glossary-kl.md (pisussaq, peeruk, aaqqissuussisoq), not reviewed.
   kl: {
-    noGroup: "Eqimattaqanngitsoq",
+    // OSO-1714: the Danish, shown until reviewed (klPending).
+    eventType: "Begivenhedstype",
+    personal: "Personlig",
+    groupEvent: "Gruppebegivenhed",
+    eventTypeInfo: "Hvad er forskellen?",
+    personalExplained: "Personlig: Du er selv arrangør, og begivenheden hører ikke til en gruppe. Alle med linket kan se den og tilmelde sig, og du vælger, om den også vises på Theta.",
+    groupEventExplained: "Gruppebegivenhed: Begivenheden hører til en af dine grupper, og gruppens medlemmer kan se den og tilmelde sig.",
+    groupSearch: "Søg efter en gruppe",
     visibility: "Kikkut nassaarisinnaavaat?",
     linkOnly: "Linkimik pigisallit kisimik",
     listed: "Theta-mi takutiguk",
@@ -67,7 +86,8 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "linkOnly", "linkOnlyNote", "listed", "listedNote", "noGroup", "removeConfirm", "removeFailed",
+    "eventType", "eventTypeInfo", "groupEvent", "groupEventExplained", "groupSearch", "personal", "personalExplained",
+    "linkOnly", "linkOnlyNote", "listed", "listedNote", "removeConfirm", "removeFailed",
     "removeFromEvent", "removeFromEventOf", "removed", "removedFromEvent", "searchAttendees", "undo", "undoFailed", "undoOf", "visibility",
   ],
 });

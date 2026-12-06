@@ -482,7 +482,7 @@ export function EventComposer({
       setBaseline((b) => ({ ...b, point: pinned }));
     }
   }
-  // In no group at all, "Ingen gruppe" is the only choice (OSO-1643): made, as above.
+  // In no group at all, "Personlig" is the only choice (OSO-1643, OSO-1714): made, as above.
   if (open && soleGroup === "undecided" && !isEdit && !myGroupsPending && !myGroupsUnread && myGroups.length === 0) {
     setSoleGroup("written");
     if (form.groupIds.length === 0 && !form.groupless) {
@@ -1125,9 +1125,14 @@ export function EventComposer({
     });
   }
 
-  /** "Ingen gruppe" (OSO-1643): a new event in no group, the author its organiser. */
+  /** "Personlig" (OSO-1643, OSO-1714): a new event in no group, the author its organiser. */
   function chooseNoGroup() {
     setGroups([], { groupless: true, hostGroupId: null });
+  }
+
+  /** "Gruppebegivenhed" (OSO-1714): the Arrangør to choose, or a member's only group, as on opening. */
+  function chooseGroupEvent() {
+    setGroups(myGroups.length === 1 ? [myGroups[0]!.id] : [], { groupless: false });
   }
 
   // `defaultGroupId` has already filled `groupIds`, so without this the form is
@@ -1747,8 +1752,19 @@ export function EventComposer({
       missingText={showMissing && missing.group ? t.organizerMissing : undefined}
       // "+ Ny gruppe" (OSO-1385), once the reader's groups are read.
       canCreateGroup={groupsMessage === null}
-      groupless={form.groupless}
-      onNoGroup={isEdit ? undefined : chooseNoGroup}
+      // ✕ on the Arrangør: the next group, if any, is it (as `coGroupsField` says).
+      onClear={() => setGroups(form.groupIds.slice(1), { hostGroupId: null })}
+    />
+  );
+  /** BEGIVENHEDSTYPE (OSO-1714): a new event's, in place of "Ingen gruppe" among the Arrangør's groups. */
+  const typeField = (
+    <EventTypeField
+      personal={form.groupless}
+      onChange={(personal) => {
+        if (personal === form.groupless) return;
+        if (personal) chooseNoGroup();
+        else chooseGroupEvent();
+      }}
     />
   );
   const footer = (
@@ -1827,8 +1843,8 @@ export function EventComposer({
               {faqField}
             </div>
             {coverField}
-            {organizerField}
-            {listedField}
+            {!isEdit && typeField}
+            {form.groupless ? listedField : organizerField}
           </FormSection>
           <FormSection title={t.timeHeading}>
             {datesField}
@@ -1967,6 +1983,57 @@ function GrouplessVisibility({ listed, onChange }: { listed: boolean; onChange: 
       <p id={noteId} className="mt-1 text-xs text-subtle-foreground">
         {t.visibilityNote}
       </p>
+    </div>
+  );
+}
+
+/**
+ * BEGIVENHEDSTYPE (OSO-1714): Personlig, the author's own event in no group
+ * (OSO-1643), or Gruppebegivenhed, one of their groups'. "Hvad er
+ * forskellen?" unfolds what each means under it: a toggle, not a hover
+ * tooltip (WCAG 1.4.13).
+ */
+function EventTypeField({ personal, onChange }: { personal: boolean; onChange: (personal: boolean) => void }) {
+  const t = useT(grouplessMessages);
+  const [explained, setExplained] = useState(false);
+  const explainedId = useId();
+  return (
+    <div>
+      <div className="mb-1 flex items-center gap-1.5">
+        <p className="text-xs font-medium text-muted-foreground">{t.eventType}</p>
+        <button
+          type="button"
+          aria-label={t.eventTypeInfo}
+          aria-expanded={explained}
+          aria-controls={explainedId}
+          onClick={() => setExplained(!explained)}
+          // 20px to see, 44px to tap.
+          className="relative flex size-5 items-center justify-center rounded-full text-muted-foreground after:absolute after:-inset-3 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 16v-4" />
+            <path d="M12 8h.01" />
+          </svg>
+        </button>
+      </div>
+      <Segmented
+        radio
+        wrap
+        // A narrow screen at a large text size: the words break, not off the edge.
+        optionClassName="whitespace-normal"
+        label={t.eventType}
+        value={personal ? "personal" : "group"}
+        onChange={(value) => onChange(value === "personal")}
+        options={[
+          { value: "personal", label: t.personal },
+          { value: "group", label: t.groupEvent },
+        ]}
+      />
+      <div id={explainedId} hidden={!explained} className="mt-1 space-y-1 text-xs text-subtle-foreground">
+        <p>{t.personalExplained}</p>
+        <p>{t.groupEventExplained}</p>
+      </div>
     </div>
   );
 }

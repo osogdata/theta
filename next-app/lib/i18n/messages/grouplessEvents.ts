@@ -1,11 +1,21 @@
 import { defineMessages } from "../core";
 
 /**
- * OSO-1643, events with no group: who can find one (the form's "Ingen
- * gruppe"), and its organisers taking a person off it and back on.
+ * OSO-1643, events with no group: the form's Begivenhedstype "Personlig"
+ * (OSO-1714) and who can find one, and its organisers taking a person off it
+ * and back on.
  */
 export default defineMessages({
   da: {
+    eventType: "Begivenhedstype",
+    personal: "Personlig",
+    groupEvent: "Gruppebegivenhed",
+    eventTypeInfo: "Hvad er forskellen?",
+    personalExplained:
+      "Personlig: Du er selv arrangør, og begivenheden hører ikke til en gruppe. Alle med linket kan se den og tilmelde sig, og du vælger, om den også vises på Theta.",
+    groupEventExplained:
+      "Gruppebegivenhed: Begivenheden hører til en af dine grupper, og gruppens medlemmer kan se den og tilmelde sig.",
+    groupSearch: "Søg efter en gruppe",
     visibility: "Hvem kan finde den?",
     linkOnly: "Kun dem med linket",
     showOnTheta: "Vis på Theta",
@@ -24,6 +34,15 @@ export default defineMessages({
     findAttendee: "Find en deltager",
   },
   en: {
+    eventType: "Event type",
+    personal: "Personal",
+    groupEvent: "Group event",
+    eventTypeInfo: "What's the difference?",
+    personalExplained:
+      "Personal: You are the organiser, and the event belongs to no group. Anyone with the link can see it and sign up, and you choose whether it is also shown on Theta.",
+    groupEventExplained:
+      "Group event: The event belongs to one of your groups, and the group's members can see it and sign up.",
+    groupSearch: "Search for a group",
     visibility: "Who can find it?",
     linkOnly: "Only people with the link",
     showOnTheta: "Show on Theta",
@@ -43,6 +62,15 @@ export default defineMessages({
   },
   // Not yet translated: shown in Danish (klPending).
   kl: {
+    eventType: "Begivenhedstype",
+    personal: "Personlig",
+    groupEvent: "Gruppebegivenhed",
+    eventTypeInfo: "Hvad er forskellen?",
+    personalExplained:
+      "Personlig: Du er selv arrangør, og begivenheden hører ikke til en gruppe. Alle med linket kan se den og tilmelde sig, og du vælger, om den også vises på Theta.",
+    groupEventExplained:
+      "Gruppebegivenhed: Begivenheden hører til en af dine grupper, og gruppens medlemmer kan se den og tilmelde sig.",
+    groupSearch: "Søg efter en gruppe",
     visibility: "Hvem kan finde den?",
     linkOnly: "Kun dem med linket",
     showOnTheta: "Vis på Theta",
@@ -62,7 +90,8 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish.
   klPending: [
-    "failed", "findAttendee", "linkOnly", "noneRemoved", "removeBody", "removeFromEvent", "removeNamed",
+    "eventType", "eventTypeInfo", "failed", "findAttendee", "groupEvent", "groupEventExplained", "groupSearch",
+    "linkOnly", "noneRemoved", "personal", "personalExplained", "removeBody", "removeFromEvent", "removeNamed",
     "removeTitle", "removedTab", "removing", "showOnTheta", "undo", "undoNamed", "visibility",
     "visibilityNote", "youWereRemoved",
   ],

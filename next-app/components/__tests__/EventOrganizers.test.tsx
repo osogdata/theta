@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MY_GROUPS_KEY } from "@/lib/hooks/myGroupsKey";
 import { ThetaError, type Group } from "@theta/api-client";
@@ -132,11 +132,28 @@ describe("Arrangør", () => {
   // OSO-1488: Afsender and Arrangør are one field.
   it("picks the group the event belongs to from the reader's groups", () => {
     const onGroupChange = vi.fn();
-    render(field({ onGroupChange }));
+    render(field({ onGroupChange, editEvent: base }));
     const select = screen.getByLabelText("Arrangør *") as HTMLSelectElement;
     expect([...select.options].map((o) => o.text)).toEqual(["Vælg en gruppe", "Haven", "Køkkenet"]);
     fireEvent.change(select, { target: { value: "21" } });
     expect(onGroupChange).toHaveBeenCalledWith(21);
+  });
+
+  // OSO-1714: a new event's is searched for; a pick takes the chosen one's place, ✕ empties it.
+  it("searches a new event's among the reader's groups", () => {
+    const onGroupChange = vi.fn();
+    const onClear = vi.fn();
+    render(field({ onGroupChange, onClear }));
+    const search = screen.getByRole("combobox", { name: "Søg efter en gruppe" });
+    fireEvent.focus(search);
+    // Haven is chosen already: only Køkkenet is offered.
+    const offered = within(screen.getByRole("listbox", { name: "Forslag" })).getAllByRole("option");
+    expect(offered.map((o) => o.textContent)).toEqual([expect.stringContaining("Køkkenet")]);
+    fireEvent.click(offered[0]!);
+    expect(onGroupChange).toHaveBeenCalledWith(21);
+
+    fireEvent.click(screen.getByRole("button", { name: "Fjern Haven" }));
+    expect(onClear).toHaveBeenCalled();
   });
 
   it("offers Vises som the group or Mig to an admin of it", () => {
@@ -238,7 +255,7 @@ describe("Arrangør: Ny gruppe", () => {
   // Not an option in the select: arrowing through a select picks as it goes.
   it("offers Ny gruppe as a button under the select, not in it", () => {
     const onGroupChange = vi.fn();
-    setup({ onGroupChange });
+    setup({ onGroupChange, editEvent: base });
     const select = screen.getByLabelText("Arrangør *") as HTMLSelectElement;
     expect([...select.options].map((o) => o.text)).toEqual(["Vælg en gruppe", "Haven"]);
     fireEvent.click(screen.getByRole("button", { name: "+ Ny gruppe" }));

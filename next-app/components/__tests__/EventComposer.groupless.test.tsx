@@ -6,7 +6,8 @@ import { setupServer } from "msw/node";
 import type { ReactNode } from "react";
 
 /**
- * OSO-1643, "Ingen gruppe": a new event in no group asks who can find it, and
+ * OSO-1643, a new event in no group ("Personlig" under Begivenhedstype since
+ * OSO-1714) asks who can find it, and
  * what the server refuses for one (a group, an organizing or sign-up group,
  * members-only, a series) is neither offered nor sent. Its edit can show it
  * on Theta and names nothing else.
@@ -104,7 +105,18 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 const organizer = () => screen.getByLabelText("Arrangør *") as HTMLSelectElement;
-const chooseNoGroup = () => fireEvent.change(organizer(), { target: { value: "none" } });
+const personal = () => screen.getByRole("radio", { name: "Personlig" });
+const groupType = () => screen.getByRole("radio", { name: "Gruppebegivenhed" });
+const chooseNoGroup = () => fireEvent.click(personal());
+/** The Arrangør's chosen group, from its chip's ✕, or null. */
+const arrangerChip = () => within(organizer().parentElement!).queryByRole("button", { name: /^Fjern / });
+/** A new event's Arrangør, searched for (OSO-1714). */
+function chooseArranger(name: string) {
+  fireEvent.focus(organizer());
+  fireEvent.change(organizer(), { target: { value: name } });
+  fireEvent.click(within(screen.getByRole("listbox", { name: "Forslag" })).getByRole("option", { name: new RegExp(`^${name}`) }));
+  fireEvent.blur(organizer());
+}
 const linkOnly = () => screen.getByRole("radio", { name: "Kun dem med linket" });
 const showOnTheta = () => screen.getByRole("radio", { name: "Vis på Theta" });
 
@@ -117,17 +129,21 @@ function fillRequired() {
 /** What a groupless event cannot have: never on the wire, the server answers 422. */
 const REFUSED = ["groupIds", "hostGroupId", "signupGroupId", "isPrivate", "isPublic", "openSignup", "repeat"];
 
-describe("EventComposer — Ingen gruppe (OSO-1643)", () => {
-  it("is offered under Arrangør, and asks who can find the event, by its link alone until shown on Theta", () => {
+describe("EventComposer — Personlig (OSO-1643, OSO-1714)", () => {
+  it("is a Begivenhedstype, and asks who can find the event, by its link alone until shown on Theta", () => {
     render(<EventComposer open onClose={vi.fn()} />, { wrapper });
-    expect(within(organizer()).getByRole("option", { name: "Ingen gruppe" })).toBeInTheDocument();
+    // In groups, a group event is the start.
+    expect(groupType()).toHaveAttribute("aria-checked", "true");
+    expect(personal()).toHaveAttribute("aria-checked", "false");
     // Not asked before it is chosen.
     expect(screen.queryByRole("radiogroup", { name: "Hvem kan finde den?" })).toBeNull();
     expect(screen.getByLabelText("Gentag")).toBeInTheDocument();
 
     chooseNoGroup();
 
-    expect(organizer().value).toBe("none");
+    expect(personal()).toHaveAttribute("aria-checked", "true");
+    // No Arrangør to choose: the author is it.
+    expect(screen.queryByLabelText("Arrangør *")).toBeNull();
     expect(linkOnly()).toHaveAttribute("aria-checked", "true");
     expect(showOnTheta()).toHaveAttribute("aria-checked", "false");
     expect(linkOnly()).toHaveAccessibleDescription(
@@ -174,19 +190,99 @@ describe("EventComposer — Ingen gruppe (OSO-1643)", () => {
     expect(created).toMatchObject({ groupless: true, listed: true });
   });
 
-  it("goes back to a group event when a group is chosen again", async () => {
+  it("goes back to a group event, its Arrangør to choose again", async () => {
     const onClose = vi.fn();
     render(<EventComposer open onClose={onClose} />, { wrapper });
     fillRequired();
+    chooseArranger("Alfa");
     chooseNoGroup();
-    fireEvent.change(organizer(), { target: { value: "10" } });
+    fireEvent.click(showOnTheta());
+    fireEvent.click(groupType());
+
     expect(screen.queryByRole("radiogroup", { name: "Hvem kan finde den?" })).toBeNull();
+    expect(arrangerChip()).toBeNull();
+    // Nothing is sent without one.
+    fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
+    expect(screen.getByText("Vælg en gruppe som arrangør.")).toBeInTheDocument();
+    expect(created).toBeNull();
+
+    chooseArranger("Alfa");
     fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
 
     await waitFor(() => expect(routerReplace).toHaveBeenCalled());
     expect(created).toMatchObject({ groupIds: [10] });
     expect(created).not.toHaveProperty("groupless");
     expect(created).not.toHaveProperty("listed");
+  });
+
+  it("gives a member of one group that group back, and Personlig takes it and its Vises som away", async () => {
+    myGroupsQuery.current = { data: [GROUPS[0]], isPending: false, isLoading: false, isLoadingError: false };
+    render(<EventComposer open onClose={vi.fn()} />, { wrapper });
+    fillRequired();
+    expect(groupType()).toHaveAttribute("aria-checked", "true");
+    expect(arrangerChip()).toHaveAccessibleName("Fjern Alfa");
+    // An admin stands the group as organizer.
+    fireEvent.click(screen.getByRole("radio", { name: "Alfa" }));
+
+    chooseNoGroup();
+    fireEvent.click(groupType());
+    expect(arrangerChip()).toHaveAccessibleName("Fjern Alfa");
+    expect(screen.getByRole("radio", { name: "Mig" })).toBeChecked();
+
+    chooseNoGroup();
+    fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
+    await waitFor(() => expect(routerReplace).toHaveBeenCalled());
+    expect(created).toMatchObject({ groupless: true, listed: false });
+    for (const key of REFUSED) expect(created).not.toHaveProperty(key);
+  });
+
+  it("starts on a group event for somebody arriving from a group's page", () => {
+    render(<EventComposer open onClose={vi.fn()} defaultGroupId={11 as never} />, { wrapper });
+    expect(groupType()).toHaveAttribute("aria-checked", "true");
+    expect(arrangerChip()).toHaveAccessibleName("Fjern Beta");
+  });
+
+  it("chooses the Arrangør by searching: a pick takes the old one's place, and ✕ empties it", async () => {
+    render(<EventComposer open onClose={vi.fn()} />, { wrapper });
+    fillRequired();
+    expect(organizer()).toHaveRole("combobox");
+    expect(organizer()).toHaveAccessibleName("Søg efter en gruppe");
+    expect(organizer()).toHaveAccessibleDescription("Arrangør *");
+
+    chooseArranger("Beta");
+    expect(arrangerChip()).toHaveAccessibleName("Fjern Beta");
+    chooseArranger("Alfa");
+    expect(arrangerChip()).toHaveAccessibleName("Fjern Alfa");
+
+    fireEvent.click(arrangerChip()!);
+    expect(arrangerChip()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
+    expect(organizer()).toHaveAttribute("aria-invalid", "true");
+    expect(organizer()).toHaveAccessibleDescription("Arrangør * Vælg en gruppe som arrangør.");
+    expect(document.activeElement).toBe(organizer());
+    expect(created).toBeNull();
+
+    chooseArranger("Beta");
+    fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
+    await waitFor(() => expect(routerReplace).toHaveBeenCalled());
+    expect(created).toMatchObject({ groupIds: [11], hostGroupId: null });
+  });
+
+  it("says what the two types are under them, from a button that folds it out and back", () => {
+    render(<EventComposer open onClose={vi.fn()} />, { wrapper });
+    const info = screen.getByRole("button", { name: "Hvad er forskellen?" });
+    const text = /^Personlig: Du er selv arrangør/;
+    expect(info).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText(text)).not.toBeVisible();
+
+    fireEvent.click(info);
+    expect(info).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(text)).toBeVisible();
+    expect(document.getElementById(info.getAttribute("aria-controls")!)).toHaveTextContent(/Gruppebegivenhed: Begivenheden hører til/);
+
+    fireEvent.click(info);
+    expect(info).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText(text)).not.toBeVisible();
   });
 
   describe("with a cover", () => {
@@ -215,7 +311,7 @@ describe("EventComposer — Ingen gruppe (OSO-1643)", () => {
       const onClose = vi.fn();
       render(<EventComposer open onClose={onClose} />, { wrapper });
       fillRequired();
-      fireEvent.change(organizer(), { target: { value: "10" } });
+      chooseArranger("Alfa");
       cropCover();
       chooseNoGroup();
       fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
@@ -230,9 +326,13 @@ describe("EventComposer — Ingen gruppe (OSO-1643)", () => {
     myGroupsQuery.current = { data: [], isPending: false, isLoading: false, isLoadingError: false };
     const onClose = vi.fn();
     render(<EventComposer open onClose={onClose} />, { wrapper });
-    expect(organizer().value).toBe("none");
-    expect(screen.getByText("Du er ikke medlem af nogen grupper endnu.")).toBeInTheDocument();
+    expect(personal()).toHaveAttribute("aria-checked", "true");
     expect(linkOnly()).toHaveAttribute("aria-checked", "true");
+    // A group event says why there is none to choose, and offers to make one.
+    fireEvent.click(groupType());
+    expect(screen.getByText("Du er ikke medlem af nogen grupper endnu.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "+ Ny gruppe" })).toBeInTheDocument();
+    chooseNoGroup();
     fillRequired();
     fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
     await waitFor(() => expect(routerReplace).toHaveBeenCalled());
@@ -304,5 +404,6 @@ describe("EventComposer — editing an event with no group (OSO-1643)", () => {
     };
     render(<EventComposer open section="groups" onClose={vi.fn()} editEvent={groupEvent as never} />, { wrapper });
     expect(within(organizer()).queryByRole("option", { name: "Ingen gruppe" })).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "Begivenhedstype" })).toBeNull();
   });
 });

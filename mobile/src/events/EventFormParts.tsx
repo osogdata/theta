@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type ViewPr
 
 import eventMessages from "../../../next-app/lib/i18n/messages/cEvents";
 import faqMessages from "../../../next-app/lib/i18n/messages/eventFaq";
+import groupPickerMessages from "../../../next-app/lib/i18n/messages/cGroupPicker";
 import organizerMessages from "../../../next-app/lib/i18n/messages/eventOrganizers";
 import nativeEvents from "../i18n/messages/events";
 import grouplessMessages from "../i18n/messages/groupless";
@@ -12,10 +13,11 @@ import { Avatar } from "../ui/Avatar";
 import { useApi } from "../dm/hooks";
 import { GroupTile } from "../groups/GroupTile";
 import { useTheme, type Theme } from "../ui/theme";
-import { useT } from "../i18n";
+import { useLocale, useT } from "../i18n";
 import { Ionicons } from "../ui/icons";
 import { EDGE } from "../ui/layout";
 import { ButtonRow, ChoiceRow, NavRow, Section, ValueRow } from "../ui/List";
+import { SearchField } from "../ui/SearchField";
 import { Sheet } from "../ui/Sheet";
 import { SheetTitle } from "../ui/SheetRow";
 import { Text, TextInput } from "../ui/Text";
@@ -154,10 +156,12 @@ export function AdvancedToggle({ title, intro, open, onToggle, band }: { title: 
  * would be refused: an organizing group the reader does not administer, or
  * on an edit a group the reader is not in.
  *
- * "Ingen gruppe" (OSO-1643), a new event only (`onNoGroup`): first in the
- * sheet, and beside "Ny gruppe" for a reader in no group at all.
+ * BEGIVENHEDSTYPE (OSO-1714), a new event only (`onType`): above it,
+ * Personlig (OSO-1643's groupless event, no Arrangør) or Gruppebegivenhed,
+ * with an ⓘ that unfolds what the difference is. The sheet of groups has a
+ * search field at its top.
  */
-export function ArrangerField({ form, myGroups, editEvent, viewerId, emptyText, missingText, onGroupChange, onHostChange, onNewGroup, onNoGroup }: {
+export function ArrangerField({ form, myGroups, editEvent, viewerId, emptyText, missingText, onGroupChange, onHostChange, onNewGroup, onType }: {
   form: FormValues;
   myGroups: MyGroup[];
   editEvent?: EventDoc;
@@ -170,15 +174,21 @@ export function ArrangerField({ form, myGroups, editEvent, viewerId, emptyText, 
   onHostChange: (id: MyGroup["id"] | null) => void;
   /** "Ny gruppe" (OSO-1385): make a group, handing it to `made`. Absent until the reader's groups are read. */
   onNewGroup?: (made: (group: { id: MyGroup["id"] }) => void) => void;
-  /** "Ingen gruppe" chosen (OSO-1643); absent on an edit, where a group event stays one. */
-  onNoGroup?: () => void;
+  /** Personlig (`true`) or Gruppebegivenhed chosen (OSO-1714); absent on an edit, where an event stays what it is. */
+  onType?: (personal: boolean) => void;
 }) {
   const t = useTheme();
   const tm = useT(organizerMessages);
   const te = useT(eventMessages);
   const tn = useT(nativeEvents);
   const tg = useT(grouplessMessages);
+  const tp = useT(groupPickerMessages);
+  const locale = useLocale();
   const [choosing, setChoosing] = useState(false);
+  const [explained, setExplained] = useState(false);
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLocaleLowerCase(locale);
+  const found = myGroups.filter((g) => g.name.toLocaleLowerCase(locale).includes(term));
   const groupId = form.groupIds[0];
   /**
    * The group "Ny gruppe" made: chosen once `myGroups` has it, through the
@@ -215,23 +225,53 @@ export function ArrangerField({ form, myGroups, editEvent, viewerId, emptyText, 
     </Text>
   ) : undefined;
 
+  const typeField = onType && (
+    <>
+      <View style={styles.typeHead}>
+        <Text accessibilityRole="header" style={[styles.typeTitle, { color: t.muted }]}>
+          {tg.eventType}
+        </Text>
+        <Pressable
+          onPress={() => setExplained(!explained)}
+          accessibilityRole="button"
+          accessibilityLabel={tg.eventTypeInfo}
+          accessibilityState={{ expanded: explained }}
+          // 20 to see, 44 to tap.
+          hitSlop={12}
+          style={({ pressed }) => pressed && { opacity: 0.5 }}
+        >
+          <Ionicons name="information-circle-outline" size={20} color={t.primary} />
+        </Pressable>
+      </View>
+      <Section footer={explained ? `${tg.personalExplained}\n\n${tg.groupEventExplained}` : undefined}>
+        <ChoiceRow label={tg.personal} selected={form.groupless} onPress={() => form.groupless || onType(true)} />
+        <ChoiceRow label={tg.groupEvent} selected={!form.groupless} onPress={() => !form.groupless || onType(false)} />
+      </Section>
+    </>
+  );
+  // Personlig: no Arrangør; who can find it follows in the form.
+  if (form.groupless) return typeField || null;
+
   return (
     <>
+      {typeField}
       {/* Why there is no "Vises som": the reader is no admin of the group. */}
       <Section title={tm.organizerRequired} titleLabel={tn.requiredField(tm.organizerRequired)} footer={missing ?? (groupName && !locked && !showsAs ? tm.shownAsHelp : undefined)}>
         {myGroups.length === 0 && !foreign ? (
           <>
             <ValueRow label={emptyText} />
-            {onNoGroup && <ChoiceRow label={tg.noGroup} selected={form.groupless} onPress={onNoGroup} />}
             {newGroup && <ButtonRow label={tm.newGroupTitle} icon="add-circle-outline" onPress={newGroup} />}
           </>
         ) : (
           <NavRow
-            label={form.groupless ? tg.noGroup : (groupName ?? te.chooseGroup)}
+            label={groupName ?? te.chooseGroup}
             leading={groupId !== undefined && groupName ? <GroupTile id={groupId} name={groupName} cover={mine?.coverSquareUrl2x ?? mine?.coverImageUrl} size={28} /> : undefined}
             accessibilityHint={name}
             disabled={locked || !!foreign}
-            onPress={() => setChoosing(true)}
+            onPress={() => {
+              setQuery("");
+              setChoosing(true);
+            }}
           />
         )}
       </Section>
@@ -247,19 +287,11 @@ export function ArrangerField({ form, myGroups, editEvent, viewerId, emptyText, 
       ) : null}
       <Sheet open={choosing} onClose={() => setChoosing(false)} maxHeightRatio={0.8}>
         <SheetTitle>{name}</SheetTitle>
+        {/* Type to narrow the groups (OSO-1714). */}
+        <SearchField value={query} onChangeText={setQuery} placeholder={tg.groupSearch} />
         <ScrollView keyboardShouldPersistTaps="handled" style={{ flexShrink: 1 }}>
-          {onNoGroup && (
-            <ChoiceRow
-              label={tg.noGroup}
-              selected={form.groupless}
-              onPress={() => {
-                setChoosing(false);
-                setPending(null);
-                if (!form.groupless) onNoGroup();
-              }}
-            />
-          )}
-          {myGroups.map((g) => (
+          {term !== "" && found.length === 0 && <ValueRow label={tp.noneFound} />}
+          {found.map((g) => (
             <ChoiceRow
               key={g.id}
               label={g.name}
@@ -394,6 +426,9 @@ const styles = StyleSheet.create({
   bandTitle: { fontSize: 19, fontWeight: "600" },
   bandIntro: { fontSize: 13, fontWeight: "400", lineHeight: 18, marginTop: 2 },
   advanced: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44, paddingHorizontal: EDGE + 4, paddingTop: 20, paddingBottom: 14 },
+  // As a Section's title, with the ⓘ beside it; the words wrap at large text.
+  typeHead: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: EDGE + 16, marginBottom: 6 },
+  typeTitle: { flexShrink: 1, fontSize: 13, fontWeight: "500", textTransform: "uppercase", letterSpacing: 0.4 },
   note: { fontSize: 13, fontWeight: "400", lineHeight: 18, marginHorizontal: 16, marginTop: 6 },
   question: { flexDirection: "row", alignItems: "center", paddingLeft: 16, paddingRight: 4, minHeight: 48 },
   // `minWidth: 0`: a text field will not shrink below its own width otherwise, and pushed the × out of the card.

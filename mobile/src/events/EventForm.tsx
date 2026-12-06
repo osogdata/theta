@@ -175,7 +175,7 @@ export function EventForm({ editEvent, section, draft, defaultGroupId }: { editE
 
   // A member of exactly one group: that group's, written into the form and the baseline once (the web's OSO-995).
   if (soleGroup === "undecided" && !isEdit && myGroups.length > 0) {
-    // Not over a restored "Ingen gruppe" (OSO-1643): that is an answer too.
+    // Not over a restored Personlig (OSO-1643): that is an answer too.
     const sole = myGroups.length === 1 && form.groupIds.length === 0 && !form.groupless ? myGroups[0]!.id : null;
     setSoleGroup(sole === null ? "none" : "written");
     if (sole !== null) {
@@ -188,6 +188,14 @@ export function EventForm({ editEvent, section, draft, defaultGroupId }: { editE
     if (pinned && form.point === null && !draftUsed) {
       setForm((f) => ({ ...f, point: pinned }));
       setBaseline((b) => ({ ...b, point: pinned }));
+    }
+  }
+  // In no group at all, Personlig (OSO-1643, OSO-1714), as the web's: made once, so a refetch never flips it.
+  if (soleGroup === "undecided" && !isEdit && groups === "ready" && myGroups.length === 0) {
+    setSoleGroup("written");
+    if (form.groupIds.length === 0 && !form.groupless) {
+      setForm((f) => ({ ...f, ...NO_GROUP }));
+      setBaseline((b) => ({ ...b, ...NO_GROUP }));
     }
   }
 
@@ -730,8 +738,13 @@ export function EventForm({ editEvent, section, draft, defaultGroupId }: { editE
           const next = withArranger(form, id, myGroups);
           setGroups(next.groupIds, { hostGroupId: next.hostGroupId, groupless: next.groupless });
         }}
-        // "Ingen gruppe" (OSO-1643): a new event only; a group event stays one.
-        onNoGroup={isEdit ? undefined : () => setGroups([], NO_GROUP)}
+        // Begivenhedstype (OSO-1714): a new event only. Personlig is OSO-1643's groupless event;
+        // Gruppebegivenhed starts with no Arrangør, but a member of one group gets theirs back.
+        onType={
+          isEdit
+            ? undefined
+            : (personal) => (personal ? setGroups([], NO_GROUP) : setGroups(myGroups.length === 1 ? [myGroups[0]!.id] : [], { groupless: false }))
+        }
         onHostChange={(hostGroupId) => set({ hostGroupId })}
         // "Ny gruppe" (OSO-1385): Opret gruppe, and back here with the group,
         // which the field chooses through `onGroupChange` once the list has it.
@@ -768,8 +781,8 @@ export function EventForm({ editEvent, section, draft, defaultGroupId }: { editE
 
   /**
    * WHO CAN FIND A GROUPLESS EVENT (OSO-1643): anybody with its link always;
-   * "Vis på Theta" lists it where public events are listed. Under "Ingen
-   * gruppe" in the whole form, with the event's own lines on an edit.
+   * "Vis på Theta" lists it where public events are listed. Under Personlig
+   * in the whole form, with the event's own lines on an edit.
    */
   const visibilityField = form.groupless ? (
     <Section title={tg.visibility} footer={form.listed ? tg.listedNote : tg.linkOnlyNote}>

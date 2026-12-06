@@ -18,9 +18,7 @@ import { Input } from "./ui/Input";
 import { Select } from "./ui/Select";
 import { Dialog, DialogBody, DialogHeader, DialogTitle } from "./ui/Dialog";
 import { CreateSubGroupForm } from "./SubGroups";
-
-/** The Arrangør select's "Ingen gruppe" (OSO-1643): not a group id. */
-const NO_GROUP = "none";
+import { GroupPicker } from "./GroupPicker";
 
 const SELECT =
   "w-full rounded-lg border border-border bg-surface text-foreground px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:border-transparent disabled:opacity-60";
@@ -45,6 +43,9 @@ export function administers(myGroups: Group[], groupId: Group["id"] | null | und
  *
  * `canCreateGroup` adds "+ Ny gruppe" (OSO-1385): groups stay required, so the
  * field makes one in place, in a dialog over the form, and chooses it.
+ *
+ * A new event searches for it (OSO-1714): a pick takes the old one's place, as
+ * the select's did, and ✕ empties it. An edit keeps the select.
  */
 export function OrganizerField({
   groupId,
@@ -57,8 +58,7 @@ export function OrganizerField({
   emptyText,
   missingText,
   canCreateGroup = false,
-  groupless = false,
-  onNoGroup,
+  onClear,
 }: {
   groupId: Group["id"] | undefined;
   onGroupChange: (id: Group["id"]) => void;
@@ -73,12 +73,11 @@ export function OrganizerField({
   missingText?: string;
   /** Offer "+ Ny gruppe": only once the reader's groups are read. */
   canCreateGroup?: boolean;
-  /** OSO-1643: the event is in no group ("Ingen gruppe"). */
-  groupless?: boolean;
-  /** Offer "Ingen gruppe" (a new event only: an event is never moved in or out of the groups). */
-  onNoGroup?: () => void;
+  /** A new event's ✕ on the chosen group. */
+  onClear?: () => void;
 }) {
   const t = useT(m);
+  const tGroupless = useT(grouplessMessages);
   const te = useT(eventMessages);
   const id = useId();
   const [newGroupOpen, setNewGroupOpen] = useState(false);
@@ -110,25 +109,42 @@ export function OrganizerField({
   const creatorName = creatorIsViewer ? t.me : (editEvent?.createdBy?.name ?? t.noGroup);
   const lockedName = editEvent?.hostGroup?.id === hostGroupId ? editEvent?.hostGroup?.name : undefined;
   const missingId = `${id}-missing`;
+  const labelId = `${id}-label`;
 
   return (
     <div className="space-y-2">
       <div>
-        <label htmlFor="event-host-group" className="block text-xs font-medium text-muted-foreground mb-1">
+        <label id={labelId} htmlFor="event-host-group" className="block text-xs font-medium text-muted-foreground mb-1">
           {t.organizerRequired}
         </label>
-        {myGroups.length === 0 && !foreign && !onNoGroup && !groupless ? (
+        {myGroups.length === 0 && !foreign ? (
           <p className="text-sm text-subtle-foreground">{emptyText}</p>
+        ) : !editEvent ? (
+          <GroupPicker
+            id="event-host-group"
+            label={tGroupless.groupSearch}
+            options={myGroups}
+            value={groupId === undefined ? [] : [groupId]}
+            onChange={(ids) => {
+              setPending(null);
+              const next = ids.find((g) => g !== groupId);
+              if (next !== undefined) onGroupChange(next);
+              else onClear?.();
+            }}
+            fixed={() => locked}
+            disabledReason={locked ? () => t.organizerLocked : undefined}
+            invalid={!!missingText}
+            // Its name is the search; "Arrangør *" says what it is for.
+            describedBy={missingText ? `${labelId} ${missingId}` : labelId}
+          />
         ) : (
           <Select
             id="event-host-group"
-            value={groupless ? NO_GROUP : (groupId ?? "")}
-            // A groupless event stays one (OSO-1643).
-            disabled={locked || !!foreign || (groupless && !onNoGroup)}
+            value={groupId ?? ""}
+            disabled={locked || !!foreign}
             onChange={(e) => {
               setPending(null);
-              if (e.target.value === NO_GROUP) onNoGroup?.();
-              else onGroupChange(Number(e.target.value) as Group["id"]);
+              onGroupChange(Number(e.target.value) as Group["id"]);
             }}
             aria-invalid={missingText ? true : undefined}
             aria-describedby={missingText ? missingId : undefined}
@@ -142,15 +158,10 @@ export function OrganizerField({
               </option>
             ))}
             {foreign && <option value={foreign.id}>{foreign.name}</option>}
-            {(onNoGroup || groupless) && <option value={NO_GROUP}>{t.noGroup}</option>}
           </Select>
         )}
-        {/* Why the list holds only "Ingen gruppe": none yet, or not read. */}
-        {myGroups.length === 0 && !foreign && onNoGroup && (
-          <p className="mt-1 text-xs text-subtle-foreground">{emptyText}</p>
-        )}
         {/* A button, not an option in the select: arrowing through a select picks as it goes (Chrome, Firefox on Windows and Linux). */}
-        {canCreateGroup && !locked && !foreign && !(groupless && !onNoGroup) && (
+        {canCreateGroup && !locked && !foreign && (
           <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => setNewGroupOpen(true)}>
             {t.newGroup}
           </Button>
