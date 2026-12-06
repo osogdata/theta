@@ -1470,6 +1470,8 @@ export function EventComposer({
            false here (OSO-681). The discussion's comment composer
            (EventDiscussion) keeps it — those are real group posts. */
         hideMentionAll
+        // At least three lines, at any text size: 3lh + py-2 + the border.
+        minHeight="calc(3lh + 1rem + 2px)"
         onSubmit={() => {
           if (canSave && !saveMutation.isPending && !upload.isPending) void save();
         }}
@@ -1478,9 +1480,8 @@ export function EventComposer({
            event page draws the description at `text-sm`
            (EventDetailClient.tsx, "Detaljer") — converting only this
            field would recreate the very mismatch OSO-629 removed.
-           Exempted, with this reason, in contentTextSize.test.tsx.
-           At least three lines tall, at any text size: 3lh + py-2 + the border. */
-        className="w-full min-h-[calc(3lh+1rem+2px)] rounded-lg border border-border bg-surface text-foreground px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:border-transparent resize-vertical"
+           Exempted, with this reason, in contentTextSize.test.tsx. */
+        className="w-full rounded-lg border border-border bg-surface text-foreground px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:border-transparent resize-vertical"
       />
     </div>
   );

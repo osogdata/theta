@@ -117,8 +117,8 @@ interface RichTextInputProps {
   className?: string;
   /** Announce the field as multiline to assistive tech. Enter inserts a newline (unless `submitOnEnter`). */
   multiline?: boolean;
-  /** Min height for the editable area in px. */
-  minHeight?: number;
+  /** Min height for the editable area: px, or a CSS length (`calc(3lh + 1rem)`) that follows the text size. */
+  minHeight?: number | string;
   /** Reserved — contenteditable always autosizes. */
   autoResize?: boolean;
   autoFocus?: boolean;
