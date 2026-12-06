@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { hashPassword } from "../src/auth/password.ts";
 import { resetAuthRateLimits } from "../src/auth/rate-limit.ts";
 import { ANONYMOUS, withData } from "../src/data/context.ts";
-import { notificationsRepo } from "../src/data/index.ts";
+import { callsRepo, notificationsRepo } from "../src/data/index.ts";
 import { buildServer } from "../src/server.ts";
 import {
   admin,
@@ -180,7 +180,7 @@ describe("PUT /admin/users/:id/suspended", () => {
     expect((await codeSignIn(target)).statusCode).toBe(200);
   });
 
-  it("silences push while suspended and keeps the registrations for after", async () => {
+  it("silences push and VoIP rings while suspended and keeps the registrations for after", async () => {
     const target = await person();
     await admin`
       INSERT INTO expo_push_subscriptions (user_id, expo_token, platform)
@@ -188,15 +188,21 @@ describe("PUT /admin/users/:id/suspended", () => {
     await admin`
       INSERT INTO push_subscriptions (user_id, endpoint, p256dh_key, auth_key)
       VALUES (${target.id}, ${`https://push.example.test/${uniq("e")}`}, 'p', 'a')`;
+    await admin`
+      INSERT INTO apns_voip_tokens (user_id, token, env)
+      VALUES (${target.id}, ${uniq("voip")}, 'sandbox')`;
     const targets = () => withData(ANONYMOUS, (ctx) => notificationsRepo.pushTargetsForJob(ctx, target.id));
+    const voip = () => withData(ANONYMOUS, (ctx) => callsRepo.voipTokensForJob(ctx, target.id));
 
     await suspend(target, true);
     expect(await targets()).toMatchObject({ web: [], expo: [] });
+    expect(await voip()).toEqual([]);
 
     await suspend(target, false);
     const back = await targets();
     expect(back.web).toHaveLength(1);
     expect(back.expo).toHaveLength(1);
+    expect(await voip()).toHaveLength(1);
   });
 });
 

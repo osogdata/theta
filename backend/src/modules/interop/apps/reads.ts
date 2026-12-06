@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { connectedAppsRepo, contentRepo, groupsRepo, interopRepo, oidcRepo, withData } from "../../../data/index.ts";
+import { connectedAppsRepo, contentRepo, groupsRepo, interopRepo, oidcRepo, usersRepo, withData } from "../../../data/index.ts";
 import type { DataContext } from "../../../data/context.ts";
 import type { GroupAccessRow } from "../../../data/groups.ts";
 import type { ConnectedAppRow } from "../../../data/interop.ts";
@@ -93,8 +93,10 @@ export async function requireAppReader(
   const userId = viewer.id as number;
   // 1. installed
   if (!(await connectedAppsRepo.isInstalled(ctx, app.id, groupId))) throw notFound();
-  // 2. a live person (not a bot, not deleted) with a live consent that includes `feed`
+  // 2. a live person (not a bot, not deleted, not suspended by Theta's staff,
+  //    OSO-1596) with a live consent that includes `feed`
   if (!(await connectedAppsRepo.liveUsers(ctx, [userId])).has(userId)) throw notFound();
+  if (await usersRepo.isSuspendedNow(ctx, userId)) throw notFound();
   const consent = await oidcRepo.findActiveConsent(ctx, userId, app.id);
   if (!consent?.scopes.includes(FEED_SCOPE)) throw notFound();
   // 3. an active member, suspended or not: `status` is the person's own row, so an

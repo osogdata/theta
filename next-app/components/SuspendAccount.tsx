@@ -8,6 +8,7 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/suspendAccount";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { errorText } from "@/lib/errors";
 
 /**
  * "Suspendér konto" / "Ophæv suspendering" for one person (OSO-1596), Theta's
@@ -56,7 +57,7 @@ export function SuspendAccount({
       >
         {toggle.isError && (
           <p role="alert" className="text-sm text-destructive">
-            {t.failed}
+            {errorText(toggle.error, t.failed)}
           </p>
         )}
       </ConfirmDialog>

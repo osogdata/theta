@@ -181,6 +181,19 @@ export const isSuspended = (user: { suspendedTill: Date | null }): boolean =>
   user.suspendedTill != null && user.suspendedTill > new Date();
 
 /**
+ * Whether Theta's staff have suspended the account right now (OSO-1596). For
+ * the paths that act as a person without a session of theirs: the App API.
+ */
+export async function isSuspendedNow(ctx: DataContext, id: number): Promise<boolean> {
+  const rows = await ctx.tx
+    .select({ suspendedTill: users.suspendedTill })
+    .from(users)
+    .where(eq(users.id, id))
+    .limit(1);
+  return rows[0] ? isSuspended(rows[0]) : false;
+}
+
+/**
  * Suspend the account, or lift it. `true` when that changed something, so a
  * repeated PUT mails nobody twice. The person's sessions are ended by the
  * caller (`revokeAllSessions`).

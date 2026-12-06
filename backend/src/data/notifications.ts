@@ -2738,7 +2738,10 @@ export async function deliveryContextForJob(
   const [user] = await ctx.tx
     .select({
       lastSeenAt: users.lastSeenAt,
-      email: users.email,
+      // None for an account Theta's staff suspended (OSO-1596): the bundled
+      // mail and the digest carry post and message text, and the person is
+      // shut out. The suspension mail itself is not sent from here.
+      email: sql<string | null>`CASE WHEN ${users.suspendedTill} > now() THEN NULL ELSE ${users.email} END`,
       name: users.name,
       isBot: users.isBot,
       locale: users.locale,

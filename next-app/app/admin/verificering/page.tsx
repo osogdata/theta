@@ -4,7 +4,6 @@ import { useId, useState } from "react";
 import { isThetaError } from "@theta/api-client";
 import { AdminCard, AdminVerificationLoading } from "@/components/AdminSection";
 import { PHONE_HIDDEN_TITLE } from "@/components/SectionPageTitle";
-import { SuspendAccount } from "@/components/SuspendAccount";
 import { formatRuleDate } from "@/components/VerificationSheet";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -254,9 +253,6 @@ function Lookup() {
                 <div className="mt-4 border-t border-border pt-4">
                   <p className="font-medium text-foreground">{user.name}</p>
                   <p className="text-sm text-muted-foreground break-all">{user.email}</p>
-                  <div className="mt-2">
-                    <SuspendAccount user={user} suspended={user.suspended} siteAdmin={user.siteAdmin} />
-                  </div>
                   <Person
                     // A new person starts with no form open and no message from the last one.
                     key={user.id}

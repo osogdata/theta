@@ -15,11 +15,17 @@ import type { AdminGroupReport } from "@/lib/api/groupReports";
 const meta = { requestId: "req_test" };
 const avatar = { small: null, medium: null, large: null };
 const puts: unknown[] = [];
-let fail = false;
+let fail: false | "problem" | "proxy" = false;
 
 const server = setupServer(
   http.put("/api/v1/admin/users/:id/suspended", async ({ request, params }) => {
-    if (fail) return HttpResponse.json({ error: { code: "internal", message: "nej" }, meta }, { status: 500 });
+    if (fail === "problem") {
+      return HttpResponse.json(
+        { error: { code: "conflict", message: "En af Thetas administratorer kan ikke suspenderes." }, meta },
+        { status: 409 },
+      );
+    }
+    if (fail === "proxy") return new HttpResponse("<html>Bad gateway</html>", { status: 502 });
     const body = (await request.json()) as { suspended: boolean };
     puts.push({ id: Number(params.id), ...body });
     return HttpResponse.json({
@@ -78,13 +84,16 @@ describe("SuspendAccount", () => {
     await waitFor(() => expect(puts).toEqual([{ id: 7, suspended: false }]));
   });
 
-  it("keeps the dialog open and says so when it fails", async () => {
-    fail = true;
+  it.each([
+    ["problem", "En af Thetas administratorer kan ikke suspenderes."],
+    ["proxy", "Det lykkedes ikke. Prøv igen."],
+  ] as const)("keeps the dialog open and says why when it fails (%s)", async (how, text) => {
+    fail = how;
     wrap(<SuspendAccount user={gerda} suspended={false} siteAdmin={false} />);
     fireEvent.click(screen.getByRole("button", { name: "Suspendér konto for Gerda Gruppe" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Suspendér konto" }));
-    expect(await within(dialog).findByRole("alert")).toBeTruthy();
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(text);
   });
 
   it("offers nothing for one of Theta's administrators", () => {
