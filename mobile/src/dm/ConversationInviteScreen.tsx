@@ -9,7 +9,7 @@ import m from "../i18n/messages/dm";
 import { usePageColor } from "../shell/sides";
 import { AvatarImage } from "../ui/Avatar";
 import { Button } from "../ui/Button";
-import { Ionicons } from "../ui/icons";
+import { Ionicons, MessagesIcon } from "../ui/icons";
 import { Loader } from "../ui/Loading";
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
@@ -23,7 +23,8 @@ import { ApiError } from "./transport";
  * out, the login screen offers the web page, where an account is made).
  *
  * It shows what the server lets a stranger see: the conversation's name, who
- * made the link and how many are in it. Never a message or a participant.
+ * made the link and how many are in it, under a tile with Beskeder's sign and a
+ * heading that says "gruppesamtalen", so it is not taken for a group's invitation. Never a message or a participant.
  * "Gå med i samtalen" seats the reader and opens the thread; somebody already
  * in it goes straight there.
  *
@@ -117,10 +118,20 @@ export function ConversationInviteScreen({ token }: { token: string }) {
         <Loader />
       ) : (
         <>
-          {data.inviter ? <AvatarImage url={data.inviter.avatar?.medium} size={76} /> : null}
+          {/* Where a group's invitation shows the group's picture: Beskeder's own sign, so this reads as a conversation. */}
+          <View style={[styles.tile, { backgroundColor: t.surface, borderColor: t.border }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <MessagesIcon size={32} color={t.muted} />
+          </View>
           <View style={styles.what}>
-            <Text style={[styles.line, { color: t.muted }]}>{data.inviter?.name?.trim() ? tm.invitedBy(data.inviter.name.trim()) : tm.youAreInvited}</Text>
-            <Text accessibilityRole="header" style={[styles.title, { color: t.text }]}>{data.conversationName ?? tm.unnamedGroupConversation}</Text>
+            <Text accessibilityRole="header" style={[styles.title, { color: t.text }]}>
+              {tm.invitedTo(data.conversationName ? tm.theGroupChat(data.conversationName) : tm.aGroupConversation)}
+            </Text>
+            {data.inviter?.name?.trim() ? (
+              <View style={styles.inviter}>
+                <AvatarImage url={data.inviter.avatar?.small} size={24} />
+                <Text style={[styles.line, { color: t.muted, flexShrink: 1 }]}>{tm.inviterLine(data.inviter.name.trim())}</Text>
+              </View>
+            ) : null}
             <Text style={[styles.line, { color: t.muted }]}>{tm.inviteParticipants(data.participantCount)}</Text>
           </View>
           {error ? <Text accessibilityRole="alert" style={[styles.line, { color: t.danger }]}>{error}</Text> : null}
@@ -140,7 +151,9 @@ export function ConversationInviteScreen({ token }: { token: string }) {
 
 const styles = StyleSheet.create({
   page: { alignItems: "center", gap: 16, paddingHorizontal: 24, paddingTop: 48, paddingBottom: 32 },
-  what: { alignItems: "center", gap: 4 },
+  what: { alignItems: "center", gap: 8 },
+  tile: { width: 64, height: 64, borderRadius: 12, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  inviter: { flexDirection: "row", alignItems: "center", gap: 8 },
   title: { fontSize: 22, fontWeight: "700", textAlign: "center" },
   line: { fontSize: 15, lineHeight: 21, textAlign: "center" },
   button: { alignSelf: "stretch", marginTop: 8 },
