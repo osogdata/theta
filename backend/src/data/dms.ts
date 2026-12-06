@@ -170,6 +170,10 @@ export async function viewerParticipation(
         eq(conversationParticipants.userId, viewer),
         ne(conversationParticipants.state, "left"),
         conversationVisible(conversationParticipants.conversationId, viewer),
+        // OSO-1722: the conversation itself, under RLS: a closed group's chat
+        // keeps its seats but is no conversation of anybody's. Without this a
+        // send got as far as the key and answered 503.
+        sql`EXISTS (SELECT 1 FROM conversations vpc WHERE vpc.id = ${conversationParticipants.conversationId})`,
       ),
     )
     .limit(1);
@@ -421,6 +425,13 @@ function unreadSeats(viewer: number): SQL {
       WHERE cp.user_id = ${viewer}
         AND cp.state IN ('pending', 'accepted')
         AND NOT (cp.muted AND (cp.muted_until IS NULL OR cp.muted_until > now()))
+        -- OSO-1722: not the chat of a closed group. Asked positively, so it
+        -- holds under the viewer's RLS (the row is hidden) and on the system
+        -- connection the badge job reads on (the group is closed).
+        AND EXISTS (SELECT 1 FROM conversations uc
+                     WHERE uc.id = cp.conversation_id
+                       AND (uc.group_id IS NULL
+                            OR EXISTS (SELECT 1 FROM groups ug WHERE ug.id = uc.group_id AND ug.deleted_at IS NULL)))
     )`;
 }
 

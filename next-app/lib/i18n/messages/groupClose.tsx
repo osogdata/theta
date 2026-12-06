@@ -16,7 +16,8 @@ export default defineMessages({
     reopen: "Genåbn gruppen",
     reopenFor: (group: string) => `Genåbn gruppen ${group}`,
     reopenTitle: (group: string) => `Genåbn ${group}?`,
-    reopenBody: "Gruppen kommer tilbage, som den var, med de undergrupper og begivenheder der blev lukket med den. Ingen får besked.",
+    reopenBody:
+      "Gruppen kommer tilbage for medlemmerne, sammen med de undergrupper og begivenheder, der blev lukket med den. Klokkens gamle beskeder om gruppen kommer ikke igen. Ingen får besked.",
     reopenFailed: "Gruppen blev ikke genåbnet. Prøv igen.",
     closedWithParent: "Lukket sammen med sin overgruppe. Genåbn overgruppen for at få den tilbage.",
   },
@@ -33,7 +34,8 @@ export default defineMessages({
     reopen: "Reopen the group",
     reopenFor: (group) => `Reopen the group ${group}`,
     reopenTitle: (group) => `Reopen ${group}?`,
-    reopenBody: "The group comes back as it was, with the sub-groups and events closed along with it. Nobody is told.",
+    reopenBody:
+      "The group comes back for its members, with the sub-groups and events closed along with it. Old notifications about the group don't come back. Nobody is told.",
     reopenFailed: "The group wasn't reopened. Please try again.",
     closedWithParent: "Closed along with its parent group. Reopen the parent to bring it back.",
   },
@@ -50,7 +52,7 @@ export default defineMessages({
     reopen: "Genåbn gruppen",
     reopenFor: (group) => `Genåbn gruppen ${group}`,
     reopenTitle: (group) => `Genåbn ${group}?`,
-    reopenBody: "Gruppen kommer tilbage, som den var.",
+    reopenBody: "Gruppen kommer tilbage for medlemmerne.",
     reopenFailed: "Gruppen blev ikke genåbnet. Prøv igen.",
     closedWithParent: "Lukket sammen med sin overgruppe.",
   },

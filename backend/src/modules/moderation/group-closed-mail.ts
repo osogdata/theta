@@ -13,11 +13,11 @@ import { buildGroupClosedEmail, sendEmails, type MailLogger } from "../mail/inde
 export async function mailGroupClosed(
   ctx: DataContext,
   log: MailLogger,
-  input: { admins: { email: string; locale: Locale | null }[]; groupName: string; note: string },
+  input: { admins: { email: string; locale: Locale | null }[]; groupName: string; note: string; withSubGroups: boolean },
 ): Promise<void> {
   if (input.admins.length === 0) return;
   const mails = input.admins.map((a) =>
-    withLocale(a.locale, () => buildGroupClosedEmail({ to: a.email, groupName: input.groupName, note: input.note })),
+    withLocale(a.locale, () => buildGroupClosedEmail({ to: a.email, groupName: input.groupName, note: input.note, withSubGroups: input.withSubGroups })),
   );
   const send = () => sendEmails(mails, log);
   if (!afterCommit(ctx.tx, send)) await send();

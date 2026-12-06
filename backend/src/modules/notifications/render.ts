@@ -338,10 +338,14 @@ export function renderNotification(input: RenderInput): RenderedNotification {
       text = d["rejoin"] === true ? m.membershipSuspensionEndedRejoin(groupName) : m.membershipSuspensionEnded(groupName);
       break;
 
-    case "groupReportResolved":
-      set("groupName", groupName);
-      text = m.groupReportResolved(groupName);
+    case "groupReportResolved": {
+      // OSO-1722: a group Theta's team closed resolves for nobody; the name
+      // stored on the row is the one the reporter reported.
+      const reported = groupName ?? str(d["group"]);
+      set("groupName", reported);
+      text = m.groupReportResolved(reported);
       break;
+    }
 
     case "membershipRequest":
       set("actorName", actorName);

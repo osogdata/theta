@@ -23,7 +23,8 @@
 --   2. The members-only sweep (0135, 0147) leaves a deleted group alone. Without
 --      this, closing a group would DELETE the rows of its members-only
 --      sub-groups: their members lose the parent membership they stand on.
---   3. A deleted group's chat has no participants (`app_is_participant`).
+--   3. A deleted group's chat has no participants (`app_is_participant`),
+--      and closing no longer ends the group's follows (0153's trigger).
 --   4. `app_close_group` / `app_reopen_group` / `app_staff_group_states`,
 --      site admins only.
 --
@@ -175,11 +176,15 @@ $$;--> statement-breakpoint
 
 -- --- 3. A deleted group's chat has nobody in it -----------------------------
 --
--- 0001's function plus the last clause. Every policy on `conversations`,
--- `messages` and the seats asks it, so the chat leaves the inbox and every
--- read and write of it with one test. The seats themselves are untouched
--- (they follow `memberships`, 0097), so reopening brings the chat back as it
--- was. Two primary-key probes, and only for a conversation with a group.
+-- 0001's function, with the seat joined to its conversation and that to its
+-- group. Every policy on `conversations`, `messages` and the seats asks it, so
+-- the chat leaves the inbox and every read and write of it with one test. The
+-- seats themselves are untouched (they follow `memberships`, 0097), so
+-- reopening brings the chat back as it was.
+--
+-- THE PRICE: two more primary-key probes per call, and `messages_all` calls
+-- it per message row. Measured on the unread summary for a viewer with 3,400
+-- unread messages: 31 ms -> 61 ms, about 4.5 us per message row visited.
 CREATE OR REPLACE FUNCTION app_is_participant(p_conversation_id bigint) RETURNS boolean
   LANGUAGE sql STABLE SECURITY DEFINER PARALLEL SAFE
   SET search_path = public, pg_temp
@@ -188,16 +193,28 @@ AS $$
      AND app_current_user_id() IS NOT NULL
      AND EXISTS (
            SELECT 1 FROM conversation_participants cp
+             JOIN conversations c ON c.id = cp.conversation_id
+             LEFT JOIN groups g ON g.id = c.group_id
            WHERE cp.conversation_id = p_conversation_id
              AND cp.user_id = app_current_user_id()
-         )
-     AND NOT EXISTS (
-           SELECT 1 FROM conversations c
-             JOIN groups g ON g.id = c.group_id
-           WHERE c.id = p_conversation_id
-             AND g.deleted_at IS NOT NULL
+             AND g.deleted_at IS NULL
          )
 $$;--> statement-breakpoint
+
+-- --- 3b. Closing keeps the follows ----------------------------------------
+--
+-- 0153's trigger ended every follow when `deleted_at` was set, which made a
+-- reopened group lose its followers. Every reader of a follow already asks
+-- `deleted_at IS NULL` (src/db/follow-rule.ts), and a hard delete cascades,
+-- so `deleted_at` leaves the trigger. Otherwise unchanged.
+DROP TRIGGER IF EXISTS groups_end_follows_trg ON groups;--> statement-breakpoint
+CREATE TRIGGER groups_end_follows_trg
+  AFTER UPDATE OF privacy_level, audience, parent_id ON groups
+  FOR EACH ROW WHEN (
+    NEW.privacy_level <> 'public_group'
+    OR (NEW.parent_id IS NOT NULL AND NEW.audience = 'members_only')
+  )
+  EXECUTE FUNCTION group_follows_end_on_closing();--> statement-breakpoint
 
 -- --- 4. Closing and reopening -----------------------------------------------
 --
@@ -249,10 +266,19 @@ BEGIN
                         AND NOT (g.id = ANY (subtree)));
 
   DELETE FROM notifications n WHERE n.group_id = ANY (subtree);
+  -- A chat message's row names its conversation, not the group (producers.ts,
+  -- `directMessage`): without this the mail bundle would still send an unread
+  -- one, excerpt and chat title. Found through the seats, the per-user index.
+  DELETE FROM notifications n
+   USING conversations c
+   WHERE c.group_id = ANY (subtree)
+     AND n.user_id IN (SELECT cp.user_id FROM conversation_participants cp WHERE cp.conversation_id = c.id)
+     AND n.notification_type = 1016
+     AND n.data->>'conversation_id' = c.id::text;
 
   -- One statement, so the sweep in the trigger sees the whole subtree closed.
   UPDATE groups SET deleted_at = now(), deleted_by_id = app_current_user_id()
-   WHERE id = ANY (subtree);
+   WHERE id = ANY (subtree) AND deleted_at IS NULL;
 
   RETURN QUERY SELECT unnest(subtree);
 END

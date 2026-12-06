@@ -246,7 +246,12 @@ export async function groupReportRoutes(app: FastifyInstance): Promise<void> {
               groupName: names.get(r.groupId)?.name ?? null,
             });
           }
-          await mailGroupClosed(ctx, request.log, { admins, groupName: state.name, note });
+          await mailGroupClosed(ctx, request.log, {
+            admins,
+            groupName: state.name,
+            note,
+            withSubGroups: closed.length > 1,
+          });
 
           const updated = await groupReportsRepo.findReport(ctx, existing.id);
           if (!updated) throw new Problem("internalError");

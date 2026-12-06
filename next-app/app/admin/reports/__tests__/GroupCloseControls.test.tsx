@@ -12,7 +12,7 @@ import { GroupCloseControls } from "../GroupCloseControls";
 const meta = { requestId: "req_test" };
 const avatar = { small: null, medium: null, large: null };
 const calls: { url: string; body: unknown }[] = [];
-let failNext = false;
+let failNext: number | null = null;
 
 function report(over: Partial<AdminGroupReport> = {}): AdminGroupReport {
   return {
@@ -37,8 +37,9 @@ const server = setupServer(
     const body = request.headers.get("content-type")?.includes("json") ? await request.json() : null;
     calls.push({ url: `${params.id}/${params.action}`, body });
     if (failNext) {
-      failNext = false;
-      return HttpResponse.json({ type: "about:blank", title: "conflict", status: 409 }, { status: 409 });
+      const status = failNext;
+      failNext = null;
+      return HttpResponse.json({ error: { code: "x", message: "x" }, meta }, { status });
     }
     return HttpResponse.json({ data: report(), meta });
   }),
@@ -78,7 +79,7 @@ describe("GroupCloseControls", () => {
   });
 
   it("keeps the dialog and the note when closing fails", async () => {
-    failNext = true;
+    failNext = 500;
     renderControls(report());
     fireEvent.click(screen.getByRole("button", { name: "Luk gruppen Svindelklubben" }));
     const dialog = await screen.findByRole("dialog");
@@ -87,6 +88,18 @@ describe("GroupCloseControls", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Luk gruppen" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Gruppen blev ikke lukket. Prøv igen.");
     expect(note).toHaveValue("Svindel");
+  });
+
+  it("lets go of the dialog when somebody else got there first (409)", async () => {
+    failNext = 409;
+    renderControls(report());
+    fireEvent.click(screen.getByRole("button", { name: "Luk gruppen Svindelklubben" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Note til gruppens administratorer" }), {
+      target: { value: "Svindel" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Luk gruppen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("shows a closed group as closed, with Genåbn gruppen and a confirm step", async () => {

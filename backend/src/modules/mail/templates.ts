@@ -1332,7 +1332,13 @@ export function buildIllegalContentReportEmail(args: {
  * words, and how to object: Reply-To stays the shared inbox, so answering
  * reaches the team. No link: the group answers 404 to them now.
  */
-export function buildGroupClosedEmail(args: { to: string; groupName: string; note: string }): ComposedEmail {
+export function buildGroupClosedEmail(args: {
+  to: string;
+  groupName: string;
+  note: string;
+  /** Sub-groups were closed with it: the mail says so. */
+  withSubGroups: boolean;
+}): ComposedEmail {
   const m = t(mailMessages);
   const noteHtml = args.note
     .split(/\n{2,}/)
@@ -1344,14 +1350,16 @@ export function buildGroupClosedEmail(args: { to: string; groupName: string; not
     subject: m.groupClosedSubject(args.groupName),
     text: [
       m.groupClosedHeading,
-      m.groupClosedBody(args.groupName),
+      args.withSubGroups ? `${m.groupClosedBody(args.groupName)} ${m.groupClosedSubGroups}` : m.groupClosedBody(args.groupName),
       `${m.groupClosedNote}\n${args.note}`,
       m.groupClosedReply,
       m.groupClosedFine,
     ].join("\n\n"),
     html: layout(
       heading(m.groupClosedHeading) +
-        paragraphHtml(m.groupClosedBody(strong(args.groupName))) +
+        paragraphHtml(
+          m.groupClosedBody(strong(args.groupName)) + (args.withSubGroups ? ` ${escapeHtml(m.groupClosedSubGroups)}` : ""),
+        ) +
         paragraphHtml(strong(m.groupClosedNote)) +
         noteHtml +
         paragraph(m.groupClosedReply) +

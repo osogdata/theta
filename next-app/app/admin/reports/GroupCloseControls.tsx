@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ThetaError } from "@theta/api-client";
 import { closeReportedGroup, reopenReportedGroup, type AdminGroupReport } from "@/lib/api/groupReports";
 import { STAFF_GROUP_REPORTS_KEY } from "@/lib/hooks/useStaffDmReports";
 import { TimeAgo } from "@/components/TimeAgo";
@@ -28,7 +29,8 @@ export function GroupCloseControls({ report }: { report: AdminGroupReport }) {
   const act = useMutation({
     mutationFn: (what: "close" | "reopen") =>
       what === "close" ? closeReportedGroup(report.id, note.trim()) : reopenReportedGroup(report.id),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: STAFF_GROUP_REPORTS_KEY }),
+    // After a 409 too: somebody else closed or reopened it, and the row shows that.
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: STAFF_GROUP_REPORTS_KEY }),
   });
 
   // A server from before the fields (a rolling deploy) offers neither.
@@ -48,9 +50,11 @@ export function GroupCloseControls({ report }: { report: AdminGroupReport }) {
     try {
       await act.mutateAsync(asking);
       setAsking(null);
-    } catch {
-      // The dialog stays open with the note, so trying again is one click.
-      setFailed(true);
+    } catch (error) {
+      // Already done by somebody else: nothing to retry, the row is read anew.
+      if (error instanceof ThetaError && error.status === 409) setAsking(null);
+      // Otherwise the dialog stays open with the note, so trying again is one click.
+      else setFailed(true);
     }
   }
 

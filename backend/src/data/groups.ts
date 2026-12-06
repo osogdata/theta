@@ -1141,11 +1141,11 @@ export async function hasSubGroups(
   ctx: DataContext,
   groupId: number,
 ): Promise<boolean> {
-  const rows = await ctx.tx
-    .select({ id: groups.id })
-    .from(groups)
-    .where(and(eq(groups.parentId, groupId), isNull(groups.deletedAt)))
-    .limit(1);
+  // Through the definer walk, not `groups`: a sub-group Theta's staff closed
+  // (OSO-1722) is hidden from the admin asking, and still has to stop a hard
+  // delete that would orphan it.
+  const rows = (await ctx.tx.execute(sql`
+    SELECT 1 FROM app_group_descendants(${groupId}::bigint) d WHERE d.distance = 1 LIMIT 1`)) as unknown as unknown[];
   return rows.length > 0;
 }
 

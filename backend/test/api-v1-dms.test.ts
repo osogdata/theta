@@ -542,11 +542,10 @@ describe("GET /conversations — ?unreadOnly= and ?q= (OSO-1280)", () => {
     await admin`UPDATE conversations SET group_id = ${club.id} WHERE id = ${chat.id}`;
 
     expect(await ids("/api/v1/conversations?q=maske", viewer)).toEqual([chat.id]);
-    // A deleted group's chat is still listed, but not found by the old name:
-    // the row's title is no longer it. (RLS hides a deleted group as well; the
-    // search says so itself, as the title's join does.)
+    // A deleted group is a group Theta's staff closed (OSO-1722): its chat
+    // is gone from the inbox, and from the search.
     await admin`UPDATE groups SET deleted_at = now() WHERE id = ${club.id}`;
-    expect(await ids("/api/v1/conversations", viewer)).toContain(chat.id);
+    expect(await ids("/api/v1/conversations", viewer)).not.toContain(chat.id);
     expect(await ids("/api/v1/conversations?q=maske", viewer)).toEqual([]);
   });
 
