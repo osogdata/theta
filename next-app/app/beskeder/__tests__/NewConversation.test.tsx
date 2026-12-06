@@ -304,7 +304,7 @@ describe("Ny besked — a group conversation started with nobody in it (OSO-1713
     startConversationMock.mockResolvedValue({ id: 45, name: "Fredagsholdet" });
     renderDraft();
 
-    expect(screen.getByText("Start en gruppesamtale med et link")).toBeInTheDocument();
+    expect(screen.getByText("Vil du skrive med nogen der ikke er på Theta endnu?")).toBeInTheDocument();
     const create = screen.getByRole("button", { name: "Opret og inviter" });
     fireEvent.change(screen.getByLabelText("Samtalens navn (valgfrit)"), { target: { value: " Fredagsholdet " } });
     fireEvent.click(create);
@@ -349,13 +349,13 @@ describe("Ny besked — a group conversation started with nobody in it (OSO-1713
     renderDraft();
     pick("Ida Nielsen");
     await waitFor(() => expect(composer()).toBeInTheDocument());
-    expect(screen.queryByText("Start en gruppesamtale med et link")).toBeNull();
+    expect(screen.queryByText("Vil du skrive med nogen der ikke er på Theta endnu?")).toBeNull();
   });
 
   it("is not offered when writing to a group's members", () => {
     useV1GroupMock.mockReturnValue({ data: { id: 3, slug: "haven", name: "Haven", memberCount: 5, viewerMembership: { status: "active" } } });
     renderDraft("gruppe=haven");
-    expect(screen.queryByText("Start en gruppesamtale med et link")).toBeNull();
+    expect(screen.queryByText("Vil du skrive med nogen der ikke er på Theta endnu?")).toBeNull();
   });
 });
 

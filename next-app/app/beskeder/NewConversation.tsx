@@ -407,8 +407,9 @@ export function NewConversation({ search }: { search: string }) {
         </div>
       ) : (
       <>
-      {/* The room the messages will fill; what is known about them so far at its foot. */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 flex flex-col justify-end gap-3">
+      {/* The room the messages will fill; what is known about them so far at its foot. The
+          "nobody on Theta yet" card sits right under "Til:" instead (Niels, OSO-1713). */}
+      <div className={`flex-1 min-h-0 overflow-y-auto px-4 py-3 flex flex-col gap-3 ${startWithLink ? "justify-start" : "justify-end"}`}>
         {startWithLink ? (
           <StartWithLink />
         ) : rejoinTarget != null && (rejoining != null || !awaitingLookup) ? (

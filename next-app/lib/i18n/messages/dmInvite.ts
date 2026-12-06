@@ -39,8 +39,8 @@ export default defineMessages({
     removeFailed: "Det lykkedes ikke at fjerne personen. Prøv igen.",
 
     // Ny besked with nobody picked
-    newGroupTitle: "Start en gruppesamtale med et link",
-    newGroupBody: "Inviter dine venner med et link eller en QR-kode. De behøver ikke at være på Theta i forvejen. Du kan give samtalen et navn, hvis du vil.",
+    newGroupTitle: "Vil du skrive med nogen der ikke er på Theta endnu?",
+    newGroupBody: "Start en samtale, og inviter dem med et link eller en QR-kode. Hvis de allerede har en Theta-bruger, deltager de selvfølgelig bare med den. Du kan give samtalen et navn, hvis du vil.",
     newGroupName: "Samtalens navn (valgfrit)",
     linkStartsNewChat: (name: string) =>
       `Et link starter en ny gruppesamtale med dig og ${name}. Din samtale med ${name} forbliver privat.`,
@@ -99,8 +99,8 @@ export default defineMessages({
     removing: "Removing…",
     removeFailed: "Couldn't remove the person. Please try again.",
 
-    newGroupTitle: "Start a group conversation with a link",
-    newGroupBody: "Invite your friends with a link or a QR code. They don't need to be on Theta already. You can give the conversation a name if you like.",
+    newGroupTitle: "Want to write with someone who isn't on Theta yet?",
+    newGroupBody: "Start a conversation and invite them with a link or a QR code. If they already have a Theta account, they simply join with that. You can give the conversation a name if you like.",
     newGroupName: "The conversation's name (optional)",
     linkStartsNewChat: (name) =>
       `A link starts a new group chat with you and ${name}. Your chat with ${name} stays private.`,
@@ -159,8 +159,8 @@ export default defineMessages({
     removing: "Peerneqarpoq…",
     removeFailed: "Inuk peerneqarsinnaanngilaq. Misileeqqigit.",
 
-    newGroupTitle: "Linki atorlugu eqimattatut oqaloqatigiinneq aallartiguk",
-    newGroupBody: "Ikinngutitit linki imaluunniit QR-kode atorlugu qaaqqukkit. Thetamiittariaqanngillat. Piumaguit oqaloqatigiinneq atsersinnaavat.",
+    newGroupTitle: "Vil du skrive med nogen der ikke er på Theta endnu?",
+    newGroupBody: "Start en samtale, og inviter dem med et link eller en QR-kode. Hvis de allerede har en Theta-bruger, deltager de selvfølgelig bare med den. Du kan give samtalen et navn, hvis du vil.",
     newGroupName: "Oqaloqatigiinnerup aqqa (pinngitsoorani pisariaqanngilaq)",
     linkStartsNewChat: (name) =>
       `Linkip eqimattatut oqaloqatigiinneq nutaaq illit ${name}-lu peqatigalusi aallartippaa. ${name}-mik oqaloqatiginninnerit namminerisamik pigiinnarpat.`,
