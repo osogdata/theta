@@ -392,20 +392,21 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
 
           /**
            * Would a NEW conversation seat them `pending`? The same query
-           * `createConversation` seats them with: an accepted seat in ANY
-           * conversation with the viewer (a group chat too) means no.
+           * `createConversation` seats them with (`usersWithPriorContact`):
+           * an accepted seat in ANY conversation with the viewer (a group chat
+           * too), or a declined one they wrote in, means no.
            *
            * A BLOCK MUST NOT MOVE IT (see above), and a block declines the
            * blocker's seat in every 1:1 with the viewer. So: `false` whenever
            * there is a 1:1 to open or rejoin (no new conversation is made, and
-           * both clients read this only when there is none), and a conversation
-           * the blocker wrote in, declined by the block, still counts.
+           * both clients read this only when there is none); the declined
+           * seat they wrote in is the query's own, block or no block.
            */
           const viewerId = ctx.viewer.id!;
           const firstMessageIsRequest =
             subjectId !== viewerId &&
             existing == null &&
-            !(await dmsRepo.usersWithContactWhateverTheBlocks(ctx, viewerId, [subjectId])).has(subjectId);
+            !(await dmsRepo.usersWithPriorContact(ctx, viewerId, [subjectId])).has(subjectId);
 
           return {
             canMessage: verdict.canMessage,

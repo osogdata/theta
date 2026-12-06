@@ -1686,7 +1686,21 @@ export async function addParticipants(
 }
 
 /**
- * Has anyone in `userIds` ever been in an accepted conversation with `senderId`?
+ * Who in `userIds` does `senderId` have PRIOR CONTACT with? The ONE
+ * definition, for seating a new participant, for the silent-group refusal and
+ * for `firstMessageIsRequest`: in a conversation the sender has a seat in,
+ * they hold an ACCEPTED seat, or a DECLINED one in which they wrote a
+ * `regular` message (not a system line: "B was added" is authored by B).
+ *
+ * THE DECLINED ARM IS WHY NO ANSWER MOVES WHEN SOMEBODY BLOCKS OR DECLINES.
+ * A block declines the blocker's 1:1 seat, "Rapportér" with block ticked
+ * declines one in a group chat, and neither is ever told to the sender; had
+ * the seat stopped counting, the sender's next create (refused, or a request
+ * where there was none) would tell them. Writing always accepted the seat,
+ * so a declined seat they wrote in was contact. No block is read here, so
+ * unblocking changes nothing either. Left and removed seats do not count,
+ * as they never did. NOT COVERED: an accepted seat they never wrote in and
+ * then declined; nothing records that it was once accepted.
  *
  * This is the ONE surviving piece of the plugin's four-clause request
  * predicate, and it now runs once — when a participant row is written — rather
@@ -1710,71 +1724,24 @@ export async function usersWithPriorContact(
       theirs,
       and(eq(theirs.conversationId, mine.conversationId), eq(theirs.userId, senderId)),
     )
-    .where(and(inArray(mine.userId, unique), eq(mine.state, "accepted")));
+    .where(
+      and(
+        inArray(mine.userId, unique),
+        or(
+          eq(mine.state, "accepted"),
+          and(
+            eq(mine.state, "declined"),
+            isNull(mine.removedAt),
+            sql`EXISTS (SELECT 1 FROM messages m
+                         WHERE m.conversation_id = ${mine.conversationId}
+                           AND m.author_id = ${mine.userId} AND m.kind = 'regular')`,
+          ),
+        ),
+      ),
+    );
 
   // `inArray` matched every row, so none is a deleted account's nameless seat.
   return new Set(rows.map((r) => r.userId!));
-}
-
-/**
- * Has `blockerId` blocked `viewerId` and declined a conversation with the viewer
- * the blocker has WRITTEN in? A real message, not a system line: "B was
- * added" is authored by B, and adding someone who blocked you seats them
- * declined, so counting it would confirm the block. Writing always accepted the seat, so it was
- * contact before the block declined it (`PUT /me/blocks`, or "Rapportér" with
- * block ticked, which declines the seat in a group chat whoever started it).
- * The messaging route counts it still: its `firstMessageIsRequest` must read
- * the same before and after a block, or it confirms the block.
- */
-export async function blockDeclinedConversationTheyWroteIn(
-  ctx: DataContext,
-  blockerId: number,
-  viewerId: number,
-): Promise<boolean> {
-  const blocker = alias(conversationParticipants, "blocker");
-  const viewer = alias(conversationParticipants, "viewer");
-  const rows = await ctx.tx
-    .select({ id: blocker.conversationId })
-    .from(dmBlocks)
-    .innerJoin(blocker, and(eq(blocker.userId, dmBlocks.userId), eq(blocker.state, "declined")))
-    .innerJoin(viewer, and(eq(viewer.conversationId, blocker.conversationId), eq(viewer.userId, viewerId)))
-    .where(
-      and(
-        eq(dmBlocks.userId, blockerId),
-        eq(dmBlocks.blockedUserId, viewerId),
-        sql`EXISTS (SELECT 1 FROM messages m
-                     WHERE m.conversation_id = ${blocker.conversationId} AND m.author_id = ${blockerId}
-                       AND m.kind = 'regular')`,
-      ),
-    )
-    .limit(1);
-  return rows.length > 0;
-}
-
-/**
- * PRIOR CONTACT THAT A BLOCK DOES NOT TAKE AWAY: `usersWithPriorContact`, and
- * whoever has blocked `senderId` out of a conversation they had written in
- * (`blockDeclinedConversationTheyWroteIn`). For every answer the SENDER can
- * read (a refusal, `firstMessageIsRequest`), which must be the same before and
- * after the other blocks them. Never for seating: a blocker's seat is the
- * silent `declined` whatever this says.
- *
- * A stranger who blocks is still a stranger: no seat of theirs was ever
- * accepted and they wrote nowhere. NOT COVERED: somebody who accepted the
- * sender's 1:1, never wrote in it and then blocked. The block declines that
- * seat and nothing kept records that it was once accepted.
- */
-export async function usersWithContactWhateverTheBlocks(
-  ctx: DataContext,
-  senderId: number,
-  userIds: number[],
-): Promise<Set<number>> {
-  const known = await usersWithPriorContact(ctx, senderId, userIds);
-  const rest = [...new Set(userIds)].filter((id) => !known.has(id));
-  for (const id of await blockedByIds(ctx, senderId, rest)) {
-    if (await blockDeclinedConversationTheyWroteIn(ctx, id, senderId)) known.add(id);
-  }
-  return known;
 }
 
 // Blocks

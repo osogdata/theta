@@ -486,6 +486,67 @@ describe("a group conversation is a stored fact", () => {
     expect((await refusal(fay!))[0]).toBe(403);
   });
 
+  it("counts prior contact the same through a block, an unblock and a decline", async () => {
+    /** A silent create that never reuses (it has a name): the refusal's own answer, and Bo's seat. */
+    const silent = async (anna: SeededUser, bo: SeededUser) => {
+      const res = await req("POST", "/conversations", anna, {
+        recipientUserIds: [bo.id],
+        startAsGroup: true,
+        name: "Vennerne",
+      });
+      return [res.statusCode, res.statusCode === 201 ? (await seat(data<Conv>(res).id, bo.id))!.state : null];
+    };
+    /** Their only contact is the 1:1, and Bo has written in it. */
+    const wrote = async () => {
+      const pair = await linkPair();
+      const sent = await req("POST", `/conversations/${pair.one.id}/messages`, pair.bo, { bodyMarkdown: "Hej Anna" });
+      expect(sent.statusCode, sent.body).toBeLessThan(300);
+      return pair;
+    };
+    const block = async (by: SeededUser, whom: SeededUser, method: "PUT" | "DELETE" = "PUT") =>
+      expect((await req(method, `/me/blocks/${whom.id}`, by)).statusCode).toBeLessThan(300);
+
+    // Blocked: let through, his seat the silent `declined`. Unblocked again,
+    // his 1:1 seat stays declined and he is still somebody she writes with:
+    // not refused, and seated as a contact, never as a request.
+    const first = await wrote();
+    await block(first.bo, first.anna);
+    expect(await silent(first.anna, first.bo)).toEqual([201, "declined"]);
+    await block(first.bo, first.anna, "DELETE");
+    expect((await seat(first.one.id, first.bo.id))!.state).toBe("declined");
+    expect(await silent(first.anna, first.bo)).toEqual([201, "accepted"]);
+
+    // Blocked, unblocked and blocked again, with nothing made in between: as the first block.
+    const second = await wrote();
+    await block(second.bo, second.anna);
+    await block(second.bo, second.anna, "DELETE");
+    await block(second.bo, second.anna);
+    expect(await silent(second.anna, second.bo)).toEqual([201, "declined"]);
+
+    // No block at all: they share one group conversation, Bo wrote in it
+    // and then declined it. Still contact, in the profile's answer too.
+    const [anna, bo, cy] = await Promise.all([person("Anna A"), person("Bo B"), person("Cy C")]);
+    const shared = data<Conv>(
+      await req("POST", "/conversations", anna!, { recipientUserIds: [bo!.id, cy!.id], bodyMarkdown: "Hej begge" }),
+    );
+    expect((await req("POST", `/conversations/${shared.id}/accept`, bo!)).statusCode).toBe(200);
+    expect(
+      (await req("POST", `/conversations/${shared.id}/messages`, bo!, { bodyMarkdown: "Hej" })).statusCode,
+    ).toBeLessThan(300);
+    const asks = async () =>
+      data<{ firstMessageIsRequest: boolean }>(await req("GET", `/users/${bo!.id}/messaging`, anna!))
+        .firstMessageIsRequest;
+    expect(await asks()).toBe(false);
+    expect((await req("POST", `/conversations/${shared.id}/decline`, bo!)).statusCode).toBeLessThan(300);
+    expect((await seat(shared.id, bo!.id))!.state).toBe("declined");
+    expect(await asks()).toBe(false);
+    expect(await silent(anna!, bo!)).toEqual([201, "accepted"]);
+
+    // Declining without ever having written is no contact: Cy was only asked.
+    expect((await req("POST", `/conversations/${shared.id}/decline`, cy!)).statusCode).toBeLessThan(300);
+    expect((await silent(anna!, cy!))[0]).toBe(403);
+  });
+
   it("still needs somebody or a name, and a first message for the people it names", async () => {
     const anna = await person("Anna Andersen");
     const bo = await person("Bo Berg");
