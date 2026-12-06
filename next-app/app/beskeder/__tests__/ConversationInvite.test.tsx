@@ -16,7 +16,7 @@ import { ConversationDetailsContent } from "../ConversationDetails";
  * ConversationMenu.test.
  */
 
-// The QR dialog is loaded when asked for; here it is there at once.
+// The QR code is loaded with the link (its own test: ConversationInviteQr.test); here, where it is drawn and of what.
 vi.mock("next/dynamic", () => ({
   default: () =>
     function Qr({ url, name }: { url: string; name: string }) {
@@ -84,10 +84,10 @@ const renderLink = (qc = client(), createAtOnce = false) =>
   renderWith(qc, <ConversationInviteLink conversationId={1} name="Fredagsholdet" createAtOnce={createAtOnce} />);
 
 const link = () => screen.getByLabelText("Link til samtalen") as HTMLInputElement;
-/** Press "Lav nyt link" and say yes. */
+/** Press "Udskift invitationslinket" and say yes. */
 async function replaceLink() {
-  fireEvent.click(screen.getByRole("button", { name: "Lav nyt link" }));
-  fireEvent.click((await screen.findAllByRole("button", { name: "Lav nyt link" })).at(-1)!);
+  fireEvent.click(screen.getByRole("button", { name: "Udskift invitationslinket" }));
+  fireEvent.click((await screen.findAllByRole("button", { name: "Udskift invitationslinket" })).at(-1)!);
 }
 
 describe("Del et link", () => {
@@ -106,8 +106,9 @@ describe("Del et link", () => {
     await waitFor(() => expect(copyToClipboard).toHaveBeenCalledWith(URL_1));
     expect(await screen.findByRole("button", { name: "Kopieret!" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Vis QR-kode" }));
-    const qr = await screen.findByTestId("qr");
+    // The QR code is there with the link, without a press.
+    expect(screen.queryByRole("button", { name: "Vis QR-kode" })).toBeNull();
+    const qr = screen.getByTestId("qr");
     expect(qr.dataset.url).toBe(URL_1);
     expect(qr.dataset.name).toBe("Fredagsholdet");
   });
@@ -117,6 +118,7 @@ describe("Del et link", () => {
     renderLink();
 
     const make = await screen.findByRole("button", { name: "Del et link" });
+    expect(screen.queryByTestId("qr")).toBeNull();
     expect(routes.created).toEqual([]);
     expect(routes.mints).toBe(0);
     expect(screen.queryByLabelText("Link til samtalen")).toBeNull();
@@ -155,15 +157,17 @@ describe("Del et link", () => {
     renderLink();
     await waitFor(() => expect(link().value).toBe(URL_1));
 
-    fireEvent.click(screen.getByRole("button", { name: "Lav nyt link" }));
-    expect(await screen.findByText("Vil du lave et nyt link?")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Udskift invitationslinket" }));
+    expect(await screen.findByText("Vil du udskifte invitationslinket?")).toBeInTheDocument();
+    expect(screen.getByTestId("qr").dataset.url).toBe(URL_1);
     expect(screen.getByText(/Det gamle link og dets QR-kode holder op med at virke/)).toBeInTheDocument();
     // Asked, not done.
     expect(routes.created).toEqual([]);
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Lav nyt link" }).at(-1)!);
+    fireEvent.click(screen.getAllByRole("button", { name: "Udskift invitationslinket" }).at(-1)!);
     await waitFor(() => expect(link().value).toBe(URL_2));
     expect(routes.created).toEqual([{ replace: true }]);
+    expect(screen.getByTestId("qr").dataset.url).toBe(URL_2);
     expect(screen.getByText("Der er lavet et nyt link. Det gamle virker ikke længere.")).toBeInTheDocument();
     expect(screen.queryByText("3 er kommet med via linket.")).toBeNull();
   });
@@ -187,7 +191,7 @@ describe("Del et link", () => {
     expect(failures).toBe(2);
     expect(screen.queryByLabelText("Link til samtalen")).toBeNull();
     expect(screen.queryByRole("button", { name: "Kopiér" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Vis QR-kode" })).toBeNull();
+    expect(screen.queryByTestId("qr")).toBeNull();
     expect(screen.queryByText(/Der er lavet et nyt link/)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Prøv igen" }));

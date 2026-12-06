@@ -9,7 +9,8 @@ import ConversationInviteClient from "../ConversationInviteClient";
 /**
  * A group conversation's invitation link — OSO-1713. What a holder of the
  * link may see (D9: the chat's name, who invited, how many), and each reader's
- * way in: sign up, join, already in, kept until verified, full, dead.
+ * way in: a guest's two ways, join, already in, kept until verified, full,
+ * dead. The sign-up's round trip is `opret-konto`'s (OpenSignup.test).
  */
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
@@ -47,8 +48,10 @@ function linkRoute(link: Partial<typeof LINK> | null = {}) {
   );
 }
 
-function meRoute(signedIn: boolean) {
-  return http.get("/api/v1/me", () => HttpResponse.json({ data: signedIn ? { id: 7, name: "Bo" } : null, meta }));
+/** `unverified`: verification is required and this account has none (OSO-1577). */
+function meRoute(signedIn: boolean, unverified = false) {
+  const verification = { enforced: unverified, isVerified: !unverified, enforcedAt: null };
+  return http.get("/api/v1/me", () => HttpResponse.json({ data: signedIn ? { id: 7, name: "Bo", verification } : null, meta }));
 }
 
 function joinRoute(answer: () => Response) {
@@ -62,40 +65,33 @@ function renderPage() {
 }
 
 describe("a group conversation's invitation link", () => {
-  it("shows a stranger the chat, who invited and how many, and signs them up through the link", async () => {
-    let registered: unknown = null;
-    server.use(
-      linkRoute(),
-      meRoute(false),
-      http.post("/api/v1/conversation-invite-links/token/:token/registrations", async ({ request }) => {
-        registered = await request.json();
-        return HttpResponse.json({ data: null, meta }, { status: 202 });
-      }),
-    );
+  const heading = (chat: string) => screen.findByRole("heading", { name: `Du er blevet inviteret til ${chat}` });
+
+  it("shows a guest the chat, who invited and how many, and the two ways in", async () => {
+    server.use(linkRoute(), meRoute(false));
     renderPage();
 
-    expect(await screen.findByRole("heading", { name: "Anna Andersen har inviteret dig til gruppesamtalen Fredagsholdet" })).toBeTruthy();
+    expect(await heading("Fredagsholdet")).toBeTruthy();
+    expect(screen.getByText("Inviteret af")).toBeTruthy();
+    expect(screen.getByText("Anna Andersen")).toBeTruthy();
     expect(screen.getByText("4 personer er med i samtalen.")).toBeTruthy();
-    // Someone with an account logs in and comes back here.
-    expect(screen.getByRole("link", { name: "Log ind" }).getAttribute("href")).toBe(
+    // Someone with an account signs in and comes back here.
+    expect(screen.getByRole("link", { name: "Log ind på Theta" }).getAttribute("href")).toBe(
       "/login/log-ind?redirect=%2Finvitationer%2Fsamtale%2Ftok",
     );
+    // Someone without makes one in the ordinary sign-up, which joins through this link.
+    expect(screen.getByRole("link", { name: "Ny på Theta? Opret konto" }).getAttribute("href")).toBe(
+      "/login/opret-konto?samtale=tok",
+    );
+    // No form of its own, and nothing to join as nobody.
+    expect(screen.queryByLabelText("E-mail")).toBeNull();
     expect(screen.queryByRole("button", { name: "Gå med i samtalen" })).toBeNull();
-
-    fireEvent.change(screen.getByLabelText("Fornavn(e)"), { target: { value: " Bo " } });
-    fireEvent.change(screen.getByLabelText("Efternavn(e)"), { target: { value: "Bendtsen" } });
-    fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "bo@example.org" } });
-    fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
-
-    expect(await screen.findByRole("heading", { name: "Tjek din mail" })).toBeTruthy();
-    expect(screen.getByText(/Vi har sendt en e-mail til bo@example.org/)).toBeTruthy();
-    expect(registered).toEqual({ firstName: "Bo", lastName: "Bendtsen", email: "bo@example.org" });
   });
 
   it("calls an unnamed chat a group conversation", async () => {
     server.use(linkRoute({ conversationName: null, participantCount: 1 }), meRoute(false));
     renderPage();
-    expect(await screen.findByRole("heading", { name: "Anna Andersen har inviteret dig til en gruppesamtale" })).toBeTruthy();
+    expect(await heading("en gruppesamtale")).toBeTruthy();
     expect(screen.getByText("1 person er med i samtalen.")).toBeTruthy();
   });
 
@@ -105,8 +101,9 @@ describe("a group conversation's invitation link", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Gå med i samtalen" }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/beskeder/45"));
-    // No signup form for somebody with an account.
-    expect(screen.queryByLabelText("E-mail")).toBeNull();
+    // Verified, or verification not required: nothing about MitID, and no guest's links.
+    expect(screen.queryByText("Samtalen kræver, at du er verificeret")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Log ind på Theta" })).toBeNull();
   });
 
   it("sends somebody already in the chat straight to it", async () => {
@@ -116,43 +113,33 @@ describe("a group conversation's invitation link", () => {
     expect(screen.queryByRole("button", { name: "Gå med i samtalen" })).toBeNull();
   });
 
-  it("says the seat is kept for somebody not verified, with MitID back to this page", async () => {
-    server.use(linkRoute(), meRoute(true), joinRoute(() => problem("joinHeld", 403)));
+  it("tells somebody not verified so before they press, and then that the seat is kept, with MitID back to this page", async () => {
+    server.use(linkRoute(), meRoute(true, true), joinRoute(() => problem("joinHeld", 403)));
     renderPage();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Gå med i samtalen" }));
+    // Said first, with MitID's way to `/verificer` and back; joining still works.
+    expect(await screen.findByText("Samtalen kræver, at du er verificeret")).toBeTruthy();
+    const mitidLinks = () => screen.getAllByRole("link").filter((a) => a.getAttribute("href")?.startsWith("/verificer"));
+    expect(mitidLinks().map((a) => a.getAttribute("href"))).toEqual(["/verificer?return=%2Finvitationer%2Fsamtale%2Ftok"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Gå med i samtalen" }));
     expect(await screen.findByText("Din plads i samtalen er gemt")).toBeTruthy();
     expect(screen.getByText("Du kommer med i samtalen, så snart du er verificeret med MitID.")).toBeTruthy();
-    const mitid = screen.getAllByRole("link").find((a) => a.getAttribute("href")?.startsWith("/verificer"));
-    expect(mitid?.getAttribute("href")).toBe("/verificer?return=%2Finvitationer%2Fsamtale%2Ftok");
+    // The ask has been answered by the notice: one way to MitID, not two.
+    expect(screen.queryByText("Samtalen kræver, at du er verificeret")).toBeNull();
+    expect(mitidLinks().map((a) => a.getAttribute("href"))).toEqual(["/verificer?return=%2Finvitationer%2Fsamtale%2Ftok"]);
     expect(screen.queryByRole("button", { name: "Gå med i samtalen" })).toBeNull();
     expect(router.push).not.toHaveBeenCalled();
   });
 
-  it("does not say a mail was sent when the link died before the form was sent", async () => {
-    server.use(
-      linkRoute(),
-      meRoute(false),
-      http.post("/api/v1/conversation-invite-links/token/:token/registrations", () => problem("notFound", 404)),
-    );
-    renderPage();
-    fireEvent.change(await screen.findByLabelText("Fornavn(e)"), { target: { value: "Bo" } });
-    fireEvent.change(screen.getByLabelText("Efternavn(e)"), { target: { value: "Bendtsen" } });
-    fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "bo@example.org" } });
-    fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
-
-    expect((await screen.findByRole("alert")).textContent).toBe("Linket virker ikke længere.");
-    expect(screen.queryByText("Tjek din mail")).toBeNull();
-  });
-
-  it("says a full conversation is full, and stays", async () => {
+  it("says a full conversation is full, naming nobody", async () => {
     server.use(linkRoute(), meRoute(true), joinRoute(() => problem("validationFailed", 422)));
     renderPage();
 
     fireEvent.click(await screen.findByRole("button", { name: "Gå med i samtalen" }));
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "Samtalen er fuld, så du kan ikke komme med lige nu. Skriv til den, der inviterede dig.",
-    );
+    expect(await screen.findByRole("heading", { name: "Samtalen er fuld" })).toBeTruthy();
+    expect(screen.getByText("Du kan ikke komme med lige nu. Skriv til den, der inviterede dig.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Gå med i samtalen" })).toBeNull();
     expect(router.push).not.toHaveBeenCalled();
   });
 
@@ -165,12 +152,12 @@ describe("a group conversation's invitation link", () => {
     expect(screen.queryByText(/Anna|Fredagsholdet/)).toBeNull();
   });
 
-  it("says a dead link no longer works, naming nothing", async () => {
+  it("says a dead link no longer works, naming nothing, with no way in", async () => {
     server.use(linkRoute(null), meRoute(false));
     renderPage();
 
     expect(await screen.findByRole("heading", { name: "Ugyldigt link" })).toBeTruthy();
     expect(screen.getByText("Linket virker ikke længere. Spørg den, der sendte det til dig, om et nyt.")).toBeTruthy();
-    expect(screen.queryByLabelText("E-mail")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Ny på Theta? Opret konto" })).toBeNull();
   });
 });

@@ -70,8 +70,11 @@ import { ThetaMark } from "./ThetaMark";
  */
 const HIDDEN_PATHS = ["/login", "/adgang", "/tilmelding", "/invitationer", "/u/activate-account", "/u/password-reset"];
 
-/** `/invitationer/{token}` and `/invitationer/link/{token}`: a group's invitation, with the bar. */
-const GROUP_INVITATION = /^\/invitationer\/(?:link\/)?(?!personlig\/|messenger\/|link\/?$)[^/]+\/?$/;
+/**
+ * `/invitationer/{token}` and `/invitationer/link/{token}`: a group's invitation, with the bar.
+ * And `/invitationer/samtale/{token}`, a group conversation's (OSO-1713).
+ */
+const GROUP_INVITATION = /^\/invitationer\/(?:link\/|samtale\/)?(?!personlig\/|messenger\/|link\/?$|samtale\/?$)[^/]+\/?$/;
 
 /** A guest's "Opret konto" and "Log ind": back to this page, and an invitation's own sign-up on one (`lib/loginHref`). */
 function guestHrefs(pathname: string): { signIn: string; signUp: string } {

@@ -65,13 +65,17 @@ function SignupForm() {
    * the account exists — kept until verified, like any join (OSO-1577).
    */
   const linkToken = inviteToken ? null : searchParams.get("link");
+  /** The same from a group conversation's link (OSO-1713): the chat joined once the account exists. */
+  const chatToken = inviteToken || linkToken ? null : searchParams.get("samtale");
   // Back to the invitation the sign-up came from, or to the login.
   const back = {
     href: inviteToken
       ? `/invitationer/${encodeURIComponent(inviteToken)}`
       : linkToken
         ? `/invitationer/link/${encodeURIComponent(linkToken)}`
-        : "/login",
+        : chatToken
+          ? `/invitationer/samtale/${encodeURIComponent(chatToken)}`
+          : "/login",
     onClick: stepBack,
   };
   // OSO-1504: a browser can still be signed in as somebody else (the launch
@@ -210,7 +214,11 @@ function SignupForm() {
       // To the feed, where a new account's welcome posts stand (`WelcomePosts`),
       // an invitation's groups and all, as the app does — or, from an open
       // link, into its group (or back to the link, which says the join is kept).
-      const next = linkToken ? await joinThroughLink(linkToken) : "/feed";
+      const next = linkToken
+        ? await joinThroughLink(linkToken)
+        : chatToken
+          ? await joinThroughChatLink(chatToken)
+          : "/feed";
       // The account's language before `GET /me` hears it, as the login does (OSO-1166).
       if (adopt(me.locale)) {
         window.location.replace(next);
@@ -558,5 +566,21 @@ async function joinThroughLink(token: string): Promise<string> {
     return `/grupper/${result.group.slug}`;
   } catch {
     return back;
+  }
+}
+
+/**
+ * The same for a group conversation's link (OSO-1713): into the chat, or back
+ * to the link's page, which says a seat is kept until verified, that the chat
+ * is full, or that the link is dead. Never throws.
+ */
+async function joinThroughChatLink(token: string): Promise<string> {
+  try {
+    const { conversationId } = dataOf<{ conversationId: number }>(
+      await thetaApi.http.POST("/conversation-invite-links/token/{token}/join", { params: { path: { token } } }),
+    );
+    return `/beskeder/${conversationId}`;
+  } catch {
+    return `/invitationer/samtale/${encodeURIComponent(token)}`;
   }
 }

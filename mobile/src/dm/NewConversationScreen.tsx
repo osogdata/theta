@@ -506,6 +506,7 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
   if (naming) {
     return (
       <View style={[styles.root, styles.naming, { backgroundColor: t.bg }]}>
+        <Text accessibilityRole="header" style={[styles.namingHeading, { color: t.text }]}>{tm.newGroupChatHeading}</Text>
         <Text style={{ color: t.muted, lineHeight: 20 }}>{tm.newGroupChatBody}</Text>
         <TextField
           value={groupName}
@@ -635,6 +636,7 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
 const styles = StyleSheet.create({
   root: { flex: 1 },
   naming: { padding: 16, gap: 12 },
+  namingHeading: { fontSize: 18, fontWeight: "700", lineHeight: 24 },
   left: { gap: 8, margin: 12, padding: 14, borderRadius: 12 },
   leftButton: { alignSelf: "flex-start", marginTop: 4 },
   existing: { flexDirection: "row", alignItems: "center", gap: 10, margin: 12, padding: 12, borderRadius: 12 },

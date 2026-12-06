@@ -13,6 +13,7 @@ import { useTheme } from "../ui/theme";
 import type { Conversation, GroupSummary, UserSummary } from "./types";
 import { Text, TextInput } from "../ui/Text";
 import { ButtonRow, Section } from "../ui/List";
+import { Button } from "../ui/Button";
 import { serverMessage } from "../comments/hooks";
 import { ApiError } from "./transport";
 import { useLocale } from "../i18n";
@@ -35,7 +36,8 @@ import { usePageColor } from "../shell/sides";
  * request question below is theirs: `useRequestedOf` asks about the reader.
  *
  * ONE PAGE FOR BOTH WAYS IN (OSO-1713). A group conversation's invite link
- * ("Del et link", `can.inviteLink`) is on top, the search under it. Either
+ * ("Del et link", `can.inviteLink`) is on top, the search under it (not when
+ * it opens over a conversation just started: then the link alone). Either
  * right is enough to get here: a conversation that is full has the link part
  * only if the server still allows it. `createLink`: see ConversationInviteLink.
  *
@@ -58,7 +60,9 @@ export function AddParticipantsScreen({ id, createLink = false }: { id: number; 
   if (!c || refused) return <LoadingScreen />;
   const other = !c.isGroup && !c.isSelfConversation && c.can.addParticipants ? otherUsers(c)[0] : undefined;
   const link = c.can.inviteLink ? <ConversationInviteLink id={id} name={c.name} create={createLink} /> : other ? <DirectLink other={other} /> : null;
-  return c.can.addParticipants ? <AddForm c={c} link={link} /> : <LinkOnly>{link}</LinkOnly>;
+  // Opened over a conversation just started to be filled by its link (`createLink`): the link is
+  // the page, and the way on is into the conversation under it. Searching for people is Om samtalen's.
+  return c.can.addParticipants && !createLink ? <AddForm c={c} link={link} /> : <LinkOnly into={createLink}>{link}</LinkOnly>;
 }
 
 /**
@@ -103,13 +107,16 @@ function DirectLink({ other }: { other: UserSummary }) {
   );
 }
 
-/** No right to add by hand: the link is the page. */
-function LinkOnly({ children }: { children: React.ReactNode }) {
+/** The link is the page: no right to add by hand, or (`into`) a conversation just started, with "Gå til samtalen". */
+function LinkOnly({ children, into }: { children: React.ReactNode; into: boolean }) {
   const t = useTheme();
+  const tm = useT(m);
+  const router = useRouter();
   usePageColor(t.bg);
   return (
     <ScrollView keyboardShouldPersistTaps="handled" style={{ backgroundColor: t.bg }} contentContainerStyle={styles.linkOnly}>
       {children}
+      {into && <Button label={tm.goToConversation} variant="secondary" onPress={() => router.back()} style={styles.into} />}
     </ScrollView>
   );
 }
@@ -286,6 +293,7 @@ function PickGroup({ group, excluded, room, onPick }: { group: GroupSummary; exc
 const styles = StyleSheet.create({
   root: { flex: 1 },
   linkOnly: { paddingTop: 12, paddingBottom: 32 },
+  into: { marginHorizontal: 16, marginTop: 16 },
   failed: { paddingHorizontal: 16, paddingVertical: 10 },
   link: { paddingTop: 12, paddingBottom: 8 },
   // Kept mounted while searching (its QR drawer and what it has read stay), out of sight and of a screen reader's way.

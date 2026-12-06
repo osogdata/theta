@@ -758,10 +758,20 @@ describe("Tilføj deltagere: the search and the link in one dialog", () => {
     });
   });
 
-  it("opens on the link, made at once, on a chat arrived at from a 1:1's link part", () => {
+  it("opens on the link alone, made at once, on a chat arrived at from a 1:1's link part", () => {
     render(<ConversationMenu conversation={withCan({ addParticipants: true, inviteLink: true })} addAtStart />, { wrapper });
     expect(screen.getByTestId("invite-link").dataset.atOnce).toBe("true");
-    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    // The reader asked for a link: no search and no "Tilføj", only the way on.
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.queryByText("Tilføj personer på Theta")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tilføj" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Gå til samtalen" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    // From the menu afterwards it is the whole dialog, and makes nothing by opening.
+    openMenu();
+    fireEvent.click(screen.getByText("Tilføj deltagere"));
+    expect(screen.getByRole("combobox")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tilføj" })).toBeInTheDocument();
   });
 });

@@ -19,6 +19,9 @@ describe("signUpHref", () => {
 
   it("joins through the link on an open group link", () => {
     expect(signUpHref("/invitationer/link/k1.abc")).toBe("/login/opret-konto?link=k1.abc");
+    // OSO-1713: a group conversation's link.
+    expect(signUpHref("/invitationer/samtale/k1.abc")).toBe("/login/opret-konto?samtale=k1.abc");
+    expect(signUpHref("/invitationer/samtale")).toBe("/login/opret-konto");
   });
 
   it("is the ordinary sign-up anywhere else, a member's personal link and Messenger's included", () => {

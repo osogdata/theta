@@ -12,21 +12,25 @@ import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/dmInvite";
 import share from "@/lib/i18n/messages/groupShare";
 
-// Only drawn when asked for: the encoder stays out of the inbox's bundle.
-const QrDialog = dynamic(() => import("@/components/QrDialog").then((mod) => mod.QrDialog), { ssr: false });
+// Only with a link to draw: the encoder stays out of the inbox's bundle.
+const ConversationInviteQr = dynamic(() => import("./ConversationInviteQr").then((mod) => mod.ConversationInviteQr), {
+  ssr: false,
+});
 
 /**
  * A GROUP CONVERSATION'S INVITATION LINK (OSO-1713), the link part of
  * "Tilføj deltagere" (`AddParticipantsDialog`): the link with Kopiér, Del,
- * the QR code (the group link's own, `QrDialog`) and "Lav nyt link".
+ * its QR code right under it (`ConversationInviteQr`) and "Udskift
+ * invitationslinket".
  *
  * A LINK NOBODY MEANT TO SHARE IS NEVER MADE: a conversation without a live
  * link shows "Del et link", and that press makes it. `createAtOnce` is the
  * one exception, for a chat just started in order to invite by link.
  *
  * `name` is the conversation's title, for the share sheet and the QR files.
- * The QR code and the "new link?" question are the dialog's next steps
- * (`ui/Dialog`), so they are rendered here, inside it.
+ * The QR code is drawn only where the URL is shown, so never for a link that
+ * may be gone. The "replace it?" question is the dialog's next step
+ * (`ui/Dialog`), so it is rendered here, inside it.
  */
 export function ConversationInviteLink({
   conversationId,
@@ -43,7 +47,7 @@ export function ConversationInviteLink({
   const shown = useConversationInviteLink(conversationId, createAtOnce);
   const make = useMakeConversationInviteLink(conversationId);
   const { status, copy } = useCopyToClipboard();
-  const [step, setStep] = useState<"qr" | "replace" | null>(null);
+  const [replacing, setReplacing] = useState(false);
 
   // A link being made or replaced is not here yet, and one being replaced is on its way out. A try that
   // failed may still have revoked the old one, so nothing from before is shown until a read has answered.
@@ -118,13 +122,11 @@ export function ConversationInviteLink({
                   {ts.share}
                 </Button>
               )}
-              <Button type="button" variant="outline" size="sm" disabled={!url} onClick={() => setStep("qr")}>
-                {ts.qr}
-              </Button>
-              <Button type="button" variant="ghost" size="sm" disabled={!url} onClick={() => setStep("replace")}>
+              <Button type="button" variant="ghost" size="sm" disabled={!url} onClick={() => setReplacing(true)}>
                 {t.newLink}
               </Button>
             </div>
+            {url && <ConversationInviteQr url={url} name={name} />}
           </>
         )
       )}
@@ -134,17 +136,16 @@ export function ConversationInviteLink({
         {make.isSuccess && make.variables ? t.newLinkMade : live && live.link.joinCount > 0 ? t.joinCount(live.link.joinCount) : null}
       </p>
 
-      {url && step === "qr" && <QrDialog url={url} name={name} onClose={() => setStep(null)} />}
       <ConfirmDialog
-        open={step === "replace"}
+        open={replacing}
         title={t.newLinkTitle}
         description={t.newLinkBody}
         confirmLabel={t.newLink}
         onConfirm={() => {
-          setStep(null);
+          setReplacing(false);
           make.mutate(true);
         }}
-        onCancel={() => setStep(null)}
+        onCancel={() => setReplacing(false)}
       />
     </div>
   );

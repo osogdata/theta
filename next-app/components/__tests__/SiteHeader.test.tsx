@@ -1031,8 +1031,16 @@ describe("SiteHeader on an invitation", () => {
     expect(header()).not.toBeNull();
   });
 
+  // OSO-1713.
+  it("is shown on a group conversation's link, signing up through it and signing in back to it", () => {
+    asGuestOn("/invitationer/samtale/abc");
+    expect(header()).not.toBeNull();
+    expect(href("Opret konto")).toBe("/login/opret-konto?samtale=abc");
+    expect(href("Log ind")).toBe("/login/log-ind?redirect=%2Finvitationer%2Fsamtale%2Fabc");
+  });
+
   it("is still hidden on the personal invite link, the Messenger invitation and the login", () => {
-    for (const path of ["/invitationer/personlig/abc", "/invitationer/messenger/abc", "/invitationer/link", "/login"]) {
+    for (const path of ["/invitationer/personlig/abc", "/invitationer/messenger/abc", "/invitationer/link", "/invitationer/samtale", "/login"]) {
       asGuestOn(path);
       expect(header(), path).toBeNull();
     }

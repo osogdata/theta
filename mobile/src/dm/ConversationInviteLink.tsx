@@ -1,18 +1,17 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 
 import { share } from "../group/share";
 import { useT } from "../i18n";
 import admin from "../i18n/messages/admin";
 import common from "../i18n/messages/common";
 import m from "../i18n/messages/dm";
-import webQr from "../../../next-app/lib/i18n/messages/cQr";
 import { useConfirm } from "../ui/confirm";
 import { ButtonRow, Section } from "../ui/List";
 import { Loader } from "../ui/Loading";
-import { QrSheet } from "../ui/QrSheet";
+import { useQr } from "../ui/QrSheet";
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
 import { SYSTEM_SAYS_COPIED, useToast } from "../ui/Toast";
@@ -23,8 +22,9 @@ const linkKey = (id: number) => ["dm", "invite-link", id] as const;
 /**
  * "DEL ET LINK" (OSO-1713): a group conversation's one invite link, at the top
  * of "Tilføj deltagere" for whoever `can.inviteLink`. With a live link: the
- * link, Del, Kopiér and QR-kode, as a group's open link (src/group/invite.tsx),
- * and "Lav nyt link", which stops the old one.
+ * link and its QR code, drawn in place (the same drawing and "Del billede" as
+ * `QrSheet`), Del, Kopiér, and "Udskift invitationslinket", which stops the
+ * old one.
  *
  * NO LINK IS MADE BY LOOKING. Without a live one there is a "Del et link"
  * button that makes it: a way into the conversation exists only because
@@ -32,8 +32,8 @@ const linkKey = (id: number) => ["dm", "invite-link", id] as const;
  * gruppesamtale", made to be filled by its link): then it is made at once.
  *
  * The link is read again each time the screen opens, and nothing of the last
- * visit is shown meanwhile: it may have been replaced since. The URL is minted
- * on demand; no read holds it.
+ * visit is shown meanwhile, neither the link nor its code: it may have been
+ * replaced since. The URL is minted on demand; no read holds it.
  */
 export function ConversationInviteLink({ id, name, create = false }: { id: number; name: string | null; create?: boolean }) {
   const t = useTheme();
@@ -43,9 +43,8 @@ export function ConversationInviteLink({ id, name, create = false }: { id: numbe
   const tm = useT(m);
   const ta = useT(admin);
   const tc = useT(common);
-  const tq = useT(webQr);
   const { confirm } = useConfirm();
-  const [qrUrl, setQrUrl] = useState<string | null>(null);
+  const { width } = useWindowDimensions();
   const [making, setMaking] = useState(false);
   // `making` lands a render late: two taps in one frame would both ask.
   const makingNow = useRef(false);
@@ -60,6 +59,9 @@ export function ConversationInviteLink({ id, name, create = false }: { id: numbe
     staleTime: Infinity,
   });
   const failed = link.isError || url.isError;
+  // Only what is shown is drawn: nothing while the link is read again.
+  const shown = !failed && !link.isFetching && link.data ? (url.data ?? null) : null;
+  const qr = useQr(shown, name);
 
   /** The first link, or (`replace`) the next one in place of the live one. */
   const make = async (replace: boolean) => {
@@ -98,7 +100,7 @@ export function ConversationInviteLink({ id, name, create = false }: { id: numbe
         <Section title={tm.shareALink} footer={tm.inviteLinkFailed}>
           <ButtonRow label={tc.tryAgain} busy={link.isFetching || url.isFetching} onPress={() => void (link.isError ? link.refetch() : url.refetch())} />
         </Section>
-      ) : link.isFetching || (link.data && !url.data) ? (
+      ) : link.isFetching || (link.data && !shown) ? (
         <Section title={tm.shareALink} footer={tm.inviteLinkHelp}>
           <Loader />
         </Section>
@@ -110,20 +112,23 @@ export function ConversationInviteLink({ id, name, create = false }: { id: numbe
         <>
           <Section title={tm.shareALink} footer={[tm.inviteLinkHelp, link.data.joinCount ? tm.inviteJoinCount(link.data.joinCount) : ""].filter(Boolean).join(" ")}>
             <Text selectable style={[styles.url, { color: t.text }]}>
-              {url.data}
+              {shown}
             </Text>
-            <ButtonRow icon="share-outline" label={ta.shareLink} onPress={() => void share(url.data!, tm.inviteShareTitle(name))} />
+            <View style={styles.qr}>
+              {qr.picture(Math.min(width - 96, 240))}
+              {qr.actions}
+            </View>
+            <ButtonRow icon="share-outline" label={ta.shareLink} onPress={() => void share(shown!, tm.inviteShareTitle(name))} />
             <ButtonRow icon="copy-outline" label={ta.copyLink} onPress={copy} />
-            <ButtonRow icon="qr-code-outline" label={tq.open} onPress={() => setQrUrl(url.data!)} />
             <ButtonRow icon="refresh-outline" label={tm.newLink} busy={making} onPress={() => confirm(tm.newLinkTitle, tm.newLinkBody, tm.newLink, () => void make(true))} />
           </Section>
         </>
       )}
-      <QrSheet url={qrUrl} name={name} onClose={() => setQrUrl(null)} />
     </>
   );
 }
 
 const styles = StyleSheet.create({
   url: { paddingHorizontal: 16, paddingVertical: 12, fontSize: 14 },
+  qr: { paddingHorizontal: 16, paddingBottom: 12, gap: 12 },
 });

@@ -210,3 +210,59 @@ describe("open sign-up from an invitation link", () => {
     expect(routerReplace).not.toHaveBeenCalledWith("/feed");
   });
 });
+
+/**
+ * FROM A GROUP CONVERSATION'S LINK (OSO-1713): "Ny på Theta? Opret konto" on
+ * `/invitationer/samtale/{token}` is this sign-up with `?samtale=`. Once the
+ * code has made the account the chat is joined through the link and the reader
+ * lands in it; a seat kept until verified, a full chat or a dead link goes
+ * back to the link's page, which says which.
+ */
+describe("open sign-up from a group conversation's link", () => {
+  async function signUpWithCode() {
+    query.value = "samtale=t0ken";
+    await fillAndSend();
+    fireEvent.change(screen.getByLabelText("Indtast kode"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
+  }
+  const refusal = (code: string, status: number) =>
+    http.post("/api/v1/conversation-invite-links/token/:token/join", () =>
+      HttpResponse.json({ error: { code, message: "Nej.", fields: null, retryAfter: null }, meta }, { status }),
+    );
+
+  it("joins the chat through the link once the account exists, and lands in it", async () => {
+    const joins: string[] = [];
+    server.use(
+      http.post("/api/v1/conversation-invite-links/token/:token/join", ({ params }) => {
+        // The account must already be made: the seat is the signed-in account's.
+        expect(redeemed).toHaveLength(1);
+        joins.push(String(params.token));
+        return HttpResponse.json({ data: { conversationId: 45 }, meta });
+      }),
+    );
+    await signUpWithCode();
+
+    await waitFor(() => expect(routerReplace).toHaveBeenCalledWith("/beskeder/45"));
+    expect(joins).toEqual(["t0ken"]);
+    expect(routerReplace).not.toHaveBeenCalledWith("/feed");
+  });
+
+  it.each([
+    ["a seat kept until verified", "joinHeld", 403],
+    ["a dead link", "notFound", 404],
+    ["a full chat", "validationFailed", 422],
+  ])("goes back to the link's page on %s", async (_what, code, status) => {
+    server.use(refusal(code, status));
+    await signUpWithCode();
+
+    await waitFor(() => expect(routerReplace).toHaveBeenCalledWith("/invitationer/samtale/t0ken"));
+    expect(routerReplace).not.toHaveBeenCalledWith("/feed");
+  });
+
+  it("has its way back to the link's page", async () => {
+    query.value = "samtale=t0ken";
+    renderPage();
+    const back = (await screen.findAllByRole("link")).find((l) => l.getAttribute("href") === "/invitationer/samtale/t0ken");
+    expect(back).toBeTruthy();
+  });
+});

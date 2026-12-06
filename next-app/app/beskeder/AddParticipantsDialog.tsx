@@ -48,6 +48,10 @@ export function canAddAnyone(conversation: Conversation): boolean {
  * Opened from the ⋮ menu, from "Om samtalen", and by Ny besked for a chat
  * just made with a name alone (`linkAtOnce`). Mount it to open it.
  *
+ * `linkAtOnce` IS THE LINK PART ALONE (Niels, 2026-12-06): the reader just
+ * asked for a link, so there is no search and no "Tilføj", only the link, its
+ * QR code and "Gå til samtalen". The search is in the menu, as ever.
+ *
  * FOCUS: with a link part the order is the page's, link then search, from the
  * dialog's start; the search takes the caret at once only where it is alone.
  *
@@ -100,6 +104,10 @@ export function AddParticipantsDialog({
       ? others[0]!
       : null;
   const hasLinkPart = canLink || linkWith != null;
+  /** Opened on a link just asked for: that link and the way on, nothing else. */
+  const linkOnly = linkAtOnce && canLink;
+  const showPicker = canPick && !linkOnly;
+  const wayOut = closeLabel ?? (linkOnly ? ti.goToConversation : undefined);
 
   /**
    * A refused add is said IN the dialog, in the server's words ("Alle i en
@@ -158,8 +166,11 @@ export function AddParticipantsDialog({
       <DialogHeader onClose={onClose}>
         <DialogTitle>{t.addParticipants}</DialogTitle>
       </DialogHeader>
-      {/* Not scrolling: the picker's suggestions hang below the field, over the footer. */}
-      <DialogBody scroll={false} className="flex flex-col gap-5">
+      {/* The search alone does not scroll: its suggestions hang below the field,
+          over the footer. With the link and its QR code over it the body is
+          taller than a phone, so it scrolls, and the search makes room under
+          itself for its suggestions while the caret is in it. */}
+      <DialogBody scroll={canLink} className="flex flex-col gap-5">
         {canLink && (
           <section aria-labelledby={`${ids}-link`} className="flex flex-col gap-2">
             <h3 id={`${ids}-link`} className="text-sm font-semibold text-foreground">
@@ -180,8 +191,12 @@ export function AddParticipantsDialog({
             <StartGroupWithLink other={linkWith} onStarted={onClose} />
           </section>
         )}
-        {canPick && (
-          <section aria-labelledby={hasLinkPart ? `${ids}-people` : undefined} className="flex flex-col">
+        {showPicker && (
+          <section
+            aria-labelledby={hasLinkPart ? `${ids}-people` : undefined}
+            className={`flex flex-col ${canLink ? "focus-within:pb-56" : ""}`}
+            onFocus={canLink ? (e) => e.currentTarget.scrollIntoView?.({ block: "start" }) : undefined}
+          >
             {/* Alone, the dialog's title is the search's heading. */}
             {hasLinkPart && (
               <h3 id={`${ids}-people`} className="mb-2 text-sm font-semibold text-foreground">
@@ -216,14 +231,14 @@ export function AddParticipantsDialog({
           </section>
         )}
       </DialogBody>
-      {(canPick || closeLabel) && (
+      {(showPicker || wayOut) && (
         <DialogFooter>
-          {closeLabel && (
-            <Button variant="ghost" onClick={onClose}>
-              {closeLabel}
+          {wayOut && (
+            <Button variant={showPicker ? "ghost" : "primary"} onClick={onClose}>
+              {wayOut}
             </Button>
           )}
-          {canPick && (
+          {showPicker && (
             <button
               type="button"
               onClick={() => {

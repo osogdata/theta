@@ -99,7 +99,8 @@ export function ConversationMenu({
   const locale = useLocale();
   const personName = personNameIn(locale);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [addOpen, setAddOpen] = useState(addAtStart && canAddAnyone(conversation));
+  // "link": open from the start on a link just asked for. From the menu afterwards it is the whole dialog.
+  const [addOpen, setAddOpen] = useState<boolean | "link">(addAtStart && canAddAnyone(conversation) ? "link" : false);
   // `null` = the naming dialog is closed. A string — including "" — is the
   // draft, so opening it on an unnamed conversation is not the same state as
   // it being shut.
@@ -612,7 +613,7 @@ export function ConversationMenu({
       {addOpen && (
         <AddParticipantsDialog
           conversation={conversation}
-          linkAtOnce={addAtStart}
+          linkAtOnce={addOpen === "link"}
           onClose={() => setAddOpen(false)}
         />
       )}

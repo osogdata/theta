@@ -1,7 +1,7 @@
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import qrcode from "qrcode-generator";
-import { useEffect, useMemo, useRef, useState, type Ref } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 
@@ -23,12 +23,13 @@ import { useTheme } from "./theme";
 const SHARE_PT = 512;
 
 /**
- * AN INVITATION LINK AS A QR CODE (OSO-1543), for a poster or a post: the web's
- * `QrDialog` as a sheet. The code is the web's own drawing
- * (next-app/lib/qr/draw.ts, where the look is explained), made on the phone,
- * so the link goes nowhere to become a picture. Del billede reads the Svg as a
- * PNG and hands it to the share sheet, which is where Gem billede and print
- * live on a phone.
+ * AN INVITATION LINK AS A QR CODE (OSO-1543), for a poster or a post: the code
+ * and its "Del billede", for the sheet below and for a page that shows the
+ * code in place (a group conversation's link, OSO-1713). The code is the web's
+ * own drawing (next-app/lib/qr/draw.ts, where the look is explained), made on
+ * the phone, so the link goes nowhere to become a picture. Del billede reads
+ * the Svg as a PNG and hands it to the share sheet, which is where Gem billede
+ * and print live on a phone.
  *
  * THE PICTURE IS READ FROM ITS OWN SVG, mounted off screen for the share at
  * the size it is shared at, with a plain `toDataURL()`. Asking the on-screen one for a larger
@@ -36,22 +37,25 @@ const SHARE_PT = 512;
  * still draws the Svg at its on-screen bounds, a small code in one corner of
  * an empty picture. The perleplade exports the same way.
  *
- * Open while `url` is set; `name` (the group's name, the link's label) names
- * the file and the picture for a screen reader, and is not drawn. Always dark on white, in either theme: a scanner
+ * `name` (the group's name, the link's label) names the file and the picture
+ * for a screen reader, and is not drawn. Always dark on white, in either theme: a scanner
  * wants that contrast, and what is on the screen is what gets shared.
+ *
+ * `picture(width)` is the code; `actions` is what goes under it (the failure
+ * line, the button, and the export Svg while it is being read). Both null
+ * without a `url`.
  *
  * JS only (react-native-svg's `toDataURL`, as the perleplade), so it ships as
  * an EAS Update.
  */
-export function QrSheet({ url, name, onClose, onDismiss }: { url: string | null; name?: string | null; onClose: () => void; onDismiss?: () => void }) {
+export function useQr(url: string | null, name?: string | null): { picture: (width: number) => ReactNode; actions: ReactNode } {
   const t = useTheme();
   const tw = useT(webMessages);
   const tm = useT(m);
-  const { width, height } = useWindowDimensions();
   const svg = useRef<Svg>(null);
   // Del billede mounts the export Svg; once it has laid out it is read and unmounted.
   const [exporting, setExporting] = useState(false);
-  // Said in the sheet: a toast is drawn under this Modal, where nobody sees it.
+  // Said beside the code: a toast is drawn under a sheet's Modal, where nobody sees it.
   const [failed, setFailed] = useState(false);
   const gone = useRef(false);
   useEffect(() => {
@@ -76,10 +80,9 @@ export function QrSheet({ url, name, onClose, onDismiss }: { url: string | null;
     qr.make();
     return drawQr(qr.getModuleCount(), (r, c) => qr.isDark(r, c));
   }, [url]);
+  if (!drawing) return { picture: () => null, actions: null };
 
-  const shown = drawing ? Math.min(width - 48, 320, height * 0.42) : 0;
-  const sharedWidth = drawing ? drawing.width * Math.max(1, Math.round(SHARE_PT / drawing.width)) : 0;
-
+  const sharedWidth = drawing.width * Math.max(1, Math.round(SHARE_PT / drawing.width));
   const sharePicture = () => {
     setFailed(false);
     setExporting(true);
@@ -106,34 +109,54 @@ export function QrSheet({ url, name, onClose, onDismiss }: { url: string | null;
     });
   };
 
+  return {
+    picture: (width) => (
+      <View
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={tw.alt(name?.trim() ?? "")}
+        style={{ alignSelf: "center", borderRadius: 12, overflow: "hidden", borderWidth: 1, borderColor: t.border }}
+      >
+        <QrSvg drawing={drawing} width={width} />
+      </View>
+    ),
+    actions: (
+      <>
+        {failed && (
+          <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: t.danger, fontSize: 14 }}>
+            {tm.couldNotShare}
+          </Text>
+        )}
+        <Button icon="share-outline" label={tm.share} busy={exporting} onPress={sharePicture} />
+        {exporting && (
+          <View style={styles.offscreen} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" onLayout={exportLaidOut}>
+            <QrSvg ref={svg} drawing={drawing} width={sharedWidth} />
+          </View>
+        )}
+      </>
+    ),
+  };
+}
+
+/**
+ * The code in a sheet: the web's `QrDialog`. Open while `url` is set.
+ */
+export function QrSheet({ url, name, onClose, onDismiss }: { url: string | null; name?: string | null; onClose: () => void; onDismiss?: () => void }) {
+  const t = useTheme();
+  const tw = useT(webMessages);
+  const { width, height } = useWindowDimensions();
+  const qr = useQr(url, name);
   return (
     <Sheet open={!!url} onClose={onClose} onDismiss={onDismiss} maxHeightRatio={0.9}>
-      {drawing && (
+      {url && (
         <View style={{ flexShrink: 1, paddingHorizontal: 16, paddingBottom: 12, gap: 12 }}>
           {/* Scrolls when a small phone or large text leaves no room; the button under it stays in reach. */}
           <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 12 }} keyboardShouldPersistTaps="handled">
             <SheetTitle>{tw.title}</SheetTitle>
             <Text style={{ color: t.muted, fontSize: 14 }}>{tw.help}</Text>
-            <View
-              accessible
-              accessibilityRole="image"
-              accessibilityLabel={tw.alt(name?.trim() ?? "")}
-              style={{ alignSelf: "center", borderRadius: 12, overflow: "hidden", borderWidth: 1, borderColor: t.border }}
-            >
-              <QrSvg drawing={drawing} width={shown} />
-            </View>
+            {qr.picture(Math.min(width - 48, 320, height * 0.42))}
           </ScrollView>
-          {failed && (
-            <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: t.danger, fontSize: 14 }}>
-              {tm.couldNotShare}
-            </Text>
-          )}
-          <Button icon="share-outline" label={tm.share} busy={exporting} onPress={sharePicture} />
-          {exporting && (
-            <View style={styles.offscreen} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" onLayout={exportLaidOut}>
-              <QrSvg ref={svg} drawing={drawing} width={sharedWidth} />
-            </View>
-          )}
+          {qr.actions}
         </View>
       )}
     </Sheet>

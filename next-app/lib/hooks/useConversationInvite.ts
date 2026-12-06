@@ -149,14 +149,3 @@ export function useJoinViaConversationInviteLink(token: string) {
     },
   });
 }
-
-/** Sign up through the link: the same empty `202` whatever the address (`useRegisterViaInviteLink`). */
-export function useRegisterViaConversationInviteLink(token: string) {
-  return useMutation({
-    mutationFn: (body: { firstName: string; lastName: string; email: string }) =>
-      thetaApi.http
-        .POST("/conversation-invite-links/token/{token}/registrations", { params: { path: { token } }, body })
-        // Unwrapped, so a refusal (a dead link, a rate limit) throws and the page does not say "Tjek din mail".
-        .then(dataOf<null>),
-  });
-}
