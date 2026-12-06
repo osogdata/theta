@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 
@@ -11,8 +11,17 @@ import { Avatar } from "../ui/Avatar";
 import { useConfirm } from "../ui/confirm";
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
+import { eventsKey } from "./EventList";
 
 type Person = Pick<UserSummary, "id" | "name">;
+
+/** After a removal or its undo: the event (its lists, the removed people), the event lists' counts, and whom @ offers. */
+const refresh = (qc: QueryClient, eventId: number) =>
+  Promise.all([
+    qc.invalidateQueries({ queryKey: ["event", eventId] }),
+    qc.invalidateQueries({ queryKey: eventsKey }),
+    qc.invalidateQueries({ queryKey: ["comments", "eventPeople", eventId] }),
+  ]);
 
 /**
  * "FJERN FRA BEGIVENHEDEN" (OSO-1643, D8): a groupless event's organizers
@@ -34,8 +43,7 @@ export function useRemoveFromEvent(eventId: number) {
         destructive: true,
         onPress: () =>
           void api.setEventRemoval(eventId, user.id, true).then(
-            // The event, its lists and the removed people: all under the event's key.
-            () => qc.invalidateQueries({ queryKey: ["event", eventId] }),
+            () => refresh(qc, eventId),
             () => sayFailed(tm.removeFailed),
           ),
       },
@@ -65,7 +73,7 @@ export function RemovedPeople({ eventId, onOpenProfile }: { eventId: number; onO
     setBusy(userId);
     try {
       await api.setEventRemoval(eventId, userId, false);
-      await qc.invalidateQueries({ queryKey: ["event", eventId] });
+      await refresh(qc, eventId);
     } catch {
       sayFailed(tm.undoFailed);
     }

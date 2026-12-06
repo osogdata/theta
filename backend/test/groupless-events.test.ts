@@ -433,6 +433,11 @@ describe("co-organizers", () => {
     expect((await send("PUT", `/api/v1/events/${id}/rsvp`, stranger, { status: "interested" })).statusCode).toBe(200);
     expect((await name(stranger.id)).statusCode).toBe(204);
     expect(await editorIds()).toEqual([stranger.id]);
+
+    // Naming a co-organizer in force again is a no-op, whatever they answered since.
+    expect((await send("PUT", `/api/v1/events/${id}/rsvp`, stranger, { status: "not_going" })).statusCode).toBe(200);
+    expect((await name(stranger.id)).statusCode).toBe(204);
+    expect(await editorIds()).toEqual([stranger.id]);
   });
 
   it("of a group event are still its groups' members, answered or not", async () => {

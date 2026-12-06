@@ -1973,7 +1973,6 @@ async function hydrateFeed(
       groupId: sql<number>`${posts.groupId}`.mapWith(Number),
       groupName: groups.name,
       allowAnonymousPosts: groups.allowAnonymousPosts,
-      discussionEvent: discussionEventSql(),
       title: posts.title,
       bodyHtml: posts.bodyHtml,
       bodyBlocks: posts.bodyBlocks,

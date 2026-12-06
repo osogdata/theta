@@ -182,8 +182,11 @@ export async function eventOrganizerRoutes(app: FastifyInstance): Promise<void> 
         if (userId === event.authorId) return;
         // OSO-1643: nobody is named an organizer of a groupless event without
         // having said yes to it. Behind the RSVP lock, so a removal or a
-        // "not going" cannot slip between this check and the grant.
+        // "not going" cannot slip between this check and the grant. Naming a
+        // co-organizer already in force again is a no-op, whatever they have
+        // answered since.
         if (event.groupless) {
+          if ((await eventOrganizersRepo.activeEditorsFor(ctx, [id])).some((e) => e.userId === userId)) return;
           await eventsRepo.lockEventForRsvp(ctx, id, userId);
           if (!(await eventsRepo.isActiveAttendee(ctx, id, userId))) {
             throw new Problem("validationFailed", {

@@ -11,7 +11,7 @@ import { posts } from "./schema/index.ts";
 export function discussionEventSql(): SQL<{ id: number; groupless: boolean } | null> {
   return sql<{ id: number; groupless: boolean } | null>`(CASE WHEN ${posts.containerType} = 'event'
     THEN jsonb_build_object('id', ${posts.containerId}::text,
-                            'groupless', ${posts.groupId} IS NOT DISTINCT FROM app_event_host_group_id())
+                            'groupless', ${posts.groupId} IS NOT DISTINCT FROM (SELECT app_event_host_group_id()))
   END)`.mapWith((v: unknown) => {
     if (v == null) return null;
     const o = (typeof v === "string" ? JSON.parse(v) : v) as { id: string; groupless: boolean };

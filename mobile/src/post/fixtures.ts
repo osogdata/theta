@@ -379,9 +379,11 @@ testCase(post(CYKEL, ME, 60 * 50, [p("Hvem har en ekstra cykelpumpe?")], { can: 
 testCase(post(CYKEL, MAJA, 60 * 46, null, { excerpt: "Et opslag fra før blokkene: kun uddraget vises, indtil OSO-777's backfill har været forbi.", bodyHtml: "<p>Et opslag fra før blokkene: kun uddraget vises, indtil OSO-777's backfill har været forbi.</p>" }));
 
 // The event's discussion.
+// A group event's posts carry `discussionEvent` too, with `groupless: false` (only `true` changes anything).
+const inEvent = { permalink: `/begivenheder/${EVENT_ID}`, discussionEvent: { id: eid<"event">(EVENT_ID), groupless: false } };
 const eventPosts = [
-  post(HAVE, ANNA, 60 * 3, [p("Jeg tager kage med til arbejdsdagen 🍰")], { permalink: `/begivenheder/${EVENT_ID}`, reactions: reactions(["👍", 2]) }),
-  post(HAVE, PETER, 60 * 2, [p("Hvem har en trillebør, vi kan låne?")], { permalink: `/begivenheder/${EVENT_ID}` }),
+  post(HAVE, ANNA, 60 * 3, [p("Jeg tager kage med til arbejdsdagen 🍰")], { ...inEvent, reactions: reactions(["👍", 2]) }),
+  post(HAVE, PETER, 60 * 2, [p("Hvem har en trillebør, vi kan låne?")], inEvent),
 ];
 // An event's discussion is the event's, never a feed's: 501's here, and the groupless one's (OSO-1643) further down.
 const inFeed = (x: FixturePost) => !x.permalink.startsWith("/begivenheder/") && !(STORE_SHOTS && testCases.has(x));

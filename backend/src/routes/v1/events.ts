@@ -1913,12 +1913,6 @@ function fieldProblem(path: string, message: string): Problem {
 }
 
 /**
- * OSO-1643: what a groupless event cannot have (the builder calls, and the
- * `events_groupless_shape` CHECK): a group, an organizing or sign-up group,
- * members-only, being closed or without sign-up, a series. Refused by name
- * rather than ignored, as §1.7 asks of every field.
- */
-/**
  * OSO-1643 (D1): only a VERIFIED account puts an event in no group on Theta
  * (creates one, or switches "Vis på Theta" on), whether or not
  * `THETA_VERIFICATION_REQUIRED_FROM` makes verification mandatory for every
@@ -1929,6 +1923,12 @@ function requireVerifiedAccount(request: FastifyRequest): void {
   if (request.authVerification === null) throw new Problem("identityVerificationRequired");
 }
 
+/**
+ * OSO-1643: what a groupless event cannot have (the builder calls, and the
+ * `events_groupless_shape` CHECK): a group, an organizing or sign-up group,
+ * members-only, being closed or without sign-up, a series. Refused by name
+ * rather than ignored, as §1.7 asks of every field.
+ */
 function refuseGrouplessShape(body: {
   groupIds?: number[] | undefined;
   hostGroupId?: number | null | undefined;

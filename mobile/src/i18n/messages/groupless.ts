@@ -25,6 +25,8 @@ export default defineMessages({
     undoOf: (name: string) => `Fortryd fjernelsen af ${name}`,
     removeFailed: "Personen kunne ikke fjernes. Prøv igen.",
     undoFailed: "Det kunne ikke fortrydes. Prøv igen.",
+    /** The co-organizer search: a groupless event's co-organizers come from its attendees. */
+    searchAttendees: "Find en deltager",
   },
   en: {
     noGroup: "No group",
@@ -42,6 +44,7 @@ export default defineMessages({
     undoOf: (name) => `Undo removing ${name}`,
     removeFailed: "The person couldn't be removed. Try again.",
     undoFailed: "It couldn't be undone. Try again.",
+    searchAttendees: "Find an attendee",
   },
   // Drafts after docs/i18n/glossary-kl.md (pisussaq, peeruk, aaqqissuussisoq), not reviewed.
   kl: {
@@ -60,10 +63,11 @@ export default defineMessages({
     undoOf: (name) => `${name} utertiguk`,
     removeFailed: "Peerneqarsinnaanngilaq. Misileeqqigit.",
     undoFailed: "Utertinneqarsinnaanngilaq. Misileeqqigit.",
+    searchAttendees: "Peqataasumik ujarlerit",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
     "linkOnly", "linkOnlyNote", "listed", "listedNote", "noGroup", "removeConfirm", "removeFailed",
-    "removeFromEvent", "removeFromEventOf", "removed", "removedFromEvent", "undo", "undoFailed", "undoOf", "visibility",
+    "removeFromEvent", "removeFromEventOf", "removed", "removedFromEvent", "searchAttendees", "undo", "undoFailed", "undoOf", "visibility",
   ],
 });

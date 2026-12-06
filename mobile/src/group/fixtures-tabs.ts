@@ -559,7 +559,8 @@ export function handleTabRequest({ method, path, query, body }: ApiRequest): Api
   // OSO-1643 (D8): a groupless event's organizers remove a person, undo it, and list who.
   if ((m = path.match(/^\/events\/(\d+)\/removals(?:\/(\d+))?$/))) {
     const e = allEvents().find((x) => x.id === +m![1]);
-    if (!e?.can.removeAttendees) return notFound;
+    if (!e) return notFound;
+    if (!e.can.removeAttendees) return { status: 403, body: { error: { code: "cannotRemoveAttendees", message: "Kun arrangørerne kan fjerne folk fra begivenheden." } } };
     const list = removals.get(e.id) ?? new Map<number, { user: UserSummary; removedAt: string }>();
     removals.set(e.id, list);
     if (!m[2]) return method === "GET" ? ok([...list.values()].reverse()) : null;

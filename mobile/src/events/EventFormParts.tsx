@@ -301,6 +301,8 @@ export function ArrangerField({ form, myGroups, editEvent, viewerId, emptyText, 
 export function EditorsSection({ event, myGroups }: { event: EventDoc; myGroups: MyGroup[] }) {
   const t = useTheme();
   const tm = useT(organizerMessages);
+  const tg = useT(grouplessMessages);
+  const searchLabel = event.groupless ? tg.searchAttendees : tm.searchMembers;
   const api = useApi();
   const qc = useQueryClient();
   const [term, setTerm] = useState("");
@@ -357,7 +359,7 @@ export function EditorsSection({ event, myGroups }: { event: EventDoc; myGroups:
       <Section>
         <View style={styles.row}>
           <Ionicons name="search" size={18} color={t.muted} />
-          <TextInput value={term} onChangeText={setTerm} placeholder={tm.searchMembers} accessibilityLabel={tm.searchMembers} autoCorrect={false} style={[styles.search, { color: t.text }]} />
+          <TextInput value={term} onChangeText={setTerm} placeholder={searchLabel} accessibilityLabel={searchLabel}autoCorrect={false} style={[styles.search, { color: t.text }]} />
           {busy && <ActivityIndicator color={t.primary} />}
         </View>
         {found.map((u) => (
