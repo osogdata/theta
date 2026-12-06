@@ -41,6 +41,17 @@ export const AdminGroupReportSchema = z
     handledAt: timestamp().nullable(),
     note: z.string().nullable(),
     can: z.object({ resolve: z.boolean() }),
+    /** OSO-1596: the group's own admins, for "Suspendér konto". Empty when the group is gone. */
+    admins: z.array(
+      z
+        .object({
+          user: UserSummarySchema,
+          suspended: z.boolean(),
+          /** One of Theta's own administrators, who cannot be suspended. */
+          siteAdmin: z.boolean(),
+        })
+        .meta({ id: "AdminGroupReportAdmin" }),
+    ),
   })
   .meta({ id: "AdminGroupReport" });
 

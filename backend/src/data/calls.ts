@@ -624,8 +624,12 @@ export async function voipTokensForJob(
   ctx: DataContext,
   userId: number,
 ): Promise<{ id: number; token: string; env: string; bundleId: string | null }[]> {
+  // None for an account Theta's staff suspended (OSO-1596), as `pushTargetsForJob`.
   const rows = await ctx.tx.execute<{ id: number; token: string; env: string; bundle_id: string | null }>(sql`
-    SELECT id, token, env, bundle_id FROM apns_voip_tokens WHERE user_id = ${userId} ORDER BY id`);
+    SELECT t.id, t.token, t.env, t.bundle_id FROM apns_voip_tokens t
+      JOIN users u ON u.id = t.user_id
+     WHERE t.user_id = ${userId} AND (u.suspended_till IS NULL OR u.suspended_till < now())
+     ORDER BY t.id`);
   return [...rows].map((r) => ({ id: Number(r.id), token: r.token, env: r.env, bundleId: r.bundle_id ?? null }));
 }
 

@@ -1,5 +1,5 @@
-import { and, desc, eq, sql } from "drizzle-orm";
-import { groupReports, groups, GROUP_REPORT_REASONS } from "../db/schema/index.ts";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { groupReports, groups, memberships, users, GROUP_REPORT_REASONS } from "../db/schema/index.ts";
 
 export { GROUP_REPORT_REASONS };
 import { timestampKey, type CursorPosition } from "../http/cursor.ts";
@@ -149,4 +149,35 @@ export async function listReportsPage(
     hasMore,
     last: tail === undefined ? null : { unpinned: false, key: timestampKey(tail.sortKey), id: tail.id },
   };
+}
+
+/**
+ * Each reported group's own active admins (OSO-1596), for the staff's
+ * "Suspendér konto" on the row: whether each is suspended now, and whether
+ * they are one of Theta's administrators, who cannot be. Read as the site
+ * admin, whom `memberships_select` lets see any group's members.
+ */
+export async function adminsOfGroups(
+  ctx: DataContext,
+  groupIds: number[],
+): Promise<{ groupId: number; userId: number; suspended: boolean; siteAdmin: boolean }[]> {
+  if (groupIds.length === 0) return [];
+  return ctx.tx
+    .select({
+      groupId: memberships.groupId,
+      userId: memberships.userId,
+      suspended: sql<boolean>`(${users.suspendedTill} IS NOT NULL AND ${users.suspendedTill} > now())`,
+      siteAdmin: users.admin,
+    })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(
+      and(
+        inArray(memberships.groupId, [...new Set(groupIds)]),
+        eq(memberships.role, "admin"),
+        eq(memberships.status, "active"),
+        sql`${users.deletedAt} IS NULL`,
+      ),
+    )
+    .orderBy(asc(memberships.createdAt), asc(memberships.id));
 }

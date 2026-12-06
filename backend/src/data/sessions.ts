@@ -169,10 +169,10 @@ function toDate(value: string | Date | null): Date | null {
  * the revokes in this file; `setUserName`, `setUserNameIfUnnamed`,
  * `setUserLocale`, `setUserAppearance`, `setUserEmail`,
  * `setMitidVerification` and `clearMitidVerification` (auth.ts);
- * `setReviewAccount` and `deleteAccount` (users.ts); `setAvatar`
+ * `setReviewAccount`, `setSuspended` and `deleteAccount` (users.ts); `setAvatar`
  * (uploads.ts); `insertGrant` and `revokeGrant` (identity-verification.ts);
  * the bot renames in bots.ts and interop.ts. Nothing in the service writes
- * `admin`, `moderator`, `suspended_till` or `is_bot` after the row exists;
+ * `admin`, `moderator` or `is_bot` after the row exists;
  * whoever changes those by hand waits out the TTL. The last-seen stamps are
  * the cache's own business (`resolveSession`).
  */

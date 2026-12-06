@@ -11,6 +11,7 @@ import {
   userFeaturesRepo,
   usersRepo,
   personalInvitesRepo,
+  sessionsRepo,
 } from "../../data/index.ts";
 import { GROUP_FEATURES } from "../../data/group-features.ts";
 import { USER_FEATURES, type UserFeature } from "../../data/user-features.ts";
@@ -87,6 +88,7 @@ import {
 } from "../../modules/feedback/transcription.ts";
 import {
   appUrl,
+  buildAccountSuspendedEmail,
   buildFeedbackReplyEmail,
   sendEmailInTx,
 } from "../../modules/mail/index.ts";
@@ -1958,12 +1960,16 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       dmStrangersRevoked: z.boolean(),
       /** OSO-1577: MitID, "Verificeret af Theta" (who granted it, and the note), and an open request. */
       verification: AdminUserVerificationSchema,
+      /** OSO-1596: suspended by Theta's staff, so signed out and unable to sign in. */
+      suspended: z.boolean(),
+      /** One of Theta's own administrators, who cannot be suspended. */
+      siteAdmin: z.boolean(),
     })
     .meta({ id: "AdminUserLookup" });
 
   async function adminUserLookup(
     ctx: DataContext,
-    user: { id: number; email: string } & Parameters<typeof displayName>[0],
+    user: { id: number; email: string; admin: boolean; suspendedTill: Date | null } & Parameters<typeof displayName>[0],
   ): Promise<z.infer<typeof AdminUserLookupSchema>> {
     const [invitation, invitedCount, reviewAccount, dmStrangersRevoked, verification] = await Promise.all([
       personalInvitesRepo.invitationOf(ctx, user.id),
@@ -1985,6 +1991,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       reviewAccount,
       dmStrangersRevoked,
       verification,
+      suspended: usersRepo.isSuspended(user),
+      siteAdmin: user.admin,
     };
   }
 
@@ -2162,6 +2170,51 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         if (!user) throw new Problem("notFound");
         await usersRepo.setDmStrangersRevoked(ctx, user.id, request.body.revoked);
         return adminUserLookup(ctx, user);
+      });
+      return ok(result);
+    },
+  });
+
+  defineRoute(app, {
+    method: "PUT",
+    url: "/admin/users/:id/suspended",
+    visibility: STAFF,
+    tier: "internal",
+    summary: "Suspendér en konto, eller ophæv suspenderingen.",
+    description:
+      "Staff only (OSO-1596), from a reported group's admins on " +
+      "/admin/reports and from the person card. On, until staff turn it off: " +
+      "every session ends (web and app), no sign-in path mints a new one, " +
+      "push stops, and the person is mailed that they can reply if it is a " +
+      "mistake. Their content, groups and roles are left as they are, and " +
+      "their email address and MitID stay bound to the account, so neither " +
+      "opens a new one. Off, they can sign in again. Repeating either changes " +
+      "nothing and mails nobody. One of Theta's own administrators cannot be " +
+      "suspended (`409`), the caller included. 404 for an unknown user. " +
+      "Answers with the person as `GET /admin/users/lookup` does.",
+    schema: {
+      params: AdminUserIdParams,
+      body: z.object({ suspended: z.boolean() }).meta({ id: "SetSuspendedBody" }),
+    },
+    response: { data: AdminUserLookupSchema },
+    handler: async (request) => {
+      requireSiteAdmin(request);
+      const staffId = request.optionalUser()!.id;
+      const on = request.body.suspended;
+      const result = await request.data(async (ctx) => {
+        const user = await usersRepo.findUserById(ctx, request.params.id);
+        if (!user) throw new Problem("notFound");
+        if (on && user.admin) {
+          throw new Problem("conflict", { message: t(adminMessages).siteAdminCannotBeSuspended });
+        }
+        if (await usersRepo.setSuspended(ctx, user.id, on)) {
+          request.log.info({ by: staffId, userId: user.id, suspended: on }, "account suspension changed");
+          if (on) {
+            await sessionsRepo.revokeAllSessions(ctx, user.id);
+            await sendEmailInTx(ctx, withLocale(user.locale, () => buildAccountSuspendedEmail({ to: user.email })), request.log);
+          }
+        }
+        return adminUserLookup(ctx, (await usersRepo.findUserById(ctx, user.id))!);
       });
       return ok(result);
     },

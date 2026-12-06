@@ -3357,6 +3357,154 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/users/{id}/suspended": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Suspendér en konto, eller ophæv suspenderingen.
+         * @description Staff only (OSO-1596), from a reported group's admins on /admin/reports and from the person card. On, until staff turn it off: every session ends (web and app), no sign-in path mints a new one, push stops, and the person is mailed that they can reply if it is a mistake. Their content, groups and roles are left as they are, and their email address and MitID stay bound to the account, so neither opens a new one. Off, they can sign in again. Repeating either changes nothing and mails nobody. One of Theta's own administrators cannot be suspended (`409`), the caller included. 404 for an unknown user. Answers with the person as `GET /admin/users/lookup` does.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description User id */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetSuspendedBodyInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AdminUserLookup"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -48736,6 +48884,9 @@ export interface components {
         SetDmStrangersRevokedBodyInput: {
             revoked: boolean;
         };
+        SetSuspendedBodyInput: {
+            suspended: boolean;
+        };
         SetMyExperimentBodyInput: {
             enabled: boolean;
         };
@@ -49990,6 +50141,11 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        AdminGroupReportAdmin: {
+            user: components["schemas"]["UserSummary"];
+            suspended: boolean;
+            siteAdmin: boolean;
+        };
         AdminGroupReport: {
             id: EntityId<"groupReport">;
             group: components["schemas"]["GroupSummary"] | null;
@@ -50006,6 +50162,7 @@ export interface components {
             can: {
                 resolve: boolean;
             };
+            admins: components["schemas"]["AdminGroupReportAdmin"][];
         };
         DocumentCapabilities: {
             delete: boolean;
@@ -51595,6 +51752,8 @@ export interface components {
             reviewAccount: boolean;
             dmStrangersRevoked: boolean;
             verification: components["schemas"]["AdminUserVerification"];
+            suspended: boolean;
+            siteAdmin: boolean;
         };
         AdminDmReportCounts: {
             pending: number;

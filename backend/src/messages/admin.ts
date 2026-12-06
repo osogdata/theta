@@ -10,6 +10,7 @@ export default defineMessages({
     voiceMemoTooLong: "Stemmebeskeden er for lang til at blive skrevet ud automatisk.",
     unknownExperiment: (known: string) => `Ukendt eksperiment. Kendte: ${known}.`,
     reviewAccountCannotInvite: "App-review-kontoen kan ikke invitere. Slå App-review-konto fra først.",
+    siteAdminCannotBeSuspended: "En af Thetas administratorer kan ikke suspenderes.",
     /**
      * The "it's fixed" reply an admin starts from in "Fikset – mangler svar".
      * Only the BODY of the mail: the template already greets the person,
@@ -39,6 +40,7 @@ export default defineMessages({
     voiceMemoTooLong: "The voice message is too long to be transcribed automatically.",
     unknownExperiment: (known) => `Unknown experiment. Known: ${known}.`,
     reviewAccountCannotInvite: "The app review account cannot invite. Turn App review account off first.",
+    siteAdminCannotBeSuspended: "A Theta administrator cannot be suspended.",
     fixReplySubject: "We've fixed what you wrote to us about",
     fixReplyBody:
       "Thanks for letting us know. What you wrote about is now fixed in Theta.\n\n" +
@@ -82,5 +84,6 @@ export default defineMessages({
     verificationCprTaken: (who) => `The CPR number has already been used to verify ${who}.`,
     verificationNoDate: "No date has been set for mandatory verification.",
     verificationAlreadyAnnounced: "The announcement email has already been sent for this date.",
+    siteAdminCannotBeSuspended: "A Theta administrator cannot be suspended.",
   },
 });

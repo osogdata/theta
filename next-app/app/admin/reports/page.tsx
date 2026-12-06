@@ -30,6 +30,7 @@ import { personNameIn } from "@/app/beskeder/participants";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/admin";
 import { PHONE_HIDDEN_TITLE } from "@/components/SectionPageTitle";
+import { GroupAdminsSuspend } from "@/components/SuspendAccount";
 
 /**
  * `/admin/reports`: Theta's staff queue of DM reports (OSO-1341). A report
@@ -120,6 +121,7 @@ export default function AdminReportsPage() {
               resolve: resolveStaffGroupReport,
               onResolved: () => void queryClient.invalidateQueries({ queryKey: [...STAFF_GROUP_REPORTS_KEY, "counts"] }),
               pendingTotal: groupsPending,
+              actions: (report) => <GroupAdminsSuspend report={report} />,
             }}
           />
         </Card>

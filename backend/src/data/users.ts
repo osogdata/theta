@@ -169,6 +169,34 @@ export async function setDmStrangersRevoked(ctx: DataContext, id: number, revoke
 }
 
 /**
+ * Theta's suspension has no end date (OSO-1596): it lasts until staff lift it.
+ * A far-future `suspended_till` rather than a new column, because every check
+ * that refuses a suspended account already reads "till is in the future"
+ * (`CAN_HOLD_A_SESSION`, the MitID takeover, search, the push targets).
+ */
+export const SUSPENDED_UNTIL_LIFTED = new Date("9999-12-31T00:00:00Z");
+
+/** Whether the account is suspended right now, as `CAN_HOLD_A_SESSION` reads it. */
+export const isSuspended = (user: { suspendedTill: Date | null }): boolean =>
+  user.suspendedTill != null && user.suspendedTill > new Date();
+
+/**
+ * Suspend the account, or lift it. `true` when that changed something, so a
+ * repeated PUT mails nobody twice. The person's sessions are ended by the
+ * caller (`revokeAllSessions`).
+ */
+export async function setSuspended(ctx: DataContext, id: number, on: boolean): Promise<boolean> {
+  const suspendedNow = sql`(${users.suspendedTill} IS NOT NULL AND ${users.suspendedTill} > now())`;
+  const rows = await ctx.tx
+    .update(users)
+    .set(on ? { suspendedAt: new Date(), suspendedTill: SUSPENDED_UNTIL_LIFTED } : { suspendedAt: null, suspendedTill: null })
+    .where(and(eq(users.id, id), on ? sql`NOT ${suspendedNow}` : suspendedNow))
+    .returning({ id: users.id });
+  forgetSessionsOf(ctx.tx, id);
+  return rows.length > 0;
+}
+
+/**
  * Where a report to Theta's staff is announced (OSO-1341): every live site
  * admin (`users.admin`, the `requireSiteAdmin` rule), in their own language.
  */

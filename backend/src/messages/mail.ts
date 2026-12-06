@@ -146,6 +146,14 @@ export default defineMessages({
       "samme MitID, som kontoen blev verificeret med. Denne konto er derfor ikke længere verificeret.",
     mitidMovedNotYou: "Var det ikke dig, der flyttede verificeringen, så skriv til admin@theta.dk.",
 
+    // OSO-1596: staff suspended the account. Reply-To is the shared inbox, where staff answer by hand.
+    accountSuspendedSubject: "Din konto på Theta er suspenderet",
+    accountSuspendedHeading: "Din konto er suspenderet",
+    accountSuspendedBody:
+      "Thetas team har suspenderet din konto. Du er logget ud overalt og kan ikke logge ind, " +
+      "før suspenderingen er ophævet. Det, du har skrevet, og dine grupper er ikke ændret.",
+    accountSuspendedReply: "Mener du, at det er en fejl, så svar på denne mail.",
+
     emailChangedSubject: "Din e-mailadresse på Theta er ændret",
     emailChangedHeading: "Din e-mailadresse er ændret",
     emailChangedBody:
@@ -364,6 +372,13 @@ export default defineMessages({
       "The MitID verification on this Theta account has been moved to another account. It was done with " +
       "the same MitID the account was verified with. This account is therefore no longer verified.",
     mitidMovedNotYou: "If you didn't move the verification, write to admin@theta.dk.",
+
+    accountSuspendedSubject: "Your account on Theta has been suspended",
+    accountSuspendedHeading: "Your account has been suspended",
+    accountSuspendedBody:
+      "Theta's team has suspended your account. You have been signed out everywhere and cannot sign in " +
+      "until the suspension is lifted. What you have written and your groups are unchanged.",
+    accountSuspendedReply: "If you think this is a mistake, reply to this email.",
 
     emailChangedSubject: "Your email address on Theta has changed",
     emailChangedHeading: "Your email address has changed",
@@ -610,6 +625,13 @@ export default defineMessages({
       "the same MitID the account was verified with. This account is therefore no longer verified.",
     mitidMovedNotYou: "If you didn't move the verification, write to admin@theta.dk.",
 
+    accountSuspendedSubject: "Your account on Theta has been suspended",
+    accountSuspendedHeading: "Your account has been suspended",
+    accountSuspendedBody:
+      "Theta's team has suspended your account. You have been signed out everywhere and cannot sign in " +
+      "until the suspension is lifted. What you have written and your groups are unchanged.",
+    accountSuspendedReply: "If you think this is a mistake, reply to this email.",
+
     emailChangedSubject: "E-mailit Thetap allanngortippaa.",
     emailChangedHeading: "E-mailit taarserneqarpoq.",
     emailChangedBody:
@@ -689,7 +711,8 @@ export default defineMessages({
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
     "accountCodeBody", "accountCodeFine", "accountCodeHeading", "accountCodeLifetime",
-    "accountCodeSubject", "conversationLinkActivationBody", "conversationLinkActivationSubject",
+    "accountCodeSubject", "accountSuspendedBody", "accountSuspendedHeading", "accountSuspendedReply",
+    "accountSuspendedSubject", "conversationLinkActivationBody", "conversationLinkActivationSubject",
     "conversationLinkExistingBody", "conversationLinkExistingCta", "conversationLinkExistingFine",
     "conversationLinkExistingSubject", "eventSignupCta", "eventSignupExistingBody", "eventSignupExistingFine",
     "eventSignupHeading", "eventSignupNewBody", "eventSignupNewFine", "eventSignupSubject",

@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { components } from "@theta/api-client";
 import { thetaApi, dataOf } from "@/lib/api/theta";
 import { setDmStrangersRevoked } from "@/lib/api/dmReports";
-import { STAFF_DM_REPORTS_KEY } from "@/lib/hooks/useStaffDmReports";
+import { STAFF_DM_REPORTS_KEY, STAFF_GROUP_REPORTS_KEY } from "@/lib/hooks/useStaffDmReports";
 
 /**
  * "Kan invitere" on /admin (OSO-454) — a site admin's kill switch for one
@@ -59,6 +59,27 @@ export function useSetDmStrangersRevoked(userId: number) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["v1", "admin", "user-lookup"] });
       void queryClient.invalidateQueries({ queryKey: [...STAFF_DM_REPORTS_KEY, "list"] });
+    },
+  });
+}
+
+/**
+ * "Suspendér konto" (OSO-1596), on the person card and on a reported group's
+ * admins on /admin/reports: both read the person anew.
+ */
+export function useSetSuspended(userId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (suspended: boolean) =>
+      thetaApi.http
+        .PUT("/admin/users/{id}/suspended", {
+          params: { path: { id: userId } },
+          body: { suspended },
+        })
+        .then(dataOf<components["schemas"]["AdminUserLookup"]>),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["v1", "admin", "user-lookup"] });
+      void queryClient.invalidateQueries({ queryKey: [...STAFF_GROUP_REPORTS_KEY, "list"] });
     },
   });
 }

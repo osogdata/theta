@@ -2758,11 +2758,37 @@ export async function deliveryContextForJob(
   };
 }
 
-/** Every live device for one user. */
+/**
+ * Every live device for one user. None for an account suspended by Theta's
+ * staff (OSO-1596): signed out everywhere, its phones and browsers stay quiet
+ * too. The registrations are kept, so lifting it brings push back.
+ */
 export async function pushTargetsForJob(
   ctx: DataContext,
   userId: number,
 ): Promise<{ web: WebPushTarget[]; expo: ExpoPushTarget[]; locale: Locale | null }> {
+  // From `users`, so the language the push is written in comes back on the
+  // same round-trip even when the user has no Expo device.
+  const rows = await ctx.tx
+    .select({
+      locale: users.locale,
+      suspended: sql<boolean>`(${users.suspendedTill} IS NOT NULL AND ${users.suspendedTill} > now())`,
+      id: expoPushSubscriptions.id,
+      expoToken: expoPushSubscriptions.expoToken,
+      platform: expoPushSubscriptions.platform,
+      capabilities: expoPushSubscriptions.capabilities,
+    })
+    .from(users)
+    .leftJoin(expoPushSubscriptions, eq(expoPushSubscriptions.userId, users.id))
+    .where(eq(users.id, userId));
+  const locale = rows[0]?.locale ?? null;
+  if (rows[0]?.suspended) return { web: [], expo: [], locale };
+  const expo = rows.flatMap(({ id, expoToken, platform, capabilities }) =>
+    id != null && expoToken != null
+      ? [{ id, expoToken, platform, capabilities: capabilities ?? [] }]
+      : [],
+  );
+
   const web = await ctx.tx
     .select({
       id: pushSubscriptions.id,
@@ -2774,26 +2800,7 @@ export async function pushTargetsForJob(
     .from(pushSubscriptions)
     .where(eq(pushSubscriptions.userId, userId));
 
-  // From `users`, so the language the push is written in comes back on the
-  // same round-trip even when the user has no Expo device.
-  const rows = await ctx.tx
-    .select({
-      locale: users.locale,
-      id: expoPushSubscriptions.id,
-      expoToken: expoPushSubscriptions.expoToken,
-      platform: expoPushSubscriptions.platform,
-      capabilities: expoPushSubscriptions.capabilities,
-    })
-    .from(users)
-    .leftJoin(expoPushSubscriptions, eq(expoPushSubscriptions.userId, users.id))
-    .where(eq(users.id, userId));
-  const expo = rows.flatMap(({ id, expoToken, platform, capabilities }) =>
-    id != null && expoToken != null
-      ? [{ id, expoToken, platform, capabilities: capabilities ?? [] }]
-      : [],
-  );
-
-  return { web, expo, locale: rows[0]?.locale ?? null };
+  return { web, expo, locale };
 }
 
 /**

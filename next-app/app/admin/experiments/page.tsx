@@ -22,6 +22,7 @@ import m from "@/lib/i18n/messages/admin";
 import common from "@/lib/i18n/messages/common";
 import { ThetaError } from "@theta/api-client";
 import { PHONE_HIDDEN_TITLE } from "@/components/SectionPageTitle";
+import { SuspendAccount } from "@/components/SuspendAccount";
 
 /**
  * `/admin/experiments`: the experiments, per group and per person — their own
@@ -219,6 +220,7 @@ function UserExperiments() {
                   <UserInvites user={user} />
                   <UserReviewAccount user={user} />
                   <UserStrangersRevoked user={user} />
+                  <SuspendAccount user={user} suspended={user.suspended} siteAdmin={user.siteAdmin} />
                   <h4 className="text-sm font-semibold text-foreground">{t.experimentsHeading}</h4>
                   {features.data.features.map(({ feature, enabled }) => (
                     <UserFeatureRow key={feature} userId={user.id} feature={feature} enabled={enabled} />

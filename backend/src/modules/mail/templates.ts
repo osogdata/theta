@@ -1248,6 +1248,25 @@ export function buildMitidMovedEmail(args: { to: string }): ComposedEmail {
   };
 }
 
+/**
+ * "Din konto er suspenderet" (OSO-1596): to the person, when Theta's staff
+ * suspend the account. No reason and no name of who did it; a reply reaches
+ * the shared inbox (the default Reply-To), where staff answer by hand.
+ */
+export function buildAccountSuspendedEmail(args: { to: string }): ComposedEmail {
+  const m = t(mailMessages);
+  return {
+    kind: "account_suspended",
+    to: args.to,
+    subject: m.accountSuspendedSubject,
+    text: [m.accountSuspendedHeading, m.accountSuspendedBody, m.accountSuspendedReply].join("\n\n"),
+    html: layout(
+      heading(m.accountSuspendedHeading) + paragraph(m.accountSuspendedBody) + paragraph(m.accountSuspendedReply),
+      { settingsFooter: false },
+    ),
+  };
+}
+
 /** The staff report queue on site /admin (OSO-1341). */
 const ADMIN_DM_REPORTS_PATH = "/admin/reports";
 
