@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { notificationsRepo } from "../src/data/index.ts";
 import { unreadBadgeFor } from "../src/modules/notifications/badge-sync.ts";
+import { notifyDirectMessage } from "../src/modules/notifications/producers.ts";
 import { NOTIFICATION_TYPES } from "../src/modules/notifications/types.ts";
 import { buildServer } from "../src/server.ts";
 import {
@@ -247,6 +248,13 @@ describe("closing and reopening", () => {
     expect(send.statusCode).toBe(404);
   });
 
+  it("notifies nobody of a chat message the transcode job publishes after the close", async () => {
+    await notificationsRepo.withSystemData((ctx) =>
+      notifyDirectMessage(ctx, { conversationId: chatId, messageId: 1, authorId: groupAdmin.id, bodyRaw: "zqsent" }),
+    );
+    expect(await chatMailRows(member)).toBe(0);
+  });
+
   it("keeps the invite-only list through the nightly purge, and the follows", async () => {
     await notificationsRepo.withSystemData((ctx) =>
       notificationsRepo.deleteExpiredEventInviteesForJob(ctx, new Date(), 1000),
@@ -259,8 +267,16 @@ describe("closing and reopening", () => {
     const child = await createGroup({ name: "zqbarn", privacyLevel: "public_group", parentId: parent.id });
     await createMembership(groupAdmin.id, parent.id, { role: "admin" });
     await admin`UPDATE groups SET deleted_at = now() WHERE id = ${child.id}`;
-    const res = await api(app, { method: "DELETE", url: `/api/v1/groups/${parent.id}`, cookie: cookies.get(groupAdmin.id) });
+    const del = () => api(app, { method: "DELETE", url: `/api/v1/groups/${parent.id}`, cookie: cookies.get(groupAdmin.id) });
+    const res = await del();
     expect(res.statusCode).toBe(422);
+    // Not "delete the sub-groups first": the admin cannot see the closed one.
+    expect(res.body).toContain("lukket af Thetas team");
+
+    await createGroup({ name: "zqbarn2", privacyLevel: "public_group", parentId: parent.id });
+    const withOpen = await del();
+    expect(withOpen.statusCode).toBe(422);
+    expect(withOpen.body).not.toContain("lukket af Thetas team");
   });
 
   it("keeps everything: rows, memberships (the members-only sweep spared them) and the chat's seats", async () => {

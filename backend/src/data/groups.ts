@@ -1149,6 +1149,16 @@ export async function hasSubGroups(
   return rows.length > 0;
 }
 
+/** Every sub-group of the group is closed by Theta's staff (OSO-1722), so its admins cannot delete them first. */
+export async function subGroupsAllClosed(
+  ctx: DataContext,
+  groupId: number,
+): Promise<boolean> {
+  const rows = (await ctx.tx.execute(sql`
+    SELECT app_group_children_all_closed(${groupId}::bigint) AS closed`)) as unknown as { closed: boolean }[];
+  return rows[0]?.closed === true;
+}
+
 /**
  * THE GROUPS A PAGE'S LIST CARDS NAME (OSO-1510), in ONE read for the page:
  * the picked `ids` and every sub-group of `parentIds`, each only when the

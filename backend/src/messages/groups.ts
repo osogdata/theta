@@ -11,6 +11,7 @@ export default defineMessages({
     groupAlreadyClosed: "Gruppen er allerede lukket.",
     groupNotClosed: "Gruppen er ikke lukket.",
     groupParentClosed: "Overgruppen er også lukket. Genåbn den, så kommer denne gruppe med.",
+    subgroupClosedByTheta: "En af gruppens undergrupper er lukket af Thetas team. Skriv til Theta, hvis gruppen skal slettes.",
     memberToPost: "Du skal være medlem af gruppen for at skrive et opslag.",
     groupNotFound: "Gruppen blev ikke fundet.",
     onlyParentAdminsCreateSubgroups:
@@ -102,6 +103,7 @@ export default defineMessages({
     groupAlreadyClosed: "The group is already closed.",
     groupNotClosed: "The group isn't closed.",
     groupParentClosed: "Its parent group is closed too. Reopen that one, and this group comes back with it.",
+    subgroupClosedByTheta: "One of the group's subgroups was closed by Theta's team. Write to Theta if the group should be deleted.",
     memberToPost: "You need to be a member of the group to write a post.",
     groupNotFound: "Group not found.",
     onlyParentAdminsCreateSubgroups:
@@ -188,6 +190,7 @@ export default defineMessages({
     groupAlreadyClosed: "Gruppen er allerede lukket.",
     groupNotClosed: "Gruppen er ikke lukket.",
     groupParentClosed: "Overgruppen er også lukket. Genåbn den, så kommer denne gruppe med.",
+    subgroupClosedByTheta: "En af gruppens undergrupper er lukket af Thetas team. Skriv til Theta, hvis gruppen skal slettes.",
     memberToPost: "Ilanngussillutit allanniaruit eqimattamut ilaasortaasiaqarputit.",
     groupNotFound: "Eqimattaq nassaarineqanngilaq.",
     onlyParentAdminsCreateSubgroups:
@@ -273,7 +276,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "groupAlreadyClosed", "groupNotClosed", "groupParentClosed",
+    "groupAlreadyClosed", "groupNotClosed", "groupParentClosed", "subgroupClosedByTheta",
     "ancestorOrParent", "audienceTopLevel", "cannotPromoteSuspended", "cannotSuspendStaff",
     "descriptionTooLong", "detachNeedsPrivacy", "enterYourEmail", "followMember",
     "followPublicOnly", "groupChatInCall", "groupCreationCodeInvalid", "groupCreationLinkInvalid",

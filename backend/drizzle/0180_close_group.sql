@@ -268,12 +268,13 @@ BEGIN
   DELETE FROM notifications n WHERE n.group_id = ANY (subtree);
   -- A chat message's row names its conversation, not the group (producers.ts,
   -- `directMessage`): without this the mail bundle would still send an unread
-  -- one, excerpt and chat title. Found through the seats, the per-user index.
+  -- one, excerpt and chat title. So does a failed chat upload's (1021,
+  -- `mediaFailed`). Found through the seats, the per-user index.
   DELETE FROM notifications n
    USING conversations c
    WHERE c.group_id = ANY (subtree)
      AND n.user_id IN (SELECT cp.user_id FROM conversation_participants cp WHERE cp.conversation_id = c.id)
-     AND n.notification_type = 1016
+     AND n.notification_type IN (1016, 1021)
      AND n.data->>'conversation_id' = c.id::text;
 
   -- One statement, so the sweep in the trigger sees the whole subtree closed.
@@ -341,15 +342,29 @@ AS $$
      AND app_is_platform_admin()
 $$;--> statement-breakpoint
 
+-- Whether every sub-group of a group is closed, for the hard delete's refusal:
+-- its admins cannot see a closed sub-group, so "delete the sub-groups first"
+-- would ask the impossible. Answers a boolean about the children of a group
+-- whose id the caller already holds; false when it has none.
+CREATE OR REPLACE FUNCTION app_group_children_all_closed(p_group_id bigint) RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = public, pg_temp
+AS $$
+  SELECT coalesce(bool_and(g.deleted_at IS NOT NULL), false)
+    FROM groups g WHERE g.parent_id = p_group_id
+$$;--> statement-breakpoint
+
 REVOKE ALL ON FUNCTION app_close_group(bigint) FROM PUBLIC;--> statement-breakpoint
 REVOKE ALL ON FUNCTION app_reopen_group(bigint) FROM PUBLIC;--> statement-breakpoint
 REVOKE ALL ON FUNCTION app_staff_group_states(bigint[]) FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION app_group_children_all_closed(bigint) FROM PUBLIC;--> statement-breakpoint
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'theta_app') THEN
     EXECUTE 'GRANT EXECUTE ON FUNCTION app_close_group(bigint) TO theta_app';
     EXECUTE 'GRANT EXECUTE ON FUNCTION app_reopen_group(bigint) TO theta_app';
     EXECUTE 'GRANT EXECUTE ON FUNCTION app_staff_group_states(bigint[]) TO theta_app';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION app_group_children_all_closed(bigint) TO theta_app';
   END IF;
 END
 $$;--> statement-breakpoint
