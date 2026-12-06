@@ -29,7 +29,6 @@ export default defineMessages({
     sampleText:
       "Vi mødes i fælleshaven på lørdag kl. 10 og sætter løg. Tag gerne handsker med, så sørger vi for kaffe.",
     sampleLink: "Se hele planen",
-    comingSoon: "Kommer snart",
 
     experimentalTitle: "Eksperimentelt – Indstillinger",
     experimentalHeading: "Eksperimentelt",
@@ -68,7 +67,6 @@ export default defineMessages({
     sampleText:
       "We meet in the community garden on Saturday at 10 to plant bulbs. Bring gloves if you have them, and we will bring coffee.",
     sampleLink: "See the whole plan",
-    comingSoon: "Coming soon",
 
     experimentalTitle: "Experimental – Settings",
     experimentalHeading: "Experimental",
@@ -109,7 +107,6 @@ export default defineMessages({
     sampleText:
       "Arfininngornermi nal. 10 naatsiivimmi ataatsimoorussatsinni naapissaagut naasunillu ikkussuissalluta. Aaqqatinik nassarniaritsi, uagut kaffimik nassassaagut.",
     sampleLink: "Pilersaarut tamaat takuuk",
-    comingSoon: "Qanittumi takkutissaaq",
 
     experimentalTitle: "Misiliut - Inissiiffiit",
     experimentalHeading: "Misiliutit",

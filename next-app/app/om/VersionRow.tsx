@@ -10,17 +10,13 @@ type T = (typeof m)["da"];
  * hooks, so both can use it.
  */
 
-// Display version as major.minor.commit, e.g. "0.8.f42115f".
-// The patch number from package.json is dropped in favour of the build commit.
-export function formatVersion(
-  version: string | null,
-  commit: string | null,
-  t: T,
-): string {
+// Display version as major.minor, e.g. "0.8". The patch number from
+// package.json is dropped: the build commit follows after a dot (`update`),
+// "0.8 · f42115f", so it is not read as a third number.
+export function formatVersion(version: string | null, t: T): string {
   if (!version) return t.unknown;
   const [major, minor] = version.split(".");
-  if (!commit) return `${major}.${minor}`;
-  return `${major}.${minor}.${commit}`;
+  return `${major}.${minor}`;
 }
 
 export function formatBuildDate(
@@ -48,7 +44,7 @@ export function VersionRow({
 }: {
   label: string;
   value: string;
-  /** A second number after a dot, as the app's update: "1.0.14 (1) · 01a24252". */
+  /** A second number after a dot: the build commit, "0.8 · 829bdaae0", or the app's update, "1.0.14 (1) · 01a24252". */
   update?: string | null;
   /** After a dot, in the label's grey: "opdateret 4. december 2026". */
   note?: string;

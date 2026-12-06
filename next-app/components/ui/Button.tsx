@@ -46,6 +46,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
    * `<button>` — for a `<Link>` that should look like a button. The child
    * keeps its own props; only the classes are merged (its `className` wins,
    * as it does for a plain Button).
+   * Client components only: from a server component the child can arrive as a
+   * lazy reference, which `Children.only` throws on. Use `ButtonLink` there.
    */
   asChild?: boolean;
 }

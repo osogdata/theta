@@ -18,7 +18,7 @@ import { CHANGELOG_PATH } from "@/lib/changelogCategories";
 import { BulbIcon } from "@/components/HeaderIcons";
 import { Card } from "@/components/ui/Card";
 import { LoadGate } from "@/components/ui/Loading";
-import { Button } from "@/components/ui/Button";
+import { ButtonLink } from "@/components/ui/ButtonLink";
 import { AppVersionRow } from "./AppVersionRow";
 import { HelpList } from "./HelpList";
 import { formatVersion, VersionRow } from "./VersionRow";
@@ -280,17 +280,18 @@ function GetTheApp({ t, locale }: { t: T; locale: Locale }) {
       <h2 className={SIDE_H2}>{t.appHeading}</h2>
       <p className={`mt-2 ${BODY}`}>{getTheApp[locale].aboutBody}</p>
       {/* The site's own button, as on /hent-appen and the error pages. */}
-      <Button asChild className="mt-3">
-        <Link href={GET_THE_APP_PATH}>{t.appButton}</Link>
-      </Button>
+      <ButtonLink href={GET_THE_APP_PATH} className="mt-3">
+        {t.appButton}
+      </ButtonLink>
     </Box>
   );
 }
 
 /**
  * Every version there is, for "which one do you have?": the web's build, the
- * server's, the newest in each store (they can differ, OSO-1682), and in the
- * app the build this phone runs. One the server cannot say reads "ukendt".
+ * server's, the newest app for each phone (they can differ, OSO-1682), and in
+ * the app the build this phone runs. A web or server version the server cannot
+ * say reads "ukendt"; an app version it cannot say is left out.
  */
 function Versions({
   t,
@@ -321,32 +322,26 @@ function Versions({
       <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[15px]">
         <VersionRow
           label={t.versionWeb}
-          value={formatVersion(frontend.version, frontend.commit, t)}
+          value={formatVersion(frontend.version, t)}
+          update={frontend.commit}
           note={updated(frontend.builtAt)}
           builtAt={frontend.builtAt}
           locale={locale}
         />
         <VersionRow
           label={t.versionServer}
-          value={formatVersion(
-            server?.version ?? null,
-            server?.commit ?? null,
-            t,
-          )}
+          value={formatVersion(server?.version ?? null, t)}
+          update={server?.commit ?? null}
           note={updated(server?.builtAt)}
           builtAt={server?.builtAt ?? null}
           locale={locale}
         />
-        <VersionRow
-          label={t.versionIphone}
-          value={meta?.latestApp.ios ?? t.unknown}
-          locale={locale}
-        />
-        <VersionRow
-          label={t.versionAndroid}
-          value={meta?.latestApp.android ?? t.unknown}
-          locale={locale}
-        />
+        {meta?.latestApp.ios && (
+          <VersionRow label={t.versionIphone} value={meta.latestApp.ios} locale={locale} />
+        )}
+        {meta?.latestApp.android && (
+          <VersionRow label={t.versionAndroid} value={meta.latestApp.android} locale={locale} />
+        )}
         {/* Only in the app, which says on <html> which build it is. */}
         <AppVersionRow />
       </dl>

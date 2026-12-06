@@ -22,8 +22,6 @@ import { passwordReady } from "./logic";
  * Konto (next-app/app/indstillinger/konto/page.tsx): read-only profile facts,
  * the password and the account's deletion; for someone granted an experiment
  * the app has, its switch (the web's /indstillinger/eksperimentelt, OSO-1075).
- * "To-faktor-godkendelse" and "Aktive
- * sessioner" are "Kommer snart" on the web and left out (spec §0.4).
  */
 export function AccountScreen() {
   const { dockSpace, me, openPath } = useShell();

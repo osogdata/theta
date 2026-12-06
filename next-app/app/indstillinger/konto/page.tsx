@@ -9,12 +9,10 @@ import { DeleteAccountDialog } from "@/components/DeleteAccountDialog";
 import { EmailChangeModal } from "@/components/EmailChangeModal";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/settingsAccount";
-import ms from "@/lib/i18n/messages/settings";
 import { SettingsPage } from "@/components/SettingsSidebar";
 
 export default function KontoPage() {
   const t = useT(m);
-  const ts = useT(ms);
   useTitle(t.title);
   const { data: me, isLoading } = useMe();
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
@@ -103,24 +101,6 @@ export default function KontoPage() {
             >
               {me?.hasPassword === false ? t.choose : t.change}
             </button>
-          </div>
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-foreground">{t.twoFactor}</p>
-              <p className="text-xs text-muted-foreground">{t.twoFactorHint}</p>
-            </div>
-            <span className="px-3 py-1 text-xs font-medium text-subtle-foreground bg-muted rounded-full">
-              {ts.comingSoon}
-            </span>
-          </div>
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium text-foreground">{t.sessions}</p>
-              <p className="text-xs text-muted-foreground">{t.sessionsHint}</p>
-            </div>
-            <span className="px-3 py-1 text-xs font-medium text-subtle-foreground bg-muted rounded-full">
-              {ts.comingSoon}
-            </span>
           </div>
         </div>
       </div>

@@ -1,5 +1,5 @@
-import type { components, Me, Page } from "@theta/api-client";
-import { thetaApi, dataOf, pageOf, unwrapV1 } from "./theta";
+import type { components, Me } from "@theta/api-client";
+import { thetaApi, dataOf, unwrapV1 } from "./theta";
 import type { QueryClient } from "@tanstack/react-query";
 import { clearDrafts } from "@/lib/hooks/useDraft";
 import { setVerificationRule } from "@/lib/verificationSheet";
@@ -140,39 +140,6 @@ async function discardCachedShells(): Promise<void> {
   } catch {
     // No Cache Storage, or blocked site data. Nothing was cached either.
   }
-}
-
-/**
- * My live logins, newest first. Cursor-paged (D4).
- *
- * NOT DEAD, THOUGH NOTHING CALLS IT YET — same standing as `useLeaveGroup`. A
- * dead-export sweep will keep finding this and `revokeSession`: the route pair
- * is live and serializes `can.revoke`, and `app/indstillinger/konto/page.tsx`
- * ships the "Aktive sessioner / Se og afslut aktive logins" row with a
- * "Kommer snart" chip where the list belongs. This is the missing half of a
- * shipped screen, not cruft. Delete it only if that row goes with it.
- */
-export async function listSessions(cursor?: string | null): Promise<Page<Session>> {
-  return pageOf<Session>(
-    await thetaApi.http.GET("/sessions", {
-      params: { query: cursor ? { cursor } : {} },
-    }),
-  );
-}
-
-/**
- * Revoke one session. See `listSessions` for why this has no caller yet.
- *
- * `204` for a session that is yours, one that is somebody else's and one that
- * never existed — session ids are walkable, so a status that differed would
- * count the site's live sessions for anyone who asked.
- */
-export async function revokeSession(id: Session["id"] | number): Promise<void> {
-  unwrapV1<null>(
-    await thetaApi.http.DELETE("/sessions/{id}", {
-      params: { path: { id: Number(id) } },
-    }),
-  );
 }
 
 /**
