@@ -958,9 +958,12 @@ export function EventComposer({
     formDraft.forget();
     seedForm(initialRef.current);
     setShowMissing(false);
-    onClose();
     // A new event is opened, not left behind on the page the composer was on.
-    if (!isEdit && eventId !== undefined) router.push(`/begivenheder/${eventId}`);
+    // It REPLACES that page and does not close the composer as well: on
+    // /begivenheder/opret closing is `router.back()`, which lands after the
+    // push and took the person back to where they came from.
+    if (!isEdit && eventId !== undefined) router.replace(`/begivenheder/${eventId}`);
+    else onClose();
   }
 
   /** The typed list, after its event was saved; a failure leaves the event saved and the list to retry. */

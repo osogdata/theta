@@ -17,7 +17,8 @@ import m from "@/lib/i18n/messages/events";
  * DRAFT ARRIVING BY LINK — the bot's `propose_event` tool hands a member one
  * (backend/src/modules/llm-bot/tools/propose-event.ts) — seeds the fields
  * (`titel`, `beskrivelse`, `sted`, `start`, `slut`), read once: the form is the
- * person's from then on. Done, sent or not, it goes back where it came from.
+ * person's from then on. Sent, it opens the new event in this page's place;
+ * cancelled, it goes back where it came from.
  */
 export default function OpretBegivenhedPage() {
   return (

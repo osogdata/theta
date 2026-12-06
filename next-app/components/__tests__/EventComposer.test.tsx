@@ -32,7 +32,8 @@ import type { ReactNode } from "react";
 const myGroupsQuery = vi.hoisted(() => ({ current: undefined as unknown }));
 // A created event is opened (`router.push`); the address it went to is here.
 const routerPush = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: routerPush }) }));
+const routerReplace = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: routerPush, replace: routerReplace }) }));
 vi.mock("@/lib/hooks/useMyGroups", () => ({ useMyGroups: () => myGroupsQuery.current }));
 // The reader is an admin of both, so either can be a co-organizer (OSO-1488).
 const ADMIN = { status: "active", role: "admin" };
@@ -1567,11 +1568,12 @@ describe("EventComposer — who organizes a new event", () => {
   });
 
   it("asks a member of several groups for one, in a select", async () => {
-    render(<EventComposer open onClose={() => {}} />, { wrapper });
+    const onClose = vi.fn();
+    render(<EventComposer open onClose={onClose} />, { wrapper });
 
     // Required, and marked so like Navn and Dato.
     const select = arranger();
-    routerPush.mockClear();
+    routerReplace.mockClear();
     fillAndSave();
     // No group yet, and `POST /events` needs one: said under the field, not
     // by a greyed-out button, and nothing is sent.
@@ -1584,8 +1586,10 @@ describe("EventComposer — who organizes a new event", () => {
     fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
     await waitFor(() => expect(created).not.toBeNull());
     expect(created).toMatchObject({ groupIds: [20] });
-    // And then to the new event, not back where the composer was opened.
-    await waitFor(() => expect(routerPush).toHaveBeenCalledWith("/begivenheder/5"));
+    // And then to the new event, not back where the composer was opened:
+    // closing too would be the page's `router.back()`, which wins.
+    await waitFor(() => expect(routerReplace).toHaveBeenCalledWith("/begivenheder/5"));
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("names an empty name instead of greying out the button", () => {
