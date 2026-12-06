@@ -123,12 +123,31 @@ export function useComments(postId: number, focused: boolean, options: { enabled
   });
 }
 
-/** The @-autocomplete's people: the group's members matching what is typed after `@`. */
-export function useMentionCandidates(groupId: number, q: string | null) {
+/**
+ * Whom an @ can name: a group's members, or (OSO-1643, D10) a GROUPLESS
+ * event's organizers and the people going or interested. Its discussion is
+ * filed under a hidden group nobody is a member of, so never that group's.
+ */
+export type MentionSource = number | { eventId: number };
+
+/** The @-autocomplete's people: the source's people matching what is typed after `@`. */
+export function useMentionCandidates(source: MentionSource, q: string | null) {
   const api = useApi();
+  const qc = useQueryClient();
+  const eventId = typeof source === "number" ? null : source.eventId;
   return useQuery({
-    queryKey: ["comments", "members", groupId, q],
-    queryFn: async () => (await api.groupMembers(groupId, q ?? "")).data.map((m) => m.user),
+    queryKey: eventId === null ? ["comments", "members", source, q] : ["comments", "eventPeople", eventId, q],
+    queryFn: async () => {
+      if (eventId === null) return (await api.groupMembers(source as number, q ?? "")).data.map((m) => m.user);
+      // An event's people are few and come whole (no search on the server): read once a minute, matched here.
+      const people = await qc.fetchQuery({
+        queryKey: ["comments", "eventPeople", eventId],
+        queryFn: async () => (await api.eventMentionCandidates(eventId)).data,
+        staleTime: 60_000,
+      });
+      const typed = (q ?? "").trim().toLocaleLowerCase();
+      return people.filter((u) => !typed || (u.name ?? "").toLocaleLowerCase().includes(typed));
+    },
     enabled: q !== null,
     staleTime: 60_000,
     placeholderData: (prev) => prev,

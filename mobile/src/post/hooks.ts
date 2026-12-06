@@ -45,11 +45,13 @@ export function quickReactions(used: readonly QuickReaction[] = []): QuickReacti
  * under the finger. The key is EmojiPickerSheet's for the same group, so "+"
  * opens on the same answer.
  */
-export function useQuickReactions(groupId: number): QuickReaction[] {
+export function useQuickReactions(groupId: number | null): QuickReaction[] {
   const api = useApi();
+  // `null`: no group's own emoji (a groupless event's post, OSO-1643), the picker's key for none.
+  const ids = groupId === null ? [] : [groupId];
   const q = useQuery({
-    queryKey: ["dm", "emojiFrequencies", String(groupId)],
-    queryFn: async () => (await api.emojiFrequencies([groupId])).data,
+    queryKey: ["dm", "emojiFrequencies", ids.join(",")],
+    queryFn: async () => (await api.emojiFrequencies(ids)).data,
     staleTime: 60_000,
   });
   return useMemo(() => quickReactions(q.data), [q.data]);

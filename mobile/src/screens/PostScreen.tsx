@@ -16,6 +16,7 @@ import { GONE, isGone, useComments, usePost } from "../comments/hooks";
 import { threadRows, useOwnComments, type ThreadRow } from "../comments/visibility";
 import { GroupHeader } from "../group/GroupHeader";
 import { useGroup } from "../group/hooks";
+import { grouplessEventOf } from "../events/discussion";
 import { SuspensionNotice } from "../group/SuspensionNotice";
 import { FIXTURES } from "../config";
 import { useApi, useOnScreen } from "../dm/hooks";
@@ -83,7 +84,9 @@ export function PostScreen({ id, slug, commentIds, focusComposer = false }: { id
   const actions = useCardActions();
   const post = usePost(id, focused);
   const offline = useOffline();
-  const group = useGroup(slug ?? post.data?.group.slug);
+  // A GROUPLESS event's post (OSO-1643) is filed under a hidden group that 404s to everybody: never asked for.
+  const grouplessEventId = grouplessEventOf(post.data);
+  const group = useGroup(grouplessEventId !== null ? undefined : (slug ?? post.data?.group.slug));
   // OSO-931: a non-member reading a PUBLIC post. Its thread is the group's
   // content and stays members-only, so it is not asked for (it would 404 on
   // every poll); the group's own header — join, apply — stands in for it.
@@ -316,7 +319,7 @@ export function PostScreen({ id, slug, commentIds, focusComposer = false }: { id
           <CommentRow
             reply={r.reply}
             comment={c}
-            group={p.group}
+            group={grouplessEventId !== null ? null : p.group}
             selfId={selfId}
             t={t}
             unread={targets.has(c.id) || unread.has(c.id)}
@@ -368,7 +371,9 @@ export function PostScreen({ id, slug, commentIds, focusComposer = false }: { id
           <CommentBox
             ref={box}
             post={p}
-            allowAnonymous={group.data ? group.data.allowAnonymousPosts : undefined}
+            // A groupless event's discussion takes no anonymous comments (OSO-1643).
+            allowAnonymous={grouplessEventId !== null ? false : group.data ? group.data.allowAnonymousPosts : undefined}
+            grouplessEventId={grouplessEventId ?? undefined}
             me={me}
             selfId={selfId}
             target={target}

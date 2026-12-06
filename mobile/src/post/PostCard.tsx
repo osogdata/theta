@@ -49,6 +49,7 @@
  * sheet — OSO-927), link previews, read marks.
  */
 import { reportable } from "../report/routes";
+import { grouplessEventOf } from "../events/discussion";
 import { useSingleTap } from "../ui/useDoubleTap";
 import { gateBlocks } from "../verification/gate";
 import * as Clipboard from "expo-clipboard";
@@ -306,6 +307,8 @@ function PostCardBody(props: PostCardProps) {
   const hasBody = !!text.trim() || blockImages(post.bodyBlocks) > 0 || !!post.bodyBlocks?.some((b) => b.type === "rule");
   const permalink = postPermalink(post);
   const eventPost = !!post.permalink?.startsWith("/begivenheder/");
+  // A groupless event's post (OSO-1643): its group is hidden, never asked for.
+  const groupless = grouplessEventOf(post) !== null;
   const shareUrl = postShareUrl(post);
   // As the web: the YouTube links become a player (and rows, OSO-1520); the card is for the first OTHER link.
   const links = bodyLinks(post);
@@ -460,7 +463,9 @@ function PostCardBody(props: PostCardProps) {
       }
       case "flag":
         // Its own page, over this one: the card says "Anmeldt ✓" once it is sent.
-        return openReport({ kind: "post", id: post.id, groupId: post.group.id }, () => {
+        // The group only for its rules, which only its route uses: a groupless event's post (OSO-1643)
+        // goes to Theta alone (`can.flag` false), and its group is hidden.
+        return openReport({ kind: "post", id: post.id, groupId: post.can.flag ? post.group.id : undefined }, () => {
           setFlagged(true);
           say(tm.reported);
         });
@@ -707,7 +712,7 @@ function PostCardBody(props: PostCardProps) {
             <LikeButton
               ref={likeButton}
               summary={summary}
-              group={post.group}
+              group={groupless ? null : post.group}
               t={t}
               onPick={toggle}
               disabled={!post.can.react}
@@ -759,7 +764,7 @@ function PostCardBody(props: PostCardProps) {
                     <CommentRow
                       reply={r.reply}
                       comment={r.comment}
-                      group={post.group}
+                      group={groupless ? null : post.group}
                       selfId={selfId}
                       t={t}
                       unread={isUnread(r.comment)}
@@ -796,7 +801,8 @@ function PostCardBody(props: PostCardProps) {
       {!pending && (
         <ShareSheet
           open={sharing}
-          groupSlug={post.group.slug}
+          // Not a groupless event's hidden group (OSO-1643), which 404s to everybody.
+          groupSlug={groupless ? undefined : post.group.slug}
           isPublic={post.isPublic}
           t={t}
           onClose={() => setSharing(false)}

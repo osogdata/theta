@@ -31,6 +31,8 @@ import { useLocale, useT } from "../i18n";
 import common from "../i18n/messages/common";
 import events from "../i18n/messages/events";
 import native from "../i18n/messages/eventForm";
+import grouplessMessages from "../i18n/messages/groupless";
+import type { MentionSource } from "../comments/hooks";
 import pinMessages from "../i18n/messages/pin";
 import { stackHref } from "../shell/routes";
 import { useShell } from "../shell/Shell";
@@ -63,6 +65,7 @@ import {
   formDiffers,
   initialForm,
   localToIso,
+  NO_GROUP,
   patchOf,
   problems,
   publicity,
@@ -101,6 +104,7 @@ export function EventForm({ editEvent, section, draft, defaultGroupId }: { editE
   const tm = useT(m);
   const te = useT(events);
   const tn = useT(native);
+  const tg = useT(grouplessMessages);
   const ta = useT(attendanceAdmin);
   const tc = useT(common);
   const tp = useT(cPin);
@@ -140,8 +144,11 @@ export function EventForm({ editEvent, section, draft, defaultGroupId }: { editE
   const [cover, setCover] = useState<LocalFile | null>(null);
   /** Where the held cover's square sits (OSO-1429), sent with it. */
   const [coverSquareAt, setCoverSquareAt] = useState<number | undefined>(undefined);
-  /** The held cover's upload, and which group's scope it was minted in: reused while that group stays chosen. */
-  const [coverUpload, setCoverUpload] = useState<{ id: number; scope: number } | null>(null);
+  /**
+   * The held cover's upload, and which group's scope it was minted in (`null`:
+   * a groupless event's own, OSO-1643): reused while that still holds.
+   */
+  const [coverUpload, setCoverUpload] = useState<{ id: number; scope: number | null } | null>(null);
   const [crop, setCrop] = useState<CropSource | null>(null);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -168,7 +175,8 @@ export function EventForm({ editEvent, section, draft, defaultGroupId }: { editE
 
   // A member of exactly one group: that group's, written into the form and the baseline once (the web's OSO-995).
   if (soleGroup === "undecided" && !isEdit && myGroups.length > 0) {
-    const sole = myGroups.length === 1 && form.groupIds.length === 0 ? myGroups[0]!.id : null;
+    // Not over a restored "Ingen gruppe" (OSO-1643): that is an answer too.
+    const sole = myGroups.length === 1 && form.groupIds.length === 0 && !form.groupless ? myGroups[0]!.id : null;
     setSoleGroup(sole === null ? "none" : "written");
     if (sole !== null) {
       setForm((f) => ({ ...f, groupIds: [sole] }));
@@ -188,6 +196,8 @@ export function EventForm({ editEvent, section, draft, defaultGroupId }: { editE
   const parsedInvites = useMemo(() => parseInviteEmails(form.inviteEmails), [form.inviteEmails]);
   const advancedOpen = advancedChoice ?? advancedStartsOpen(baseline, editEvent, restored);
   const scopeGroupId = form.groupIds.find((id) => myGroups.some((g) => g.id === id)) ?? form.groupIds[0];
+  // Whom the description's @ names: a groupless event's own people once it exists (OSO-1643), else the group's members.
+  const mentionSource: MentionSource | undefined = editEvent?.groupless ? { eventId: editEvent.id } : scopeGroupId;
   const pub = publicity(form, myGroups, groups, editEvent);
   const missing = problems(form, section);
   const untilProblemText = missing.repeatUntil === "oneDate" ? tm.repeatUntilOneDate : tm.repeatUntilMissing;
@@ -317,13 +327,15 @@ export function EventForm({ editEvent, section, draft, defaultGroupId }: { editE
     try {
       let coverId = coverUpload?.id;
       if (cover) {
-        if (scopeGroupId === undefined) return Alert.alert(tm.chooseGroupBeforeCover);
-        if (!coverUpload || !form.groupIds.includes(coverUpload.scope as never)) {
+        // A groupless event's cover is its own scope, naming no group (OSO-1643).
+        const scope = form.groupless ? null : scopeGroupId;
+        if (scope === undefined) return Alert.alert(tm.chooseGroupBeforeCover);
+        if (!coverUpload || (coverUpload.scope === null ? !form.groupless : form.groupless || !form.groupIds.includes(coverUpload.scope as never))) {
           setUploading(true);
           try {
-            const up = await api.uploadCover(cover, { type: "cover", id: scopeGroupId }, coverSquareAt);
+            const up = await api.uploadCover(cover, scope === null ? { type: "event_cover" } : { type: "cover", id: scope }, coverSquareAt);
             coverId = up.id as number;
-            setCoverUpload({ id: coverId, scope: scopeGroupId });
+            setCoverUpload({ id: coverId, scope });
           } catch (e) {
             return Alert.alert(serverMessage(e, tm.coverUploadFailed));
           } finally {
@@ -536,7 +548,8 @@ export function EventForm({ editEvent, section, draft, defaultGroupId }: { editE
             );
           }}
         />
-        {!isEdit && (
+        {/* A groupless event does not repeat (OSO-1643). */}
+        {!isEdit && !form.groupless && (
           <PickerRow
             icon="repeat-outline"
             label={tm.repeatLabel}
@@ -627,25 +640,27 @@ export function EventForm({ editEvent, section, draft, defaultGroupId }: { editE
       label={tm.descriptionAria}
       heading={tm.descriptionLabel}
       placeholder={tm.descriptionPlaceholder}
-      groupId={scopeGroupId}
+      groupId={mentionSource}
     />
   );
   const faqField = (
-    <FaqEditor items={form.faq} onChange={(update) => setForm((f) => ({ ...f, faq: update(f.faq) }))} groupId={scopeGroupId} folded={!section} />
+    <FaqEditor items={form.faq} onChange={(update) => setForm((f) => ({ ...f, faq: update(f.faq) }))} groupId={mentionSource} folded={!section} />
   );
 
   const candidates = signupCandidates(form, myGroups, editEvent);
   const chosenSignup = candidates.find((g) => g.id === form.signupGroupId);
   const sole = candidates.length === 1 ? candidates[0] : undefined;
   const signupUrl = editEvent ? `${THETA_URL}${eventSignupPagePath(editEvent.id)}` : "";
-  const signupOn = pub.signupOffered && form.openSignup;
+  // A groupless event takes sign-ups by its link by itself (OSO-1643): no switch, and no group to join.
+  const signupOn = form.groupless || (pub.signupOffered && form.openSignup);
+  const groupSignup = signupOn && !form.groupless;
   /** Under "Offentlig begivenhed", which it rides on: indented on a rule. */
   const indent = (row: ReactNode) => <View style={[styles.indent, { borderLeftColor: t.border }]}>{row}</View>;
   // Åbent link: who can open it and sign up, and how many.
   const openLinkFields = (
     <>
       <Section title={tm.openLinkHeading} footer={signupOn && sole && chosenSignup?.joinsAsRequest ? tm.signupJoinIsRequest : undefined}>
-        <SwitchRow label={tm.publicEvent} hint={tm[pub.helper]} value={pub.publicOn} disabled={pub.locked} onChange={(next) => set({ isPublic: next })} />
+        {!form.groupless && <SwitchRow label={tm.publicEvent} hint={tm[pub.helper]} value={pub.publicOn} disabled={pub.locked} onChange={(next) => set({ isPublic: next })} />}
         {pub.signupOffered && indent(<SwitchRow label={tm.openSignup} hint={tm.openSignupHelp} value={form.openSignup} onChange={(openSignup) => set({ openSignup })} />)}
         {signupOn &&
           sole &&
@@ -665,7 +680,7 @@ export function EventForm({ editEvent, section, draft, defaultGroupId }: { editE
           keyboardType="number-pad"
         />
       </Section>
-      {signupOn && !sole && (
+      {groupSignup && !sole && (
         <Section title={tm.signupJoinsGroupLabel} footer={chosenSignup?.joinsAsRequest ? tm.signupJoinIsRequest : undefined}>
           <ChoiceRow label={tm.signupJoinsNoGroup} selected={!chosenSignup} onPress={() => set({ signupGroupId: null })} />
           {candidates.map((g) => (
@@ -713,8 +728,10 @@ export function EventForm({ editEvent, section, draft, defaultGroupId }: { editE
         missingText={showMissing && missing.group ? tm.organizerMissing : undefined}
         onGroupChange={(id) => {
           const next = withArranger(form, id, myGroups);
-          setGroups(next.groupIds, { hostGroupId: next.hostGroupId });
+          setGroups(next.groupIds, { hostGroupId: next.hostGroupId, groupless: next.groupless });
         }}
+        // "Ingen gruppe" (OSO-1643): a new event only; a group event stays one.
+        onNoGroup={isEdit ? undefined : () => setGroups([], NO_GROUP)}
         onHostChange={(hostGroupId) => set({ hostGroupId })}
         // "Ny gruppe" (OSO-1385): Opret gruppe, and back here with the group,
         // which the field chooses through `onGroupChange` once the list has it.
@@ -750,6 +767,18 @@ export function EventForm({ editEvent, section, draft, defaultGroupId }: { editE
   const editorsField = editEvent?.can.manageEditors ? <EditorsSection event={editEvent} myGroups={myGroups} /> : null;
 
   /**
+   * WHO CAN FIND A GROUPLESS EVENT (OSO-1643): anybody with its link always;
+   * "Vis på Theta" lists it where public events are listed. Under "Ingen
+   * gruppe" in the whole form, with the event's own lines on an edit.
+   */
+  const visibilityField = form.groupless ? (
+    <Section title={tg.visibility} footer={form.listed ? tg.listedNote : tg.linkOnlyNote}>
+      <ChoiceRow label={tg.linkOnly} selected={!form.listed} onPress={() => set({ listed: false })} />
+      <ChoiceRow label={tg.listed} selected={form.listed} onPress={() => set({ listed: true })} />
+    </Section>
+  ) : null;
+
+  /**
    * "AVANCERET": what most events leave alone, folded away (see
    * `advancedStartsOpen`). Åbent link; the co-organizing groups (the whole
    * form only: on the event page they are the groups part's); the invitation.
@@ -760,7 +789,7 @@ export function EventForm({ editEvent, section, draft, defaultGroupId }: { editE
       {advancedOpen && (
         <>
           {openLinkFields}
-          {!section && coGroupsField}
+          {!section && !form.groupless && coGroupsField}
           <Section title={tm.invitationHeading}>
             <SwitchRow label={ta.inviteOnly} hint={ta.inviteOnlyHelp} value={form.inviteOnly} onChange={(inviteOnly) => set({ inviteOnly })} />
             {/* OSO-1340: asked of whoever requests to attend, so only while requests are taken. */}
@@ -798,6 +827,7 @@ export function EventForm({ editEvent, section, draft, defaultGroupId }: { editE
         <Section>{titleRow}</Section>
         {datesField}
         {placeField}
+        {visibilityField}
         {editorsField}
         {advancedField}
       </>
@@ -823,6 +853,7 @@ export function EventForm({ editEvent, section, draft, defaultGroupId }: { editE
           {faqField}
           {coverField}
           {arrangerField}
+          {visibilityField}
         </FormBand>
         <FormBand title={tm.timeHeading} onLayout={(e) => (at.current.timeBand = e.nativeEvent.layout.y)}>
           {datesField}

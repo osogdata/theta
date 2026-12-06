@@ -3,7 +3,7 @@ import type { EntityId } from "@theta/api-client";
 import type { ApiRequest, ApiResponse } from "../dm/transport";
 import type { DocumentFolder, ThetaDocument } from "../documents/api";
 import type { AttendanceRequest, EventDoc, Rsvp, RsvpStatus } from "../events/api";
-import { handlePostRequest } from "../post/fixtures";
+import { GROUPLESS_EVENT_ID, handlePostRequest } from "../post/fixtures";
 import type { Block, CardPost, Group, GroupSummary, UserSummary } from "../post/types";
 import type { CustomEmoji, GroupAttachment, Membership } from "./api";
 import { STORE_SHOTS } from "../config";
@@ -101,7 +101,8 @@ function event(id: number, e: Partial<EventDoc> & Pick<EventDoc, "title" | "star
     editors: [],
     hostGroup: null,
     muted: false,
-    discussionGroupId: e.groups[0].id,
+    // A groupless event's (OSO-1643) is never told.
+    discussionGroupId: e.groups[0]?.id ?? null,
     rsvpSummary: { goingCount: 0, interestedCount: 0, notGoingCount: 0 },
     myRsvp: null,
     goingAvatars: [],
@@ -114,6 +115,9 @@ function event(id: number, e: Partial<EventDoc> & Pick<EventDoc, "title" | "star
 
 /** Who has answered each event: the counts are derived from these, so an RSVP moves them. */
 const answers = new Map<number, Map<number, { user: UserSummary; status: RsvpStatus }>>();
+/** Who a groupless event's organizers removed (OSO-1643), by event, then person. */
+const removals = new Map<number, Map<number, { user: UserSummary; removedAt: string }>>();
+const PEOPLE = [ANNA, JONAS, MAJA, PETER, KAREN, LARS, SOFIE];
 /** The requests to attend an invite-only event, for its editors (OSO-1269). */
 const attendanceRequests = new Map<number, AttendanceRequest[]>();
 /** Who is asking (OSO-1340): a stranger unless said otherwise. */
@@ -204,7 +208,41 @@ function allEvents(): EventDoc[] {
       createdBy: ME,
       can: { ...can, edit: true, delete: true, manageEditors: true, manageAttendance: true },
     }),
+    // OSO-1643: the reader's own event in no group, shown on Theta, with its discussion
+    // (src/post/fixtures.ts) and one person removed (Fjern fra begivenheden, Fortryd).
+    event(GROUPLESS_EVENT_ID, {
+      title: "Loppemarked i gården",
+      groups: [],
+      groupless: true,
+      listed: true,
+      isPublic: true,
+      openSignup: true,
+      isPubliclyVisible: true,
+      startsAt: inDays(9, 10),
+      endsAt: inDays(9, 15),
+      location: "Gården, Jagtvej 12",
+      createdBy: ME,
+      description: "Ryd op i skabene og sælg det videre. Alle kan komme, du behøver ikke være med i en gruppe.",
+      postCount: 2,
+      can: { ...can, edit: true, delete: true, manageEditors: true, removeAttendees: true },
+    }),
+    // A friend's party, by its link only, and the reader removed from it: the calm line, no
+    // answer, no discussion. Not in any list (D3): opened by its address, /begivenheder/511.
+    event(511, {
+      title: "Sofies fødselsdag",
+      groups: [],
+      groupless: true,
+      isPublic: true,
+      openSignup: true,
+      isPubliclyVisible: true,
+      startsAt: inDays(6, 19),
+      location: "Hos Sofie",
+      createdBy: SOFIE,
+      viewerRemoved: true,
+      can: { ...can, rsvp: false, rsvpGoing: false, comment: false, commentWithAttachment: false, readDiscussion: false },
+    }),
   ];
+  removals.set(GROUPLESS_EVENT_ID, new Map([[LARS.id, { user: LARS, removedAt: ago(60 * 20) }]]));
   attendanceRequests.set(508, [
     { user: MAJA, status: "pending", note: "Jeg har hjulpet med drivhuset hele sommeren og vil gerne være med.", responseMessage: null, createdAt: ago(60 * 26), decidedAt: null, ...asker({ mitIdVerifiedAt: ago(60 * 24 * 90), sharedGroups: { groups: [HAVE, CYKEL], total: 3 }, can: { message: true } }) },
     { user: PETER, status: "pending", note: null, responseMessage: null, createdAt: ago(60 * 5), decidedAt: null, ...asker() },
@@ -218,6 +256,8 @@ function allEvents(): EventDoc[] {
     [503, [PETER, KAREN], [], "interested"],
     [505, [LARS], [ANNA, MAJA], null],
     [504, [ANNA, JONAS, MAJA, KAREN], [PETER], "going"],
+    [GROUPLESS_EVENT_ID, [MAJA, KAREN, SOFIE], [PETER], "going"],
+    [511, [ANNA, JONAS], [], null],
   ];
   for (const [id, going, interested, mine] of seed) {
     const m = new Map<number, { user: UserSummary; status: RsvpStatus }>();
@@ -238,7 +278,7 @@ function groupsOf(ids: number[]): GroupSummary[] {
 /** What a create or a PATCH body says, as the event document has it; absent keys are left alone. */
 function eventFields(b: Record<string, unknown>): Partial<EventDoc> {
   const out: Record<string, unknown> = {};
-  for (const k of ["title", "location", "locationUrl", "startsAt", "endsAt", "capacity", "isPublic", "isPrivate", "openSignup", "inviteOnly"]) if (k in b) out[k] = b[k];
+  for (const k of ["title", "location", "locationUrl", "startsAt", "endsAt", "capacity", "isPublic", "isPrivate", "openSignup", "inviteOnly", "listed"]) if (k in b) out[k] = b[k];
   if ("description" in b) {
     out.description = b.description;
     out.descriptionBlocks = b.description ? String(b.description).split(/\n{2,}/).map(text) : null;
@@ -392,6 +432,8 @@ export function handleTabRequest({ method, path, query, body }: ApiRequest): Api
       .filter((e) => (new Date(e.startsAt).getTime() < now) === past)
       // `?attending=me`: answered going or interested, or made by the reader.
       .filter((e) => query?.attending !== "me" || e.myRsvp === "going" || e.myRsvp === "interested" || e.createdBy?.id === ME.id)
+      // OSO-1643 (D3): a groupless event is listed when shown on Theta, or to its organizers and who answered.
+      .filter((e) => !e.groupless || e.listed || e.myRsvp === "going" || e.myRsvp === "interested" || e.createdBy?.id === ME.id)
       .sort((x, y) => (past ? y.startsAt.localeCompare(x.startsAt) : x.startsAt.localeCompare(y.startsAt)));
     return ok(rows, { page: {} });
   }
@@ -401,9 +443,11 @@ export function handleTabRequest({ method, path, query, body }: ApiRequest): Api
       ...eventFields(b),
       title: String(b.title),
       startsAt: String(b.startsAt),
-      groups: groupsOf(b.groupIds as number[]),
+      groups: groupsOf((b.groupIds as number[] | undefined) ?? []),
       createdBy: ME,
-      can: { ...can, edit: true, delete: true, manageEditors: true, manageAttendance: !!b.inviteOnly },
+      can: { ...can, edit: true, delete: true, manageEditors: true, manageAttendance: !!b.inviteOnly, removeAttendees: !!b.groupless },
+      // OSO-1643: in no group, it is public with open sign-up by itself.
+      ...(b.groupless ? { groupless: true, listed: !!b.listed, isPublic: true, openSignup: true, isPubliclyVisible: true } : {}),
     });
     allEvents().push(made);
     return { status: 201, body: { data: made, meta: {} } };
@@ -428,6 +472,12 @@ export function handleTabRequest({ method, path, query, body }: ApiRequest): Api
     const e = allEvents().find((x) => x.id === +m![1]);
     if (!e) return notFound;
     const who = [ANNA, JONAS, MAJA, PETER, KAREN, LARS, SOFIE].find((u) => u.id === +m![2]);
+    // A groupless event's co-organizer must be going or interested (OSO-1643): the form shows this message.
+    const answer = answers.get(e.id)?.get(+m[2])?.status;
+    if (method === "PUT" && e.groupless && answer !== "going" && answer !== "interested") {
+      const message = "En medarrangør skal have svaret, at de deltager eller er interesserede.";
+      return { status: 422, body: { error: { code: "validationFailed", message, fields: [{ path: "userId", code: "validationFailed", message }] } } };
+    }
     e.editors = method === "PUT" && who ? [...e.editors.filter((u) => u.id !== who.id), who] : e.editors.filter((u) => u.id !== +m![2]);
     return noContent;
   }
@@ -506,9 +556,36 @@ export function handleTabRequest({ method, path, query, body }: ApiRequest): Api
     e.can = { ...e.can, requestAttendance: e.myAttendanceRequest === null };
     return ok({ myAttendanceRequest: e.myAttendanceRequest, rsvpSummary: e.rsvpSummary, myRsvp: e.myRsvp });
   }
+  // OSO-1643 (D8): a groupless event's organizers remove a person, undo it, and list who.
+  if ((m = path.match(/^\/events\/(\d+)\/removals(?:\/(\d+))?$/))) {
+    const e = allEvents().find((x) => x.id === +m![1]);
+    if (!e?.can.removeAttendees) return notFound;
+    const list = removals.get(e.id) ?? new Map<number, { user: UserSummary; removedAt: string }>();
+    removals.set(e.id, list);
+    if (!m[2]) return method === "GET" ? ok([...list.values()].reverse()) : null;
+    const who = PEOPLE.find((u) => u.id === +m![2]);
+    if (method === "PUT" && who) {
+      list.set(who.id, { user: who, removedAt: ago(0) });
+      // Their answer and any co-organizer grant go with them.
+      answers.get(e.id)?.delete(who.id);
+      e.editors = e.editors.filter((u) => u.id !== who.id);
+      recount(e);
+    } else if (method === "DELETE") list.delete(+m[2]);
+    return noContent;
+  }
+  // OSO-1643 (D10): whom a groupless event's discussion can @-mention; a group event's is a 404.
+  if (method === "GET" && (m = path.match(/^\/events\/(\d+)\/mention-candidates$/))) {
+    const e = allEvents().find((x) => x.id === +m![1]);
+    if (!e?.groupless || !e.can.readDiscussion) return notFound;
+    const answered = [...(answers.get(e.id)?.values() ?? [])].filter((r) => r.status !== "not_going").map((r) => r.user);
+    const people = [...(e.createdBy ? [e.createdBy] : []), ...e.editors, ...answered].filter((u, i, all) => u.id !== ME.id && all.findIndex((x) => x.id === u.id) === i);
+    return ok(people.sort((x, y) => (x.name ?? "").localeCompare(y.name ?? "", "da")));
+  }
   if ((m = path.match(/^\/events\/(\d+)\/rsvp$/))) {
     const e = allEvents().find((x) => x.id === +m![1]);
     if (!e) return notFound;
+    // A person the organizers removed answers nothing (OSO-1643, D8).
+    if (e.viewerRemoved) return { status: 403, body: { error: { code: "forbidden", message: "Arrangøren har fjernet dig fra begivenheden." } } };
     const status = b.status as RsvpStatus | undefined;
     if (method === "PUT" && status === "going" && !e.can.rsvpGoing) return { status: 409, body: { error: { code: "eventAtCapacity", message: "Begivenheden er fuldt booket." } } };
     const mine = answers.get(e.id) ?? new Map();

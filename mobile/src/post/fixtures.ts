@@ -383,7 +383,8 @@ const eventPosts = [
   post(HAVE, ANNA, 60 * 3, [p("Jeg tager kage med til arbejdsdagen 🍰")], { permalink: `/begivenheder/${EVENT_ID}`, reactions: reactions(["👍", 2]) }),
   post(HAVE, PETER, 60 * 2, [p("Hvem har en trillebør, vi kan låne?")], { permalink: `/begivenheder/${EVENT_ID}` }),
 ];
-const inFeed = (x: FixturePost) => !eventPosts.includes(x) && !(STORE_SHOTS && testCases.has(x));
+// An event's discussion is the event's, never a feed's: 501's here, and the groupless one's (OSO-1643) further down.
+const inFeed = (x: FixturePost) => !x.permalink.startsWith("/begivenheder/") && !(STORE_SHOTS && testCases.has(x));
 
 // Emphasis in every weight it can sit in — the faces differ per platform
 // (interFace, src/ui/Text.tsx), so 07-feed screenshots this card. Made last so
@@ -624,6 +625,24 @@ const eventCard = testCase(
   }),
 );
 export const CHAT_CARDS = { picture: article, unread: welcome, anonymous: compost, event: eventCard };
+
+/**
+ * OSO-1643: a GROUPLESS event's discussion (src/group/fixtures-tabs.ts's 510,
+ * the reader's own). It is filed under the server's hidden host group, which
+ * answers 404 to everybody and is named as the event on the card: nothing may
+ * open it or ask for it (the fixtures do not answer for it). The reader
+ * organizes, so moderates; reports go to Theta alone (`flag` false). Made last
+ * so no id moves.
+ */
+export const GROUPLESS_EVENT_ID = 510;
+const EVENT_HOST: GroupSummary = { id: eid<"group">(990), slug: "begivenhedsvaert", name: "Loppemarked i gården" };
+const organizing = { ...member, delete: true, hide: true, flag: false, reportIllegal: true, removalNotifiesAuthor: true };
+const grouplessPosts = [
+  testCase(post(EVENT_HOST, MAJA, 60 * 5, [p("Jeg kommer med en kasse børnebøger. Er der borde nok til alle?")], { can: organizing, reactions: reactions(["👍", 3]) })),
+  testCase(post(EVENT_HOST, KAREN, 60, [p("Må man komme med kage og sælge kaffe?")], { can: organizing })),
+];
+// `discussionEvent`: how the server tells the app a post is a groupless event's (src/events/discussion.ts).
+for (const x of grouplessPosts) Object.assign(x, { permalink: `/begivenheder/${GROUPLESS_EVENT_ID}/opslag/${x.id}`, discussionEvent: { id: GROUPLESS_EVENT_ID, groupless: true } });
 
 export const PREFS: NotificationPreferences = {
   pushActivity: true, pushReactions: true, pushMentions: true, pushGroups: true, pushEvents: true, pushModeration: true, pushMessages: true, pushPosts: true, pushInvites: true,
@@ -925,7 +944,7 @@ export function handlePostRequest({ method, path, query, body }: ApiRequest): Ap
   // The directory's count (Udforsk grupper): the groups found, and those of them with no place.
   if (method === "GET" && path === "/group-count") return ok({ total: 847, withoutLocation: 812 });
   if (method === "GET" && (m = path.match(/^\/events\/(\d+)$/))) return +m[1] === EVENT_ID ? ok(EVENT) : notFound();
-  if (method === "GET" && (m = path.match(/^\/events\/(\d+)\/posts$/))) return ok(+m[1] === EVENT_ID ? eventPosts : [], { page: {} });
+  if (method === "GET" && (m = path.match(/^\/events\/(\d+)\/posts$/))) return ok(+m[1] === EVENT_ID ? eventPosts : +m[1] === GROUPLESS_EVENT_ID ? grouplessPosts : [], { page: {} });
 
   if ((m = path.match(/^\/posts\/(\d+)$/)) && !posts.has(+m[1])) {
     // A comment by its own id: its document (for editing), an edit, a delete.

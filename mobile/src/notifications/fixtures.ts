@@ -97,6 +97,8 @@ const all: Notification[] = [
   row({ type: "group_comment", text: "Anna Holm og Jonas Friis kommenterede i Fælleshaven", href: POST, min: 70, actor: ANNA, others: [JONAS], count: 2, group: HAVE }),
   row({ type: "direct_message", text: "Anna Holm sendte dig en besked", href: "/beskeder/1", min: 90, actor: ANNA }),
   row({ type: "membership_request", text: "Karen Dahl anmoder om at deltage i Fælleshaven", href: "/grupper/faelleshaven/admin/anmodninger", min: 100, actor: KAREN, unread: true, group: HAVE }),
+  // OSO-1643: a new post in a groupless event's discussion (the post fixtures' 510); no group to name.
+  row({ type: "event_post", text: "Karen Dahl skrev et nyt opslag i «Loppemarked i gården»", href: "/begivenheder/510/opslag/3035", min: 60 * 25, actor: KAREN, excerpt: "Må man komme med kage og sælge kaffe?" }),
   row({ type: "event_mention", text: "Jonas Friis nævnte dig i «Arbejdsdag i haven»", href: "/begivenheder/501", min: 60 * 26, actor: JONAS }),
   row({ type: "event_created", text: "Maja Lund oprettede begivenheden «Arbejdsdag i haven»", href: "/begivenheder/501", min: 60 * 27, actor: MAJA }),
   row({ type: "event_reminder", text: "«Arbejdsdag i haven» starter om 1 time", href: "/begivenheder/501", min: 60 * 28 }),

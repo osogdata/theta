@@ -6,7 +6,8 @@ import eventMessages from "../../../next-app/lib/i18n/messages/cEvents";
 import faqMessages from "../../../next-app/lib/i18n/messages/eventFaq";
 import organizerMessages from "../../../next-app/lib/i18n/messages/eventOrganizers";
 import nativeEvents from "../i18n/messages/events";
-import { useMentionCandidates, serverMessage } from "../comments/hooks";
+import grouplessMessages from "../i18n/messages/groupless";
+import { useMentionCandidates, serverMessage, type MentionSource } from "../comments/hooks";
 import { Avatar } from "../ui/Avatar";
 import { useApi } from "../dm/hooks";
 import { GroupTile } from "../groups/GroupTile";
@@ -30,7 +31,7 @@ import { MarkdownField } from "./MarkdownField";
  * form, OSO-1494): with no entries, only a link under the description, which
  * adds the first and puts the caret in its question.
  */
-export function FaqEditor({ items, onChange, groupId, folded = false }: { items: FaqDraft[]; onChange: (update: (items: FaqDraft[]) => FaqDraft[]) => void; groupId?: number; folded?: boolean }) {
+export function FaqEditor({ items, onChange, groupId, folded = false }: { items: FaqDraft[]; onChange: (update: (items: FaqDraft[]) => FaqDraft[]) => void; groupId?: MentionSource; folded?: boolean }) {
   const t = useTheme();
   const tm = useT(faqMessages);
   /** The entry just added, whose question takes the caret. */
@@ -152,8 +153,11 @@ export function AdvancedToggle({ title, intro, open, onToggle, band }: { title: 
  * creator: "Mig", or their name to anybody else). Locked where moving it
  * would be refused: an organizing group the reader does not administer, or
  * on an edit a group the reader is not in.
+ *
+ * "Ingen gruppe" (OSO-1643), a new event only (`onNoGroup`): first in the
+ * sheet, and beside "Ny gruppe" for a reader in no group at all.
  */
-export function ArrangerField({ form, myGroups, editEvent, viewerId, emptyText, missingText, onGroupChange, onHostChange, onNewGroup }: {
+export function ArrangerField({ form, myGroups, editEvent, viewerId, emptyText, missingText, onGroupChange, onHostChange, onNewGroup, onNoGroup }: {
   form: FormValues;
   myGroups: MyGroup[];
   editEvent?: EventDoc;
@@ -166,11 +170,14 @@ export function ArrangerField({ form, myGroups, editEvent, viewerId, emptyText, 
   onHostChange: (id: MyGroup["id"] | null) => void;
   /** "Ny gruppe" (OSO-1385): make a group, handing it to `made`. Absent until the reader's groups are read. */
   onNewGroup?: (made: (group: { id: MyGroup["id"] }) => void) => void;
+  /** "Ingen gruppe" chosen (OSO-1643); absent on an edit, where a group event stays one. */
+  onNoGroup?: () => void;
 }) {
   const t = useTheme();
   const tm = useT(organizerMessages);
   const te = useT(eventMessages);
   const tn = useT(nativeEvents);
+  const tg = useT(grouplessMessages);
   const [choosing, setChoosing] = useState(false);
   const groupId = form.groupIds[0];
   /**
@@ -215,11 +222,12 @@ export function ArrangerField({ form, myGroups, editEvent, viewerId, emptyText, 
         {myGroups.length === 0 && !foreign ? (
           <>
             <ValueRow label={emptyText} />
+            {onNoGroup && <ChoiceRow label={tg.noGroup} selected={form.groupless} onPress={onNoGroup} />}
             {newGroup && <ButtonRow label={tm.newGroupTitle} icon="add-circle-outline" onPress={newGroup} />}
           </>
         ) : (
           <NavRow
-            label={groupName ?? te.chooseGroup}
+            label={form.groupless ? tg.noGroup : (groupName ?? te.chooseGroup)}
             leading={groupId !== undefined && groupName ? <GroupTile id={groupId} name={groupName} cover={mine?.coverSquareUrl2x ?? mine?.coverImageUrl} size={28} /> : undefined}
             accessibilityHint={name}
             disabled={locked || !!foreign}
@@ -240,6 +248,17 @@ export function ArrangerField({ form, myGroups, editEvent, viewerId, emptyText, 
       <Sheet open={choosing} onClose={() => setChoosing(false)} maxHeightRatio={0.8}>
         <SheetTitle>{name}</SheetTitle>
         <ScrollView keyboardShouldPersistTaps="handled" style={{ flexShrink: 1 }}>
+          {onNoGroup && (
+            <ChoiceRow
+              label={tg.noGroup}
+              selected={form.groupless}
+              onPress={() => {
+                setChoosing(false);
+                setPending(null);
+                if (!form.groupless) onNoGroup();
+              }}
+            />
+          )}
           {myGroups.map((g) => (
             <ChoiceRow
               key={g.id}
@@ -274,7 +293,10 @@ export function ArrangerField({ form, myGroups, editEvent, viewerId, emptyText, 
  * REDAKTØRER (OSO-1228), the web's EventEditorsField: added and removed at
  * once, not with Gem, each its own PUT/DELETE; the event re-read shows the
  * list. The search is the @-mention one, in one of the event's groups at a
- * time, a group the manager is an active member of first.
+ * time, a group the manager is an active member of first. A groupless event
+ * (OSO-1643) has no group, and its co-organizers must be going or interested
+ * (a 422 otherwise): found among its people (`mention-candidates`), less
+ * the organizers already there, which leaves exactly those attendees.
  */
 export function EditorsSection({ event, myGroups }: { event: EventDoc; myGroups: MyGroup[] }) {
   const t = useTheme();
@@ -291,7 +313,8 @@ export function EditorsSection({ event, myGroups }: { event: EventDoc; myGroups:
     event.discussionGroupId ??
     event.groups[0]?.id;
   const taken = new Set([event.createdBy?.id, ...event.editors.map((u) => u.id)]);
-  const found = (useMentionCandidates(groupId ?? 0, term.trim() && groupId ? term.trim() : null).data ?? []).filter((u) => !taken.has(u.id)).slice(0, 8);
+  const source: MentionSource | undefined = event.groupless ? { eventId: event.id } : groupId;
+  const found = (useMentionCandidates(source ?? 0, term.trim() && source ? term.trim() : null).data ?? []).filter((u) => !taken.has(u.id)).slice(0, 8);
 
   const setEditor = async (userId: number, editor: boolean) => {
     setBusy(true);

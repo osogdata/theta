@@ -89,6 +89,11 @@ export function createApi(transport: Transport) {
   };
   /** The same answer's `videoHost`, for the transport's HDR step; unknown when `/meta` did not answer. */
   const videoHost = async () => (await meta().catch(() => null))?.uploads?.videoHost;
+  /** A file for a post or comment, in its scope; a video goes over TUS when the server says so. */
+  const threadUpload = async (scope: object, file: LocalFile, onProgress?: OnProgress, signal?: AbortSignal): Promise<Upload> => {
+    const video = file.type.startsWith("video/") && (await goesOverTus(file.name));
+    return uploaded(video ? await transport.uploadVideo(file, scope, onProgress, signal, await videoHost()) : await transport.upload(file, scope, onProgress, signal));
+  };
 
   return {
     ...postCalls(call),
@@ -135,12 +140,12 @@ export function createApi(transport: Transport) {
     uploadCover: (file: LocalFile, scope: object, squareAt?: number): Promise<Upload> =>
       transport.upload(file, scope, undefined, undefined, squareAt == null ? undefined : { squareAt: String(squareAt) }).then(uploaded),
 
-    /** A file for a post or comment in this group (the web's `useAttachments` scope); a video goes over TUS when the server says so. */
-    uploadToGroup: async (groupId: number, file: LocalFile, onProgress?: OnProgress, signal?: AbortSignal): Promise<Upload> => {
-      const scope = { type: "group", id: groupId };
-      const video = file.type.startsWith("video/") && (await goesOverTus(file.name));
-      return uploaded(video ? await transport.uploadVideo(file, scope, onProgress, signal, await videoHost()) : await transport.upload(file, scope, onProgress, signal));
-    },
+    /** A file for a post or comment in this group (the web's `useAttachments` scope). */
+    uploadToGroup: (groupId: number, file: LocalFile, onProgress?: OnProgress, signal?: AbortSignal): Promise<Upload> =>
+      threadUpload({ type: "group", id: groupId }, file, onProgress, signal),
+    /** OSO-1643: a file for a post or comment in a GROUPLESS event's discussion, which no group holds. */
+    uploadToEvent: (eventId: number, file: LocalFile, onProgress?: OnProgress, signal?: AbortSignal): Promise<Upload> =>
+      threadUpload({ type: "event", id: eventId }, file, onProgress, signal),
 
     /** `unreadOnly` and `q` (names only): Ulæste and the inbox's search (OSO-1280). */
     conversations: (q: { state?: "accepted" | "pending"; unreadOnly?: "true"; q?: string; ifChanged?: string; limit?: number; cursor?: string } = {}) =>

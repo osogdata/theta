@@ -49,8 +49,8 @@ const FOLD_CHARS = 300;
 
 export type CommentRowProps = BodyLinks & {
   comment: CardComment;
-  /** The post's group: its custom emoji are in the reaction picker. */
-  group: GroupSummary;
+  /** The post's group: its custom emoji are in the reaction picker; none for a groupless event's post (OSO-1643). */
+  group: GroupSummary | null;
   selfId: number | null;
   t: Theme;
   /** Lit: new since the reader's last visit, or what a notification points at. Both get the tint and the dot. */

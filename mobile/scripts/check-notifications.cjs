@@ -92,6 +92,9 @@ for (const x of every) assert(x.text.trim() && x.href.startsWith("/"), `fixture 
 eq(page2.page.hasMore, false);
 // The Maestro flow's row opens a native post screen.
 eq(routes.nativeRouteFor(every[0].href), "/grupper/faelleshaven/opslag/3000");
+// OSO-1643: a groupless event's new post opens the post itself, natively, and never a group.
+eq(routes.nativeRouteFor(every.find((x) => x.notificationType === "event_post").href), "/opslag/3035");
+eq(routes.nativeRouteFor("/begivenheder/510/opslag/3035#kommentar-5001"), "/opslag/3035?kommentar=5001");
 
 // --- the fixture server: ifChanged, and per-id results on a mark ---
 eq(fx.handleNotificationRequest({ method: "GET", path: "/notifications", query: { ifChanged: page1.meta.state } }).body.meta.unchanged, true);

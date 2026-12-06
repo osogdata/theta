@@ -11,7 +11,7 @@ import { describe } from "../post/LinkPreviewCard";
 import type { Attachment, Block, Inline, UserSummary } from "../post/types";
 import { Text } from "../ui/Text";
 import { Emoji } from "../post/Emoji";
-import { useGroupEmojis, useMentionCandidates } from "./hooks";
+import { useGroupEmojis, useMentionCandidates, type MentionSource } from "./hooks";
 import { mentionAllRank, mentionQuery, pickMention, trimMention, type Mention } from "./mentions";
 import { useLocale, useT } from "../i18n";
 import messages from "../i18n/messages/comments";
@@ -34,7 +34,7 @@ type Named = UserSummary & { name: string };
  * a pick puts `@Name ` in its place. `allowAll` offers `@alle` too, ranked as
  * the web ranks it (`mentionAllRank`) — the comment box never does.
  */
-export function MentionSuggestions({ groupId, text, caret, mentions, allowAll = false, t, onPick }: { groupId: number; text: string; caret: number; mentions: Mention[]; allowAll?: boolean; t: Theme; onPick: (next: { text: string; caret: number; mentions: Mention[] }) => void }) {
+export function MentionSuggestions({ groupId, text, caret, mentions, allowAll = false, t, onPick }: { groupId: MentionSource; text: string; caret: number; mentions: Mention[]; allowAll?: boolean; t: Theme; onPick: (next: { text: string; caret: number; mentions: Mention[] }) => void }) {
   const query = mentionQuery(text, caret);
   return <MentionList groupId={groupId} query={query?.query ?? null} allowAll={allowAll} t={t} onChoose={(m) => onPick(pickMention(text, query!, caret, mentions, m))} />;
 }
@@ -44,7 +44,7 @@ export function MentionSuggestions({ groupId, text, caret, mentions, allowAll = 
  * (src/compose/RichField.tsx) has its own query from the editor, and puts the
  * chosen person in itself.
  */
-export function MentionList({ groupId, query, allowAll = false, t, onChoose }: { groupId: number; query: string | null; allowAll?: boolean; t: Theme; onChoose: (m: Mention) => void }) {
+export function MentionList({ groupId, query, allowAll = false, t, onChoose }: { groupId: MentionSource; query: string | null; allowAll?: boolean; t: Theme; onChoose: (m: Mention) => void }) {
   const tm = useT(messages);
   const people = (useMentionCandidates(groupId, query).data ?? []).filter((u): u is Named => !!u.name).slice(0, 5);
   if (query === null) return null;

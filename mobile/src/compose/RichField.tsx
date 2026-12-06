@@ -3,6 +3,7 @@ import { Platform, Pressable, StyleSheet, UIManager, View, type StyleProp, type 
 import type { EnrichedInputStyle, EnrichedTextInputInstance, OnChangeStateEvent } from "react-native-enriched-html";
 
 import { MentionList, MentionSuggestions, useMentionTyping } from "../comments/ComposerParts";
+import type { MentionSource } from "../comments/hooks";
 import { fromMarkdown, keptMentions, toMarkdown, type Mention } from "../comments/mentions";
 import { useTheme, type Theme } from "../ui/theme";
 import { TextField } from "../ui/TextField";
@@ -69,8 +70,8 @@ type Options = {
   /** The field's accessible name. */
   label: string;
   placeholder: string;
-  /** Whose members a mention looks among: none, no mentions. */
-  groupId?: number;
+  /** Whose members a mention looks among (a groupless event's people, OSO-1643): none, no mentions. */
+  groupId?: MentionSource;
   /** `@alle` among the suggestions (a moderator's new post). */
   allowAll?: boolean;
   /** An anonymous post: @alle is not sent as a mention, so it is not drawn as one either. */

@@ -42,6 +42,8 @@ import { addEventToCalendar } from "./calendar";
 import { EventCover, InviteOnlyBadge, PublicBadge } from "./EventCard";
 import { EventAttendanceRequest } from "./EventAttendanceRequest";
 import { RemoveAttendeeButton, useOpenRemoveAttendee } from "./EventRequestsScreen";
+import { RemovedPeople, useRemoveFromEvent } from "./EventRemovals";
+import grouplessMessages from "../i18n/messages/groupless";
 import { attendeesHidden, attendeesRefused, rsvpArea, showInvitedHint } from "./attendance";
 import attendanceMessages from "../../../next-app/lib/i18n/messages/eventAttendance";
 import attendanceAdminMessages from "../../../next-app/lib/i18n/messages/eventAttendanceAdmin";
@@ -82,6 +84,7 @@ export function EventScreen({ id }: { id: number }) {
   const ta = useT(attendanceMessages);
   const tad = useT(attendanceAdminMessages);
   const tse = useT(seriesMessages);
+  const tg = useT(grouplessMessages);
   const locale = useLocale();
   const { sayFailed } = useConfirm();
   const sheet = useActionSheet();
@@ -143,6 +146,8 @@ export function EventScreen({ id }: { id: number }) {
   }, [fane, managesAttendance]); // eslint-disable-line react-hooks/exhaustive-deps -- once, on the first answer that says they may
   // "Fjern" on an attendee's row opens the Afvis page about them.
   const removeAttendee = useOpenRemoveAttendee(id);
+  // "Fjern fra begivenheden" on a groupless event (OSO-1643): asked, then done.
+  const removeFromEvent = useRemoveFromEvent(id);
   const refreshControl = useRefresh(query.refetch, attendees.refetch);
 
   const e = query.data;
@@ -183,10 +188,11 @@ export function EventScreen({ id }: { id: number }) {
    */
   const saveCover = async (file: Parameters<typeof api.uploadFile>[0], squareAt?: number) => {
     const scope = e.groups.find((g) => myGroups.data?.some((mine) => mine.id === g.id))?.id;
-    if (scope === undefined) return sayFailed(tm.coverUploadFailed);
+    // A groupless event's cover names no group (OSO-1643).
+    if (scope === undefined && !e.groupless) return sayFailed(tm.coverUploadFailed);
     setBusy("cover");
     try {
-      const up = await api.uploadCover(file, { type: "cover", id: scope }, squareAt);
+      const up = await api.uploadCover(file, scope === undefined ? { type: "event_cover" } : { type: "cover", id: scope }, squareAt);
       await api.updateEvent(id, { coverUploadId: up.id as never });
       await query.refetch();
       void qc.invalidateQueries({ queryKey: eventsKey });
@@ -328,6 +334,9 @@ export function EventScreen({ id }: { id: number }) {
               {/* On the list and not answered yet: why the ordinary button is theirs. */}
               {showInvitedHint(e) && <Text style={{ color: t.muted, fontSize: 14, fontWeight: "400" }}>{ta.youAreInvited}</Text>}
             </>
+          ) : area === "removed" ? (
+            // OSO-1643 (D8): taken off a groupless event by its organizers. Said plainly, nothing to press.
+            <Text style={{ color: t.muted, fontSize: 15, fontWeight: "400", flexShrink: 1 }}>{tg.removedFromEvent}</Text>
           ) : area === "join" ? (
             <Pressable
               // Not the first group: the drawer lists them all, and any one of them will do.
@@ -414,8 +423,8 @@ export function EventScreen({ id }: { id: number }) {
           </Block>
         )}
 
-        {/* The groups are the organizers' to change, not a co-editor's (OSO-1228). */}
-        <Block t={t} title={tm.groups} action={e.can.manageEditors ?editButton(tm.editGroups, "groups") : undefined}>
+        {/* The groups are the organizers' to change, not a co-editor's (OSO-1228). A groupless event has none (OSO-1643). */}
+        {!e.groupless && <Block t={t} title={tm.groups} action={e.can.manageEditors ?editButton(tm.editGroups, "groups") : undefined}>
           <View style={styles.chips}>
             {e.groups.map((g) => (
               <Pressable key={g.id} onPress={() => openPath(`/grupper/${encodeURIComponent(g.slug)}`)} accessibilityRole="link" style={[styles.chip, { backgroundColor: t.fill }]}>
@@ -424,7 +433,7 @@ export function EventScreen({ id }: { id: number }) {
               </Pressable>
             ))}
           </View>
-        </Block>
+        </Block>}
 
         {e.can.readDiscussion !== false && <Block t={t} title={tm.attendees}>
           <Segmented
@@ -461,10 +470,14 @@ export function EventScreen({ id }: { id: number }) {
                   {r.user.name}
                 </Text>
               </Pressable>
-              {/* An editor of an invite-only event takes somebody off the list by declining them, as on the web. */}
-              {e.can.manageAttendance === true && r.user.id !== me?.id && <RemoveAttendeeButton user={r.user} onPress={() => removeAttendee(r.user)} />}
+              {/* A groupless event's organizers remove a person from it (OSO-1643), never its creator;
+                  else an editor of an invite-only event takes somebody off the list by declining them, as on the web. */}
+              {e.can.removeAttendees === true
+                ? r.user.id !== me?.id && r.user.id !== e.createdBy?.id && <RemoveAttendeeButton user={r.user} label={tg.removeFromEventOf(r.user.name ?? "")} onPress={() => removeFromEvent(r.user)} />
+                : e.can.manageAttendance === true && r.user.id !== me?.id && <RemoveAttendeeButton user={r.user} onPress={() => removeAttendee(r.user)} />}
             </View>
           ))}
+          {e.can.removeAttendees === true && <RemovedPeople eventId={id} onOpenProfile={(userId) => openPath(`/profil/${userId}`)} />}
           {!peopleHidden && !attendees.isLoading && !attendees.isError && rows.length === 0 && (
             <Text style={[styles.muted, { color: t.subtle, paddingVertical: 12 }]}>{who === "going" ? tm.noSignUpsYet : tm.noInterested}</Text>
           )}

@@ -352,7 +352,8 @@ export function ReactionBar({
 
 type Props = {
   summary: ReactionSummary;
-  group: GroupSummary;
+  /** Whose own emoji the picker offers; none for a groupless event's post (OSO-1643), whose group is hidden. */
+  group: GroupSummary | null;
   t: Theme;
   /**
    * A tap: "Synes godt om" on or off — a comment's. Left out (a post's
@@ -392,7 +393,7 @@ export function LikeButton({ summary, group, t, onLike, onPick, children, disabl
   const tc = useT(common);
   const insets = useSafeAreaInsets();
   const { width: screenW, height: screenH } = useWindowDimensions();
-  const quick = useQuickReactions(group.id);
+  const quick = useQuickReactions(group?.id ?? null);
   const button = useRef<View>(null);
   const [bar, setBar] = useState<{ left: number; top: number } | null>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -542,7 +543,7 @@ export function LikeButton({ summary, group, t, onLike, onPick, children, disabl
         <EmojiPickerSheet
           open
           t={t}
-          groups={[group]}
+          groups={group ? [group] : []}
           noto
           selected={selected}
           onClose={() => setPicker(false)}
