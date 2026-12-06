@@ -246,8 +246,9 @@ describe("EventComposer — Personlig (OSO-1643, OSO-1714)", () => {
     render(<EventComposer open onClose={vi.fn()} />, { wrapper });
     fillRequired();
     expect(organizer()).toHaveRole("combobox");
-    expect(organizer()).toHaveAccessibleName("Søg efter en gruppe");
-    expect(organizer()).toHaveAccessibleDescription("Arrangør *");
+    // Named by its visible label (WCAG 2.5.3); the search is the placeholder.
+    expect(organizer()).toHaveAccessibleName("Arrangør *");
+    expect(organizer()).toHaveAttribute("placeholder", "Søg efter en gruppe");
 
     chooseArranger("Beta");
     expect(arrangerChip()).toHaveAccessibleName("Fjern Beta");
@@ -258,7 +259,7 @@ describe("EventComposer — Personlig (OSO-1643, OSO-1714)", () => {
     expect(arrangerChip()).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
     expect(organizer()).toHaveAttribute("aria-invalid", "true");
-    expect(organizer()).toHaveAccessibleDescription("Arrangør * Vælg en gruppe som arrangør.");
+    expect(organizer()).toHaveAccessibleDescription("Vælg en gruppe som arrangør.");
     expect(document.activeElement).toBe(organizer());
     expect(created).toBeNull();
 
@@ -266,6 +267,22 @@ describe("EventComposer — Personlig (OSO-1643, OSO-1714)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
     await waitFor(() => expect(routerReplace).toHaveBeenCalled());
     expect(created).toMatchObject({ groupIds: [11], hostGroupId: null });
+  });
+
+  it("has no ✕ on the Arrangør while a co-organizing group is there, so none is dropped", async () => {
+    render(<EventComposer open onClose={vi.fn()} defaultGroupId={11 as never} />, { wrapper });
+    fillRequired();
+    fireEvent.click(screen.getByRole("button", { name: "Avanceret" }));
+    const coSearch = screen.getByRole("combobox", { name: "Find en gruppe" });
+    fireEvent.focus(coSearch);
+    fireEvent.click(within(screen.getByRole("listbox", { name: "Forslag" })).getByRole("option", { name: /^Alfa/ }));
+    fireEvent.blur(coSearch);
+
+    expect(within(organizer().parentElement!).getByText("Beta")).toBeInTheDocument();
+    expect(arrangerChip()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
+    await waitFor(() => expect(routerReplace).toHaveBeenCalled());
+    expect(created).toMatchObject({ groupIds: [11, 10] });
   });
 
   it("says what the two types are under them, from a button that folds it out and back", () => {
@@ -331,7 +348,13 @@ describe("EventComposer — Personlig (OSO-1643, OSO-1714)", () => {
     // A group event says why there is none to choose, and offers to make one.
     fireEvent.click(groupType());
     expect(screen.getByText("Du er ikke medlem af nogen grupper endnu.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "+ Ny gruppe" })).toBeInTheDocument();
+    // A refused save has no field to focus: "+ Ny gruppe" takes it, with the reason.
+    fillRequired();
+    fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
+    const newGroup = screen.getByRole("button", { name: "+ Ny gruppe" });
+    expect(document.activeElement).toBe(newGroup);
+    expect(newGroup).toHaveAccessibleDescription("Vælg en gruppe som arrangør.");
+    expect(created).toBeNull();
     chooseNoGroup();
     fillRequired();
     fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));

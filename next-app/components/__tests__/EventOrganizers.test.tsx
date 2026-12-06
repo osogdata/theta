@@ -144,7 +144,7 @@ describe("Arrangør", () => {
     const onGroupChange = vi.fn();
     const onClear = vi.fn();
     render(field({ onGroupChange, onClear }));
-    const search = screen.getByRole("combobox", { name: "Søg efter en gruppe" });
+    const search = screen.getByRole("combobox", { name: "Arrangør *" });
     fireEvent.focus(search);
     // Haven is chosen already: only Køkkenet is offered.
     const offered = within(screen.getByRole("listbox", { name: "Forslag" })).getAllByRole("option");
@@ -261,6 +261,18 @@ describe("Arrangør: Ny gruppe", () => {
     fireEvent.click(screen.getByRole("button", { name: "+ Ny gruppe" }));
     expect(screen.getByRole("dialog", { name: "Ny gruppe" })).toBeDefined();
     expect(onGroupChange).not.toHaveBeenCalled();
+  });
+
+  it("on a new event, chooses the group it made in the search's chip", async () => {
+    const onGroupChange = vi.fn();
+    const { rerender } = setup({ onGroupChange }, [haven, made]);
+    expect(screen.getByRole("combobox", { name: "Arrangør *" })).toBeDefined();
+    create("Kooperativisme");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    rerender({ onGroupChange, myGroups: [haven, made] });
+    expect(onGroupChange).toHaveBeenCalledWith(40);
+    rerender({ onGroupChange, myGroups: [haven, made], groupId: 40 as never });
+    expect(within(screen.getByRole("combobox", { name: "Arrangør *" }).parentElement!).getByText("Kooperativisme")).toBeDefined();
   });
 
   it("chooses the group it made once the list has it, through that render's handler", async () => {

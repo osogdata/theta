@@ -73,7 +73,7 @@ export function OrganizerField({
   missingText?: string;
   /** Offer "+ Ny gruppe": only once the reader's groups are read. */
   canCreateGroup?: boolean;
-  /** A new event's ✕ on the chosen group. */
+  /** A new event's ✕ on the chosen group; none, no ✕. */
   onClear?: () => void;
 }) {
   const t = useT(m);
@@ -123,6 +123,8 @@ export function OrganizerField({
           <GroupPicker
             id="event-host-group"
             label={tGroupless.groupSearch}
+            // Named by "Arrangør *" as shown (WCAG 2.5.3); the search is its placeholder.
+            labelledBy={labelId}
             options={myGroups}
             value={groupId === undefined ? [] : [groupId]}
             onChange={(ids) => {
@@ -131,11 +133,10 @@ export function OrganizerField({
               if (next !== undefined) onGroupChange(next);
               else onClear?.();
             }}
-            fixed={() => locked}
+            fixed={() => locked || !onClear}
             disabledReason={locked ? () => t.organizerLocked : undefined}
             invalid={!!missingText}
-            // Its name is the search; "Arrangør *" says what it is for.
-            describedBy={missingText ? `${labelId} ${missingId}` : labelId}
+            describedBy={missingText ? missingId : undefined}
           />
         ) : (
           <Select
@@ -162,7 +163,16 @@ export function OrganizerField({
         )}
         {/* A button, not an option in the select: arrowing through a select picks as it goes (Chrome, Firefox on Windows and Linux). */}
         {canCreateGroup && !locked && !foreign && (
-          <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => setNewGroupOpen(true)}>
+          <Button
+            id="event-new-group"
+            type="button"
+            variant="outline"
+            size="sm"
+            className="mt-2"
+            // Focused by a refused save when there is no field: the reason is read with it.
+            aria-describedby={missingText ? missingId : undefined}
+            onClick={() => setNewGroupOpen(true)}
+          >
             {t.newGroup}
           </Button>
         )}

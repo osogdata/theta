@@ -673,7 +673,8 @@ export function EventComposer({
         : missing.start
           ? (startHalf?.date ? startTimeRef.current : startDateRef.current)
           : missing.group
-            ? document.getElementById("event-host-group")
+            ? // In no group, only "+ Ny gruppe" is there to fix it.
+              (document.getElementById("event-host-group") ?? document.getElementById("event-new-group"))
             : document.getElementById("event-repeat-until"))?.focus();
       return;
     }
@@ -1752,8 +1753,8 @@ export function EventComposer({
       missingText={showMissing && missing.group ? t.organizerMissing : undefined}
       // "+ Ny gruppe" (OSO-1385), once the reader's groups are read.
       canCreateGroup={groupsMessage === null}
-      // ✕ on the Arrangør: the next group, if any, is it (as `coGroupsField` says).
-      onClear={() => setGroups(form.groupIds.slice(1), { hostGroupId: null })}
+      // No ✕ while co-organizing groups are there: one would take the Arrangør's place, and the next pick its own.
+      onClear={form.groupIds.length > 1 ? undefined : () => setGroups([], { hostGroupId: null })}
     />
   );
   /** BEGIVENHEDSTYPE (OSO-1714): a new event's, in place of "Ingen gruppe" among the Arrangør's groups. */

@@ -236,15 +236,20 @@ export function ArrangerField({ form, myGroups, editEvent, viewerId, emptyText, 
           accessibilityRole="button"
           accessibilityLabel={tg.eventTypeInfo}
           accessibilityState={{ expanded: explained }}
-          // 20 to see, 44 to tap.
-          hitSlop={12}
-          style={({ pressed }) => pressed && { opacity: 0.5 }}
+          // 20 to see, a real 44 box to tap: hitSlop stops at the row's edge.
+          style={({ pressed }) => [styles.info, pressed && { opacity: 0.5 }]}
         >
           <Ionicons name="information-circle-outline" size={20} color={t.primary} />
         </Pressable>
       </View>
       <Section footer={explained ? `${tg.personalExplained}\n\n${tg.groupEventExplained}` : undefined}>
-        <ChoiceRow label={tg.personal} selected={form.groupless} onPress={() => form.groupless || onType(true)} />
+        <ChoiceRow label={tg.personal} selected={form.groupless} onPress={() => {
+            if (form.groupless) return;
+            // A "Ny gruppe" still waiting to be listed must not pull the event back to a group.
+            setPending(null);
+            onType(true);
+          }}
+        />
         <ChoiceRow label={tg.groupEvent} selected={!form.groupless} onPress={() => !form.groupless || onType(false)} />
       </Section>
     </>
@@ -427,7 +432,9 @@ const styles = StyleSheet.create({
   bandIntro: { fontSize: 13, fontWeight: "400", lineHeight: 18, marginTop: 2 },
   advanced: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44, paddingHorizontal: EDGE + 4, paddingTop: 20, paddingBottom: 14 },
   // As a Section's title, with the ⓘ beside it; the words wrap at large text.
-  typeHead: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: EDGE + 16, marginBottom: 6 },
+  // 44 high for the ⓘ's box, pulled up into the margin above; none below, where the card would take its taps.
+  typeHead: { flexDirection: "row", alignItems: "center", minHeight: 44, marginHorizontal: EDGE + 16, marginTop: -12 },
+  info: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   typeTitle: { flexShrink: 1, fontSize: 13, fontWeight: "500", textTransform: "uppercase", letterSpacing: 0.4 },
   note: { fontSize: 13, fontWeight: "400", lineHeight: 18, marginHorizontal: 16, marginTop: 6 },
   question: { flexDirection: "row", alignItems: "center", paddingLeft: 16, paddingRight: 4, minHeight: 48 },

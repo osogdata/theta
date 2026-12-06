@@ -28,6 +28,7 @@ export type PickerGroup = Pick<Group, "id" | "name"> &
  */
 export function GroupPicker({
   label,
+  labelledBy,
   options,
   value,
   onChange,
@@ -44,6 +45,8 @@ export function GroupPicker({
 }: {
   /** The search field's accessible name. */
   label: string;
+  /** A visible label's id to name the field by instead; `label` is then only its placeholder. */
+  labelledBy?: string;
   /** The groups that can be picked. */
   options: PickerGroup[];
   value: Group["id"][];
@@ -159,7 +162,8 @@ export function GroupPicker({
         role="combobox"
         autoComplete="off"
         value={query}
-        aria-label={label}
+        aria-label={labelledBy ? undefined : label}
+        aria-labelledby={labelledBy}
         aria-describedby={describedBy}
         aria-invalid={invalid || undefined}
         aria-autocomplete="list"
