@@ -16,8 +16,12 @@ const myGroupsQuery = vi.hoisted(() => ({ current: undefined as unknown }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
 vi.mock("@/lib/hooks/useMyGroups", () => ({ useMyGroups: () => myGroupsQuery.current }));
 vi.mock("@/components/ImageCropper", () => ({
-  ImageCropper: () => null,
-  croppedFile: (blob: Blob) => new File([blob], "c.jpg"),
+  ImageCropper: ({ onCrop }: { onCrop: (blob: Blob) => void }) => (
+    <button type="button" onClick={() => onCrop(new Blob(["x"], { type: "image/jpeg" }))}>
+      beskaer
+    </button>
+  ),
+  croppedFile: (blob: Blob) => new File([blob], "c.jpg", { type: blob.type }),
 }));
 vi.mock("@/components/RichTextInput", async () => {
   const { useImperativeHandle } = await import("react");
@@ -56,8 +60,16 @@ const GROUPS = [
 
 let created: Record<string, unknown> | null;
 let patched: Record<string, unknown> | null;
+/** Every upload's scope, in order; the id is its index + 1. */
+let uploadScopes: unknown[] = [];
 
 const server = setupServer(
+  http.post("*/api/v1/uploads", async ({ request }) => {
+    const form = await request.formData();
+    uploadScopes.push(JSON.parse(String(form.get("scope"))));
+    const id = uploadScopes.length;
+    return HttpResponse.json({ data: { id, url: `https://example.test/${id}.jpg`, kind: "image" }, meta: { requestId: "r" } });
+  }),
   http.get("*/api/v1/me", () =>
     HttpResponse.json({ error: { code: "unauthenticated", message: "x" }, meta: { requestId: "r" } }, { status: 401 }),
   ),
@@ -80,6 +92,7 @@ beforeEach(() => {
   myGroupsQuery.current = { data: GROUPS, isPending: false, isLoading: false, isLoadingError: false };
   created = null;
   patched = null;
+  uploadScopes = [];
   localStorage.clear();
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
 });
@@ -174,13 +187,60 @@ describe("EventComposer — Ingen gruppe (OSO-1643)", () => {
     expect(created).not.toHaveProperty("listed");
   });
 
-  it("is offered to somebody in no group at all, who would otherwise have nothing to choose", () => {
+  describe("with a cover", () => {
+    function cropCover() {
+      fireEvent.click(screen.getByRole("button", { name: /^(Tilføj coverbillede|Skift coverbillede)$/ }));
+      fireEvent.change(document.querySelector('input[type="file"]')!, {
+        target: { files: [new File(["x"], "c.png", { type: "image/png" })] },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "beskaer" }));
+    }
+
+    it("uploads it as the event's own cover", async () => {
+      const onClose = vi.fn();
+      render(<EventComposer open onClose={onClose} />, { wrapper });
+      fillRequired();
+      chooseNoGroup();
+      cropCover();
+      fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(uploadScopes.at(-1)).toEqual({ type: "event_cover" });
+      expect(created).toMatchObject({ groupless: true, coverUploadId: uploadScopes.length });
+    });
+
+    it("re-scopes a cover cropped while a group was chosen", async () => {
+      const onClose = vi.fn();
+      render(<EventComposer open onClose={onClose} />, { wrapper });
+      fillRequired();
+      fireEvent.change(organizer(), { target: { value: "10" } });
+      cropCover();
+      chooseNoGroup();
+      fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(uploadScopes.at(-1)).toEqual({ type: "event_cover" });
+      expect(created).toMatchObject({ groupless: true, coverUploadId: uploadScopes.length });
+    });
+  });
+
+  it("is chosen already for somebody in no group at all, who has nothing else to choose", async () => {
     myGroupsQuery.current = { data: [], isPending: false, isLoading: false, isLoadingError: false };
-    render(<EventComposer open onClose={vi.fn()} />, { wrapper });
-    expect(within(organizer()).getByRole("option", { name: "Ingen gruppe" })).toBeInTheDocument();
+    const onClose = vi.fn();
+    render(<EventComposer open onClose={onClose} />, { wrapper });
+    expect(organizer().value).toBe("none");
     expect(screen.getByText("Du er ikke medlem af nogen grupper endnu.")).toBeInTheDocument();
-    chooseNoGroup();
-    expect(linkOnly()).toBeInTheDocument();
+    expect(linkOnly()).toHaveAttribute("aria-checked", "true");
+    fillRequired();
+    fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(created).toMatchObject({ groupless: true, listed: false });
+  });
+
+  it("is not chosen while the groups are still on their way", () => {
+    myGroupsQuery.current = { data: undefined, isPending: true, isLoading: true, isLoadingError: false };
+    render(<EventComposer open onClose={vi.fn()} />, { wrapper });
+    expect(screen.queryByRole("radio", { name: "Kun dem med linket" })).toBeNull();
   });
 });
 

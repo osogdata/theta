@@ -22,6 +22,19 @@ vi.mock("@/components/RichTextInput", () => ({
   ),
 }));
 
+// Where the composer's files would go: the real hook, its scope recorded.
+const uploadScopes = vi.hoisted(() => [] as unknown[]);
+vi.mock("@/lib/hooks/useAttachments", async (orig) => {
+  const actual = await orig<typeof import("@/lib/hooks/useAttachments")>();
+  return {
+    ...actual,
+    useAttachments: ((scope: unknown, ...rest: unknown[]) => {
+      uploadScopes.push(scope);
+      return (actual.useAttachments as (...args: unknown[]) => unknown)(scope, ...rest);
+    }) as typeof actual.useAttachments,
+  };
+});
+
 import { EventDiscussion } from "../EventDiscussion";
 
 /**
@@ -207,5 +220,39 @@ describe("EventDiscussion — a public event, read by someone outside it", () =>
     expect(
       screen.getByText("Snakken er for gruppens medlemmer og dem, der deltager."),
     ).toBeInTheDocument();
+  });
+});
+
+/**
+ * OSO-1643: an event with no group has `discussionGroupId: null` and is still
+ * written in. Its composer asks no group anything (no handler for one below:
+ * `onUnhandledRequest: "error"` fails the case) and files go to the event.
+ */
+describe("EventDiscussion — an event with no group", () => {
+  const groupless = {
+    id: 1,
+    commentCount: 0,
+    postCount: 0,
+    groups: [],
+    discussionGroupId: null,
+    groupless: true,
+    can: { comment: true, commentWithAttachment: true, readDiscussion: true },
+  } as unknown as ThetaEvent;
+
+  it("offers the composer, scoped to the event and to no group", async () => {
+    uploadScopes.length = 0;
+    server.use(
+      http.get("*/api/v1/events/1/posts", () =>
+        HttpResponse.json({ data: [], page: { nextCursor: null, prevCursor: null, hasMore: false }, meta }),
+      ),
+      http.get("*/api/v1/meta", () => HttpResponse.json({ data: {}, meta })),
+    );
+    render(<EventDiscussion event={groupless} />, { wrapper });
+    fireEvent.click(await screen.findByRole("button", { name: "Opret et opslag" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Opret opslag" });
+    expect(within(dialog).getByLabelText("opslag")).toHaveAttribute("data-groupid", "none");
+    expect(within(dialog).getByLabelText("Foto/video")).toBeInTheDocument();
+    expect(uploadScopes.at(-1)).toEqual({ type: "event", id: 1 });
   });
 });

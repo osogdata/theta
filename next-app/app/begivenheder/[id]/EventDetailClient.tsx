@@ -239,10 +239,15 @@ export default function EventDetailClient({
    * up, they do so as a guest, exactly as a visitor without an account can.
    * `isPubliclyVisible`, because the guest route answers 404 for an event a
    * visitor could not see. Not once they have answered or asked: that is
-   * theirs to see and take back.
+   * theirs to see and take back. Nor once the organisers removed them (OSO-1643).
    */
   const guest =
-    readOnly && event.openSignup && event.isPubliclyVisible && currentRsvp == null && !event.myAttendanceRequest;
+    readOnly &&
+    event.openSignup &&
+    event.isPubliclyVisible &&
+    currentRsvp == null &&
+    !event.myAttendanceRequest &&
+    !event.viewerRemoved;
   const anonymousSignup = (!isLoggedIn || guest) && event.openSignup;
   const SignupForm = guest ? GuestSignupForm : EventSignupForm;
 
@@ -743,7 +748,7 @@ export default function EventDetailClient({
               aria-pressed={showRemoved}
               className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
                 showRemoved
-                  ? "border-primary text-primary"
+                  ? "border-violet-600 text-primary"
                   : `border-transparent ${UNCHOSEN_TAB} text-muted-foreground hover:text-foreground`
               }`}
             >

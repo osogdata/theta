@@ -47,6 +47,9 @@ export function useSetEventRemoval(eventId: number) {
       void queryClient.invalidateQueries({ queryKey: ["v1", "event", eventId] });
       void queryClient.invalidateQueries({ queryKey: ["v1", "event-rsvps", eventId] });
       void queryClient.invalidateQueries({ queryKey: [...eventPostsPrefix, eventId] });
+      // Who `@` offers, and the going counts in the lists.
+      void queryClient.invalidateQueries({ queryKey: ["v1", "event-mention-candidates", eventId] });
+      void queryClient.invalidateQueries({ queryKey: ["v1", "events"] });
     },
   });
 }

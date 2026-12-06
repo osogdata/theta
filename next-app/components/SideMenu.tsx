@@ -1673,10 +1673,10 @@ export function SideMenu({
                   id="side-menu-events"
                   title={tg.events}
                   folded={isFolded}
+                  // Open to somebody in no group too: theirs is an event with
+                  // no group (OSO-1643). The page asks for verification first.
                   action={
-                    (groupsLoading || hasGroups) && (
-                      <CreateLink href="/begivenheder/opret" label={te.createEvent} ready={hasGroups} tone={tone} />
-                    )
+                    <CreateLink href="/begivenheder/opret" label={te.createEvent} ready={!!currentUser} tone={tone} />
                   }
                 />
 

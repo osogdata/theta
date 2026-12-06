@@ -131,6 +131,22 @@ describe("PostCard in a groupless event's discussion (OSO-1643)", () => {
     expect(requests.filter(touchesHostGroup)).toEqual([]);
   });
 
+  it("says what was refused, offers no group to join, and goes when dismissed", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <PostCard post={{ ...post, can: { ...CAN, react: false, comment: false } }} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Kommenter" }));
+    expect(screen.getByText("Du kan ikke reagere på dette opslag. Du kan ikke kommentere dette opslag.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Bliv medlem|Anmod/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Luk" }));
+    expect(screen.queryByText(/Du kan ikke reagere/)).toBeNull();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(requests.filter(touchesHostGroup)).toEqual([]);
+  });
+
   it("asks the event, not the group, for who can be mentioned in a comment", async () => {
     renderCard();
     fireEvent.focus(screen.getByRole("textbox", { name: "Skriv en kommentar" }));

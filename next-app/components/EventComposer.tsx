@@ -482,6 +482,14 @@ export function EventComposer({
       setBaseline((b) => ({ ...b, point: pinned }));
     }
   }
+  // In no group at all, "Ingen gruppe" is the only choice (OSO-1643): made, as above.
+  if (open && soleGroup === "undecided" && !isEdit && !myGroupsPending && !myGroupsUnread && myGroups.length === 0) {
+    setSoleGroup("written");
+    if (form.groupIds.length === 0 && !form.groupless) {
+      setForm((f) => ({ ...f, groupless: true }));
+      setBaseline((b) => ({ ...b, groupless: true }));
+    }
+  }
 
   /**
    * The group whose `cover` scope the upload declares. `myGroups` is the

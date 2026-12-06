@@ -35,14 +35,15 @@ export default async function PostRedirectPage({
    */
   const postId = parsePostId(id);
 
-  let slug: string | null = null;
+  let target: string | null = null;
   if (postId !== null) {
     try {
       const api = await thetaServerApi();
       const post = dataOf<Post>(
         await api.http.GET("/posts/{id}", { params: { path: { id: postId } } })
       );
-      slug = post.group.slug;
+      // An event's post lives under the event, not its (possibly hidden) group: its permalink says where (OSO-1643).
+      target = post.discussionEvent ? post.permalink : `/grupper/${post.group.slug}/opslag/${postId}`;
     } catch (error) {
       /**
        * A denied read and a missing post are the same answer, and neither is
@@ -61,7 +62,7 @@ export default async function PostRedirectPage({
     }
   }
 
-  if (slug) redirect(`/grupper/${slug}/opslag/${postId}`);
+  if (target) redirect(target);
   /**
    * SIGNED OUT, A POST THAT DID NOT RESOLVE MAY BE ONE THEY CAN READ ONCE IN.
    * This is the link a post's share button hands out (OSO-883), so a private

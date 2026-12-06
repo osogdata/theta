@@ -47,6 +47,22 @@ describe("/opslag/{id}", () => {
     await expect(open()).rejects.toThrow(`REDIRECT /grupper/512345678901234/opslag/${POST_ID}`);
   });
 
+  // OSO-1643: an event's post is under the event; a groupless one's group is a hidden host nobody can open.
+  it.each([true, false])("redirects an event's post (groupless: %s) to its permalink under the event", async (groupless) => {
+    GET.mockImplementation(async () => ({
+      data: {
+        data: {
+          id: Number(POST_ID),
+          group: { slug: "900" },
+          discussionEvent: { id: 7, groupless },
+          permalink: `/begivenheder/7/opslag/${POST_ID}`,
+        },
+      },
+      response: new Response(null, { status: 200 }),
+    }));
+    await expect(open()).rejects.toThrow(`REDIRECT /begivenheder/7/opslag/${POST_ID}`);
+  });
+
   it("sends a SIGNED-OUT visitor through the login and back, not to /feed", async () => {
     GET.mockImplementation(notFound);
     await expect(open()).rejects.toThrow(

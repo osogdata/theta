@@ -545,6 +545,7 @@ function PostCardBody({
     can.reportIllegal === true;
   const [showJoinPrompt, setShowJoinPrompt] = useState(false);
   const inGrouplessDiscussion = useGrouplessEventId() != null;
+  const grouplessRefusal = [!can.react && t.cantReact, !can.comment && t.cantComment].filter(Boolean).join(". ");
 
   // ONE `attachments` ARRAY (C16/U11): the gallery and the grid variants come
   // from the same ordered list, so they cannot disagree about how many images
@@ -1628,15 +1629,33 @@ function PostCardBody({
       )}
 
       {/* The card for a refused react or comment — not always a membership one */}
-      {/* A groupless event's discussion (OSO-1643) has no group to join: its host is hidden. */}
-      {showJoinPrompt && !inGrouplessDiscussion && (
-        <PostJoinPrompt
-          groupSlug={groupSlug}
-          canReact={can.react}
-          canComment={can.comment}
-          onClose={() => setShowJoinPrompt(false)}
-        />
-      )}
+      {/* A groupless event's discussion (OSO-1643) has no group to join (its
+          host is hidden): what was refused, said plainly, and nothing read. */}
+      {showJoinPrompt &&
+        (inGrouplessDiscussion ? (
+          grouplessRefusal && (
+          <div className="mx-gutter mb-3 flex items-start gap-2 rounded-xl border border-border bg-surface-2 px-3 py-2 text-sm text-muted-foreground">
+            <p className="min-w-0 flex-1">{grouplessRefusal}.</p>
+            <button
+              type="button"
+              onClick={() => setShowJoinPrompt(false)}
+              aria-label={tc.close}
+              className="shrink-0 rounded-control text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+          )
+        ) : (
+          <PostJoinPrompt
+            groupSlug={groupSlug}
+            canReact={can.react}
+            canComment={can.comment}
+            onClose={() => setShowJoinPrompt(false)}
+          />
+        ))}
 
       {/* Comment input. Gated on `can.comment` FIRST (OSO-675): `can` is
           viewer-scoped and arrives WITH the post — in the server-rendered

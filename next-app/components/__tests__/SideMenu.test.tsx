@@ -238,7 +238,7 @@ describe("the side menu", () => {
     expect(screen.getByRole("link", { name: "Udforsk begivenheder" })).toHaveAttribute("href", "/begivenheder");
   });
 
-  it("keeps the events section for somebody in no groups, without the create button", async () => {
+  it("keeps the events section for somebody in no groups, and the create button for an event with no group (OSO-1643)", async () => {
     myGroups.value = loaded([]);
     serveEvents([]);
     render(<SideMenu />, { wrapper });
@@ -247,7 +247,7 @@ describe("the side menu", () => {
     expect(screen.getByRole("link", { name: "Udforsk grupper" })).toHaveAttribute("href", "/grupper");
     expect(await screen.findByText("Ingen kommende begivenheder.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Udforsk begivenheder" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Opret begivenhed" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Opret begivenhed" })).toHaveAttribute("href", "/begivenheder/opret");
     // Creating a group is still open to them.
     expect(screen.getByRole("link", { name: "Opret gruppe" })).toBeInTheDocument();
   });

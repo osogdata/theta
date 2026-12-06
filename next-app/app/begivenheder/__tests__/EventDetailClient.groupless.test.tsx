@@ -25,7 +25,12 @@ vi.mock("@/lib/hooks/useCurrentUser", () => ({
   useCurrentUser: () => ({ data: { id: 5, name: "Ada" } }),
 }));
 vi.mock("@/lib/hooks/useSignedIn", () => ({ useSignedIn: () => true }));
-vi.mock("@/lib/hooks/useVerification", () => ({ useVerificationGate: () => ({ readOnly: false }) }));
+const gate = vi.hoisted(() => ({ readOnly: false }));
+vi.mock("@/lib/hooks/useVerification", () => ({ useVerificationGate: () => gate }));
+vi.mock("@/components/EventSignupForm", () => ({
+  EventSignupForm: () => <div data-testid="signup-form" />,
+  GuestSignupForm: () => <div data-testid="guest-form" />,
+}));
 
 let event: ThetaEvent;
 const rsvps = vi.hoisted(() => ({ data: undefined as unknown }));
@@ -120,6 +125,7 @@ async function renderPage() {
 
 beforeEach(() => {
   rsvps.data = undefined;
+  gate.readOnly = false;
 });
 
 describe("EventDetailClient — an event with no group (OSO-1643)", () => {
@@ -141,6 +147,21 @@ describe("EventDetailClient — an event with no group (OSO-1643)", () => {
     ).toBeInTheDocument();
     expect(screen.queryByTestId("rsvp")).toBeNull();
     expect(screen.queryByRole("button", { name: /Bliv medlem/ })).toBeNull();
+  });
+
+  it("offers a removed, not yet verified viewer no guest sign-up either", async () => {
+    gate.readOnly = true;
+    event = makeEvent({}, { viewerRemoved: true });
+    await renderPage();
+    expect(screen.queryByTestId("guest-form")).toBeNull();
+    expect(screen.getByText(/har fjernet dig/)).toBeInTheDocument();
+  });
+
+  it("offers a not yet verified viewer who was not removed the guest sign-up", async () => {
+    gate.readOnly = true;
+    event = makeEvent({});
+    await renderPage();
+    expect(screen.getByTestId("guest-form")).toBeInTheDocument();
   });
 
   it("does not call somebody removed who merely cannot answer", async () => {

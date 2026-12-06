@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, renderHook, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -14,6 +14,7 @@ vi.mock("next/link", () => ({
 }));
 
 import { EventRemovedList, RemoveFromEventButton } from "../EventRemovals";
+import { useSetEventRemoval } from "@/lib/hooks/useEventRemovals";
 
 /**
  * OSO-1643 (D8): an organiser of an event with no group takes a person off it
@@ -55,6 +56,21 @@ beforeEach(() => {
 function wrapper({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }
+
+describe("useSetEventRemoval", () => {
+  it.each([true, false])("reads again what a removal changes (removed: %s)", async (removed) => {
+    const invalidated = vi.spyOn(queryClient, "invalidateQueries");
+    const { result } = renderHook(() => useSetEventRemoval(7), { wrapper });
+    await act(() => result.current.mutateAsync({ userId: 21, removed }));
+    expect(invalidated.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
+      ["v1", "event", 7],
+      ["v1", "event-rsvps", 7],
+      ["v1", "event-posts", 7],
+      ["v1", "event-mention-candidates", 7],
+      ["v1", "events"],
+    ]);
+  });
+});
 
 describe("RemoveFromEventButton", () => {
   it("asks first, and removes only once confirmed", async () => {
