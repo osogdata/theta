@@ -613,6 +613,60 @@ export async function createConversation(
 }
 
 /**
+ * THE PAIR'S UNTOUCHED LINK GROUP (OSO-1713), or null: "Del et link" pressed
+ * in the same 1:1 again answers the group the first press made instead of
+ * making another empty one. Untouched is strict: a group DM (no group's own
+ * chat), no name, two seats EVER (the viewer's, accepted, and `otherId`'s,
+ * still there: not left, declined or removed) and nothing in the thread, not
+ * even a system line. A third person who came and went leaves both a seat
+ * and a line, so either test alone would catch them. The newest, if several.
+ *
+ * TAKES THE PAIR'S LOCK FIRST, held to the end of the transaction, so the
+ * caller's create that follows a null cannot race a second press: that one
+ * waits here and then finds the group the first one made.
+ */
+export async function findUntouchedPairGroup(
+  ctx: DataContext,
+  otherId: number,
+): Promise<number | null> {
+  const viewer = ctx.viewer.id;
+  if (viewer == null || viewer === otherId) return null;
+  const [low, high] = viewer < otherId ? [viewer, otherId] : [otherId, viewer];
+  await ctx.tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended('dm_pair_group:' || ${low}::text || ':' || ${high}::text, 0))`,
+  );
+
+  const rows = await ctx.tx
+    .select({ id: conversations.id })
+    .from(conversations)
+    .where(
+      and(
+        eq(conversations.isGroup, true),
+        isNull(conversations.groupId),
+        isNull(conversations.name),
+        eq(conversations.messageCount, 0),
+        conversationVisible(conversations.id, viewer),
+        sql`NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = ${conversations.id})`,
+        sql`(
+          SELECT count(*) = 2
+             AND count(*) FILTER (WHERE seat.user_id = ${viewer} AND seat.state = 'accepted') = 1
+             AND count(*) FILTER (
+                   WHERE seat.user_id = ${otherId}
+                     AND seat.state IN ('pending', 'accepted')
+                     AND seat.removed_at IS NULL
+                 ) = 1
+            FROM conversation_participants seat
+           WHERE seat.conversation_id = ${conversations.id}
+        )`,
+      ),
+    )
+    .orderBy(desc(conversations.createdAt), desc(conversations.id))
+    .limit(1);
+
+  return rows[0]?.id ?? null;
+}
+
+/**
  * Append one message and bump the conversation's counters.
  *
  * `seq` is drawn by incrementing `conversations.message_count` in the same

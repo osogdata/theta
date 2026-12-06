@@ -7,7 +7,7 @@ import { resetConfig } from "../src/config.ts";
 import { withData } from "../src/data/index.ts";
 import { expandInviteToken } from "../src/modules/auth/tokens.ts";
 import { joinThroughConversationLink } from "../src/routes/v1/conversation-invite-links.ts";
-import { MAX_PARTICIPANTS } from "../src/data/dms.ts";
+import { MAX_PARTICIPANTS, findUntouchedPairGroup } from "../src/data/dms.ts";
 import { runCompleteHeldJob } from "../src/modules/notifications/held-sweep.ts";
 import { completeHeld } from "../src/routes/v1/verification-completion.ts";
 import { buildServer } from "../src/server.ts";
@@ -273,6 +273,8 @@ describe("a group conversation is a stored fact", () => {
     const blockedKnown = await req("POST", "/conversations", anna!, { recipientUserIds: [bo!.id], startAsGroup: true });
     expect(blockedKnown.statusCode, blockedKnown.body).toBe(201);
     expect((await seat(data<Conv>(blockedKnown).id, bo!.id))!.state).toBe("declined");
+    // Never the untouched group from before the block, where Bo sits accepted.
+    expect(data<Conv>(blockedKnown).id).not.toBe(group.id);
 
     // With a first message a stranger is seated as a request, as in any group conversation.
     const withStranger = data<Conv>(
@@ -287,6 +289,156 @@ describe("a group conversation is a stored fact", () => {
     expect(
       data<{ conversationId: number | null }>(await req("GET", `/users/${eva!.id}/messaging`, anna!)).conversationId,
     ).toBeNull();
+  });
+
+  /** Two people with an answered 1:1 (prior contact), and "Del et link" pressed in it. */
+  async function linkPair() {
+    const [anna, bo] = await Promise.all([person("Anna A"), person("Bo B")]);
+    const one = data<Conv>(
+      await req("POST", "/conversations", anna!, { recipientUserIds: [bo!.id], bodyMarkdown: "Hej Bo" }),
+    );
+    expect((await req("POST", `/conversations/${one.id}/accept`, bo!)).statusCode).toBe(200);
+    const press = async (who = anna!, other = bo!) => {
+      const res = await req("POST", "/conversations", who, { recipientUserIds: [other.id], startAsGroup: true });
+      expect(res.statusCode, res.body).toBe(201);
+      return data<Conv>(res);
+    };
+    return { anna: anna!, bo: bo!, one, press };
+  }
+
+  it("answers the same untouched group when the link is asked for again in a 1:1", async () => {
+    const { anna, bo, one, press } = await linkPair();
+    const first = await press();
+    const again = await press();
+    expect(again.id).toBe(first.id);
+    expect(again.id).not.toBe(one.id);
+    expect(again).toMatchObject({ isGroup: true, name: null, participantCount: 2, lastMessage: null });
+    expect(await thread(first.id, anna)).toEqual([]);
+
+    // Its link is the same link too: `replace: false` answers the live one.
+    const link = await req("POST", `/conversations/${first.id}/invite-link`, anna, { replace: false });
+    expect(link.statusCode, link.body).toBe(201);
+    const relinked = await req("POST", `/conversations/${(await press()).id}/invite-link`, anna, { replace: false });
+    expect(relinked.statusCode, relinked.body).toBe(201);
+    expect(data<{ id: number }>(relinked).id).toBe(data<{ id: number }>(link).id);
+    expect(
+      await admin<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM conversation_invite_links WHERE conversation_id = ${first.id}`,
+    ).toEqual([{ n: 1 }]);
+
+    // Bo's press finds it as well: his seat is accepted, and it is the same two people.
+    expect((await press(bo, anna)).id).toBe(first.id);
+
+    // Presses at once, from both of them, make one group...
+    const fresh = await linkPair();
+    const [a, ...rest] = await Promise.all([
+      fresh.press(),
+      fresh.press(fresh.bo, fresh.anna),
+      fresh.press(),
+      fresh.press(fresh.bo, fresh.anna),
+    ]);
+    expect(rest.map((c) => c.id)).toEqual([a!.id, a!.id, a!.id]);
+    // ...because a press waits for the pair's lock: while Bo's lookup is
+    // still inside its transaction, Anna's press does not get past it.
+    const raced = await linkPair();
+    let letGo = false;
+    let holding!: () => void;
+    const held = new Promise<void>((resolve) => (holding = resolve));
+    const holder = withData({ id: raced.bo.id, isStaff: false }, async (ctx) => {
+      expect(await findUntouchedPairGroup(ctx, raced.anna.id)).toBeNull();
+      holding();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      letGo = true;
+    });
+    await held;
+    const waited = await raced.press();
+    expect(letGo).toBe(true);
+    await holder;
+    expect((await raced.press(raced.bo, raced.anna)).id).toBe(waited.id);
+
+    // The newest, when the pair has several: a second one made while the
+    // first had a name, and the name then gone again.
+    await admin`UPDATE conversations SET name = 'dm1.x' WHERE id = ${a!.id}`;
+    const second = await fresh.press();
+    expect(second.id).not.toBe(a!.id);
+    await admin`UPDATE conversations SET name = NULL WHERE id = ${a!.id}`;
+    expect((await fresh.press()).id).toBe(second.id);
+  });
+
+  it("makes a new group once the first is no longer just the two of them, untouched", async () => {
+    const touches: [string, (c: { anna: SeededUser; bo: SeededUser; id: number }) => Promise<unknown>][] = [
+      ["a message", ({ anna, id }) => req("POST", `/conversations/${id}/messages`, anna, { bodyMarkdown: "Hej" })],
+      ["a name", ({ anna, id }) => req("PATCH", `/conversations/${id}`, anna, { name: "Vennerne" })],
+      ["a name, nothing written", ({ id }) =>
+        admin`UPDATE conversations SET name = 'dm1.x' WHERE id = ${id}`],
+      ["a system line alone", ({ id }) =>
+        admin`INSERT INTO messages (conversation_id, kind, action_code, seq, published_at)
+              VALUES (${id}, 'system', 'user_left', 1, now())`],
+      ["a third person", async ({ anna, id }) => {
+        const cy = await person("Cy C");
+        return req("POST", `/conversations/${id}/participants`, anna, { userIds: [cy.id] });
+      }],
+      ["a third person who left, nothing written", async ({ id }) => {
+        const cy = await person("Cy C");
+        return admin`INSERT INTO conversation_participants (conversation_id, user_id, state, left_at)
+                     VALUES (${id}, ${cy.id}, 'left', now())`;
+      }],
+      ["the other leaving", ({ bo, id }) => req("POST", `/conversations/${id}/leave`, bo)],
+      ["the other removed", ({ anna, bo, id }) => req("DELETE", `/conversations/${id}/participants/${bo.id}`, anna)],
+      ["the other gone, nothing written", ({ bo, id }) =>
+        admin`UPDATE conversation_participants SET state = 'left', left_at = now()
+               WHERE conversation_id = ${id} AND user_id = ${bo.id}`],
+      ["the other declined", ({ bo, id }) =>
+        admin`UPDATE conversation_participants SET state = 'declined'
+               WHERE conversation_id = ${id} AND user_id = ${bo.id}`],
+      ["the caller's own seat not accepted", ({ anna, id }) =>
+        admin`UPDATE conversation_participants SET state = 'left', left_at = now()
+               WHERE conversation_id = ${id} AND user_id = ${anna.id}`],
+    ];
+    for (const [what, touch] of touches) {
+      const { anna, bo, press } = await linkPair();
+      const first = await press();
+      expect((await press()).id, what).toBe(first.id);
+      const res = await touch({ anna, bo, id: first.id });
+      if (res && typeof res === "object" && "statusCode" in res) {
+        expect((res as Res).statusCode, `${what}: ${(res as Res).body}`).toBeLessThan(300);
+      }
+      const next = await press();
+      expect(next.id, what).not.toBe(first.id);
+      // And the new one is what the press after that gets.
+      expect((await press()).id, what).toBe(next.id);
+    }
+  });
+
+  it("reuses nothing for a named, spoken or wider ask, and refuses as a fresh create does", async () => {
+    const { anna, bo, press } = await linkPair();
+    const first = await press();
+    const made = async (body: object) => {
+      const res = await req("POST", "/conversations", anna, body);
+      expect(res.statusCode, res.body).toBe(201);
+      return data<Conv>(res).id;
+    };
+    expect(await made({ recipientUserIds: [bo.id], startAsGroup: true, name: "Vennerne" })).not.toBe(first.id);
+    expect(await made({ recipientUserIds: [bo.id], startAsGroup: true, bodyMarkdown: "Hej" })).not.toBe(first.id);
+    expect(await made({ recipientUserIds: [bo.id], bodyMarkdown: "Hej" })).not.toBe(first.id);
+    expect(await made({ recipientUserIds: [], startAsGroup: true })).not.toBe(first.id);
+    expect((await press()).id).toBe(first.id);
+
+    // Bo now takes messages from shared groups only, and they share none:
+    // refused as a fresh create is, though the untouched group is there.
+    await admin`
+      INSERT INTO user_profiles (user_id, dm_shared_groups_only) VALUES (${bo.id}, true)
+      ON CONFLICT (user_id) DO UPDATE SET dm_shared_groups_only = true`;
+    const refused = await req("POST", "/conversations", anna, { recipientUserIds: [bo.id], startAsGroup: true });
+    expect(refused.statusCode, refused.body).toBe(403);
+    await admin`UPDATE user_profiles SET dm_shared_groups_only = false WHERE user_id = ${bo.id}`;
+    expect((await press()).id).toBe(first.id);
+
+    // Bo blocks Anna: a new group where his seat is the silent `declined`, as before.
+    expect((await req("PUT", `/me/blocks/${anna.id}`, bo)).statusCode).toBeLessThan(300);
+    const blockedNow = await press();
+    expect(blockedNow.id).not.toBe(first.id);
+    expect((await seat(blockedNow.id, bo.id))!.state).toBe("declined");
   });
 
   it("still needs somebody or a name, and a first message for the people it names", async () => {

@@ -695,6 +695,10 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       "prior contact gets a request as always. " +
       "With one recipient it is a NEW group beside the pair's 1:1, which is " +
       "how a link is shared from a 1:1 without opening its history. " +
+      "ASKED AGAIN the same way (one recipient, no name, no message) it " +
+      "answers the group the first call made, still `201`, while that one " +
+      "is untouched: only ever those two seats, both still in it, no name " +
+      "and nothing in the thread. Otherwise a new one is made. " +
       "RATE LIMITED at 30 a day (quirk D6) — the cap the old system " +
       "had and this backend replaced with nothing. NO SHARED GROUP is " +
       "needed — for a 1:1 since OSO-1341, for two or more recipients since " +
@@ -808,6 +812,23 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
                     strangers.map((r) => displayName(r)).join(", "),
                   ),
                 });
+              }
+            }
+
+            /**
+             * "DEL ET LINK" PRESSED AGAIN IN THE SAME 1:1 (OSO-1713) gets the
+             * group the first press made, while that one is still just the
+             * two of them and untouched (`findUntouchedPairGroup`), not one
+             * more empty group. AFTER every refusal above, so it answers
+             * nothing a fresh create would not; and never when the other has
+             * blocked the caller, whose seat in a fresh one is `declined`.
+             * The lookup holds the pair's lock, so two quick presses make one.
+             */
+            if (asGroup && raw === "" && name === null && recipientIds.length === 1) {
+              const existingId = await dmsRepo.findUntouchedPairGroup(ctx, recipientIds[0]!);
+              if (existingId != null && blocked.length === 0) {
+                const [existing] = await assembleConversations(ctx, [existingId], user.id);
+                if (existing) return existing;
               }
             }
 
