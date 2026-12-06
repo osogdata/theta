@@ -14,6 +14,7 @@ import {
 import { getStaffContentReports, type AdminContentReport } from "@/lib/api/contentReports";
 import illegalMessages from "@/lib/i18n/messages/illegalReport";
 import { getStaffGroupReports, resolveStaffGroupReport, type AdminGroupReport } from "@/lib/api/groupReports";
+import { GroupCloseControls } from "./GroupCloseControls";
 import { TimeAgo } from "@/components/TimeAgo";
 import Link from "next/link";
 import groupReportMessages from "@/lib/i18n/messages/groupReport";
@@ -39,8 +40,8 @@ import { PHONE_HIDDEN_TITLE } from "@/components/SectionPageTitle";
  * staff's switch on the reported person, "Må ikke skrive til fremmede".
  *
  * Under them, the groups reported to Theta's team (OSO-1527): the same tabs
- * and the same "Markér som behandlet" / "Afvis" with a note. Acting on the
- * group itself is done by hand, outside the queue.
+ * and the same "Markér som behandlet" / "Afvis" with a note, and "Luk gruppen"
+ * / "Genåbn gruppen" (OSO-1722, `GroupCloseControls`).
  *
  * First, the posts and comments reported as illegal content (OSO-1594): who
  * reported, the category, their words, the group and a link to the content.
@@ -120,6 +121,7 @@ export default function AdminReportsPage() {
               resolve: resolveStaffGroupReport,
               onResolved: () => void queryClient.invalidateQueries({ queryKey: [...STAFF_GROUP_REPORTS_KEY, "counts"] }),
               pendingTotal: groupsPending,
+              actions: (report) => <GroupCloseControls report={report} />,
             }}
           />
         </Card>
@@ -197,7 +199,7 @@ function GroupReportHead({ report }: { report: AdminGroupReport }) {
       <p className="text-xs text-subtle-foreground mt-1">{td.reportedAt(<TimeAgo date={report.createdAt} />)}</p>
       <p className="text-sm text-foreground mt-2">{tg.reason(report.reason)}</p>
       {report.text && <p className="text-sm italic text-muted-foreground mt-1 whitespace-pre-wrap break-words">{report.text}</p>}
-      {report.group && (
+      {report.group && !report.groupClosedAt && (
         <Link href={`/grupper/${report.group.slug}`} className="inline-block mt-2 text-xs font-medium text-primary hover:underline">
           {report.group.name}
         </Link>
