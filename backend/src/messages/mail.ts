@@ -160,6 +160,14 @@ export default defineMessages({
     staffDmReportCta: "Åbn anmeldelserne",
     staffDmReportFine: "Du får denne e-mail, fordi du er administrator på Theta.",
 
+    groupClosedSubject: (group: string) => `Thetas team har lukket gruppen ${group}`,
+    groupClosedHeading: "Gruppen er lukket",
+    groupClosedBody: (group: string) =>
+      `Thetas team har lukket gruppen ${group} efter en anmeldelse. Ingen kan se eller bruge den, mens den er lukket, heller ikke medlemmerne. Det gælder også dens undergrupper. Intet er slettet.`,
+    groupClosedNote: "Thetas begrundelse:",
+    groupClosedReply: "Mener du, at det er en fejl, så svar på denne e-mail.",
+    groupClosedFine: "Du får denne e-mail, fordi du er administrator af gruppen.",
+
     verificationAnnouncementSubject: (date: string) =>
       `Fra ${date} skal du være verificeret for at deltage på Theta`,
     verificationAnnouncementHeading: "Verificering bliver et krav",
@@ -378,6 +386,14 @@ export default defineMessages({
       "A member has reported a message from someone they share no group with. Such reports come to Theta instead of to a group's admins.",
     staffDmReportCta: "Open the reports",
     staffDmReportFine: "You're getting this email because you're an administrator on Theta.",
+
+    groupClosedSubject: (group) => `Theta's team has closed the group ${group}`,
+    groupClosedHeading: "The group is closed",
+    groupClosedBody: (group) =>
+      `Theta's team has closed the group ${group} after a report. Nobody can see or use it while it is closed, its members included. The same goes for its sub-groups. Nothing has been deleted.`,
+    groupClosedNote: "Theta's reason:",
+    groupClosedReply: "If you think this is a mistake, reply to this email.",
+    groupClosedFine: "You're getting this email because you're an administrator of the group.",
 
     verificationAnnouncementSubject: (date) =>
       `From ${date} you need to be verified to take part on Theta`,
@@ -624,6 +640,14 @@ export default defineMessages({
     staffDmReportCta: "Nalunaarutiginninnerit ammakkit",
     staffDmReportFine: "E-mail una pivat Theta-mi aqutsisuugavit.",
 
+    // Not yet translated: klPending sends the Danish.
+    groupClosedSubject: (group) => `Thetas team har lukket gruppen ${group}`,
+    groupClosedHeading: "Gruppen er lukket",
+    groupClosedBody: (group) => `Thetas team har lukket gruppen ${group}.`,
+    groupClosedNote: "Thetas begrundelse:",
+    groupClosedReply: "Mener du, at det er en fejl, så svar på denne e-mail.",
+    groupClosedFine: "Du får denne e-mail, fordi du er administrator af gruppen.",
+
     // A first draft (2026-11-30) for the translator; Danish to readers until reviewed (klPending).
     verificationAnnouncementSubject: (date) =>
       `${date} aallarnerfigalugu Theta-mi peqataaniaruit uppernarsarneqarsimassaatit`,
@@ -695,7 +719,8 @@ export default defineMessages({
     "eventSignupHeading", "eventSignupNewBody", "eventSignupNewFine", "eventSignupSubject",
     "groupCreationBody", "groupCreationCodeLifetime", "groupCreationCta", "groupCreationFine",
     "groupCreationHeading", "groupCreationOrLink", "groupCreationOrLinkText",
-    "groupCreationSubject", "inviteAlsoJoins", "inviteExistingBody", "loginBody", "loginFine",
+    "groupClosedBody", "groupClosedFine", "groupClosedHeading", "groupClosedNote", "groupClosedReply",
+    "groupClosedSubject", "groupCreationSubject", "inviteAlsoJoins", "inviteExistingBody", "loginBody", "loginFine",
     "loginLifetime", "mitidMovedBody", "mitidMovedHeading", "mitidMovedNotYou",
     "mitidMovedSubject", "replyNote", "signupCodeBody", "signupCodeFine", "signupCodeHeading",
     "signupCodeLifetime", "signupCodeSubject", "staffDmReportBody", "staffDmReportCta",

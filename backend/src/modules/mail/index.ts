@@ -49,6 +49,7 @@ export {
   buildActivationEmail,
   buildFeedbackReceivedEmail,
   buildIllegalContentReportEmail,
+  buildGroupClosedEmail,
   buildFeedbackReplyEmail,
   buildStaffDmReportEmail,
   buildThetaVerifiedEmail,

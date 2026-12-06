@@ -40,8 +40,21 @@ export const AdminGroupReportSchema = z
     handledBy: UserSummarySchema.nullable(),
     handledAt: timestamp().nullable(),
     note: z.string().nullable(),
-    can: z.object({ resolve: z.boolean() }),
+    /** OSO-1722: set while Theta's staff have the group closed. */
+    groupClosedAt: timestamp().nullable(),
+    can: z.object({
+      resolve: z.boolean(),
+      /** The group is open: "Luk gruppen". */
+      closeGroup: z.boolean(),
+      /** The group is closed, and not only because its parent is: "Genåbn gruppen". */
+      reopenGroup: z.boolean(),
+    }),
   })
   .meta({ id: "AdminGroupReport" });
+
+/** OSO-1722: closing a reported group. The note goes to the group's admins in the mail. */
+export const CloseReportedGroupBodySchema = z
+  .strictObject({ note: z.string().trim().min(1).max(500) })
+  .meta({ id: "CloseReportedGroup" });
 
 export type AdminGroupReport = z.infer<typeof AdminGroupReportSchema>;

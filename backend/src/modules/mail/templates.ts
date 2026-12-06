@@ -1326,6 +1326,41 @@ export function buildIllegalContentReportEmail(args: {
   };
 }
 
+/**
+ * "Gruppen er lukket": to each of a group's admins when Theta's staff close
+ * it (OSO-1722), in the admin's language. The staff's note in their own
+ * words, and how to object: Reply-To stays the shared inbox, so answering
+ * reaches the team. No link: the group answers 404 to them now.
+ */
+export function buildGroupClosedEmail(args: { to: string; groupName: string; note: string }): ComposedEmail {
+  const m = t(mailMessages);
+  const noteHtml = args.note
+    .split(/\n{2,}/)
+    .map((para) => paragraphHtml(escapeHtml(para).replace(/\n/g, "<br>")))
+    .join("");
+  return {
+    kind: "group_closed",
+    to: args.to,
+    subject: m.groupClosedSubject(args.groupName),
+    text: [
+      m.groupClosedHeading,
+      m.groupClosedBody(args.groupName),
+      `${m.groupClosedNote}\n${args.note}`,
+      m.groupClosedReply,
+      m.groupClosedFine,
+    ].join("\n\n"),
+    html: layout(
+      heading(m.groupClosedHeading) +
+        paragraphHtml(m.groupClosedBody(strong(args.groupName))) +
+        paragraphHtml(strong(m.groupClosedNote)) +
+        noteHtml +
+        paragraph(m.groupClosedReply) +
+        fineprint(m.groupClosedFine),
+      { settingsFooter: false },
+    ),
+  };
+}
+
 const ADMIN_VERIFICATION_PATH = "/admin/verificering";
 const VERIFICATION_SETTINGS_PATH = "/indstillinger/verificering";
 
