@@ -617,9 +617,14 @@ export async function createConversation(
  * in the same 1:1 again answers the group the first press made instead of
  * making another empty one. Untouched is strict: a group DM (no group's own
  * chat), no name, two seats EVER (the viewer's, accepted, and `otherId`'s,
- * still there: not left, declined or removed) and nothing in the thread, not
- * even a system line. A third person who came and went leaves both a seat
- * and a line, so either test alone would catch them. The newest, if several.
+ * not left and not removed) and nothing in the thread, not even a system
+ * line. A third person who came and went leaves both a seat and a line, so
+ * either test alone would catch them. The newest, if several.
+ *
+ * A `declined` SEAT COUNTS AS STILL THERE, and no block is read. A decline
+ * and a block are never told to the sender; were either to turn the next
+ * press into a new group, pressing twice would tell them. Read-only: the
+ * other's seat is answered as it is and never changed.
  *
  * TAKES THE PAIR'S LOCK FIRST, held to the end of the transaction, so the
  * caller's create that follows a null cannot race a second press: that one
@@ -652,7 +657,7 @@ export async function findUntouchedPairGroup(
              AND count(*) FILTER (WHERE seat.user_id = ${viewer} AND seat.state = 'accepted') = 1
              AND count(*) FILTER (
                    WHERE seat.user_id = ${otherId}
-                     AND seat.state IN ('pending', 'accepted')
+                     AND seat.state <> 'left'
                      AND seat.removed_at IS NULL
                  ) = 1
             FROM conversation_participants seat
@@ -1744,6 +1749,32 @@ export async function blockDeclinedConversationTheyWroteIn(
     )
     .limit(1);
   return rows.length > 0;
+}
+
+/**
+ * PRIOR CONTACT THAT A BLOCK DOES NOT TAKE AWAY: `usersWithPriorContact`, and
+ * whoever has blocked `senderId` out of a conversation they had written in
+ * (`blockDeclinedConversationTheyWroteIn`). For every answer the SENDER can
+ * read (a refusal, `firstMessageIsRequest`), which must be the same before and
+ * after the other blocks them. Never for seating: a blocker's seat is the
+ * silent `declined` whatever this says.
+ *
+ * A stranger who blocks is still a stranger: no seat of theirs was ever
+ * accepted and they wrote nowhere. NOT COVERED: somebody who accepted the
+ * sender's 1:1, never wrote in it and then blocked. The block declines that
+ * seat and nothing kept records that it was once accepted.
+ */
+export async function usersWithContactWhateverTheBlocks(
+  ctx: DataContext,
+  senderId: number,
+  userIds: number[],
+): Promise<Set<number>> {
+  const known = await usersWithPriorContact(ctx, senderId, userIds);
+  const rest = [...new Set(userIds)].filter((id) => !known.has(id));
+  for (const id of await blockedByIds(ctx, senderId, rest)) {
+    if (await blockDeclinedConversationTheyWroteIn(ctx, id, senderId)) known.add(id);
+  }
+  return known;
 }
 
 // Blocks

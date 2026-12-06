@@ -697,8 +697,9 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       "how a link is shared from a 1:1 without opening its history. " +
       "ASKED AGAIN the same way (one recipient, no name, no message) it " +
       "answers the group the first call made, still `201`, while that one " +
-      "is untouched: only ever those two seats, both still in it, no name " +
-      "and nothing in the thread. Otherwise a new one is made. " +
+      "is untouched: only ever those two seats, neither left nor removed, " +
+      "no name and nothing in the thread. Otherwise a new one is made. A " +
+      "block or a decline by the other changes nothing here. " +
       "RATE LIMITED at 30 a day (quirk D6) — the cap the old system " +
       "had and this backend replaced with nothing. NO SHARED GROUP is " +
       "needed — for a 1:1 since OSO-1341, for two or more recipients since " +
@@ -799,12 +800,15 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
              * ASKED OF PRIOR CONTACT ALONE, NEVER OF A BLOCK. A stranger is
              * refused whether or not they have blocked the creator, and
              * somebody the creator writes with is let through whether or not
-             * they have (their seat is the silent `declined` below). Had a
+             * they have (their seat is the silent `declined` below), and that
+             * includes somebody whose block declined the conversation they
+             * wrote in (`usersWithContactWhateverTheBlocks`): a create that
+             * worked before the block must not be refused after it. Had a
              * blocker counted as "not a request", a silent create to one
              * stranger would succeed exactly when they had blocked.
              */
             if (asGroup && raw === "" && recipientIds.length > 0) {
-              const known = await dmsRepo.usersWithPriorContact(ctx, user.id, recipientIds);
+              const known = await dmsRepo.usersWithContactWhateverTheBlocks(ctx, user.id, recipientIds);
               const strangers = recipients.filter((r) => !known.has(r.id));
               if (strangers.length > 0) {
                 throw new Problem("forbidden", {
@@ -820,13 +824,15 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
              * group the first press made, while that one is still just the
              * two of them and untouched (`findUntouchedPairGroup`), not one
              * more empty group. AFTER every refusal above, so it answers
-             * nothing a fresh create would not; and never when the other has
-             * blocked the caller, whose seat in a fresh one is `declined`.
+             * nothing a fresh create would not. WHATEVER THE BLOCKS AND
+             * DECLINES: a blocked or declined caller gets the same group back
+             * as anybody, or the second press would be how they find out. The
+             * group is answered as it is; nobody's seat is touched.
              * The lookup holds the pair's lock, so two quick presses make one.
              */
             if (asGroup && raw === "" && name === null && recipientIds.length === 1) {
               const existingId = await dmsRepo.findUntouchedPairGroup(ctx, recipientIds[0]!);
-              if (existingId != null && blocked.length === 0) {
+              if (existingId != null) {
                 const [existing] = await assembleConversations(ctx, [existingId], user.id);
                 if (existing) return existing;
               }

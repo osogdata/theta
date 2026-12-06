@@ -405,8 +405,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           const firstMessageIsRequest =
             subjectId !== viewerId &&
             existing == null &&
-            !(await dmsRepo.usersWithPriorContact(ctx, viewerId, [subjectId])).has(subjectId) &&
-            !(await dmsRepo.blockDeclinedConversationTheyWroteIn(ctx, subjectId, viewerId));
+            !(await dmsRepo.usersWithContactWhateverTheBlocks(ctx, viewerId, [subjectId])).has(subjectId);
 
           return {
             canMessage: verdict.canMessage,
