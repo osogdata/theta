@@ -2,7 +2,7 @@
   "_about": "Per-file counts that may only fall (scripts/a11y/check.mjs house). Lower them when you clean a file up; raise one only on purpose, saying why in the commit. Rewrite with: node scripts/a11y/check.mjs house --write-ratchets",
   "rawPalette": {
     "next-app/app/admin/feedback/page.tsx": 17,
-    "next-app/app/begivenheder/[id]/EventDetailClient.tsx": 19,
+    "next-app/app/begivenheder/[id]/EventDetailClient.tsx": 11,
     "next-app/app/begivenheder/[id]/tilmeld/EventSignupPage.tsx": 1,
     "next-app/app/beskeder/ConversationMenu.tsx": 8,
     "next-app/app/beskeder/ConversationRow.tsx": 2,

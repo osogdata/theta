@@ -184,7 +184,7 @@ export async function eventOrganizerRoutes(app: FastifyInstance): Promise<void> 
         // having said yes to it. Behind the RSVP lock, so a removal or a
         // "not going" cannot slip between this check and the grant. Naming a
         // co-organizer already in force again is a no-op, whatever they have
-        // answered since.
+        // answered since; a removal ends the grant, so it is checked anew.
         if (event.groupless) {
           if ((await eventOrganizersRepo.activeEditorsFor(ctx, [id])).some((e) => e.userId === userId)) return;
           await eventsRepo.lockEventForRsvp(ctx, id, userId);

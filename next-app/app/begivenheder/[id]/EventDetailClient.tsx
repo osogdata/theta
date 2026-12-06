@@ -709,8 +709,8 @@ export default function EventDetailClient({
             aria-pressed={!otherShown && activeTab === "going"}
             className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
               !otherShown && activeTab === "going"
-                ? "border-violet-600 text-primary"
-                : `border-transparent ${UNCHOSEN_TAB} text-muted-foreground hover:text-gray-700 dark:hover:text-gray-300`
+                ? "border-primary text-primary"
+                : `border-transparent ${UNCHOSEN_TAB} text-muted-foreground hover:text-foreground`
             }`}
           >
             {t.goingTab(rsvpCounts.goingCount)}
@@ -723,8 +723,8 @@ export default function EventDetailClient({
             aria-pressed={!otherShown && activeTab === "interested"}
             className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
               !otherShown && activeTab === "interested"
-                ? "border-violet-600 text-primary"
-                : `border-transparent ${UNCHOSEN_TAB} text-muted-foreground hover:text-gray-700 dark:hover:text-gray-300`
+                ? "border-primary text-primary"
+                : `border-transparent ${UNCHOSEN_TAB} text-muted-foreground hover:text-foreground`
             }`}
           >
             {t.interestedTab(rsvpCounts.interestedCount)}
@@ -735,7 +735,7 @@ export default function EventDetailClient({
               aria-pressed={showRequests}
               className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
                 showRequests
-                  ? "border-violet-600 text-primary"
+                  ? "border-primary text-primary"
                   : `border-transparent ${UNCHOSEN_TAB} text-muted-foreground hover:text-foreground`
               }`}
             >
@@ -748,7 +748,7 @@ export default function EventDetailClient({
               aria-pressed={showRemoved}
               className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
                 showRemoved
-                  ? "border-violet-600 text-primary"
+                  ? "border-primary text-primary"
                   : `border-transparent ${UNCHOSEN_TAB} text-muted-foreground hover:text-foreground`
               }`}
             >

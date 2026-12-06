@@ -14,7 +14,8 @@ import type { ReactNode } from "react";
 
 const myGroupsQuery = vi.hoisted(() => ({ current: undefined as unknown }));
 // A created event is opened with `router.push`.
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
+const routerReplace = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: routerReplace }) }));
 vi.mock("@/lib/hooks/useMyGroups", () => ({ useMyGroups: () => myGroupsQuery.current }));
 vi.mock("@/components/ImageCropper", () => ({
   ImageCropper: () => null,
@@ -99,6 +100,7 @@ afterAll(() => server.close());
 
 let queryClient: QueryClient;
 beforeEach(() => {
+  routerReplace.mockClear();
   myGroupsQuery.current = { data: GROUPS, isPending: false, isLoading: false, isLoadingError: false };
   created = null;
   patched = null;
@@ -215,7 +217,7 @@ describe("EventComposer — a new invite-only event", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
 
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    await waitFor(() => expect(routerReplace).toHaveBeenCalled());
     expect(created).toMatchObject({ inviteOnly: true });
     expect(putLists).toEqual([{ id: "5", emails: ["anna@x.dk", "bo@x.dk"] }]);
   });
@@ -225,7 +227,7 @@ describe("EventComposer — a new invite-only event", () => {
     render(<EventComposer open onClose={onClose} />, { wrapper });
     fillRequired();
     fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    await waitFor(() => expect(routerReplace).toHaveBeenCalled());
     expect(created).toMatchObject({ inviteOnly: false });
     // No question key at all: a backend from before OSO-1340 refuses an unknown one.
     expect(created).not.toHaveProperty("requestQuestion");
@@ -241,7 +243,7 @@ describe("EventComposer — a new invite-only event", () => {
     fireEvent.change(screen.getByLabelText("Spørgsmål til dem, der anmoder (valgfrit)"), { target: { value: "Hvorfor?" } });
     fireEvent.click(inviteSwitch());
     fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    await waitFor(() => expect(routerReplace).toHaveBeenCalled());
     expect(created).toMatchObject({ inviteOnly: false });
     expect(created).not.toHaveProperty("requestQuestion");
   });
@@ -258,7 +260,7 @@ describe("EventComposer — a new invite-only event", () => {
     expect(question).toHaveAccessibleDescription(/Vises over beskedfeltet.*0\/300 tegn/);
     fireEvent.change(question, { target: { value: "  Hvem kender du i foreningen? " } });
     fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    await waitFor(() => expect(routerReplace).toHaveBeenCalled());
     expect(created).toMatchObject({ inviteOnly: true, requestQuestion: "Hvem kender du i foreningen?" });
   });
 
@@ -314,10 +316,10 @@ describe("EventComposer — a new invite-only event", () => {
     fireEvent.change(screen.getByLabelText("Inviterede e-mailadresser"), { target: { value: "a@x.dk" } });
     fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
     expect(await screen.findByText(/invitationslisten blev ikke gemt/)).toBeInTheDocument();
-    expect(onClose).not.toHaveBeenCalled();
+    expect(routerReplace).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    await waitFor(() => expect(routerReplace).toHaveBeenCalled());
     expect(posts).toBe(1);
     expect(putLists).toEqual([{ id: "5", emails: ["a@x.dk"] }]);
   });

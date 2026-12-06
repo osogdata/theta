@@ -1675,8 +1675,11 @@ export function SideMenu({
                   folded={isFolded}
                   // Open to somebody in no group too: theirs is an event with
                   // no group (OSO-1643). The page asks for verification first.
+                  // Not drawn signed out, as Grupper's "+" is not.
                   action={
-                    <CreateLink href="/begivenheder/opret" label={te.createEvent} ready={!!currentUser} tone={tone} />
+                    (currentUser || userLoading) && (
+                      <CreateLink href="/begivenheder/opret" label={te.createEvent} ready={!!currentUser} tone={tone} />
+                    )
                   }
                 />
 

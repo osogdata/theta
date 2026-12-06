@@ -121,3 +121,14 @@ POST /conversations/{id}/rejoin added the new `call_missed` enum value to the `d
 # with `?kind=web`, and the app reads only `id` back, so no shipped client is sent one.
 GET /me/push-subscriptions added the new `voip` enum value to the `data/items/kind` response property for the response status `200`
 POST /me/push-subscriptions added the new `voip` enum value to the `data/kind` response property for the response status `201`
+# OSO-1643's `event_post` ("<name> skrev et nyt opslag i «<event>»"), the same way.
+GET /notifications added the new `event_post` enum value to the `data/anyOf[subschema #1]/items/notificationType` response property for the response status `200`
+GET /notifications/{id} added the new `event_post` enum value to the `data/notificationType` response property for the response status `200`
+# OSO-1643's upload scopes `event_cover` and `event`. An upload's `scope` in
+# these responses is the one its own uploader sent (`POST /uploads` and
+# `/uploads/video` echo the request; `GET /uploads/{id}` reads only the
+# caller's own upload), so a build that does not know the new scopes never
+# sends them and never reads one back.
+POST /uploads added `subschema #9, subschema #10` to the `data/scope/anyOf[#/components/schemas/UploadScope]` response property `oneOf` list for the response status `201`
+POST /uploads/video added `subschema #9, subschema #10` to the `data/upload/scope/anyOf[#/components/schemas/UploadScope]` response property `oneOf` list for the response status `201`
+GET /uploads/{id} added `subschema #9, subschema #10` to the `data/scope/anyOf[#/components/schemas/UploadScope]` response property `oneOf` list for the response status `200`

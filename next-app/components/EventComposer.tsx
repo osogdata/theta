@@ -1939,7 +1939,7 @@ const SECTION_FIELDS: Record<NonNullable<EventComposerSection>, (keyof UpdateEve
 };
 
 /** A save refused on one of these opens "Avanceret", where they are. */
-const ADVANCED_FIELDS = new Set(["capacity", "isPublic", "isPrivate", "openSignup", "signupGroupId", "groupIds", "inviteOnly", "requestQuestion"]);
+const ADVANCED_FIELDS = new Set(["capacity", "isPublic", "isPrivate", "openSignup", "signupGroupId", "groupIds", "inviteOnly", "requestQuestion", "listed"]);
 
 /**
  * OSO-1643: who can find an event with no group. By its link alone unless
@@ -1954,6 +1954,8 @@ function GrouplessVisibility({ listed, onChange }: { listed: boolean; onChange: 
       <Segmented
         radio
         wrap
+        // A narrow screen at a large text size: the words break, not off the edge.
+        optionClassName="whitespace-normal"
         label={t.visibility}
         value={listed ? "listed" : "link"}
         onChange={(value) => onChange(value === "listed")}

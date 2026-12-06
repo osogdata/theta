@@ -438,6 +438,11 @@ describe("co-organizers", () => {
     expect((await send("PUT", `/api/v1/events/${id}/rsvp`, stranger, { status: "not_going" })).statusCode).toBe(200);
     expect((await name(stranger.id)).statusCode).toBe(204);
     expect(await editorIds()).toEqual([stranger.id]);
+
+    // But a removal ends the grant, so naming them again is checked anew.
+    expect((await send("PUT", `/api/v1/events/${id}/removals/${stranger.id}`, author)).statusCode).toBe(204);
+    expect((await name(stranger.id)).statusCode).toBe(422);
+    expect(await editorIds()).toEqual([]);
   });
 
   it("of a group event are still its groups' members, answered or not", async () => {

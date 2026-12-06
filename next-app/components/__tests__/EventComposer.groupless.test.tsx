@@ -13,7 +13,8 @@ import type { ReactNode } from "react";
  */
 
 const myGroupsQuery = vi.hoisted(() => ({ current: undefined as unknown }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
+const routerReplace = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: routerReplace }) }));
 vi.mock("@/lib/hooks/useMyGroups", () => ({ useMyGroups: () => myGroupsQuery.current }));
 vi.mock("@/components/ImageCropper", () => ({
   ImageCropper: ({ onCrop }: { onCrop: (blob: Blob) => void }) => (
@@ -89,6 +90,7 @@ afterAll(() => server.close());
 
 let queryClient: QueryClient;
 beforeEach(() => {
+  routerReplace.mockClear();
   myGroupsQuery.current = { data: GROUPS, isPending: false, isLoading: false, isLoadingError: false };
   created = null;
   patched = null;
@@ -154,7 +156,7 @@ describe("EventComposer — Ingen gruppe (OSO-1643)", () => {
     chooseNoGroup();
     fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
 
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    await waitFor(() => expect(routerReplace).toHaveBeenCalled());
     expect(created).toMatchObject({ title: "Loppemarked", groupless: true, listed: false, inviteOnly: false });
     for (const key of REFUSED) expect(created).not.toHaveProperty(key);
   });
@@ -168,7 +170,7 @@ describe("EventComposer — Ingen gruppe (OSO-1643)", () => {
     expect(showOnTheta()).toHaveAttribute("aria-checked", "true");
     fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
 
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    await waitFor(() => expect(routerReplace).toHaveBeenCalled());
     expect(created).toMatchObject({ groupless: true, listed: true });
   });
 
@@ -181,7 +183,7 @@ describe("EventComposer — Ingen gruppe (OSO-1643)", () => {
     expect(screen.queryByRole("radiogroup", { name: "Hvem kan finde den?" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
 
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    await waitFor(() => expect(routerReplace).toHaveBeenCalled());
     expect(created).toMatchObject({ groupIds: [10] });
     expect(created).not.toHaveProperty("groupless");
     expect(created).not.toHaveProperty("listed");
@@ -204,7 +206,7 @@ describe("EventComposer — Ingen gruppe (OSO-1643)", () => {
       cropCover();
       fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
 
-      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      await waitFor(() => expect(routerReplace).toHaveBeenCalled());
       expect(uploadScopes.at(-1)).toEqual({ type: "event_cover" });
       expect(created).toMatchObject({ groupless: true, coverUploadId: uploadScopes.length });
     });
@@ -218,7 +220,7 @@ describe("EventComposer — Ingen gruppe (OSO-1643)", () => {
       chooseNoGroup();
       fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
 
-      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      await waitFor(() => expect(routerReplace).toHaveBeenCalled());
       expect(uploadScopes.at(-1)).toEqual({ type: "event_cover" });
       expect(created).toMatchObject({ groupless: true, coverUploadId: uploadScopes.length });
     });
@@ -233,7 +235,7 @@ describe("EventComposer — Ingen gruppe (OSO-1643)", () => {
     expect(linkOnly()).toHaveAttribute("aria-checked", "true");
     fillRequired();
     fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
-    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    await waitFor(() => expect(routerReplace).toHaveBeenCalled());
     expect(created).toMatchObject({ groupless: true, listed: false });
   });
 
