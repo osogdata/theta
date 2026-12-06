@@ -71,7 +71,7 @@ describe("a group conversation's invitation link", () => {
     server.use(linkRoute(), meRoute(false));
     renderPage();
 
-    expect(await heading("Fredagsholdet")).toBeTruthy();
+    expect(await heading("gruppesamtalen Fredagsholdet")).toBeTruthy();
     expect(screen.getByText("Inviteret af")).toBeTruthy();
     expect(screen.getByText("Anna Andersen")).toBeTruthy();
     expect(screen.getByText("4 personer er med i samtalen.")).toBeTruthy();

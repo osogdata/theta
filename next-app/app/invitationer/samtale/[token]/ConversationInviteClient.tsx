@@ -107,7 +107,7 @@ export default function ConversationInviteClient() {
   const here = `/invitationer/samtale/${token}`;
   return (
     <InvitationShell>
-      <InvitationChatHero chatName={conversationName ?? t.aGroupChat} inviter={inviter}>
+      <InvitationChatHero chatName={conversationName ? t.theGroupChat(conversationName) : t.aGroupChat} inviter={inviter}>
         <p className="text-sm font-light text-foreground text-center">{t.peopleIn(participantCount)}</p>
       </InvitationChatHero>
 

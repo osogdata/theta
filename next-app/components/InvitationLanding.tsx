@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { GroupDescription } from "@/components/GroupDescription";
 import { GroupInitial } from "@/components/GroupInitial";
 import { Button } from "@/components/ui/Button";
+import { MessagesIcon } from "@/components/HeaderIcons";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/invitations";
 
@@ -112,24 +113,31 @@ type Inviter = { name: string; avatar: { small: string } };
 
 /**
  * A GROUP CONVERSATION, as its invitation link shows it (OSO-1713): the
- * group's hero without the group's things. No picture and no description: a
- * chat has neither to show a stranger (D9), so the words stand alone, and the
- * page says how many are in it as `children`.
+ * group's hero without the group's things: the Beskeder bubbles in the
+ * picture's place and no description (a chat has neither to show a stranger,
+ * D9), and the page says how many are in it as `children`.
  */
 export function InvitationChatHero({
   chatName,
   inviter,
   children,
 }: {
-  /** The chat's name, or "en gruppesamtale" for one without. */
+  /** "gruppesamtalen {navn}", or "en gruppesamtale" for one without. */
   chatName: string;
   inviter: Inviter | null | undefined;
   children?: ReactNode;
 }) {
   return (
-    <div className="w-full flex flex-col gap-4">
-      <InvitedTo name={chatName} inviter={inviter} />
-      {children}
+    <div className="flex flex-col items-center gap-4">
+      {/* Where a group shows its picture, a chat shows the speech bubbles of Beskeder: at a
+          glance this is a group conversation, not a group (Niels). */}
+      <div aria-hidden className="size-16 shrink-0 rounded-xl border border-border bg-muted flex items-center justify-center text-foreground">
+        <MessagesIcon size={32} strokeWidth={1.75} />
+      </div>
+      <div className="w-full flex flex-col gap-4">
+        <InvitedTo name={chatName} inviter={inviter} />
+        {children}
+      </div>
     </div>
   );
 }

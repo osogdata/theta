@@ -52,6 +52,7 @@ export default defineMessages({
     // /invitationer/samtale/[token]
     pageTitle: "Invitation til en gruppesamtale",
     aGroupChat: "en gruppesamtale",
+    theGroupChat: (name: string) => `gruppesamtalen ${name}`,
     invitedToChat: (inviter: string | null, chat: string | null) =>
       `${inviter ? `${inviter} har inviteret dig` : "Du er inviteret"} til ${chat ? `gruppesamtalen ${chat}` : "en gruppesamtale"}`,
     peopleIn: (n: number) => (n === 1 ? "1 person er med i samtalen." : `${n} personer er med i samtalen.`),
@@ -110,6 +111,7 @@ export default defineMessages({
 
     pageTitle: "Invitation to a group conversation",
     aGroupChat: "a group conversation",
+    theGroupChat: (name) => `the group conversation ${name}`,
     invitedToChat: (inviter, chat) =>
       `${inviter ? `${inviter} has invited you` : "You're invited"} to ${chat ? `the group conversation ${chat}` : "a group conversation"}`,
     peopleIn: (n) => (n === 1 ? "1 person is in the conversation." : `${n} people are in the conversation.`),
@@ -169,6 +171,7 @@ export default defineMessages({
 
     pageTitle: "Eqimattatut oqaloqatigiinnermut qaaqqusissut",
     aGroupChat: "eqimattatut oqaloqatigiinneq",
+    theGroupChat: (name) => `gruppesamtalen ${name}`,
     invitedToChat: (inviter, chat) =>
       `${inviter ? `${klCase(inviter, "-p", "-ip")} qaaqquaatit` : "Qaaqquneqarputit"}: ${chat ?? "eqimattatut oqaloqatigiinneq"}`,
     peopleIn: (n) => (n === 1 ? "Inuk 1 oqaloqatigiinnermi peqataavoq." : `Inuit ${n} oqaloqatigiinnermi peqataapput.`),
@@ -189,7 +192,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "aGroupChat", "addPeopleOnTheta", "shareLink", "shareLinkIntro", "fullBody", "fullHeading", "mitidRequiredTitle", "goToConversation", "heldBody", "heldConversationsIntro",
+    "aGroupChat", "theGroupChat", "addPeopleOnTheta", "shareLink", "shareLinkIntro", "fullBody", "fullHeading", "mitidRequiredTitle", "goToConversation", "heldBody", "heldConversationsIntro",
     "heldTitle", "invitedToChat", "join", "joinCount", "joinedConversations",
     "linkLabel", "linkStartsNewChat", "newGroupBody", "newGroupCreate", "newGroupCreating", "newGroupFailed", "newGroupName",
     "downloadQr", "newGroupTitle", "newLink", "newLinkBody", "newLinkMade", "newLinkTitle", "ogDescription", "opening",
