@@ -28,6 +28,7 @@ import {
   buildVerificationAnnouncementEmail,
   buildVerificationRequestEmail,
   buildGroupCreationConfirmEmail,
+  buildGroupClosedEmail,
   buildSignupCodeEmail,
   deliverEmail,
   emailTransport,
@@ -857,6 +858,8 @@ describe("templates", () => {
       buildThetaVerifiedEmail({ to: "a@x.test", joined: ["G"], requested: [], created: [] }),
       // A MitID verification moved to another account (OSO-1606): the notice to the one it left.
       buildMitidMovedEmail({ to: "a@x.test" }),
+      // A reported group closed by Theta's staff (OSO-1722): the notice to its admins.
+      buildGroupClosedEmail({ to: "a@x.test", groupName: "G", note: "Spam.", withSubGroups: true }),
     ];
 
     /**

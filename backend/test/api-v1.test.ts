@@ -328,6 +328,8 @@ describe("GET /api/v1/openapi.json", () => {
       "/admin/group-reports",
       "/admin/group-reports/counts",
       "/admin/group-reports/{id}",
+      "/admin/group-reports/{id}/close-group",
+      "/admin/group-reports/{id}/reopen-group",
       "/admin/groups/{ref}/features",
       "/admin/groups/{ref}/features/{feature}",
       "/admin/stats",
