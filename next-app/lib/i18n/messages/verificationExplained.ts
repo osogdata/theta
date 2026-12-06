@@ -54,7 +54,7 @@ const en = {
     "Only a badge on your profile showing that you are verified.",
   data6Title: "If you change your mind",
   data6Body:
-    "If you remove your MitID verification on this page, we delete the code. If a verification from Theta is withdrawn, we delete that code too.",
+    "If you remove your MitID verification under Settings › Verification, we delete the code. If a verification from Theta is withdrawn, we delete that code too.",
 };
 
 export default defineMessages({
@@ -92,7 +92,7 @@ export default defineMessages({
       "Kun et mærke på din profil, der viser, at du er verificeret.",
     data6Title: "Hvis du fortryder",
     data6Body:
-      "Fjerner du din MitID-verificering her på siden, sletter vi koden. Bliver en verificering fra Theta trukket tilbage, sletter vi også den kode.",
+      "Fjerner du din MitID-verificering under Indstillinger › Verificering, sletter vi koden. Bliver en verificering fra Theta trukket tilbage, sletter vi også den kode.",
   },
   en,
   // A first draft (2026-11-30) for the translator; Danish to readers until she has reviewed it.
@@ -119,7 +119,7 @@ export default defineMessages({
     data5Title: "Allat suna takusinnaavaat?",
     data5Body: "Profilinni ilisarnaat uppernarsarneqarsimanerit takutittoq kisiat.",
     data6Title: "Peqqissimiguit",
-    data6Body: "MitID-mik uppernarsaanerit quppernermi matumani peerukku, kodi peertarparput. Theta-mit uppernarsaaneq tunuartinneqarpat, kodi taanna aamma peertarparput.",
+    data6Body: "MitID-mik uppernarsaanerit Inissiiffiit › Uppernarsaaneq-mi peerukku, kodi peertarparput. Theta-mit uppernarsaaneq tunuartinneqarpat, kodi taanna aamma peertarparput.",
   },
   klPending: [
     "data1Body", "data1Title", "data2Body", "data2Title", "data3Body", "data3Title", "data4Body",

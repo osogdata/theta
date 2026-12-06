@@ -38,6 +38,7 @@ export default defineMessages({
     platformFeatures:
       "På Theta mødes vi i grupper, der kan være offentlige, private eller hemmelige, og deler opslag, kommentarer og dokumenter. Vi opretter begivenheder og mødes uden for skærmen, og vi skriver private beskeder til hinanden. Dit feed holder dig opdateret om dine grupper, uden at forsøge at fastholde dig, og verificeringen af profilerne på Theta sikrer dig, at det er rigtige mennesker, du interagerer med.",
     beta: "Theta er ikke færdig. Det, du ser her, er den første version. Vi kalder den Theta Beta. Nu skal vi udvikle den videre sammen med fonde, foreninger, digitale frivillige og alle jer, der bruger platformen.",
+    guideLink: "Brugervejledning: Sådan kommer du i gang",
     privacyLink: "Læs om, hvordan vi håndterer dine data",
     accessibilityLink: "Følg vores arbejde med tilgængelighed",
 
@@ -82,8 +83,10 @@ export default defineMessages({
         bygger Theta.
       </>
     ),
-    /** The help box's three ways in, each a bold label before its address. */
+    /** The help box's four ways in, each a bold label before its address. */
     mailUs: "Send os en mail:",
+    getStarted: "Kom i gang:",
+    guideShort: "Brugervejledning",
     askUsers: "Spørg brugerne:",
     press: "Presse:",
 
@@ -120,6 +123,7 @@ export default defineMessages({
     platformFeatures:
       "On Theta we meet in groups, which can be public, private or secret, and share posts, comments and documents. We create events and meet away from the screen, and we send each other private messages. Your feed keeps you up to date on your groups without profiting off your attention, and profile verification assures you that everyone on Theta is human.",
     beta: "Theta isn’t finished. What you see here is the first version. We call it Theta Beta. Now we will continue the development along with foundations, associations, digital volunteers and all of you using the platform.",
+    guideLink: "User guide: Getting started",
     privacyLink: "See how we handle your data",
     accessibilityLink: "Follow our work on accessibility",
 
@@ -159,6 +163,8 @@ export default defineMessages({
       </>
     ),
     mailUs: "Send us an email:",
+    getStarted: "Get started:",
+    guideShort: "User guide",
     askUsers: "Ask the users:",
     press: "Press:",
 
@@ -199,6 +205,7 @@ export default defineMessages({
     platformFeatures:
       "Theta-mi eqimattani naapittarpusi, ammasuusinnaasuni, matoqqasuusinnaasuni isertortuusinnaasuniluunniit, allagarsiussat, oqaaseqaatit fiilillu ilanngullugit. Pisussanik peqataanissamut nalunaarfeqartunik pilersitsisinnaavusi saqqummersitsiviullu avataani naapissinnaallusi, aamma allagarsianik namminersortunik allaffigeqatigiissinnaavusi. Feed-it eqimattanit ilinnut tunngasunit allagarsiussanik takutitsivoq algoritmimit aalajangerneqanngitsunik, profilillu tamarmik uppernarsarsimapput, inuk piviusoq tunuaniittoq ilisimaqqullugu.",
     beta: "Theta suli naammassinngilaq. Atugarisat versioniuvoq siulleq, aqutsisunillu, peqatigiiffinnik tamanillu platformimik atuisunik suleqateqarluni ineriartortinneqarpoq.",
+    guideLink: "Atuisunut ilitsersuut: Aallartinneq",
     privacyLink: "Namminermut paasissutissat pillugit politikki",
     accessibilityLink: "Atorneqarsinnaanermut nalunaarut",
 
@@ -239,6 +246,8 @@ export default defineMessages({
       </>
     ),
     mailUs: "E-mailikkut allaffigisigut:",
+    getStarted: "Aallartigit:",
+    guideShort: "Atuisunut ilitsersuut",
     askUsers: "Atuisut apersorikkit:",
     press: "Tusagassiuutit:",
 
@@ -282,6 +291,9 @@ export default defineMessages({
     "platformMission",
     "platformFeatures",
     "beta",
+    "guideLink",
+    "getStarted",
+    "guideShort",
     "privacyLink",
     "accessibilityLink",
     "projectHeading",

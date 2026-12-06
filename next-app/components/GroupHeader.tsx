@@ -181,8 +181,8 @@ export function GroupHeader({ group }: { group: Group }) {
   );
   const facepile = flatMembers(facepileQuery.data).slice(0, 8);
 
-  // The group's own chat (OSO-1016), once an admin has turned it on: a tab
-  // after Opslag. Without it the header has no message button at all.
+  // The group's own chat (OSO-1016), once an admin has turned it on: the tab
+  // after the page tabs (before Admin). Without it the header has no message button at all.
   const groupChat = useGroupChatLink(group);
 
   // Rejects when the upload or the save fails: the cover stays unchanged,

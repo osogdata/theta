@@ -17,7 +17,7 @@ import m from "@/lib/i18n/messages/settingsVerification";
 import { SettingsPage } from "@/components/SettingsSidebar";
 import { MembershipSettings } from "@/components/interop/MembershipSettings";
 import { VerificationRequestForm, formatDay, formatRuleDate } from "@/components/VerificationSheet";
-import { VerificationWhy } from "@/components/VerificationWhy";
+import { VerificationData, VerificationWhy } from "@/components/VerificationWhy";
 import { useCompleteHeld, useMyVerification, useVerificationGate, useWithdrawHeld } from "@/lib/hooks/useVerification";
 import gate from "@/lib/i18n/messages/verificationGate";
 import dmInvite from "@/lib/i18n/messages/dmInvite";
@@ -61,14 +61,6 @@ export default function VerificeringPage() {
   const thetaVerifiedAt = profile?.thetaVerifiedAt ?? null;
   const tg = useT(gate);
   const te = useT(explained);
-  const dataParts = [
-    [te.data1Title, te.data1Body],
-    [te.data2Title, te.data2Body],
-    [te.data3Title, te.data3Body],
-    [te.data4Title, te.data4Body],
-    [te.data5Title, te.data5Body],
-    [te.data6Title, te.data6Body],
-  ];
   const { verification: rule } = useVerificationGate();
   /**
    * The open meeting request, and what is kept until they are verified. ONLY
@@ -360,14 +352,7 @@ export default function VerificeringPage() {
 
       <div className="bg-surface rounded-2xl border border-border p-6 shadow-sm">
         <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">{te.dataHeading}</h3>
-        <dl className="space-y-3">
-          {dataParts.map(([title, body]) => (
-            <div key={title}>
-              <dt className="text-sm font-medium text-foreground">{title}</dt>
-              <dd className="text-sm text-muted-foreground break-words">{body}</dd>
-            </div>
-          ))}
-        </dl>
+        <VerificationData />
       </div>
     </SettingsPage>
   );

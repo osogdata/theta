@@ -1,0 +1,42 @@
+# The user guide follows the screens it shows (CONVENTIONS.md "The user guide").
+#
+# Goes red when a PR renames a button label /om/brugervejledning names,
+# without updating the guide or saying "user-guide: unaffected" in its
+# description; leaves a notice on the screens the guide shows.
+# NOT a required check: red means "look at the guide", not "stop".
+# `edited` is among the events so that adding the phrase re-runs it, and the
+# path filter is fine here because nothing waits for this check to report.
+
+name: CI User guide
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+    paths: ["next-app/**", "mobile/**", "scripts/check-user-guide*"]
+
+concurrency:
+  group: ci-user-guide-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  guide:
+    name: User guide up to date
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      # The PR's merge commit and its first parent, the base branch: their diff is the PR.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: The check's own tests
+        run: node --test scripts/check-user-guide.test.mjs
+      - name: Labels and screens the guide shows
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/check-user-guide.mjs

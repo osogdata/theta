@@ -302,7 +302,7 @@ export function GroupHeader({
                 </View>
   );
 
-  // The group's own chat (OSO-1016) is a tab after Opslag (GroupScreen); the
+  // The group's own chat (OSO-1016) is the last tab (GroupScreen); the
   // header has no message button.
   // OSO-1573: whoever may change the cover (an admin: the PATCH is theirs,
   // as Gruppeindstillinger's "Skift cover") taps the picture itself.

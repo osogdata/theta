@@ -206,6 +206,37 @@ back arrow, stop and tell the developer before going on: "Theta's back arrow is
 `node scripts/check-back-arrow.mjs` fails on the common ones and runs in CI
 (Frontend and Mobile), so a PR that slips one in goes red with the same message.
 
+## The user guide
+
+`/om/brugervejledning` ("Brugervejledning: Sådan kommer du i gang", OSO-1719)
+walks a newcomer through finding and creating groups, inviting, events,
+group messages, the group chat and verification, step by step, with
+screenshots from the web and the app and the names of the buttons to press.
+It is only right as long as the screens are.
+
+**A PR that changes a screen the guide shows updates the guide in the same
+PR** when a step or picture no longer matches: the step in
+`next-app/lib/i18n/messages/userGuide.ts` and, when the picture no longer
+matches, the screenshot.
+
+- **Which screens:** `next-app/app/om/brugervejledning/sources.json`, per
+  guide. A new screen in a guide goes in that list; a renamed file is renamed
+  there too (its test fails on a path that is gone).
+- **The check:** `CI User guide` (`scripts/check-user-guide.mjs`) goes red
+  when a PR removes, from a messages module, a label the guide names in bold
+  (a renamed button), and leaves a notice on any file in `sources.json` it
+  touches. If the guide still holds, write `user-guide: unaffected` in the PR
+  description. It is not required, so it does not block merging: red means
+  "look at the guide".
+- **The pictures:** web ones are taken by
+  `next-app/scripts/guide-screenshots.mjs` (run it again, or only the ids
+  that changed), the app's from the Android emulator and cropped by
+  `next-app/scripts/guide-app-images.mjs` (the recipe is in
+  `theta-internal/runbooks/guide-app-screenshots.md`). Both use a made-up
+  group with made-up people on a test server, never real members. The ring
+  around what to tap is drawn by the page from the shot's manifest
+  (`shots-web.json`, `shots-app.json`), not into the picture.
+
 ## Accessibility
 
 Members read Theta with screen readers, keyboards and large text. These rules
@@ -591,6 +622,7 @@ bill and removes no coverage.
 | **CI Backend** | `backend/**` | typecheck + the full vitest suite against real Postgres — ~6 billed min |
 | **CI Contract** | `backend/**`, `packages/api-client/**`, `scripts/ci/**` | the four contract gates, then `scripts/ci/semgrep-raw-sql.sh` (no built text in `sql.raw()`, `.execute()` or `.unsafe()`; rules in `backend/semgrep/raw-sql.yaml`) — ~1 billed min |
 | **CI Accessibility** | every PR, no path filter | `Accessibility AA` (blocking: every WCAG 2.1 A/AA criterion, by scans, jsx-a11y lint, axe on rendered parts, two source tests and the PR checklist) and `Theta accessibility rules` (red, not blocking) — see [Accessibility rules CI enforces](#accessibility-rules-ci-enforces); ~3 billed min |
+| **CI User guide** | `next-app/**`, `mobile/**`, `scripts/check-user-guide*` | red, not required, when a PR renames a label the user guide names and neither updates the guide nor says `user-guide: unaffected`; a notice on screens it shows; see [The user guide](#the-user-guide); ~1 billed min |
 
 Lint gates on **errors only**; warnings print but do not fail.
 

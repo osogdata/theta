@@ -1,0 +1,471 @@
+{
+  "find-1": {
+    "w": 540,
+    "h": 85,
+    "ring": [
+      429,
+      10,
+      60,
+      59
+    ],
+    "alt": "Toppen af fanen Grupper i appen med knapperne Ændr rækkefølgen, Udforsk grupper (kompasset) og Opret gruppe (plus).",
+    "labels": [
+      "Grupper",
+      "Udforsk grupper"
+    ]
+  },
+  "find-2": {
+    "w": 540,
+    "h": 915,
+    "ring": [
+      8,
+      86,
+      454,
+      70
+    ],
+    "alt": "Siden Udforsk grupper med \"på Ahornvej\" skrevet i søgefeltet og to grupper som resultat: Haveklubben på Ahornvej og Fællesspisning på Ahornvej.",
+    "labels": [
+      "Udforsk grupper",
+      "Søg efter grupper...",
+      "Gitter",
+      "Kort",
+      "2 grupper",
+      "Medlem",
+      "Offentlig",
+      "Privat"
+    ]
+  },
+  "find-3": {
+    "w": 540,
+    "h": 630,
+    "ring": [
+      159,
+      289,
+      295,
+      69
+    ],
+    "alt": "Siden for den private gruppe Fællesspisning på Ahornvej, som den ser ud for en, der ikke er medlem, med knappen Anmod om at blive medlem.",
+    "labels": [
+      "Anmod om at blive medlem",
+      "Privat gruppe",
+      "Anmod om adgang for at se opslag og deltage i diskussioner.",
+      "Om"
+    ]
+  },
+  "opret-1": {
+    "w": 540,
+    "h": 85,
+    "ring": [
+      482,
+      10,
+      58,
+      59
+    ],
+    "alt": "Toppen af fanen Grupper i appen med plus-knappen Opret gruppe yderst til højre.",
+    "labels": [
+      "Grupper",
+      "Opret gruppe"
+    ]
+  },
+  "opret-2": {
+    "w": 540,
+    "h": 590,
+    "ring": [
+      270,
+      208,
+      233,
+      279
+    ],
+    "alt": "Siden Opret gruppe med spørgsmålet Hvordan vil du starte? og de to valg Hurtig oprettelse og Trin for trin.",
+    "labels": [
+      "Opret gruppe",
+      "Hvordan vil du starte?",
+      "Hurtig oprettelse",
+      "ca. 1 minut",
+      "Trin for trin",
+      "ca. 5 minutter"
+    ]
+  },
+  "opret-3": {
+    "w": 540,
+    "h": 1025,
+    "ring": [
+      355,
+      933,
+      148,
+      70
+    ],
+    "alt": "Trin 2 af 8, Hvad skal gruppen hedde?, med Loppemarked på Ahornvej skrevet i feltet Gruppenavn og knappen Næste nederst.",
+    "labels": [
+      "Trin 2 af 8",
+      "Hvad skal gruppen hedde?",
+      "Gruppenavn",
+      "Om gruppen",
+      "Coverbillede",
+      "Vælg billede",
+      "Tilbage",
+      "Næste"
+    ]
+  },
+  "opret-4": {
+    "w": 540,
+    "h": 1090,
+    "ring": null,
+    "alt": "Trin 3 af 8, Hvem skal kunne finde og læse gruppen?, med et forslag til et lokalfællesskab og valgene Offentlig, Privat og Skjult samt kontakten Kræver godkendelse.",
+    "labels": [
+      "Trin 3 af 8",
+      "Hvem skal kunne finde og læse gruppen?",
+      "Synlighed",
+      "Offentlig",
+      "Forslag",
+      "Privat",
+      "Skjult",
+      "Kræver godkendelse"
+    ]
+  },
+  "inviter-1": {
+    "w": 540,
+    "h": 500,
+    "ring": [
+      18,
+      357,
+      231,
+      59
+    ],
+    "alt": "Toppen af gruppesiden for Fællesspisning på Ahornvej med knappen Inviter under gruppens navn.",
+    "labels": [
+      "Inviter",
+      "Admin",
+      "Opslag",
+      "Om",
+      "Begivenheder",
+      "Medlemmer"
+    ]
+  },
+  "inviter-2": {
+    "w": 540,
+    "h": 472,
+    "ring": [
+      8,
+      133,
+      525,
+      77
+    ],
+    "alt": "Arket Inviter til gruppen, før der er et link, med knappen Opret link under Åbent invitationslink og feltet Inviter en person.",
+    "labels": [
+      "Inviter til gruppen",
+      "ÅBENT INVITATIONSLINK",
+      "Opret link",
+      "INVITER EN PERSON",
+      "Navn eller e-mailadresse…"
+    ]
+  },
+  "inviter-3": {
+    "w": 540,
+    "h": 440,
+    "ring": [
+      9,
+      160,
+      523,
+      75
+    ],
+    "alt": "Arket Inviter til gruppen, efter linket er oprettet, med knapperne Del link, Kopiér link og QR-kode.",
+    "labels": [
+      "Inviter til gruppen",
+      "ÅBENT INVITATIONSLINK",
+      "Del link",
+      "Kopiér link",
+      "QR-kode"
+    ]
+  },
+  "begivenhed-1": {
+    "w": 540,
+    "h": 628,
+    "ring": [
+      482,
+      10,
+      58,
+      59
+    ],
+    "alt": "Fanen Begivenheder i appen med plus-knappen Opret begivenhed øverst til højre og begivenheden Arbejdsdag i fælleshaven.",
+    "labels": [
+      "Begivenheder",
+      "Opret begivenhed",
+      "Alle",
+      "Mine",
+      "Kommende",
+      "Tidligere"
+    ]
+  },
+  "begivenhed-2": {
+    "w": 540,
+    "h": 973,
+    "ring": [
+      414,
+      502,
+      119,
+      54
+    ],
+    "alt": "Gruppesiden for Haveklubben på Ahornvej med fanen Begivenheder valgt og knappen Opret over begivenheden Arbejdsdag i fælleshaven.",
+    "labels": [
+      "Begivenheder",
+      "Kommende",
+      "Tidligere",
+      "Opret"
+    ]
+  },
+  "begivenhed-3": {
+    "w": 540,
+    "h": 915,
+    "ring": [
+      8,
+      652,
+      525,
+      139
+    ],
+    "alt": "Formularen Opret begivenhed med navnet Fællesspisning i haven og valget Begivenhedstype mellem Personlig og Gruppebegivenhed.",
+    "labels": [
+      "Opret begivenhed",
+      "Navn",
+      "Beskrivelse",
+      "Coverbillede",
+      "Tilføj coverbillede",
+      "BEGIVENHEDSTYPE",
+      "Personlig",
+      "Gruppebegivenhed",
+      "ARRANGØR",
+      "Opret"
+    ]
+  },
+  "begivenhed-4": {
+    "w": 540,
+    "h": 1067,
+    "ring": [
+      457,
+      18,
+      68,
+      43
+    ],
+    "alt": "Længere nede i Opret begivenhed med dato, starttid og sted udfyldt og knappen Opret øverst til højre.",
+    "labels": [
+      "Opret begivenhed",
+      "Opret",
+      "VISES SOM",
+      "Mig",
+      "Tid",
+      "Dato",
+      "Fra",
+      "Til",
+      "Slutter en anden dag",
+      "Gentag",
+      "Sted",
+      "Stedets navn",
+      "Søg efter en adresse"
+    ]
+  },
+  "besked-1": {
+    "w": 540,
+    "h": 309,
+    "ring": [
+      482,
+      10,
+      58,
+      59
+    ],
+    "alt": "Fanen Beskeder i appen med knappen Ny besked øverst til højre over søgefeltet og samtalelisten.",
+    "labels": [
+      "Beskeder",
+      "Ny besked",
+      "Søg i beskeder",
+      "Alle",
+      "Ulæste"
+    ]
+  },
+  "besked-2": {
+    "w": 540,
+    "h": 142,
+    "ring": [
+      216,
+      83,
+      51,
+      52
+    ],
+    "alt": "Ny besked med Cecilie Bach valgt i feltet Til og en plus-knap ved siden af til at tilføje flere.",
+    "labels": [
+      "Ny besked",
+      "Til:",
+      "Tilføj deltagere"
+    ]
+  },
+  "besked-3": {
+    "w": 540,
+    "h": 215,
+    "ring": [
+      0,
+      136,
+      540,
+      75
+    ],
+    "alt": "Ny besked uden modtagere, med feltet Til og linjen Ny gruppesamtale under det.",
+    "labels": [
+      "Ny besked",
+      "Til:",
+      "Skriv et navn",
+      "Ny gruppesamtale"
+    ]
+  },
+  "besked-4": {
+    "w": 540,
+    "h": 515,
+    "ring": [
+      15,
+      356,
+      510,
+      70
+    ],
+    "alt": "Siden Ny gruppesamtale med Loppemarked skrevet som samtalens navn og knappen Opret samtale.",
+    "labels": [
+      "Ny gruppesamtale",
+      "Vil du skrive med nogen der ikke er på Theta endnu?",
+      "Navngiv samtalen",
+      "Opret samtale",
+      "Annullér"
+    ]
+  },
+  "besked-5": {
+    "w": 540,
+    "h": 850,
+    "ring": [
+      8,
+      626,
+      525,
+      75
+    ],
+    "alt": "Siden Tilføj deltagere med samtalens invitationslink, en QR-kode og knapperne Del billede, Del link og Kopiér link.",
+    "labels": [
+      "Tilføj deltagere",
+      "DEL ET LINK",
+      "Del billede",
+      "Del link",
+      "Kopiér link",
+      "Gå til samtalen"
+    ]
+  },
+  "chat-1": {
+    "w": 540,
+    "h": 1010,
+    "ring": [
+      8,
+      903,
+      525,
+      107
+    ],
+    "alt": "Siden Administration for gruppen med punkterne under Medlemmer, Indhold og Gruppen, nederst Gruppechat.",
+    "labels": [
+      "Administration",
+      "Medlemsanmodninger",
+      "Medlemmer & roller",
+      "Invitationer",
+      "Indhold & moderering",
+      "Spam-anmeldelser",
+      "Gruppeindstillinger",
+      "Faner",
+      "Gruppechat"
+    ]
+  },
+  "chat-2": {
+    "w": 540,
+    "h": 240,
+    "ring": [
+      8,
+      87,
+      525,
+      75
+    ],
+    "alt": "Siden Gruppechat for en gruppe uden chat, med knappen Slå gruppechat til.",
+    "labels": [
+      "Gruppechat",
+      "Slå gruppechat til"
+    ]
+  },
+  "chat-3": {
+    "w": 540,
+    "h": 700,
+    "ring": [
+      387,
+      589,
+      108,
+      83
+    ],
+    "alt": "Spørgsmålet Slå gruppechat til? med knapperne Annullér og Slå til.",
+    "labels": [
+      "Slå gruppechat til?",
+      "ANNULLÉR",
+      "SLÅ TIL"
+    ]
+  },
+  "chat-4": {
+    "w": 540,
+    "h": 875,
+    "ring": null,
+    "alt": "Siden Gruppechat for en gruppe med chatten slået til, med Slet gruppechat og de to kontakter for at dele nye opslag og begivenheder i gruppechatten.",
+    "labels": [
+      "Gruppechat",
+      "Slet gruppechat",
+      "OPSLAG OG BEGIVENHEDER I GRUPPECHATTEN",
+      "Del alle nye opslag i gruppechatten",
+      "Del alle nye begivenheder i gruppechatten"
+    ]
+  },
+  "verificer-1": {
+    "w": 540,
+    "h": 160,
+    "ring": [
+      366,
+      91,
+      167,
+      65
+    ],
+    "alt": "Indstillinger i appen med fanerne øverst, hvor den sidste fane hedder Verificering.",
+    "labels": [
+      "Indstillinger",
+      "Udseende",
+      "Privatliv",
+      "Verificering"
+    ]
+  },
+  "chat-0": {
+    "w": 540,
+    "h": 500,
+    "ring": [
+      420,
+      200,
+      102,
+      46
+    ],
+    "alt": "Toppen af gruppesiden for Haveklubben på Ahornvej med knappen Admin til højre for gruppens navn.",
+    "labels": [
+      "Admin",
+      "Inviter",
+      "Opslag",
+      "Om",
+      "Begivenheder",
+      "Medlemmer"
+    ]
+  },
+  "verificer-0": {
+    "w": 540,
+    "h": 650,
+    "ring": [
+      7,
+      380,
+      526,
+      70
+    ],
+    "alt": "Fanen Profil i appen med knappen Indstillinger.",
+    "labels": [
+      "Indstillinger",
+      "Log ud"
+    ]
+  }
+}
