@@ -41,6 +41,8 @@ eq([f.isSection("info"), f.isSection("details"), f.isSection("groups"), f.isSect
 
 // --- what it opens as ---
 const blank = f.initialForm({ defaultGroupId: 4 });
+// OSO-1714: from a group a group event, from anywhere else "Personlig".
+eq([blank.groupless, f.initialForm({}).groupless, f.initialForm({ draft: { title: "Delt" } }).groupless], [false, true, true]);
 eq(blank.groupIds, [4]);
 eq([blank.title, blank.startsAt, blank.endOtherDay, blank.endTime, blank.isPublic], ["", "", false, "", null]);
 const edit = f.initialForm({ editEvent: event() });

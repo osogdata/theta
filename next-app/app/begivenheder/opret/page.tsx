@@ -61,7 +61,8 @@ function OpretBegivenhed() {
   return (
     // No padding of its own: the layout's 16px, as a group's admin pages.
     <div className="max-w-2xl mx-auto">
-      <EventComposer open onClose={leave} draft={draft} defaultGroupId={groupId} />
+      {/* Opened from a group ("+" on its page) it is that group's; from anywhere else, "Personlig" (OSO-1714). */}
+      <EventComposer open onClose={leave} draft={draft} defaultGroupId={groupId} defaultGroupless={groupId === undefined} />
     </div>
   );
 }

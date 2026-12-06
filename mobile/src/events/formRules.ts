@@ -134,7 +134,8 @@ export function initialForm({ editEvent, draft, defaultGroupId, rich = richOf }:
     openSignup: editEvent?.openSignup ?? false,
     signupGroupId: editEvent?.signupGroup?.id ?? null,
     hostGroupId: editEvent?.hostGroup?.id ?? null,
-    groupless: editEvent?.groupless ?? false,
+    // A new event starts "Personlig" unless it was opened from a group (OSO-1714).
+    groupless: editEvent ? (editEvent.groupless ?? false) : !defaultGroupId,
     listed: editEvent?.listed ?? false,
     inviteOnly: editEvent?.inviteOnly ?? false,
     requestQuestion: editEvent?.requestQuestion ?? "",

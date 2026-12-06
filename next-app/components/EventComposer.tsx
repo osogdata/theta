@@ -196,6 +196,7 @@ export function EventComposer({
   open,
   onClose,
   defaultGroupId,
+  defaultGroupless = false,
   editEvent,
   draft,
   section,
@@ -203,6 +204,8 @@ export function EventComposer({
   open: boolean;
   onClose: () => void;
   defaultGroupId?: Group["id"];
+  /** A new event starts "Personlig" (OSO-1714): the page's choice, when not opened from a group. */
+  defaultGroupless?: boolean;
   editEvent?: ThetaEvent;
   draft?: EventDraft;
   /**
@@ -266,7 +269,7 @@ export function EventComposer({
     openSignup: editEvent?.openSignup ?? false,
     signupGroupId: editEvent?.signupGroup?.id ?? null,
     hostGroupId: editEvent?.hostGroup?.id ?? null,
-    groupless: editEvent?.groupless ?? false,
+    groupless: editEvent?.groupless ?? defaultGroupless,
     listed: editEvent?.listed ?? false,
     coverUrl: editEvent?.coverUrl ?? "",
     inviteOnly: editEvent?.inviteOnly ?? false,
@@ -1475,8 +1478,9 @@ export function EventComposer({
            event page draws the description at `text-sm`
            (EventDetailClient.tsx, "Detaljer") — converting only this
            field would recreate the very mismatch OSO-629 removed.
-           Exempted, with this reason, in contentTextSize.test.tsx. */
-        className="w-full rounded-lg border border-border bg-surface text-foreground px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:border-transparent resize-vertical"
+           Exempted, with this reason, in contentTextSize.test.tsx.
+           At least three lines tall, at any text size: 3lh + py-2 + the border. */
+        className="w-full min-h-[calc(3lh+1rem+2px)] rounded-lg border border-border bg-surface text-foreground px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:border-transparent resize-vertical"
       />
     </div>
   );

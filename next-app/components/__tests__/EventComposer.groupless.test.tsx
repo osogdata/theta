@@ -242,6 +242,24 @@ describe("EventComposer — Personlig (OSO-1643, OSO-1714)", () => {
     expect(arrangerChip()).toHaveAccessibleName("Fjern Beta");
   });
 
+  it("starts on Personlig from anywhere else (the sidebar's +), even for a member of one group", async () => {
+    myGroupsQuery.current = { data: [GROUPS[0]], isPending: false, isLoading: false, isLoadingError: false };
+    render(<EventComposer open onClose={vi.fn()} defaultGroupless />, { wrapper });
+    expect(personal()).toHaveAttribute("aria-checked", "true");
+    expect(linkOnly()).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByLabelText("Arrangør *")).toBeNull();
+
+    fireEvent.click(groupType());
+    expect(arrangerChip()).toHaveAccessibleName("Fjern Alfa");
+    chooseNoGroup();
+
+    fillRequired();
+    fireEvent.click(screen.getByRole("button", { name: "Opret begivenhed" }));
+    await waitFor(() => expect(routerReplace).toHaveBeenCalled());
+    expect(created).toMatchObject({ groupless: true, listed: false });
+    for (const key of REFUSED) expect(created).not.toHaveProperty(key);
+  });
+
   it("chooses the Arrangør by searching: a pick takes the old one's place, and ✕ empties it", async () => {
     render(<EventComposer open onClose={vi.fn()} />, { wrapper });
     fillRequired();
