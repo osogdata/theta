@@ -91,7 +91,7 @@ function Content({ ask }: { ask: GateAsk }) {
   const v = me?.verification;
   // The open request, so "Har du ikke MitID?" is not asked of somebody who already answered.
   const mine = useQuery({ queryKey: verificationKey(me?.id), queryFn: async () => (await api.myVerification()).data, enabled: !!me, retry: false, refetchOnMount: "always" });
-  const held = ask.heldCreation ? tm.heldCreation : ask.heldGroup ? tm.heldJoin(ask.heldGroup) : ask.heldGroup === null ? tm.heldJoinNoName : null;
+  const held = ask.heldCreation ? tm.heldCreation : ask.heldConversation ? tm.heldConversationJoin(ask.heldConversation) : ask.heldGroup ? tm.heldJoin(ask.heldGroup) : ask.heldGroup === null ? tm.heldJoinNoName : null;
   const body = isReadOnly(v) || !v?.requiredFrom ? tm.sheetBody : tm.sheetBodyAnnounced(ruleDate(v.requiredFrom, intlTag));
   const toRequest = () => {
     closeVerificationSheet();

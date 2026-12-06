@@ -71,6 +71,11 @@ export default defineMessages({
     createdToast: (group: string) => `${group} er oprettet.`,
     verifiedByTheta: "Verificeret af Theta",
     dmThetaVerified: "Verificeret af Theta",
+    /** OSO-1713: a group conversation whose invite link an unverified account followed. */
+    heldConversationJoin: (name: string) => `Du kommer med i ${name}, så snart du er verificeret.`,
+    heldConversation: (name: string) => `Din invitation til ${name}`,
+    undoConversationJoin: (name: string) => `Fortryd din invitation til ${name}`,
+    joinedConversationToast: (name: string) => `Du er nu med i ${name}.`,
   },
   en: {
     sheetTitle: "Confirm it's really you",
@@ -131,6 +136,10 @@ export default defineMessages({
     createdToast: (group: string) => `${group} has been created.`,
     verifiedByTheta: "Verified by Theta",
     dmThetaVerified: "Verified by Theta",
+    heldConversationJoin: (name: string) => `You join ${name} as soon as you're verified.`,
+    heldConversation: (name: string) => `Your invitation to ${name}`,
+    undoConversationJoin: (name: string) => `Undo your invitation to ${name}`,
+    joinedConversationToast: (name: string) => `You're now in ${name}.`,
   },
   // English until translated: no guessed Greenlandic (the kl review round
   // takes these). A wrong sentence about CPR numbers and consent is worse
@@ -194,6 +203,10 @@ export default defineMessages({
     createdToast: (group: string) => `${group} pilersinneqarpoq.`,
     verifiedByTheta: "Theta-mit uppernarsagaq",
     dmThetaVerified: "Theta-mit uppernarsagaq",
+    heldConversationJoin: (name: string) => `You join ${name} as soon as you're verified.`,
+    heldConversation: (name: string) => `Your invitation to ${name}`,
+    undoConversationJoin: (name: string) => `Undo your invitation to ${name}`,
+    joinedConversationToast: (name: string) => `You're now in ${name}.`,
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
@@ -207,5 +220,6 @@ export default defineMessages({
     "sheetBodyAnnounced", "sheetTitle", "statusFailed", "thetaExplained", "thetaHeading",
     "thetaVerified", "thetaVerifiedHint", "undo", "undoCreation", "undoFailed", "undoJoin",
     "verifiedByTheta", "verifyWithMitid", "whyLink",
+    "heldConversationJoin", "heldConversation", "joinedConversationToast", "undoConversationJoin",
   ],
 });

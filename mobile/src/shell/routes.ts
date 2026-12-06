@@ -56,6 +56,9 @@ export function nativeRouteFor(webPath: string): string | null {
     if (link) return `/send-link?link=${encodeURIComponent(link)}${among ? `&within=${encodeURIComponent(among)}` : ""}`;
     return group ? `/beskeder/ny?group=${encodeURIComponent(group)}` : "/beskeder/ny";
   }
+  // A group conversation's invite link (OSO-1713): its own join page, on Beskeder's stack.
+  const chatInvite = path.match(/^\/invitationer\/samtale\/([^/]+)\/?$/);
+  if (chatInvite) return `/beskeder/invitation?token=${encodeURIComponent(chatInvite[1])}`;
   const thread = path.match(/^\/beskeder\/(\d+)$/);
   if (thread) return `/beskeder/${thread[1]}`;
 
@@ -324,7 +327,7 @@ export function hrefFor(webPath: string): string {
  */
 const GROUP_TABS = String.raw`om|begivenheder|medlemmer|medier|dokumenter(\/\d+)?|undergrupper|emojis|opslag\/\d+`;
 const ADMIN = String.raw`admin(\/(anmodninger|moderering|spam|medlemmer|invitationer|indstillinger|faner|gruppechat|undergrupper|statistik|massepost|bot))?`;
-const TAKE_OVER = String.raw`^\/(beskeder(\/(\d+|ny|anmodninger))?|feed(\/nyheder)?|notifikationer|indstillinger(\/(konto|notifikationer|privatliv|udseende|verificering))?|grupper|grupper\/mine|grupper\/opret|grupper\/(?!(mine|opret)(\/|$))[^/]+(\/(${GROUP_TABS}|${ADMIN}))?|opslag\/\d+|begivenheder(\/opret|\/\d+(\/diskussion|\/opslag\/\d+)?)?|profil(\/\d+)?|afgoerelser\/\d+|soeg|velkommen|inviter(\/nyt-link)?|anmeld|beskeder\/om\/\d+|indstillinger\/notifikationer\/[^/]+)\/?$`;
+const TAKE_OVER = String.raw`^\/(beskeder(\/(\d+|ny|anmodninger))?|feed(\/nyheder)?|notifikationer|indstillinger(\/(konto|notifikationer|privatliv|udseende|verificering))?|grupper|grupper\/mine|grupper\/opret|grupper\/(?!(mine|opret)(\/|$))[^/]+(\/(${GROUP_TABS}|${ADMIN}))?|opslag\/\d+|begivenheder(\/opret|\/\d+(\/diskussion|\/opslag\/\d+)?)?|profil(\/\d+)?|afgoerelser\/\d+|soeg|velkommen|inviter(\/nyt-link)?|anmeld|beskeder\/om\/\d+|invitationer\/samtale\/[^/]+|indstillinger\/notifikationer\/[^/]+)\/?$`;
 
 export function takeOverPattern(ownProfile?: string): RegExp {
   // And a page's MitID button: the app runs MitID itself (src/settings/mitid.ts).
@@ -483,7 +486,11 @@ export function onHeldLink(listener: () => void): () => void {
   return () => heldListeners.delete(listener);
 }
 
-/** An invitation's page (`/invitationer/…`): where someone new signs up, in the browser. */
+/**
+ * An invitation's page (`/invitationer/…`): where someone new signs up, in the browser.
+ * A group conversation's (`/invitationer/samtale/…`, OSO-1713) is one too while signed out;
+ * signed in, the app has its own join page for it (`nativeRouteFor`).
+ */
 export const isInvitation = (path: string) => /^\/invitationer\/[^/?#]/.test(path);
 
 /**

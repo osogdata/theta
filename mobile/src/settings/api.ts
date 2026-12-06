@@ -57,6 +57,8 @@ export function settingsCalls(call: Call) {
       call<S["VerificationRequest"]>({ method: "POST", path: "/me/verification-request", body: { reason, consent: true } }),
     /** Drop a group asked for on the launch page and kept until verified (204). A kept JOIN is dropped by `leaveGroup`. */
     dropHeldGroupCreation: (id: number) => call<null>({ method: "DELETE", path: `/me/held-group-creations/${id}` }),
+    /** Drop a group conversation's join kept until verified (OSO-1713; 204, 404 when there is none). */
+    dropHeldConversationJoin: (conversationId: number) => call<null>({ method: "DELETE", path: `/me/verification/held-conversation-joins/${conversationId}` }),
     /** Verified, with something still kept (the first run was interrupted): run it now. */
     completeHeld: () => call<S["VerificationCompleted"]>({ method: "POST", path: "/me/verification/complete-held" }),
   };

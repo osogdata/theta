@@ -22,6 +22,9 @@ export type Conversation = S["Conversation"];
 export type MessageSearchHit = S["MessageSearchHit"];
 export type ConversationCapabilities = S["ConversationCapabilities"];
 export type Message = S["Message"];
+/** A group conversation's invite link, and what its page shows somebody who holds it (OSO-1713). */
+export type ConversationInviteLink = S["ConversationInviteLink"];
+export type ConversationInvitePreview = S["PublicConversationInviteLink"];
 export type MessageReaction = S["MessageReaction"];
 export type Attachment = S["Attachment"];
 export type Reactor = S["Reactor"];

@@ -343,6 +343,11 @@ assert.strictEqual(r.nativeRouteFor("/anmeld?kommentar=9"), "/rapporter?kind=com
 assert.strictEqual(r.nativeRouteFor("/anmeld?samtale=3&person=8&bloker=1"), "/rapporter?kind=user&conversation=3&user=8&block=1");
 assert.strictEqual(r.nativeRouteFor("/anmeld?gruppe=71"), "/rapporter?kind=group&id=71"); // OSO-1527: the group itself
 assert.strictEqual(r.hrefFor("/anmeld?opslag=5"), "/rapporter?kind=post&id=5");
+// A group conversation's invite link has its own join page, on Beskeder's stack (OSO-1713); any other invitation is the web's.
+assert.strictEqual(r.nativeRouteFor("/invitationer/samtale/a.b-c"), "/beskeder/invitation?token=a.b-c");
+assert.strictEqual(r.hrefFor("/invitationer/samtale/abc"), "/beskeder/invitation?token=abc");
+assert.strictEqual(r.nativeRouteFor("/invitationer/abc"), null);
+assert.strictEqual(r.nativeRouteFor("/invitationer/personlig/abc"), null);
 
 // The page's link regex (bridge.ts) says yes exactly where the table does.
 const own = "/profil/12";
@@ -354,7 +359,7 @@ const samples = [
   "/grupper/h%C3%B8st", "/grupper/h%C3%B8st/opslag/3", "/grupper/opret/opslag/3", "/grupper/mine/opslag/3",
   "/opslag/9", "/opslag/x", "/begivenheder/4", "/begivenheder/4/diskussion", "/beskeder", "/beskeder/3",
   "/beskeder/ny", "/beskeder/anmodninger", "/beskeder/x", "/profil/12", "/profil/12/", "/profil/123", "/profil/13",
-  "/login", "/invitationer/abc", "/", "/soeg",
+  "/login", "/invitationer/abc", "/invitationer/samtale/abc", "/invitationer/samtale/abc/", "/invitationer/samtale", "/", "/soeg",
   "/grupper/haven/begivenheder", "/grupper/haven/medier", "/grupper/haven/dokumenter", "/grupper/haven/dokumenter/7",
   "/grupper/haven/dokumenter/x", "/grupper/haven/undergrupper", "/grupper/haven/emojis", "/grupper/haven/admin/",
   "/grupper/haven/admin/anmodninger", "/grupper/haven/admin/moderering", "/grupper/haven/admin/spam",

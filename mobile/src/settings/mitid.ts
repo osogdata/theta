@@ -15,6 +15,7 @@ import { useT } from "../i18n";
 import m from "../i18n/messages/mitid";
 import profileMessages from "../i18n/messages/profile";
 import verificationMessages from "../i18n/messages/verification";
+import dmMessages from "../i18n/messages/dm";
 import { closeVerificationSheet } from "../verification/gate";
 import { profileKey } from "../profile/hooks";
 import { MITID_RETURN, mitidLink } from "../shell/routes";
@@ -54,13 +55,21 @@ type Outcome = "verified" | "cancelled" | "unavailable" | { failed: MitidMessage
 type WebStart = { path: string; reload: () => void };
 type Flow = MitidFlowRecord & { web?: WebStart; outcome?: Promise<Outcome> };
 
-type Completed = { joins: { group: { name: string }; status: "active" | "pending" }[]; createdGroups: { name: string }[] };
+type Completed = {
+  joins: { group: { name: string }; status: "active" | "pending" }[];
+  createdGroups: { name: string }[];
+  /** OSO-1713: the group conversations whose invite link was followed. Not from a server before it. */
+  conversationJoins?: { conversation: { id: number; name: string | null } }[];
+};
 /** What the last completed flow ran, until its outcome is shown. */
 let completed: Completed | null = null;
 
 /** The toast after verifying when something kept was run: the new group, the memberships, or the request now sent. */
-function completedLine(done: Completed | null, tv: (typeof verificationMessages)["da"]): string | null {
+function completedLine(done: Completed | null, tv: (typeof verificationMessages)["da"], unnamedChat: string): string | null {
   if (!done) return null;
+  // First: the conversation is where the person lands (`show`).
+  const chat = done.conversationJoins?.[0];
+  if (chat) return tv.joinedConversationToast(chat.conversation.name ?? unnamedChat);
   if (done.createdGroups[0]) return tv.createdToast(done.createdGroups[0].name);
   const joined = done.joins.filter((j) => j.status === "active");
   if (joined.length > 1) return tv.joinedManyToast(joined.length);
@@ -76,13 +85,14 @@ const setRecord = (r: Flow | null) => {
   writeStored(MITID_FLOW, r && !r.outcome ? { state: r.state, userId: r.userId, startedAt: r.startedAt } : null);
 };
 
-export function useMitidFlow(me: Me | null, openWeb: (path: string) => void): { busy: boolean; start: (web?: WebStart) => Promise<void> } {
+export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, openPath: (path: string) => void): { busy: boolean; start: (web?: WebStart) => Promise<void> } {
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
   const tm = useT(m);
   const tp = useT(profileMessages);
   const tv = useT(verificationMessages);
+  const tdm = useT(dmMessages);
   const tc = useT(common);
   const refreshMe = useAuthMaybe()?.refreshMe;
   const [busy, setBusy] = useState(false);
@@ -156,8 +166,11 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void): { 
         completed = null;
         closeVerificationSheet();
         // Memberships, and what every row allows, have changed.
-        if (done && (done.joins.length > 0 || done.createdGroups.length > 0)) void qc.invalidateQueries();
-        toast(completedLine(done, tv) ?? tp.mitidVerified);
+        const chat = done?.conversationJoins?.[0]?.conversation;
+        if (done && (done.joins.length > 0 || done.createdGroups.length > 0 || chat)) void qc.invalidateQueries();
+        toast(completedLine(done, tv, tdm.aGroupConversation) ?? tp.mitidVerified);
+        // The link was followed to get into the conversation: that is where verifying ends (OSO-1713, D18).
+        if (chat) openPath(`/beskeder/${chat.id}`);
         try {
           web?.reload(); // the page's own banner or button goes
         } catch {
@@ -177,7 +190,7 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void): { 
         ]);
       } else Alert.alert(tm.failed, tm[r.failed]);
     },
-    [toast, openWeb, meId, tm, tp, tv, tc, qc, move],
+    [toast, openWeb, openPath, meId, tm, tp, tv, tdm, tc, qc, move],
   );
   useEffect(() => {
     showRef.current = show;

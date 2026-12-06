@@ -261,7 +261,7 @@ export function ShellProvider({ me, token, children }: { me: Me | null; token: s
   const openOutside = useCallback((path: string) => (minimiseCall(), noteOutsideOpen(), open(path, undefined, false, true)), [open]);
   // The thread of a call answered outside the app opens UNDER the full-screen call: no minimise.
   const openUnderCall = useCallback((path: string) => open(path, undefined, false), [open]);
-  const mitid = useMitidFlow(me, openWeb);
+  const mitid = useMitidFlow(me, openWeb, openPath);
   // Calls (OSO-1657): the native session copy, the VoIP token, a call CallKit opened.
   useCallsBridge({ me, openPath: openUnderCall });
   const startMitid = mitid.start;

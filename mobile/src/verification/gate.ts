@@ -48,7 +48,7 @@ export const ruleDate = (requiredFrom: string, intlTag: string): string =>
   new Intl.DateTimeFormat(intlTag, { day: "numeric", month: "long", year: "numeric" }).format(new Date(`${requiredFrom.slice(0, 10)}T12:00:00`));
 
 /** What the sheet is up for: nothing in particular, or a join the server is holding until the person is verified. */
-export type GateAsk = { heldGroup?: string | null; heldCreation?: boolean };
+export type GateAsk = { heldGroup?: string | null; heldCreation?: boolean; /** A group conversation's name, or "en gruppesamtale" (OSO-1713). */ heldConversation?: string };
 
 let asked: GateAsk | null = null;
 /** When the server last refused a write for the rule (`gateRefusal`). */

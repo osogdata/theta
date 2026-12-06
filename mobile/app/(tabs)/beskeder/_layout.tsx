@@ -70,6 +70,7 @@ export default function BeskederLayout() {
           })}
         />
         <Stack.Screen name="tilfoej" options={{ title: tm.addParticipants }} />
+        <Stack.Screen name="invitation" options={{ title: tm.inviteLandingTitle }} />
       </Stack>
     </StackTabContext.Provider>
   );

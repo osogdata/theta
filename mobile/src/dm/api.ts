@@ -18,6 +18,8 @@ import { gateRefusal, writeWentThrough } from "../verification/gate";
 import type { PlatformMeta } from "@theta/api-client";
 import type {
   Conversation,
+  ConversationInviteLink,
+  ConversationInvitePreview,
   CustomEmoji,
   EmojiUse,
   Envelope,
@@ -175,6 +177,13 @@ export function createApi(transport: Transport) {
     createConversation: (recipientUserIds: number[], bodyMarkdown: string) =>
       call<Conversation>({ method: "POST", path: "/conversations", body: { recipientUserIds, bodyMarkdown } }),
 
+    /**
+     * A group conversation from the start (`startAsGroup`, OSO-1713), with nothing said: its invite
+     * link fills it. A name and people are optional; with one person it is still a group, never their 1:1.
+     */
+    createGroupConversation: (name: string | null, recipientUserIds: number[] = []) =>
+      call<Conversation>({ method: "POST", path: "/conversations", body: { recipientUserIds, startAsGroup: true, ...(name ? { name } : {}) } }),
+
     /** People the reader may write to, matching `q` — only `inGroup`'s members when given (OSO-890; then a whole group of ≤ 100 in one page). */
     /** `includeSelf`: the reader too, ranked where their name sorts — Ny besked's note to yourself. */
     /** `sharedGroupsOnly`: only people the reader shares a group with (OSO-1576) — a group invitation. */
@@ -240,6 +249,28 @@ export function createApi(transport: Transport) {
     /** Anyone whose seat is accepted (OSO-1630): `can.addParticipants` is that rule, decided. */
     addParticipants: (id: number, userIds: number[]) =>
       call<Conversation>({ method: "POST", path: `/conversations/${id}/participants`, body: { userIds } }),
+
+    /** Anyone in a group conversation may (OSO-1713): `can.removeParticipants`. The room is told in a system line. */
+    removeParticipant: (id: number, userId: number) =>
+      call<Conversation>({ method: "DELETE", path: `/conversations/${id}/participants/${userId}` }),
+
+    /**
+     * A GROUP CONVERSATION'S INVITE LINK (OSO-1713), for whoever `can.inviteLink`: one live link,
+     * `null` when there is none. Neither answer holds the URL: `conversationInviteLinkUrl` mints it.
+     * `replace` revokes the live one and makes the next ("Lav nyt link").
+     */
+    conversationInviteLink: (id: number) => call<ConversationInviteLink | null>({ method: "GET", path: `/conversations/${id}/invite-link` }),
+    createConversationInviteLink: (id: number, replace = false) =>
+      call<ConversationInviteLink>({ method: "POST", path: `/conversations/${id}/invite-link`, body: { replace } }),
+    /** Stops the live link. Also for whoever `can.removeParticipants` where `can.inviteLink` is false (a full conversation); 404 when there is none. */
+    revokeConversationInviteLink: (id: number) => call<null>({ method: "DELETE", path: `/conversations/${id}/invite-link` }),
+    conversationInviteLinkUrl: (id: number) => call<{ url: string }>({ method: "POST", path: `/conversations/${id}/invite-link/link` }),
+    /** What the link's page may show: no messages and no participants' names. A link that does not work is a 404, whatever the reason. */
+    conversationInvitePreview: (token: string) =>
+      call<ConversationInvitePreview>({ method: "GET", path: `/conversation-invite-links/token/${encodeURIComponent(token)}` }),
+    /** 404 a link that does not work, 422 a full conversation, `403 joinHeld` kept until the caller is verified. */
+    joinConversationByLink: (token: string) =>
+      call<{ conversationId: number }>({ method: "POST", path: `/conversation-invite-links/token/${encodeURIComponent(token)}/join` }),
 
     /** `fromMessageId`: unread from that message on (OSO-1135); without it, the conversation. */
     markUnread: (id: number, fromMessageId?: number) =>

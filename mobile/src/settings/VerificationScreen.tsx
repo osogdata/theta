@@ -16,6 +16,7 @@ import { SettingsTabs } from "./SettingsTabs";
 import { useConfirm } from "../ui/confirm";
 import { ButtonRow, FieldRow, ListScreen, Section, SwitchRow, ValueRow } from "../ui/List";
 import v from "../i18n/messages/verification";
+import dm from "../i18n/messages/dm";
 import explained from "../../../next-app/lib/i18n/messages/verificationExplained";
 import { ruleDate } from "../verification/gate";
 import { serverMessage } from "../comments/hooks";
@@ -50,6 +51,7 @@ export function VerificationScreen() {
   const [removing, setRemoving] = useState(false);
   const profile = useProfile(me?.id ?? 0);
   const tv = useT(v);
+  const tdm = useT(dm);
   const te = useT(explained);
   const gate = useVerificationGate();
   // Read only when there is something of the rule to show, as the web: a date is set, or the account holds
@@ -64,7 +66,9 @@ export function VerificationScreen() {
   const undoingNow = useRef(false);
   // Verified with something still kept: its first run was interrupted. Once per visit.
   const retried = useRef(false);
-  const stillHeld = !!mine.data?.isVerified && mine.data.heldJoins.length + mine.data.heldGroupCreations.length > 0;
+  // The group conversations whose invite link was followed (OSO-1713); a server from before it names none.
+  const heldChats = mine.data?.heldConversationJoins ?? [];
+  const stillHeld = !!mine.data?.isVerified && mine.data.heldJoins.length + mine.data.heldGroupCreations.length + heldChats.length > 0;
   useEffect(() => {
     if (!stillHeld || retried.current) return;
     retried.current = true;
@@ -201,7 +205,7 @@ export function VerificationScreen() {
           ) : null}
         </>
       )}
-      {mine.data && !mine.data.isVerified && mine.data.heldJoins.length + mine.data.heldGroupCreations.length > 0 ? (
+      {mine.data && !mine.data.isVerified && mine.data.heldJoins.length + mine.data.heldGroupCreations.length + heldChats.length > 0 ? (
         <Section title={tv.heldHeading} footer={tv.heldFooter}>
           {mine.data.heldJoins.map((h) => (
             <HeldRow
@@ -215,6 +219,25 @@ export function VerificationScreen() {
               onUndo={() => void undo(`g${h.group.id}`, () => api.leaveGroup(h.group.slug))}
             />
           ))}
+          {heldChats.map((h) => {
+            const name = h.conversation.name ?? tdm.aGroupConversation;
+            return (
+              <HeldRow
+                key={`s${h.conversation.id}`}
+                icon="chatbubbles-outline"
+                label={tv.heldConversation(name)}
+                undoLabel={tv.undoConversationJoin(name)}
+                busy={undoing === `s${h.conversation.id}`}
+                disabled={undoing !== null}
+                onUndo={() => void undo(`s${h.conversation.id}`, () =>
+                  // Gone already (dropped on the web, or it just ran): that is undone.
+                  api.dropHeldConversationJoin(h.conversation.id).catch((e: unknown) => {
+                    if (!(e instanceof ApiError && e.status === 404)) throw e;
+                  }),
+                )}
+              />
+            );
+          })}
           {mine.data.heldGroupCreations.map((h) => (
             <HeldRow
               key={`c${h.id}`}
@@ -258,7 +281,7 @@ export function VerificationScreen() {
  * Something kept until the person is verified, with "Fortryd" at its end: a sibling of the row,
  * not inside it, and named for what it drops ("Fortryd dit ønske om at blive medlem af Fælleshaven").
  */
-function HeldRow({ icon, label, undoLabel, busy, disabled, onUndo }: { icon: "people-outline" | "add-circle-outline"; label: string; undoLabel: string; busy: boolean; disabled: boolean; onUndo: () => void }) {
+function HeldRow({ icon, label, undoLabel, busy, disabled, onUndo }: { icon: "people-outline" | "add-circle-outline" | "chatbubbles-outline"; label: string; undoLabel: string; busy: boolean; disabled: boolean; onUndo: () => void }) {
   const tv = useT(v);
   return (
     <View style={styles.held}>
