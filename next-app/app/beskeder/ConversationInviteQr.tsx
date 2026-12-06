@@ -16,7 +16,8 @@ import { saveBlob } from "@/lib/saveBlob";
  * QR-kode" for the PNG. The look is `QrDialog`'s (`lib/qr/draw.ts`): dark on
  * white in either theme, the Theta mark in the middle.
  *
- * 10rem wide, so the link part still fits a phone's dialog. Only ever given a
+ * As wide as the column, up to 16rem, so it scans from across a table (Niels).
+ * The dialog's body scrolls on a short phone. Only ever given a
  * URL that is live: `ConversationInviteLink` draws it where it shows the URL.
  */
 export function ConversationInviteQr({ url, name }: { url: string; name: string }) {
@@ -40,7 +41,7 @@ export function ConversationInviteQr({ url, name }: { url: string; name: string 
         role="img"
         aria-label={tq.alt(name.trim())}
         viewBox={`${drawing.x} ${drawing.y} ${drawing.width} ${drawing.height}`}
-        className="block size-40 rounded-lg border border-border bg-white"
+        className="block aspect-square w-full max-w-64 rounded-lg border border-border bg-white"
         fill={QR_INK}
       >
         <path shapeRendering="crispEdges" d={drawing.modules} />

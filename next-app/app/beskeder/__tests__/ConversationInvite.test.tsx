@@ -137,6 +137,8 @@ describe("Del et link", () => {
     await waitFor(() => expect(link().value).toBe(URL_1));
     expect(routes.created).toEqual([{ replace: false }]);
     expect(routes.reads).toBe(0);
+    // Just made: replacing it is not offered here.
+    expect(screen.queryByRole("button", { name: "Udskift invitationslinket" })).toBeNull();
   });
 
   it("offers the button again when making the link failed and there is still none", async () => {

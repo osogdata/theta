@@ -122,11 +122,20 @@ export function ConversationInviteLink({
                   {ts.share}
                 </Button>
               )}
-              <Button type="button" variant="ghost" size="sm" disabled={!url} onClick={() => setReplacing(true)}>
-                {t.newLink}
-              </Button>
             </div>
             {url && <ConversationInviteQr url={url} name={name} />}
+            {/* Out of the way and quiet: rarely needed, and never right after the link was made (Niels). */}
+            {!createAtOnce && url && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="self-center text-muted-foreground underline underline-offset-2"
+                onClick={() => setReplacing(true)}
+              >
+                {t.newLink}
+              </Button>
+            )}
           </>
         )
       )}
