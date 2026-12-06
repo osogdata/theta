@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 
 import { share } from "../group/share";
 import { useT } from "../i18n";
@@ -23,8 +23,8 @@ const linkKey = (id: number) => ["dm", "invite-link", id] as const;
  * "DEL ET LINK" (OSO-1713): a group conversation's one invite link, at the top
  * of "Tilføj deltagere" for whoever `can.inviteLink`. With a live link: the
  * link and its QR code, drawn in place (the same drawing and "Del billede" as
- * `QrSheet`), Del, Kopiér, and "Udskift invitationslinket", which stops the
- * old one.
+ * `QrSheet`), Del, Kopiér, and a quiet "Udskift invitationslinket" under the
+ * code, which stops the old one (not shown on a link made a moment ago).
  *
  * NO LINK IS MADE BY LOOKING. Without a live one there is a "Del et link"
  * button that makes it: a way into the conversation exists only because
@@ -115,12 +115,25 @@ export function ConversationInviteLink({ id, name, create = false }: { id: numbe
               {shown}
             </Text>
             <View style={styles.qr}>
-              {qr.picture(Math.min(width - 96, 240))}
+              {/* As wide as the column, up to the web's 16rem. */}
+              {qr.picture(Math.min(width - 64, 256))}
               {qr.actions}
+              {/* Seldom needed, so a quiet line out of the way; not on a link made a moment ago. */}
+              {!create && (
+                <Pressable
+                  onPress={() => confirm(tm.newLinkTitle, tm.newLinkBody, tm.newLink, () => void make(true))}
+                  disabled={making}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: making, busy: making }}
+                  style={({ pressed }) => [styles.replace, (pressed || making) && { opacity: 0.5 }]}
+                >
+                  <Text style={[styles.replaceText, { color: t.muted }]}>{tm.newLink}</Text>
+                </Pressable>
+              )}
             </View>
             <ButtonRow icon="share-outline" label={ta.shareLink} onPress={() => void share(shown!, tm.inviteShareTitle(name))} />
             <ButtonRow icon="copy-outline" label={ta.copyLink} onPress={copy} />
-            <ButtonRow icon="refresh-outline" label={tm.newLink} busy={making} onPress={() => confirm(tm.newLinkTitle, tm.newLinkBody, tm.newLink, () => void make(true))} />
           </Section>
         </>
       )}
@@ -131,4 +144,6 @@ export function ConversationInviteLink({ id, name, create = false }: { id: numbe
 const styles = StyleSheet.create({
   url: { paddingHorizontal: 16, paddingVertical: 12, fontSize: 14 },
   qr: { paddingHorizontal: 16, paddingBottom: 12, gap: 12 },
+  replace: { alignSelf: "center", minHeight: 32, justifyContent: "center" },
+  replaceText: { fontSize: 13, textDecorationLine: "underline" },
 });
