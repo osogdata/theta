@@ -3593,6 +3593,9 @@ describe("admin — per-user experiment grants", () => {
       reviewAccount: false,
       dmStrangersRevoked: false,
       verification: { mitIdVerifiedAt: null, theta: null, request: null },
+      // OSO-1596: "Suspendér konto" on the person card.
+      suspended: false,
+      siteAdmin: false,
     });
 
     const byId = await get(`/api/v1/admin/users/lookup?q=${member.id}`, siteAdmin);
