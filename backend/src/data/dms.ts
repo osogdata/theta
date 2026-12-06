@@ -1699,7 +1699,18 @@ export async function addParticipants(
  * where there was none) would tell them. Writing always accepted the seat,
  * so a declined seat they wrote in was contact. No block is read here, so
  * unblocking changes nothing either. Left and removed seats do not count,
- * as they never did. NOT COVERED: an accepted seat they never wrote in and
+ * as they never did.
+ *
+ * WRITTEN IN THIS SEATING, NOT AN EARLIER ONE: only messages after their
+ * last `invited_user` line count. `addParticipants` writes that line (its
+ * author is the newcomer) every time it seats somebody, and it re-seats one
+ * who left or was removed as `pending`, or `declined` when they have blocked
+ * the adder. Their messages from before would make that declined seat
+ * contact where the pending one is none: the block, told. Coming back by
+ * their own hand (`rejoin`, the invite link) seats them `accepted` whatever
+ * the blocks and writes other lines, so what they wrote before still counts.
+ *
+ * NOT COVERED: an accepted seat they never wrote in and
  * then declined; nothing records that it was once accepted.
  *
  * This is the ONE surviving piece of the plugin's four-clause request
@@ -1734,7 +1745,12 @@ export async function usersWithPriorContact(
             isNull(mine.removedAt),
             sql`EXISTS (SELECT 1 FROM messages m
                          WHERE m.conversation_id = ${mine.conversationId}
-                           AND m.author_id = ${mine.userId} AND m.kind = 'regular')`,
+                           AND m.author_id = ${mine.userId} AND m.kind = 'regular'
+                           AND m.seq > coalesce((
+                                 SELECT max(s.seq) FROM messages s
+                                  WHERE s.conversation_id = ${mine.conversationId}
+                                    AND s.author_id = ${mine.userId}
+                                    AND s.kind = 'system' AND s.action_code = 'invited_user'), 0))`,
           ),
         ),
       ),

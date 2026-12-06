@@ -544,7 +544,40 @@ describe("a group conversation is a stored fact", () => {
 
     // Declining without ever having written is no contact: Cy was only asked.
     expect((await req("POST", `/conversations/${shared.id}/decline`, cy!)).statusCode).toBeLessThan(300);
-    expect((await silent(anna!, cy!))[0]).toBe(403);
+    const refusedCy = await req("POST", "/conversations", anna!, { recipientUserIds: [cy!.id], startAsGroup: true });
+    expect(refusedCy.statusCode).toBe(403);
+    expect(refusedCy.json<{ error: { message: string } }>().error.message).toContain("Cy C");
+    expect(refusedCy.json<{ error: { message: string } }>().error.message).toMatch(/ikke skrevet med/);
+
+    // WRITTEN IN AN EARLIER SEATING is no contact. Bo wrote in a group (their
+    // only contact), is removed and added back: a request if he has not
+    // blocked Anna, a silent `declined` seat if he has. Both answer alike.
+    const readded = async (blocks: boolean, declines = false) => {
+      const [a, b, c] = await Promise.all([person("Anna A"), person("Bo B"), person("Cy C")]);
+      const g = data<Conv>(
+        await req("POST", "/conversations", a!, { recipientUserIds: [b!.id, c!.id], bodyMarkdown: "Hej begge" }),
+      );
+      expect((await req("POST", `/conversations/${g.id}/accept`, b!)).statusCode).toBe(200);
+      expect((await req("POST", `/conversations/${g.id}/messages`, b!, { bodyMarkdown: "Hej" })).statusCode).toBeLessThan(300);
+      expect((await req("DELETE", `/conversations/${g.id}/participants/${b!.id}`, a!)).statusCode).toBe(200);
+      if (blocks) await block(b!, a!);
+      const back = await req("POST", `/conversations/${g.id}/participants`, a!, { userIds: [b!.id] });
+      expect(back.statusCode, back.body).toBe(200);
+      expect((await seat(g.id, b!.id))!.state).toBe(blocks ? "declined" : "pending");
+      if (declines) {
+        expect((await req("POST", `/conversations/${g.id}/decline`, b!)).statusCode).toBeLessThan(300);
+        expect((await seat(g.id, b!.id))!.state).toBe("declined");
+      }
+      const request = data<{ firstMessageIsRequest: boolean }>(await req("GET", `/users/${b!.id}/messaging`, a!))
+        .firstMessageIsRequest;
+      const res = await req("POST", "/conversations", a!, { recipientUserIds: [b!.id], startAsGroup: true });
+      return [request, res.statusCode, strip(res.body)] as const;
+    };
+    const notBlocked = await readded(false);
+    expect(notBlocked.slice(0, 2)).toEqual([true, 403]);
+    expect(await readded(true)).toEqual(notBlocked);
+    // And declining the re-add does not make him somebody she writes with.
+    expect(await readded(false, true)).toEqual(notBlocked);
   });
 
   it("still needs somebody or a name, and a first message for the people it names", async () => {
