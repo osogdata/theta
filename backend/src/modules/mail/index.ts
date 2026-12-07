@@ -22,6 +22,7 @@ export {
   selectTransport,
   setEmailTransport,
   ResendApiTransport,
+  ResendBatchTransport,
   rateLimitWaitMs,
   SmtpTransport,
   smtpTransportOptions,

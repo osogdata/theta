@@ -243,7 +243,7 @@ describe("the push pool", () => {
     ]);
   }, 30_000);
 
-  it("sends mail three at a time, and re-sends none of it when one fails", async () => {
+  it("sends mail several at a time, and re-sends none of it when one fails", async () => {
     const ids: string[] = [];
     for (let i = 0; i < 7; i++) {
       ids.push((await boss.send(QUEUES.mail, { i, boom: i === 2 }, { retryLimit: 0 })) as string);
@@ -278,7 +278,7 @@ describe("the push pool", () => {
     ]);
     expect([...sent].sort((a, b) => a - b)).toEqual([0, 1, 3, 4, 5, 6]);
     expect(most).toBeGreaterThan(1);
-    expect(most).toBeLessThanOrEqual(3);
+    expect(most).toBeLessThanOrEqual(POOLS[QUEUES.mail]!.concurrency);
   }, 30_000);
 
   it("sends a login code queued behind a fan-out before the fan-out", async () => {

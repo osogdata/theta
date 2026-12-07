@@ -38,6 +38,7 @@ import {
   sendEmail,
   setEmailTransport,
   ResendApiTransport,
+  ResendBatchTransport,
   URGENT_MAIL_PRIORITY,
   rateLimitWaitMs,
   SmtpTransport,
@@ -414,8 +415,8 @@ describe("transport selection", () => {
     process.env.THETA_MAIL_TRANSPORT = "resend-api";
     resetConfig();
     const { transport, reason } = selectTransport();
-    expect(transport).toBeInstanceOf(ResendApiTransport);
-    expect(reason).toBe("resend-api api.resend.com");
+    expect(transport).toBeInstanceOf(ResendBatchTransport);
+    expect(reason).toBe("resend-api api.resend.com (batch)");
   });
 
   it("refuses resend-api without a key", () => {
@@ -443,6 +444,111 @@ describe("transport selection", () => {
     status = 422;
     await expect(t.send(msg)).rejects.toThrow(/Resend API 422/);
     await expect(t.send(msg)).rejects.not.toThrow(/re_test_key/);
+  });
+
+  describe("ResendBatchTransport", () => {
+    const msg = (to: string): OutgoingEmail => ({
+      ...SAMPLE, to, from: "Theta <noreply@theta.dk>", replyTo: "admin@theta.dk",
+    });
+
+    it("gathers concurrent sends into one POST /emails/batch, at most 100, each promise its own", async () => {
+      vi.useFakeTimers();
+      try {
+        const calls: { url: string; body: unknown[] }[] = [];
+        const fake = (async (url: string, init: RequestInit) => {
+          calls.push({ url, body: JSON.parse(String(init.body)) as unknown[] });
+          return new Response('{"data":[]}', { status: 200 });
+        }) as unknown as typeof fetch;
+        const t = new ResendBatchTransport("re_test_key", fake);
+        const sends = Array.from({ length: 150 }, (_, i) => t.send(msg(`u${i}@example.com`)));
+        await vi.runAllTimersAsync();
+        await Promise.all(sends);
+        expect(calls.map((c) => c.url)).toEqual([
+          "https://api.resend.com/emails/batch",
+          "https://api.resend.com/emails/batch",
+        ]);
+        expect(calls.map((c) => c.body.length)).toEqual([100, 50]);
+        expect(calls[0]!.body[0]).toEqual({
+          from: "Theta <noreply@theta.dk>", to: ["u0@example.com"], reply_to: "admin@theta.dk",
+          subject: SAMPLE.subject, text: SAMPLE.text, html: SAMPLE.html,
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("keeps posts at least MIN_INTERVAL_MS apart", async () => {
+      vi.useFakeTimers();
+      try {
+        const at: number[] = [];
+        const fake = (async () => {
+          at.push(Date.now());
+          return new Response("{}", { status: 200 });
+        }) as unknown as typeof fetch;
+        const t = new ResendBatchTransport("re_test_key", fake);
+        const sends = Array.from({ length: 350 }, (_, i) => t.send(msg(`u${i}@example.com`)));
+        await vi.runAllTimersAsync();
+        await Promise.all(sends);
+        expect(at).toHaveLength(4);
+        for (let i = 1; i < at.length; i++) {
+          expect(at[i]! - at[i - 1]!).toBeGreaterThanOrEqual(ResendBatchTransport.MIN_INTERVAL_MS);
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("sends a refused batch one by one, so only the bad message fails", async () => {
+      vi.useFakeTimers();
+      try {
+        const urls: string[] = [];
+        const fake = (async (url: string, init: RequestInit) => {
+          urls.push(url);
+          if (url.endsWith("/batch")) return new Response('{"message":"invalid to"}', { status: 422 });
+          const body = JSON.parse(String(init.body)) as { to: string[] };
+          return body.to[0] === "bad"
+            ? new Response('{"message":"invalid to"}', { status: 422 })
+            : new Response('{"id":"x"}', { status: 200 });
+        }) as unknown as typeof fetch;
+        const t = new ResendBatchTransport("re_test_key", fake);
+        const good1 = t.send(msg("a@example.com"));
+        const bad = t.send(msg("bad"));
+        const good2 = t.send(msg("b@example.com"));
+        const settled = Promise.allSettled([good1, bad, good2]);
+        await vi.runAllTimersAsync();
+        const [r1, r2, r3] = await settled;
+        expect(r1.status).toBe("fulfilled");
+        expect(r2.status).toBe("rejected");
+        expect(r3.status).toBe("fulfilled");
+        expect(urls).toEqual([
+          "https://api.resend.com/emails/batch",
+          "https://api.resend.com/emails",
+          "https://api.resend.com/emails",
+          "https://api.resend.com/emails",
+        ]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("fails the whole batch on a 5xx, for pg-boss to retry each job", async () => {
+      vi.useFakeTimers();
+      try {
+        let calls = 0;
+        const fake = (async () => {
+          calls++;
+          return new Response("oops", { status: 503 });
+        }) as unknown as typeof fetch;
+        const t = new ResendBatchTransport("re_test_key", fake);
+        const settled = Promise.allSettled([t.send(msg("a@example.com")), t.send(msg("b@example.com"))]);
+        await vi.runAllTimersAsync();
+        const results = await settled;
+        expect(results.map((r) => r.status)).toEqual(["rejected", "rejected"]);
+        expect(calls).toBe(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it("waits out a 429 instead of failing the job, and gives up after three", async () => {
@@ -523,14 +629,14 @@ describe("what bounds the mail path's latency", () => {
    * are free, with one recipient's mails kept in order (`serializeBy`) and
    * the urgent kinds fetched first (`URGENT_MAIL_KINDS`).
    */
-  it("works both mail queues in a pool polled every second, transactional mail three at a time", () => {
+  it("works both mail queues in a pool polled every second, transactional mail a batch at a time", () => {
     for (const queue of [QUEUES.mail, QUEUES.email]) {
       expect(WORK_OPTIONS[queue]).toBeUndefined();
       expect(POOLS[queue]).toMatchObject({ idleMs: 1_000 });
     }
-    // Three: ~4 sends a second, under Resend's 10/s per team with room for
-    // the notification flush and the digest sweep.
-    expect(POOLS[QUEUES.mail]!.concurrency).toBe(3);
+    // A full Resend batch in flight: the transport, not the pool, keeps the
+    // request rate under Resend's 10/s (ResendBatchTransport).
+    expect(POOLS[QUEUES.mail]!.concurrency).toBe(ResendBatchTransport.MAX_BATCH);
     expect(POOLS[QUEUES.email]!.concurrency).toBe(1);
   });
 

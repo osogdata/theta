@@ -258,37 +258,147 @@ export class ResendApiTransport implements EmailTransport {
     this.#fetch = fetchImpl;
   }
 
-  async send(email: OutgoingEmail): Promise<void> {
+  send(email: OutgoingEmail): Promise<void> {
+    return this.sendOne(email);
+  }
+
+  /** One message, one POST /emails. */
+  protected async sendOne(email: OutgoingEmail): Promise<void> {
+    await this.postWaitingOut429("/emails", resendBody(email));
+  }
+
+  /**
+   * POST `body` to `path`, waiting out a 429 (see `rateLimitWaitMs`). Throws
+   * on any other non-2xx, with Resend's message and never the key; answers
+   * the parsed body of a 2xx.
+   */
+  protected async postWaitingOut429(path: string, body: unknown): Promise<unknown> {
     for (let attempt = 0; ; attempt++) {
-      const res = await this.#post(email);
+      const res = await this.#fetch(`https://api.resend.com${path}`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${this.#key}`, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(30_000),
+      });
       if (res.status === 429 && attempt < RATE_LIMIT_RETRIES) {
         await new Promise((r) => setTimeout(r, rateLimitWaitMs(res.headers.get("retry-after"))));
         continue;
       }
       if (!res.ok) {
         const detail = (await res.text().catch(() => "")).slice(0, 300);
-        throw new Error(`Resend API ${res.status}: ${detail}`);
+        throw new ResendApiError(res.status, `Resend API ${res.status}: ${detail}`);
       }
-      return;
+      return res.json().catch(() => null);
+    }
+  }
+}
+
+export class ResendApiError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function resendBody(email: OutgoingEmail) {
+  return {
+    from: email.from,
+    to: [email.to],
+    reply_to: email.replyTo,
+    subject: email.subject,
+    text: email.text,
+    html: email.html,
+    headers: email.headers,
+  };
+}
+
+/**
+ * RESEND'S BATCH ENDPOINT: UP TO 100 MESSAGES IN ONE REQUEST (2026-12-07).
+ *
+ * Resend allows 10 requests a second per team, and one POST /emails per
+ * message made that 10 mails a second at best — about 6 in practice, with
+ * the 429s. The launch evening asked for 10-25 sign-up codes a second; the
+ * queue grew past the codes' 15-minute life and every code went out dead.
+ *
+ * So `send()` no longer posts. It parks the message, and a single drain loop
+ * per process posts what is parked to POST /emails/batch, at most
+ * `MAX_BATCH` at a time and at most one request per `MIN_INTERVAL_MS` (two
+ * worker replicas at 4/s stay under the team's 10/s). Each caller's promise
+ * settles with its own message's fate, so the job pool still completes or
+ * fails every job by itself (jobPool.ts). The pool keeps enough jobs in
+ * flight to fill a batch (TRANSACTIONAL_MAIL_POOL, worker.ts).
+ *
+ * WHEN THE BATCH IS REFUSED with a 4xx other than 429 — one malformed
+ * address can fail the whole request — its messages are sent one by one, so
+ * the bad one fails alone and the other 99 go out. A 5xx or a network error
+ * fails them all, and pg-boss retries each job as before.
+ *
+ * The batch endpoint takes no attachments; no mail here has any.
+ */
+export class ResendBatchTransport extends ResendApiTransport {
+  static readonly MAX_BATCH = 100;
+  static readonly MIN_INTERVAL_MS = 250;
+  /** How long the first parked message waits for company. */
+  static readonly LINGER_MS = 50;
+
+  readonly #parked: { email: OutgoingEmail; resolve: () => void; reject: (e: unknown) => void }[] = [];
+  #draining = false;
+  #lastPostAt = 0;
+
+  override send(email: OutgoingEmail): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      this.#parked.push({ email, resolve, reject });
+      if (!this.#draining) {
+        this.#draining = true;
+        void this.#drain();
+      }
+    });
+  }
+
+  async #drain(): Promise<void> {
+    try {
+      await sleep(ResendBatchTransport.LINGER_MS);
+      while (this.#parked.length > 0) {
+        const wait = this.#lastPostAt + ResendBatchTransport.MIN_INTERVAL_MS - Date.now();
+        if (wait > 0) await sleep(wait);
+        const batch = this.#parked.splice(0, ResendBatchTransport.MAX_BATCH);
+        this.#lastPostAt = Date.now();
+        await this.#post(batch);
+      }
+    } finally {
+      this.#draining = false;
+      // Parked while the last batch was settling, after the loop looked.
+      if (this.#parked.length > 0) {
+        this.#draining = true;
+        void this.#drain();
+      }
     }
   }
 
-  #post(email: OutgoingEmail): Promise<Response> {
-    return this.#fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${this.#key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: email.from,
-        to: [email.to],
-        reply_to: email.replyTo,
-        subject: email.subject,
-        text: email.text,
-        html: email.html,
-        headers: email.headers,
-      }),
-      signal: AbortSignal.timeout(30_000),
-    });
+  async #post(batch: { email: OutgoingEmail; resolve: () => void; reject: (e: unknown) => void }[]): Promise<void> {
+    try {
+      await this.postWaitingOut429("/emails/batch", batch.map((b) => resendBody(b.email)));
+      for (const b of batch) b.resolve();
+    } catch (err) {
+      const refused = err instanceof ResendApiError && err.status >= 400 && err.status < 500 && err.status !== 429;
+      if (!refused || batch.length === 1) {
+        for (const b of batch) b.reject(err);
+        return;
+      }
+      // One by one, so the message that was refused fails alone.
+      for (const b of batch) {
+        const wait = this.#lastPostAt + ResendBatchTransport.MIN_INTERVAL_MS - Date.now();
+        if (wait > 0) await sleep(wait);
+        this.#lastPostAt = Date.now();
+        await this.sendOne(b.email).then(b.resolve, b.reject);
+      }
+    }
   }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
 }
 
 /**
@@ -335,7 +445,7 @@ export function selectTransport(): { transport: EmailTransport; reason: string }
   if (mode === "resend-api") {
     const key = cfg.smtp?.password ?? (cfg.SMTP_PASSWORD?.trim() || null);
     if (!key) throw new Error("THETA_MAIL_TRANSPORT=resend-api but SMTP_PASSWORD is not set");
-    return { transport: new ResendApiTransport(key), reason: "resend-api api.resend.com" };
+    return { transport: new ResendBatchTransport(key), reason: "resend-api api.resend.com (batch)" };
   }
 
   if (!cfg.smtp) {

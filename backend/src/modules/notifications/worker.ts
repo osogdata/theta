@@ -295,9 +295,16 @@ export class PgBossQueue implements JobQueue {
  * not a budget.
  */
 const MAIL_POOL: PoolOptions = { concurrency: 1, idleMs: 1_000, timeoutMs: 5 * 60_000 };
+/**
+ * 100 IN FLIGHT since the Resend batch endpoint (2026-12-07): the transport
+ * gathers what the pool has in flight into one POST of up to 100
+ * (`ResendBatchTransport`, mail/transport.ts), so the pool's concurrency is
+ * now the batch size, not the number of HTTP requests. Three in flight would
+ * make batches of three.
+ */
 const TRANSACTIONAL_MAIL_POOL: PoolOptions = {
   ...MAIL_POOL,
-  concurrency: 3,
+  concurrency: 100,
   // One recipient's mails stay in order: a second login code must land above
   // the first, which it cancelled. See `PoolOptions.serializeBy`.
   serializeBy: (data) => (typeof data.to === "string" ? data.to.trim().toLowerCase() : undefined),
