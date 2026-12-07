@@ -2059,6 +2059,65 @@ describe("POST /api/v1/me/identity-verification", () => {
 
 // OSO-566 — DELETE /me/identity-verification
 
+/**
+ * A BAN BLOCKS THE MITID (drizzle/0183). Theta's staff ban an account; the
+ * person deletes it, which clears the hash on the profile, and verifies a new
+ * one with the same MitID: refused, saying nothing about which account. A
+ * suspension blocks nothing, and lifting the ban frees the MitID.
+ */
+describe("a banned person's MitID", () => {
+  const verify = async (userId: number, subject: string) =>
+    call({
+      method: "POST",
+      url: "/api/v1/me/identity-verification",
+      headers: { cookie: await signIn(userId) },
+      payload: { idToken: signIdToken({ sub: subject }) },
+    });
+  const staffCall = async (staffId: number, method: "POST" | "DELETE", userId: number, payload?: object) =>
+    call({
+      method,
+      url: `/api/v1/admin/users/${userId}/suspension`,
+      headers: { cookie: await signIn(staffId) },
+      ...(payload ? { payload } : {}),
+    });
+
+  it("cannot verify a new account after the banned one is deleted, until the ban is lifted", async () => {
+    const staff = await seedAccount({ admin: true });
+    const banned = await seedAccount();
+    const fresh = await seedAccount();
+    const subject = uniq("banned-subject");
+    expect((await verify(banned.id, subject)).statusCode).toBe(201);
+
+    expect((await staffCall(staff.id, "POST", banned.id, { kind: "ban", reason: "Trusler" })).statusCode).toBe(200);
+    // The account goes; so does the hash on its profile.
+    await admin`UPDATE user_profiles SET verified_at = NULL, mitid_cpr_hash = NULL WHERE user_id = ${banned.id}`;
+    await admin`UPDATE users SET deleted_at = now() WHERE id = ${banned.id}`;
+
+    const refused = await verify(fresh.id, subject);
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json<{ error: { message: string } }>().error.message).toContain("kan ikke bruges");
+    expect(refused.body).not.toContain(banned.email);
+    const rows = await admin<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM user_profiles WHERE user_id = ${fresh.id} AND mitid_cpr_hash IS NOT NULL`;
+    expect(rows[0]!.n).toBe(0);
+
+    await admin`UPDATE users SET deleted_at = NULL WHERE id = ${banned.id}`;
+    expect((await staffCall(staff.id, "DELETE", banned.id)).statusCode).toBe(200);
+    expect((await verify(fresh.id, subject)).statusCode).toBe(201);
+  });
+
+  it("a suspension blocks no MitID", async () => {
+    const staff = await seedAccount({ admin: true });
+    const suspended = await seedAccount();
+    const subject = uniq("suspended-subject");
+    await verify(suspended.id, subject);
+    await staffCall(staff.id, "POST", suspended.id, { kind: "suspension", days: 7, reason: "Spam" });
+    const n = await admin<{ n: number }[]>`SELECT count(*)::int AS n FROM banned_identities b
+      JOIN account_suspensions s ON s.id = b.suspension_id WHERE s.user_id = ${suspended.id}`;
+    expect(n[0]!.n).toBe(0);
+  });
+});
+
 describe("DELETE /api/v1/me/identity-verification", () => {
   async function verified(subject: string) {
     const user = await seedAccount();

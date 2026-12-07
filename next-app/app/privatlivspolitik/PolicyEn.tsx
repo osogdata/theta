@@ -321,6 +321,13 @@ export function PolicyEn({ updated }: { updated: string }) {
               you, until the verification is removed or you delete your account.
             </li>
             <li>
+              <strong>Bans from Theta:</strong> when we ban a person for good,
+              we keep the code of their MitID and of the CPR number from a
+              verification without MitID, so the same person cannot verify a
+              new account. The codes stay, also if the account is deleted,
+              until the ban is lifted. So do who banned them, when and why.
+            </li>
+            <li>
               <strong>Login sessions (IP and browser):</strong> 30 days after
               you log out or the session expires.
             </li>

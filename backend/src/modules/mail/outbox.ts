@@ -96,6 +96,7 @@ const MAIL_JOB_KINDS = [
   "theta_verified",
   "operator_digest",
   "content_removed",
+  "account_suspended",
 ] as const satisfies readonly EmailKind[];
 
 type _EXHAUSTIVE =

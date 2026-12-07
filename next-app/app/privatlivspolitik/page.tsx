@@ -361,6 +361,14 @@ export default async function PrivatlivspolitikPage() {
               indtil verificeringen fjernes, eller du sletter din konto.
             </li>
             <li>
+              <strong>Udelukkelse fra Theta:</strong> udelukker vi en person
+              for altid, gemmer vi koden af personens MitID og af CPR-nummeret
+              fra en verificering uden MitID, så den samme person ikke kan
+              verificere en ny konto. Koderne bliver, også hvis kontoen slettes,
+              til udelukkelsen ophæves. Det samme gælder, hvem der udelukkede,
+              hvornår og hvorfor.
+            </li>
+            <li>
               <strong>Login-sessioner (IP og browser):</strong> 30 dage efter du
               logger ud, eller sessionen udløber.
             </li>

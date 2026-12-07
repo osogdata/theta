@@ -61,7 +61,8 @@ export type EmailKind =
   | "verification_announcement"
   | "theta_verified"
   | "operator_digest"
-  | "content_removed";
+  | "content_removed"
+  | "account_suspended";
 
 /** A fully composed message. Nothing downstream of this rewrites it. */
 export interface OutgoingEmail {

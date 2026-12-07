@@ -30,6 +30,10 @@ export default defineMessages({
     verificationCprTaken: (who: string) => `CPR-nummeret er allerede brugt til at verificere ${who}.`,
     verificationNoDate: "Der er ikke sat en dato for obligatorisk verificering.",
     verificationAlreadyAnnounced: "Varslingsmailen er allerede sendt for denne dato.",
+    verificationBanned: "Personen er udelukket fra Theta, så CPR-nummeret kan ikke verificere en konto.",
+    suspendSelf: "Du kan ikke suspendere dig selv.",
+    suspendAdmin: "En administrator kan ikke suspenderes. Fjern administratorrettighederne først.",
+    suspendNothing: "Kontoen er ikke suspenderet.",
   },
   en: {
     siteAdminsOnly: "Only platform admins have access to this.",
@@ -54,6 +58,10 @@ export default defineMessages({
     verificationCprTaken: (who) => `The CPR number has already been used to verify ${who}.`,
     verificationNoDate: "No date has been set for mandatory verification.",
     verificationAlreadyAnnounced: "The announcement email has already been sent for this date.",
+    verificationBanned: "This person is banned from Theta, so the CPR number can't verify an account.",
+    suspendSelf: "You can't suspend yourself.",
+    suspendAdmin: "An administrator can't be suspended. Remove their administrator rights first.",
+    suspendNothing: "The account isn't suspended.",
   },
   kl: {
     siteAdminsOnly: "Theta-p aqutsisui kisimik uunga isersinnaatitaapput.",
@@ -82,5 +90,9 @@ export default defineMessages({
     verificationCprTaken: (who) => `The CPR number has already been used to verify ${who}.`,
     verificationNoDate: "No date has been set for mandatory verification.",
     verificationAlreadyAnnounced: "The announcement email has already been sent for this date.",
+    verificationBanned: "This person is banned from Theta, so the CPR number can't verify an account.",
+    suspendSelf: "You can't suspend yourself.",
+    suspendAdmin: "An administrator can't be suspended. Remove their administrator rights first.",
+    suspendNothing: "The account isn't suspended.",
   },
 });

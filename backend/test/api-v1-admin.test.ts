@@ -3644,6 +3644,8 @@ describe("admin — per-user experiment grants", () => {
       reviewAccount: false,
       dmStrangersRevoked: false,
       verification: { mitIdVerifiedAt: null, theta: null, request: null },
+      admin: false,
+      suspension: null,
     });
 
     const byId = await get(`/api/v1/admin/users/lookup?q=${member.id}`, siteAdmin);

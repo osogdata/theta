@@ -70,6 +70,7 @@ function report() {
 let contentStatus: "pending" | "handled" | "dismissed" = "pending";
 let contentOutcome: "hidden" | "deleted" | null = null;
 const verdicts: { action: string; body: unknown }[] = [];
+const suspensions: unknown[] = [];
 function contentReport() {
   return {
     id: 31,
@@ -116,6 +117,10 @@ const server = setupServer(
       meta,
     }),
   ),
+  http.post("/api/v1/admin/users/9/suspension", async ({ request }) => {
+    suspensions.push(await request.json());
+    return HttpResponse.json({ data: { id: 9, name: "Tore Trussel", email: "t@x.test" }, meta });
+  }),
   http.post("/api/v1/admin/content-reports/31/:action", async ({ request, params }) => {
     verdicts.push({ action: String(params.action), body: await request.json() });
     contentOutcome = params.action === "hide" ? "hidden" : params.action === "delete" ? "deleted" : null;
@@ -159,6 +164,7 @@ afterEach(() => {
   contentStatus = "pending";
   contentOutcome = null;
   verdicts.length = 0;
+  suspensions.length = 0;
   puts.length = 0;
   patches.length = 0;
 });
@@ -268,6 +274,19 @@ describe("AdminReportsPage", () => {
     expect(within(content).getByText("Note: Trussel mod en navngiven person")).toBeInTheDocument();
   });
 
+  it("suspends the author of a reported comment from its row (drizzle/0183)", async () => {
+    renderPage();
+    const content = screen.getByRole("region", { name: "Ulovligt indhold i opslag og kommentarer" });
+    fireEvent.click(await within(content).findByRole("button", { name: "Suspendér eller udeluk Tore Trussel" }));
+    const dialog = await screen.findByRole("dialog", { name: "Suspendér eller udeluk Tore Trussel" });
+    fireEvent.change(within(dialog).getByLabelText("Begrundelse"), { target: { value: "Trusler i Svindelklubben" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Suspendér" }));
+    await waitFor(() =>
+      expect(suspensions).toEqual([{ kind: "suspension", days: 7, reason: "Trusler i Svindelklubben" }]),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("dismisses a report without a note, and offers nothing more", async () => {
     renderPage();
     const content = screen.getByRole("region", { name: "Ulovligt indhold i opslag og kommentarer" });
@@ -276,7 +295,10 @@ describe("AdminReportsPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Afvis" }));
     await waitFor(() => expect(verdicts).toEqual([{ action: "dismiss", body: {} }]));
     expect(await within(content).findByText("Afvist")).toBeInTheDocument();
-    expect(within(content).queryAllByRole("button")).toEqual([]);
+    // Only the author's suspension is left to offer.
+    expect(within(content).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Suspendér eller udeluk Tore Trussel",
+    ]);
   });
 
   it("says a message report is about illegal content, and which kind", async () => {

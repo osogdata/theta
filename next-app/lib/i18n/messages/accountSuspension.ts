@@ -1,0 +1,76 @@
+import { defineMessages } from "../core";
+
+const en = {
+  heading: "Suspension",
+  none: "Can sign in.",
+  suspendedTill: (till: string) => `Suspended until ${till}`,
+  banned: "Banned from Theta",
+  byHand: "Set without a reason.",
+  reasonShown: (reason: string) => `Reason: ${reason}`,
+  suspendOrBan: "Suspend or ban",
+  suspendAuthor: "Suspend or ban the author",
+  suspendAuthorFor: (name: string) => `Suspend or ban ${name}`,
+  lift: "Lift",
+  liftFor: (name: string) => `Lift the suspension of ${name}`,
+  liftTitle: "Lift the suspension?",
+  liftHint: "They can sign in again at once, and a ban's MitID is free again. Nobody is emailed.",
+  adminCannot: "An administrator can't be suspended.",
+  dialogTitle: (name: string) => `Suspend or ban ${name}`,
+  kindLegend: "What should happen?",
+  suspend: "Suspend",
+  suspendHint: "They can't sign in for the days you choose, and can again afterwards.",
+  ban: "Ban",
+  banHint: "For good. Their MitID can't verify a new account either.",
+  days: "How long?",
+  dayCount: (n: number) => (n === 1 ? "1 day" : `${n} days`),
+  reason: "Reason",
+  reasonHint: "Sent to them by email. Their content and groups are left as they are.",
+  confirmSuspend: "Suspend",
+  confirmBan: "Ban",
+  failed: "That didn't work. Please try again.",
+};
+
+/**
+ * SUSPEND OR BAN AN ACCOUNT (drizzle/0183): the person card on
+ * `/admin/experiments` and the author of a reported post on `/admin/reports`.
+ */
+export default defineMessages({
+  da: {
+    heading: "Suspension",
+    none: "Kan logge ind.",
+    suspendedTill: (till: string) => `Suspenderet til ${till}`,
+    banned: "Udelukket fra Theta",
+    byHand: "Sat uden begrundelse.",
+    reasonShown: (reason: string) => `Begrundelse: ${reason}`,
+    suspendOrBan: "Suspendér eller udeluk",
+    suspendAuthor: "Suspendér eller udeluk forfatteren",
+    suspendAuthorFor: (name: string) => `Suspendér eller udeluk ${name}`,
+    lift: "Ophæv",
+    liftFor: (name: string) => `Ophæv suspensionen af ${name}`,
+    liftTitle: "Ophæv suspensionen?",
+    liftHint: "Personen kan logge ind igen med det samme, og en udelukkelses MitID bliver fri igen. Ingen får en mail.",
+    adminCannot: "En administrator kan ikke suspenderes.",
+    dialogTitle: (name: string) => `Suspendér eller udeluk ${name}`,
+    kindLegend: "Hvad skal der ske?",
+    suspend: "Suspendér",
+    suspendHint: "Personen kan ikke logge ind i de dage, du vælger, og kan igen bagefter.",
+    ban: "Udeluk",
+    banHint: "For altid. Personens MitID kan heller ikke verificere en ny konto.",
+    days: "Hvor længe?",
+    dayCount: (n: number) => (n === 1 ? "1 dag" : `${n} dage`),
+    reason: "Begrundelse",
+    reasonHint: "Sendes til personen på mail. Indhold og grupper bliver, som de er.",
+    confirmSuspend: "Suspendér",
+    confirmBan: "Udeluk",
+    failed: "Det lykkedes ikke. Prøv igen.",
+  },
+  en,
+  // Not yet translated: Greenlandic readers see the Danish (`klPending`).
+  kl: { ...en },
+  klPending: [
+    "adminCannot", "ban", "banHint", "banned", "byHand", "confirmBan", "confirmSuspend", "dayCount", "days",
+    "dialogTitle", "failed", "heading", "kindLegend", "lift", "liftFor", "liftHint", "liftTitle", "none",
+    "reason", "reasonHint", "reasonShown", "suspend", "suspendAuthor", "suspendAuthorFor", "suspendHint",
+    "suspendOrBan", "suspendedTill",
+  ],
+});

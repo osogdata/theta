@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { config } from "../../config.ts";
 import type { DataContext } from "../../data/context.ts";
-import { identityVerificationRepo, usersRepo } from "../../data/index.ts";
+import { accountSuspensionsRepo, identityVerificationRepo, usersRepo } from "../../data/index.ts";
 import { AUTHENTICATED, defineRoute, STAFF } from "../../http/define-route.ts";
 import { ok } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
@@ -437,6 +437,9 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
           throw new Problem("conflict", { message: t(adminMessages).verificationAlreadyGranted });
         }
         if (hash != null) {
+          if (await accountSuspensionsRepo.isIdentityBanned(ctx, "theta", hash)) {
+            throw new Problem("conflict", { message: t(adminMessages).verificationBanned });
+          }
           const holder = await identityVerificationRepo.findLiveGrantByCprHash(ctx, hash);
           if (holder) {
             const other = await usersRepo.findUserById(ctx, holder.userId);

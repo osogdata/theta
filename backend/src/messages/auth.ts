@@ -37,6 +37,8 @@ export default defineMessages({
     invalidEmail: "Ugyldig e-mailadresse.",
     enterFirstName: "Indtast dit fornavn.",
     enterLastName: "Indtast dit efternavn.",
+    // A banned person's MitID (drizzle/0183): nothing about who or why.
+    mitidBanned: "Denne MitID kan ikke bruges til at verificere en konto på Theta. Skriv til hej@theta.dk, hvis du mener, det er en fejl.",
   },
   en: {
     accountNotActivated: "This account hasn't been activated yet.",
@@ -73,6 +75,8 @@ export default defineMessages({
     invalidEmail: "Invalid email address.",
     enterFirstName: "Enter your first name.",
     enterLastName: "Enter your last name.",
+    // A banned person's MitID (drizzle/0183): nothing about who or why.
+    mitidBanned: "This MitID can't be used to verify an account on Theta. Write to hej@theta.dk if you think this is a mistake.",
   },
   kl: {
     accountNotActivated: "Konto suli aallartinneqanngilaq.",
@@ -110,9 +114,12 @@ export default defineMessages({
     loginCodeInvalid: "Kodi kukkuvoq imaluunniit atorunnaarpoq. Kodimik nutaamik qinnuteqarit.",
     loginLinkInvalid: "Isernissamut linki atorsinnaanngilaq, atorunnaarpoq imaluunniit atorneqareerpoq.",
     emailChangeCodeInvalid: "Kodi kukkuvoq imaluunniit atorunnaarpoq. Kodimik nutaamik qinnuteqarit.",
+    // A banned person's MitID (drizzle/0183): nothing about who or why.
+    mitidBanned: "This MitID can't be used to verify an account on Theta. Write to hej@theta.dk if you think this is a mistake.",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
+    "mitidBanned",
     "accountCodeMissing", "alreadyVerified", "confirmWithPassword", "emailChangeNeedsCode",
     "emailChangeNeedsPassword", "loginCodeInvalid", "mitidTakeoverOffer", "verificationReasonHasCpr",
     "verificationRequestOpen",

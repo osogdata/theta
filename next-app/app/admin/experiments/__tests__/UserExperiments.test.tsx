@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -27,6 +27,21 @@ let reviewAccount = false;
 const reviewAccountPuts: boolean[] = [];
 let dmStrangersRevoked = false;
 const revokedPuts: boolean[] = [];
+let suspension: { kind: string; till: string; reason: string | null; since: string | null } | null = null;
+const suspensionPosts: unknown[] = [];
+let lifts = 0;
+const person = () => ({
+  id: 42,
+  name: "Anna Holm",
+  email: "anna@example.com",
+  canInvite,
+  reviewAccount,
+  dmStrangersRevoked,
+  invitedBy: null,
+  invitedCount: 3,
+  admin: false,
+  suspension,
+});
 
 const server = setupServer(
   http.get("*/api/v1/admin/users/lookup", ({ request }) => {
@@ -54,6 +69,8 @@ const server = setupServer(
         dmStrangersRevoked,
         invitedBy: { id: 7, name: "Mette Hansen", avatar: { small: "", medium: "", large: "" }, isBot: false },
         invitedCount: 3,
+        admin: false,
+        suspension,
       },
       meta,
     });
@@ -73,6 +90,17 @@ const server = setupServer(
     dmStrangersRevoked = ((await request.json()) as { revoked: boolean }).revoked;
     revokedPuts.push(dmStrangersRevoked);
     return HttpResponse.json({ data: { id: 42, name: "Anna Holm", email: "anna@example.com", canInvite, reviewAccount, dmStrangersRevoked, invitedBy: null, invitedCount: 3 }, meta });
+  }),
+  http.post("*/api/v1/admin/users/42/suspension", async ({ request }) => {
+    const body = (await request.json()) as { kind: string; reason: string };
+    suspensionPosts.push(body);
+    suspension = { kind: body.kind, till: body.kind === "ban" ? "9999-12-31T00:00:00.000Z" : "2026-12-14T11:00:00.000Z", reason: body.reason, since: "2026-12-07T11:00:00.000Z" };
+    return HttpResponse.json({ data: person(), meta });
+  }),
+  http.delete("*/api/v1/admin/users/42/suspension", () => {
+    lifts += 1;
+    suspension = null;
+    return HttpResponse.json({ data: person(), meta });
   }),
   http.get("*/api/v1/admin/users/42/features", () =>
     HttpResponse.json({ data: { features: [{ feature: "news", enabled: granted }] }, meta }),
@@ -97,6 +125,9 @@ afterEach(() => {
   reviewAccountPuts.length = 0;
   dmStrangersRevoked = false;
   revokedPuts.length = 0;
+  suspension = null;
+  suspensionPosts.length = 0;
+  lifts = 0;
 });
 afterAll(() => server.close());
 
@@ -201,5 +232,43 @@ describe("/admin — experiments per person", () => {
     fireEvent.click(screen.getByRole("button", { name: "Må ikke skrive til fremmede: Slå fra" }));
     expect(await screen.findByRole("button", { name: "Må ikke skrive til fremmede: Slå til" })).toBeInTheDocument();
     expect(revokedPuts).toEqual([true, false]);
+  });
+
+  /** drizzle/0183: suspend for some days, ban, and lift, from the person card. */
+  it("suspends a person for the days chosen with a reason, then lifts it", async () => {
+    renderAdmin();
+    lookUp(/Person \(e-mail eller id\)/, "anna@example.com", "Slå op");
+    expect(await screen.findByText("Kan logge ind.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Suspendér eller udeluk" }));
+    const dialog = await screen.findByRole("dialog", { name: "Suspendér eller udeluk Anna Holm" });
+    const confirm = within(dialog).getByRole("button", { name: "Suspendér" });
+    // A reason first: it is what the person is told.
+    expect(confirm).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText("Hvor længe?"), { target: { value: "30" } });
+    fireEvent.change(within(dialog).getByLabelText("Begrundelse"), { target: { value: "Hadtale" } });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(suspensionPosts).toEqual([{ kind: "suspension", days: 30, reason: "Hadtale" }]));
+    expect(await screen.findByText(/^Suspenderet til/)).toBeInTheDocument();
+    expect(screen.getByText("Begrundelse: Hadtale")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ophæv suspensionen af Anna Holm" }));
+    const lift = await screen.findByRole("dialog", { name: "Ophæv suspensionen?" });
+    fireEvent.click(within(lift).getByRole("button", { name: "Ophæv" }));
+    await waitFor(() => expect(lifts).toBe(1));
+    expect(await screen.findByText("Kan logge ind.")).toBeInTheDocument();
+  });
+
+  it("bans a person, with no days to choose", async () => {
+    renderAdmin();
+    lookUp(/Person \(e-mail eller id\)/, "42", "Slå op");
+    fireEvent.click(await screen.findByRole("button", { name: "Suspendér eller udeluk" }));
+    const dialog = await screen.findByRole("dialog", { name: "Suspendér eller udeluk Anna Holm" });
+    fireEvent.click(within(dialog).getByRole("radio", { name: /^Udeluk/ }));
+    expect(within(dialog).queryByLabelText("Hvor længe?")).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText("Begrundelse"), { target: { value: "Trusler" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Udeluk" }));
+    await waitFor(() => expect(suspensionPosts).toEqual([{ kind: "ban", reason: "Trusler" }]));
+    expect(await screen.findByText("Udelukket fra Theta")).toBeInTheDocument();
   });
 });
