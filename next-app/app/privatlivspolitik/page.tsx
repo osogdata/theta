@@ -267,7 +267,9 @@ export default async function PrivatlivspolitikPage() {
               <strong>Fejlrapporter:</strong> Sentry, i Tyskland.
             </li>
             <li>
-              <strong>E-mail:</strong> Resend, i EU.
+              <strong>E-mail:</strong> Resend (USA). Mails sendes fra Irland,
+              men oplysninger om dem (modtager, emne, tidspunkt og om de blev
+              leveret) og Resends logs gemmes i USA.
             </li>
             <li>
               <strong>MitID:</strong> Idura, i Danmark.
@@ -287,7 +289,8 @@ export default async function PrivatlivspolitikPage() {
           </ul>
           <p>
             Nogle af dem er amerikanske virksomheder. De fleste opbevarer vores
-            data i EU; Expo behandler push-notifikationer i USA. Overførsler til
+            data i EU; Expo behandler push-notifikationer i USA, og Resend
+            gemmer oplysninger om de mails, vi sender, i USA. Overførsler til
             USA sker under EU-US Data Privacy Framework eller EU&apos;s
             standardkontraktbestemmelser.
           </p>

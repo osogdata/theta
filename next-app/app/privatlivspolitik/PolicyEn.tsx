@@ -227,7 +227,10 @@ export function PolicyEn({ updated }: { updated: string }) {
               <strong>Error reports:</strong> Sentry, in Germany.
             </li>
             <li>
-              <strong>Email:</strong> Resend, in the EU.
+              <strong>Email:</strong> Resend (USA). Emails are sent from
+              Ireland, but details about them (recipient, subject, time and
+              whether they were delivered) and Resend&apos;s logs are stored in
+              the USA.
             </li>
             <li>
               <strong>MitID:</strong> Idura, in Denmark.
@@ -245,7 +248,8 @@ export function PolicyEn({ updated }: { updated: string }) {
           </ul>
           <p>
             Some of them are American companies. Most keep our data in the EU;
-            Expo processes push notifications in the USA. Transfers to the USA
+            Expo processes push notifications in the USA, and Resend stores
+            details about the emails we send in the USA. Transfers to the USA
             happen under the EU-US Data Privacy Framework or the EU&apos;s
             standard contractual clauses.
           </p>
