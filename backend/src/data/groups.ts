@@ -439,10 +439,23 @@ function columnsFor(ctx: DataContext) {
       SELECT count(*)::int FROM moderation_flags f
       WHERE ${flagInGroupQueue(sql`f.group_id`, sql`f.post_id`, sql`${groups.id}`)} AND f.status = 'pending'
     )`.as("pending_flags_count"),
-    pendingRequestsCount: sql<number>`(
-      SELECT count(*)::int FROM memberships m
-      WHERE m.group_id = ${groups.id} AND m.status = 'pending'
-    )`.as("pending_requests_count"),
+    // ONLY WHERE THE VIEWER MODERATES (2026-12-07). The count is shown to
+    // moderators alone (serialize.ts `pendingCounts`), but it was computed
+    // for every group of every list. And it was not one index probe: the
+    // memberships RLS filter must run before `status = 'pending'` (an enum
+    // comparison is not leakproof), so the count read EVERY membership of
+    // the group and ran `app_can_see_memberships` on each — 57 ms for a
+    // 2,800-member group, 1.2 s of a 1.5 s "Anbefalet" page on the launch
+    // evening. `app_is_group_moderator` reads `effective_memberships`, the
+    // same rule `canModerate` applies, and a CASE runs its subquery only on
+    // the branch taken.
+    pendingRequestsCount: (viewerId == null
+      ? sql<number>`0`
+      : sql<number>`(CASE WHEN app_is_group_moderator(${groups.id}) THEN (
+          SELECT count(*)::int FROM memberships m
+          WHERE m.group_id = ${groups.id} AND m.status = 'pending'
+        ) ELSE 0 END)`
+    ).as("pending_requests_count"),
     // Never counts a report ABOUT the viewer — same rule as the DM-reports
     // queue itself (Theta::DmReport.reviewable_by).
     pendingSpamReportsCount:
