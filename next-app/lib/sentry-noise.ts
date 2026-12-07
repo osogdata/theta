@@ -108,13 +108,45 @@ function isSafariEmptyRanges(event: ErrorEvent): boolean {
 }
 
 /**
+ * RULE 4 — scripts other browsers and extensions inject, known by their message.
+ *
+ * Each names something that exists nowhere in this repository, and none came
+ * with a frame of our bundle (2026-12-07, THETA-APP-13/14/2G/2H/2Y/2Z/33–37,
+ * 3A, 3B):
+ *
+ * - `__firefox__`: the object Firefox for iOS, and Brave for iOS built on it,
+ *   give their own scripts (reader mode, YouTube quality). Those run as our
+ *   page's "global code" and throw where the object is missing. It may sit
+ *   anywhere in the message: each feature is `window.__firefox__.<name>`.
+ * - MetaMask: its `scripts/inpage.js` rejects on any page when the extension
+ *   is not connected.
+ * - ``feature named `…` was not found``: DuckDuckGo's injected scripts.
+ *
+ * The last two match the WHOLE message, as rule 3 does.
+ */
+const INJECTED_SCRIPT_MESSAGES = [
+  /__firefox__/,
+  /^(?:MetaMask extension not found|Failed to connect to MetaMask)$/,
+  /^feature named `\w+` was not found$/,
+];
+
+function isInjectedScriptMessage(event: ErrorEvent): boolean {
+  return (event.exception?.values ?? []).some((value) =>
+    INJECTED_SCRIPT_MESSAGES.some((pattern) => pattern.test(value.value ?? "")),
+  );
+}
+
+/**
  * `beforeSend`: return the event to report it, `null` to drop it. Dropping also
  * drops the session replay that would have been attached, which is the point —
  * a masked recording of somebody's screen is not worth keeping for an error we
  * have already decided we will not act on.
  */
 export function dropBrowserNoise(event: ErrorEvent): ErrorEvent | null {
-  return isInjectedBridgeNoise(event) || isTeardownAbort(event) || isSafariEmptyRanges(event)
+  return isInjectedBridgeNoise(event) ||
+    isTeardownAbort(event) ||
+    isSafariEmptyRanges(event) ||
+    isInjectedScriptMessage(event)
     ? null
     : event;
 }

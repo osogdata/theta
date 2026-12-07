@@ -5,7 +5,8 @@ import { dropBrowserNoise } from "../sentry-noise";
 /**
  * The events below are the shapes Sentry actually recorded, not invented ones —
  * THETA-APP-3/4/6 (injected WebView logger), THETA-APP-5 (aborted fetch) and
- * THETA-APP-2 (Safari's EmptyRanges).
+ * THETA-APP-2 (Safari's EmptyRanges), THETA-APP-35/37, 3A and 3B (scripts
+ * from Firefox/Brave for iOS, MetaMask and DuckDuckGo).
  * The iOS case is the one worth keeping honest: its frames are attributed to
  * OUR page URL, so a test built from the Android event alone would pass while
  * the filter missed half of what it was written for.
@@ -83,6 +84,42 @@ describe("dropBrowserNoise", () => {
 
   it("reports any other missing variable", () => {
     const event = errorEvent("ReferenceError", "Can't find variable: EmptyRangesForPost");
+
+    expect(dropBrowserNoise(event)).toBe(event);
+  });
+
+  it("drops Firefox and Brave for iOS's injected __firefox__ scripts", () => {
+    // THETA-APP-35/37 as recorded: the one frame is our page's "global code".
+    const page = [{ filename: "app:///beskeder", function: "global code", lineno: 1 }];
+    for (const [type, value] of [
+      ["ReferenceError", "Can't find variable: __firefox__"],
+      ["TypeError", "undefined is not an object (evaluating 'window.__firefox__.reader')"],
+      [
+        "TypeError",
+        "undefined is not an object (evaluating 'window.__firefox__.refresh_youtube_quality_A5C51D9B')",
+      ],
+    ]) {
+      expect(dropBrowserNoise(errorEvent(type, value, page))).toBeNull();
+    }
+  });
+
+  it("drops MetaMask's in-page script and DuckDuckGo's feature lookup", () => {
+    // THETA-APP-3A (two linked errors) and THETA-APP-3B.
+    const metamask = {
+      type: undefined,
+      exception: {
+        values: [
+          { type: "i", value: "Failed to connect to MetaMask" },
+          { type: "Error", value: "MetaMask extension not found" },
+        ],
+      },
+    } as ErrorEvent;
+    expect(dropBrowserNoise(metamask)).toBeNull();
+    expect(dropBrowserNoise(errorEvent("Error", "feature named `pageContext` was not found"))).toBeNull();
+  });
+
+  it("reports a message that only starts like an injected script's", () => {
+    const event = errorEvent("Error", "feature named `pageContext` was not found in the group settings");
 
     expect(dropBrowserNoise(event)).toBe(event);
   });
