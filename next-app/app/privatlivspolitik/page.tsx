@@ -15,7 +15,7 @@ import { PolicyEn } from "./PolicyEn";
  * (OSO-695), an author's delete removes the text (OSO-696), ended login
  * sessions are purged after 30 days (OSO-697), a report's copy is purged 90
  * days after it is handled — and 90 days after it was filed if it never is
- * (OSO-699) — and Bunny's pull zone serves from EU edges only. A member
+ * (OSO-699). A member
  * deletes their own account (OSO-692), and the files nothing uses any more
  * are reaped 30 days on — the next night for a deleted account's (OSO-701).
  * Bot logs (`group_bot_traces`) are purged 90 days after they were written
@@ -31,8 +31,9 @@ import { PolicyEn } from "./PolicyEn";
  * the same PR, and moves UPDATED. The English text (PolicyEn.tsx, shown when
  * Theta is in English) is a translation of this one: change both together.
  *
- * The processor list is also the sub-processor register the Bunny rollout
- * runbook points at (theta-internal/port/bunny-rollout.md).
+ * The processor list is also our sub-processor register. Video has been
+ * self-hosted on our own storage since 2026-11-10 (OSO-1450), so Bunny is
+ * no longer a processor.
  */
 const UPDATED = "7. december 2026";
 /** The same day, in the English text. */
@@ -258,10 +259,6 @@ export default async function PrivatlivspolitikPage() {
             <li>
               <strong>Backup:</strong> Hetzner, i Tyskland. Vores backups
               krypteres, før de sendes, så Hetzner ikke kan læse dem.
-            </li>
-            <li>
-              <strong>Video:</strong> BunnyWay d.o.o. (Slovenien). Videoer
-              gemmes i Frankfurt og leveres kun fra servere i EU.
             </li>
             <li>
               <strong>Fejlrapporter:</strong> Sentry, i Tyskland.

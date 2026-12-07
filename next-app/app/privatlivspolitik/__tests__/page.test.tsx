@@ -49,7 +49,6 @@ describe("/privatlivspolitik", () => {
   it("names every processor the text promises a DPA with", async () => {
     render(await PrivatlivspolitikPage());
     for (const name of [
-      /BunnyWay/,
       /Sentry/,
       /Resend/,
       /Idura/,
@@ -124,7 +123,6 @@ describe("/privatlivspolitik in English", () => {
   it("names the same processors as the Danish", async () => {
     render(await PrivatlivspolitikPage());
     for (const name of [
-      /BunnyWay/,
       /Sentry/,
       /Resend/,
       /Idura/,

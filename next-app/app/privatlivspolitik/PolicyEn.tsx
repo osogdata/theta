@@ -220,10 +220,6 @@ export function PolicyEn({ updated }: { updated: string }) {
               encrypted before they are sent, so Hetzner cannot read them.
             </li>
             <li>
-              <strong>Video:</strong> BunnyWay d.o.o. (Slovenia). Videos are
-              stored in Frankfurt and delivered only from servers in the EU.
-            </li>
-            <li>
               <strong>Error reports:</strong> Sentry, in Germany.
             </li>
             <li>
