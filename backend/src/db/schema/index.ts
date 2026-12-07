@@ -29,4 +29,5 @@ export * from "./data-exports.ts";
 export * from "./legacy-ids.ts";
 export * from "./interop.ts";
 export * from "./verification.ts";
+export * from "./suspensions.ts";
 export * from "./daily-stats.ts";

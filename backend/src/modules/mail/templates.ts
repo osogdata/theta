@@ -1350,6 +1350,35 @@ export function buildContentRemovedEmail(args: {
 }
 
 /**
+ * "Din konto er suspenderet" / "Du er udelukket": to the person, when Theta's
+ * team suspends or bans their account from /admin (drizzle/0183). The end of a
+ * suspension, the reason as staff wrote it, and that a reply reaches the team.
+ * No link into Theta: they cannot sign in.
+ */
+export function buildAccountSuspendedEmail(args: {
+  to: string;
+  ban: boolean;
+  /** The end, formatted in the reader's language; `null` for a ban. */
+  until: string | null;
+  reason: string;
+}): ComposedEmail {
+  const m = t(mailMessages);
+  const subject = m.accountSuspendedSubject(args.ban);
+  const body = m.accountSuspendedBody(args.ban, args.until);
+  const reason = m.accountSuspendedReason(args.reason);
+  return {
+    kind: "account_suspended",
+    to: args.to,
+    subject,
+    text: [subject, body, reason, m.accountSuspendedReply].join("\n\n"),
+    html: layout(
+      heading(subject) + paragraph(body) + paragraph(reason) + fineprint(m.accountSuspendedReply),
+      { settingsFooter: false },
+    ),
+  };
+}
+
+/**
  * "Ulovligt indhold er anmeldt" — to the operator, for every report filed
  * under "Ulovligt indhold" (OSO-1594). What kind of content, the category and
  * the link to the queue. NEVER the content, the reporter's words or a name: a

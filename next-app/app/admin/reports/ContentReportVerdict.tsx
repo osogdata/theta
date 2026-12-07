@@ -11,6 +11,8 @@ import { unlinkHashtags } from "@/components/PostHtml";
 import { personNameIn } from "@/app/beskeder/participants";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/staffVerdicts";
+import suspensionMessages from "@/lib/i18n/messages/accountSuspension";
+import { SuspendAccountDialog } from "@/components/AccountSuspension";
 
 /**
  * THETA'S VERDICT ON A REPORTED POST OR COMMENT (OSO-1595), under its row on
@@ -21,7 +23,9 @@ import m from "@/lib/i18n/messages/staffVerdicts";
  */
 export function ContentReportVerdict({ report }: { report: AdminContentReport }) {
   const t = useT(m);
+  const ts = useT(suspensionMessages);
   const name = personNameIn(useLocale());
+  const [suspending, setSuspending] = useState(false);
   const queryClient = useQueryClient();
   const [asking, setAsking] = useState<StaffVerdictAction | null>(null);
   const [note, setNote] = useState("");
@@ -106,6 +110,16 @@ export function ContentReportVerdict({ report }: { report: AdminContentReport })
             {t.dismiss}
           </Button>
         )}
+        {report.author && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setSuspending(true)}
+            aria-label={ts.suspendAuthorFor(name(report.author))}
+          >
+            {ts.suspendAuthor}
+          </Button>
+        )}
         {report.contentState === "staffHidden" && (
           <button
             type="button"
@@ -118,6 +132,14 @@ export function ContentReportVerdict({ report }: { report: AdminContentReport })
         )}
       </div>
 
+      {report.author && (
+        <SuspendAccountDialog
+          userId={report.author.id}
+          name={name(report.author)}
+          open={suspending}
+          onClose={() => setSuspending(false)}
+        />
+      )}
       <ConfirmDialog
         open={dialog !== null}
         title={dialog?.title ?? ""}

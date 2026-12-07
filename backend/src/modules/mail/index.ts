@@ -53,6 +53,7 @@ export {
   buildStaffDmReportEmail,
   buildThetaVerifiedEmail,
   buildContentRemovedEmail,
+  buildAccountSuspendedEmail,
   buildVerificationAnnouncementEmail,
   buildExistingUserInviteEmail,
   buildConversationLinkActivationEmail,

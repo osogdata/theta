@@ -633,6 +633,23 @@ describe("Verificeret af Theta", () => {
     expect(shown.thetaVerifiedAt).not.toBeNull();
   });
 
+  /** drizzle/0183: a ban keeps the CPR, so a new account of the same person is refused. */
+  it("refuses the CPR number of a banned person, also after the banned account is gone", async () => {
+    const boss = await person({ admin: true, verified: true });
+    const banned = await person({ name: "Udelukket Konto" });
+    const fresh = await person({ name: "Ny Konto" });
+    expect((await grant(boss.cookie, banned.id, { cpr: "0303701234" })).statusCode).toBe(200);
+    const ban = await call("POST", `/admin/users/${banned.id}/suspension`, boss.cookie, { kind: "ban", reason: "Trusler" });
+    expect(ban.statusCode).toBe(200);
+    // Revoking clears the grant's hash, as deleting the account would.
+    expect((await call("DELETE", `/admin/users/${banned.id}/theta-verification`, boss.cookie)).statusCode).toBe(200);
+
+    const res = await grant(boss.cookie, fresh.id, { cpr: "030370-1234" });
+    expect(res.statusCode).toBe(409);
+    expect(res.json<{ error: { message: string } }>().error.message).toContain("udelukket");
+    expect(await admin`SELECT 1 FROM theta_verifications WHERE user_id = ${fresh.id}`).toHaveLength(0);
+  });
+
   it("refuses a CPR number that already verifies another account, naming it to the admin", async () => {
     const boss = await person({ admin: true, verified: true });
     const first = await person({ name: "Første Konto" });

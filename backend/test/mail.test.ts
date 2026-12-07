@@ -24,6 +24,7 @@ import {
   buildEventSignupEmail,
   buildIllegalContentReportEmail,
   buildContentRemovedEmail,
+  buildAccountSuspendedEmail,
   buildStaffDmReportEmail,
   buildThetaVerifiedEmail,
   buildVerificationAnnouncementEmail,
@@ -855,6 +856,8 @@ describe("templates", () => {
         excerpt: "En grim vits",
         decisionPath: "/afgoerelser/1",
       }),
+      // A suspension or ban from /admin (drizzle/0183).
+      buildAccountSuspendedEmail({ to: "a@x.test", ban: false, until: "14. december kl. 12.00", reason: "Hadtale" }),
       // Mandatory verification's announcement (OSO-1577); its operator alert is in the morning mail above.
       buildVerificationAnnouncementEmail({ to: "a@x.test", date: "15. januar 2027" }),
       buildThetaVerifiedEmail({ to: "a@x.test", joined: ["G"], requested: [], created: [] }),

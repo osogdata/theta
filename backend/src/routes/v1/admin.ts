@@ -11,7 +11,9 @@ import {
   userFeaturesRepo,
   usersRepo,
   personalInvitesRepo,
+  accountSuspensionsRepo,
 } from "../../data/index.ts";
+import { liftAccountSuspension, suspendAccount } from "../../modules/moderation/account-suspension.ts";
 import { GROUP_FEATURES } from "../../data/group-features.ts";
 import { USER_FEATURES, type UserFeature } from "../../data/user-features.ts";
 import { parseGroupRef } from "../../modules/groups/ref.ts";
@@ -109,7 +111,7 @@ import {
   MAX_FEEDBACK_IMAGE_UPLOADS,
   type FeedbackReceipt,
 } from "../../schemas/feedback.ts";
-import { entityId } from "../../schemas/common.ts";
+import { entityId, timestamp } from "../../schemas/common.ts";
 import { UserFeatureSchema, UserSummarySchema } from "../../schemas/user.ts";
 import adminMessages from "../../messages/admin.ts";
 import sharedMessages from "../../messages/shared.ts";
@@ -1931,19 +1933,35 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       dmStrangersRevoked: z.boolean(),
       /** OSO-1577: MitID, "Verificeret af Theta" (who granted it, and the note), and an open request. */
       verification: AdminUserVerificationSchema,
+      /** A platform administrator: cannot be suspended. */
+      admin: z.boolean(),
+      /**
+       * A suspension or ban in force (drizzle/0183), or `null` when they may
+       * sign in. `reason` and `since` are `null` for one set by hand before
+       * the record existed.
+       */
+      suspension: z
+        .object({
+          kind: z.enum(["suspension", "ban"]),
+          till: timestamp(),
+          reason: z.string().nullable(),
+          since: timestamp().nullable(),
+        })
+        .nullable(),
     })
     .meta({ id: "AdminUserLookup" });
 
   async function adminUserLookup(
     ctx: DataContext,
-    user: { id: number; email: string } & Parameters<typeof displayName>[0],
+    user: { id: number; email: string; admin: boolean } & Parameters<typeof displayName>[0],
   ): Promise<z.infer<typeof AdminUserLookupSchema>> {
-    const [invitation, invitedCount, reviewAccount, dmStrangersRevoked, verification] = await Promise.all([
+    const [invitation, invitedCount, reviewAccount, dmStrangersRevoked, verification, suspension] = await Promise.all([
       personalInvitesRepo.invitationOf(ctx, user.id),
       personalInvitesRepo.invitedCount(ctx, user.id),
       usersRepo.isReviewAccount(ctx, user.id),
       usersRepo.isDmStrangersRevoked(ctx, user.id),
       adminUserVerification(ctx, user.id),
+      accountSuspensionsRepo.currentSuspension(ctx, user.id),
     ]);
     const inviterId = invitation?.invitedById ?? null;
     const inviter =
@@ -1958,6 +1976,13 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       reviewAccount,
       dmStrangersRevoked,
       verification,
+      admin: user.admin,
+      suspension: suspension && {
+        kind: suspension.kind,
+        till: suspension.till.toISOString(),
+        reason: suspension.reason,
+        since: suspension.since?.toISOString() ?? null,
+      },
     };
   }
 
@@ -2135,6 +2160,79 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         if (!user) throw new Problem("notFound");
         await usersRepo.setDmStrangersRevoked(ctx, user.id, request.body.revoked);
         return adminUserLookup(ctx, user);
+      });
+      return ok(result);
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/admin/users/:id/suspension",
+    visibility: STAFF,
+    tier: "internal",
+    summary: "Suspendér en bruger i et antal dage, eller udeluk dem.",
+    description:
+      "Staff only (drizzle/0183). `suspension` shuts the account out for `days` " +
+      "(1 to 365) and ends by itself; `ban` is for good and also blocks the " +
+      "person's MitID, and their CPR for \"Verificeret af Theta\", from verifying " +
+      "another account. They are signed out everywhere and emailed the end (or " +
+      "the ban) and `reason`. Their content and groups are left as they are. A " +
+      "suspension in force is replaced. `409` for yourself or another " +
+      "administrator, `404` for an unknown user. Answers with the person as " +
+      "`GET /admin/users/lookup` does.",
+    schema: {
+      params: AdminUserIdParams,
+      body: z
+        .discriminatedUnion("kind", [
+          z.strictObject({
+            kind: z.literal("suspension"),
+            days: z.number().int().min(1).max(365),
+            reason: z.string().trim().min(1).max(1000),
+          }),
+          z.strictObject({
+            kind: z.literal("ban"),
+            reason: z.string().trim().min(1).max(1000),
+          }),
+        ])
+        .meta({ id: "SuspendUserBody" }),
+    },
+    response: { data: AdminUserLookupSchema },
+    handler: async (request) => {
+      requireSiteAdmin(request);
+      const body = request.body;
+      const result = await request.data(async (ctx) => {
+        await suspendAccount(ctx, request.log, {
+          userId: request.params.id,
+          kind: body.kind,
+          days: body.kind === "suspension" ? body.days : null,
+          reason: body.reason,
+        });
+        const user = await usersRepo.findUserById(ctx, request.params.id);
+        return adminUserLookup(ctx, user!);
+      });
+      return ok(result);
+    },
+  });
+
+  defineRoute(app, {
+    method: "DELETE",
+    url: "/admin/users/:id/suspension",
+    visibility: STAFF,
+    tier: "internal",
+    summary: "Ophæv en suspension eller udelukkelse.",
+    description:
+      "Staff only (drizzle/0183). The person may sign in again, and a ban's " +
+      "blocked MitID and CPR are freed. Nobody is emailed. `409` when nothing " +
+      "is in force, `404` for an unknown user. Answers with the person as " +
+      "`GET /admin/users/lookup` does.",
+    schema: { params: AdminUserIdParams },
+    response: { data: AdminUserLookupSchema },
+    handler: async (request) => {
+      requireSiteAdmin(request);
+      const result = await request.data(async (ctx) => {
+        await liftAccountSuspension(ctx, request.params.id);
+        const user = await usersRepo.findUserById(ctx, request.params.id);
+        return adminUserLookup(ctx, user!);
       });
       return ok(result);
     },

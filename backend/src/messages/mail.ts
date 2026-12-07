@@ -264,6 +264,15 @@ export default defineMessages({
     replyHeading: "Svar på din feedback",
     /** "Hej der": the greeting when the submitter gave no name. */
     replyNoName: "der",
+    // An account suspended or banned by Theta's team (drizzle/0183).
+    accountSuspendedSubject: (ban: boolean): string =>
+      ban ? "Du er udelukket fra Theta" : "Din konto på Theta er suspenderet",
+    accountSuspendedBody: (ban: boolean, until: string | null): string =>
+      ban
+        ? "Thetas team har udelukket dig fra Theta. Du kan ikke længere logge ind, og din MitID kan ikke bruges til at verificere en ny konto."
+        : `Thetas team har suspenderet din konto${until ? ` indtil ${until}` : ""}. Indtil da kan du ikke logge ind. Bagefter kan du logge ind igen som før.`,
+    accountSuspendedReason: (reason: string) => `Begrundelse: ${reason}`,
+    accountSuspendedReply: "Er det en fejl, eller vil du forklare dig, så svar på denne mail.",
   },
   en: {
     htmlLang: "en",
@@ -494,6 +503,13 @@ export default defineMessages({
     replyOriginal: "Your original message:",
     replyHeading: "Reply to your feedback",
     replyNoName: "there",
+    accountSuspendedSubject: (ban) => (ban ? "You are banned from Theta" : "Your account on Theta is suspended"),
+    accountSuspendedBody: (ban, until) =>
+      ban
+        ? "Theta's team has banned you from Theta. You can no longer sign in, and your MitID can't be used to verify a new account."
+        : `Theta's team has suspended your account${until ? ` until ${until}` : ""}. Until then you can't sign in. Afterwards you can sign in again as before.`,
+    accountSuspendedReason: (reason) => `Reason: ${reason}`,
+    accountSuspendedReply: "If this is a mistake, or you want to explain, reply to this email.",
   },
   kl: {
     htmlLang: "kl",
@@ -731,9 +747,17 @@ export default defineMessages({
       `Kodi minutsini ${minutes}-ni atorsinnaavoq, ataasiarlunilu kisimi atorneqarsinnaalluni.`,
     accountCodeFine:
       "Nammineq kodimik qinnuteqarsimanngikkuit e-mail una soqutiginngiinnarsinnaavat.",
+    accountSuspendedSubject: (ban) => (ban ? "You are banned from Theta" : "Your account on Theta is suspended"),
+    accountSuspendedBody: (ban, until) =>
+      ban
+        ? "Theta's team has banned you from Theta. You can no longer sign in, and your MitID can't be used to verify a new account."
+        : `Theta's team has suspended your account${until ? ` until ${until}` : ""}. Until then you can't sign in. Afterwards you can sign in again as before.`,
+    accountSuspendedReason: (reason) => `Reason: ${reason}`,
+    accountSuspendedReply: "If this is a mistake, or you want to explain, reply to this email.",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
+    "accountSuspendedBody", "accountSuspendedReason", "accountSuspendedReply", "accountSuspendedSubject",
     "contentRemovedBody", "contentRemovedCategory", "contentRemovedCta", "contentRemovedExcerpt",
     "contentRemovedHeading", "contentRemovedNote", "contentRemovedReply", "contentRemovedSubject",
     "accountCodeBody", "accountCodeFine", "accountCodeHeading", "accountCodeLifetime",

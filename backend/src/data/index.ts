@@ -24,6 +24,7 @@ export * as dmsRepo from "./dms.ts";
 export * as conversationInvitesRepo from "./conversation-invites.ts";
 export * as callsRepo from "./calls.ts";
 export * as contentReportsRepo from "./content-reports.ts";
+export * as accountSuspensionsRepo from "./account-suspensions.ts";
 export * as groupReportsRepo from "./group-reports.ts";
 export * as groupFollowsRepo from "./group-follows.ts";
 export * as groupChatRepo from "./group-chat.ts";

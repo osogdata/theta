@@ -7,7 +7,7 @@ import { chargeAuthAttempt } from "../../auth/rate-limit.ts";
 import { bodyToken, startSession } from "../../auth/session.ts";
 import { hashToken } from "../../auth/tokens.ts";
 import { expandInviteToken } from "../../modules/auth/tokens.ts";
-import { ANONYMOUS, authRepo, identityVerificationRepo, personalInvitesRepo, usersRepo, withData } from "../../data/index.ts";
+import { ANONYMOUS, accountSuspensionsRepo, authRepo, identityVerificationRepo, personalInvitesRepo, usersRepo, withData } from "../../data/index.ts";
 import { activateOrHoldLinkJoins } from "../../modules/verification/held.ts";
 import {
   completeHeld,
@@ -851,6 +851,9 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
        * so the identity is never on two accounts or on none.
        */
       const moved = await withData(ANONYMOUS, async (ctx) => {
+        if (await accountSuspensionsRepo.isIdentityBanned(ctx, "mitid", claim.cprHash)) {
+          throw new Problem("forbidden", { message: t(authMessages).mitidBanned });
+        }
         const owner = await authRepo.findUserIdByCprHash(ctx, claim.cprHash);
         let notice: ComposedEmail | null = null;
         if (owner != null && owner !== viewer.id) {
@@ -945,6 +948,11 @@ async function verifyAndBind(
    */
 
   const verifiedAt = await request.data(async (ctx) => {
+    // A banned person (drizzle/0183) cannot verify another account. Before the
+    // owner check, so the answer says nothing about which account they had.
+    if (await accountSuspensionsRepo.isIdentityBanned(ctx, "mitid", cprHash)) {
+      throw new Problem("forbidden", { message: t(authMessages).mitidBanned });
+    }
     const owner = await authRepo.findUserIdByCprHash(ctx, cprHash);
     /**
      * SOMEBODY ELSE holds this identity. `409 cprAlreadyBound` is the code

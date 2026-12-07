@@ -62,3 +62,36 @@ export function useSetDmStrangersRevoked(userId: number) {
     },
   });
 }
+
+/**
+ * Suspend for some days, or ban (drizzle/0183), from the person card or the
+ * author of a reported post. Both read the person anew.
+ */
+export type SuspendBody = components["schemas"]["SuspendUserBodyInput"];
+
+export function useSuspendUser(userId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SuspendBody) =>
+      thetaApi.http
+        .POST("/admin/users/{id}/suspension", { params: { path: { id: userId } }, body })
+        .then(dataOf<components["schemas"]["AdminUserLookup"]>),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["v1", "admin", "user-lookup"] });
+    },
+  });
+}
+
+/** Let them sign in again. */
+export function useLiftSuspension(userId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      thetaApi.http
+        .DELETE("/admin/users/{id}/suspension", { params: { path: { id: userId } } })
+        .then(dataOf<components["schemas"]["AdminUserLookup"]>),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["v1", "admin", "user-lookup"] });
+    },
+  });
+}
