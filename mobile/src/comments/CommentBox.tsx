@@ -22,6 +22,7 @@ import { attachmentDraft, blockMentions, ComposerLinkPreview, EmojiPreview, Ment
 import { getDraft, setDraft } from "./drafts";
 import { serverMessage, useThreadWrites } from "./hooks";
 import { fromMarkdown, keptMentions, mentionLabels, mentionRuns, toMarkdown, type Mention } from "./mentions";
+import { markdownToBlocks } from "../compose/richMarkdown";
 import { useLocale, useT } from "../i18n";
 import m from "../i18n/messages/comments";
 import common from "../i18n/messages/common";
@@ -287,6 +288,7 @@ export const CommentBox = forwardRef<CommentBoxHandle, Props>(function CommentBo
       .create({
         bodyMarkdown: markdown,
         displayText: body,
+        bodyBlocks: markdownToBlocks(markdown, new Map(mentions.map((m) => [String(m.id), m.full ?? m.name]))),
         uploads,
         attachments: drafts.map(draftAttachment),
         isAnonymous: anonymous,
