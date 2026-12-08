@@ -83,12 +83,17 @@ import type { UploadRow, UploadHost, UploadStatus } from "./uploads.ts";
  *   since OSO-932: its shell opens for anybody with the link, cover included,
  *   and the cover's own id is as unguessable as the group's.
  *
- * STAFF. Platform staff (`users.admin`/`moderator`) may fetch anything. This is
- * not a hole opened here: `documents`' RLS already reads `OR app_is_staff()`,
- * the admin feedback triage surface renders images stored as bare URLs with no
- * FK at all, and a moderator acting on a flagged image has to be able to see
- * it. It is applied in TypeScript rather than in the SQL because it is a
- * property of the VIEWER, not of the reference.
+ * STAFF GET FEEDBACK, NOT EVERYTHING. Platform staff (`users.admin`/
+ * `moderator`) are not members of the groups they moderate, and being staff is
+ * no key to every group's photos or every DM's. The one thing they need from
+ * this route that no member reference gives them is the files attached to
+ * feedback sent to Theta (`staffReviewable`), including feedback written
+ * before drizzle/0019 that names its files by storage path. A reported post's
+ * pictures reach staff as SIGNED urls read past RLS
+ * (`app_staff_post_attachments`, drizzle/0183), and a reported DM shows staff
+ * the pictures' descriptions, never the pictures (`evidenceMessages`), so
+ * neither needs anything here. The arm is added in TypeScript, only for a
+ * staff viewer; `feedbacks`' own RLS narrows it to platform admins.
  *
  * ANONYMOUS ATTACHMENTS ARE NOT A SPECIAL CASE. An anonymous post hides its
  * AUTHOR, not its content: `postReadable()` is about the group AND the
@@ -217,6 +222,21 @@ function referencedAndVisible(viewer: ViewerId): SQL {
                   AND msg.deleted_at IS NULL
                   AND ${publishedSql("msg", viewer)}
                   AND ${conversationReadable(sql`msg.conversation_id`, viewer)})
+  )`;
+}
+
+/**
+ * The files platform staff may have beyond what any member may: see STAFF in
+ * the note at the top. Aliases: three letters, none of `visibility.ts`'s.
+ */
+function staffReviewable(): SQL {
+  return sql`(
+       EXISTS (SELECT 1 FROM feedback_uploads fbu
+                WHERE fbu.upload_id = upl.id)
+    OR EXISTS (SELECT 1 FROM feedbacks fbk
+                WHERE fbk.voice_upload_id = upl.id
+                   OR fbk.voice_url = upl.url
+                   OR upl.url = ANY (fbk.image_urls))
   )`;
 }
 
@@ -353,7 +373,9 @@ async function resolve(
   const viewerOk =
     viewer == null
       ? sql`false`
-      : sql`(upl.user_id = ${viewer} OR ${referencedAndVisible(viewer)})`;
+      : sql`(upl.user_id = ${viewer} OR ${referencedAndVisible(viewer)}${
+          ctx.viewer.isStaff ? sql` OR ${staffReviewable()}` : sql``
+        })`;
 
   const result = await ctx.tx.execute(sql`
     SELECT ${UPLOAD_COLUMNS},
@@ -370,7 +392,7 @@ async function resolve(
   const verdictOf = (raw: RawRow): MediaVerdict =>
     raw.public_ok
       ? { visible: true, tier: "public" }
-      : raw.viewer_ok || ctx.viewer.isStaff
+      : raw.viewer_ok
         ? { visible: true, tier: "protected" }
         : DENIED;
 

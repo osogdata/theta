@@ -129,10 +129,10 @@ async function seed(
 /**
  * Who may fetch what, written out from the design's own table.
  *
- * `*` means every actor including anonymous. Otherwise the listed actor keys,
- * and `siteadmin` is listed explicitly everywhere it applies rather than being
- * folded in, because "staff may fetch anything" is a POLICY (media.ts:80-85)
- * and a policy that is implicit in a test is a policy nobody reviews.
+ * `*` means every actor including anonymous. Otherwise the listed actor keys.
+ * `siteadmin` is in none of the lists: platform staff see the files sent to
+ * them as feedback (test/media-attacks.test.ts, "platform staff"), and nothing
+ * in this world is.
  *
  * ACTIVE members of the group in question are `member`, `gmod`, `gadmin`,
  * `dma`, `dmb` — see the seeding in acl-world.ts. `pending`, `banned`,
@@ -155,7 +155,6 @@ function expectationsFor(groupKey: string, privacy: string): Expectation[] {
     ? EVERYONE
     : [
         ...ACTIVE_IN_GROUP,
-        "siteadmin",
         /**
          * `padmin` holds a REAL active admin row on `parent` and inherits
          * admin over `child`. Both layers read `effective_memberships`
@@ -333,25 +332,17 @@ describe("the principal matrix, on GET /uploads/{id}/content", () => {
   /**
    * THE WORST CASE. `conversationReadable` is the narrowest predicate in the
    * system: a participant row that has not left, and nothing else. Not a group
-   * admin, not a fellow member, not the platform's own moderators — only
-   * `siteadmin`, through the blanket staff grant in media.ts.
+   * admin, not a fellow member, not the platform's own staff.
    */
-  it("keeps a DM attachment to its two participants (and platform staff)", async () => {
+  it("keeps a DM attachment to its two participants", async () => {
     const dm = uploads.get("dmAttachment")!;
-    const failures = await probeContent("dmAttachment", dm.id, [
-      "dma",
-      "dmb",
-      "siteadmin",
-    ]);
+    const failures = await probeContent("dmAttachment", dm.id, ["dma", "dmb"]);
     expect(failures).toEqual([]);
   });
 
-  it("gives an unreferenced upload to its uploader and to staff", async () => {
+  it("gives an unreferenced upload to its uploader only", async () => {
     const orphan = uploads.get("unreferenced")!;
-    const failures = await probeContent("unreferenced", orphan.id, [
-      "outsider",
-      "siteadmin",
-    ]);
+    const failures = await probeContent("unreferenced", orphan.id, ["outsider"]);
     expect(failures).toEqual([]);
   });
 

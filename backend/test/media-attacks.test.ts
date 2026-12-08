@@ -908,7 +908,8 @@ describe("membership statuses", () => {
       }
       // Positive control, per upload: without it the loop above proves nothing.
       expect((await get(activeSession, url)).statusCode, `active ${url}`).toBe(SERVED);
-      expect((await get(staffSession, url)).statusCode, `staff ${url}`).toBe(SERVED);
+      // Platform staff are not members: nothing here is reported, so nothing is theirs.
+      expect((await get(staffSession, url)).statusCode, `staff ${url}`).toBe(404);
     }
   });
 
@@ -1028,22 +1029,63 @@ describe("membership statuses", () => {
     expect((await get(partnerSession, byteUrl(upload.id))).statusCode).toBe(404);
   });
 
-  /**
-   * An upload nothing points at belongs to its uploader and to staff — the last
-   * row of the tier table. Feedback-widget images land here: `POST
-   * /theta/feedback` stores bare URL STRINGS with no foreign key
-   * (src/routes/discovery.ts:355-370), so the upload keeps no reference.
-   */
-  it("give an unreferenced upload to its uploader and to staff only", async () => {
+  /** An upload nothing points at belongs to its uploader, and to nobody else. */
+  it("give an unreferenced upload to its uploader only", async () => {
     const orphan = await seedUpload({ userId: victim.id });
     expect((await get(null, byteUrl(orphan.id))).statusCode).toBe(404);
     expect((await get(attackerSession, byteUrl(orphan.id))).statusCode).toBe(404);
     expect((await get(victimSession, byteUrl(orphan.id))).statusCode).toBe(SERVED);
-    expect((await get(staffSession, byteUrl(orphan.id))).statusCode).toBe(SERVED);
+    expect((await get(staffSession, byteUrl(orphan.id))).statusCode).toBe(404);
 
     const nobodys = await seedUpload({ userId: null });
     expect((await get(victimSession, byteUrl(nobodys.id))).statusCode).toBe(404);
-    expect((await get(staffSession, byteUrl(nobodys.id))).statusCode).toBe(SERVED);
+    expect((await get(staffSession, byteUrl(nobodys.id))).statusCode).toBe(404);
+  });
+});
+
+// STAFF — what was sent to them, and nothing else
+
+describe("platform staff", () => {
+  /**
+   * Being Theta staff is not a key to every group. Staff see the files sent to
+   * them as feedback; a photo in a group they are not in is as closed to them
+   * as to anybody.
+   */
+  it("do not see a photo in a group they are not in", async () => {
+    const secret = await secretPhoto();
+    expect((await get(staffSession, byteUrl(secret.id))).statusCode).toBe(404);
+  });
+
+  /**
+   * Not even once it is reported: /admin/reports shows a reported post's
+   * pictures as SIGNED urls (`app_staff_post_attachments`), so the plain route
+   * owes staff nothing for it.
+   */
+  it("do not get a reported post's photo through the plain route", async () => {
+    const upload = await seedUpload({ userId: victim.id });
+    const postId = await createPost({ groupId: secretGroup.id, authorId: victim.id, bodyRaw: "opslag" });
+    await attachToPost(postId, upload.id);
+    await admin`
+      INSERT INTO content_reports (post_id, root_post_id, kind, group_id, group_name, reported_by_id, reported_user_id, category)
+      VALUES (${postId}, ${postId}, 'post', ${secretGroup.id}, 'g', ${victim.id}, ${victim.id}, 'other')`;
+    expect((await get(staffSession, byteUrl(upload.id))).statusCode).toBe(404);
+  });
+
+  it("see the pictures and voice memo sent to them as feedback", async () => {
+    const image = await seedUpload({ userId: victim.id });
+    const voice = await seedUpload({ userId: victim.id });
+    const rows = await admin<{ id: number }[]>`
+      INSERT INTO feedbacks (user_id, message, voice_upload_id) VALUES (${victim.id}, 'hej', ${voice.id}) RETURNING id`;
+    await admin`INSERT INTO feedback_uploads (feedback_id, upload_id) VALUES (${Number(rows[0]!.id)}, ${image.id})`;
+    expect((await get(staffSession, byteUrl(image.id))).statusCode).toBe(SERVED);
+    expect((await get(staffSession, byteUrl(voice.id))).statusCode).toBe(SERVED);
+    expect((await get(attackerSession, byteUrl(image.id))).statusCode).toBe(404);
+  });
+
+  it("see the pictures of feedback written before the files were referenced", async () => {
+    const image = await seedUpload({ userId: victim.id });
+    await admin`INSERT INTO feedbacks (user_id, message, image_urls) VALUES (${victim.id}, 'gammel', ARRAY[${image.storageUrl}])`;
+    expect((await get(staffSession, byteUrl(image.id))).statusCode).toBe(SERVED);
   });
 });
 
