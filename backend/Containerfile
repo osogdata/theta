@@ -22,6 +22,9 @@ RUN corepack enable
 # in this image. See the comments in both workspace files for the vitest 3/4
 # collision that made this necessary.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# pnpm applies `pnpm.patchedDependencies` during install, so the patches have
+# to be here before it (postgres.js's closed-socket guard, 2026-12-08).
+COPY patches ./patches
 
 # argon2 and sharp are native. The slim base has no toolchain, so a version
 # without a matching prebuild would fail HERE — loudly, at build time — rather
