@@ -1,46 +1,152 @@
 diff --git a/cjs/src/connection.js b/cjs/src/connection.js
-index 07f6716702ac888215c86ad6e0071aaf55ae519c..c4c3a6d1ee986b32aa01cc8f8474a7d8bd66fdd1 100644
+index 07f6716702ac888215c86ad6e0071aaf55ae519c..a2f4d885afb78ac12735d170847600cb9138dade 100644
 --- a/cjs/src/connection.js
 +++ b/cjs/src/connection.js
-@@ -252,6 +252,18 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -95,6 +95,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     , rows = 0
+     , serverSignature = null
+     , nextWriteTimer = null
++    , socketlessTimer = null // theta patch, see nextWrite
+     , terminated = false
+     , incomings = null
+     , results = null
+@@ -252,6 +253,32 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
    }
  
    function nextWrite(fn) {
 +    if (!socket) {
-+      // theta patch (upstream porsager/postgres#1209, unmerged; 3.x gets no
-+      // more fixes). closed() nulls the socket, and a write queued after it
-+      // (from a setImmediate, or from the 'data' handler) threw a TypeError
-+      // with no query to reject: an uncaughtException that took the whole
-+      // backend process down whenever a database instance restarted
-+      // (2026-12-08). Settle the pending queries as CONNECTION_CLOSED instead.
++      // theta patch (after upstream porsager/postgres#1209, unmerged; 3.x gets
++      // no more fixes). closed() nulls the socket, and a write after it threw
++      // a TypeError from a setImmediate with no query to reject: an
++      // uncaughtException that took the backend process down whenever a
++      // database instance restarted (2026-12-08). Reject what is pending as
++      // CONNECTION_CLOSED, and hand the connection back to the pool as closed
++      // so it reconnects: a released reservation or a transaction's late
++      // statement put it back in open/busy/full with no socket, where the
++      // pool would keep feeding it queries (or never see it again). Deferred,
++      // because the pool moves the connection itself right after execute()
++      // returns.
 +      nextWriteTimer !== null && clearImmediate(nextWriteTimer)
 +      chunk = nextWriteTimer = null
-+      error(Errors.connection('CONNECTION_CLOSED', options, socket))
-+      return false
++      const err = Errors.connection('CONNECTION_CLOSED', options, null)
++      error(err)
++      socketlessTimer || (socketlessTimer = setImmediate(() => {
++        socketlessTimer = null
++        !socket
++          && connection.queue !== queues.closed
++          && connection.queue !== queues.connecting
++          && connection.queue !== queues.ended
++          && onclose(connection, err)
++      }))
++      return true
 +    }
      const x = socket.write(chunk, fn)
      nextWriteTimer !== null && clearImmediate(nextWriteTimer)
      chunk = nextWriteTimer = null
+@@ -425,6 +452,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       error(Errors.connection('CONNECTION_DESTROYED', options))
+ 
+     clearImmediate(nextWriteTimer)
++    chunk = nextWriteTimer = null // theta patch: a stale handle blocked the next flush
+     if (socket) {
+       socket.removeListener('data', data)
+       socket.removeListener('connect', connected)
+@@ -438,6 +466,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     remaining = 0
+     incomings = null
+     clearImmediate(nextWriteTimer)
++    chunk = nextWriteTimer = null // theta patch: a stale handle blocked the next flush
+     socket.removeListener('data', data)
+     socket.removeListener('connect', connected)
+     idleTimer.cancel()
+diff --git a/cjs/src/index.js b/cjs/src/index.js
+index f09c61c7e998f411560b95c9a8e1ed6a97972c11..3e627b7fe3824ee9c02bf688ce6888e73e7e547a 100644
+--- a/cjs/src/index.js
++++ b/cjs/src/index.js
+@@ -219,7 +219,9 @@ function Postgres(a, b) {
+     const sql = Sql(handler)
+     sql.release = () => {
+       c.reserved = null
+-      onopen(c)
++      // theta patch: a reservation whose connection closed is not opened
++      // again with no socket; the pool reconnects it from `closed`.
++      c.queue !== closed && c.queue !== connecting && onopen(c)
+     }
+ 
+     return sql
 diff --git a/src/connection.js b/src/connection.js
-index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..dbc0eb33da58507acbc0b1444a82d6fdda34b63e 100644
+index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..7826461f51d7f103e2e0cd6f1cb6ced2c4e30e2b 100644
 --- a/src/connection.js
 +++ b/src/connection.js
-@@ -252,6 +252,18 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -95,6 +95,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     , rows = 0
+     , serverSignature = null
+     , nextWriteTimer = null
++    , socketlessTimer = null // theta patch, see nextWrite
+     , terminated = false
+     , incomings = null
+     , results = null
+@@ -252,6 +253,32 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
    }
  
    function nextWrite(fn) {
 +    if (!socket) {
-+      // theta patch (upstream porsager/postgres#1209, unmerged; 3.x gets no
-+      // more fixes). closed() nulls the socket, and a write queued after it
-+      // (from a setImmediate, or from the 'data' handler) threw a TypeError
-+      // with no query to reject: an uncaughtException that took the whole
-+      // backend process down whenever a database instance restarted
-+      // (2026-12-08). Settle the pending queries as CONNECTION_CLOSED instead.
++      // theta patch (after upstream porsager/postgres#1209, unmerged; 3.x gets
++      // no more fixes). closed() nulls the socket, and a write after it threw
++      // a TypeError from a setImmediate with no query to reject: an
++      // uncaughtException that took the backend process down whenever a
++      // database instance restarted (2026-12-08). Reject what is pending as
++      // CONNECTION_CLOSED, and hand the connection back to the pool as closed
++      // so it reconnects: a released reservation or a transaction's late
++      // statement put it back in open/busy/full with no socket, where the
++      // pool would keep feeding it queries (or never see it again). Deferred,
++      // because the pool moves the connection itself right after execute()
++      // returns.
 +      nextWriteTimer !== null && clearImmediate(nextWriteTimer)
 +      chunk = nextWriteTimer = null
-+      error(Errors.connection('CONNECTION_CLOSED', options, socket))
-+      return false
++      const err = Errors.connection('CONNECTION_CLOSED', options, null)
++      error(err)
++      socketlessTimer || (socketlessTimer = setImmediate(() => {
++        socketlessTimer = null
++        !socket
++          && connection.queue !== queues.closed
++          && connection.queue !== queues.connecting
++          && connection.queue !== queues.ended
++          && onclose(connection, err)
++      }))
++      return true
 +    }
      const x = socket.write(chunk, fn)
      nextWriteTimer !== null && clearImmediate(nextWriteTimer)
      chunk = nextWriteTimer = null
+@@ -425,6 +452,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       error(Errors.connection('CONNECTION_DESTROYED', options))
+ 
+     clearImmediate(nextWriteTimer)
++    chunk = nextWriteTimer = null // theta patch: a stale handle blocked the next flush
+     if (socket) {
+       socket.removeListener('data', data)
+       socket.removeListener('connect', connected)
+@@ -438,6 +466,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     remaining = 0
+     incomings = null
+     clearImmediate(nextWriteTimer)
++    chunk = nextWriteTimer = null // theta patch: a stale handle blocked the next flush
+     socket.removeListener('data', data)
+     socket.removeListener('connect', connected)
+     idleTimer.cancel()
+diff --git a/src/index.js b/src/index.js
+index c7fba3dace20173f4cb13f3f138bb6d213b43683..161665f867aaddd6672166bb5ced7bc4715ea436 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -219,7 +219,9 @@ function Postgres(a, b) {
+     const sql = Sql(handler)
+     sql.release = () => {
+       c.reserved = null
+-      onopen(c)
++      // theta patch: a reservation whose connection closed is not opened
++      // again with no socket; the pool reconnects it from `closed`.
++      c.queue !== closed && c.queue !== connecting && onopen(c)
+     }
+ 
+     return sql

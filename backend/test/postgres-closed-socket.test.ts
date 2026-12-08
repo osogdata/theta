@@ -1,5 +1,5 @@
 import net from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import postgres from "postgres";
 
 /**
@@ -44,14 +44,22 @@ function proxy(): Promise<{ port: number; cut: () => void; close: () => void }> 
 }
 
 describe("postgres.js on a connection the server closed", () => {
-  const uncaught: unknown[] = [];
-  const onUncaught = (e: unknown) => uncaught.push(e);
+  const escaped: unknown[] = [];
+  const onEscape = (e: unknown) => escaped.push(e);
   const cleanups: Array<() => Promise<void> | void> = [];
+  const tick = (ms = 50) => new Promise((r) => setTimeout(r, ms));
+  const BIG = "x".repeat(4096); // over 1 KB: nextWrite runs synchronously
+
+  beforeEach(() => {
+    process.on("uncaughtException", onEscape);
+    process.on("unhandledRejection", onEscape);
+  });
 
   afterEach(async () => {
-    process.off("uncaughtException", onUncaught);
+    process.off("uncaughtException", onEscape);
+    process.off("unhandledRejection", onEscape);
     for (const c of cleanups.splice(0)) await c();
-    uncaught.length = 0;
+    escaped.length = 0;
   });
 
   async function client() {
@@ -62,7 +70,7 @@ describe("postgres.js on a connection the server closed", () => {
       user: decodeURIComponent(target.username),
       password: decodeURIComponent(target.password),
       database: target.pathname.slice(1),
-      max: 1,
+      max: 1, // one connection: a slot the pool loses is the whole pool
       onnotice: () => {},
     });
     cleanups.push(async () => {
@@ -72,44 +80,57 @@ describe("postgres.js on a connection the server closed", () => {
     return { sql, cut: p.cut };
   }
 
-  it("rejects a query on a reserved connection, and nothing escapes", async () => {
-    process.on("uncaughtException", onUncaught);
-    const { sql, cut } = await client();
-    const reserved = await sql.reserve();
-    await reserved`select 1`;
-    cut();
-    await new Promise((r) => setTimeout(r, 50));
+  /** The pool works again: the dead slot was reconnected, not lost or kept. */
+  async function recovers(sql: postgres.Sql) {
+    const [row] = await sql`select 1 as one`;
+    expect(row?.one).toBe(1);
+    const [big] = await sql`select length(${BIG}::text) as n`;
+    expect(big?.n).toBe(BIG.length);
+  }
 
-    const err = await reserved`select 1`.then(
-      () => null,
-      (e: { code?: string }) => e,
+  const code = (p: Promise<unknown>) =>
+    p.then(
+      () => "ok",
+      (e: { code?: string }) => e.code ?? String(e),
     );
-    reserved.release();
-    await new Promise((r) => setTimeout(r, 50));
 
-    expect(err?.code).toBe("CONNECTION_CLOSED");
-    expect(uncaught).toEqual([]);
-  });
+  for (const size of ["small", "big"] as const) {
+    const param = size === "big" ? BIG : "y";
 
-  it("rejects sql.begin when the connection closes inside it, and nothing escapes", async () => {
-    process.on("uncaughtException", onUncaught);
-    const { sql, cut } = await client();
+    it(`a reserved connection: the ${size} query rejects, release() and the pool recover`, async () => {
+      const { sql, cut } = await client();
+      const reserved = await sql.reserve();
+      await reserved`select 1`;
+      cut();
+      await tick();
 
-    const result = sql
-      .begin(async (tx) => {
-        await tx`select 1`;
-        cut();
-        await new Promise((r) => setTimeout(r, 50));
-        await tx`select 2`;
-        await tx`select 3`;
-      })
-      .then(
-        () => "committed",
-        (e: { code?: string }) => e.code ?? String(e),
+      expect(await code(reserved`select ${param}::text`)).toBe("CONNECTION_CLOSED");
+      reserved.release();
+      await tick();
+
+      await recovers(sql);
+      expect(escaped).toEqual([]);
+    });
+
+    it(`sql.begin: closed inside it, a ${size} statement rejects and the pool recovers`, async () => {
+      const { sql, cut } = await client();
+      const late: string[] = [];
+
+      const result = code(
+        sql.begin(async (tx) => {
+          await tx`select 1`;
+          cut();
+          await tick();
+          late.push(await code(tx`select ${param}::text`));
+        }),
       );
 
-    expect(await result).toBe("CONNECTION_CLOSED");
-    await new Promise((r) => setTimeout(r, 50));
-    expect(uncaught).toEqual([]);
-  });
+      expect(await result).toBe("CONNECTION_CLOSED");
+      await tick(100);
+      expect(late).toEqual(["CONNECTION_CLOSED"]);
+
+      await recovers(sql);
+      expect(escaped).toEqual([]);
+    });
+  }
 });

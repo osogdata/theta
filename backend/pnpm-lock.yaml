@@ -6,7 +6,7 @@ settings:
 
 patchedDependencies:
   postgres@3.4.9:
-    hash: 3cb9731d0b1989f5c34dbbca63ae71a5a86383f85c6fac7595545f96d30a6767
+    hash: 76945161b302a1aead4a31f5dfea49d8191eb6f74a5dca5ddd480d1b761e708e
     path: patches/postgres@3.4.9.patch
 
 importers:
@@ -48,7 +48,7 @@ importers:
         version: 0.45.2
       drizzle-orm:
         specifier: ^0.45.4
-        version: 0.45.4(@opentelemetry/api@1.9.1)(better-sqlite3@13.2.0)(pg@8.23.0)(postgres@3.4.9(patch_hash=3cb9731d0b1989f5c34dbbca63ae71a5a86383f85c6fac7595545f96d30a6767))
+        version: 0.45.4(@opentelemetry/api@1.9.1)(better-sqlite3@13.2.0)(pg@8.23.0)(postgres@3.4.9(patch_hash=76945161b302a1aead4a31f5dfea49d8191eb6f74a5dca5ddd480d1b761e708e))
       fast-xml-parser:
         specifier: ^5.12.1
         version: 5.12.1
@@ -81,7 +81,7 @@ importers:
         version: 7.1.0
       postgres:
         specifier: ^3.4.7
-        version: 3.4.9(patch_hash=3cb9731d0b1989f5c34dbbca63ae71a5a86383f85c6fac7595545f96d30a6767)
+        version: 3.4.9(patch_hash=76945161b302a1aead4a31f5dfea49d8191eb6f74a5dca5ddd480d1b761e708e)
       sanitize-html:
         specifier: ^2.18.2
         version: 2.18.2
@@ -4677,12 +4677,12 @@ snapshots:
       esbuild: 0.25.12
       tsx: 4.23.15
 
-  drizzle-orm@0.45.4(@opentelemetry/api@1.9.1)(better-sqlite3@13.2.0)(pg@8.23.0)(postgres@3.4.9(patch_hash=3cb9731d0b1989f5c34dbbca63ae71a5a86383f85c6fac7595545f96d30a6767)):
+  drizzle-orm@0.45.4(@opentelemetry/api@1.9.1)(better-sqlite3@13.2.0)(pg@8.23.0)(postgres@3.4.9(patch_hash=76945161b302a1aead4a31f5dfea49d8191eb6f74a5dca5ddd480d1b761e708e)):
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
       better-sqlite3: 13.2.0
       pg: 8.23.0
-      postgres: 3.4.9(patch_hash=3cb9731d0b1989f5c34dbbca63ae71a5a86383f85c6fac7595545f96d30a6767)
+      postgres: 3.4.9(patch_hash=76945161b302a1aead4a31f5dfea49d8191eb6f74a5dca5ddd480d1b761e708e)
 
   duplexer@0.1.2: {}
 
@@ -5509,7 +5509,7 @@ snapshots:
     dependencies:
       xtend: 4.0.2
 
-  postgres@3.4.9(patch_hash=3cb9731d0b1989f5c34dbbca63ae71a5a86383f85c6fac7595545f96d30a6767): {}
+  postgres@3.4.9(patch_hash=76945161b302a1aead4a31f5dfea49d8191eb6f74a5dca5ddd480d1b761e708e): {}
 
   powershell-utils@0.2.1: {}
 
