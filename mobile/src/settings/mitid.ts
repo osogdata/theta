@@ -8,7 +8,7 @@ import { useAuthMaybe, type Me } from "../auth/AuthProvider";
 import { errorCode } from "../auth/http";
 import { MITID_FLOW, readStored, writeStored } from "../cache";
 import { FEED_PROMPTS_KEY } from "../cachePolicy";
-import { FIXTURES } from "../config";
+import { FIXTURES, MITID_TAB_E2E, MITID_TAB_LEGACY, THETA_URL } from "../config";
 import { useApi } from "../dm/hooks";
 import { ApiError } from "../dm/transport";
 import { useT } from "../i18n";
@@ -262,12 +262,15 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
         begun = state;
         // Fixture mode (Maestro on a simulator) cannot finish a real MitID login:
         // it skips the browser and pretends Idura answered with a code.
-        if (FIXTURES) return handleReturn(`${MITID_RETURN}?code=fixture&state=${encodeURIComponent(state)}`, true)!.outcome;
+        if (FIXTURES && !MITID_TAB_E2E) return handleReturn(`${MITID_RETURN}?code=fixture&state=${encodeURIComponent(state)}`, true)!.outcome;
+        // The tab test (.maestro-mitid/): a first attempt the member leaves unfinished, then the website's real
+        // hand-off page, which sends the fixture code back.
+        if (MITID_TAB_E2E) authorizeUrl = earlier.length ? `${THETA_URL}/verificer?code=fixture&state=${encodeURIComponent(state)}` : `${THETA_URL}/om`;
         let r: WebBrowser.WebBrowserAuthSessionResult;
         try {
           // While the session is open, the MitID app's resume link is a wake-up only (routes.ts `isMitidResume`).
           mitidLink.live = true;
-          r = await WebBrowser.openAuthSessionAsync(authorizeUrl, MITID_RETURN).finally(() => {
+          r = await WebBrowser.openAuthSessionAsync(authorizeUrl, MITID_RETURN, MITID_TAB_LEGACY ? {} : TAB_IN_THETAS_TASK).finally(() => {
             mitidLink.live = false;
           });
         } catch (err) {
@@ -334,6 +337,22 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
 
 /** How long a link on its way may take after Theta is in front again, before the member is told the tab is still open. */
 const STILL_OPEN_AFTER_MS = 3000;
+
+/**
+ * ANDROID: THE MITID TAB RUNS IN THETA'S OWN TASK (THETA-MOBILE-12, OSO-1718).
+ * By default expo-web-browser opens the Custom Tab through a proxy activity
+ * in a task of its own (`.webContainer`), started with FLAG_ACTIVITY_NEW_TASK
+ * and the URL in an extra. While an older attempt's task is still there, a new
+ * start only brings that task back: Android compares the intents without their
+ * extras, so the new authorize URL is dropped and the member gets the OLD tab,
+ * whose page sends the old link again. Nothing removes that task once Theta's
+ * process has been restarted (the proxy is found through a static reference),
+ * so on a phone that kills Theta in the background every tap, and every retry,
+ * gets the same tab (a Samsung Galaxy A14, 2026-12-08). In Theta's own task
+ * there is no second task to come back: the link to MainActivity (singleTask)
+ * clears the tab above it. iOS ignores the option.
+ */
+const TAB_IN_THETAS_TASK: WebBrowser.AuthSessionOpenOptions = { createTask: false };
 
 /** `409 cprAlreadyBound` with an offer to move the verification here (OSO-1606), or null. */
 function takeoverOf(err: unknown): Outcome | null {

@@ -1,0 +1,11 @@
+appId: dk.theta.app
+name: MitID tab — left unfinished, back by the icon, start over
+---
+- runFlow: _open-mitid.yaml
+- pressKey: Home
+- launchApp:
+    stopApp: false
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: back-by-icon
+- runFlow: _finish.yaml

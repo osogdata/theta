@@ -1,0 +1,39 @@
+# The MitID tab on Android (THETA-MOBILE-12, OSO-1718): the flows in
+# mobile/.maestro-mitid/ on an EAS Android emulator, once with the fix (the tab
+# in Theta's own task) and once the old way (a task of its own), which should
+# fail. Fixture data, but a real Custom Tab on the website's /verificer
+# hand-off page (src/settings/mitid.ts `MITID_TAB_E2E`).
+#
+# ALWAYS run with --ref on a pushed commit (see e2e-ios.yml):
+#
+#   npx eas-cli workflow:run .eas/workflows/e2e-android-mitid-tab.yml --ref <commit-or-branch>
+name: E2E Android MitID tab
+
+jobs:
+  build_fixed:
+    type: build
+    params:
+      platform: android
+      profile: e2e-mitid-tab
+
+  build_legacy:
+    type: build
+    params:
+      platform: android
+      profile: e2e-mitid-tab-legacy
+
+  maestro_fixed:
+    needs: [build_fixed]
+    type: maestro
+    params:
+      build_id: ${{ needs.build_fixed.outputs.build_id }}
+      flow_path: [".maestro-mitid"]
+      record_screen: true
+
+  maestro_legacy:
+    needs: [build_legacy]
+    type: maestro
+    params:
+      build_id: ${{ needs.build_legacy.outputs.build_id }}
+      flow_path: [".maestro-mitid"]
+      record_screen: true

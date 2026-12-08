@@ -1,0 +1,21 @@
+appId: dk.theta.app
+name: MitID tab — left unfinished, Theta killed in the background, start over
+---
+- runFlow: _open-mitid.yaml
+- pressKey: Home
+# What a budget phone does to a backgrounded app (the Galaxy A14, 2026-12-08).
+- killApp
+- launchApp:
+    stopApp: false
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: back-after-kill
+# A restarted Theta opens on its start page: the member goes back to verification.
+- runFlow:
+    when:
+      notVisible: "(Start forfra|.*Verificér med MitID.*)"
+    commands:
+      - openLink: "theta:///indstillinger/verificering"
+      - waitForAnimationToEnd:
+          timeout: 5000
+- runFlow: _finish.yaml
