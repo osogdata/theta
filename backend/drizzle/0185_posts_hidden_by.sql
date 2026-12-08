@@ -37,6 +37,13 @@
 ALTER TABLE "posts" ADD COLUMN "hidden_by_id" bigint;--> statement-breakpoint
 ALTER TABLE "posts" ADD CONSTRAINT "posts_hidden_by_id_users_id_fk" FOREIGN KEY ("hidden_by_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 
+-- The index goes BEFORE the backfill: the UPDATE below queues
+-- `group_feed_version`'s deferred trigger events on `posts`, and Postgres
+-- refuses CREATE INDEX on a table with pending trigger events in the same
+-- transaction (55006). It failed the prod deploy that way (main-179), where
+-- the backfill matches rows; an empty database never queues an event.
+CREATE INDEX "posts_group_hidden_idx" ON "posts" USING btree ("group_id","hidden_at" DESC NULLS LAST,"id" DESC NULLS LAST) WHERE "posts"."hidden_at" IS NOT NULL AND "posts"."deleted_at" IS NULL;--> statement-breakpoint
+
 UPDATE posts p
    SET hidden_by_id = f.reviewed_by_id,
        hidden_reason = coalesce('Regel ' || r.position || ': ' || r.title, 'Skjult efter en anmeldelse')
@@ -57,5 +64,3 @@ UPDATE posts p
           AND NOT EXISTS (SELECT 1 FROM moderation_flags pf
                            WHERE pf.post_id = p.id AND pf.status = 'pending'))
    );--> statement-breakpoint
-
-CREATE INDEX "posts_group_hidden_idx" ON "posts" USING btree ("group_id","hidden_at" DESC NULLS LAST,"id" DESC NULLS LAST) WHERE "posts"."hidden_at" IS NOT NULL AND "posts"."deleted_at" IS NULL;
