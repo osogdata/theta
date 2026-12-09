@@ -425,7 +425,8 @@ export function ShellProvider({ me, token, children }: { me: Me | null; token: s
       if (path.startsWith("/login/totrin") && tokenRef.current && !loggingOut.current) {
         const token = tokenRef.current;
         void apiFetch("/me", { token }).then(
-          (res) => (isTwoStepRequired(res.status, res.body) ? authRef.current?.twoStepRequired() : rescue()),
+          // No line (status 0): nothing is known, so nothing is done.
+          (res) => (res.status === 0 ? undefined : isTwoStepRequired(res.status, res.body) ? authRef.current?.twoStepRequired() : rescue()),
           () => {},
         );
         return;

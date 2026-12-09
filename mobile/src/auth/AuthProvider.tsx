@@ -639,6 +639,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (s.status === "signedIn") setState({ status: "pending", token: s.token, email: s.me.email });
   }, []);
 
+  /**
+   * The pending session whose factor has passed: a code is spent once it has,
+   * so the next Bekræft after a `/me` that did not answer only reads `/me` again.
+   * Cleared once `/me` answers, either way: signed in, or pending once more
+   * (two-step turned off and on again elsewhere), when a code is asked again.
+   */
+  const passedToken = useRef<string | null>(null);
+
+  // Calls (OSO-1657): a pending session is no session to ring. The native copy
+  // goes; the shell's calls bridge sets it again when the app is signed in.
+  useEffect(() => {
+    if (state.status === "pending") ThetaCalls?.setSession(null);
+  }, [state.status]);
+
   /** The pending session's `/me`, once it has passed: signed in, with what the account holds. */
   const twoStepDone = useCallback(async (): Promise<boolean> => {
     const s = stateRef.current;
@@ -648,45 +662,56 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (now.status !== "pending" || now.token !== s.token) return false;
     const me = (res.body as { data?: Me | null } | null)?.data;
     if (res.status === 200 && me) {
+      passedToken.current = null;
       meApplied.current = ++meAsked.current;
       freshCounts(me);
       setState({ status: "signedIn", token: s.token, me });
       return true;
     }
+    if (isTwoStepRequired(res.status, res.body)) passedToken.current = null;
     if (res.status === 401) await signOutLocally("loggedOut");
     return false;
   }, [signOutLocally]);
 
   /**
-   * The pending session whose factor has passed: a code is spent once it has,
-   * so the next Bekræft after a `/me` that did not answer only reads `/me` again.
+   * After a pass: the `/me` the shell opens with, a few times over a bad line.
+   * "again": the server says the session is pending (the pass was undone), so the factor is asked again.
    */
-  const passedToken = useRef<string | null>(null);
+  const settlePass = useCallback(
+    async (token: string): Promise<VerifyRefusal | null | "again"> => {
+      for (const pause of [0, 800, 2000]) {
+        if (pause) await wait(pause, null);
+        if (await twoStepDone()) return null;
+        if (stateRef.current.status !== "pending") return null;
+        if (passedToken.current !== token) return "again";
+      }
+      return { kind: "offline", message: null };
+    },
+    [twoStepDone],
+  );
 
   const passTwoStep = useCallback(
     async (method: TwoStepMethod, code?: string): Promise<VerifyRefusal | null> => {
       const s = stateRef.current;
       if (s.status !== "pending") return null;
-      if (passedToken.current !== s.token) {
-        const refused = await verifyTwoStep(s.token, method, code);
-        // Two-step was taken off meanwhile (a reset): nothing is asked any more.
-        if (refused?.kind === "notOn") return (await twoStepDone()) ? null : { kind: "offline", message: null };
-        if (refused?.kind === "signedOut") {
-          await signOutLocally("loggedOut");
-          return null;
-        }
-        if (refused) return refused;
-        passedToken.current = s.token;
+      // Passed before, `/me` not read: only `/me` again, unless the server asks for the factor once more.
+      if (passedToken.current === s.token) {
+        const settled = await settlePass(s.token);
+        if (settled !== "again") return settled;
       }
-      // Passed: the `/me` the shell opens with, a few times over a bad line.
-      for (const pause of [0, 800, 2000]) {
-        if (pause) await wait(pause, null);
-        if (await twoStepDone()) return null;
-        if (stateRef.current.status !== "pending") return null;
+      const refused = await verifyTwoStep(s.token, method, code);
+      // Two-step was taken off meanwhile (a reset): nothing is asked any more.
+      if (refused?.kind === "notOn") return (await twoStepDone()) ? null : { kind: "offline", message: null };
+      if (refused?.kind === "signedOut") {
+        await signOutLocally("loggedOut");
+        return null;
       }
-      return { kind: "offline", message: null };
+      if (refused) return refused;
+      passedToken.current = s.token;
+      const settled = await settlePass(s.token);
+      return settled === "again" ? { kind: "unknown", message: null } : settled;
     },
-    [twoStepDone, signOutLocally],
+    [twoStepDone, settlePass, signOutLocally],
   );
 
   const loginWithPasskey = useCallback(

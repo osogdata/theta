@@ -203,6 +203,9 @@ export function LoginScreen() {
   // PENDING (OSO-2226): the two-step card, from a sign-in or from a signed-in app the
   // server now asks; signed out from it (Log ud, Back), the login card with the address kept.
   const pendingToken = state.status === "pending" ? state.token : null;
+  /** The auth state's status now, for what answers after a wait. */
+  const statusRef = useRef(state.status);
+  statusRef.current = state.status;
   const [twoStep, setTwoStep] = useState<TwoStep | null>(null);
   /** Where the recovery code's step goes back to: the factor, or "Kan du ikke …?". */
   const [recoveryFrom, setRecoveryFrom] = useState<"twoStep" | "twoStepHelp">("twoStep");
@@ -210,6 +213,10 @@ export function LoginScreen() {
   const twoStepRead = useRef(false);
   twoStepRead.current = twoStep !== null;
   useEffect(() => {
+    // A new pending session (or none) starts from nothing: the last one's methods are not this one's.
+    setTwoStep(null);
+    twoStepRead.current = false;
+    setRecoveryFrom("twoStep");
     if (!pendingToken) {
       if (TWO_STEP_CARDS.includes(openCard.current)) show("login");
       return;
@@ -307,7 +314,8 @@ export function LoginScreen() {
     (async () => {
       // Not waited for long: a slow server leaves the sheet to the saved passwords.
       const options = creds.pickSavedLoginOrPasskey && passkeysAvailable() ? await Promise.race([passkeySignInOptions(), new Promise<null>((r) => setTimeout(() => r(null), OPTIONS_WAIT_MS))]) : null;
-      if (gone) return;
+      // Signed in meanwhile (a login link, the card's own button): no sheet.
+      if (gone || statusRef.current !== "signedOut") return;
       const saved = options && creds.pickSavedLoginOrPasskey ? await creds.pickSavedLoginOrPasskey(JSON.stringify(options)) : await creds.pickSavedLogin!();
       if (gone || !saved) return;
       show("login");
@@ -499,12 +507,17 @@ export function LoginScreen() {
               : undefined;
 
   /**
-   * Out of the two-step card (its ×, Back on its first step, "Log ud"): the
-   * pending session is signed out, and the login card is back with the address.
+   * Out of the two-step card, by its "Log ud" only (no ×, and Android's Back
+   * does nothing on its first step): the pending session is signed out, and
+   * the login card is back with the address. Once, however fast the taps.
    */
+  const leaving = useRef(false);
   const leaveTwoStep = () => {
-    if (busy || resetting) return;
-    void logout().then(() => show("login"));
+    if (busy || resetting || leaving.current) return;
+    leaving.current = true;
+    void logout()
+      .then(() => show("login"))
+      .finally(() => (leaving.current = false));
   };
 
   const toRecovery = (from: "twoStep" | "twoStepHelp") => {
