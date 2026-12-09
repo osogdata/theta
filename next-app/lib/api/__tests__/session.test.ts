@@ -45,6 +45,7 @@ const me: Me = {
   firstName: "Bruger",
   lastName: "Brugersen",
   nameChangeAvailableAt: null,
+  verifiedName: null,
   email: "bruger@example.com",
   hasPassword: true,
   dmSharedGroupsOnly: false,

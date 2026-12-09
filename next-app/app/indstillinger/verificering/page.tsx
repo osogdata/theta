@@ -22,6 +22,7 @@ import { useCompleteHeld, useMyVerification, useVerificationGate, useWithdrawHel
 import gate from "@/lib/i18n/messages/verificationGate";
 import dmInvite from "@/lib/i18n/messages/dmInvite";
 import explained from "@/lib/i18n/messages/verificationExplained";
+import { VerifiedNameSection } from "./VerifiedNameSection";
 
 export default function VerificeringPage() {
   const t = useT(m);
@@ -250,6 +251,11 @@ export default function VerificeringPage() {
           </div>
         )}
       </div>
+
+      {/* Tier 2, "Navn bekræftet": for a verified person only. */}
+      {!isLoading && me && (isVerified || thetaVerifiedAt) && (
+        <VerifiedNameSection method={isVerified ? "mitid" : "theta"} />
+      )}
 
       {(heldJoins.length > 0 || heldGroups.length > 0 || heldChats.length > 0) && (
         <div className="bg-surface rounded-2xl border border-border p-6 shadow-sm space-y-3">

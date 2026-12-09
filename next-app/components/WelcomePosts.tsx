@@ -19,7 +19,6 @@ import { PROFILE_COVER_ASPECT_CLASS } from "@/lib/coverAspect";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/welcomePosts";
 import cGroup from "@/lib/i18n/messages/cGroup";
-import profileMessages from "@/lib/i18n/messages/profile";
 import gate from "@/lib/i18n/messages/verificationGate";
 import welcomeScreen from "@/lib/i18n/messages/welcome";
 import { ThetaMark } from "./ThetaMark";
@@ -100,7 +99,6 @@ function WelcomePost({ profile, at }: { profile: UserProfile; at: string }) {
  */
 export function ProfileCard({ profile }: { profile: UserProfile }) {
   const t = useT(m);
-  const tp = useT(profileMessages);
   const bio = profile.bioText?.trim();
   // The ask names what is still missing, and goes once both are there.
   const photo = !isLetterAvatarUrl(profile.avatar.medium);
@@ -115,8 +113,8 @@ export function ProfileCard({ profile }: { profile: UserProfile }) {
           <Avatar url={profile.avatar.medium} name={profile.name ?? ""} alt="" size="full" />
         </div>
         <p className="text-base font-semibold text-foreground">{profile.name}</p>
-        {/* The profile's own badge (ProfileClient): MitID, or "Verificeret af Theta". */}
-        <VerifiedBadge person={profile} mitidLabel={tp.verifiedWithMitid} className="mt-1.5" />
+        {/* The profile's own badge (ProfileClient): "Verificeret person", by MitID or by Theta. */}
+        <VerifiedBadge person={profile} className="mt-1.5" />
         {bio && <p className="mt-2 text-sm text-foreground line-clamp-3 wrap-anywhere">{bio}</p>}
         {ask && <p className="mt-2 text-sm italic text-subtle-foreground">{ask}</p>}
         {/* The profile's ✎ button (EditButton's OUTLINE_ICON_BUTTON): the card's own fill inside the border, and its pencil in a box. */}

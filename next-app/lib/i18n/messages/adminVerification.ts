@@ -78,6 +78,15 @@ export default defineMessages({
     granting: "Verificerer…",
     granted: (name: string) => `${name} er nu verificeret af Theta.`,
     cancel: "Annullér",
+    nameHeading: (name: string) => `Bekræft navnet på ${name}`,
+    nameLabel: "Fulde navn (som på legitimationen)",
+    nameHelp: "Alle navnene, som de står på legitimationen. Personen får vist første og sidste navn og kan selv vælge andre dele af navnet bagefter.",
+    nameConfirm: "Bekræft navn",
+    nameConfirming: "Bekræfter…",
+    nameConfirmed: (name: string) => `${name} har nu et bekræftet navn.`,
+    nameNeedsTwo: "Skriv mindst to navne.",
+    verifiedName: (legalName: string, source: "mitid" | "theta") =>
+      `Navn bekræftet ${source === "mitid" ? "med MitID" : "af Theta ud fra legitimation"}: ${legalName}`,
   },
   en: {
     nav: "Verification",
@@ -148,6 +157,15 @@ export default defineMessages({
     granting: "Verifying…",
     granted: (name) => `${name} is now verified by Theta.`,
     cancel: "Cancel",
+    nameHeading: (name) => `Confirm the name of ${name}`,
+    nameLabel: "Full name (as on the ID)",
+    nameHelp: "Every name, as it stands on the ID. The person is shown the first and the last name and can pick other parts of the name afterwards.",
+    nameConfirm: "Confirm name",
+    nameConfirming: "Confirming…",
+    nameConfirmed: (name) => `${name} now has a confirmed name.`,
+    nameNeedsTwo: "Enter at least two names.",
+    verifiedName: (legalName, source) =>
+      `Name confirmed ${source === "mitid" ? "with MitID" : "by Theta from an ID"}: ${legalName}`,
   },
   // English until translated: no guessed Greenlandic.
   kl: {
@@ -219,6 +237,15 @@ export default defineMessages({
     granting: "Verifying…",
     granted: (name) => `${name} is now verified by Theta.`,
     cancel: "Cancel",
+    nameHeading: (name) => `Confirm the name of ${name}`,
+    nameLabel: "Full name (as on the ID)",
+    nameHelp: "Every name, as it stands on the ID. The person is shown the first and the last name and can pick other parts of the name afterwards.",
+    nameConfirm: "Confirm name",
+    nameConfirming: "Confirming…",
+    nameConfirmed: (name) => `${name} now has a confirmed name.`,
+    nameNeedsTwo: "Enter at least two names.",
+    verifiedName: (legalName, source) =>
+      `Name confirmed ${source === "mitid" ? "with MitID" : "by Theta from an ID"}: ${legalName}`,
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
@@ -232,5 +259,7 @@ export default defineMessages({
     "revoking", "statusMitid", "statusNone", "statusTheta", "statusThetaCpr", "statusThetaNote",
     "statusTitle", "unverified", "verify", "adultLabel", "adultHelp", "cooldownsTitle", "cooldownName",
     "cooldownMitid", "cooldownLift", "cooldownNoteLabel", "cooldownLifting", "cooldownReset",
+    "nameHeading", "nameLabel", "nameHelp", "nameConfirm", "nameConfirming", "nameConfirmed", "nameNeedsTwo",
+    "verifiedName",
   ],
 });

@@ -84,7 +84,7 @@ export function PolicyEn({ updated }: { updated: string }) {
               basis="consent (point (a))"
             >
               You choose whether to turn on Confirmed name. If you do, we store
-              your full name as MitID gives it to us, or as a member of Theta's
+              your full name as MitID gives it to us, or as a member of Theta&apos;s
               staff copies it from your passport or driving licence in the
               verification meeting. Your shown name is one of your first names
               and a later name. Everyone who is logged in sees a blue badge by

@@ -1,5 +1,6 @@
 "use client";
 
+import { NameBadge } from "@/components/NameBadge";
 import { ConversationAvatar } from "@/components/ConversationAvatar";
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -56,10 +57,13 @@ function PersonRow({
   href,
   children,
   onRemove,
+  nameVerified,
 }: {
   avatarUrl: string;
   name: string;
   href?: string;
+  /** "Navn bekræftet": the blue ID card after the name. */
+  nameVerified?: boolean;
   children: ReactNode;
   /** "Fjern fra samtalen" for this person, where the viewer may (OSO-1713). */
   onRemove?: () => void;
@@ -70,16 +74,19 @@ function PersonRow({
     <li className="flex items-start gap-2.5">
       <Avatar url={avatarUrl} name={name} size="sm" />
       <div className="min-w-0 flex-1">
-        {href ? (
-          <Link
-            href={href}
-            className={`${nameClass} hover:text-primary transition-colors`}
-          >
-            {name}
-          </Link>
-        ) : (
-          <p className={nameClass}>{name}</p>
-        )}
+        <div className="flex min-w-0 items-center gap-1">
+          {href ? (
+            <Link
+              href={href}
+              className={`${nameClass} hover:text-primary transition-colors`}
+            >
+              {name}
+            </Link>
+          ) : (
+            <p className={nameClass}>{name}</p>
+          )}
+          <NameBadge nameVerified={nameVerified} />
+        </div>
         {children}
         {onRemove && (
           <button
@@ -210,7 +217,7 @@ export function ConversationDetailsContent({ conversationId }: { conversationId:
           {/* In a group conversation you are one of the "N deltagere" too. A
               1:1 lists only the other person: there, you are a given. */}
           {(isGroup || conversation.isSelfConversation) && self && (
-            <PersonRow avatarUrl={self.avatar.small} name={personName(self)} href={`/profil/${self.id}`}>
+            <PersonRow avatarUrl={self.avatar.small} name={personName(self)} href={`/profil/${self.id}`} nameVerified={self.nameVerified}>
               <p className="text-xs text-subtle-foreground">{t.youParticipant}</p>
             </PersonRow>
           )}
@@ -222,6 +229,7 @@ export function ConversationDetailsContent({ conversationId }: { conversationId:
                 avatarUrl={participant.avatar.small}
                 name={personName(participant)}
                 href={`/profil/${participant.id}`}
+                nameVerified={participant.nameVerified}
                 onRemove={conversation.can.removeParticipants ? () => setRemoving(participant) : undefined}
               >
                 {conversation.group ? null : theirGroups.length === 0 ? (
@@ -244,7 +252,7 @@ export function ConversationDetailsContent({ conversationId }: { conversationId:
           {/* A 1:1 whose other half has gone lists them as the title names
               them, rather than under an empty heading. */}
           {gone && gone.users.map((user) => (
-            <PersonRow key={user.id} avatarUrl={user.avatar.small} name={personName(user)} href={`/profil/${user.id}`}>
+            <PersonRow key={user.id} avatarUrl={user.avatar.small} name={personName(user)} href={`/profil/${user.id}`} nameVerified={user.nameVerified}>
               <p className="text-xs text-subtle-foreground">{t.allLeft}</p>
             </PersonRow>
           ))}

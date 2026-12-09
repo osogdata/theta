@@ -1,5 +1,6 @@
 "use client";
 
+import { NameBadgeMark } from "./NameBadge";
 import Link from "next/link";
 import type { components } from "@theta/api-client";
 import { formatShortDateTime, zonedDate } from "@/lib/dates";
@@ -242,8 +243,11 @@ export function SearchResultRow({
       <Leading result={result} />
 
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-foreground truncate">
-          {rich ? (result.author?.name ?? t.anonymous) : result.title}
+        <p className="flex min-w-0 items-center gap-1 text-sm font-medium text-foreground">
+          <span className="truncate">{rich ? (result.author?.name ?? t.anonymous) : result.title}</span>
+          <NameBadgeMark
+            nameVerified={result.resultType === "user" ? result.user.nameVerified : rich ? result.author?.nameVerified : false}
+          />
         </p>
         <p className="flex items-center gap-1.5 text-xs text-subtle-foreground mt-0.5">
           {(result.resultType === "post" || result.resultType === "comment") && (

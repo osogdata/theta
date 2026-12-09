@@ -10,6 +10,7 @@ import { useSignedIn } from "@/lib/hooks/useSignedIn";
 import { useDebounced } from "@/lib/hooks/useDebounced";
 import { Avatar } from "./ui/Avatar";
 import { BotBadge } from "./BotBadge";
+import { NameBadge } from "./NameBadge";
 import { Input } from "./ui/Input";
 import { AffiliationChip } from "./AffiliationChip";
 import { ProfileHoverCard } from "./ProfileHoverCard";
@@ -198,6 +199,7 @@ export function MemberGrid({
                     </p>
                   </Link>
                 </ProfileHoverCard>
+                <NameBadge nameVerified={member.user.nameVerified} />
                 {member.user.isBot && <BotBadge className="shrink-0" />}
                 {/* OSO-1105. The server sends `suspendedUntil` to moderators and
                     to the member themselves only; everybody else sees an

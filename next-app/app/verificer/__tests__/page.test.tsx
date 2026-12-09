@@ -27,6 +27,14 @@ vi.mock("@/lib/api/session", () => ({
   takeOverIdentityVerification: (t: string) => takeOverIdentityVerification(t),
 }));
 
+const fetchNameOffer = vi.fn();
+const goToNamePicker = vi.fn();
+vi.mock("@/lib/hooks/useVerifiedName", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/hooks/useVerifiedName")>()),
+  fetchNameOffer: (t: string) => fetchNameOffer(t),
+  goToNamePicker: () => goToNamePicker(),
+}));
+
 import VerificerPage from "../page";
 
 function renderPage() {
@@ -38,6 +46,9 @@ function renderPage() {
 }
 
 beforeEach(() => {
+  sessionStorage.clear();
+  fetchNameOffer.mockReset();
+  goToNamePicker.mockReset();
   captureMessage.mockClear();
   verifyIdentity.mockReset();
   takeOverIdentityVerification.mockReset();
@@ -233,5 +244,58 @@ describe("/verificer, where it goes on to", () => {
     renderPage();
     expect((await screen.findByRole("link", { name: "Fortsæt" })).getAttribute("href")).toBe("/feed?mitid=verified");
     sessionStorage.clear();
+  });
+});
+
+/**
+ * "Vis bekræftet navn": MitID for the confirmed name (`?formaal=navn`, carried
+ * through the redirect in sessionStorage). The id token buys an offer of the
+ * name's words for the picker, never a verification.
+ */
+describe("/verificer, for the confirmed name", () => {
+  it("trades the id token for an offer, keeps it for the picker and goes back to the settings", async () => {
+    sessionStorage.setItem("mitid_purpose", "navn");
+    result = { id_token: "tok" };
+    fetchNameOffer.mockResolvedValue({ token: "sealed", words: ["Anna", "Marie", "Larsen"] });
+    renderPage();
+    await waitFor(() => expect(goToNamePicker).toHaveBeenCalledTimes(1));
+    expect(fetchNameOffer).toHaveBeenCalledWith("tok");
+    expect(verifyIdentity).not.toHaveBeenCalled();
+    expect(JSON.parse(sessionStorage.getItem("theta_verified_name_offer")!)).toEqual({ token: "sealed", words: ["Anna", "Marie", "Larsen"] });
+    expect(sessionStorage.getItem("mitid_purpose")).toBeNull();
+  });
+
+  it("shows the server's own sentence for a refusal, and does not report it", async () => {
+    sessionStorage.setItem("mitid_purpose", "navn");
+    result = { id_token: "tok" };
+    fetchNameOffer.mockRejectedValue(
+      new ThetaError({ code: "validationFailed", message: "Det er ikke den MitID, din konto er verificeret med.", status: 422 }),
+    );
+    renderPage();
+    expect(await screen.findByText("Det er ikke den MitID, din konto er verificeret med.")).toBeInTheDocument();
+    expect(goToNamePicker).not.toHaveBeenCalled();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(captureMessage).not.toHaveBeenCalled();
+  });
+
+  it("leaves the ordinary flow alone: a visit without the purpose clears a stale one and verifies", async () => {
+    sessionStorage.setItem("mitid_purpose", "navn");
+    window.history.replaceState(null, "", "/verificer?return=%2Ffeed");
+    result = null;
+    const { unmount } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <VerificerPage />
+      </QueryClientProvider>,
+    );
+    await screen.findByText("Viderestiller til MitID...");
+    expect(sessionStorage.getItem("mitid_purpose")).toBeNull();
+    unmount();
+
+    window.history.replaceState(null, "", "/verificer?code=c&state=s");
+    result = { id_token: "tok" };
+    verifyIdentity.mockResolvedValue({ completed: null });
+    renderPage();
+    await waitFor(() => expect(verifyIdentity).toHaveBeenCalledWith("tok"));
+    expect(fetchNameOffer).not.toHaveBeenCalled();
   });
 });

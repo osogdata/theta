@@ -112,7 +112,7 @@ function usePrefilledRecipients(userIds: number[]): {
   return {
     recipients: resolving
       ? []
-      : answers.flatMap(({ data }) => (data ? [{ id: data.id, name: data.name, avatar: data.avatar, isBot: false }] : [])),
+      : answers.flatMap(({ data }) => (data ? [{ id: data.id, name: data.name, avatar: data.avatar, isBot: false, nameVerified: data.verifiedName != null }] : [])),
     resolving,
   };
 }
@@ -210,7 +210,7 @@ export function NewConversation({ search }: { search: string }) {
   /** A note to yourself: the search finds you, and `?til-id=` may name you. */
   const { data: me, isPending: mePending } = useMe();
   const self: UserSummary | undefined =
-    me && !group ? { id: me.id, name: me.name, avatar: me.avatar, isBot: false } : undefined;
+    me && !group ? { id: me.id, name: me.name, avatar: me.avatar, isBot: false, nameVerified: me.verifiedName != null } : undefined;
   const toSelf = sole != null && me != null && sole.id === me.id;
 
   /**

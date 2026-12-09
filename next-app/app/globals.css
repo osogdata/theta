@@ -222,6 +222,14 @@
      before it went pale, 4.9:1 on white, so the edge still shows. */
   --success-border: #2b7e65;      /* havgroen-600 */
   --success-hover: #afe7d3;       /* havgroen-200: the green fill's hover, ink 7:1 */
+  /* Info (blue): "Navn bekræftet", the confirmed name's ID card. --info is
+     the small icon beside a name, on any page ground (7:1 and more, so it
+     could carry words too); the pill is --info-muted under
+     --info-muted-foreground, edged in --info-border. */
+  --info: #1e40af;                /* blue-800: 7.9:1 on --muted */
+  --info-muted: #eff6ff;          /* blue-50 */
+  --info-muted-foreground: #1e3a8a; /* blue-900: 9.5:1 on blue-50 */
+  --info-border: #2563eb;         /* blue-600: 4.7:1 on --muted */
   /* A document's file-type square (components/DocumentBadge.tsx; Native's
      theme has the same): PDF red, text blue, sheet green, slides orange, the
      letters 7:1 or more on their fill. Any other file is --muted under
@@ -365,6 +373,10 @@
   --success-muted-foreground: #66cbad;
   --success-border: #4ab194;      /* havgroen-400, the fill's own green */
   --success-hover: #66cbad;       /* havgroen-300: lighter, as the violet's hover */
+  --info: #93c5fd;                /* blue-300: 8.1:1 on --muted */
+  --info-muted: #172554;          /* blue-950 */
+  --info-muted-foreground: #bfdbfe; /* blue-200: 10.3:1 on blue-950 */
+  --info-border: #60a5fa;         /* blue-400 */
   /* A dark tint under light letters. */
   --file-pdf: #450a0a;            /* red-950 */
   --file-pdf-foreground: #fecaca; /* red-200 */
@@ -445,6 +457,10 @@
   --destructive-muted-foreground: #7f1d1d; /* red-900 */
   --success-muted: #d3f4e8;
   --success-muted-foreground: #014e3d;
+  --info: #1e3a8a;                /* blue-900 */
+  --info-muted: #dbeafe;          /* blue-100 */
+  --info-muted-foreground: #172554; /* blue-950 */
+  --info-border: #1e3a8a;         /* blue-900: the ink's own edge */
   /* The file-type letters a step darker, edged in their own colour (hc-edge). */
   --file-pdf-foreground: #450a0a; /* red-950 */
   --file-text-foreground: #172554; /* blue-950 */
@@ -484,6 +500,10 @@
   --destructive-muted-foreground: #fee2e2; /* red-100 */
   --success-muted: #014e3d;
   --success-muted-foreground: #d3f4e8;
+  --info: #bfdbfe;                /* blue-200 */
+  --info-muted: #1e3a8a;          /* blue-900 */
+  --info-muted-foreground: #dbeafe; /* blue-100 */
+  --info-border: #bfdbfe;         /* blue-200: the ink's own edge */
   /* The file-type letters a step lighter, edged in their own colour. */
   --file-pdf-foreground: #fee2e2; /* red-100 */
   --file-text-foreground: #dbeafe; /* blue-100 */
@@ -574,10 +594,10 @@ mark.search-mark {
   }
 }
 
-.high-contrast :is(.bg-primary-muted, .bg-success-muted, .bg-warning-muted, .bg-destructive-muted, .bg-highlight-muted):not(.border) {
+.high-contrast :is(.bg-primary-muted, .bg-success-muted, .bg-info-muted, .bg-warning-muted, .bg-destructive-muted, .bg-highlight-muted):not(.border) {
   box-shadow: inset 0 0 0 1px currentColor;
 }
-.high-contrast :is(.bg-primary-muted, .bg-success-muted, .bg-warning-muted, .bg-destructive-muted, .bg-highlight-muted).border,
+.high-contrast :is(.bg-primary-muted, .bg-success-muted, .bg-info-muted, .bg-warning-muted, .bg-destructive-muted, .bg-highlight-muted).border,
 .high-contrast .hc-edge {
   border-color: currentColor;
 }
@@ -721,6 +741,12 @@ mark.search-mark {
   --color-success-muted-foreground: var(--success-muted-foreground);
   --color-success-border: var(--success-border);
   --color-success-hover: var(--success-hover);
+
+  /* Info */
+  --color-info: var(--info);
+  --color-info-muted: var(--info-muted);
+  --color-info-muted-foreground: var(--info-muted-foreground);
+  --color-info-border: var(--info-border);
   --color-file-pdf: var(--file-pdf);
   --color-file-pdf-foreground: var(--file-pdf-foreground);
   --color-file-text: var(--file-text);
@@ -774,6 +800,7 @@ mark.search-mark {
 @source inline("{bg,text,border}-{destructive,destructive-solid,destructive-solid-hover,destructive-foreground,destructive-muted,destructive-muted-foreground}");
 @source inline("{bg,text,border}-{success,success-foreground,success-muted,success-muted-foreground}");
 @source inline("border-success-border bg-success-hover");
+@source inline("{bg,text,border}-{info,info-muted,info-muted-foreground,info-border}");
 @source inline("{bg,text}-file-{pdf,text,sheet,slides}");
 @source inline("text-file-{pdf,text,sheet,slides}-foreground");
 @source inline("{bg,text,border}-{warning,warning-foreground,warning-muted,warning-muted-foreground}");

@@ -29,6 +29,10 @@ export interface TooltipProps {
   /** The layer it draws in, when `z-50` is above what it should stay under. */
   layerClassName?: string;
   "data-testid"?: string;
+  /** The label's id, for a trigger that names it in its own `aria-describedby`. */
+  id?: string;
+  /** Kept hidden for now: a popover the trigger opened says it already. */
+  suppressed?: boolean;
 }
 
 /**
@@ -44,13 +48,13 @@ export interface TooltipProps {
  * A mouse's hover and the KEYBOARD's focus show it (`:focus-visible`): a click
  * or a tap focuses the control too, and left a label over the page.
  */
-export function Tooltip({ label, children, side = "top", className, bubbleClassName, decorative, layerClassName, "data-testid": testId }: TooltipProps) {
+export function Tooltip({ label, children, side = "top", className, bubbleClassName, decorative, layerClassName, "data-testid": testId, id, suppressed }: TooltipProps) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const active = hovered || focused;
 
-  const shown = active && !dismissed;
+  const shown = active && !dismissed && !suppressed;
 
   // Escape hides it, and is left for whatever else answers it too (`useHoverEscape`).
   const wrapper = useRef<HTMLSpanElement>(null);
@@ -100,6 +104,7 @@ export function Tooltip({ label, children, side = "top", className, bubbleClassN
       {children}
       <span
         role={decorative ? undefined : "tooltip"}
+        id={id}
         aria-hidden={decorative || undefined}
         data-testid={testId}
         data-shown={shown || undefined}

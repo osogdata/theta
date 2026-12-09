@@ -211,6 +211,8 @@ function optimisticComment(
           // bot, which has no composer session. Moved here with the rest of
           // the row when this was lifted out of `PostCard`.
           isBot: false,
+          // Filled in by the server's row a moment later.
+          nameVerified: false,
         },
     authorAffiliation: null,
     isAnonymous: anonymous,

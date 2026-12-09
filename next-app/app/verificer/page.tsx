@@ -18,6 +18,15 @@ import dmInvite from "@/lib/i18n/messages/dmInvite";
 import { conversationsKey } from "@/lib/hooks/useConversations";
 import { shareViewPath } from "@/lib/groupSlug";
 import { safeRedirect } from "@/app/login/redirect";
+import {
+  NAME_MITID_HREF,
+  NAME_PURPOSE,
+  NAME_PURPOSE_KEY,
+  fetchNameOffer,
+  goToNamePicker,
+  storeNameOffer,
+} from "@/lib/hooks/useVerifiedName";
+import vn from "@/lib/i18n/messages/verifiedName";
 
 type Status = "loading" | "success" | "error" | "takeover";
 type Takeover = { maskedEmail: string; token: string };
@@ -65,6 +74,24 @@ function VerificationFlow() {
     setServerMessage(isThetaError(err) && SERVER_WORDED.has(err.code) ? err.message : null);
     setStatus("error");
   };
+
+  /**
+   * MITID FOR THE CONFIRMED NAME ("Vis bekræftet navn", `?formaal=navn`), not
+   * for verifying. The purpose rides through the OAuth redirect in
+   * sessionStorage, as `returnTo` does; a visit without it clears it, so the
+   * ordinary flow below is the ordinary flow.
+   */
+  const [forName] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("code") || params.has("error") || params.has("state")) {
+      return sessionStorage.getItem(NAME_PURPOSE_KEY) === NAME_PURPOSE;
+    }
+    const wanted = params.get("formaal") === NAME_PURPOSE;
+    if (wanted) sessionStorage.setItem(NAME_PURPOSE_KEY, NAME_PURPOSE);
+    else sessionStorage.removeItem(NAME_PURPOSE_KEY);
+    return wanted;
+  });
   const [completed, setCompleted] = useState<VerificationCompleted | null>(null);
   const [takeover, setTakeover] = useState<Takeover | null>(null);
   const [moving, setMoving] = useState(false);
@@ -122,6 +149,7 @@ function VerificationFlow() {
 
   useEffect(() => {
     if (!result) return;
+    if (forName) sessionStorage.removeItem(NAME_PURPOSE_KEY);
 
     if (!("id_token" in result)) {
       // A MitID abort arrives as `access_denied` with the reason in the
@@ -140,6 +168,28 @@ function VerificationFlow() {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setErrorReason(reason);
       setStatus("error");
+      return;
+    }
+
+    if (result.id_token && forName) {
+      /**
+       * The name's words for the picker in /indstillinger/verificering, and a
+       * sealed token for it to send back. Nothing is stored yet. A refusal
+       * (another MitID than the account's, a one-word name …) is the
+       * server's own sentence.
+       */
+      fetchNameOffer(result.id_token)
+        .then((offer) => {
+          storeNameOffer(offer);
+          sessionStorage.removeItem("mitid_return");
+          goToNamePicker();
+        })
+        .catch((err: unknown) => {
+          const refused = isThetaError(err) && err.status === 422;
+          setErrorReason(refused ? "name_refused" : isThetaError(err) ? err.code : "internalError");
+          setServerMessage(refused || (isThetaError(err) && SERVER_WORDED.has(err.code)) ? (err as Error).message : null);
+          setStatus("error");
+        });
       return;
     }
 
@@ -189,8 +239,17 @@ function VerificationFlow() {
     return <TakeoverState maskedEmail={takeover.maskedEmail} moving={moving} onMove={move} returnTo={returnTo} />;
   }
   if (status === "success") return <SuccessState returnTo={returnTo} completed={completed} />;
-  if (status === "error") return <ErrorState reason={errorReason} serverMessage={serverMessage} returnTo={returnTo} />;
-  return <LoadingState />;
+  if (status === "error") {
+    return (
+      <ErrorState
+        reason={errorReason}
+        serverMessage={serverMessage}
+        returnTo={returnTo}
+        retryHref={forName ? NAME_MITID_HREF : undefined}
+      />
+    );
+  }
+  return <LoadingState forName={forName && !!result} />;
 }
 
 function SuccessState({ returnTo, completed }: { returnTo: string; completed: VerificationCompleted | null }) {
@@ -313,7 +372,7 @@ function TakeoverState({ maskedEmail, moving, onMove, returnTo }: { maskedEmail:
  * is told that rather than "uventet fejl". Still reported: a burst of them
  * is how a MitID outage would show.
  */
-type BrokerReason = "user_aborted" | "server_error" | "temporarily_unavailable";
+type BrokerReason = "user_aborted" | "server_error" | "temporarily_unavailable" | "name_refused";
 const VERIFY_MESSAGES: Partial<Record<ProblemCode | BrokerReason, Exclude<keyof (typeof m)["da"], "takeoverBody">>> = {
   cprAlreadyBound: "cprAlreadyBound",
   validationFailed: "notConfirmed",
@@ -332,7 +391,8 @@ const VERIFY_MESSAGES: Partial<Record<ProblemCode | BrokerReason, Exclude<keyof 
  * (`conflict`). The member's own situation, so not reported.
  */
 const SERVER_WORDED = new Set(["forbidden", "conflict"]);
-const MEMBER_REASONS = new Set(["user_aborted", "cprAlreadyBound", "rateLimited", ...SERVER_WORDED]);
+// `name_refused`: MitID for the confirmed name, refused in the server's words (another MitID, a one-word name).
+const MEMBER_REASONS = new Set(["user_aborted", "cprAlreadyBound", "rateLimited", "name_refused", ...SERVER_WORDED]);
 const KNOWN_REASONS = new Set([
   // Ours: problem codes this flow can meet, and the SDK's non-OAuth failure.
   "validationFailed", "badRequest", "unauthenticated", "integrationNotConfigured", "internalError", "auth_failed",
@@ -345,10 +405,13 @@ function ErrorState({
   reason,
   serverMessage,
   returnTo,
+  retryHref,
 }: {
   reason: string | null;
   serverMessage: string | null;
   returnTo: string;
+  /** "Prøv igen" for MitID for the name, which keeps its purpose. */
+  retryHref?: string;
 }) {
   const t = useT(m);
   const key = VERIFY_MESSAGES[(reason ?? "") as ProblemCode | BrokerReason];
@@ -381,7 +444,7 @@ function ErrorState({
       </div>
       <div className="flex flex-col gap-2">
         <button
-          onClick={() => { window.location.href = window.location.pathname; }}
+          onClick={() => { window.location.href = retryHref ?? window.location.pathname; }}
           className="w-full bg-[#0060e6] hover:bg-[#0050c8] text-white rounded-lg py-2.5 text-sm font-medium transition-colors"
         >
           {t.tryAgain}
@@ -409,13 +472,14 @@ function VerificationShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function LoadingState() {
+function LoadingState({ forName = false }: { forName?: boolean }) {
   const t = useT(m);
+  const tn = useT(vn);
   return (
     <div className="space-y-4">
       <div className="w-12 h-12 rounded-full border-2 border-[#0060e6] border-t-transparent animate-spin mx-auto" />
-      <p className="text-sm text-muted-foreground">
-        {t.redirecting}
+      <p className="text-sm text-muted-foreground" role="status">
+        {forName ? tn.fetching : t.redirecting}
       </p>
     </div>
   );

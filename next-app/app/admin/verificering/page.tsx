@@ -20,6 +20,7 @@ import {
   useAdminVerificationRequests,
   useAdminVerificationStatus,
   useDismissVerificationRequest,
+  useConfirmVerifiedName,
   useGrantThetaVerification,
   useResetCooldown,
   useRevokeThetaVerification,
@@ -296,8 +297,13 @@ function Person({
         </p>
       )}
       {!mitIdVerifiedAt && !theta && <p>{t.statusNone}</p>}
+      {verification.verifiedName && (
+        <p>{t.verifiedName(verification.verifiedName.legalName, verification.verifiedName.source)}</p>
+      )}
       {verification.request && <p className="text-muted-foreground">{t.openRequest}</p>}
       <Cooldowns userId={user.id} cooldowns={verification.cooldowns} />
+      {/* "Bekræft navn": only Theta's own grant. A MitID-verified person turns it on themself. */}
+      {theta && !verification.verifiedName && <ConfirmNameForm user={user} />}
       {theta ? (
         <Button type="button" variant="destructive" disabled={revoke.isPending} onClick={() => setConfirming(true)}>
           {revoke.isPending ? t.revoking : t.revoke}
@@ -318,6 +324,48 @@ function Person({
         onCancel={() => setConfirming(false)}
       />
     </div>
+  );
+}
+
+/**
+ * "BEKRÆFT NAVN" (tier 2) for somebody Theta verified: the full legal name,
+ * typed as it stands on the ID shown in the meeting. The server shows the
+ * first and the last word at once; the person picks others in their settings.
+ */
+function ConfirmNameForm({ user }: { user: { id: number; name: string } }) {
+  const t = useT(m);
+  const confirm = useConfirmVerifiedName();
+  const [legalName, setLegalName] = useState("");
+  const [tooShort, setTooShort] = useState(false);
+  const [done, setDone] = useState(false);
+  if (done) return <Notice tone="success" role="status">{t.nameConfirmed(user.name)}</Notice>;
+  return (
+    <form
+      autoComplete="off"
+      className="space-y-3 rounded-lg bg-muted p-3"
+      aria-label={t.nameHeading(user.name)}
+      onSubmit={(e) => {
+        e.preventDefault();
+        const name = legalName.trim().replace(/\s+/g, " ");
+        if (name.split(" ").length < 2) return setTooShort(true);
+        setTooShort(false);
+        confirm.mutate({ userId: user.id, legalName: name }, { onSuccess: () => setDone(true) });
+      }}
+    >
+      <p className="text-sm font-semibold text-foreground">{t.nameHeading(user.name)}</p>
+      <Field label={t.nameLabel} error={tooShort ? t.nameNeedsTwo : undefined}>
+        {(input) => (
+          <>
+            <Input {...input} type="text" autoComplete="off" maxLength={200} value={legalName} onChange={(e) => setLegalName(e.target.value)} />
+            <p className="mt-1 text-xs text-muted-foreground">{t.nameHelp}</p>
+          </>
+        )}
+      </Field>
+      {confirm.isError && <Notice tone="destructive" role="alert">{errorText(confirm.error, t.actionFailed)}</Notice>}
+      <Button type="submit" disabled={confirm.isPending}>
+        {confirm.isPending ? t.nameConfirming : t.nameConfirm}
+      </Button>
+    </form>
   );
 }
 

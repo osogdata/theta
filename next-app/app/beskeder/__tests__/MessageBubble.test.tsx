@@ -64,6 +64,7 @@ function makeUser(id: number, name: string, isBot = false): UserSummary {
     name,
     avatar: { small: "/a/s.png", medium: "/a/m.png", large: "/a/l.png" },
     isBot,
+    nameVerified: false,
   };
 }
 

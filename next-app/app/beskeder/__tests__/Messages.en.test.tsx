@@ -40,6 +40,7 @@ function user(id: number, name: string | null): UserSummary {
     name,
     avatar: { small: "/s.png", medium: "/m.png", large: "/l.png" },
     isBot: false,
+    nameVerified: false,
   };
 }
 

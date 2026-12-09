@@ -233,6 +233,52 @@ describe("/admin/verificering", () => {
     );
   });
 
+  /** "Bekræft navn" (tier 2): Theta reads the legal name off the ID shown in the meeting. */
+  it("confirms the name of somebody Theta verified, as typed off the ID", async () => {
+    lookedUp = { id: 77, name: "Review Konto", email: "review@example.dk", verification: GRANTED };
+    PUT.mockResolvedValue({ data: { ...GRANTED, verifiedName: { legalName: "Anna Marie Larsen", source: "theta" } } });
+    renderPage();
+    await lookUp("77");
+    const form = await screen.findByRole("form", { name: "Bekræft navnet på Review Konto" });
+    const field = within(form).getByLabelText("Fulde navn (som på legitimationen)");
+
+    // One word is not a name to pick a first and a last from.
+    fireEvent.change(field, { target: { value: "Anna" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Bekræft navn" }));
+    expect(await within(form).findByText("Skriv mindst to navne.")).toBeInTheDocument();
+    expect(PUT).not.toHaveBeenCalled();
+
+    fireEvent.change(field, { target: { value: "  Anna  Marie Larsen " } });
+    fireEvent.click(within(form).getByRole("button", { name: "Bekræft navn" }));
+    await waitFor(() =>
+      expect(PUT).toHaveBeenCalledWith("/admin/users/{id}/verified-name", {
+        params: { path: { id: 77 } },
+        body: { legalName: "Anna Marie Larsen" },
+      }),
+    );
+    expect(await screen.findByText("Review Konto har nu et bekræftet navn.")).toBeInTheDocument();
+  });
+
+  it("shows a confirmed name with its source, and offers no form for it or for a MitID-verified person", async () => {
+    lookedUp = {
+      id: 77,
+      name: "Review Konto",
+      email: "review@example.dk",
+      verification: { ...GRANTED, verifiedName: { legalName: "Anna Marie Larsen", source: "theta" } },
+    };
+    const first = renderPage();
+    await lookUp("77");
+    expect(await screen.findByText("Navn bekræftet af Theta ud fra legitimation: Anna Marie Larsen")).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Bekræft navnet på Review Konto" })).toBeNull();
+    first.unmount();
+
+    lookedUp = { id: 77, name: "Review Konto", email: "review@example.dk", verification: { ...NO_VERIFICATION, mitIdVerifiedAt: "2026-05-01T08:00:00Z" } };
+    renderPage();
+    await lookUp("77");
+    expect(await screen.findByText(/Verificeret med MitID 1\. maj 2026/)).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Bekræft navnet på Review Konto" })).toBeNull();
+  });
+
   it("says a MitID-verified account is, and that nobody matches a lookup that finds none", async () => {
     lookedUp = { id: 77, name: "Review Konto", email: "review@example.dk", verification: { ...NO_VERIFICATION, mitIdVerifiedAt: "2026-05-01T08:00:00Z" } };
     const first = renderPage();

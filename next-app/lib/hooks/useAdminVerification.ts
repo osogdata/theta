@@ -106,6 +106,25 @@ export function useResetCooldown() {
   });
 }
 
+/**
+ * "Bekræft navn" for a person Theta verified (a live grant): the legal name as
+ * it stands on the ID shown, at least two words. Turns the confirmed name on
+ * at once, showing the first and the last word.
+ */
+export function useConfirmVerifiedName() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ userId, legalName }: { userId: number; legalName: string }) =>
+      dataOf<AdminUserVerification>(
+        await thetaApi.http.PUT("/admin/users/{id}/verified-name", {
+          params: { path: { id: userId } },
+          body: { legalName },
+        }),
+      ),
+    onSuccess: () => refresh(queryClient),
+  });
+}
+
 export function useRevokeThetaVerification() {
   const queryClient = useQueryClient();
   return useMutation({

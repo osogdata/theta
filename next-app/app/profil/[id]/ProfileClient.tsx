@@ -17,7 +17,8 @@ import { useUpload } from "@/lib/hooks/useUpload";
 import { Avatar } from "@/components/ui/Avatar";
 import { ImageCropper, croppedFile } from "@/components/ImageCropper";
 import { CoverFlow } from "@/components/krea/CoverFlow";
-import { VerifiedBadge } from "@/components/MitidBadge";
+import { VerificationBadges } from "@/components/MitidBadge";
+import vn from "@/lib/i18n/messages/verifiedName";
 import { MitidAsk } from "@/components/WelcomePosts";
 import { LocationPicker } from "@/components/LocationPicker";
 import { Input } from "@/components/ui/Input";
@@ -291,7 +292,15 @@ export default function ProfileClient({
   const nameChangeAvailableAt = me?.nameChangeAvailableAt ?? null;
   // The page's own clock, read once: a wait ending while the page is open shows on the next visit.
   const [openedAt] = useState(Date.now);
-  const nameLocked = nameChangeAvailableAt != null && Date.parse(nameChangeAvailableAt) > openedAt;
+  /**
+   * A confirmed name ("Navn bekræftet") is words of the legal name: it is
+   * changed under Indstillinger › Verificering, never typed here, and the
+   * server refuses a typed one while it is on.
+   */
+  const nameConfirmed = me?.verifiedName != null;
+  const nameWaiting = nameChangeAvailableAt != null && Date.parse(nameChangeAvailableAt) > openedAt;
+  const nameLocked = nameConfirmed || nameWaiting;
+  const tv = useT(vn);
 
   // Save profile mutation. §1.7: an absent key is untouched, `null` clears.
   const saveProfile = useMutation({
@@ -677,9 +686,19 @@ export default function ProfileClient({
                   </div>
                 </div>
                 <p id="profil-navn-hint" className="mt-1 text-xs text-subtle-foreground">
-                  {nameLocked
-                    ? t.nameLockedUntil(formatShortDateTime(nameChangeAvailableAt!, locale, "Europe/Copenhagen"))
-                    : `${t.realNameHint}. ${t.nameOncePerMonth}`}
+                  {nameConfirmed ? (
+                    <>
+                      {tv.nameLockedVerified}{" "}
+                      <Link href="/indstillinger/verificering" className="text-primary underline">
+                        {tv.nameLockedVerifiedLink}
+                      </Link>
+                      .
+                    </>
+                  ) : nameWaiting ? (
+                    t.nameLockedUntil(formatShortDateTime(nameChangeAvailableAt!, locale, "Europe/Copenhagen"))
+                  ) : (
+                    `${t.realNameHint}. ${t.nameOncePerMonth}`
+                  )}
                 </p>
               </div>
               <div>
@@ -739,7 +758,7 @@ export default function ProfileClient({
               <h1 className="text-xl font-bold text-foreground">
                 {profile.name}
               </h1>
-              <VerifiedBadge person={profile} mitidLabel={t.verifiedWithMitid} className="mt-1.5" />
+              <VerificationBadges person={profile} className="mt-1.5" />
               {/* Contracts §6: memberships confirmed by an organisation. */}
               {profile.verificationBadges && profile.verificationBadges.length > 0 && (
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
