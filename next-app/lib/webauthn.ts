@@ -116,18 +116,3 @@ export function passkeyCancelled(error: unknown): boolean {
 export function passkeyExists(error: unknown): boolean {
   return error instanceof DOMException && error.name === "InvalidStateError";
 }
-
-/**
- * Tell the browser's passkey manager that the server does not know this
- * passkey (the WebAuthn Signal API, where it exists), so it stops offering
- * it. Only for an answer that can mean nothing else: the caller checks.
- */
-export function signalUnknownPasskey(rpId: string | undefined, credentialId: string): void {
-  const signal = (
-    window.PublicKeyCredential as unknown as {
-      signalUnknownCredential?: (options: { rpId: string; credentialId: string }) => Promise<void>;
-    }
-  ).signalUnknownCredential;
-  if (!rpId || typeof signal !== "function") return;
-  signal.call(window.PublicKeyCredential, { rpId, credentialId }).catch(() => {});
-}

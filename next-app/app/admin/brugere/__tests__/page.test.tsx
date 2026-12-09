@@ -163,7 +163,8 @@ describe("/admin/brugere", () => {
     expect(await screen.findByText("App-review-konto slået til")).toBeInTheDocument();
     expect(screen.getByText("Metode tilføjet")).toBeInTheDocument();
     expect(screen.getByText("Anden ændring")).toBeInTheDocument();
-    expect(screen.getByText("Totrinsbekræftelse nulstillet af personalet")).toBeInTheDocument();
+    // An admin reset says "(af personalet)" once, from the row, not twice.
+    expect(screen.getByText("Totrinsbekræftelse nulstillet")).toBeInTheDocument();
     expect(screen.getByText("Totrinsbekræftelse nulstillet med MitID")).toBeInTheDocument();
     expect(screen.queryByText(/something_new/)).toBeNull();
     expect(screen.getAllByText("(af personalet)")).toHaveLength(2);

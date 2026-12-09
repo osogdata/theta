@@ -357,8 +357,8 @@ describe("/login — a passkey from the address field's autofill (OSO-2225, D3)"
     signInWithPasskey.mockRejectedValue(problem("invalidCredentials", 401));
     renderPage();
     expect(await screen.findByRole("alert")).toHaveTextContent("Adgangsnøglen virkede ikke.");
-    // A fresh challenge refused: the server does not know this passkey, and the browser is told.
-    expect(browser.signalUnknownCredential).toHaveBeenCalledWith({ rpId: "app.theta.dk", credentialId: "AQID" });
+    // A 401 is also the answer for a passkey the server knows: the browser is told nothing.
+    expect(browser.signalUnknownCredential).not.toHaveBeenCalled();
     typeEmail("ada@example.dk");
     typePassword("hemmelig-kode");
     signIn();

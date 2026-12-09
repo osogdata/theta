@@ -1,21 +1,24 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { isThetaError } from "@theta/api-client";
 import type { TwoStep } from "@/lib/api/twoStep";
-import { useVerifyTwoStep } from "@/lib/hooks/useTwoStep";
+import { usePasskeyChallenge, useVerifyTwoStep } from "@/lib/hooks/useTwoStep";
 import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import { CodeBoxes } from "@/app/login/CodeBoxes";
 import { AUTH_INTRO, buttonClass, ghostButtonClass, secondaryButtonClass } from "@/app/login/AuthCard";
 import { SUPPORT_EMAIL } from "@/lib/support";
-import { passkeyCancelled, passkeysSupported } from "@/lib/webauthn";
+import { getPasskey, passkeyCancelled, passkeysSupported } from "@/lib/webauthn";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/twoStep";
 import common from "@/lib/i18n/messages/common";
 
 /** `code`: the authenticator app. `help`: "Kan du ikke bruge …?" and what is left. */
 export type TwoStepView = "passkey" | "code" | "recovery" | "help";
+
+/** A challenge is good for five minutes; older than this, a new one is fetched. */
+const CHALLENGE_FRESH_MS = 4.5 * 60_000;
 
 /** A passkey, where this browser can use one. */
 const canUsePasskey = (methods: TwoStep["methods"]) => methods.passkey && passkeysSupported();
@@ -38,8 +41,10 @@ export function firstView(methods: TwoStep["methods"]): TwoStepView {
  * with its ‹. A new view takes the focus to its heading, as a sign-in step
  * does; `heading` draws it (an h1 on the page, the dialog's title in the sheet).
  *
- * A passkey is one press: the challenge, the browser's prompt and the
- * verify (`useVerifyTwoStep`). The MitID reset (`onMitid`) is the two-step
+ * A passkey is one press: the challenge is fetched as its view opens (again
+ * once older than 4.5 minutes, or after the server refused it), and the
+ * press starts the browser's prompt itself, before any await, since Safari
+ * asks only in a user's gesture; then the verify (`useVerifyTwoStep`). The MitID reset (`onMitid`) is the two-step
  * screen's only: a step-up that removed every factor would be no check.
  */
 export function TwoStepChallenge({
@@ -73,6 +78,42 @@ export function TwoStepChallenge({
   const verify = useVerifyTwoStep();
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const challenge = usePasskeyChallenge();
+  const challengedAt = useRef(0);
+  const [expired, setExpired] = useState(false);
+  const { mutate: askChallenge, reset: dropChallenge } = challenge;
+  const fetchChallenge = useCallback(() => {
+    dropChallenge();
+    askChallenge(undefined, { onSuccess: () => (challengedAt.current = Date.now()) });
+  }, [askChallenge, dropChallenge]);
+  useEffect(() => {
+    if (view === "passkey") fetchChallenge();
+  }, [view, fetchChallenge]);
+
+  const passWithPasskey = () => {
+    if (verify.isPending || challenge.isPending) return;
+    setExpired(false);
+    const options = challenge.data;
+    if (!options) return fetchChallenge();
+    if (Date.now() - challengedAt.current > CHALLENGE_FRESH_MS) {
+      verify.reset();
+      setExpired(true);
+      return fetchChallenge();
+    }
+    // In the press itself: `get()` is called before getPasskey first awaits.
+    const assertion = getPasskey(options);
+    verify.mutate(
+      { method: "passkey", assertion },
+      {
+        onSuccess: onVerified,
+        // The server saw this challenge: the next press needs a new one.
+        onError: (err) => {
+          if (isThetaError(err)) fetchChallenge();
+        },
+      },
+    );
+  };
+
   const shown = useRef(focusOnMount ? null : view);
   useEffect(() => {
     if (shown.current === view) return;
@@ -101,11 +142,12 @@ export function TwoStepChallenge({
   };
 
   // The server's sentence for a wrong code or too many (a field-level 422); a closed passkey prompt is ours.
-  const error = verify.error
-    ? passkeyCancelled(verify.error)
+  const failure = verify.error ?? (view === "passkey" ? challenge.error : null);
+  const error = failure
+    ? passkeyCancelled(failure)
       ? t.passkeyCancelled
-      : isThetaError(verify.error) && verify.error.status === 422
-        ? verify.error.message
+      : isThetaError(failure) && failure.status === 422
+        ? failure.message
         : tc.somethingWentWrongTryAgain
     : undefined;
 
@@ -174,6 +216,11 @@ export function TwoStepChallenge({
         {heading(codeHeading, headingId)}
         <p className={AUTH_INTRO}>{t.passkeyIntro}</p>
         <div className="mt-6 space-y-3">
+          {expired && (
+            <p role="status" className="text-sm text-foreground">
+              {t.passkeyExpired}
+            </p>
+          )}
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}
@@ -181,13 +228,11 @@ export function TwoStepChallenge({
           )}
           <button
             type="button"
-            disabled={verify.isPending}
-            onClick={() => {
-              if (!verify.isPending) verify.mutate({ method: "passkey" }, { onSuccess: onVerified });
-            }}
+            disabled={verify.isPending || challenge.isPending}
+            onClick={passWithPasskey}
             className={buttonClass}
           >
-            {verify.isPending ? t.checking : t.passkeyButton}
+            {verify.isPending ? t.checking : challenge.isError ? tc.tryAgain : t.passkeyButton}
           </button>
         </div>
         {others}

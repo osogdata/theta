@@ -44,6 +44,7 @@ export default defineMessages({
     passkeyIntro: "Brug den adgangsnøgle, du har gemt til Theta.",
     passkeyButton: "Brug adgangsnøgle",
     passkeyCancelled: "Adgangsnøglen blev ikke brugt. Prøv igen, eller vælg en anden måde.",
+    passkeyExpired: "Det tog for lang tid. Prøv igen.",
     usePasskey: "Brug en adgangsnøgle",
     useApp: "Brug koden fra godkendelsesappen",
     mitidHeading: "Nulstil med MitID",
@@ -94,6 +95,7 @@ export default defineMessages({
     passkeyIntro: "Use the passkey you saved for Theta.",
     passkeyButton: "Use passkey",
     passkeyCancelled: "The passkey wasn't used. Try again, or choose another way.",
+    passkeyExpired: "That took too long. Please try again.",
     usePasskey: "Use a passkey",
     useApp: "Use the code from the authenticator app",
     mitidHeading: "Reset with MitID",
@@ -144,6 +146,7 @@ export default defineMessages({
     passkeyIntro: "Brug den adgangsnøgle, du har gemt til Theta.",
     passkeyButton: "Brug adgangsnøgle",
     passkeyCancelled: "Adgangsnøglen blev ikke brugt. Prøv igen, eller vælg en anden måde.",
+    passkeyExpired: "Det tog for lang tid. Prøv igen.",
     usePasskey: "Brug en adgangsnøgle",
     useApp: "Brug koden fra godkendelsesappen",
     mitidHeading: "Nulstil med MitID",
@@ -162,6 +165,7 @@ export default defineMessages({
   },
   // Not translated yet (see the header): every key shows its Danish.
   klPending: [
+    "passkeyExpired",
     "resetAlreadyOffHeading", "resetAlreadyOffBody",
     "passkeyIntro", "passkeyButton", "passkeyCancelled", "usePasskey", "useApp", "mitidHeading", "mitidBody", "mitidButton", "resetDoneHeading", "resetDoneBody", "resetSetUp", "resetLater", "resetFailedHeading", "resetNotPossible", "resetBack", "passkeySignInFailed",
     "pageTitle", "heading", "codeIntro", "codeLabel", "checking", "useRecoveryCode",

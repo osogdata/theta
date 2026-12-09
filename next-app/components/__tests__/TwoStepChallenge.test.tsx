@@ -27,12 +27,17 @@ const server = setupServer(
       { status: 422 },
     );
   }),
-  http.post("/api/v1/two-step/passkey-options", () => HttpResponse.json({ data: REQUEST_OPTIONS, meta })),
+  http.post("/api/v1/two-step/passkey-options", () => {
+    challenges++;
+    return HttpResponse.json({ data: REQUEST_OPTIONS, meta });
+  }),
 );
+let challenges = 0;
 beforeAll(() => server.listen());
 afterEach(() => {
   server.resetHandlers();
   sent = [];
+  challenges = 0;
 });
 afterAll(() => server.close());
 
@@ -124,7 +129,13 @@ describe("TwoStepChallenge with passkeys (phase B)", () => {
     const onVerified = vi.fn();
     render(wrap(<Harness onVerified={onVerified} given={withPasskey} />));
     expect(screen.getByText("Brug den adgangsnøgle, du har gemt til Theta.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Brug adgangsnøgle" }));
+    // The challenge is fetched as the view opens, so the press can ask the browser at once.
+    const press = screen.getByRole("button", { name: "Brug adgangsnøgle" });
+    await waitFor(() => expect(press).toBeEnabled());
+    expect(challenges).toBe(1);
+    fireEvent.click(press);
+    // Safari: `get()` is called in the press itself, not after a fetch.
+    expect(browser.get).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(onVerified).toHaveBeenCalled());
     expect(sent).toEqual([{ method: "passkey", credential: FAKE_ASSERTION }]);
     // The challenge as bytes, for the account's own passkeys.
@@ -137,11 +148,48 @@ describe("TwoStepChallenge with passkeys (phase B)", () => {
     const browser = installFakePasskeys();
     browser.cancel();
     render(wrap(<Harness onVerified={vi.fn()} given={withPasskey} />));
-    fireEvent.click(screen.getByRole("button", { name: "Brug adgangsnøgle" }));
+    const press = screen.getByRole("button", { name: "Brug adgangsnøgle" });
+    await waitFor(() => expect(press).toBeEnabled());
+    fireEvent.click(press);
     expect(await screen.findByRole("alert")).toHaveTextContent("Adgangsnøglen blev ikke brugt.");
     expect(sent).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Brug koden fra godkendelsesappen" }));
     expect(screen.getByLabelText("Kode fra godkendelsesappen")).toBeInTheDocument();
+    browser.remove();
+  });
+
+  it("fetches a new challenge once the old one is too old, and says so", async () => {
+    const browser = installFakePasskeys();
+    const now = vi.spyOn(Date, "now");
+    now.mockReturnValue(1_000_000);
+    render(wrap(<Harness onVerified={vi.fn()} given={withPasskey} />));
+    const press = screen.getByRole("button", { name: "Brug adgangsnøgle" });
+    await waitFor(() => expect(press).toBeEnabled());
+    now.mockReturnValue(1_000_000 + 5 * 60_000);
+    fireEvent.click(press);
+    expect(browser.get).not.toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent("Det tog for lang tid. Prøv igen.");
+    await waitFor(() => expect(challenges).toBe(2));
+    await waitFor(() => expect(press).toBeEnabled());
+    fireEvent.click(press);
+    expect(browser.get).toHaveBeenCalledTimes(1);
+    now.mockRestore();
+    browser.remove();
+  });
+
+  it("fetches a new challenge after the server refused the passkey", async () => {
+    const browser = installFakePasskeys();
+    server.use(
+      http.post("/api/v1/two-step/verify", () =>
+        HttpResponse.json({ error: { code: "invalidCredentials", message: "Nej." }, meta }, { status: 401 }),
+      ),
+    );
+    render(wrap(<Harness onVerified={vi.fn()} given={withPasskey} />));
+    const press = screen.getByRole("button", { name: "Brug adgangsnøgle" });
+    await waitFor(() => expect(press).toBeEnabled());
+    fireEvent.click(press);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await waitFor(() => expect(challenges).toBe(2));
     browser.remove();
   });
 

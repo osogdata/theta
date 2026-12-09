@@ -12,7 +12,8 @@ import { CREATION_OPTIONS, FAKE_REGISTRATION, installFakePasskeys } from "@/lib/
 
 vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
 vi.mock("@/components/BackLink", () => ({ BackLink: ({ children }: { children: ReactNode }) => <a href="/indstillinger/konto">{children}</a> }));
-vi.mock("@/lib/hooks/useCurrentUser", () => ({ useMe: () => ({ data: { email: "a@example.org", hasPassword: true } }) }));
+const me = vi.hoisted(() => ({ email: "a@example.org", hasPassword: true }));
+vi.mock("@/lib/hooks/useCurrentUser", () => ({ useMe: () => ({ data: me }) }));
 vi.mock("@/lib/hooks/useLogout", () => ({ useLogout: () => vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/" }));
 
@@ -92,6 +93,7 @@ afterEach(() => {
   confirmed = [];
   passkeys = [];
   optionsAsked = [];
+  me.hasPassword = true;
   revoked = [];
 });
 afterAll(() => server.close());
@@ -186,6 +188,67 @@ describe("Totrinsbekræftelse in settings", () => {
     fireEvent.click(create);
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Denne enhed har allerede en adgangsnøgle til Theta.");
     expect(passkeys).toEqual([]);
+    browser.remove();
+  });
+
+  it("asks for new options once the old ones are too old, and says so", async () => {
+    const browser = installFakePasskeys();
+    const now = vi.spyOn(Date, "now");
+    now.mockReturnValue(1_000_000);
+    server.use(http.get("/api/v1/me/two-step", () => HttpResponse.json({ data: on, meta })));
+    render(wrap(<TwoStepSettingsPage />));
+    fireEvent.click(await screen.findByRole("button", { name: "Tilføj en adgangsnøgle" }));
+    const dialog = await screen.findByRole("dialog");
+    const create = await within(dialog).findByRole("button", { name: "Opret adgangsnøgle" });
+    now.mockReturnValue(1_000_000 + 5 * 60_000);
+    fireEvent.click(create);
+    expect(browser.create).not.toHaveBeenCalled();
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Det tog for lang tid. Prøv igen.");
+    await waitFor(() => expect(optionsAsked).toEqual([{}, {}]));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Opret adgangsnøgle" }));
+    expect(browser.create).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole("heading", { name: "Gem dine reservekoder" })).toBeInTheDocument();
+    now.mockRestore();
+    browser.remove();
+  });
+
+  it("after a refused store, asks for the proof again: a spent mailed code is cleared, a refused one shows at its field", async () => {
+    me.hasPassword = false;
+    const browser = installFakePasskeys();
+    const refused = "Koden passer ikke.";
+    server.use(
+      http.post("/api/v1/me/account-code", () => new HttpResponse(null, { status: 204 })),
+      http.post("/api/v1/me/two-step/passkeys", () =>
+        HttpResponse.json({ error: { code: "internal", message: "Noget gik galt." }, meta }, { status: 500 }),
+      ),
+    );
+    render(wrap(<TwoStepSettingsPage />));
+    fireEvent.click(await screen.findByRole("button", { name: "Slå til med en adgangsnøgle" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send kode" }));
+    fireEvent.change(await within(dialog).findByLabelText("Kode fra mailen"), { target: { value: "123456" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Fortsæt" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Opret adgangsnøgle" }));
+    // The store failed: the options and the code that went with them are spent.
+    expect(await within(dialog).findByRole("button", { name: "Send kode" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Noget gik galt.");
+    server.use(
+      http.post("/api/v1/me/two-step/passkeys/options", () =>
+        HttpResponse.json(
+          { error: { code: "validationFailed", message: refused, fields: [{ path: "emailCode", message: refused }] }, meta },
+          { status: 422 },
+        ),
+      ),
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send kode" }));
+    const field = await within(dialog).findByLabelText("Kode fra mailen");
+    expect(field).toHaveValue("");
+    fireEvent.change(field, { target: { value: "123456" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Fortsæt" }));
+    expect(await within(dialog).findByText(refused)).toBeInTheDocument();
+    expect(within(dialog).queryByText("Noget gik galt.")).toBeNull();
+    expect(optionsAsked).toEqual([{ emailCode: "123456" }]);
+    expect(browser.create).toHaveBeenCalledTimes(1);
     browser.remove();
   });
 

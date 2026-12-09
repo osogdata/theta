@@ -256,13 +256,34 @@ export function PasskeySetupDialog({
   const [password, setPassword] = useState("");
   const [proofCode, setProofCode] = useState("");
   const preparedAt = useRef(0);
+  const [expired, setExpired] = useState(false);
 
-  const { mutate: ask } = prepare;
-  const askForOptions = useCallback(
+  const { mutate: ask, reset: dropPrepared } = prepare;
+  const { reset: resetStore } = store;
+  const fetchOptions = useCallback(
     (proof: { currentPassword?: string; emailCode?: string }) =>
       ask(proof, { onSuccess: () => (preparedAt.current = Date.now()) }),
     [ask],
   );
+  /** New options, and the last store's error goes: what is said next is about these. */
+  const askForOptions = useCallback(
+    (proof: { currentPassword?: string; emailCode?: string }) => {
+      resetStore();
+      fetchOptions(proof);
+    },
+    [fetchOptions, resetStore],
+  );
+  /**
+   * The options are spent (a store the server refused) or ran out: drop
+   * them. A mailed code went with them and is spent too, so it is cleared
+   * and a new one must be asked for; while two-step is on, new options are
+   * asked for at once (a refused store's error stays said).
+   */
+  const dropOptions = () => {
+    dropPrepared();
+    setProofCode("");
+    if (!first) fetchOptions({});
+  };
   // While two-step is on there is nothing to type first: ask now, so a step-up comes before the press.
   useEffect(() => {
     if (!first) askForOptions({});
@@ -289,15 +310,16 @@ export function PasskeySetupDialog({
 
   const submit = () => {
     if (busy) return;
+    setExpired(false);
     if (!options) {
       askForOptions(first ? proof() : {});
       return;
     }
     if (Date.now() - preparedAt.current > OPTIONS_FRESH_MS) {
       // Run out: new options (the first factor's proof is asked for again), then press again.
-      store.reset();
-      prepare.reset();
-      if (!first) askForOptions({});
+      resetStore();
+      dropOptions();
+      setExpired(true);
       return;
     }
     // In the press itself, before any await: Safari makes a passkey only from a user's gesture.
@@ -311,9 +333,7 @@ export function PasskeySetupDialog({
         },
         onError: (err) => {
           // The server saw these options' challenge: the next try needs new ones.
-          if (!isThetaError(err)) return;
-          prepare.reset();
-          if (!first) askForOptions({});
+          if (isThetaError(err)) dropOptions();
         },
       },
     );
@@ -346,6 +366,11 @@ export function PasskeySetupDialog({
               error={proofError}
               onSent={() => prepare.reset()}
             />
+          )}
+          {expired && (
+            <p role="status" className="text-sm text-foreground">
+              {t.passkeyExpired}
+            </p>
           )}
           {otherError && (
             <p role="alert" className="text-sm text-destructive">

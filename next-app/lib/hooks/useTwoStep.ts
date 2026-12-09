@@ -16,7 +16,7 @@ import {
   addPasskey,
   adminResetTwoStep,
 } from "@/lib/api/twoStep";
-import { getPasskey, type RegistrationJSON } from "@/lib/webauthn";
+import type { AssertionJSON, RegistrationJSON } from "@/lib/webauthn";
 import { listSessions, revokeOtherSessions, revokeSession } from "@/lib/api/session";
 import { meKey } from "@/lib/hooks/useConversations";
 import { retryUnlessRefused } from "@/lib/hooks/queryRetry";
@@ -33,8 +33,10 @@ export function useTwoStep({ enabled = true }: { enabled?: boolean } = {}) {
 }
 
 /**
- * Pass the second factor: a typed code, or a passkey (the challenge, the
- * browser's prompt and the verify, as one act). On success `/me` and
+ * Pass the second factor: a typed code, or a passkey. For a passkey the
+ * caller fetched the challenge first (`usePasskeyChallenge`) and hands over
+ * the `get()` its press started (Safari asks only in a user's gesture);
+ * this waits for it and verifies. On success `/me` and
  * everything under it is read again: a pending session has just become a
  * full one, and a staff lock may have lifted. A closed passkey prompt
  * rejects with the browser's `NotAllowedError` (`passkeyCancelled`).
@@ -42,15 +44,20 @@ export function useTwoStep({ enabled = true }: { enabled?: boolean } = {}) {
 export function useVerifyTwoStep() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (proof: { method: "totp" | "recoveryCode"; code: string } | { method: "passkey" }) =>
+    mutationFn: async (
+      proof: { method: "totp" | "recoveryCode"; code: string } | { method: "passkey"; assertion: Promise<AssertionJSON> },
+    ) =>
       proof.method === "passkey"
-        ? verifyTwoStep({ method: "passkey", credential: await getPasskey(await passkeyChallenge()) })
+        ? verifyTwoStep({ method: "passkey", credential: await proof.assertion })
         : verifyTwoStep(proof),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: meKey });
     },
   });
 }
+
+/** A passkey challenge for the second step, fetched before the press. */
+export const usePasskeyChallenge = () => useMutation({ mutationFn: passkeyChallenge, gcTime: 0 });
 
 /**
  * A write on the factors: the settings page reads its document again, and

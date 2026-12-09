@@ -41,6 +41,7 @@ export default defineMessages({
     passkeyCreate: "Opret adgangsnøgle",
     passkeyCancelled: "Adgangsnøglen blev ikke oprettet. Prøv igen.",
     passkeyExists: "Denne enhed har allerede en adgangsnøgle til Theta.",
+    passkeyExpired: "Det tog for lang tid. Prøv igen.",
     setupTitle: "Opsæt en godkendelsesapp",
     setupScan: "Scan koden med en godkendelsesapp på din telefon, fx Google Authenticator eller Microsoft Authenticator.",
     qrAlt: "QR-kode til godkendelsesappen",
@@ -127,6 +128,7 @@ export default defineMessages({
     passkeyCreate: "Create passkey",
     passkeyCancelled: "The passkey wasn't created. Try again.",
     passkeyExists: "This device already has a passkey for Theta.",
+    passkeyExpired: "That took too long. Please try again.",
     setupTitle: "Set up an authenticator app",
     setupScan: "Scan the code with an authenticator app on your phone, such as Google Authenticator or Microsoft Authenticator.",
     qrAlt: "QR code for the authenticator app",
@@ -213,6 +215,7 @@ export default defineMessages({
     passkeyCreate: "Opret adgangsnøgle",
     passkeyCancelled: "Adgangsnøglen blev ikke oprettet. Prøv igen.",
     passkeyExists: "Denne enhed har allerede en adgangsnøgle til Theta.",
+    passkeyExpired: "Det tog for lang tid. Prøv igen.",
     setupTitle: "Opsæt en godkendelsesapp",
     setupScan: "Scan koden med en godkendelsesapp på din telefon, fx Google Authenticator eller Microsoft Authenticator.",
     qrAlt: "QR-kode til godkendelsesappen",
@@ -268,6 +271,7 @@ export default defineMessages({
   },
   // Not translated yet (see the header): every key shows its Danish.
   klPending: [
+    "passkeyExpired",
     "passkeyExists",
     "turnOnPasskey", "addPasskey", "passkeyTitle", "passkeyIntro", "passkeyCreate", "passkeyCancelled",
     "title", "heading", "intro", "statusOn", "statusOff", "notOpen", "mailNote", "methodsHeading",
