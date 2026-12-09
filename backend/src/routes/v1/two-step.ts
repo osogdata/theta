@@ -139,14 +139,13 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       const user = request.requireUser();
       if (!mayEnrol(user)) throw new Problem("forbidden", { message: t(twoStepMessages).enrolNotOpen });
       requireFreshTwoStep(request);
-      // Each start asks the key provider for a data key: the account-proof
-      // bucket, per person (10 in 15 minutes), as the other account doors.
-      const attempt = chargeAuthAttempt(request, "passwordChange", String(user.id));
+      // Each start asks the key provider for a data key: its own bucket, per
+      // person (10 in 15 minutes), every start charged and none refunded.
+      chargeAuthAttempt(request, "twoStepEnrol", String(user.id));
       if (await request.data((ctx) => twoStepRepo.findTotp(ctx, user.id))) {
         throw new Problem("conflict", { message: t(twoStepMessages).totpExists });
       }
       const { secret, wrapped } = await newTotpSecret();
-      attempt.succeeded();
       return ok({
         secret: base32(secret),
         otpauthUri: otpauthUri(secret, user.email),

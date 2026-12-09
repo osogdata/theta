@@ -22,6 +22,7 @@ import {
   buildEmailChangeCodeEmail,
   buildEmailChangedEmail,
   buildMitidMovedEmail,
+  buildTwoStepEmail,
   buildEventSignupEmail,
   buildContentRemovedEmail,
   buildStaffDmReportEmail,
@@ -998,6 +999,8 @@ describe("templates", () => {
       buildThetaVerifiedEmail({ to: "a@x.test", joined: ["G"], requested: [], created: [] }),
       // A MitID verification moved to another account (OSO-1606): the notice to the one it left.
       buildMitidMovedEmail({ to: "a@x.test" }),
+      // Totrinsbekræftelse's family (OSO-2223), one template for every change.
+      buildTwoStepEmail({ to: "a@x.test", change: { kind: "recoveryCodeUsed", left: 9 } }),
     ];
 
     /**
