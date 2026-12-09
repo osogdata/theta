@@ -10,6 +10,8 @@ import { useApi } from "../dm/hooks";
 import { ApiError } from "../dm/transport";
 import { useT } from "../i18n";
 import m from "../i18n/messages/settings";
+import twoStepMessages from "../i18n/messages/twoStep";
+import { TWO_STEP_KEY } from "../auth/twoStep";
 import { SettingsTabs } from "./SettingsTabs";
 import { useShell } from "../shell/Shell";
 import { ButtonRow, CheckRow, FieldRow, ListScreen, NavRow, Section, ValueRow } from "../ui/List";
@@ -27,6 +29,11 @@ export function AccountScreen() {
   const { dockSpace, me, openPath } = useShell();
   const push = useSettingsPush();
   const tm = useT(m);
+  const tt = useT(twoStepMessages);
+  const api = useApi();
+  // Before THETA_TWO_STEP_FROM only staff may turn it on, and members see nothing of it (D13).
+  const twoStep = useQuery({ queryKey: TWO_STEP_KEY, queryFn: async () => (await api.twoStep()).data, enabled: !!me });
+  const offered = !!twoStep.data && (twoStep.data.mayEnrol || twoStep.data.enabled);
   if (!me) return null;
   return (
     <ListScreen dockSpace={dockSpace}>
@@ -40,6 +47,9 @@ export function AccountScreen() {
       </Section>
       <Section title={tm.security}>
         <NavRow label={me.hasPassword === false ? tm.choosePassword : tm.changePassword} onPress={() => push("/indstillinger/adgangskode")} />
+        {/* OSO-2226: the web's two rows, back in Sikkerhed. */}
+        {offered && <NavRow label={tt.settingsHeading} onPress={() => push("/indstillinger/totrinsbekraeftelse")} />}
+        <NavRow label={tt.sessionsHeading} onPress={() => push("/indstillinger/sessioner")} />
       </Section>
       <ExperimentsSection />
       <Section title={tm.dangerZone} footer={tm.deleteAccountHint}>
@@ -392,7 +402,7 @@ export function DeleteAccountScreen() {
  * first password, deleting the account and changing its address each take it
  * in place of the password, and the act the screen saves spends it.
  */
-function AccountCodeSection({ intro, sendLabel, code, onCode, error }: {
+export function AccountCodeSection({ intro, sendLabel, code, onCode, error }: {
   intro: string;
   sendLabel?: string;
   code: string;

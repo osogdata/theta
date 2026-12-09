@@ -94,6 +94,9 @@ export default defineMessages({
         signupCodeWrong: "Koden passer ikke. Tjek de 6 cifre, og prøv igen.",
         signupCodeExpired: "Koden virker ikke længere. Tryk 'Send igen' for at få en ny.",
         signupCodeTooManyTries: "For mange forkerte forsøg. Tryk 'Send igen' for at få en ny kode.",
+        // Totrinsbekræftelse (OSO-2226): the server's words (backend messages/problems.ts).
+        appUpdateRequired: "Opdater Theta-appen for at logge ind.",
+        twoStepRequired: "Bekræft, at det er dig, med totrinsbekræftelse.",
       })[e],
     notice: (n: SignedOutNotice): string =>
       ({
@@ -176,6 +179,8 @@ export default defineMessages({
         signupCodeWrong: "That code doesn't match. Check the 6 digits and try again.",
         signupCodeExpired: "The code no longer works. Tap 'Send again' to get a new one.",
         signupCodeTooManyTries: "Too many wrong tries. Tap 'Send again' to get a new code.",
+        appUpdateRequired: "Update the Theta app to sign in.",
+        twoStepRequired: "Confirm it's you with two-step verification.",
       })[e],
     notice: (n) =>
       ({
@@ -261,6 +266,9 @@ export default defineMessages({
         signupCodeWrong: "Kodi naleqqutinngilaq. Kisitsisit 6-it misissukkit misileeqqillutillu.",
         signupCodeExpired: "Kodi atorsinnaajunnaarpoq. Nutaamik pissarsiniaruit 'Nassiuteqqiguk' tooruk.",
         signupCodeTooManyTries: "Kukkusumik misiliivallaarputit. Kodi nutaaq pissarsiarniarlugu 'Nassiuteqqiguk' tooruk.",
+        // Not written yet: `error` is pending, so the Danish shows.
+        appUpdateRequired: "Update the Theta app to sign in.",
+        twoStepRequired: "Confirm it's you with two-step verification.",
       })[e],
     notice: (n) =>
       ({

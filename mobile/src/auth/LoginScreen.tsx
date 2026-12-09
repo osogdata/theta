@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { AccessibilityInfo, Keyboard, Linking, Platform, ScrollView, StyleSheet, View, useColorScheme } from "react-native";
+import { AccessibilityInfo, Alert, Keyboard, Linking, Platform, ScrollView, StyleSheet, View, useColorScheme } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { THETA_URL } from "../config";
@@ -21,12 +21,18 @@ import m from "../i18n/messages/auth";
 import settings from "../i18n/messages/settings";
 import { Button } from "../ui/Button";
 import common from "../i18n/messages/common";
-import { useAuth, type LoginError } from "./AuthProvider";
+import { appUpdateSentence, useAuth, type LoginError } from "./AuthProvider";
 import { AuthSheet } from "./AuthSheet";
 import { CODE_LENGTH, CodeBoxes } from "./CodeBoxes";
 import { PitchSlider } from "./PitchSlider";
 import ThetaCredentials from "../../modules/theta-credentials";
 import { noSavedLoginsSheet, savedLoginsSheetDue } from "./savedLogins";
+import { credentialOf } from "./passkeys";
+import { passkeySignInOptions, readTwoStep, type TwoStep } from "./twoStep";
+import { TwoStepForm } from "./TwoStepForm";
+import { resetTwoStepWithMitid } from "./mitidReset";
+import twoStepMessages from "../i18n/messages/twoStep";
+import { APP_STORE_URL, PLAY_STORE_URL } from "../../../next-app/lib/getTheApp";
 import { codeStillGood, loginCodeKey, type SentCode } from "../../../next-app/lib/codeStillGood";
 import { SUPPORT_EMAIL } from "../../../next-app/lib/support";
 
@@ -99,9 +105,16 @@ const MIN_PASSWORD = 10;
  * asked for without an address, "Tjek din mail" after either, the sign-up and
  * its "Tjek din mail". `null`: the welcome screen alone.
  */
-type Card = "login" | "askCode" | "loginSent" | "reset" | "resetSent" | "signup" | "signupSent" | null;
+type Card = "login" | "askCode" | "loginSent" | "reset" | "resetSent" | "signup" | "signupSent" | TwoStepCard | null;
+/**
+ * TOTRINSBEKRÆFTELSE (OSO-2226): the steps after a sign-in whose session is
+ * pending (AuthProvider's `pending`): the factor (passkey, the app's code),
+ * one recovery code, and "Kan du ikke …?" (a recovery code, MitID, Kontakt os).
+ */
+type TwoStepCard = "twoStep" | "twoStepRecovery" | "twoStepHelp";
+const TWO_STEP_CARDS: readonly Card[] = ["twoStep", "twoStepRecovery", "twoStepHelp"];
 /** How far in each step is: on Android a step further in slides in from the right, one back from the left (AuthSheet). */
-const STEP_DEPTH: Record<NonNullable<Card>, number> = { login: 0, signup: 0, askCode: 1, reset: 1, signupSent: 1, loginSent: 2, resetSent: 2 };
+const STEP_DEPTH: Record<NonNullable<Card>, number> = { login: 0, signup: 0, askCode: 1, reset: 1, signupSent: 1, loginSent: 2, resetSent: 2, twoStep: 3, twoStepHelp: 4, twoStepRecovery: 5 };
 type FieldError = { field: "firstName" | "lastName" | "email" | "password" | null; message: string };
 
 /**
@@ -126,7 +139,8 @@ export function LoginScreen() {
   const dark = useColorScheme() === "dark";
   const insets = useSafeAreaInsets();
   const tr = useT(m);
-  const { state, login, requestCode, loginWithCode, requestSignup, signupWithCode, requestPasswordReset } = useAuth();
+  const { state, login, requestCode, loginWithCode, requestSignup, signupWithCode, requestPasswordReset, logout, passTwoStep, twoStepDone, loginWithPasskey } = useAuth();
+  const tt = useT(twoStepMessages);
   const [card, setCard] = useState<Card>(null);
   // Whether the sign-out notice fits the room above the buttons (styles.noticeRoom).
   const [noticeFits, setNoticeFits] = useState(true);
@@ -181,6 +195,29 @@ export function LoginScreen() {
   const notice = state.status === "signedOut" ? state.notice : undefined;
   // Measured afresh for every notice: another one may fit where the last did not.
   useEffect(() => setNoticeFits(true), [notice]);
+
+  // PENDING (OSO-2226): the two-step card, from a sign-in or from a signed-in app the
+  // server now asks; signed out from it (Log ud, Back), the login card with the address kept.
+  const pendingToken = state.status === "pending" ? state.token : null;
+  const [twoStep, setTwoStep] = useState<TwoStep | null>(null);
+  /** Where the recovery code's step goes back to: the factor, or "Kan du ikke …?". */
+  const [recoveryFrom, setRecoveryFrom] = useState<"twoStep" | "twoStepHelp">("twoStep");
+  const [resetting, setResetting] = useState(false);
+  useEffect(() => {
+    if (!pendingToken) {
+      if (TWO_STEP_CARDS.includes(openCard.current)) show("login");
+      return;
+    }
+    if (state.status === "pending" && state.email && !email) setEmail(state.email);
+    if (!TWO_STEP_CARDS.includes(openCard.current)) show("twoStep");
+    let gone = false;
+    void readTwoStep(pendingToken).then((doc) => !gone && setTwoStep(doc));
+    return () => {
+      gone = true;
+    };
+    // Once per pending session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingToken]);
 
   // A link that opened the app signed out opens after the login (OSO-1011).
   // An invitation is also the way in for someone with no account yet: they
@@ -242,28 +279,63 @@ export function LoginScreen() {
   // card signs in by itself. Once per start of the app, and not after
   // signing out on purpose (./savedLogins.ts). iOS offers the saved login on
   // the login card's address field instead.
+  // PASSKEYS, "AUTOFILL ONLY" (OSO-2226, D3): the account's passkeys come in the
+  // same sheet, when the server offers them; one picked signs in with both factors.
   useEffect(() => {
-    if (!ThetaCredentials || !savedLoginsSheetDue()) return;
+    const creds = ThetaCredentials;
+    if (!creds?.pickSavedLogin || !savedLoginsSheetDue() || state.status !== "signedOut") return;
     noSavedLoginsSheet();
     let gone = false;
-    ThetaCredentials.pickSavedLogin()
-      .then((saved) => {
-        if (gone || !saved) return;
-        setEmail(saved.id);
-        setPassword(saved.password);
-        show("login");
-        Keyboard.dismiss();
-        void run(() => login(saved.id, saved.password));
-      })
-      .catch(() => {});
+    (async () => {
+      const options = creds.pickSavedLoginOrPasskey ? await passkeySignInOptions() : null;
+      if (gone) return;
+      const saved = options && creds.pickSavedLoginOrPasskey ? await creds.pickSavedLoginOrPasskey(JSON.stringify(options)) : await creds.pickSavedLogin!();
+      if (gone || !saved) return;
+      show("login");
+      Keyboard.dismiss();
+      if ("passkey" in saved) {
+        const credential = credentialOf(saved.passkey);
+        if (credential) void run(() => loginWithPasskey(credential));
+        return;
+      }
+      setEmail(saved.id);
+      setPassword(saved.password);
+      void run(() => login(saved.id, saved.password));
+    })().catch(() => {});
     return () => {
       gone = true;
       // Optional: a build of the module from before cancelPick has none.
-      ThetaCredentials?.cancelPick?.();
+      creds.cancelPick?.();
     };
     // Once, at the start.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // iOS: while the login card's address field is there, its keyboard offers the
+  // account's passkeys (AutoFill-assisted requests); one picked signs in.
+  const addressUp = card === "login" || card === "askCode";
+  useEffect(() => {
+    const creds = ThetaCredentials;
+    if (!addressUp || !creds?.startPasskeyAutofill || state.status !== "signedOut") return;
+    let gone = false;
+    (async () => {
+      const options = await passkeySignInOptions();
+      if (gone || !options) return;
+      const answer = await creds.startPasskeyAutofill!(JSON.stringify(options));
+      if (gone || "error" in answer) return;
+      const credential = credentialOf(answer.json);
+      if (credential) {
+        Keyboard.dismiss();
+        void run(() => loginWithPasskey(credential));
+      }
+    })().catch(() => {});
+    return () => {
+      gone = true;
+      creds.cancelPasskeyAutofill?.();
+    };
+    // The request lives while the field does; the rest is read when it answers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addressUp]);
 
   // A FILLED-IN LOGIN SIGNS IN BY ITSELF, as the phone's browser does (Thea,
   // 2026-11-06): the password arrives more than a character at once, with
@@ -396,10 +468,53 @@ export function LoginScreen() {
         ? () => show(codeFrom)
         : card === "signupSent"
           ? () => show("signup")
-          : undefined;
+          : card === "twoStepHelp"
+            ? () => show("twoStep")
+            : card === "twoStepRecovery"
+              ? () => show(recoveryFrom)
+              : undefined;
+
+  /**
+   * Out of the two-step card (its ×, Back on its first step, "Log ud"): the
+   * pending session is signed out, and the login card is back with the address.
+   */
+  const leaveTwoStep = () => {
+    if (busy || resetting) return;
+    void logout().then(() => show("login"));
+  };
+
+  const toRecovery = (from: "twoStep" | "twoStepHelp") => {
+    setRecoveryFrom(from);
+    show("twoStepRecovery");
+  };
+
+  const resetWithMitid = async () => {
+    if (!pendingToken || resetting) return;
+    setResetting(true);
+    setError(null);
+    try {
+      const outcome = await resetTwoStepWithMitid(pendingToken);
+      if (outcome === "cancelled") return;
+      if (outcome === "done") {
+        Alert.alert(tt.mitidResetDone);
+        if (!(await twoStepDone())) fail("offline");
+        return;
+      }
+      if (outcome.message) Alert.alert(tt.mitidReset, outcome.message);
+      else fail("unknown");
+    } finally {
+      setResetting(false);
+    }
+  };
+
+  // A new two-step step is said by its heading: the screen reader's focus stays where it was otherwise.
+  useEffect(() => {
+    const said = card === "twoStep" ? tt.heading : card === "twoStepHelp" ? tt.helpHeading : card === "twoStepRecovery" ? tt.recoveryHeading : null;
+    if (said) AccessibilityInfo.announceForAccessibility(said);
+  }, [card, tt]);
 
   // Said aloud as well as shown: a screen reader hears no haptic.
-  const spoken = error ? tr.error(error) : fieldError ? fieldError.message : notice ? tr.notice(notice) : null;
+  const spoken = error ? errorText(error) : fieldError ? fieldError.message : notice ? tr.notice(notice) : null;
   useEffect(() => {
     if (spoken) AccessibilityInfo.announceForAccessibility(spoken);
   }, [spoken]);
@@ -412,7 +527,18 @@ export function LoginScreen() {
     </Text>
   );
   const intro = (text: ReactNode) => <Text style={[styles.intro, { color: t.text }]}>{text}</Text>;
-  const errorLine = error && <Text style={[styles.error, { color: t.danger, backgroundColor: t.dangerBg }]}>{tr.error(error)}</Text>;
+  function errorText(e: LoginError): string {
+    // The server's own sentence when it sent one (D13): the reason is its to word.
+    return e === "appUpdateRequired" ? (appUpdateSentence() ?? tr.error(e)) : tr.error(e);
+  }
+  const errorLine = error && (
+    <>
+      <Text style={[styles.error, { color: t.danger, backgroundColor: t.dangerBg }]}>{errorText(error)}</Text>
+      {error === "appUpdateRequired" && (
+        <Button label={tt.updateApp} variant="secondary" onPress={() => void Linking.openURL(Platform.OS === "ios" ? APP_STORE_URL : PLAY_STORE_URL).catch(() => {})} />
+      )}
+    </>
+  );
   const field = (name: string, input: ReactNode, which?: FieldError["field"]) => (
     <View style={styles.field}>
       <FieldName style={[styles.label, { color: t.text }]}>{name}</FieldName>
@@ -666,6 +792,64 @@ export function LoginScreen() {
     );
   } else if (card === "signupSent") {
     content = codeStep(tr.signupCodeSent(bold(email.trim())), submitSignupCode, () => sendSignup(true), true);
+  } else if (card === "twoStep") {
+    const passkeyOnly = !!twoStep && !twoStep.methods.totp && twoStep.methods.passkey;
+    content = (
+      <>
+        <View style={styles.titled}>
+          {heading(tt.heading)}
+          {intro(passkeyOnly ? tt.passkeyIntro : tt.codeIntro)}
+        </View>
+        <TwoStepForm kind="factor" methods={twoStep?.methods ?? null} verify={passTwoStep} />
+        {errorLine}
+        <View style={styles.links}>
+          {twoStep?.methods.recoveryCode !== false && (
+            <TextButton label={tt.useRecoveryCode} onPress={() => toRecovery("twoStep")} hitSlop={12} style={styles.link} />
+          )}
+          <TextButton label={tt.cantUse} onPress={() => show("twoStepHelp")} hitSlop={12} style={styles.link} />
+          <TextButton label={tt.signOut} onPress={leaveTwoStep} hitSlop={12} style={styles.link} />
+        </View>
+      </>
+    );
+  } else if (card === "twoStepRecovery") {
+    content = (
+      <>
+        <View style={styles.titled}>
+          {heading(tt.recoveryHeading)}
+          {intro(tt.recoveryIntro)}
+        </View>
+        <TwoStepForm kind="recovery" methods={twoStep?.methods ?? null} verify={passTwoStep} />
+        <View style={styles.links}>
+          <TextButton label={tt.signOut} onPress={leaveTwoStep} hitSlop={12} style={styles.link} />
+        </View>
+      </>
+    );
+  } else if (card === "twoStepHelp") {
+    content = (
+      <>
+        <View style={styles.titled}>
+          {heading(tt.helpHeading)}
+          {intro(tt.helpIntro)}
+        </View>
+        <Button label={tt.useRecoveryCode} variant="secondary" onPress={() => toRecovery("twoStepHelp")} disabled={resetting} />
+        {twoStep?.methods.mitid && (
+          <View style={styles.titled}>
+            <Text accessibilityRole="header" style={[styles.subheading, { color: t.text }]}>{tt.mitidHeading}</Text>
+            {intro(tt.mitidBody)}
+            <Button label={tt.mitidReset} variant="secondary" onPress={() => void resetWithMitid()} busy={resetting} />
+          </View>
+        )}
+        {errorLine}
+        <View style={styles.titled}>
+          <Text accessibilityRole="header" style={[styles.subheading, { color: t.text }]}>{tt.contactHeading}</Text>
+          {intro(tt.contactBody)}
+          <Button label={tt.contactUs} variant="secondary" onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`).catch(() => {})} disabled={resetting} />
+        </View>
+        <View style={styles.links}>
+          <TextButton label={tt.signOut} onPress={leaveTwoStep} hitSlop={12} style={styles.link} />
+        </View>
+      </>
+    );
   }
 
   return (
@@ -741,7 +925,8 @@ export function LoginScreen() {
 
       <AuthSheet
         open={card !== null}
-        onClose={() => setCard(null)}
+        // Out of the two-step card is out of the pending session (OSO-2226).
+        onClose={TWO_STEP_CARDS.includes(card) ? leaveTwoStep : () => setCard(null)}
         onBack={back}
         step={card ?? undefined}
         depth={card ? STEP_DEPTH[card] : 0}
@@ -862,6 +1047,10 @@ const styles = StyleSheet.create({
   error: { fontSize: 14, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, overflow: "hidden" },
   again: { flexDirection: "row", justifyContent: "center", flexWrap: "wrap", marginTop: 16 },
   againText: { fontSize: 14, lineHeight: 20, fontWeight: "400" },
+  subheading: { fontSize: 16, lineHeight: 22, fontWeight: "600" },
+  // The two-step card's ways on: each a finger's height (44pt) with its hitSlop.
+  links: { gap: 8, alignItems: "flex-start" },
+  link: { minHeight: 32, justifyContent: "center" },
   // The offline and language screens, as they were.
   wordmarkLarge: { width: 147, height: 72 },
   title: { fontSize: 20, fontWeight: "600", marginBottom: 24 },

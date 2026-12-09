@@ -1,0 +1,48 @@
+import ThetaCredentials, { type PasskeyAnswer } from "../../modules/theta-credentials";
+
+/**
+ * ADGANGSNØGLER IN THE APP (OSO-2226) over modules/theta-credentials: the
+ * server's WebAuthn options in, the credential out as the object the server's
+ * `credential` field takes. Both platforms hand back WebAuthn's JSON; this
+ * only fills what one leaves out and the server's schema requires.
+ */
+
+export type PasskeyResult = { credential: Record<string, unknown> } | { error: "cancelled" | "none" | "failed" | "unavailable" };
+
+/** This build can make and use passkeys (both functions are in its native module). */
+export function passkeysAvailable(): boolean {
+  return typeof ThetaCredentials?.createPasskey === "function" && typeof ThetaCredentials?.getPasskey === "function";
+}
+
+/** The credential's JSON as the server reads it, or null when it is not one. */
+export function credentialOf(json: string): Record<string, unknown> | null {
+  let c: Record<string, unknown>;
+  try {
+    c = JSON.parse(json) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  if (!c || typeof c !== "object" || typeof c.id !== "string") return null;
+  const response = (c.response ?? {}) as Record<string, unknown>;
+  // Android may send a null user handle; the server's field is a string or absent.
+  if (response.userHandle === null) delete response.userHandle;
+  return { ...c, rawId: c.rawId ?? c.id, type: "public-key", response, clientExtensionResults: c.clientExtensionResults ?? {} };
+}
+
+function result(answer: PasskeyAnswer): PasskeyResult {
+  if ("error" in answer) return { error: answer.error };
+  const credential = credentialOf(answer.json);
+  return credential ? { credential } : { error: "failed" };
+}
+
+/** A new passkey for `options` (`POST /me/two-step/passkeys/options`). */
+export async function makePasskey(options: unknown): Promise<PasskeyResult> {
+  if (!passkeysAvailable()) return { error: "unavailable" };
+  return result(await ThetaCredentials!.createPasskey!(JSON.stringify(options)));
+}
+
+/** The account's passkey answering `options` (`POST /two-step/passkey-options`). */
+export async function answerWithPasskey(options: unknown): Promise<PasskeyResult> {
+  if (!passkeysAvailable()) return { error: "unavailable" };
+  return result(await ThetaCredentials!.getPasskey!(JSON.stringify(options)));
+}

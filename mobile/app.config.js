@@ -84,12 +84,15 @@ function variant(config) {
       ...config,
       name: "Theta dev",
       scheme: [config.scheme, "theta-dev"],
-      // No saved logins shared: it talks to a dev server on the desk, not the real site.
+      // Never the real site's saved logins: it talks to stage (EXPO_PUBLIC_THETA_URL) or
+      // a dev server on the desk. Stage's, so its passkeys work in it (OSO-2226): a
+      // passkey's relying party is the site, and iOS asks the site to name the app
+      // (stage's apple-app-site-association must list 7Y6NFV2L2R.dk.theta.app.dev).
       ios: {
         ...config.ios,
         bundleIdentifier: "dk.theta.app.dev",
         icon: "./assets/icon-dev.icon",
-        associatedDomains: config.ios.associatedDomains.filter((d) => !d.startsWith("webcredentials:")),
+        associatedDomains: config.ios.associatedDomains.map((d) => (d === "webcredentials:app.theta.dk" ? "webcredentials:stage.theta.dk" : d)),
       },
     };
   }

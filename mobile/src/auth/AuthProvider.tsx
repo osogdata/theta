@@ -9,6 +9,7 @@ import { forgetVoipSubscription } from "../experiments/calls/voip";
 import { forgetDmNotifications, getPushToken, pushCapabilities, pushProblem } from "../push";
 import { takeOldLoginLinks } from "../shell/routes";
 import { apiFetch, errorCode } from "./http";
+import { isTwoStepRequired, serverSentence, verifyTwoStep, type TwoStepMethod, type VerifyRefusal } from "./twoStep";
 import { afterRead, readStoredSession } from "./storedSession";
 import { noSavedLoginsSheet } from "./savedLogins";
 import { forgetDockCounts, freshCounts, waitForFreshCounts } from "../shell/dockCounts";
@@ -62,7 +63,7 @@ export type Me = {
 
 /** Why the login screen is showing, when it is not a plain launch: worded in src/i18n/messages/auth.ts. */
 export type SignedOutNotice = "loggedOut" | "loginBroken" | "accountDeleted" | "linkRetired";
-export type LoginError = "invalidCredentials" | "invalidCode" | "rateLimited" | "offline" | "unknown" | SignupCodeRefusal;
+export type LoginError = "invalidCredentials" | "invalidCode" | "rateLimited" | "offline" | "unknown" | "appUpdateRequired" | "twoStepRequired" | SignupCodeRefusal;
 /**
  * Why open sign-up's code was refused (2026-12-08): the 401's `fields[0].code`
  * (backend signup-requests.ts). A server that gives none is `invalidCode`.
@@ -77,7 +78,16 @@ export type AuthState =
   /** A stored session that could not be checked — no network. Not a logout. */
   | { status: "offline" }
   | { status: "signedOut"; notice?: SignedOutNotice }
-  | { status: "signedIn"; token: string; me: Me };
+  | { status: "signedIn"; token: string; me: Me }
+  /**
+   * TOTRINSBEKRÆFTELSE (OSO-2226, spec D4): a session of an account with
+   * two-step that has not passed it. The token is stored (it IS the session),
+   * but the server answers nothing but the two-step routes and Log ud: the
+   * login screen shows its two-step card. A sign-in lands here, and so does a
+   * signed-in app whose owner turned two-step on somewhere else (a `403
+   * twoStepRequired` from any call): never signed out for it.
+   */
+  | { status: "pending"; token: string; email: string | null };
 
 type AuthApi = {
   state: AuthState;
@@ -128,6 +138,14 @@ type AuthApi = {
    * begun or the session was signed out since.
    */
   sessionGuard: () => () => boolean;
+  /** A call was refused with `403 twoStepRequired`: this session is pending (the two-step card). */
+  twoStepRequired: () => void;
+  /** The pending session's second factor; null once it passed and the app is signed in. */
+  passTwoStep: (method: TwoStepMethod, code?: string) => Promise<VerifyRefusal | null>;
+  /** The pending session has passed some other way (MitID took two-step off): read `/me` and sign in. */
+  twoStepDone: () => Promise<boolean>;
+  /** The passkey sign-in (D3): the credential answering `POST /sessions/passkey/options`. */
+  loginWithPasskey: (credential: Record<string, unknown>) => Promise<LoginError | null>;
 };
 
 const TOKEN_KEY = "theta.session";
@@ -186,9 +204,21 @@ export function useSessionToken(): string | null {
   return state.status === "signedIn" ? state.token : null;
 }
 
+/**
+ * The server's own sentence for `appUpdateRequired` (D13: this app is too old
+ * for the account's two-step), shown in place of ours when it sent one.
+ */
+let updateSentence: string | null = null;
+export const appUpdateSentence = () => updateSentence;
+
 function loginError(status: number, body: unknown): LoginError {
   const code = errorCode(body);
   if (code === "invalidCredentials") return "invalidCredentials";
+  if (code === "appUpdateRequired") {
+    updateSentence = serverSentence(body);
+    return "appUpdateRequired";
+  }
+  if (code === "twoStepRequired") return "twoStepRequired";
   if (code === "rateLimited" || status === 429) return "rateLimited";
   if (status === 0) return "offline";
   return "unknown";
@@ -309,6 +339,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (asked > meApplied.current) setOffline(true);
       return;
     }
+    // Two-step was turned on elsewhere, or the app was closed on the two-step card: not signed out.
+    if (isTwoStepRequired(res.status, res.body)) {
+      setOffline(false);
+      return setState({ status: "pending", token, email: kept?.email ?? null });
+    }
     // Kept, the member was looking at the app: say why it went.
     await signOutLocally(kept ? "loggedOut" : undefined);
   }, [signOutLocally]);
@@ -347,6 +382,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const now = stateRef.current;
     if (now.status !== "signedIn" || now.token !== token) return;
     if (res.status === 401) return signOutLocally("loggedOut");
+    if (isTwoStepRequired(res.status, res.body)) return setState({ status: "pending", token, email: now.me.email });
     // The poll is also how the app learns the line is gone, or back — not a
     // server error (a deploy), and not an older read than one that answered.
     if (res.status === 0) {
@@ -468,11 +504,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(
     async (path: string, body: unknown, refusal: (status: number, body: unknown) => LoginError = loginError): Promise<LoginError | null> => {
       const res = await apiFetch(path, { method: "POST", body });
-      const data = (res.body as { data?: { token?: string; user?: Me } } | null)?.data;
+      const data = (res.body as { data?: { token?: string; user?: Me; twoStepRequired?: boolean } } | null)?.data;
       if (res.status >= 200 && res.status < 300 && data?.token && data.user) {
         await SecureStore.setItemAsync(TOKEN_KEY, data.token);
         loggingOut.current = false;
-        setState({ status: "signedIn", token: data.token, me: data.user });
+        // One factor of two (OSO-2226): its `user` is the identity alone; `/me` is read once it passes.
+        if (data.twoStepRequired) setState({ status: "pending", token: data.token, email: data.user.email ?? null });
+        else setState({ status: "signedIn", token: data.token, me: data.user });
         return null;
       }
       return refusal(res.status, res.body);
@@ -578,10 +616,57 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const revoke = () => apiFetch("/sessions/current", { method: "DELETE", token: s.token });
         if (late) void Promise.race([pending, wait(PUSH_LATE_MS, null)]).then(revoke);
         else await revoke();
+      } else if (s.status === "pending") {
+        // A pending session may always sign out (D4); nothing else of it answers.
+        await apiFetch("/sessions/current", { method: "DELETE", token: s.token });
       }
       await signOutLocally(notice);
     },
     [signOutLocally],
+  );
+
+  const twoStepRequired = useCallback(() => {
+    const s = stateRef.current;
+    if (s.status === "signedIn") setState({ status: "pending", token: s.token, email: s.me.email });
+  }, []);
+
+  /** The pending session's `/me`, once it has passed: signed in, with what the account holds. */
+  const twoStepDone = useCallback(async (): Promise<boolean> => {
+    const s = stateRef.current;
+    if (s.status !== "pending") return false;
+    const res = await apiFetch("/me", { token: s.token });
+    const now = stateRef.current;
+    if (now.status !== "pending" || now.token !== s.token) return false;
+    const me = (res.body as { data?: Me | null } | null)?.data;
+    if (res.status === 200 && me) {
+      meApplied.current = ++meAsked.current;
+      freshCounts(me);
+      setState({ status: "signedIn", token: s.token, me });
+      return true;
+    }
+    if (res.status === 401) await signOutLocally("loggedOut");
+    return false;
+  }, [signOutLocally]);
+
+  const passTwoStep = useCallback(
+    async (method: TwoStepMethod, code?: string): Promise<VerifyRefusal | null> => {
+      const s = stateRef.current;
+      if (s.status !== "pending") return null;
+      const refused = await verifyTwoStep(s.token, method, code);
+      if (refused) return refused;
+      // Passed: the `/me` the shell opens with. Not read (the line went): the card stays, and Bekræft again reads it.
+      return (await twoStepDone()) ? null : { kind: "offline", message: null };
+    },
+    [twoStepDone],
+  );
+
+  const loginWithPasskey = useCallback(
+    async (credential: Record<string, unknown>) => {
+      // Every refusal is one `401 invalidCredentials`, whose words are about a password.
+      const error = await signIn("/sessions/passkey", { credential });
+      return error === "invalidCredentials" ? "unknown" : error;
+    },
+    [signIn],
   );
 
   const expired = useCallback(() => {
@@ -598,8 +683,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [signOutLocally]);
 
   const api = useMemo(
-    () => ({ state, offline, login, requestCode, loginWithCode, requestSignup, signupWithCode, requestPasswordReset, logout, expired, accountDeleted, retry: check, refreshMe, registerPush, sessionGuard }),
-    [state, offline, login, requestCode, loginWithCode, requestSignup, signupWithCode, requestPasswordReset, logout, expired, accountDeleted, check, refreshMe, registerPush, sessionGuard],
+    () => ({ state, offline, login, requestCode, loginWithCode, requestSignup, signupWithCode, requestPasswordReset, logout, expired, accountDeleted, retry: check, refreshMe, registerPush, sessionGuard, twoStepRequired, passTwoStep, twoStepDone, loginWithPasskey }),
+    [state, offline, login, requestCode, loginWithCode, requestSignup, signupWithCode, requestPasswordReset, logout, expired, accountDeleted, check, refreshMe, registerPush, sessionGuard, twoStepRequired, passTwoStep, twoStepDone, loginWithPasskey],
   );
   return <AuthContext.Provider value={api}>{children}</AuthContext.Provider>;
 }

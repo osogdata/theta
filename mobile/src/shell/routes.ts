@@ -128,6 +128,9 @@ export function nativeRouteFor(webPath: string): string | null {
     // A group named alone is the group itself, to Theta's team (OSO-1527).
     if (groupId) return `/rapporter?kind=group&id=${groupId}`;
   }
+  // Totrinsbekræftelse and Aktive sessioner (OSO-2226): native screens beside Konto's, as Skift adgangskode.
+  const security = path.match(/^\/indstillinger\/konto\/(totrinsbekraeftelse|sessioner)\/?$/);
+  if (security) return `/indstillinger/${security[1]}`;
   const settings = path.match(/^\/indstillinger(\/(konto|notifikationer|privatliv|udseende|verificering))?\/?$/);
   if (settings) return withQuery(`/indstillinger${settings[1] ?? ""}`);
   // Search (OSO-973); a `?q=` is the term, as on the web.
@@ -325,7 +328,7 @@ export function hrefFor(webPath: string): string {
  */
 const GROUP_TABS = String.raw`om|begivenheder|medlemmer|medier|dokumenter(\/\d+)?|undergrupper|emojis|opslag\/\d+`;
 const ADMIN = String.raw`admin(\/(anmodninger|moderering|spam|medlemmer|invitationer|indstillinger|faner|gruppechat|undergrupper|statistik|massepost|bot))?`;
-const TAKE_OVER = String.raw`^\/(beskeder(\/(\d+|ny|anmodninger))?|feed(\/nyheder)?|notifikationer|indstillinger(\/(konto|notifikationer|privatliv|udseende|verificering))?|grupper|grupper\/mine|grupper\/opret|grupper\/(?!(mine|opret)(\/|$))[^/]+(\/(${GROUP_TABS}|${ADMIN}))?|opslag\/\d+|begivenheder(\/opret|\/\d+(\/diskussion|\/opslag\/\d+)?)?|profil(\/\d+)?|afgoerelser\/\d+|soeg|velkommen|om\/greatest-feedback|anmeld|beskeder\/om\/\d+|invitationer\/samtale\/[^/]+|indstillinger\/notifikationer\/[^/]+)\/?$`;
+const TAKE_OVER = String.raw`^\/(beskeder(\/(\d+|ny|anmodninger))?|feed(\/nyheder)?|notifikationer|indstillinger(\/(konto|notifikationer|privatliv|udseende|verificering|konto\/totrinsbekraeftelse|konto\/sessioner))?|grupper|grupper\/mine|grupper\/opret|grupper\/(?!(mine|opret)(\/|$))[^/]+(\/(${GROUP_TABS}|${ADMIN}))?|opslag\/\d+|begivenheder(\/opret|\/\d+(\/diskussion|\/opslag\/\d+)?)?|profil(\/\d+)?|afgoerelser\/\d+|soeg|velkommen|om\/greatest-feedback|anmeld|beskeder\/om\/\d+|invitationer\/samtale\/[^/]+|indstillinger\/notifikationer\/[^/]+)\/?$`;
 
 export function takeOverPattern(ownProfile?: string): RegExp {
   // And a page's MitID button: the app runs MitID itself (src/settings/mitid.ts).

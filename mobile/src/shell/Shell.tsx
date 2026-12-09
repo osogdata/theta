@@ -18,6 +18,7 @@ import { useMitidFlow } from "../settings/mitid";
 import { gateBlocks } from "../verification/gate";
 import "../verification/quietAlerts";
 import { VerificationSheet } from "../verification/VerificationSheet";
+import { StepUpSheet } from "../auth/StepUpSheet";
 import type { TabWebViewHandle } from "../TabWebView";
 import { useIncomingShares } from "../share/incoming";
 import { CallFeedbackSheet } from "../experiments/calls/CallFeedbackSheet";
@@ -398,6 +399,13 @@ export function ShellProvider({ me, token, children }: { me: Me | null; token: s
       if (msg.type !== "route") return;
       const path = msg.path;
 
+      // The web's two-step page (OSO-2225): the session is pending, the
+      // owner turned two-step on elsewhere. The app's own card asks for it
+      // (OSO-2226), on the same session, so the cookie passes with it.
+      if (path.startsWith("/login/totrin") && tokenRef.current) {
+        authRef.current?.twoStepRequired();
+        return;
+      }
       // A WebView on /login while the app HAS a session means the session
       // cookie did not reach it. Hand it over once (a script-set cookie: the
       // server reads `_t` regardless of HttpOnly) and reload; if that does not
@@ -457,6 +465,8 @@ export function ShellProvider({ me, token, children }: { me: Me | null; token: s
       <PathsContext.Provider value={paths}>{children}</PathsContext.Provider>
       {/* Read-only until verified (OSO-1577): the one sheet every gated press opens. */}
       <VerificationSheet />
+      {/* Totrinsbekræftelse (OSO-2226): an act that needs a fresh second factor asks here. */}
+      <StepUpSheet />
       {/* After a call that connected: "Hvordan var opkaldet?" (calls telemetry). Nothing without the native module. */}
       {signedIn && <CallFeedbackSheet />}
       {/* EAS Updates while the app stays alive (OSO-1683). */}
