@@ -349,14 +349,11 @@ export class PgBossQueue implements JobQueue {
  */
 const MAIL_POOL: PoolOptions = { concurrency: 1, idleMs: 1_000, timeoutMs: 5 * 60_000 };
 /**
- * THE NOTIFICATION MAIL RUNS EIGHT AT ONCE per queue, one per member at a
- * time within each. Sixteen while the old `theta.email` drains after the
- * deploy (about an hour of per-notification jobs), then eight. On 2026-12-08 the old queue, one job per notification and
- * worked serially, fell half a day behind on runs that found nothing due.
- * `theta.email-flush` keeps one waiting job per member instead (service.ts
- * `scheduleEmailFlush`). A member with a job on both queues can have two runs
- * at once; the advisory lock keeps them apart, for as long as the old queue
- * lasts.
+ * THE NOTIFICATION MAIL RUNS EIGHT AT ONCE, one per member at a time. On
+ * 2026-12-08 the queue before `theta.email-flush`, `theta.email` with one job
+ * per notification and worked serially, fell half a day behind on runs that
+ * found nothing due. `theta.email-flush` keeps one waiting job per member
+ * instead (service.ts `scheduleEmailFlush`).
  *
  * Keyed by member, because `takeEmailBatchForJob` takes a per-member advisory
  * lock: two runs for one member side by side would only hold two connections
@@ -426,9 +423,6 @@ export const POOLS: Partial<Record<QueueName, PoolOptions>> = {
   [QUEUES.push]: { concurrency: 20, idleMs: 250, timeoutMs: 60_000 },
   [QUEUES.mail]: TRANSACTIONAL_MAIL_POOL,
   [QUEUES.emailFlush]: EMAIL_POOL,
-  // Draining what was queued before `emailFlush`: a deploy finds an hour of
-  // per-notification jobs coming due, which two would take hours to work.
-  [QUEUES.email]: EMAIL_POOL,
   // OSO-1442: one per member who read something, so a busy @alle's reads
   // would queue for half an hour on pg-boss's one-job-per-poll loop.
   [QUEUES.badgeSync]: { concurrency: 5, idleMs: 1_000, timeoutMs: 30_000 },
