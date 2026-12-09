@@ -138,7 +138,7 @@ function FinishSignupContent() {
     try {
       // It throws on a refusal (OSO-992): a `410` that the raw `http.POST`
       // used to return unread went on to the feed, signed out.
-      const me = await activateAccount(token, password);
+      const me = await activateAccount(token, password, next);
       // The account speaks another language: load the next page anew in it (OSO-1166).
       if (adopt(me.locale)) return window.location.replace(next);
       // Activation signs the account in, so there is no login wall between

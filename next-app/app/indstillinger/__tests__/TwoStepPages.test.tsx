@@ -27,6 +27,7 @@ const off = {
   recoveryCodesLeft: 0,
   verifiedAt: null,
   mayEnrol: true,
+  live: true,
 };
 const codes = Array.from({ length: 10 }, (_, i) => `code${i}-abcde`);
 

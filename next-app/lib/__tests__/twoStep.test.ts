@@ -4,8 +4,8 @@ import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { isThetaError } from "@theta/api-client";
 import { thetaApi, unwrapV1 } from "@/lib/api/theta";
-import { login, redeemGroupCreation } from "@/lib/api/session";
-import { finishStepUp, stepUpOpen, subscribeToStepUp, takeResume, twoStepPath } from "@/lib/twoStep";
+import { login, redeemGroupCreation, redeemGroupCreationCode } from "@/lib/api/session";
+import { finishStepUp, forgetResume, requestStepUp, stepUpOpen, subscribeToStepUp, takeResume, twoStepPath } from "@/lib/twoStep";
 
 /**
  * OSO-2225: what the transport does with the two two-step refusals, and what
@@ -34,24 +34,28 @@ const server = setupServer(
       { status: 201 },
     ),
   ),
-  http.post("/api/v1/group-creation-requests/redeem", () =>
-    HttpResponse.json(
-      { data: { sessionId: 1, token: "t", expiresAt: "2026-09-01T10:00:00Z", twoStepRequired: true, redirect: "/", user: { id: 7 } }, meta },
-      { status: 201 },
-    ),
-  ),
+  // The redeems on a two-step account (#224 review): signed in as pending, nothing done, the token kept.
+  http.post("/api/v1/group-creation-requests/redeem", () => refusal("twoStepRequired")),
+  http.post("/api/v1/group-creation-requests/redeem-code", () => refusal("twoStepRequired")),
 );
 
 const assign = vi.fn();
+const replace = vi.fn();
+/** As a page restored from the back/forward cache: it may go to the two-step screen again. */
+const restored = () => window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
 beforeAll(() => {
   server.listen();
   Object.defineProperty(window, "location", {
     configurable: true,
-    value: { ...window.location, assign, pathname: "/grupper/haven", search: "?fane=om", origin: window.location.origin },
+    value: { ...window.location, assign, replace, pathname: "/grupper/haven", search: "?fane=om", origin: window.location.origin },
   });
 });
 afterEach(() => {
   server.resetHandlers();
+  assign.mockClear();
+  replace.mockClear();
+  restored();
+  forgetResume();
   bodies = [];
   stale = true;
 });
@@ -94,19 +98,67 @@ describe("a step-up", () => {
   });
 });
 
+describe("a step-up passed while a write was on its way", () => {
+  it("sends that write again without a second sheet", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    server.use(
+      http.patch("/api/v1/me/two-step/factors/:id", async ({ request }) => {
+        bodies.push(await request.json());
+        if (bodies.length === 1) {
+          await held;
+          return refusal("twoStepStepUpRequired");
+        }
+        return HttpResponse.json({ data: { id: 1 }, meta });
+      }),
+    );
+    const result = thetaApi.http.PATCH("/me/two-step/factors/{id}", { params: { path: { id: 1 } }, body: { name: "A" } });
+    await new Promise((r) => setTimeout(r, 20));
+    // Another act's sheet opens and is passed meanwhile.
+    void requestStepUp();
+    finishStepUp(true);
+    await new Promise((r) => setTimeout(r, 5));
+    let opened = false;
+    const off = subscribeToStepUp(() => (opened ||= stepUpOpen()));
+    release();
+    expect(unwrapV1(await result).data).toEqual({ id: 1 });
+    off();
+    expect(opened).toBe(false);
+    expect(bodies).toEqual([{ name: "A" }, { name: "A" }]);
+  });
+});
+
 describe("a pending session", () => {
-  it("goes to the two-step screen from any refused request, and back here after", async () => {
+  it("goes to the two-step screen from any refused request, in place of this page, and back here after", async () => {
     await thetaApi.http.GET("/sessions", { params: { query: {} } });
-    expect(assign).toHaveBeenCalledWith(twoStepPath("/grupper/haven?fane=om"));
+    expect(replace).toHaveBeenCalledWith(twoStepPath("/grupper/haven?fane=om"));
+    expect(assign).not.toHaveBeenCalled();
   });
 
-  it("is never answered as signed in: a redeem that only signed in is kept to send again", async () => {
+  it("keeps a redeem refused with twoStepRequired, then goes to the two-step screen once, from the redeem", async () => {
     let settled = false;
-    void redeemGroupCreation("tok").then(() => (settled = true));
+    void redeemGroupCreationCode("a@example.org", "123456").then(() => (settled = true));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(settled).toBe(false);
+    // The transport left this one to the caller, which kept the redeem first.
+    expect(replace).not.toHaveBeenCalled();
+    expect(assign).toHaveBeenCalledTimes(1);
+    expect(assign).toHaveBeenCalledWith(twoStepPath("/grupper/haven?fane=om"));
+    expect(takeResume()).toEqual({
+      resume: { kind: "groupCreationCode", email: "a@example.org", code: "123456" },
+      from: "/grupper/haven?fane=om",
+    });
+    expect(takeResume()).toBeNull();
+  });
+
+  it("drops a kept redeem when somebody signs in another way", async () => {
+    void redeemGroupCreation("tok");
+    await new Promise((r) => setTimeout(r, 50));
+    restored();
+    let settled = false;
     void login("a@example.org", "x").then(() => (settled = true));
     await new Promise((r) => setTimeout(r, 50));
     expect(settled).toBe(false);
-    expect(takeResume()).toEqual({ resume: { kind: "groupCreation", token: "tok" }, from: "/grupper/haven?fane=om" });
     expect(takeResume()).toBeNull();
   });
 });

@@ -8,7 +8,7 @@ import {
   type Pollable,
 } from "@theta/api-client";
 import { noteRefusal } from "../verificationSheet";
-import { noteTwoStepRequired, requestStepUp } from "../twoStep";
+import { noteTwoStepRequired, requestStepUp, stepUpPassedSince } from "../twoStep";
 
 /**
  * The /api/v1 client, configured once for the web app.
@@ -53,6 +53,7 @@ export const thetaApi = createThetaClient({
    */
   fetch: async (input, init) => {
     const again = resendable(input);
+    const sentAt = Date.now();
     const response = await globalThis.fetch(input, init);
     if (response.status !== 403 || typeof window === "undefined") return response;
     // OSO-1577: a write refused because the account is unverified opens the
@@ -62,8 +63,9 @@ export const thetaApi = createThetaClient({
     // two-step screen; an act that needs a fresh check asks for one in the
     // step-up sheet and is sent once more, so no screen has to know.
     const code = await refusalCode(response);
-    if (code === "twoStepRequired") noteTwoStepRequired();
-    if (code === "twoStepStepUpRequired" && again && (await requestStepUp())) {
+    if (code === "twoStepRequired") noteTwoStepRequired(input instanceof Request ? input.url : String(input));
+    // Refused before a step-up that has passed since (two writes at once): sent again, no second sheet.
+    if (code === "twoStepStepUpRequired" && again && (stepUpPassedSince(sentAt) || (await requestStepUp()))) {
       return globalThis.fetch(again, init);
     }
     return response;

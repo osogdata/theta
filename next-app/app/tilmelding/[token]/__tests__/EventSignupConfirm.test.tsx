@@ -41,12 +41,25 @@ describe("/tilmelding/[token]", () => {
       params: Promise.resolve({ token: TOKEN }),
       searchParams: Promise.resolve({ begivenhed: "8" }),
     });
-    expect(el.props).toEqual({ token: TOKEN, eventId: 8 });
+    expect(el.props).toEqual({ token: TOKEN, eventId: 8, answered: null });
     const bad = await EventSignupConfirmPage({
       params: Promise.resolve({ token: TOKEN }),
       searchParams: Promise.resolve({ begivenhed: "8x" }),
     });
-    expect(bad.props).toEqual({ token: TOKEN, eventId: null });
+    expect(bad.props).toEqual({ token: TOKEN, eventId: null, answered: null });
+  });
+
+  it("says the answer the two-step screen brought back, without confirming again (OSO-2225)", async () => {
+    const el = await EventSignupConfirmPage({
+      params: Promise.resolve({ token: TOKEN }),
+      searchParams: Promise.resolve({ begivenhed: "8", svar: "lukket", til: "https://evil.example/x" }),
+    });
+    expect(el.props.answered).toEqual({ kind: "closed", to: "/feed" });
+    render(<EventSignupConfirm token={TOKEN} eventId={8} answered={{ kind: "requested", to: "/begivenheder/8" }} />);
+    expect(screen.getByText("Din anmodning er sendt")).toBeDefined();
+    expect(screen.getByRole("link", { name: "Gå til begivenheden" }).getAttribute("href")).toBe("/begivenheder/8");
+    expect(screen.queryByRole("button", { name: "Bekræft tilmelding" })).toBeNull();
+    expect(redeemEventSignup).not.toHaveBeenCalled();
   });
 
   it("names the event and confirms NOTHING on load — only on the press, then lands where the server says", async () => {

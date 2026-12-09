@@ -43,24 +43,30 @@ export function useVerifyTwoStep() {
   });
 }
 
-/** A write on the factors: the settings page reads its document again, and `/me` (the staff lock). */
-function useTwoStepWrite<A, R>(mutationFn: (arg: A) => Promise<R>) {
+/**
+ * A write on the factors: the settings page reads its document again, and
+ * `/me` (the staff lock). `secret`: the answer holds recovery codes, which
+ * the mutation cache must not keep once the dialog showing them is gone.
+ */
+function useTwoStepWrite<A, R>(mutationFn: (arg: A) => Promise<R>, { secret = false } = {}) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn,
+    ...(secret ? { gcTime: 0 } : {}),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: meKey });
     },
   });
 }
 
-export const useStartTotp = () => useMutation({ mutationFn: startTotp });
-export const useConfirmTotp = () => useTwoStepWrite(confirmTotp);
+/** Its answer is the TOTP secret: not kept once the setup dialog is gone. */
+export const useStartTotp = () => useMutation({ mutationFn: startTotp, gcTime: 0 });
+export const useConfirmTotp = () => useTwoStepWrite(confirmTotp, { secret: true });
 export const useRenameFactor = () =>
   useTwoStepWrite(({ id, name }: { id: number; name: string }) => renameFactor(id, name));
 export const useRemoveFactor = () => useTwoStepWrite(removeFactor);
 export const useTurnOffTwoStep = () => useTwoStepWrite(turnOffTwoStep);
-export const useNewRecoveryCodes = () => useTwoStepWrite(newRecoveryCodes);
+export const useNewRecoveryCodes = () => useTwoStepWrite(newRecoveryCodes, { secret: true });
 
 /** My live logins, newest first. */
 export function useSessions() {

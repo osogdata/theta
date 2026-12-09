@@ -36,8 +36,8 @@ const neverChanges = () => () => {};
 /**
  * "BESKYT DIT FÆLLESSKAB MED TOTRINSBEKRÆFTELSE" (OSO-2225, spec D12): one
  * quiet card in a big group's admin settings for an admin who has not turned
- * it on. Group admins are never made to. Only while the viewer may turn it on
- * (`mayEnrol`: everyone from `THETA_TWO_STEP_FROM`), and hidden for good,
+ * it on. Group admins are never made to. Only once two-step is open to members
+ * (`live`: from `THETA_TWO_STEP_FROM`), and hidden for good,
  * in this browser, with its X: the suggestion is the same in every group.
  */
 export function TwoStepNudgeCard({ group }: { group: Group }) {
@@ -47,7 +47,7 @@ export function TwoStepNudgeCard({ group }: { group: Group }) {
   const [hidden, setHidden] = useState(false);
   const { data: twoStep } = useTwoStep({ enabled: big && !stored });
 
-  if (!big || stored || hidden || !twoStep || twoStep.enabled || !twoStep.mayEnrol) return null;
+  if (!big || stored || hidden || !twoStep || twoStep.enabled || !twoStep.live) return null;
 
   return (
     <section aria-labelledby="two-step-nudge" className="mt-4 flex flex-col gap-3 rounded-card border border-border bg-surface p-4">

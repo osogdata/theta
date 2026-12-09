@@ -21,6 +21,7 @@ import {
 } from "@/lib/hooks/useAdminUserActions";
 import { useMe } from "@/lib/hooks/useCurrentUser";
 import { useSecurityEvents } from "@/lib/hooks/useTwoStep";
+import type { SecurityEvent } from "@/lib/api/twoStep";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { formatShortDateTime, THETA_TIME_ZONE } from "@/lib/dates";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -170,8 +171,10 @@ function PersonCard({
   );
 }
 
-/** The log's kinds (`backend/src/data/two-step.ts`, `SecurityEventKind`); one not here shows as it is. */
-const EVENT_LABELS: Record<string, Extract<keyof (typeof m)["da"], `event${string}`>> = {
+type EventLabel = Extract<keyof (typeof m)["da"], `event${string}`>;
+
+/** The log's kinds (`backend/src/data/two-step.ts`, `SecurityEventKind`). */
+const EVENT_LABELS: Record<string, EventLabel> = {
   two_step_enabled: "eventTwoStepEnabled",
   two_step_disabled: "eventTwoStepDisabled",
   factor_added: "eventFactorAdded",
@@ -185,6 +188,14 @@ const EVENT_LABELS: Record<string, Extract<keyof (typeof m)["da"], `event${strin
   theta_verification_granted: "eventThetaVerificationGranted",
   theta_verification_revoked: "eventThetaVerificationRevoked",
 };
+
+/** An event's label; a kind added later reads as "Anden ændring", never as its key. */
+function eventLabel(event: SecurityEvent): EventLabel {
+  if (event.kind === "review_account_set") {
+    return event.detail.enabled === true ? "eventReviewAccountOn" : "eventReviewAccountOff";
+  }
+  return EVENT_LABELS[event.kind] ?? "eventOther";
+}
 
 /**
  * THE PERSON'S SECURITY LOG (OSO-2225, spec D10): two-step changes and the
@@ -216,7 +227,7 @@ function SecurityLog({ userId }: { userId: number }) {
           {rows.map((event) => (
             <li key={event.id} className="flex flex-wrap justify-between gap-x-3 py-1.5">
               <span className="text-foreground">
-                {event.kind in EVENT_LABELS ? t[EVENT_LABELS[event.kind]] : event.kind}
+                {t[eventLabel(event)]}
                 {event.actorId !== null && event.actorId !== userId && (
                   <span className="text-muted-foreground"> ({t.securityByStaff})</span>
                 )}

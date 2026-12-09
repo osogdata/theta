@@ -39,22 +39,37 @@ function destination(): string {
 
 let leaving = false;
 
+// A page restored from the back/forward cache kept `leaving` from the visit
+// that went to the two-step screen; it may need to go again.
+if (typeof window !== "undefined") {
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) leaving = false;
+  });
+}
+
 /**
  * To the two-step screen, as a full load: everything read so far was read as
  * nobody, and the screen after it should start clean. Once per page.
+ *
+ * `assign` from a sign-in (Back returns to the form), `replace` from a page
+ * whose requests were refused: Back from the two-step screen should not land
+ * on a page that only sends the reader forward again.
  */
-export function goToTwoStep(next?: string): void {
+export function goToTwoStep(next?: string, how: "assign" | "replace" = "replace"): void {
   if (typeof window === "undefined" || leaving) return;
   if (window.location.pathname === TWO_STEP_PATH) return;
   leaving = true;
-  window.location.assign(twoStepPath(next ?? destination()));
+  window.location[how](twoStepPath(next ?? destination()));
 }
 
 /**
  * A REDEEM THAT DID NOT ACT YET (OSO-2223 review): confirming a community or
- * an event sign-up on a pending session only signs in, and keeps the token or
- * code good. The two-step screen sends it again once passed (`takeResume`).
- * Kept for this tab only, and read once.
+ * an event sign-up for an account with two-step signs in as pending, answers
+ * `403 twoStepRequired`, and keeps the token or code good. The two-step
+ * screen sends it again once passed (`takeResume`). Kept for this tab only,
+ * read once, and dropped by any other sign-in or a sign-out (`forgetResume`).
+ * The 403 names no account, so it cannot be tied to one: those drops are what
+ * keep it from being sent for somebody else.
  */
 export type TwoStepResume =
   | { kind: "eventSignup"; token: string }
@@ -62,6 +77,21 @@ export type TwoStepResume =
   | { kind: "groupCreationCode"; email: string; code: string };
 
 const RESUME_KEY = "theta-two-step-resume";
+
+/**
+ * The redeems that answer `twoStepRequired` to the caller, which keeps the
+ * redeem before going on (`pendingTwoStep`); the transport leaves them be.
+ */
+const CALLER_KEEPS = ["/event-signups/redeem", "/group-creation-requests/redeem", "/group-creation-requests/redeem-code"];
+
+/** Drop a kept redeem: signed out, signed in anew, or passed somewhere else. */
+export function forgetResume(): void {
+  try {
+    window.sessionStorage.removeItem(RESUME_KEY);
+  } catch {
+    // No storage: nothing was kept.
+  }
+}
 
 /** The redeem to send again, and the page it was pressed on; gone once read. */
 export function takeResume(): { resume: TwoStepResume; from: string } | null {
@@ -77,34 +107,50 @@ export function takeResume(): { resume: TwoStepResume; from: string } | null {
 /**
  * A sign-in answered a PENDING session: off to the two-step screen, and the
  * caller never resolves, so its button keeps saying "Logger ind…" until the
- * page is gone (rather than routing on to a page that would refuse it).
+ * page is gone (rather than routing on to a page that would refuse it). The
+ * redeem to send again is written first; any older one is dropped.
  */
 export function pendingTwoStep(next?: string, resume?: TwoStepResume): Promise<never> {
-  if (resume && typeof window !== "undefined") {
-    try {
-      const from = `${window.location.pathname}${window.location.search}`;
-      window.sessionStorage.setItem(RESUME_KEY, JSON.stringify({ resume, from }));
-    } catch {
-      // No storage: after the two-step screen the reader presses again.
+  if (typeof window !== "undefined") {
+    forgetResume();
+    if (resume) {
+      try {
+        const from = `${window.location.pathname}${window.location.search}`;
+        window.sessionStorage.setItem(RESUME_KEY, JSON.stringify({ resume, from }));
+      } catch {
+        // No storage: after the two-step screen the reader presses again.
+      }
     }
   }
-  goToTwoStep(next);
+  goToTwoStep(next, "assign");
   return new Promise<never>(() => {});
 }
 
 /**
- * Any request refused with `twoStepRequired`. Not on a sign-in page: one may
+ * Any request refused with `twoStepRequired`, but for a redeem the caller
+ * keeps (`CALLER_KEEPS`). Not on a sign-in page: one may
  * have been reached by Back from the two-step screen, and pushing the reader
  * forward again would trap them there (the screen has "Log ud").
  */
-export function noteTwoStepRequired(): void {
+export function noteTwoStepRequired(url: string): void {
   if (typeof window === "undefined" || window.location.pathname.startsWith("/login")) return;
+  if (CALLER_KEEPS.some((path) => new URL(url, window.location.origin).pathname.endsWith(path))) return;
   goToTwoStep();
 }
 
 /* THE STEP-UP SHEET */
 
 let stepUp: { promise: Promise<boolean>; resolve: (passed: boolean) => void } | null = null;
+let passedAt = 0;
+
+/**
+ * A step-up was passed after `sentAt` (`Date.now()` when a refused request
+ * went out): the refusal is older than the check, so the request is simply
+ * sent again rather than asking a second time.
+ */
+export function stepUpPassedSince(sentAt: number): boolean {
+  return passedAt > sentAt;
+}
 const listeners = new Set<() => void>();
 
 /**
@@ -127,6 +173,7 @@ export function finishStepUp(passed: boolean): void {
   const open = stepUp;
   if (!open) return;
   stepUp = null;
+  if (passed) passedAt = Date.now();
   listeners.forEach((l) => l());
   open.resolve(passed);
 }

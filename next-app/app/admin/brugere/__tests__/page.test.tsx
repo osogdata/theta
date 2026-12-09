@@ -69,6 +69,18 @@ const server = setupServer(
       meta,
     }),
   ),
+  // The security log (OSO-2225): a staff act, one by the person, one of a kind added later.
+  http.get("*/api/v1/admin/users/:id/security-events", () =>
+    HttpResponse.json({
+      data: [
+        { id: 3, kind: "review_account_set", actorId: 1, detail: { enabled: true }, createdAt: "2026-12-09T10:00:00.000Z" },
+        { id: 2, kind: "factor_added", actorId: 42, detail: {}, createdAt: "2026-12-08T10:00:00.000Z" },
+        { id: 1, kind: "something_new", actorId: null, detail: {}, createdAt: "2026-12-07T10:00:00.000Z" },
+      ],
+      page: { nextCursor: null, prevCursor: null, hasMore: false },
+      meta,
+    }),
+  ),
   http.delete("*/api/v1/admin/users/42", () => {
     deletes += 1;
     return new HttpResponse(null, { status: 204 });
@@ -133,6 +145,16 @@ describe("/admin/brugere", () => {
     expect(await screen.findByText("Suspensionen er ophævet.")).toBeInTheDocument();
     expect(await screen.findByText("Aktiv")).toBeInTheDocument();
     expect(lifts).toBe(1);
+  });
+
+  it("shows the person's security log in words, a kind it does not know included", async () => {
+    renderPage();
+    lookUp("42");
+    expect(await screen.findByText("App-review-konto slået til")).toBeInTheDocument();
+    expect(screen.getByText("Metode tilføjet")).toBeInTheDocument();
+    expect(screen.getByText("Anden ændring")).toBeInTheDocument();
+    expect(screen.queryByText(/something_new/)).toBeNull();
+    expect(screen.getAllByText("(af personalet)")).toHaveLength(1);
   });
 
   it("says 'until lifted' for a suspension with no end", async () => {

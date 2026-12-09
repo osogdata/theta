@@ -126,8 +126,8 @@ export default function KontoPage() {
               {me?.hasPassword === false ? t.choose : t.change}
             </button>
           </div>
-          {/* Before `THETA_TWO_STEP_FROM` only staff may turn it on, so a member sees no row (D13). */}
-          {twoStep && (twoStep.enabled || twoStep.mayEnrol) && (
+          {/* Before `THETA_TWO_STEP_FROM` (`live`) a member sees no row (D13); staff come from the /admin lock. */}
+          {twoStep && (twoStep.enabled || twoStep.live) && (
             <SecurityRow
               href="/indstillinger/konto/totrinsbekraeftelse"
               label={t.twoFactor}

@@ -3,6 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { Dialog, DialogBody, DialogHeader, DialogTitle } from "@/components/ui/Dialog";
 import { Loader } from "@/components/ui/Loading";
+import { Button } from "@/components/ui/Button";
 import { TwoStepChallenge, firstView, type TwoStepView } from "@/components/TwoStepChallenge";
 import { useTwoStep } from "@/lib/hooks/useTwoStep";
 import { finishStepUp, stepUpOpen, subscribeToStepUp } from "@/lib/twoStep";
@@ -26,24 +27,26 @@ function StepUpSheet() {
   const t = useT(m);
   const tc = useT(common);
   const twoStep = useTwoStep();
-  const [view, setView] = useState<TwoStepView | null>(null);
+  // The views walked to, so ‹ goes back one at a time, as Back does on the two-step screen.
+  const [trail, setTrail] = useState<TwoStepView[]>([]);
   const methods = twoStep.data?.methods;
   const first = methods ? firstView(methods) : null;
+  const view = trail.at(-1) ?? first;
   const close = () => finishStepUp(false);
 
   return (
     <Dialog open onClose={close} className="max-w-md" label={methods ? undefined : t.stepUpTitle}>
       <DialogHeader
         onClose={close}
-        onBack={view && view !== first ? () => setView(null) : undefined}
+        onBack={trail.length > 0 ? () => setTrail((walked) => walked.slice(0, -1)) : undefined}
         backLabel={tc.back}
       />
       <DialogBody>
-        {methods && first ? (
+        {methods && view ? (
           <TwoStepChallenge
             methods={methods}
-            view={view ?? first}
-            onView={setView}
+            view={view}
+            onView={(next) => setTrail((walked) => [...walked, next])}
             codeHeading={t.stepUpTitle}
             codeIntro={t.stepUpIntro}
             heading={(text, id) => (
@@ -54,9 +57,14 @@ function StepUpSheet() {
             onVerified={() => finishStepUp(true)}
           />
         ) : twoStep.isError ? (
-          <p role="alert" className="text-sm text-destructive">
-            {tc.somethingWentWrongTryAgain}
-          </p>
+          <>
+            <p role="alert" className="text-sm text-destructive">
+              {tc.somethingWentWrongTryAgain}
+            </p>
+            <Button type="button" variant="secondary" size="md" className="mt-4" onClick={() => void twoStep.refetch()}>
+              {tc.tryAgain}
+            </Button>
+          </>
         ) : (
           <Loader fill={false} />
         )}

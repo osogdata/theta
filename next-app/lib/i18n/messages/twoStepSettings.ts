@@ -12,7 +12,7 @@ export default defineMessages({
     title: "Totrinsbekræftelse – Indstillinger",
     heading: "Totrinsbekræftelse",
     intro:
-      "Når totrinsbekræftelse er slået til, skal du også bruge en kode fra en godkendelsesapp, når du logger ind på en ny enhed. Så er din adgangskode eller en kode fra din mail ikke nok alene.",
+      "Når totrinsbekræftelse er slået til, skal du også bruge en kode fra en godkendelsesapp, når du logger ind. Så er din adgangskode eller en kode fra din mail ikke nok alene.",
     statusOn: "Totrinsbekræftelse er slået til.",
     statusOff: "Totrinsbekræftelse er slået fra.",
     notOpen: "Totrinsbekræftelse kan ikke slås til endnu.",
@@ -29,7 +29,7 @@ export default defineMessages({
     nameLabel: "Navn",
     removeLabel: (name: string) => `Fjern ${name}`,
     removeTitle: (name: string) => `Fjern ${name}?`,
-    removeBody: "Næste gang du logger ind på en ny enhed, skal du bruge en anden metode eller en reservekode.",
+    removeBody: "Næste gang du logger ind, skal du bruge en anden metode eller en reservekode.",
     removeLastBody:
       "Det er din sidste metode, så totrinsbekræftelse bliver slået fra, og dine reservekoder holder op med at virke.",
     turnOn: "Slå til med en godkendelsesapp",
@@ -91,7 +91,7 @@ export default defineMessages({
     title: "Two-step verification – Settings",
     heading: "Two-step verification",
     intro:
-      "With two-step verification on, you also need a code from an authenticator app when you sign in on a new device. Your password or a code from your email is then not enough on its own.",
+      "With two-step verification on, you also need a code from an authenticator app when you sign in. Your password or a code from your email is then not enough on its own.",
     statusOn: "Two-step verification is on.",
     statusOff: "Two-step verification is off.",
     notOpen: "Two-step verification can't be turned on yet.",
@@ -108,7 +108,7 @@ export default defineMessages({
     nameLabel: "Name",
     removeLabel: (name) => `Remove ${name}`,
     removeTitle: (name) => `Remove ${name}?`,
-    removeBody: "Next time you sign in on a new device, you'll need another method or a recovery code.",
+    removeBody: "Next time you sign in, you'll need another method or a recovery code.",
     removeLastBody:
       "It's your last method, so two-step verification will be turned off and your recovery codes will stop working.",
     turnOn: "Turn on with an authenticator app",
@@ -170,7 +170,7 @@ export default defineMessages({
     title: "Totrinsbekræftelse – Indstillinger",
     heading: "Totrinsbekræftelse",
     intro:
-      "Når totrinsbekræftelse er slået til, skal du også bruge en kode fra en godkendelsesapp, når du logger ind på en ny enhed. Så er din adgangskode eller en kode fra din mail ikke nok alene.",
+      "Når totrinsbekræftelse er slået til, skal du også bruge en kode fra en godkendelsesapp, når du logger ind. Så er din adgangskode eller en kode fra din mail ikke nok alene.",
     statusOn: "Totrinsbekræftelse er slået til.",
     statusOff: "Totrinsbekræftelse er slået fra.",
     notOpen: "Totrinsbekræftelse kan ikke slås til endnu.",
@@ -187,7 +187,7 @@ export default defineMessages({
     nameLabel: "Navn",
     removeLabel: (name) => `Fjern ${name}`,
     removeTitle: (name) => `Fjern ${name}?`,
-    removeBody: "Næste gang du logger ind på en ny enhed, skal du bruge en anden metode eller en reservekode.",
+    removeBody: "Næste gang du logger ind, skal du bruge en anden metode eller en reservekode.",
     removeLastBody:
       "Det er din sidste metode, så totrinsbekræftelse bliver slået fra, og dine reservekoder holder op med at virke.",
     turnOn: "Slå til med en godkendelsesapp",
