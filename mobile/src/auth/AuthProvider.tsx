@@ -60,7 +60,15 @@ export type Me = {
   verification?: { isVerified: boolean; method: "mitid" | "theta" | null; requiredFrom: string | null; enforced: boolean };
   /** A name already set may change once in 30 days: when the next change is allowed, null when it is now (optional: older servers omit it). */
   nameChangeAvailableAt?: string | null;
+  /**
+   * "Navn bekræftet" (tier 2): the legal name, from MitID or typed by Theta from an ID, while the
+   * person shows a confirmed name; null when off. Only on Me and the profile (optional: older servers omit it).
+   */
+  verifiedName?: VerifiedName | null;
 };
+
+/** A confirmed name's legal name and where it came from. */
+export type VerifiedName = { legalName: string; source: "mitid" | "theta" };
 
 /** Why the login screen is showing, when it is not a plain launch: worded in src/i18n/messages/auth.ts. */
 export type SignedOutNotice = "loggedOut" | "loginBroken" | "accountDeleted" | "linkRetired";

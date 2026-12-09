@@ -15,6 +15,7 @@ import { useShell } from "../shell/Shell";
 import { SettingsTabs } from "./SettingsTabs";
 import { useConfirm } from "../ui/confirm";
 import { MitidTroubleSection } from "./MitidTrouble";
+import { ConfirmedNameSection } from "./ConfirmedName";
 import { ButtonRow, FieldRow, ListScreen, Section, SwitchRow, ValueRow } from "../ui/List";
 import v from "../i18n/messages/verification";
 import dm from "../i18n/messages/dm";
@@ -80,6 +81,16 @@ export function VerificationScreen() {
   const thetaAt = profile.data?.thetaVerifiedAt ?? mine.data?.thetaVerifiedAt ?? null;
   const day = (iso: string) => new Intl.DateTimeFormat(intlTag, { day: "numeric", month: "long", year: "numeric" }).format(new Date(iso));
   const rule = gate.verification?.requiredFrom && !gate.verification.isVerified ? gate.verification : null;
+  // "Bekræftet navn" (tier 2), for the verified: /me's, else the profile's (a server where /me has none yet).
+  const confirmedName = (
+    <ConfirmedNameSection
+      me={me}
+      verifiedName={me.verifiedName ?? profile.data?.verifiedName ?? null}
+      viaMitid={!!verifiedAt}
+      shown={{ firstName: profile.data?.firstName ?? null, lastName: profile.data?.lastName ?? null }}
+      mitid={mitid}
+    />
+  );
 
   const sendRequest = async () => {
     // `disabled` lands a render late: two taps in one frame would both send.
@@ -155,6 +166,7 @@ export function VerificationScreen() {
               hint={tm.confirmedWithMitid(day(verifiedAt))}
             />
           </Section>
+          {confirmedName}
           <Section footer={tm.removeExplained}>
             <ButtonRow label={removing ? tm.removing : tm.remove} destructive busy={removing} onPress={remove} />
           </Section>
@@ -162,9 +174,12 @@ export function VerificationScreen() {
       ) : (
         <>
           {thetaAt ? (
-            <Section title={tv.thetaHeading} footer={tv.thetaExplained}>
-              <ValueRow icon="shield-checkmark" label={tv.thetaVerified} hint={tv.thetaVerifiedHint(day(thetaAt))} />
-            </Section>
+            <>
+              <Section title={tv.thetaHeading} footer={tv.thetaExplained}>
+                <ValueRow icon="shield-checkmark" label={tv.thetaVerified} hint={tv.thetaVerifiedHint(day(thetaAt))} />
+              </Section>
+              {confirmedName}
+            </>
           ) : (
             <Section
               title={tm.mitidHeading}

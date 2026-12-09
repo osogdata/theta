@@ -53,6 +53,20 @@ export function settingsCalls(call: Call) {
     /** OSO-1606: move the MitID verification here from the account that has it; `token` came on the `409 cprAlreadyBound`. */
     takeOverMitid: (token: string) =>
       call<{ verifiedAt: string; completed?: S["VerificationCompleted"] }>({ method: "POST", path: "/me/identity-verification/takeover", body: { token } }),
+    /**
+     * "Navn bekræftet": the name purpose's end of the same MitID app flow (`startMitidAppFlow` starts it).
+     * The words of MitID's name and a sealed ten-minute token; nothing is stored yet. 422: refused, in the server's words.
+     */
+    completeVerifiedNameAppFlow: (code: string, state: string) =>
+      call<S["VerifiedNameOffer"]>({ method: "POST", path: "/me/verified-name/app-flow/complete", body: { code, state } }),
+    /**
+     * Save a pick: `first` and `last` index words of the legal name, `first < last`. With `token` it turns the
+     * confirmed name on; without, it re-picks words of the stored name (409 inside the 30-day name wait, dated).
+     */
+    putVerifiedName: (body: { token?: string; first: number; last: number }) =>
+      call<unknown>({ method: "PUT", path: "/me/verified-name", body }),
+    /** 204: off, and the 30-day name wait starts. */
+    deleteVerifiedName: () => call<null>({ method: "DELETE", path: "/me/verified-name" }),
     /** OSO-1577: how the caller is verified, their request for the meeting, and what is kept until they are verified. */
     myVerification: () => call<S["MyIdentityVerification"]>({ method: "GET", path: "/me/verification" }),
     /** Ask for the meeting ("Verificeret af Theta"). 409: one is already open, or the caller is verified. */

@@ -1,7 +1,7 @@
 import * as Sentry from "@sentry/react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import * as WebBrowser from "expo-web-browser";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Alert, AppState, Platform } from "react-native";
 
 import { useAuthMaybe, type Me } from "../auth/AuthProvider";
@@ -18,7 +18,7 @@ import verificationMessages from "../i18n/messages/verification";
 import dmMessages from "../i18n/messages/dm";
 import { closeVerificationSheet } from "../verification/gate";
 import { profileKey } from "../profile/hooks";
-import { MITID_RETURN, mitidLink } from "../shell/routes";
+import { MITID_RESUME_PATH, MITID_RETURN, mitidLink } from "../shell/routes";
 import { useToast } from "../ui/Toast";
 import { serverMessage } from "../comments/hooks";
 import common from "../i18n/messages/common";
@@ -55,15 +55,28 @@ import { mitidEarlier, mitidFailure, mitidLinkDetail, mitidOlderLink, mitidRefus
  * A MITID THAT VERIFIES ANOTHER ACCOUNT (OSO-1606) comes back as an offer: a
  * masked address of that account and a token. The member is asked, and a yes
  * moves the verification here (`move`); the outcome is shown as any other.
+ *
+ * TWO PURPOSES, ONE FLOW. "Navn bekræftet" reads the legal name from the same
+ * MitID: `start(web, "name")` starts it as verifying does, and the purpose
+ * rides on the flow record (on disk too, so a cold start's link completes it
+ * the same way). Its code goes to `/me/verified-name/app-flow/complete`, which
+ * stores nothing and answers the name's words and a ten-minute token; that
+ * offer is handed to Indstillinger › Verificering (`useNameOffer`), where the
+ * member picks the words to show. A flow without a purpose on its record is
+ * verifying, as every record written before this was.
  */
+export type MitidPurpose = "verify" | "name";
+/** The words of MitID's name and the sealed token for `PUT /me/verified-name`; `at`: when it came (it lasts ten minutes). */
+export type NameOffer = { token: string; words: string[]; at: number };
 type Takeover = { maskedEmail: string; token: string };
 /** `again`: the link came from an older attempt's tab and cannot answer; `start` opens MitID once more (logic.ts `mitidOlderLink`). */
 /** `text`: the server's own words for a refusal it explains (under 18, a MitID moved too recently), shown instead of `failed`'s. */
-type Outcome = "verified" | "cancelled" | "unavailable" | "again" | { failed: MitidMessage; text?: string } | { takeover: Takeover };
+type Outcome = "verified" | "cancelled" | "unavailable" | "again" | { failed: MitidMessage; text?: string } | { takeover: Takeover } | { name: NameOffer };
 /** A flow started by a page's MitID button: its path (the fallback), and its WebView's reload. */
 type WebStart = { path: string; reload: () => void };
 /** `outcomeState`: the state whose link made `outcome` — the record's own, or an earlier attempt's. */
-type Flow = MitidFlowRecord & { web?: WebStart; outcome?: Promise<Outcome>; outcomeState?: string };
+/** `purpose`: "name" for the confirmed name's flow; absent is verifying. */
+type Flow = MitidFlowRecord & { purpose?: "name"; web?: WebStart; outcome?: Promise<Outcome>; outcomeState?: string };
 
 type Completed = {
   joins: { group: { name: string }; status: "active" | "pending" }[];
@@ -94,10 +107,35 @@ const getRecord = () => (record === undefined ? (record = readStored<Flow>(MITID
 /** On disk only while no link was taken: a taken flow's later links are memory's to answer. */
 const setRecord = (r: Flow | null) => {
   record = r;
-  writeStored(MITID_FLOW, r && !r.outcome ? { state: r.state, userId: r.userId, startedAt: r.startedAt, earlier: r.earlier } : null);
+  writeStored(MITID_FLOW, r && !r.outcome ? { state: r.state, userId: r.userId, startedAt: r.startedAt, earlier: r.earlier, purpose: r.purpose } : null);
 };
 
-export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, openPath: (path: string) => void): { busy: boolean; start: (web?: WebStart) => Promise<void> } {
+/**
+ * The name purpose's offer, until Indstillinger › Verificering takes it: the
+ * screen that asked may be gone by the time the link comes (a cold start),
+ * so it waits here and the screen is opened for it.
+ */
+let nameOffer: NameOffer | null = null;
+const nameSubs = new Set<() => void>();
+const setNameOffer = (o: NameOffer | null) => {
+  nameOffer = o;
+  for (const f of nameSubs) f();
+};
+const subscribeNameOffer = (f: () => void) => {
+  nameSubs.add(f);
+  return () => void nameSubs.delete(f);
+};
+/** The offer MitID's name purpose brought, and a way to drop it once saved or cancelled. */
+export function useNameOffer(): { offer: NameOffer | null; clear: () => void } {
+  const offer = useSyncExternalStore(subscribeNameOffer, () => nameOffer);
+  return useMemo(() => ({ offer, clear: () => setNameOffer(null) }), [offer]);
+}
+
+export function useMitidFlow(
+  me: Me | null,
+  openWeb: (path: string) => void,
+  openPath: (path: string) => void,
+): { busy: boolean; start: (web?: WebStart, purpose?: MitidPurpose) => Promise<void> } {
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
@@ -112,7 +150,13 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
   const meId = me?.id;
 
   // Signed out, the shell unmounts: the next read of the record is the disk's, which forgetEverything emptied.
-  useEffect(() => () => void (record = undefined), []);
+  useEffect(
+    () => () => {
+      record = undefined;
+      setNameOffer(null);
+    },
+    [],
+  );
 
   const reread = useCallback(() => {
     // Whatever the answer: a 201 lost on the way must not leave the screens saying "not verified".
@@ -148,7 +192,13 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
       const outcome =
         "reason" in back
           ? Promise.resolve(failed(back.reason, back.detail))
-          : exchangeOnceMore(() => api.completeMitidAppFlow(back.code, back.state)).then(
+          : rec!.purpose === "name"
+            ? // Nothing is stored by this call: no profile to read again.
+              exchangeOnceMore(() => api.completeVerifiedNameAppFlow(back.code, back.state)).then(
+                (res): Outcome => ({ name: { token: res.data.token, words: res.data.words, at: Date.now() } }),
+                (err) => nameRefusal(err) ?? apiFailed("complete", err),
+              )
+            : exchangeOnceMore(() => api.completeMitidAppFlow(back.code, back.state)).then(
               (res): Outcome => {
                 // What was kept until now (OSO-1577): the joins and the launch page's groups it just ran.
                 completed = res.data?.completed ?? null;
@@ -207,6 +257,11 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
         openWeb(`${path}${path.includes("?") ? "&" : "?"}web=1`);
       } else if (r === "cancelled" || r === "again") {
         // Their own choice: nothing is said.
+      } else if ("name" in r) {
+        // To the picker on Indstillinger › Verificering; opened for it when it is not on screen.
+        const shown = nameSubs.size > 0;
+        setNameOffer(r.name);
+        if (!shown) openPath(MITID_RESUME_PATH);
       } else if ("takeover" in r) {
         const text = [tm.takeoverBody(r.takeover.maskedEmail), tm.takeoverConsequence, tm.takeoverOtherAccount, tm.takeoverOtherEmail];
         Alert.alert(tm.takeoverTitle, text.join("\n\n"), [
@@ -222,7 +277,7 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
   }, [show]);
 
   // `start` again from the prompt below, which `start` itself shows.
-  const startRef = useRef<(web?: WebStart) => Promise<void>>(async () => {});
+  const startRef = useRef<(web?: WebStart, purpose?: MitidPurpose) => Promise<void>>(async () => {});
 
   /**
    * ANDROID: THETA IS IN FRONT AGAIN, AND NO LINK CAME (`dismiss` with no link).
@@ -235,12 +290,12 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
    * attempt answerable (`earlier`), so a link from the old tab still counts.
    */
   const promptStillOpen = useCallback(
-    (state: string, web?: WebStart) => {
+    (state: string, web?: WebStart, purpose?: MitidPurpose) => {
       setTimeout(() => {
         if (AppState.currentState !== "active" || running.current || !mitidStillOpen(getRecord(), state, Date.now())) return;
         Alert.alert(tm.stillOpenTitle, tm.stillOpenBody, [
           { text: tc.close, style: "cancel" },
-          { text: tm.startOver, onPress: () => void startRef.current(web) },
+          { text: tm.startOver, onPress: () => void startRef.current(web, purpose) },
         ]);
       }, STILL_OPEN_AFTER_MS);
     },
@@ -248,7 +303,7 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
   );
 
   const start = useCallback(
-    async (web?: WebStart) => {
+    async (web?: WebStart, purpose: MitidPurpose = "verify") => {
       // The flow this tap began, for the prompt above.
       let begun: string | undefined;
       // null: Android's `dismiss` with no link yet — the record waits for a late one, which `take` shows.
@@ -257,9 +312,10 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
         try {
           ({ authorizeUrl, state } = (await api.startMitidAppFlow()).data);
         } catch (err) {
-          return err instanceof ApiError && err.status === 404 ? "unavailable" : apiFailed("start", err);
+          // A server without the app flow: the web's /verificer for verifying; the name has no such way back.
+          return err instanceof ApiError && err.status === 404 && purpose === "verify" ? "unavailable" : apiFailed("start", err);
         }
-        setRecord({ state, userId: meId!, startedAt: Date.now(), web, earlier });
+        setRecord({ state, userId: meId!, startedAt: Date.now(), web, earlier, ...(purpose === "name" && { purpose }) });
         Sentry.addBreadcrumb({ category: "mitid", message: "start", data: { earlier: earlier.length, prevAnswered } });
         begun = state;
         // Fixture mode (Maestro on a simulator) cannot finish a real MitID login:
@@ -287,8 +343,10 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
       if (running.current || meId === undefined) return;
       running.current = true;
       setBusy(true);
-      // The attempts this one replaces, still answered (logic.ts `mitidEarlier`) — not one that made its outcome.
-      const earlier = mitidEarlier(getRecord(), meId, Date.now());
+      // The attempts this one replaces, still answered (logic.ts `mitidEarlier`), not one that made its outcome,
+      // and only one of the same purpose: the record's purpose decides where its links' codes go.
+      const prev = getRecord();
+      const earlier = (prev?.purpose ?? "verify") === purpose ? mitidEarlier(prev, meId, Date.now()) : [];
       // An answered attempt is not kept in `earlier`: its link arriving again would be refused (THETA-MOBILE-12).
       const prevAnswered = !!getRecord()?.outcome;
       setRecord(null); // first: a taken or expired flow no longer answers
@@ -303,7 +361,7 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
         // A flow that ended without taking a link forgets it — an abandoned one must not complete later.
         if (r !== null && !record?.outcome) setRecord(null);
         if (r !== null) show(r, web);
-        else if (begun) promptStillOpen(begun, web);
+        else if (begun) promptStillOpen(begun, web, purpose);
       } finally {
         running.current = false;
         setBusy(false);
@@ -374,6 +432,17 @@ function inFront(maxMs: number): Promise<void> {
     const timer = setTimeout(done, maxMs);
     const sub = AppState.addEventListener("change", (s) => s === "active" && done());
   });
+}
+
+/**
+ * The name purpose's refusals, in the server's words and not reported: a 422
+ * (no name in MitID's answer, a MitID that is not this account's), or a 403/409
+ * it explains. Null for anything else, which goes the way verifying's does.
+ */
+function nameRefusal(err: unknown): Outcome | null {
+  if (!(err instanceof ApiError) || ![403, 409, 422].includes(err.status)) return null;
+  const said = serverMessage(err, "");
+  return said ? { failed: "unexpected", text: said } : null;
 }
 
 /** A refused call by its problem code; status 0 is the network. */

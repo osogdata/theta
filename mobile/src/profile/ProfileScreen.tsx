@@ -71,6 +71,7 @@ import { GroupTile } from "../groups/GroupTile";
 import { useMessagePerson } from "./useMessagePerson";
 import { serverMessage } from "../comments/hooks";
 import { VerifiedBadge } from "./MitidBadge";
+import verifiedNameMessages from "../i18n/messages/verifiedName";
 import { MitidAsk } from "../screens/ProfileCards";
 import { CARD_INSET, GUTTER } from "../ui/layout";
 import { HEADER_END_ICON, HeaderEnd } from "../ui/HeaderButtons";
@@ -334,7 +335,7 @@ export function ProfileScreen({ id }: { id: number }) {
               <Text accessibilityRole="header" style={[styles.name, { color: t.text }]}>
                 {profile.name}
               </Text>
-              <VerifiedBadge mitIdVerifiedAt={profile.mitIdVerifiedAt} thetaVerifiedAt={profile.thetaVerifiedAt} />
+              <VerifiedBadge mitIdVerifiedAt={profile.mitIdVerifiedAt} thetaVerifiedAt={profile.thetaVerifiedAt} verifiedName={profile.verifiedName} />
               {profile.bioText ? <Text style={{ color: t.muted, fontSize: 15, lineHeight: 21 }}>{profile.bioText}</Text> : null}
               {loc && (
                 <View style={styles.place}>
@@ -620,6 +621,7 @@ function InlineEditor({ profile, t, onDone }: { profile: UserProfile; t: Theme; 
   const tm = useT(m);
   const tc = useT(common);
   const tl = useT(linkMessages);
+  const tn = useT(verifiedNameMessages);
   const locale = useLocale();
   const intlTag = useIntlTag();
   const toast = useToast();
@@ -629,7 +631,12 @@ function InlineEditor({ profile, t, onDone }: { profile: UserProfile; t: Theme; 
   // A name already set changes once in 30 days (`Me.nameChangeAvailableAt`): till then the halves are read-only.
   const me = auth?.state.status === "signedIn" ? auth.state.me : null;
   const nameLockedUntil = me?.nameChangeAvailableAt && Date.parse(me.nameChangeAvailableAt) > Date.now() ? me.nameChangeAvailableAt : null;
-  const nameLine = nameLockedUntil
+  // "Navn bekræftet" is on: the name is the legal name's words, changed only on Indstillinger › Verificering.
+  const nameConfirmed = !!(me?.verifiedName ?? profile.verifiedName);
+  const nameReadOnly = nameConfirmed || !!nameLockedUntil;
+  const nameLine = nameConfirmed
+    ? tn.lockedHint
+    : nameLockedUntil
     ? tm.nameChangeAvailable(new Intl.DateTimeFormat(intlTag, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Copenhagen" }).format(new Date(nameLockedUntil)))
     : tm.nameChangeOncePerMonth;
   /** The server's refusal of the name (409: changed too recently), under the fields till the next save. */
@@ -656,7 +663,8 @@ function InlineEditor({ profile, t, onDone }: { profile: UserProfile; t: Theme; 
     setNameRefused(null);
     try {
       // §1.7: `null` clears — an emptied half really removes it. A locked name is not sent at all.
-      const name = nameLockedUntil ? {} : { firstName: first.trim() || null, lastName: last.trim() || null };
+      // Nor a confirmed one: the server refuses free-text names while it is on.
+      const name = nameReadOnly ? {} : { firstName: first.trim() || null, lastName: last.trim() || null };
       await updateMe({ ...name, bioText: bio, baseLocation: place, ...(linksDiffer(profile.links ?? [], linkList) ? { links: linkList } : {}) });
       toast(tm.saved);
       onDone();
@@ -677,11 +685,11 @@ function InlineEditor({ profile, t, onDone }: { profile: UserProfile; t: Theme; 
       <View style={{ flexDirection: "row", gap: 8 }}>
         <View style={{ flex: 1, gap: 4 }}>
           <FieldName style={[styles.label, { color: t.muted }]}>{tm.firstNames}</FieldName>
-          <TextField value={first} onChangeText={setFirst} editable={!nameLockedUntil} autoComplete="given-name" textContentType="givenName" accessibilityLabel={tm.firstNames} accessibilityHint={nameLockedUntil ? nameLine : undefined} style={nameLockedUntil ? { backgroundColor: t.surface2 } : undefined} />
+          <TextField value={first} onChangeText={setFirst} editable={!nameReadOnly} autoComplete="given-name" textContentType="givenName" accessibilityLabel={tm.firstNames} accessibilityHint={nameReadOnly ? nameLine : undefined} style={nameReadOnly ? { backgroundColor: t.surface2 } : undefined} />
         </View>
         <View style={{ flex: 1, gap: 4 }}>
           <FieldName style={[styles.label, { color: t.muted }]}>{tm.lastNames}</FieldName>
-          <TextField value={last} onChangeText={setLast} editable={!nameLockedUntil} autoComplete="family-name" textContentType="familyName" accessibilityLabel={tm.lastNames} accessibilityHint={nameLockedUntil ? nameLine : undefined} style={nameLockedUntil ? { backgroundColor: t.surface2 } : undefined} />
+          <TextField value={last} onChangeText={setLast} editable={!nameReadOnly} autoComplete="family-name" textContentType="familyName" accessibilityLabel={tm.lastNames} accessibilityHint={nameReadOnly ? nameLine : undefined} style={nameReadOnly ? { backgroundColor: t.surface2 } : undefined} />
         </View>
       </View>
       <Text style={{ color: t.subtle, fontSize: 12 }}>{tm.realNameHint}</Text>

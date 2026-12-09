@@ -67,9 +67,9 @@ export function ProfileCard({ t, profile }: { t: Theme; profile: UserProfile }) 
           <AvatarImage url={profile.avatar?.large} size={58} />
         </View>
         <Text style={[styles.profileName, { color: t.text }]}>{profile.name}</Text>
-        {/* The profile's own badge (ProfileScreen): MitID, or "Verificeret af Theta". */}
+        {/* The profile's own badges (ProfileScreen): "Verificeret person", and "Navn bekræftet" with the full name. */}
         <View style={styles.badge}>
-          <VerifiedBadge mitIdVerifiedAt={profile.mitIdVerifiedAt} thetaVerifiedAt={profile.thetaVerifiedAt} />
+          <VerifiedBadge mitIdVerifiedAt={profile.mitIdVerifiedAt} thetaVerifiedAt={profile.thetaVerifiedAt} verifiedName={profile.verifiedName} />
         </View>
         {bio ? <Text numberOfLines={3} style={[styles.small, { color: t.text }]}>{bio}</Text> : null}
         {ask ? <Text style={[styles.small, styles.italic, { color: t.subtle }]}>{ask}</Text> : null}

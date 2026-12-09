@@ -46,6 +46,8 @@ export const OPEN_TO_UNVERIFIED: readonly string[] = [
   "PUT /me/blocks/:userId",
   "DELETE /me/blocks/:userId",
   "DELETE /me/verifications/:slug",
+  // A confirmed name turned off: taking your own back, as the server's list.
+  "DELETE /me/verified-name",
   "DELETE /me/connected-apps/:slug",
   "POST /uploads",
   "PUT /news/prefs",

@@ -242,6 +242,7 @@ function profile(id: number): UserProfile | null {
     createdAt: new Date(Date.now() - 86_400_000 * 400).toISOString(),
     mitIdVerifiedAt: p.verified ? new Date(Date.now() - 86_400_000 * 60).toISOString() : null,
     thetaVerifiedAt: null,
+    verifiedName: null,
     postCount: 12,
     commentCount: 40,
     groups: shared,

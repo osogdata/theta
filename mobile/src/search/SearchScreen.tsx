@@ -35,6 +35,8 @@ import type { SearchHit, SearchType } from "./api";
 import { Ionicons } from "../ui/icons";
 import { EDGE } from "../ui/layout";
 import { LoadFailed } from "../ui/LoadFailed";
+import { NameBadge } from "../profile/MitidBadge";
+import verifiedName from "../i18n/messages/verifiedName";
 
 /** The server's own floor (`GET /search`): below it the answer is an empty page. */
 const MIN_TERM = 1;
@@ -353,6 +355,7 @@ function HitRow({ hit, onPress }: { hit: SearchHit; onPress: () => void }) {
   const t = useTheme();
   const tm = useT(m);
   const tr = useT(rowMessages);
+  const tn = useT(verifiedName);
   const locale = useLocale();
   let leading: React.ReactNode;
   let name: string;
@@ -360,6 +363,8 @@ function HitRow({ hit, onPress }: { hit: SearchHit; onPress: () => void }) {
   let snippet: React.ReactNode = null;
   let snippetText: string | null = null;
   let heading: string | null = null;
+  // "Navn bekræftet" by a person's name: a person, or a post's or comment's author when not anonymous.
+  let confirmed = false;
   if (hit.resultType === "post" && hit.author === undefined) {
     // A server older than OSO-499 (the app can be updated before it): no
     // author field at all — which is not anonymous — so the row as it was.
@@ -373,6 +378,7 @@ function HitRow({ hit, onPress }: { hit: SearchHit; onPress: () => void }) {
   } else if (hit.resultType === "post" || hit.resultType === "comment") {
     leading = <Avatar user={hit.author} size={40} />;
     name = hit.author?.name ?? tm.anonymous;
+    confirmed = !!hit.author?.nameVerified;
     // A comment whose text matched (OSO-1583) is a post's row that says so.
     const comment = hit.resultType === "comment";
     meta = [comment ? tr.commentInGroup(hit.group.name) : tm.postInGroup(hit.group.name), timeAgo(hit.createdAt, locale)];
@@ -398,6 +404,7 @@ function HitRow({ hit, onPress }: { hit: SearchHit; onPress: () => void }) {
     // A person (OSO-1427): their face, and the groups you share, "2 fælles grupper · Dagens Fugl, Hestebønner".
     leading = <Avatar user={hit.user} size={40} />;
     name = hit.title;
+    confirmed = !!hit.user.nameVerified;
     meta = hit.sharedGroups
       ? [tr.sharedGroups(hit.sharedGroups.total), hit.sharedGroups.groups.map((g) => g.name).join(", ")]
       : [tr.person];
@@ -427,14 +434,17 @@ function HitRow({ hit, onPress }: { hit: SearchHit; onPress: () => void }) {
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={[name, context, heading, snippetText].filter(Boolean).join(", ")}
+      accessibilityLabel={[name, confirmed && tn.badge, context, heading, snippetText].filter(Boolean).join(", ")}
       style={({ pressed }) => [styles.hit, pressed && { backgroundColor: t.surface2 }]}
     >
       {leading}
       <View style={styles.hitBody}>
-        <Text numberOfLines={1} style={{ color: t.text, fontSize: 15, fontWeight: "600" }}>
-          {name}
-        </Text>
+        <View style={styles.nameLine}>
+          <Text numberOfLines={1} style={{ color: t.text, fontSize: 15, fontWeight: "600", flexShrink: 1 }}>
+            {name}
+          </Text>
+          {confirmed && <NameBadge size={15} />}
+        </View>
         <View style={styles.meta}>
           {(hit.resultType === "post" || hit.resultType === "comment") && <GroupTile id={hit.group.id} name={hit.group.name} cover={hit.groupCoverImageUrl} size={16} />}
           <Text numberOfLines={1} style={{ color: t.muted, fontSize: 13, flexShrink: 1 }}>
@@ -457,6 +467,7 @@ function HitRow({ hit, onPress }: { hit: SearchHit; onPress: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  nameLine: { flexDirection: "row", alignItems: "center", gap: 4 },
   field: { marginHorizontal: EDGE, marginTop: 0, marginBottom: 12 },
   scopeRow: { flexDirection: "row", paddingHorizontal: EDGE, paddingBottom: 12 },
   // The pill and its × together are the 44pt the × needs.
