@@ -48,8 +48,9 @@ import { PHONE_HIDDEN_TITLE } from "@/components/SectionPageTitle";
  * staff's switch on the reported person, "Må ikke skrive til fremmede".
  *
  * Under them, the groups reported to Theta's team (OSO-1527): the same tabs
- * and the same "Markér som behandlet" / "Afvis" with a note. Acting on the
- * group itself is done by hand, outside the queue.
+ * and the same "Markér som behandlet" / "Afvis" with a note, and the group's
+ * admins, each a link to suspend them on /admin/brugere (OSO-1596). Acting
+ * on the group itself is done by hand, outside the queue.
  *
  * First, the posts and comments reported as illegal content (OSO-1594): one
  * card per post or comment with every report on it, its pictures and Theta's
@@ -225,9 +226,13 @@ function ContentReports() {
 
 /** Who reported which group, when, why, and what they wrote. */
 function GroupReportHead({ report }: { report: AdminGroupReport }) {
+  const t = useT(m);
   const tg = useT(groupReportMessages);
   const td = useT(dmQueueMessages);
-  const reporter = personNameIn(useLocale())(report.reportedBy);
+  const nameOf = personNameIn(useLocale());
+  const reporter = nameOf(report.reportedBy);
+  // `?? []`: a server from before the field (a rolling deploy).
+  const admins = report.admins ?? [];
   return (
     <>
       <ReportHeadline status={report.status}>
@@ -240,6 +245,25 @@ function GroupReportHead({ report }: { report: AdminGroupReport }) {
         <Link href={`/grupper/${report.group.slug}`} className="inline-block mt-2 text-xs font-medium text-primary hover:underline">
           {report.group.name}
         </Link>
+      )}
+      {admins.length > 0 && (
+        <div className="mt-2">
+          <p className="text-xs font-medium text-foreground">{t.groupAdmins}</p>
+          <ul className="mt-1 space-y-1">
+            {admins.map((admin) => (
+              <li key={admin.id} className="flex flex-wrap items-baseline gap-x-2 text-sm text-foreground">
+                <span>{nameOf(admin)}</span>
+                <Link
+                  href={`/admin/brugere?id=${admin.id}`}
+                  aria-label={t.openInUsersFor(nameOf(admin))}
+                  className="text-xs font-medium text-primary hover:underline"
+                >
+                  {t.openInUsers}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </>
   );

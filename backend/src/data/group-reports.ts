@@ -1,5 +1,5 @@
-import { and, desc, eq, sql } from "drizzle-orm";
-import { groupReports, groups, GROUP_REPORT_REASONS } from "../db/schema/index.ts";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { groupReports, groups, memberships, users, GROUP_REPORT_REASONS } from "../db/schema/index.ts";
 
 export { GROUP_REPORT_REASONS };
 import { timestampKey, type CursorPosition } from "../http/cursor.ts";
@@ -149,4 +149,29 @@ export async function listReportsPage(
     hasMore,
     last: tail === undefined ? null : { unpinned: false, key: timestampKey(tail.sortKey), id: tail.id },
   };
+}
+
+/**
+ * Each reported group's own active admins (OSO-1596), for the staff's link to
+ * the person on /admin/brugere. Read as the site admin, whom
+ * `memberships_select` lets see any group's members.
+ */
+export async function adminsOfGroups(
+  ctx: DataContext,
+  groupIds: number[],
+): Promise<{ groupId: number; userId: number }[]> {
+  if (groupIds.length === 0) return [];
+  return ctx.tx
+    .select({ groupId: memberships.groupId, userId: memberships.userId })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(
+      and(
+        inArray(memberships.groupId, [...new Set(groupIds)]),
+        eq(memberships.role, "admin"),
+        eq(memberships.status, "active"),
+        sql`${users.deletedAt} IS NULL`,
+      ),
+    )
+    .orderBy(asc(memberships.createdAt), asc(memberships.id));
 }

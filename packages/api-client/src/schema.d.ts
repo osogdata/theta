@@ -3367,7 +3367,7 @@ export interface paths {
         get?: never;
         /**
          * Suspender en bruger i 7 dage, 30 dage eller til det ophæves.
-         * @description Site admins only. Sets `suspended_at` and `suspended_till` and revokes every session of the person, so web and app sign out at once; sign-in refuses them until the suspension ends. Their content stays. Their MitID and CPR hashes are kept as barred for as long (`banned_identities`), so a new account cannot take their place. Suspending again replaces the end. `409 conflict` for a platform admin or yourself; 404 for an unknown user. Answers with the person as `GET /admin/users/lookup` does.
+         * @description Site admins only. Sets `suspended_at` and `suspended_till` and revokes every session of the person, so web and app sign out at once; sign-in refuses them until the suspension ends. Their content stays. Their MitID and CPR hashes are kept as barred for as long (`banned_identities`), so a new account cannot take their place. Suspending again replaces the end. The person is mailed that they are suspended and until when, with no reason (`account_suspended`); again only when the end changes. `409 conflict` for a platform admin or yourself; 404 for an unknown user. Answers with the person as `GET /admin/users/lookup` does.
          */
         put: {
             parameters: {
@@ -51648,6 +51648,7 @@ export interface components {
             can: {
                 resolve: boolean;
             };
+            admins: components["schemas"]["UserSummary"][];
         };
         DocumentCapabilities: {
             delete: boolean;
