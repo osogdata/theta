@@ -108,7 +108,8 @@ export function BadgePopover({ children, label, buttonClassName, tooltip, toolti
         decorative={!tooltipDescribes}
         id={tooltipDescribes ? tooltipId : undefined}
         suppressed={open}
-        bubbleClassName={tooltipWraps ? "w-64 whitespace-normal leading-snug" : undefined}
+        floating
+        bubbleClassName={tooltipWraps ? "w-64 max-w-[calc(100vw-1rem)] whitespace-normal leading-snug" : undefined}
       >
         <button
           ref={trigger}
