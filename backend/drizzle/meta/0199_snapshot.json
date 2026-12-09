@@ -1,6 +1,6 @@
 {
   "id": "724924e5-0424-454d-9000-3ad42f13ed94",
-  "prevId": "3257fd4f-58c7-4806-aae0-50da713a1401",
+  "prevId": "49247530-1bef-4a9c-bac5-04669a54ddd6",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -6772,6 +6772,12 @@
         "note": {
           "name": "note",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "operator_alerted_at": {
+          "name": "operator_alerted_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },

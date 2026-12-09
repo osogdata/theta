@@ -165,6 +165,8 @@ export const groupReports = pgTable(
     handledById: fk().references(() => users.id, { onDelete: "set null" }),
     handledAt: ts(),
     note: text(),
+    /** When the operator's morning mail covered it (drizzle/0197); NULL until then. */
+    operatorAlertedAt: ts(),
     ...timestamps,
   },
   (t) => [

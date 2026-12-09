@@ -969,6 +969,7 @@ describe("templates", () => {
         ],
         verificationRequests: [{ requesterName: "Ada", requesterEmail: "a@x.test", reason: "Jeg har ikke MitID." }],
         illegalReports: [{ subject: "comment", category: "hate_speech" }],
+        groupReports: [{ reason: "spam", count: 2 }],
       }),
       // The ELEVENTH — the account-deletion receipt (OSO-692).
       buildAccountDeletedEmail({ to: "a@x.test" }),
@@ -1308,6 +1309,34 @@ describe("the operator's morning mail", () => {
         illegalReports: [{ subject: "comment", category: "other" }],
       }).subject,
     ).toBe("Theta: 1 anmeldelse af ulovligt indhold");
+  });
+
+  it("counts group reports per reason, right after illegal content (OSO-1721)", () => {
+    const mail = buildOperatorDigestEmail({
+      to: "drift@theta.test",
+      feedback: [item()],
+      verificationRequests: [],
+      illegalReports: [{ subject: "post", category: "threats" }],
+      groupReports: [
+        { reason: "impersonation", count: 2 },
+        { reason: "other", count: 1 },
+      ],
+    });
+    expect(mail.subject).toBe("Theta: 1 anmeldelse af ulovligt indhold, 3 anmeldelser af grupper og 1 feedback");
+    const at = (s: string) => mail.text.indexOf(s);
+    expect(at("ULOVLIGT INDHOLD (1)")).toBeLessThan(at("ANMELDELSER AF GRUPPER (3)"));
+    expect(at("ANMELDELSER AF GRUPPER (3)")).toBeLessThan(at("FEEDBACK (1)"));
+    expect(mail.text).toContain("Udgiver sig for at være en anden: 2 anmeldelser\nAndet: 1 anmeldelse");
+    expect(mail.html).toContain("Anmeldelser af grupper (3)");
+    expect(mail.text).not.toContain("—");
+    expect(
+      buildOperatorDigestEmail({
+        to: "drift@theta.test",
+        feedback: [],
+        verificationRequests: [],
+        groupReports: [{ reason: "hateful", count: 1 }],
+      }).subject,
+    ).toBe("Theta: 1 anmeldelse af en gruppe");
   });
 
   /** A member with no name is still somebody the operator can answer. */
