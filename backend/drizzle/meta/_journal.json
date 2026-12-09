@@ -1352,6 +1352,13 @@
       "when": 1796796536566,
       "tag": "0192_invite_message",
       "breakpoints": true
+    },
+    {
+      "idx": 197,
+      "version": "7",
+      "when": 1796812412674,
+      "tag": "0197_group_reports_in_operator_digest",
+      "breakpoints": true
     }
   ]
 }

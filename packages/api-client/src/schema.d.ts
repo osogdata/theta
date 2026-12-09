@@ -34770,7 +34770,7 @@ export interface paths {
         put?: never;
         /**
          * Anmeld en gruppe til Thetas team.
-         * @description OSO-1527. Goes to Theta's site admins (`GET /admin/group-reports`), never to the group's admins, who are told nothing. Anybody signed in who can open the group's page. One OPEN report per person per group: a second while the first is pending is `409 conflict`; once it is handled or dismissed they may report again.
+         * @description OSO-1527. Goes to Theta's site admins (`GET /admin/group-reports`), never to the group's admins, who are told nothing. Anybody signed in who can open the group's page. One OPEN report per person per group: a second while the first is pending is `409 conflict`; once it is handled or dismissed they may report again. Capped at 20 a day (`429 rateLimited`). Counted per reason in the operator's morning mail, never with the group's name or the reporter's text (OSO-1721).
          */
         post: {
             parameters: {

@@ -34,9 +34,11 @@ import {
  * ones a report about the group is often about. Anybody signed in who can open
  * the group's page may file one (`group:exists`, the page rule), member or
  * not. One open report per person per group; once the team has closed it, the
- * same person may report again. The team marks it handled or dismissed with a
- * note on `/admin/reports`, and the reporter then gets a bell row. Acting on
- * the group itself happens by hand, outside the queue, for now.
+ * same person may report again, up to 20 a person a day (OSO-1721). Each one
+ * is counted in the operator's morning mail (`theta.operator-digest`). The
+ * team marks it handled or dismissed with a note on `/admin/reports`, and the
+ * reporter then gets a bell row. Acting on the group itself happens by hand,
+ * outside the queue, for now.
  *
  * The staff half is the DM staff queue's (`dm-reports.ts`, OSO-1341): site
  * admins only (`requireSiteAdmin`), `pending` not accepted on PATCH, and a
@@ -46,6 +48,9 @@ import {
 const RefParams = z.object({
   ref: z.string().min(1).meta({ description: "Group id or slug" }),
 });
+
+/** A day's group reports from one person, as content-reports.ts (OSO-1721). */
+const REPORTS_PER_DAY = 20;
 
 const IdParams = z.object({ id: z.coerce.number().int().positive() });
 
@@ -68,7 +73,9 @@ export async function groupReportRoutes(app: FastifyInstance): Promise<void> {
       "never to the group's admins, who are told nothing. Anybody signed in " +
       "who can open the group's page. One OPEN report per person per group: " +
       "a second while the first is pending is `409 conflict`; once it is " +
-      "handled or dismissed they may report again.",
+      "handled or dismissed they may report again. Capped at 20 a day " +
+      "(`429 rateLimited`). Counted per reason in the operator's morning " +
+      "mail, never with the group's name or the reporter's text (OSO-1721).",
     schema: { params: RefParams, body: CreateGroupReportBodySchema },
     response: { data: GroupReportReceiptSchema },
     handler: async (request) => {
@@ -82,6 +89,12 @@ export async function groupReportRoutes(app: FastifyInstance): Promise<void> {
           const duplicate = () =>
             new Problem("conflict", { message: t(groupMessages).groupReportDuplicate });
           if (await groupReportsRepo.hasOpenReport(ctx, access.groupId, user.id)) throw duplicate();
+          const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+          if ((await groupReportsRepo.countCreatedSince(ctx, user.id, since)) >= REPORTS_PER_DAY) {
+            throw new Problem("rateLimited", {
+              message: t(conversationMessages).reportsPerDay(REPORTS_PER_DAY),
+            });
+          }
           const id = await groupReportsRepo.createReport(ctx, {
             groupId: access.groupId,
             userId: user.id,

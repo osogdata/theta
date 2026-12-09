@@ -1,5 +1,6 @@
 import { config } from "../../config.ts";
 import type { IllegalContentCategory } from "../../data/content-reports.ts";
+import type { GroupReportReason } from "../../data/group-reports.ts";
 import { INTL_TAG, currentLocale, t } from "../../lib/i18n.ts";
 import mailMessages from "../../messages/mail.ts";
 import type { ComposedEmail } from "./transport.ts";
@@ -1592,6 +1593,49 @@ export interface OperatorDigestIllegalReport {
   category: IllegalContentCategory;
 }
 
+/**
+ * How many open reports of one kind were filed for one reason. The morning
+ * mail counts reports per reason and lists none: the queue has each one.
+ */
+export interface OperatorDigestReasonCount<R extends string> {
+  reason: R;
+  count: number;
+}
+
+/** The Anmeld gruppe form's own Danish names for the four reasons (OSO-1527). */
+const GROUP_REPORT_REASON_DA: Record<GroupReportReason, string> = {
+  spam: "Spam eller svindel",
+  hateful: "Hadefuldt eller ulovligt indhold",
+  impersonation: "Udgiver sig for at være en anden",
+  other: "Andet",
+};
+
+const reportsCount = (n: number) => (n === 1 ? "1 anmeldelse" : `${n} anmeldelser`);
+
+/**
+ * A morning-mail section of reports counted per reason: a heading with the
+ * total, one line per reason ("Spam eller svindel: 2 anmeldelser"), the link
+ * to the queue and what the mail leaves out. One per kind of report.
+ */
+function reasonCountSection(args: {
+  heading: string;
+  counts: { label: string; count: number }[];
+  fine: string;
+  last: boolean;
+}): { text: string[]; html: string } {
+  const total = args.counts.reduce((sum, c) => sum + c.count, 0);
+  const url = appUrl(ADMIN_DM_REPORTS_PATH);
+  const lines = args.counts.map((c) => `${c.label}: ${reportsCount(c.count)}`);
+  return {
+    text: [`${args.heading.toUpperCase()} (${total})`, lines.join("\n"), `Åbn anmeldelserne: ${url}`, args.fine],
+    html:
+      sectionHeading(`${args.heading} (${total})`) +
+      lines.map((line) => paragraph(line)).join("") +
+      cta(url, "Åbn anmeldelserne", { last: args.last }) +
+      fineprint(args.fine),
+  };
+}
+
 /** One open request for the verification meeting (OSO-1577). */
 export interface OperatorDigestVerificationRequest {
   requesterName: string;
@@ -1628,8 +1672,9 @@ function sectionHeading(text: string): string {
 }
 
 /**
- * THE OPERATOR'S MORNING MAIL: every feedback submission and every request
- * for the verification meeting since the last one, in one message, sent
+ * THE OPERATOR'S MORNING MAIL: every feedback submission, every request for
+ * the verification meeting and every report of illegal content or of a group
+ * (counted per reason, OSO-1721) since the last one, in one message, sent
  * weekdays at 08:30 by `theta.operator-digest` (`notifications/operator-digest.ts`).
  * It replaced one mail per submission, which interrupted whoever reads
  * `THETA_FEEDBACK_NOTIFY_TO` all day for things that are triaged once a day.
@@ -1651,13 +1696,21 @@ export function buildOperatorDigestEmail(args: {
   feedback: OperatorDigestFeedback[];
   verificationRequests: OperatorDigestVerificationRequest[];
   illegalReports?: OperatorDigestIllegalReport[];
+  groupReports?: OperatorDigestReasonCount<GroupReportReason>[];
 }): ComposedEmail {
   const illegal = args.illegalReports ?? [];
+  const groupReports = args.groupReports ?? [];
+  const groupReportTotal = groupReports.reduce((sum, r) => sum + r.count, 0);
   const counts = [
     illegal.length === 1
       ? "1 anmeldelse af ulovligt indhold"
       : illegal.length > 1
         ? `${illegal.length} anmeldelser af ulovligt indhold`
+        : "",
+    groupReportTotal === 1
+      ? "1 anmeldelse af en gruppe"
+      : groupReportTotal > 1
+        ? `${groupReportTotal} anmeldelser af grupper`
         : "",
     args.verificationRequests.length === 1
       ? "1 anmodning om verificering"
@@ -1692,8 +1745,22 @@ export function buildOperatorDigestEmail(args: {
     const fine = "Indholdet står ikke i denne e-mail. Det læses i køen.";
     text.push(`Åbn anmeldelserne: ${url}`, fine);
     html +=
-      cta(url, "Åbn anmeldelserne", { last: args.verificationRequests.length === 0 && args.feedback.length === 0 }) +
-      fineprint(fine);
+      cta(url, "Åbn anmeldelserne", {
+        last: groupReportTotal === 0 && args.verificationRequests.length === 0 && args.feedback.length === 0,
+      }) + fineprint(fine);
+  }
+
+  // Groups reported to the team (OSO-1721), every reason, right after illegal
+  // content: counted per reason, never the group's name, which anybody writes.
+  if (groupReportTotal > 0) {
+    const section = reasonCountSection({
+      heading: "Anmeldelser af grupper",
+      counts: groupReports.map((r) => ({ label: GROUP_REPORT_REASON_DA[r.reason], count: r.count })),
+      fine: "Grupperne, hvem der anmeldte, og hvad de skrev, står ikke i denne e-mail. Det læses i køen.",
+      last: args.verificationRequests.length === 0 && args.feedback.length === 0,
+    });
+    text.push(...section.text);
+    html += section.html;
   }
 
   // Verification requests next: there are few of them and each one is a

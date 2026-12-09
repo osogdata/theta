@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
+import { resetConfig } from "../src/config.ts";
+import { runOperatorDigestJob } from "../src/modules/notifications/operator-digest.ts";
 import { buildServer } from "../src/server.ts";
 import { withViewer } from "../src/db/rls.ts";
 import { groupReportsRepo, withData } from "../src/data/index.ts";
@@ -17,14 +19,20 @@ import {
   type SeededUser,
 } from "./factories.ts";
 import { signIn } from "./groups-factories.ts";
+import { installMailOutbox, restoreMailOutbox, type MailOutbox } from "./mail-helpers.ts";
 
 /**
  * ANMELD GRUPPE — OSO-1527. A group is reported to Theta's site admins, never
  * to its own admins; one open report per person per group; the staff close it
- * with a note, and the reporter then gets a bell row.
+ * with a note, and the reporter then gets a bell row. The operator's morning
+ * mail counts them per reason; a person may file twenty a day (OSO-1721).
  */
 
+const OPERATOR = "operator@theta.test";
+const configured = process.env.THETA_FEEDBACK_NOTIFY_TO;
+
 let app: FastifyInstance;
+let outbox: MailOutbox;
 let staff: SeededUser;
 let siteModerator: SeededUser;
 let groupAdmin: SeededUser;
@@ -37,6 +45,9 @@ const CLIENT = { "x-theta-client": "theta-test/1.0" };
 beforeAll(async () => {
   app = await buildServer();
   await app.ready();
+  outbox = installMailOutbox();
+  process.env.THETA_FEEDBACK_NOTIFY_TO = OPERATOR;
+  resetConfig();
   staff = await createUser({ name: "Staff Sigrid", admin: true });
   siteModerator = await createUser({ name: "Site Moderator" });
   await admin`UPDATE users SET moderator = true WHERE id = ${siteModerator.id}`;
@@ -50,6 +61,10 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  restoreMailOutbox();
+  if (configured === undefined) delete process.env.THETA_FEEDBACK_NOTIFY_TO;
+  else process.env.THETA_FEEDBACK_NOTIFY_TO = configured;
+  resetConfig();
   await app.close();
   await closeFactories();
 });
@@ -272,5 +287,65 @@ describe("the staff queue", () => {
 
   it("is a 404 for a report id that does not exist", async () => {
     expect((await req("PATCH", "/admin/group-reports/123456789012345", staff, { status: "handled" })).statusCode).toBe(404);
+  });
+});
+
+describe("the operator's morning mail (OSO-1721)", () => {
+  it("counts the open reports per reason, and never names the group, who reported or what they wrote", async () => {
+    // Everything the tests above filed is old news.
+    await runOperatorDigestJob();
+    outbox.clear();
+
+    // Anybody can name a group with a phishing line and report it themselves.
+    const bait = await createGroup({ privacyLevel: "public_group", name: uniq("Gratis iPhone på phish.example"), slug: uniq("lokkemad") });
+    const other = await createGroup({ privacyLevel: "public_group", slug: uniq("hadsk") });
+    expect((await report(stranger, bait, { reason: "spam", text: "Hemmelig forklaring" })).statusCode).toBe(201);
+    expect((await report(member, bait, { reason: "spam" })).statusCode).toBe(201);
+    expect((await report(stranger, other, { reason: "hateful" })).statusCode).toBe(201);
+    // One the staff closed before the morning is stamped and left out.
+    expect((await report(member, other, { reason: "other" })).statusCode).toBe(201);
+    await admin`UPDATE group_reports SET status = 'dismissed', handled_at = now()
+      WHERE group_id = ${other.id} AND reported_by_id = ${member.id}`;
+
+    const run = await runOperatorDigestJob();
+    expect(run).toEqual({ feedback: 0, verificationRequests: 0, illegalReports: 0, groupReports: 3, sent: true });
+    const mails = outbox.ofKind("operator_digest");
+    expect(mails).toHaveLength(1);
+    const mail = mails[0]!;
+    expect(mail.to).toBe(OPERATOR);
+    expect(mail.subject).toBe("Theta: 3 anmeldelser af grupper");
+    expect(mail.text).toContain("Spam eller svindel: 2 anmeldelser\nHadefuldt eller ulovligt indhold: 1 anmeldelse");
+    expect(mail.text).toContain("/admin/reports");
+    for (const part of [mail.subject, mail.text, mail.html]) {
+      expect(part).not.toContain("phish.example");
+      expect(part).not.toContain("Hemmelig forklaring");
+      expect(part).not.toContain("Fremmed Frede");
+      expect(part).not.toContain("Medlem Mette");
+      expect(part).not.toContain("Andet");
+      expect(part).not.toContain("—");
+    }
+    expect(await admin`SELECT 1 FROM group_reports WHERE operator_alerted_at IS NULL`).toHaveLength(0);
+    // The next morning has nothing new.
+    expect(await runOperatorDigestJob()).toMatchObject({ groupReports: 0, sent: false });
+  });
+
+  it("caps a person at twenty reports a day", async () => {
+    const reporter = await createUser({ name: uniq("Ivrig") });
+    cookies[reporter.id] = await signIn(reporter.id);
+    const groups = await Promise.all(
+      Array.from({ length: 21 }, (_, i) => createGroup({ privacyLevel: "public_group", slug: uniq(`loft-${i}`) })),
+    );
+    for (const g of groups.slice(0, 20)) expect((await report(reporter, g)).statusCode).toBe(201);
+    // Closed reports still count: the cap is on what was filed, not what is open.
+    await admin`
+      UPDATE group_reports SET status = CASE WHEN id % 2 = 0 THEN 'handled' ELSE 'dismissed' END::dm_report_status,
+        handled_by_id = ${staff.id}, handled_at = now()
+      WHERE reported_by_id = ${reporter.id} AND group_id IN ${admin(groups.slice(0, 5).map((g) => g.id))}`;
+    expect((await report(reporter, groups[20]!)).statusCode).toBe(429);
+    // A duplicate at the cap is still the duplicate.
+    expect((await report(reporter, groups[10]!)).statusCode).toBe(409);
+    // A day later the count starts over.
+    await admin`UPDATE group_reports SET created_at = now() - interval '2 days' WHERE reported_by_id = ${reporter.id}`;
+    expect((await report(reporter, groups[20]!)).statusCode).toBe(201);
   });
 });

@@ -1,9 +1,10 @@
 import { sql } from "drizzle-orm";
 import type { DataContext } from "./context.ts";
 import type { IllegalContentCategory } from "./content-reports.ts";
+import type { GroupReportReason } from "./group-reports.ts";
 
 /**
- * THE OPERATOR'S MORNING MAIL (drizzle/0181, 0190): what it reads, and the stamp
+ * THE OPERATOR'S MORNING MAIL (drizzle/0181, 0190, 0197): what it reads, and the stamp
  * that keeps it from reading the same row twice. For the job only, under
  * `withSystemData()`: `feedbacks` is RLS-guarded and the job has no viewer.
  *
@@ -115,4 +116,38 @@ export async function takePendingIllegalReportsForJob(ctx: DataContext): Promise
      WHERE t.status = 'pending'
      ORDER BY t.created_at, t.id`)) as unknown as PendingIllegalReport[];
   return rows.map((r) => ({ subject: r.subject, category: r.category }));
+}
+
+/**
+ * How many reports of one kind were filed for one reason since the last
+ * morning mail. The mail counts reports per reason rather than listing them:
+ * there can be many, and every one is read in the queue anyway.
+ */
+export interface PendingReasonCount<R extends string> {
+  reason: R;
+  count: number;
+}
+
+/**
+ * Groups reported to Theta's team since the last morning mail (OSO-1721,
+ * drizzle/0197), every reason, counted per reason. NEVER the group's name,
+ * the reporter's text or any name: anybody can name a group with a phishing
+ * line and report it to have that mailed from our address. One the staff
+ * already closed is stamped and left out. Most reported reason first.
+ */
+export async function takePendingGroupReportsForJob(
+  ctx: DataContext,
+): Promise<PendingReasonCount<GroupReportReason>[]> {
+  const rows = (await ctx.tx.execute(sql`
+    WITH taken AS (
+      UPDATE group_reports SET operator_alerted_at = now()
+       WHERE operator_alerted_at IS NULL
+      RETURNING reason, status
+    )
+    SELECT reason, count(*)::int AS count
+      FROM taken
+     WHERE status = 'pending'
+     GROUP BY reason
+     ORDER BY count DESC, reason`)) as unknown as { reason: GroupReportReason; count: number }[];
+  return [...rows].map((r) => ({ reason: r.reason, count: Number(r.count) }));
 }
