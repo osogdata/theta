@@ -114,6 +114,8 @@ export default defineMessages({
     eventReviewAccountOn: "App-review-konto slået til",
     eventReviewAccountOff: "App-review-konto slået fra",
     eventOther: "Anden ændring",
+    eventTwoStepResetByAdmin: "Totrinsbekræftelse nulstillet af personalet",
+    eventTwoStepResetMitid: "Totrinsbekræftelse nulstillet med MitID",
     deleteOpen: "Slet konto …",
     deleteTitle: (name: string) => `Slet kontoen for ${name}`,
     deleteImmediate: "Kontoen slettes med det samme og kan ikke gendannes.",
@@ -261,6 +263,8 @@ export default defineMessages({
     eventReviewAccountOn: "App review account turned on",
     eventReviewAccountOff: "App review account turned off",
     eventOther: "Other change",
+    eventTwoStepResetByAdmin: "Two-step verification reset by staff",
+    eventTwoStepResetMitid: "Two-step verification reset with MitID",
     deleteOpen: "Delete account …",
     deleteTitle: (name) => `Delete the account of ${name}`,
     deleteImmediate: "The account is deleted at once and cannot be restored.",
@@ -410,6 +414,8 @@ export default defineMessages({
     eventReviewAccountOn: "App-review-konto slået til",
     eventReviewAccountOff: "App-review-konto slået fra",
     eventOther: "Anden ændring",
+    eventTwoStepResetByAdmin: "Totrinsbekræftelse nulstillet af personalet",
+    eventTwoStepResetMitid: "Totrinsbekræftelse nulstillet med MitID",
     deleteOpen: "Slet konto …",
     deleteTitle: (name) => `Slet kontoen for ${name}`,
     deleteImmediate: "Kontoen slettes med det samme og kan ikke gendannes.",
@@ -449,6 +455,7 @@ export default defineMessages({
   },
   // OSO-1655: drafts, shown in Danish until the translator approves them.
   klPending: [
+    "eventTwoStepResetByAdmin", "eventTwoStepResetMitid",
     "twoStepHeading", "twoStepResetHint", "twoStepReset", "twoStepResetTitle", "twoStepResetBody", "twoStepResetConfirm", "twoStepResetDone",
     "callsFeature", "callsFeatureIntro", "navCalls", "dmMessages",
     // /admin/brugere

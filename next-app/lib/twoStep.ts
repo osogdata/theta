@@ -134,7 +134,7 @@ export function pendingTwoStep(next?: string, resume?: TwoStepResume): Promise<n
  */
 export function noteTwoStepRequired(url: string): void {
   if (typeof window === "undefined" || window.location.pathname.startsWith("/login")) return;
-  if (window.location.pathname === MITID_PATH && mitidResetUnderWay()) return;
+  if (window.location.pathname === MITID_PATH && (mitidResetUnderWay() || backFromMitid())) return;
   if (CALLER_KEEPS.some((path) => new URL(url, window.location.origin).pathname.endsWith(path))) return;
   goToTwoStep();
 }
@@ -151,7 +151,18 @@ const MITID_PATH = "/verificer";
 export const MITID_RESET_PURPOSE = "nulstil-totrin";
 const MITID_RESET_KEY = "theta-two-step-mitid-reset";
 
-/** The MitID flow on this tab is a two-step reset (set on the way out, read on the way back). */
+/** `/verificer` with MitID's answer in the URL: whatever it says is the page's to show. */
+function backFromMitid(): boolean {
+  const params = new URLSearchParams(window.location.search);
+  return params.has("code") || params.has("error");
+}
+
+/**
+ * The MitID flow on this tab is a two-step reset: set on the way out, read
+ * on the way back, and kept while a failed reset is on screen (its page's
+ * reads are still refused). Cleared by a reset that worked, or a visit that
+ * starts a verification.
+ */
 export function mitidResetUnderWay(): boolean {
   try {
     return window.sessionStorage.getItem(MITID_RESET_KEY) === "1";

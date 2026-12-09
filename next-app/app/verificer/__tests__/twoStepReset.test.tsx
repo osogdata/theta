@@ -28,7 +28,11 @@ vi.mock("@/lib/api/session", () => ({
   takeOverIdentityVerification: vi.fn(),
 }));
 const resetTwoStepWithMitid = vi.fn();
-vi.mock("@/lib/api/twoStep", () => ({ resetTwoStepWithMitid: (t: string) => resetTwoStepWithMitid(t) }));
+const fetchTwoStep = vi.fn();
+vi.mock("@/lib/api/twoStep", () => ({
+  resetTwoStepWithMitid: (t: string) => resetTwoStepWithMitid(t),
+  fetchTwoStep: () => fetchTwoStep(),
+}));
 
 import VerificerPage from "../page";
 
@@ -55,6 +59,7 @@ function backFromMitid() {
 beforeEach(() => {
   verifyIdentity.mockReset();
   resetTwoStepWithMitid.mockReset();
+  fetchTwoStep.mockReset().mockResolvedValue({ enabled: true });
   loginWithRedirect.mockReset();
   sessionStorage.clear();
 });
@@ -71,14 +76,37 @@ describe("/verificer for a two-step reset", () => {
     await waitFor(() => expect(mitidResetUnderWay()).toBe(false));
   });
 
-  it("says another MitID changed nothing, and leads back to the two-step screen", async () => {
-    resetTwoStepWithMitid.mockRejectedValue(new ThetaError({ code: "validationFailed", message: "x", status: 422 }));
+  it("says the server's sentence for another MitID, and leads back to the two-step screen", async () => {
+    const sentence = "Det er ikke den MitID, din konto er verificeret med. Intet er ændret.";
+    resetTwoStepWithMitid.mockRejectedValue(new ThetaError({ code: "validationFailed", message: sentence, status: 422 }));
     backFromMitid();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Det er ikke den MitID, din konto er verificeret med.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(sentence);
     expect(screen.getByRole("link", { name: "Tilbage til totrinsbekræftelse" })).toHaveAttribute(
       "href",
       "/login/totrin?redirect=%2Fgrupper%2Fhaven",
     );
+  });
+
+  it("says two-step is off already when there was nothing left to reset, and goes on signed in", async () => {
+    resetTwoStepWithMitid.mockRejectedValue(new ThetaError({ code: "conflict", message: "x", status: 409 }));
+    fetchTwoStep.mockResolvedValue({ enabled: false });
+    backFromMitid();
+    expect(await screen.findByRole("heading", { name: "Totrinsbekræftelse er slået fra" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Senere" })).toHaveAttribute("href", "/grupper/haven");
+    expect(screen.queryByRole("link", { name: "Kontakt os" })).toBeNull();
+  });
+
+  it("says a cancelled MitID failed, and keeps the page from being sent away by its refused reads", async () => {
+    window.history.replaceState(null, "", "/verificer?formaal=nulstil-totrin&return=%2Fgrupper%2Fhaven");
+    result = null;
+    renderPage();
+    document.body.innerHTML = "";
+    window.history.replaceState(null, "", "/verificer?error=access_denied&state=s");
+    result = { error: "access_denied", error_description: "user_aborted" };
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Totrinsbekræftelse blev ikke nulstillet" })).toBeInTheDocument();
+    expect(resetTwoStepWithMitid).not.toHaveBeenCalled();
+    expect(mitidResetUnderWay()).toBe(true);
   });
 
   it("sends an account MitID cannot reset to contact us", async () => {
@@ -106,10 +134,14 @@ describe("/verificer for a two-step reset", () => {
     markMitidReset(true);
     noteTwoStepRequired("/api/v1/me");
     expect(replace).not.toHaveBeenCalled();
-    // Without a reset under way, the same refusal goes to the two-step screen.
+    // Nor with MitID's answer in the URL (a refetch on focus while a failed reset is shown).
     markMitidReset(false);
     noteTwoStepRequired("/api/v1/me");
-    expect(replace).toHaveBeenCalledWith("/login/totrin?redirect=%2Fverificer%3Fcode%3Dc");
+    expect(replace).not.toHaveBeenCalled();
+    // Without either, the same refusal goes to the two-step screen.
+    Object.assign(window.location, { search: "" });
+    noteTwoStepRequired("/api/v1/me");
+    expect(replace).toHaveBeenCalledWith("/login/totrin?redirect=%2Fverificer");
     Object.defineProperty(window, "location", { configurable: true, value: original });
   });
 });

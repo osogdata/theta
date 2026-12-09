@@ -11,16 +11,22 @@ import common from "@/lib/i18n/messages/common";
 /**
  * WHAT A MITID RESET OF TWO-STEP CAME TO (OSO-2225, spec D7.2), on
  * `/verificer` where MitID returns. Reset: the session is a full one now, so
- * on to setting it up again, or later to where the reader was going. Not
- * reset: why, and back to the two-step screen (or "Kontakt os" when MitID
- * cannot do it for this account). Every move is a full load: the session
- * changed under the page.
+ * on to setting it up again, or later to where the reader was going; the
+ * same when there was nothing left to reset (`alreadyOff`). Not reset: why
+ * (`refused` carries the server's sentence: another MitID, or one that
+ * cannot be checked), and back to the two-step screen, or "Kontakt os" when
+ * the account has no MitID to compare with. Every move is a full load: the
+ * session changed under the page.
  */
+export type ResetOutcome =
+  | { kind: "reset" | "alreadyOff" | "notPossible" | "failed" }
+  | { kind: "refused"; message: string };
+
 export function TwoStepResetState({
   outcome,
   returnTo,
 }: {
-  outcome: "reset" | "mismatch" | "notPossible" | "failed";
+  outcome: ResetOutcome;
   returnTo: string;
 }) {
   const t = useT(m);
@@ -28,15 +34,16 @@ export function TwoStepResetState({
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => headingRef.current?.focus(), []);
 
-  if (outcome === "reset") {
+  if (outcome.kind === "reset" || outcome.kind === "alreadyOff") {
+    const done = outcome.kind === "reset";
     return (
       <div className="space-y-6 text-left">
         <div className="space-y-2">
           <h1 ref={headingRef} tabIndex={-1} className="text-xl font-semibold text-foreground outline-none">
-            {t.resetDoneHeading}
+            {done ? t.resetDoneHeading : t.resetAlreadyOffHeading}
           </h1>
           <p role="status" className={AUTH_INTRO}>
-            {t.resetDoneBody}
+            {done ? t.resetDoneBody : t.resetAlreadyOffBody}
           </p>
         </div>
         <div className="flex flex-col gap-2">
@@ -52,7 +59,11 @@ export function TwoStepResetState({
   }
 
   const message =
-    outcome === "mismatch" ? t.resetMismatch : outcome === "notPossible" ? t.resetNotPossible : tc.somethingWentWrongTryAgain;
+    outcome.kind === "refused"
+      ? outcome.message
+      : outcome.kind === "notPossible"
+        ? t.resetNotPossible
+        : tc.somethingWentWrongTryAgain;
   return (
     <div className="space-y-6 text-left">
       <div className="space-y-2">
@@ -64,7 +75,7 @@ export function TwoStepResetState({
         </p>
       </div>
       <div className="flex flex-col gap-2">
-        {outcome === "notPossible" ? (
+        {outcome.kind === "notPossible" ? (
           <a href={`mailto:${SUPPORT_EMAIL}`} className={buttonClass}>
             {t.contactUs}
           </a>

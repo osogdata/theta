@@ -18,12 +18,11 @@ import dmInvite from "@/lib/i18n/messages/dmInvite";
 import { conversationsKey } from "@/lib/hooks/useConversations";
 import { shareViewPath } from "@/lib/groupSlug";
 import { safeRedirect } from "@/app/login/redirect";
-import { resetTwoStepWithMitid } from "@/lib/api/twoStep";
+import { fetchTwoStep, resetTwoStepWithMitid } from "@/lib/api/twoStep";
 import { forgetResume, markMitidReset, MITID_RESET_PURPOSE, mitidResetUnderWay } from "@/lib/twoStep";
-import { TwoStepResetState } from "./TwoStepResetState";
+import { TwoStepResetState, type ResetOutcome } from "./TwoStepResetState";
 
 type Status = "loading" | "success" | "error" | "takeover";
-type ResetOutcome = "reset" | "mismatch" | "notPossible" | "failed";
 type Takeover = { maskedEmail: string; token: string };
 
 export default function VerificerPage() {
@@ -156,9 +155,8 @@ function VerificationFlow() {
       // one reducer rather than status/errorReason set from an effect. Left as-is
       // deliberately: it's the live MitID login path and has no test coverage yet.
       if (resetting) {
-        markMitidReset(false);
         // eslint-disable-next-line react-hooks/set-state-in-effect
-        setResetOutcome("failed");
+        setResetOutcome({ kind: "failed" });
         return;
       }
       setErrorReason(reason);
@@ -167,21 +165,25 @@ function VerificationFlow() {
     }
 
     if (result.id_token && resetting) {
+      /** A full session now: what was read as pending is read again, and a kept redeem is pressed again by hand. */
+      const signedIn = (kind: "reset" | "alreadyOff") => {
+        markMitidReset(false);
+        sessionStorage.removeItem("mitid_return");
+        forgetResume();
+        void queryClient.invalidateQueries({ queryKey: meKey });
+        setResetOutcome({ kind });
+      };
       resetTwoStepWithMitid(result.id_token)
-        .then(() => {
-          // A full session now: what was read as pending is read again, and a kept redeem is pressed again by hand.
-          forgetResume();
-          void queryClient.invalidateQueries({ queryKey: meKey });
-          setResetOutcome("reset");
-        })
-        .catch((err: unknown) => {
-          setResetOutcome(
-            isThetaError(err) && err.status === 422 ? "mismatch" : isThetaError(err, "conflict") ? "notPossible" : "failed",
-          );
-        })
-        .finally(() => {
-          markMitidReset(false);
-          sessionStorage.removeItem("mitid_return");
+        .then(() => signedIn("reset"))
+        .catch(async (err: unknown) => {
+          // 422: not this account's MitID, or one that cannot be checked; the server's sentence says which.
+          if (isThetaError(err) && err.status === 422) return setResetOutcome({ kind: "refused", message: err.message });
+          if (isThetaError(err, "conflict")) {
+            // Two 409s: no MitID on the account ("Kontakt os"), or no two-step left to reset (signed in already).
+            const now = await fetchTwoStep().catch(() => null);
+            return now && !now.enabled ? signedIn("alreadyOff") : setResetOutcome({ kind: "notPossible" });
+          }
+          setResetOutcome({ kind: "failed" });
         });
       return;
     }

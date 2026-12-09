@@ -67,10 +67,11 @@ const ANDROID_CERT_SHA256 = [
 /**
  * WHICH WORLD A HOST BELONGS TO, for sharing saved logins. The real site
  * (app.theta.dk) shares them with the store apps, a dev box (dev-…, e.g.
- * dev-box.theta.dk) with its dev build; any other host (a stage, a preview,
- * a proxy that hides the host) with no app at all. So a real password is
- * never offered in a dev app and sent to a dev server, nor the other way
- * round.
+ * dev-box.theta.dk) with its dev build. `other` is every host that is
+ * neither (a stage, a preview, localhost, a proxy that hides the host): no
+ * store app there, only an Android build signed with the EAS upload key on
+ * Android (`assetLinks`), and nothing on iOS. So a real password is never
+ * offered in a dev app and sent to a dev server, nor the other way round.
  */
 export type SiteWorld = "real" | "dev" | "other";
 
@@ -120,13 +121,13 @@ const ANDROID_DEV_CERT_SHA256 = "F3:8F:17:1E:00:F6:38:1E:07:11:F2:8B:A9:52:EC:18
  * `get_login_creds`: a password saved for this site is offered in the app's
  * login, and one saved in the app on the site (Google's password manager,
  * and any Android autofill service that reads it) — the store app's on the
- * real site, the dev build's on a dev box, nobody's elsewhere (above). The
- * dev build opens no links.
+ * real site, the dev build's on a dev box. The dev build opens no links.
  *
- * ONE EXCEPTION, ON ANOTHER HOST (stage): an app build signed with the EAS
- * upload key (installed outside the store) may use the site's logins, so a
- * passkey made on stage works in that build against stage (OSO-2225). Play's
- * key is not listed there: no store install talks to stage.
+ * ON EVERY OTHER HOST (`other`: stage, a preview, localhost): only an app
+ * build signed with the EAS upload key (installed outside the store) may use
+ * the site's logins, so a passkey made on stage works in that build against
+ * stage (OSO-2225). Play's key is not listed there: no store install talks
+ * to those hosts.
  */
 export function assetLinks(world: SiteWorld = "real") {
   const logins = "delegate_permission/common.get_login_creds";

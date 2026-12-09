@@ -357,10 +357,52 @@ describe("/login — a passkey from the address field's autofill (OSO-2225, D3)"
     signInWithPasskey.mockRejectedValue(problem("invalidCredentials", 401));
     renderPage();
     expect(await screen.findByRole("alert")).toHaveTextContent("Adgangsnøglen virkede ikke.");
+    // A fresh challenge refused: the server does not know this passkey, and the browser is told.
+    expect(browser.signalUnknownCredential).toHaveBeenCalledWith({ rpId: "app.theta.dk", credentialId: "AQID" });
     typeEmail("ada@example.dk");
     typePassword("hemmelig-kode");
     signIn();
     await waitFor(() => expect(login).toHaveBeenCalledWith("ada@example.dk", "hemmelig-kode"));
+    browser.remove();
+  });
+
+  it("drops the waiting request when the step changes: no error, and no new one", async () => {
+    const browser = installFakePasskeys({ autofill: true, conditional: "wait" });
+    renderPage();
+    await waitFor(() => expect(browser.get).toHaveBeenCalledTimes(1));
+    const { signal } = browser.get.mock.calls[0][0] as CredentialRequestOptions;
+    typeEmail("ada@example.dk");
+    askForCode();
+    await screen.findByText("Tjek din mail");
+    expect(signal!.aborted).toBe(true);
+    await act(async () => {});
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(passkeySignInOptions).toHaveBeenCalledTimes(1);
+    expect(signInWithPasskey).not.toHaveBeenCalled();
+    browser.remove();
+  });
+
+  it("drops the waiting request when the page goes", async () => {
+    const browser = installFakePasskeys({ autofill: true, conditional: "wait" });
+    const { unmount } = renderPage();
+    await waitFor(() => expect(browser.get).toHaveBeenCalledTimes(1));
+    const { signal } = browser.get.mock.calls[0][0] as CredentialRequestOptions;
+    unmount();
+    expect(signal!.aborted).toBe(true);
+    await act(async () => {});
+    expect(passkeySignInOptions).toHaveBeenCalledTimes(1);
+    browser.remove();
+  });
+
+  it("stops asking after three rounds a browser refuses at once, and says nothing", async () => {
+    const browser = installFakePasskeys({ autofill: true, conditional: "refuse" });
+    renderPage();
+    await waitFor(() => expect(passkeySignInOptions).toHaveBeenCalledTimes(3));
+    await act(async () => {});
+    await act(async () => {});
+    expect(passkeySignInOptions).toHaveBeenCalledTimes(3);
+    expect(browser.get).toHaveBeenCalledTimes(3);
+    expect(screen.queryByRole("alert")).toBeNull();
     browser.remove();
   });
 

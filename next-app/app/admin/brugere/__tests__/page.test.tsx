@@ -76,6 +76,8 @@ const server = setupServer(
   http.get("*/api/v1/admin/users/:id/security-events", () =>
     HttpResponse.json({
       data: [
+        { id: 5, kind: "two_step_reset_by_admin", actorId: 1, detail: {}, createdAt: "2026-12-09T12:00:00.000Z" },
+        { id: 4, kind: "two_step_reset_mitid", actorId: 42, detail: {}, createdAt: "2026-12-09T11:00:00.000Z" },
         { id: 3, kind: "review_account_set", actorId: 1, detail: { enabled: true }, createdAt: "2026-12-09T10:00:00.000Z" },
         { id: 2, kind: "factor_added", actorId: 42, detail: {}, createdAt: "2026-12-08T10:00:00.000Z" },
         { id: 1, kind: "something_new", actorId: null, detail: {}, createdAt: "2026-12-07T10:00:00.000Z" },
@@ -161,8 +163,10 @@ describe("/admin/brugere", () => {
     expect(await screen.findByText("App-review-konto slået til")).toBeInTheDocument();
     expect(screen.getByText("Metode tilføjet")).toBeInTheDocument();
     expect(screen.getByText("Anden ændring")).toBeInTheDocument();
+    expect(screen.getByText("Totrinsbekræftelse nulstillet af personalet")).toBeInTheDocument();
+    expect(screen.getByText("Totrinsbekræftelse nulstillet med MitID")).toBeInTheDocument();
     expect(screen.queryByText(/something_new/)).toBeNull();
-    expect(screen.getAllByText("(af personalet)")).toHaveLength(1);
+    expect(screen.getAllByText("(af personalet)")).toHaveLength(2);
   });
 
   it("resets a staff member's two-step behind a confirmation, and offers it for nobody without it (D7.3)", async () => {

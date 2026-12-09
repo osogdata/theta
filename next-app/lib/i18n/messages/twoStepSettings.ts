@@ -40,6 +40,7 @@ export default defineMessages({
     passkeyIntro: "En adgangsnøgle gemmes på din enhed eller i din adgangskodeadministrator, og du bruger den med dit fingeraftryk, dit ansigt eller din skærmlås. Den kan ikke gættes, og den virker ikke på en falsk side.",
     passkeyCreate: "Opret adgangsnøgle",
     passkeyCancelled: "Adgangsnøglen blev ikke oprettet. Prøv igen.",
+    passkeyExists: "Denne enhed har allerede en adgangsnøgle til Theta.",
     setupTitle: "Opsæt en godkendelsesapp",
     setupScan: "Scan koden med en godkendelsesapp på din telefon, fx Google Authenticator eller Microsoft Authenticator.",
     qrAlt: "QR-kode til godkendelsesappen",
@@ -125,6 +126,7 @@ export default defineMessages({
     passkeyIntro: "A passkey is saved on your device or in your password manager, and you use it with your fingerprint, your face or your screen lock. It can't be guessed, and it doesn't work on a fake site.",
     passkeyCreate: "Create passkey",
     passkeyCancelled: "The passkey wasn't created. Try again.",
+    passkeyExists: "This device already has a passkey for Theta.",
     setupTitle: "Set up an authenticator app",
     setupScan: "Scan the code with an authenticator app on your phone, such as Google Authenticator or Microsoft Authenticator.",
     qrAlt: "QR code for the authenticator app",
@@ -210,6 +212,7 @@ export default defineMessages({
     passkeyIntro: "En adgangsnøgle gemmes på din enhed eller i din adgangskodeadministrator, og du bruger den med dit fingeraftryk, dit ansigt eller din skærmlås. Den kan ikke gættes, og den virker ikke på en falsk side.",
     passkeyCreate: "Opret adgangsnøgle",
     passkeyCancelled: "Adgangsnøglen blev ikke oprettet. Prøv igen.",
+    passkeyExists: "Denne enhed har allerede en adgangsnøgle til Theta.",
     setupTitle: "Opsæt en godkendelsesapp",
     setupScan: "Scan koden med en godkendelsesapp på din telefon, fx Google Authenticator eller Microsoft Authenticator.",
     qrAlt: "QR-kode til godkendelsesappen",
@@ -265,6 +268,7 @@ export default defineMessages({
   },
   // Not translated yet (see the header): every key shows its Danish.
   klPending: [
+    "passkeyExists",
     "turnOnPasskey", "addPasskey", "passkeyTitle", "passkeyIntro", "passkeyCreate", "passkeyCancelled",
     "title", "heading", "intro", "statusOn", "statusOff", "notOpen", "mailNote", "methodsHeading",
     "kindTotp", "kindPasskey", "added", "lastUsed", "neverUsed", "rename", "renameLabel", "renameTitle",

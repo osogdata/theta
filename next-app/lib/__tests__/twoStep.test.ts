@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { isThetaError } from "@theta/api-client";
 import { thetaApi, unwrapV1 } from "@/lib/api/theta";
-import { login, redeemGroupCreation, redeemGroupCreationCode } from "@/lib/api/session";
+import { activateAccount, login, redeemGroupCreation, redeemGroupCreationCode, redeemPasswordReset } from "@/lib/api/session";
 import { finishStepUp, forgetResume, requestStepUp, stepUpOpen, subscribeToStepUp, takeResume, twoStepPath } from "@/lib/twoStep";
 
 /**
@@ -33,6 +33,13 @@ const server = setupServer(
       { data: { sessionId: 1, token: "t", expiresAt: "2026-09-01T10:00:00Z", twoStepRequired: true, user: { id: 7 } }, meta },
       { status: 201 },
     ),
+  ),
+  // Signed in, but pending: a reset link and an activation link, both spent now.
+  http.post("/api/v1/password-resets/redeem", () =>
+    HttpResponse.json({ data: { sessionId: 1, token: "t", expiresAt: "2026-09-01T10:00:00Z", twoStepRequired: true, user: { id: 7 } }, meta }),
+  ),
+  http.post("/api/v1/registrations/activate", () =>
+    HttpResponse.json({ data: { sessionId: 1, token: "t", expiresAt: "2026-09-01T10:00:00Z", twoStepRequired: true, user: { id: 7 } }, meta }),
   ),
   // The redeems on a two-step account (#224 review): signed in as pending, nothing done, the token kept.
   http.post("/api/v1/group-creation-requests/redeem", () => refusal("twoStepRequired")),
@@ -160,5 +167,20 @@ describe("a pending session", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(settled).toBe(false);
     expect(takeResume()).toBeNull();
+  });
+  it("goes on to the feed after a password reset, never back to the spent link", async () => {
+    void redeemPasswordReset("tok", "ny-kode");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(assign).toHaveBeenCalledWith(twoStepPath("/feed"));
+  });
+
+  it("goes on to the feed after an activation, or to where its link said", async () => {
+    void activateAccount("tok");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(assign).toHaveBeenCalledWith(twoStepPath("/feed"));
+    restored();
+    void activateAccount("tok", "kode", "/invitationer/abc");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(assign).toHaveBeenLastCalledWith(twoStepPath("/invitationer/abc"));
   });
 });

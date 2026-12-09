@@ -11,7 +11,7 @@ import {
   requestLoginCode,
   signInWithPasskey,
 } from "@/lib/api/session";
-import { autofillSupported, getPasskey } from "@/lib/webauthn";
+import { autofillSupported, getPasskey, signalUnknownPasskey } from "@/lib/webauthn";
 import twoStepMessages from "@/lib/i18n/messages/twoStep";
 import { meKey } from "@/lib/hooks/useCurrentUser";
 import { PRIVACY_POLICY_PATH } from "@/lib/privacy";
@@ -64,6 +64,8 @@ const SAVED_LOGIN_SETTLE_MS = 150;
  */
 /** How many times the address field asks for a passkey before it stops (each lasts until one is picked). */
 const PASSKEY_ROUNDS = 3;
+/** A sign-in challenge lasts five minutes; younger than this, a refusal is not about its age. */
+const FRESH_CHALLENGE_MS = 4.5 * 60_000;
 
 export function LoginCard({
   heading,
@@ -317,8 +319,12 @@ export function LoginCard({
     void (async () => {
       if (!(await autofillSupported()) || abort.signal.aborted) return;
       let credential;
+      let options;
+      let askedAt = 0;
       try {
-        credential = await getPasskey(await passkeySignInOptions(), { conditional: true, signal: abort.signal });
+        options = await passkeySignInOptions();
+        askedAt = Date.now();
+        credential = await getPasskey(options, { conditional: true, signal: abort.signal });
       } catch {
         // Nothing picked (the browser gave up, or the options were refused): nothing to say.
         if (!abort.signal.aborted) again();
@@ -331,6 +337,15 @@ export function LoginCard({
       } catch (err) {
         if (abort.signal.aborted) return;
         setLoading(false);
+        /**
+         * A 401 on a challenge still well inside its five minutes: the server
+         * does not know this passkey (its account is gone, or it was removed),
+         * so the browser may stop offering it. Not on an older challenge, whose
+         * 401 may only mean it ran out: that would drop a good passkey.
+         */
+        if (isThetaError(err, "invalidCredentials") && Date.now() - askedAt < FRESH_CHALLENGE_MS) {
+          signalUnknownPasskey(options.rpId, credential.id);
+        }
         setError(isThetaError(err, "rateLimited") ? t.rateLimited : tt.passkeySignInFailed);
         again();
       }

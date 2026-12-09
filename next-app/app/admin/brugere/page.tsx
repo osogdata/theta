@@ -242,6 +242,8 @@ const EVENT_LABELS: Record<string, EventLabel> = {
   user_deleted: "eventUserDeleted",
   theta_verification_granted: "eventThetaVerificationGranted",
   theta_verification_revoked: "eventThetaVerificationRevoked",
+  two_step_reset_by_admin: "eventTwoStepResetByAdmin",
+  two_step_reset_mitid: "eventTwoStepResetMitid",
 };
 
 /** An event's label; a kind added later reads as "Anden ændring", never as its key. */

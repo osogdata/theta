@@ -8,9 +8,18 @@ import { vi } from "vitest";
  */
 const bytes = (...values: number[]) => new Uint8Array(values).buffer;
 
-export function installFakePasskeys({ autofill = false }: { autofill?: boolean } = {}) {
+/**
+ * `conditional`: what an autofill request does. `pick` answers at once (the
+ * person picked one); `wait` waits until its signal aborts, as a real one
+ * does while nobody picks; `refuse` gives up at once, as a browser can.
+ */
+export function installFakePasskeys({
+  autofill = false,
+  conditional = "pick",
+}: { autofill?: boolean; conditional?: "pick" | "wait" | "refuse" } = {}) {
   const PublicKeyCredential = function PublicKeyCredential() {} as unknown as typeof window.PublicKeyCredential;
-  Object.assign(PublicKeyCredential, { isConditionalMediationAvailable: () => Promise.resolve(autofill) });
+  const signalUnknownCredential = vi.fn<(options: { rpId: string; credentialId: string }) => Promise<void>>(() => Promise.resolve());
+  Object.assign(PublicKeyCredential, { isConditionalMediationAvailable: () => Promise.resolve(autofill), signalUnknownCredential });
   Object.defineProperty(window, "PublicKeyCredential", { configurable: true, value: PublicKeyCredential });
   let cancelNext = false;
   const credential = (response: object) => ({
@@ -32,12 +41,17 @@ export function installFakePasskeys({ autofill = false }: { autofill?: boolean }
           credential({ clientDataJSON: bytes(4), attestationObject: bytes(5), getTransports: () => ["internal"] }),
         ),
   );
+  const aborted = () => new DOMException("Aborted", "AbortError");
   const get = vi.fn((options: CredentialRequestOptions) =>
     cancelNext
       ? refuse()
       : options.mediation === "conditional" && options.signal?.aborted
-        ? Promise.reject(new DOMException("Aborted", "AbortError"))
-        : Promise.resolve(
+        ? Promise.reject(aborted())
+        : options.mediation === "conditional" && conditional === "wait"
+          ? new Promise((_, reject) => options.signal?.addEventListener("abort", () => reject(aborted())))
+          : options.mediation === "conditional" && conditional === "refuse"
+            ? Promise.reject(new DOMException("Not allowed", "NotAllowedError"))
+            : Promise.resolve(
             credential({ clientDataJSON: bytes(4), authenticatorData: bytes(6), signature: bytes(7), userHandle: bytes(8) }),
           ),
   );
@@ -45,6 +59,7 @@ export function installFakePasskeys({ autofill = false }: { autofill?: boolean }
   return {
     create,
     get,
+    signalUnknownCredential,
     cancel: () => {
       cancelNext = true;
     },
