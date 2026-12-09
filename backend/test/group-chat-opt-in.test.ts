@@ -259,3 +259,61 @@ async function previewAs(userId: number, conversationId: number): Promise<boolea
   );
   return row!.ok;
 }
+
+describe("deleting the account of a group chat's last seated person (drizzle/0193)", () => {
+  /** Key and system-line text as the chat holds them now. */
+  async function sealed(conversationId: number) {
+    const [conv] = await admin<{ dek_wrapped: string | null; group_id: string | null }[]>`
+      SELECT dek_wrapped, group_id FROM conversations WHERE id = ${conversationId}`;
+    const lines = await admin<{ action_text: string | null }[]>`
+      SELECT action_text FROM messages WHERE conversation_id = ${conversationId} AND kind = 'system'`;
+    return { key: conv!.dek_wrapped, groupId: conv!.group_id, lines: lines.map((r) => r.action_text) };
+  }
+
+  it("keeps the chat's key and system lines, so a member who joins later reads its history", async () => {
+    const { owner, members, conversationId } = await chatOf(2);
+    const [writer, later] = members as [SeededUser, SeededUser];
+    // The creator leaves (the seat is deleted, as `leaveGroupChat` does); the writer is then its only person.
+    await admin`DELETE FROM conversation_participants WHERE conversation_id = ${conversationId} AND user_id = ${owner.id}`;
+    await joinAs(writer, conversationId);
+    await writeIn(conversationId, writer.id);
+    await admin`UPDATE conversations SET dek_wrapped = 'wrapped-key-for-test' WHERE id = ${conversationId}`;
+    await admin`
+      INSERT INTO messages (conversation_id, seq, author_id, kind, action_code, action_text)
+      VALUES (${conversationId},
+              (SELECT coalesce(max(seq), 0) + 1 FROM messages WHERE conversation_id = ${conversationId}),
+              ${writer.id}, 'system', 'user_left', 'dm1.sealed-line')`;
+    expect(await seats(conversationId)).toEqual([writer.id]);
+
+    await asUser(writer.id, (tx) => tx`SELECT app_delete_account(${writer.id})`);
+
+    expect(await seats(conversationId)).toEqual([]);
+    expect(await sealed(conversationId)).toEqual({
+      key: "wrapped-key-for-test",
+      groupId: expect.anything(),
+      lines: ["dm1.sealed-line"],
+    });
+    // The chat is still the group's: a member previews it and joins into the same key.
+    expect(await previewAs(later.id, conversationId)).toBe(true);
+    await joinAs(later, conversationId);
+    expect(await seats(conversationId)).toEqual([later.id]);
+    expect((await sealed(conversationId)).key).toBe("wrapped-key-for-test");
+  });
+
+  it("still forgets a plain conversation's key once nobody is left in it", async () => {
+    const a = await createUser();
+    const b = await createUser();
+    const [conv] = await admin<{ id: string }[]>`
+      INSERT INTO conversations (created_by_id, dek_wrapped, is_group)
+      VALUES (${a.id}, 'wrapped-key-for-test', true) RETURNING id`;
+    const id = Number(conv!.id);
+    await admin`
+      INSERT INTO conversation_participants (conversation_id, user_id, state, state_changed_at)
+      VALUES (${id}, ${a.id}, 'accepted', now()), (${id}, ${b.id}, 'left', now())`;
+    await admin`DELETE FROM conversation_participants WHERE conversation_id = ${id} AND user_id = ${b.id}`;
+
+    await asUser(a.id, (tx) => tx`SELECT app_delete_account(${a.id})`);
+
+    expect((await sealed(id)).key).toBeNull();
+  });
+});
