@@ -206,6 +206,8 @@ export function LoginScreen() {
   /** The auth state's status now, for what answers after a wait. */
   const statusRef = useRef(state.status);
   statusRef.current = state.status;
+  const pendingRef = useRef(pendingToken);
+  pendingRef.current = pendingToken;
   const [twoStep, setTwoStep] = useState<TwoStep | null>(null);
   /** Where the recovery code's step goes back to: the factor, or "Kan du ikke …?". */
   const [recoveryFrom, setRecoveryFrom] = useState<"twoStep" | "twoStepHelp">("twoStep");
@@ -239,7 +241,8 @@ export function LoginScreen() {
   const checkTwoStep = async (method: TwoStepMethod, code?: string) => {
     const refused = await passTwoStep(method, code);
     const token = pendingToken;
-    if (refused && !twoStep && token) void readTwoStep(token).then((doc) => doc && setTwoStep(doc));
+    // Only into the session it was read for: a sign-out or another pending session meanwhile keeps its own.
+    if (refused && !twoStep && token) void readTwoStep(token).then((doc) => doc && pendingRef.current === token && setTwoStep(doc));
     return refused;
   };
   const resettingNow = useRef(false);

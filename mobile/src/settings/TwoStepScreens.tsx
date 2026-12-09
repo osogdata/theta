@@ -83,7 +83,7 @@ export function TwoStepScreen() {
     try {
       await work();
     } catch (e) {
-      const said = e instanceof ApiError && (e.status === 422 || e.status === 409) ? serverMessage(e, tm.failed) : tm.failed;
+      const said = e instanceof ApiError && (e.status === 422 || e.status === 409 || e.status === 429) ? serverMessage(e, tm.failed) : tm.failed;
       setError(said);
       AccessibilityInfo.announceForAccessibility(said);
     } finally {
@@ -119,16 +119,17 @@ export function TwoStepScreen() {
    * code is spent by it), so a sheet closed without a passkey tries again on
    * the same options while their challenge lives (five minutes on the server).
    */
-  const issued = useRef<{ options: unknown; at: number } | null>(null);
+  const issued = useRef<{ options: unknown; at: number; first: boolean; code: string } | null>(null);
 
   const addPasskey = () =>
     act("passkey", async () => {
       const kept = issued.current;
-      let options = kept && Date.now() - kept.at < OPTIONS_FRESH_MS ? kept.options : null;
+      // Only options made for the same case: a first passkey's carry the proof, a later one's do not.
+      let options = kept && kept.first === first && Date.now() - kept.at < OPTIONS_FRESH_MS ? kept.options : null;
       if (!options) {
         issued.current = null;
-        // The mailed code went with the options that are now too old: a new one is needed.
-        if (kept && first && !hasPassword) {
+        // The mailed code went with options that are now too old, and it is still the one typed: a new one is needed.
+        if (kept && kept.first && first && !hasPassword && proofCode.trim() === kept.code) {
           setProofCode("");
           setError(tm.codeUsed);
           AccessibilityInfo.announceForAccessibility(tm.codeUsed);
@@ -136,7 +137,7 @@ export function TwoStepScreen() {
         }
         // The account's proof first: the phone makes no passkey the server would then refuse.
         options = (await api.passkeyOptions(proof)).data;
-        issued.current = { options, at: Date.now() };
+        issued.current = { options, at: Date.now(), first, code: first && !hasPassword ? proofCode.trim() : "" };
       }
       const made = await makePasskey(options);
       if ("error" in made) {
