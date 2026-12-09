@@ -126,7 +126,8 @@ export const CHANNEL_CHOICES: { value: boolean | null }[] = [
 
 export function accountDefaults(p: NotificationPreferences | undefined): Defaults {
   const posts = p ? p.pushPosts || p.emailPosts || p.inAppPosts : false;
-  return { posts, comments: posts, events: false, digest: p ? p.dailyDigest : true };
+  // Off while it loads: the digest is opt-in (drizzle/0191).
+  return { posts, comments: posts, events: false, digest: p ? p.dailyDigest : false };
 }
 
 export function draftFrom(o: GroupOverride | undefined): Draft {

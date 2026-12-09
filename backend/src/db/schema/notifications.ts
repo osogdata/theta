@@ -154,8 +154,9 @@ export const notificationPreferences = pgTable(
     inAppInvites: boolean().notNull().default(true),
 
     /**
-     * A new member's email is the digest and direct messages; the rest start
-     * off (drizzle/0079, OSO-925). Members who existed then kept theirs.
+     * A new member's email is direct messages; the rest start off
+     * (drizzle/0079, OSO-925; the digest too since drizzle/0191). Members who
+     * existed at 0079 kept theirs.
      */
     emailActivity: boolean().notNull().default(false),
     /**
@@ -180,7 +181,8 @@ export const notificationPreferences = pgTable(
      */
     newsEmailOptInAt: ts(),
 
-    dailyDigest: boolean().notNull().default(true),
+    /** Opt-in since drizzle/0191: off by default, and switched off for every member then. */
+    dailyDigest: boolean().notNull().default(false),
     digestHour: smallint().notNull().default(8),
     lastDigestAt: ts(),
 

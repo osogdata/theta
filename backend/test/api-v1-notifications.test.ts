@@ -1492,7 +1492,7 @@ describe("/api/v1/me/notification-preferences", () => {
     expect(body.data).toMatchObject({
       pushActivity: true,
       emailMessages: true,
-      dailyDigest: true,
+      dailyDigest: false,
       digestHour: 8,
       quietHoursStart: null,
       quietHoursEnd: null,
@@ -1560,10 +1560,10 @@ describe("/api/v1/me/notification-preferences", () => {
     emailModeration: false,
     emailPosts: false,
     emailMessages: true,
-    dailyDigest: true,
+    dailyDigest: false,
   };
 
-  it("emails a new member only the digest and messages, saved or not (OSO-925)", async () => {
+  it("emails a new member only messages, saved or not (OSO-925; the digest is opt-in since 0191)", async () => {
     expect((await get(cecilie)).body.data).toMatchObject(QUIET_EMAIL);
     // The first save creates the row from the COLUMN defaults.
     expect((await patch(cecilie, { digestHour: 9 })).body.data).toMatchObject(QUIET_EMAIL);
@@ -1590,7 +1590,7 @@ describe("/api/v1/me/notification-preferences", () => {
         await admin.unsafe(statement);
       }
 
-      const loud = { emailActivity: true, emailGroups: true, emailEvents: true, emailModeration: true, emailMessages: true, dailyDigest: true };
+      const loud = { emailActivity: true, emailGroups: true, emailEvents: true, emailModeration: true, emailMessages: true };
       expect((await get(bo)).body.data).toMatchObject({ ...loud, emailMentions: true });
       expect((await get(ada)).body.data).toMatchObject({ ...loud, emailMentions: false });
       const defaults = await admin<{ d: string }[]>`
@@ -1600,7 +1600,9 @@ describe("/api/v1/me/notification-preferences", () => {
 
       // No row for the inactive account — and a row would not bring it a digest.
       expect(await admin`SELECT 1 FROM notification_preferences WHERE user_id = ${gone.id}`).toHaveLength(0);
-      await admin`INSERT INTO notification_preferences (user_id) VALUES (${gone.id})`;
+      // Both opted in (the digest is opt-in since 0191): only the active one is due.
+      await admin`INSERT INTO notification_preferences (user_id, daily_digest) VALUES (${gone.id}, true)`;
+      await admin`UPDATE notification_preferences SET daily_digest = true WHERE user_id = ${bo.id}`;
       const due = await notificationsRepo.withSystemData((ctx) =>
         notificationsRepo.usersDueForDigestForJob(ctx, {
           now: new Date("2026-06-15T06:00:00Z"), // 08:00 in Copenhagen
@@ -1614,6 +1616,37 @@ describe("/api/v1/me/notification-preferences", () => {
       expect(due).not.toContain(gone.id);
     } finally {
       await setDefaults(false);
+    }
+  });
+
+  it("drizzle/0191 switches the digest off for everybody, and a re-run keeps a later opt-in", async () => {
+    const file = new URL("../drizzle/0191_daily_digest_opt_in.sql", import.meta.url);
+    const run = async () => {
+      for (const statement of (await readFile(file, "utf8")).split("--> statement-breakpoint")) {
+        await admin.unsafe(statement);
+      }
+    };
+    const digestOf = async (userId: number) =>
+      (await admin<{ d: boolean }[]>`SELECT daily_digest AS d FROM notification_preferences WHERE user_id = ${userId}`)[0]?.d;
+    try {
+      // The database as it stood before 0191: on by default, Ada's row on.
+      await admin.unsafe("ALTER TABLE notification_preferences ALTER COLUMN daily_digest SET DEFAULT true");
+      await admin`
+        INSERT INTO notification_preferences (user_id, daily_digest) VALUES (${ada.id}, true)
+        ON CONFLICT (user_id) DO UPDATE SET daily_digest = true`;
+      await run();
+      expect(await digestOf(ada.id)).toBe(false);
+      const [col] = await admin<{ d: string }[]>`
+        SELECT column_default AS d FROM information_schema.columns
+         WHERE table_name = 'notification_preferences' AND column_name = 'daily_digest'`;
+      expect(col!.d).toBe("false");
+
+      // Ada opts back in; running the file again leaves her choice alone.
+      expect((await patch(ada, { dailyDigest: true })).body.data.dailyDigest).toBe(true);
+      await run();
+      expect(await digestOf(ada.id)).toBe(true);
+    } finally {
+      await admin.unsafe("ALTER TABLE notification_preferences ALTER COLUMN daily_digest SET DEFAULT false");
     }
   });
 

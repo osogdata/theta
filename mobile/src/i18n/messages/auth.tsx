@@ -72,6 +72,12 @@ export default defineMessages({
     sendAgain: "Send igen",
     changeEmail: "Brug en anden e-mail",
     codeResent: "Vi har sendt en ny mail.",
+    // Open sign-up's "Send igen" (2026-12-08), the web's words.
+    signupCodeResent: "Ny kode sendt. Koderne fra de tidligere mails virker også, indtil de udløber.",
+    /** The seconds until "Send igen" can mail again. */
+    resendIn: (seconds: number) => `(${seconds} s)`,
+    signupCodeHelp: "Problemer med koden?",
+    writeTo: (address: string) => `Skriv til ${address}`,
     noConnection: "Ingen forbindelse",
     serverUnreachable: "Theta kunne ikke nå serveren. Tjek dit netværk.",
     offlineShowingKept: "Ingen forbindelse — viser det sidst hentede",
@@ -86,6 +92,10 @@ export default defineMessages({
         rateLimited: "For mange forsøg. Vent et øjeblik og prøv igen.",
         offline: "Ingen forbindelse. Tjek dit netværk og prøv igen.",
         unknown: "Noget gik galt. Prøv igen.",
+        // Open sign-up's code, why it was refused (2026-12-08): the web's words.
+        signupCodeWrong: "Koden passer ikke. Tjek de 6 cifre, og prøv igen.",
+        signupCodeExpired: "Koden virker ikke længere. Tryk 'Send igen' for at få en ny.",
+        signupCodeTooManyTries: "For mange forkerte forsøg. Tryk 'Send igen' for at få en ny kode.",
       })[e],
     notice: (n: SignedOutNotice): string =>
       ({
@@ -148,6 +158,10 @@ export default defineMessages({
     sendAgain: "Send again",
     changeEmail: "Use a different email",
     codeResent: "We've sent a new email.",
+    signupCodeResent: "New code sent. The codes from the earlier emails also work until they expire.",
+    resendIn: (seconds) => `(${seconds} s)`,
+    signupCodeHelp: "Trouble with the code?",
+    writeTo: (address) => `Write to ${address}`,
     noConnection: "No connection",
     serverUnreachable: "Theta couldn't reach the server. Check your network.",
     offlineShowingKept: "No connection — showing what was last loaded",
@@ -162,6 +176,9 @@ export default defineMessages({
         rateLimited: "Too many attempts. Wait a moment and try again.",
         offline: "No connection. Check your network and try again.",
         unknown: "Something went wrong. Try again.",
+        signupCodeWrong: "That code doesn't match. Check the 6 digits and try again.",
+        signupCodeExpired: "The code no longer works. Tap 'Send again' to get a new one.",
+        signupCodeTooManyTries: "Too many wrong tries. Tap 'Send again' to get a new code.",
       })[e],
     notice: (n) =>
       ({
@@ -192,6 +209,11 @@ export default defineMessages({
     sendAgain: "Nassiuteqqiguk",
     changeEmail: "E-mail alla atoruk",
     codeResent: "E-mailimik nutaamik nassiussaqarpugut.",
+    // Unreviewed Greenlandic drafts (2026-12-08): klPending, so readers get the Danish.
+    signupCodeResent: "Kodi nutaaq nassiunneqarpoq. Kodit e-mailini siusinnerusuni atorunnaarnissamik tungaanut atorsinnaapput.",
+    resendIn: (seconds) => `(${seconds} s)`,
+    signupCodeHelp: "Kodimut ajornartorsiorpit?",
+    writeTo: (address) => `${address}-mut allagit`,
     privacyPolicy: "Namminermut paasissutissat pillugit politikki",
     pitchHeadline: "Tamat pigisaat, inuit attaveqatigiittarfiisa atuuttut saniatigut periarfissat iluanaarniutaanngitsut",
     pitchOwned: "Theta piginneqatigiinnit Os & Data-mit sananeqarpoq. DTU-mi Computerome-miippoq toqqorneqartarluni, danskit aningaasaateqarfiinit aningaasalersugaavoq danskitullu innuttaassusillit kattuffiinit peqatigiillutik pigisaraat.",
@@ -241,6 +263,9 @@ export default defineMessages({
         rateLimited: "Misiliinerit amerlavallaarput. Utaqqilaarit misileeqqillutillu.",
         offline: "Attaveqanngilaq. Attavitit misissukkit misileeqqillutillu.",
         unknown: "Ajutoorpoq. Misileeqqigit.",
+        signupCodeWrong: "Kodi naleqqutinngilaq. Kisitsisit 6-it misissukkit misileeqqillutillu.",
+        signupCodeExpired: "Kodi atorsinnaajunnaarpoq. Nutaamik pissarsiniaruit 'Nassiuteqqiguk' tooruk.",
+        signupCodeTooManyTries: "Kukkusumik misiliivallaarputit. Kodi nutaaq pissarsiarniarlugu 'Nassiuteqqiguk' tooruk.",
       })[e],
     notice: (n) =>
       ({
@@ -256,5 +281,6 @@ export default defineMessages({
     "askCodeIntro",
     "error",
     "confirmedAdult",
+    "signupCodeResent", "signupCodeHelp", "writeTo",
   ],
 });

@@ -32,6 +32,7 @@ import { formatRuleDate } from "@/components/VerificationSheet";
 import { usePlatformMeta } from "@/lib/hooks/usePlatformMeta";
 import gate from "@/lib/i18n/messages/verificationGate";
 import { codeStillGood, loginCodeKey, type SentCode } from "@/lib/codeStillGood";
+import { SUPPORT_EMAIL } from "@/lib/support";
 
 export default function SignupPage() {
   return (
@@ -51,6 +52,53 @@ export default function SignupPage() {
 
 /** The fields a refusal can be about, each said under its own field. */
 const FIELDS = ["firstName", "lastName", "email", "password"] as const;
+
+/** "Send igen" waits this long after each mail, so a second tap does not send a third. */
+const RESEND_COOLDOWN_MS = 60_000;
+
+/**
+ * THE CODE STEP SURVIVES A RELOAD (2026-12-08). iPhone Safari throws the tab
+ * away while its owner is in the mail app, and the page came back as an empty
+ * form: the key the code is spent with lived only in React state. The
+ * address, the key and when the code was sent are kept in sessionStorage
+ * (this tab only, as `useSignupDraft`); the password never is. Kept an hour at
+ * most: the code lives 15 minutes, and "Send igen" after that needs the
+ * password anyway.
+ */
+const PENDING_KEY = "theta:signup-code";
+const PENDING_MAX_MS = 60 * 60_000;
+type PendingCode = { email: string; requestKey: string; sentAt: number };
+
+function readPending(): PendingCode | null {
+  try {
+    const raw = window.sessionStorage.getItem(PENDING_KEY);
+    const p = raw ? (JSON.parse(raw) as Partial<PendingCode>) : null;
+    if (
+      p &&
+      typeof p.email === "string" &&
+      typeof p.requestKey === "string" &&
+      typeof p.sentAt === "number" &&
+      Date.now() - p.sentAt < PENDING_MAX_MS
+    ) {
+      return { email: p.email, requestKey: p.requestKey, sentAt: p.sentAt };
+    }
+  } catch {
+    // Storage off (private mode) or garbled: no restore.
+  }
+  return null;
+}
+
+function writePending(pending: PendingCode | null) {
+  try {
+    if (pending) window.sessionStorage.setItem(PENDING_KEY, JSON.stringify(pending));
+    else window.sessionStorage.removeItem(PENDING_KEY);
+  } catch {
+    // Storage off: the step only lives as long as the page, as before.
+  }
+}
+
+/** The reasons a refused code can carry (`fields[0].code` of the 401), each with its sentence of the same name. */
+const REFUSALS = ["signupCodeWrong", "signupCodeExpired", "signupCodeTooManyTries"] as const;
 
 function SignupForm() {
   const t = useT(m);
@@ -99,6 +147,7 @@ function SignupForm() {
   const { value: email, setValue: setEmail } = draft.email;
   const [password, setPassword] = useState("");
   const [adult, setAdult] = useState(false);
+  const passwordRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   /** The field the server's refusal is about ("email" when the address is taken): the error goes under it. */
   const [errorPath, setErrorPath] = useState<string | null>(null);
@@ -118,10 +167,41 @@ function SignupForm() {
   const lastCode = useRef<SentCode | null>(null);
   /** "Send igen" is running: the code step's "Fortsæt" keeps its word meanwhile. */
   const [resending, setResending] = useState(false);
+  /**
+   * ONE REQUEST AT A TIME. `loading` disables the buttons only once React has
+   * drawn it, and a double tap lands before that: two forms sent, and the
+   * page kept the OLDER key while the newer mail's code was typed.
+   */
+  const inFlight = useRef(false);
+  /** When the last code was mailed: "Send igen" waits `RESEND_COOLDOWN_MS` after it. */
+  const [sentAt, setSentAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const cooldownLeft = Math.max(0, Math.ceil((sentAt + RESEND_COOLDOWN_MS - now) / 1000));
+  useEffect(() => {
+    if (!codeStep || cooldownLeft <= 0) return;
+    const tick = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(tick);
+  }, [codeStep, cooldownLeft]);
+  /** Back on the form to type the password again: focus goes to it once it is drawn. */
+  const focusPassword = useRef(false);
+  useEffect(() => {
+    if (codeStep || !focusPassword.current) return;
+    focusPassword.current = false;
+    passwordRef.current?.focus();
+  }, [codeStep]);
   const adopt = useAdoptAccountLocale();
+  /** The code step's record as it stands, for Forward back to it (the listener below is registered once). */
+  const pendingNow = useRef<PendingCode | null>(null);
+  useEffect(() => {
+    pendingNow.current = requestKey ? { email: email.trim(), requestKey, sentAt } : null;
+  }, [email, requestKey, sentAt]);
   useEffect(() => {
     const onPop = (e: PopStateEvent) => {
-      setCodeStep(e.state?.signupStep === "code");
+      const toCode = e.state?.signupStep === "code";
+      setCodeStep(toCode);
+      // Back on the form: a reload there should show the form, not the code step.
+      // Forward to the code step: and a reload there, the code step again.
+      writePending(toCode ? pendingNow.current : null);
       setError(null);
       setErrorPath(null);
     };
@@ -156,6 +236,37 @@ function SignupForm() {
   const tt = useT(tree);
   const effectiveEmail = inviteToken ? (inviteQuery.data?.email ?? "") : email;
 
+  // A reload on the code step (see `PENDING_KEY`): back to it, with its key. Once, on load.
+  useEffect(() => {
+    if (inviteToken) return;
+    const pending = readPending();
+    if (!pending) return;
+    setEmail(pending.email);
+    // sessionStorage is only there once mounted (the server drew the form): no non-effect form of this.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setRequestKey(pending.requestKey);
+    // The box was ticked to reach the code step; Send igen must not ask again.
+    setAdult(true);
+    setSentAt(pending.sentAt);
+    setNow(Date.now());
+    if (window.history.state?.signupStep !== "code") {
+      window.history.pushState({ ...window.history.state, signupStep: "code" }, "");
+    }
+    setCodeStep(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on load only
+  }, []);
+
+  /** Run `work` unless a request is already out (`inFlight`). */
+  async function once(work: () => Promise<void>) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    try {
+      await work();
+    } finally {
+      inFlight.current = false;
+    }
+  }
+
   // A refusal about one field stands under it; any other below the form.
   const onAField = (FIELDS as readonly (string | null)[]).includes(errorPath);
   const fieldError = (field: (typeof FIELDS)[number]) => (errorPath === field ? error : null);
@@ -169,13 +280,28 @@ function SignupForm() {
   /**
    * Open sign-up, step one: the form to the server, which mails a code and
    * answers the same for every address. `again`: "Send igen" from the code step.
+   * The key this page already holds goes along, so the codes it was mailed
+   * before keep working (backend signup-requests.ts); the server answers the
+   * same key then, or a new one if it no longer knows it.
    */
   async function sendSignup(again = false) {
     setError(null);
     setErrorPath(null);
+    // After a reload the password is gone (it is never kept): back to the form for it.
+    if (again && !password) {
+      writePending(null);
+      window.history.replaceState({ ...window.history.state, signupStep: undefined }, "");
+      setCodeStep(false);
+      setSentAgain(false);
+      setError(t.signupPasswordAgain);
+      setErrorPath("password");
+      focusPassword.current = true;
+      return;
+    }
     // The same form with its code still good: the code step again, no new mail.
     const key = JSON.stringify([loginCodeKey(email), firstName.trim(), lastName.trim(), password]);
     if (!again && codeStillGood(lastCode.current, key)) {
+      writePending({ email: email.trim(), requestKey, sentAt: lastCode.current!.at });
       window.history.pushState({ ...window.history.state, signupStep: "code" }, "");
       setCodeStep(true);
       setCode("");
@@ -186,8 +312,21 @@ function SignupForm() {
     setLoading(true);
     setResending(again);
     try {
-      setRequestKey(await requestSignup({ firstName, lastName, email, password, confirmedAdult: true }));
-      lastCode.current = { key, at: Date.now() };
+      const answered = await requestSignup({
+        firstName,
+        lastName,
+        email,
+        password,
+        confirmedAdult: true,
+        ...(requestKey ? { request: requestKey } : {}),
+      });
+      // eslint-disable-next-line react-hooks/purity -- runs from a submit or a press, never during render
+      const at = Date.now();
+      setRequestKey(answered);
+      lastCode.current = { key, at };
+      setSentAt(at);
+      setNow(at);
+      writePending({ email: email.trim(), requestKey: answered, sentAt: at });
       setCode("");
       setSentAgain(again);
       if (!again) {
@@ -211,6 +350,10 @@ function SignupForm() {
   /** Open sign-up, step two: the code makes the account (or signs the address's account in). */
   async function sendCode(e: React.FormEvent) {
     e.preventDefault();
+    await once(() => redeemCode());
+  }
+
+  async function redeemCode() {
     setError(null);
     setSentAgain(false);
     setLoading(true);
@@ -218,6 +361,7 @@ function SignupForm() {
       const me = await redeemSignupCode(email, code, requestKey);
       // The account is made: what was typed is not kept for the next person in this tab.
       draft.forget();
+      writePending(null);
       // To the feed, where a new account's welcome posts stand (`WelcomePosts`),
       // an invitation's groups and all, as the app does — or, from an open
       // link, into its group (or back to the link, which says the join is kept).
@@ -236,21 +380,27 @@ function SignupForm() {
       void queryClient.resetQueries({ predicate: (q) => q.queryKey[0] !== meKey[0] || q.queryKey[1] !== meKey[1] });
       router.replace(next);
     } catch (err) {
-      // The code may be spent, so Back and Fortsæt mails a new one.
-      if (isThetaError(err, "invalidCredentials")) lastCode.current = null;
-      setError(
-        isThetaError(err, "invalidCredentials")
-          ? t.signupCodeInvalid
-          : isThetaError(err, "rateLimited")
-            ? t.rateLimited
-            : t.somethingWentWrong,
-      );
+      if (isThetaError(err, "invalidCredentials")) {
+        // Why, when the server says (an older one does not): the one sentence otherwise.
+        const reason = err.fields.find((f) => f.path === "code")?.code;
+        const known = REFUSALS.find((r) => r === reason) ?? null;
+        // A typo leaves the code good, so Back and Fortsæt shows it again; any
+        // other refusal may mean it is spent, so that mails a new one.
+        if (known !== "signupCodeWrong") lastCode.current = null;
+        setError(known ? t[known] : t.signupCodeInvalid);
+      } else {
+        setError(isThetaError(err, "rateLimited") ? t.rateLimited : t.somethingWentWrong);
+      }
       setLoading(false);
     }
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    await once(() => submitForm());
+  }
+
+  async function submitForm() {
     setError(null);
     setErrorPath(null);
     setLoading(true);
@@ -351,13 +501,30 @@ function SignupForm() {
         </form>
         <p className="mt-12 text-center text-sm text-foreground">
           {t.noMail((text) => (
-            <button type="button" onClick={() => void sendSignup(true)} disabled={loading} className={linkClass}>
+            <button
+              type="button"
+              onClick={() => void once(() => sendSignup(true))}
+              disabled={loading || cooldownLeft > 0}
+              className={linkClass}
+            >
               {text}
+              {/* The seconds left are seen, not read aloud every second: the button says it is dimmed. */}
+              {cooldownLeft > 0 && <span aria-hidden="true"> {t.resendIn(cooldownLeft)}</span>}
             </button>
           ))}
         </p>
         <p role="status" className="mt-2 text-center text-sm text-muted-foreground empty:hidden">
-          {sentAgain ? t.sentAgain : ""}
+          {sentAgain ? t.signupNewCodeSent : ""}
+        </p>
+        <p className="mt-6 text-center text-sm text-muted-foreground">
+          {t.signupCodeHelp(
+            (text) => (
+              <a href={`mailto:${SUPPORT_EMAIL}`} className={linkClass}>
+                {text}
+              </a>
+            ),
+            SUPPORT_EMAIL,
+          )}
         </p>
       </AuthCard>
     );
@@ -525,6 +692,7 @@ function SignupForm() {
               {(field) => (
                 <PasswordInput
                   {...field}
+                  ref={passwordRef}
                   autoComplete="new-password"
                   value={password}
                   onChange={(e) => {

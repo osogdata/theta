@@ -29,9 +29,12 @@ export function settingsCalls(call: Call) {
     /** The updated Me. A wrong code is a field-level 422; a taken address a 409. */
     confirmEmailChange: (code: string) => call<S["Me"]>({ method: "POST", path: "/me/email-change/confirm", body: { code } }),
     deletionPreview: () => call<S["AccountDeletionPreview"]>({ method: "GET", path: "/me/deletion-preview" }),
-    /** The password, or for an account with none the code `requestAccountCode` mailed (OSO-1081). */
-    deleteAccount: (proof: AccountProof) =>
-      call<null>({ method: "DELETE", path: "/me", body: proof }),
+    /**
+     * The password, or for an account with none the code `requestAccountCode` mailed (OSO-1081).
+     * `deleteGroupIds` confirms the groups the member is the only admin of go too; a 409 names one it left out.
+     */
+    deleteAccount: (proof: AccountProof, deleteGroupIds?: number[]) =>
+      call<null>({ method: "DELETE", path: "/me", body: { ...proof, ...(deleteGroupIds && { deleteGroupIds }) } }),
     /** 202; mails the owner's proof code to the account's own address. 409 for an account with a password. */
     requestAccountCode: () => call<null>({ method: "POST", path: "/me/account-code" }),
     /** Newest first, at most five. */

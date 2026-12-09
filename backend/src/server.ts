@@ -212,7 +212,9 @@ export async function buildServer(opts: { logStream?: NodeJS.WritableStream } = 
     await app.register(cors, {
       origin: cfg.corsOrigins,
       credentials: true,
-      allowedHeaders: ["Content-Type", "Accept", "X-CSRF-Token"],
+      // X-Theta-Position (OSO-1924, src/db/position.ts): sent and read by the client.
+      allowedHeaders: ["Content-Type", "Accept", "X-CSRF-Token", "X-Theta-Position"],
+      exposedHeaders: ["X-Theta-Position"],
     });
   }
 

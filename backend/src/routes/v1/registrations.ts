@@ -901,7 +901,7 @@ async function refuseBannedIdentity(ctx: DataContext, cprHash: string): Promise<
 }
 
 /**
- * A MitID moves to another account at most once in 30 days (drizzle/0191),
+ * A MitID moves to another account at most once in 30 days (drizzle/0192),
  * by the takeover or by unbinding and verifying elsewhere alike. Binding it
  * again to the account that holds it is never a move.
  */

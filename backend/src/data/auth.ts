@@ -176,7 +176,7 @@ const DAY_MS = 86_400_000;
  * person removes theirs (§1.7 — `null` clears). Each half is written only
  * when the caller sent it, so the two stay independently patchable.
  *
- * ONE CHANGE IN 30 DAYS (drizzle/0191). Changing a name the account already
+ * ONE CHANGE IN 30 DAYS (drizzle/0192). Changing a name the account already
  * had stamps `name_changed_at`, and another change before the wait is over
  * writes nothing and answers when it may: `{ availableAt }`. Naming an
  * unnamed account, or sending the name it already has, is not a change.
@@ -1491,7 +1491,7 @@ const CPR_HASH_INDEX = "user_profiles_mitid_cpr_hash_key";
 
 /**
  * The identity moved to another account less than 30 days ago, and the
- * trigger on `user_profiles` (drizzle/0192) refused the bind. The routes'
+ * trigger on `user_profiles` (drizzle/0193) refused the bind. The routes'
  * pre-check gives the same refusal in the ordinary case; this is the race it
  * cannot see, where the other move committed between the check and the write.
  */

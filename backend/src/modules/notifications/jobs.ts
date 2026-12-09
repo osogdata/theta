@@ -2294,7 +2294,7 @@ export async function runPurgeExpiredDataJob(
         batchSize,
       ),
     ),
-    // drizzle/0191: a MitID identity unbound 30 days ago is forgotten (its move wait is over too).
+    // drizzle/0192: a MitID identity unbound 30 days ago is forgotten (its move wait is over too).
     mitidBindings: await drain((ctx) =>
       cooldownsRepo.deleteUnboundMitidBindingsForJob(
         ctx,

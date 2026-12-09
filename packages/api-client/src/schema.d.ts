@@ -4057,7 +4057,7 @@ export interface paths {
         post?: never;
         /**
          * Slet min konto.
-         * @description IMMEDIATE AND FINAL — there is no grace period and no undo. Requires the current password, exactly as `POST /me/password` does: a wrong one is a field-level `422` on `currentPassword`, not a 401. An account with NO password (`Me.hasPassword` false, OSO-1081) sends `emailCode` instead, the code `POST /me/account-code` mailed it: a wrong, spent or expired one is a `422` on `emailCode`, and an account with a password cannot use one. `409 lastAdmin` naming the groups when the caller is the only admin of any (see `GET /me/deletion-preview`); `409 conflict` when they are the last site admin. Otherwise, in one transaction: the caller's events (not those a group organizes, which stay without a creator) and group documents are deleted, every post, comment and message becomes a "slettet" placeholder (others' replies survive), and the account row is deleted — every session with it. Their files are removed by the next nightly purge. The cookie is cleared, and a receipt is mailed to the old address.
+         * @description IMMEDIATE AND FINAL — there is no grace period and no undo. Requires the current password, exactly as `POST /me/password` does: a wrong one is a field-level `422` on `currentPassword`, not a 401. An account with NO password (`Me.hasPassword` false, OSO-1081) sends `emailCode` instead, the code `POST /me/account-code` mailed it: a wrong, spent or expired one is a `422` on `emailCode`, and an account with a password cannot use one. The groups the caller is the only admin of (`soleAdminGroups` in `GET /me/deletion-preview`) are DELETED WITH THE ACCOUNT, exactly as `DELETE /groups/{ref}` would — but only when `deleteGroupIds` names every one of them: one it leaves out is `409 lastAdmin` naming it, so a group that became the caller's alone after the dialog was drawn is never deleted unseen, and a client that does not know the field is refused as before. A named group that has since gained another admin is kept, and an id that is not a sole-admin group is ignored. `409 conflict` when such a group has a sub-group that would outlive it, and when the caller is the last site admin. Otherwise, in one transaction: those groups are deleted, the caller's events (not those a group organizes, which stay without a creator) and group documents are deleted, every post, comment and message becomes a "slettet" placeholder (others' replies survive), and the account row is deleted — every session with it. Their files are removed by the next nightly purge. The cookie is cleared, and a receipt is mailed to the old address.
          */
         delete: {
             parameters: {
@@ -8864,7 +8864,7 @@ export interface paths {
         put?: never;
         /**
          * Ophæv en brugers ventetid på at skifte navn eller flytte MitID.
-         * @description Site admins only (drizzle/0191). A person may change their name, and move their MitID to another account, once in 30 days. `kind` `name` lifts the first now, `mitid_move` the second (on the identity the person holds or last held). `note` says why and is kept with who did it, in the person card's `cooldowns.resets`. Lifting a wait that is not running is harmless and still recorded. Answers the person's verification as `GET /admin/users/lookup` shows it.
+         * @description Site admins only (drizzle/0192). A person may change their name, and move their MitID to another account, once in 30 days. `kind` `name` lifts the first now, `mitid_move` the second (on the identity the person holds or last held). `note` says why and is kept with who did it, in the person card's `cooldowns.resets`. Lifting a wait that is not running is harmless and still recorded. Answers the person's verification as `GET /admin/users/lookup` shows it.
          */
         post: {
             parameters: {
@@ -30068,7 +30068,7 @@ export interface paths {
         };
         /**
          * Hvad en sletning af min konto vil fjerne.
-         * @description The counts the confirmation dialog warns with, and the two things that make `DELETE /me` answer `409`: groups the caller is the ONLY admin of (another admin of the group, or of its parent group, keeps it administrable) and being the last site admin. The counts are what the caller can still see.
+         * @description The counts the confirmation dialog warns with, and the two things that need the member's attention: groups the caller is the ONLY admin of (another admin of the group, or of its parent group, keeps it administrable), which `DELETE /me` deletes with the account once it names them in `deleteGroupIds`, and being the last site admin, which refuses it. The counts are what the caller can still see.
          */
         get: {
             parameters: {
@@ -41707,7 +41707,7 @@ export interface paths {
         put?: never;
         /**
          * Opret en konto uden invitation: send koden.
-         * @description Open sign-up (2026-11-27). Stores the name, the address and the password's hash, and mails the address a 6-digit code for `POST /signup-requests/redeem-code`. NO ACCOUNT IS CREATED HERE, and the answer is 202 for EVERY address, at the same floor, with the same mail: nothing says whether the address has an account. `data.request` is a random key for this browser: the code is spent only with it. Sending it again makes the address's earlier codes stop working. Rate limited per origin (60 an hour) and per address (5 an hour).
+         * @description Open sign-up (2026-11-27). Stores the name, the address and the password's hash, and mails the address a 6-digit code for `POST /signup-requests/redeem-code`. NO ACCOUNT IS CREATED HERE, and the answer is 202 for EVERY address, at the same floor, with the same mail: nothing says whether the address has an account. `data.request` is a random key for this browser: the code is spent only with it. Sending the form again stops the address's earlier codes — unless the body's `request` is the key of a live request for the address ("Send igen" from the same browser): then the answer is that same key, and its earlier codes keep working, the newest three at most. Rate limited per origin (60 an hour) and per address (5 an hour).
          */
         post: {
             parameters: {
@@ -41852,7 +41852,7 @@ export interface paths {
         put?: never;
         /**
          * Opret kontoen med koden fra mailen, og log ind.
-         * @description The open sign-up's code, typed back with the address it was sent to and the `request` key the form's 202 gave this browser, checked against that request, which must be the address's newest. A new address gets an ACTIVE account with the form's name and password; a never-activated one is activated and takes the password; an existing active one is signed in and its password is left alone. Answers the session. EVERY refusal is the same 401 `invalidCredentials`: no request, an expired or spent code, a wrong code, too many wrong codes today. Five wrong guesses spend a code; ten in 24 hours refuse codes for the address until the window rolls. No account is looked at before the code matches.
+         * @description The open sign-up's code, typed back with the address it was sent to and the `request` key the form's 202 gave this browser, checked against that key's live requests (up to three: "Send igen" keeps the earlier codes). A match spends all of them and uses the NEWEST one's name and password. A new address gets an ACTIVE account with them; a never-activated one is activated and takes the password; an existing active one is signed in and its password is left alone. Answers the session. EVERY refusal is the same 401 `invalidCredentials`, with `fields: [{path: "code", code}]` saying why: `signupCodeWrong`, `signupCodeExpired` (run out, spent, superseded by another key's request, or no request for the key) or `signupCodeTooManyTries`. Five wrong guesses on the key's newest request spend all its codes (each send starts the five again); ten in 24 hours refuse codes for the address until the window rolls. The reasons come from the key's own requests and the address's daily count: no account is looked at before the code matches.
          */
         post: {
             parameters: {
@@ -50372,6 +50372,7 @@ export interface components {
             password: string;
             /** @constant */
             confirmedAdult?: true;
+            request?: string;
         };
         SignupCodeBodyInput: {
             email: string;
@@ -50407,6 +50408,7 @@ export interface components {
         DeleteAccountBodyInput: {
             currentPassword?: string;
             emailCode?: string;
+            deleteGroupIds?: EntityId<"group">[];
         };
         IdentityVerificationBodyInput: {
             idToken: string;
@@ -50530,7 +50532,7 @@ export interface components {
         ErrorField: {
             path: string;
             /** @enum {string} */
-            code: "badRequest" | "unknownParameter" | "cursorMismatch" | "scopeRequired" | "readOnlyField" | "unauthenticated" | "forbidden" | "membershipRequired" | "parentMembershipRequired" | "approvalRequired" | "verificationRequired" | "identityVerificationRequired" | "joinHeld" | "groupCreationHeld" | "userNotEligible" | "invalidCredentials" | "clientHeaderRequired" | "notFound" | "conflict" | "alreadyMember" | "lastAdmin" | "audienceChangeRemovesMembers" | "shortcodeTaken" | "eventAtCapacity" | "callInProgress" | "alreadyInCall" | "callAlreadyAnswered" | "callFull" | "idempotencyKeyReused" | "linearIssueInFlight" | "cprAlreadyBound" | "appRefused" | "gone" | "callEnded" | "versionMismatch" | "payloadTooLarge" | "unsupportedMediaType" | "validationFailed" | "groupTooDeep" | "groupCycle" | "bodyEmpty" | "attachmentNotOwned" | "anonymousNotAllowed" | "pinOutsideDenmark" | "notOwned" | "integrationNotConfigured" | "nothingToTranscribe" | "noRecipientAddress" | "emailDisabled" | "linearUnavailable" | "mediaUnreadable" | "audioTranscodeFailed" | "transcriptionUnavailable" | "videoHostUnavailable" | "appUnavailable" | "dmUnavailable" | "searchTimedOut" | "placesUnavailable" | "rateLimited" | "internalError" | "notImplemented";
+            code: "badRequest" | "unknownParameter" | "cursorMismatch" | "scopeRequired" | "readOnlyField" | "unauthenticated" | "forbidden" | "membershipRequired" | "parentMembershipRequired" | "approvalRequired" | "verificationRequired" | "identityVerificationRequired" | "joinHeld" | "groupCreationHeld" | "userNotEligible" | "invalidCredentials" | "signupCodeWrong" | "signupCodeExpired" | "signupCodeTooManyTries" | "clientHeaderRequired" | "notFound" | "conflict" | "alreadyMember" | "lastAdmin" | "audienceChangeRemovesMembers" | "shortcodeTaken" | "eventAtCapacity" | "callInProgress" | "alreadyInCall" | "callAlreadyAnswered" | "callFull" | "idempotencyKeyReused" | "linearIssueInFlight" | "cprAlreadyBound" | "appRefused" | "gone" | "callEnded" | "versionMismatch" | "payloadTooLarge" | "unsupportedMediaType" | "validationFailed" | "groupTooDeep" | "groupCycle" | "bodyEmpty" | "attachmentNotOwned" | "anonymousNotAllowed" | "pinOutsideDenmark" | "notOwned" | "integrationNotConfigured" | "nothingToTranscribe" | "noRecipientAddress" | "emailDisabled" | "linearUnavailable" | "mediaUnreadable" | "audioTranscodeFailed" | "transcriptionUnavailable" | "videoHostUnavailable" | "appUnavailable" | "dmUnavailable" | "searchTimedOut" | "placesUnavailable" | "rateLimited" | "internalError" | "notImplemented";
             message: string;
         };
         ErrorProvider: {
@@ -50545,7 +50547,7 @@ export interface components {
         };
         ErrorDetail: {
             /** @enum {string} */
-            code: "badRequest" | "unknownParameter" | "cursorMismatch" | "scopeRequired" | "readOnlyField" | "unauthenticated" | "forbidden" | "membershipRequired" | "parentMembershipRequired" | "approvalRequired" | "verificationRequired" | "identityVerificationRequired" | "joinHeld" | "groupCreationHeld" | "userNotEligible" | "invalidCredentials" | "clientHeaderRequired" | "notFound" | "conflict" | "alreadyMember" | "lastAdmin" | "audienceChangeRemovesMembers" | "shortcodeTaken" | "eventAtCapacity" | "callInProgress" | "alreadyInCall" | "callAlreadyAnswered" | "callFull" | "idempotencyKeyReused" | "linearIssueInFlight" | "cprAlreadyBound" | "appRefused" | "gone" | "callEnded" | "versionMismatch" | "payloadTooLarge" | "unsupportedMediaType" | "validationFailed" | "groupTooDeep" | "groupCycle" | "bodyEmpty" | "attachmentNotOwned" | "anonymousNotAllowed" | "pinOutsideDenmark" | "notOwned" | "integrationNotConfigured" | "nothingToTranscribe" | "noRecipientAddress" | "emailDisabled" | "linearUnavailable" | "mediaUnreadable" | "audioTranscodeFailed" | "transcriptionUnavailable" | "videoHostUnavailable" | "appUnavailable" | "dmUnavailable" | "searchTimedOut" | "placesUnavailable" | "rateLimited" | "internalError" | "notImplemented";
+            code: "badRequest" | "unknownParameter" | "cursorMismatch" | "scopeRequired" | "readOnlyField" | "unauthenticated" | "forbidden" | "membershipRequired" | "parentMembershipRequired" | "approvalRequired" | "verificationRequired" | "identityVerificationRequired" | "joinHeld" | "groupCreationHeld" | "userNotEligible" | "invalidCredentials" | "signupCodeWrong" | "signupCodeExpired" | "signupCodeTooManyTries" | "clientHeaderRequired" | "notFound" | "conflict" | "alreadyMember" | "lastAdmin" | "audienceChangeRemovesMembers" | "shortcodeTaken" | "eventAtCapacity" | "callInProgress" | "alreadyInCall" | "callAlreadyAnswered" | "callFull" | "idempotencyKeyReused" | "linearIssueInFlight" | "cprAlreadyBound" | "appRefused" | "gone" | "callEnded" | "versionMismatch" | "payloadTooLarge" | "unsupportedMediaType" | "validationFailed" | "groupTooDeep" | "groupCycle" | "bodyEmpty" | "attachmentNotOwned" | "anonymousNotAllowed" | "pinOutsideDenmark" | "notOwned" | "integrationNotConfigured" | "nothingToTranscribe" | "noRecipientAddress" | "emailDisabled" | "linearUnavailable" | "mediaUnreadable" | "audioTranscodeFailed" | "transcriptionUnavailable" | "videoHostUnavailable" | "appUnavailable" | "dmUnavailable" | "searchTimedOut" | "placesUnavailable" | "rateLimited" | "internalError" | "notImplemented";
             message: string;
             fields: components["schemas"]["ErrorField"][] | null;
             retryAfter: number | null;

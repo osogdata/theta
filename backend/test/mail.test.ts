@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { config, resetConfig } from "../src/config.ts";
+import { withLocale } from "../src/lib/i18n.ts";
 import {
   BRAND,
   buildActivationEmail,
@@ -379,6 +380,38 @@ describe("the launch page's mail (OSO-1499, OSO-1554)", () => {
   });
 });
 
+describe("open sign-up's code mail (2026-12-08)", () => {
+  // 13:32 UTC in December is 14:32 in Copenhagen; 12:05 UTC in July is 14:05.
+  const winter = new Date("2026-12-08T13:32:00Z");
+  const summer = new Date("2026-07-01T12:05:00Z");
+
+  it("puts the send time, in Danish time, in the subject so mail clients do not thread the mails", () => {
+    expect(buildSignupCodeEmail({ to: "a@x.test", code: "123456", sentAt: winter }).subject).toBe(
+      "Bekræft din e-mail til Theta (kl. 14.32)",
+    );
+    expect(buildSignupCodeEmail({ to: "a@x.test", code: "123456", sentAt: summer }).subject).toBe(
+      "Bekræft din e-mail til Theta (kl. 14.05)",
+    );
+    expect(withLocale("en", () => buildSignupCodeEmail({ to: "a@x.test", code: "123456", sentAt: winter }).subject)).toBe(
+      "Confirm your email for Theta (at 14:32)",
+    );
+    expect(buildSignupCodeEmail({ to: "a@x.test", code: "123456", sentAt: winter }).subject).not.toContain("123456");
+  });
+
+  it("says what to do when the code does not work, and where to get help, once each", () => {
+    const mail = buildSignupCodeEmail({ to: "a@x.test", code: "123456", sentAt: winter });
+    const trouble = "Virker koden ikke? Gå tilbage til Theta, og tryk 'Send igen'. Har du fået flere mails, så brug koden fra den nyeste.";
+    expect(mail.text).toContain(trouble);
+    expect(mail.text).toContain("Brug for hjælp? Skriv til support@theta.dk.");
+    expect(mail.text.split("koden fra den nyeste")).toHaveLength(2);
+    expect(mail.text).toContain("Du skal ikke svare på denne e-mail");
+    // After the lifetime line.
+    expect(mail.text.indexOf(trouble)).toBeGreaterThan(mail.text.indexOf("15 minutter"));
+    expect(mail.html).toContain('href="mailto:support@theta.dk"');
+    expect(mail.html).toContain("tryk &#39;Send igen&#39;");
+  });
+});
+
 describe("transport selection", () => {
   it("logs, and does not deliver, when no SMTP host is configured", () => {
     delete process.env.SMTP_HOST;
@@ -624,9 +657,9 @@ describe("what bounds the mail path's latency", () => {
    * `theta.mail` avg 1.28 s / max 4.35 s of WAIT against 0.006 s of run.
    * Activation mail is sent while a person watches a signup form, so both
    * queues are worked in a pool (OSO-948), polled every second when empty.
-   * `theta.email` runs one at a time; `theta.mail` three, refilled once two
-   * are free, with one recipient's mails kept in order (`serializeBy`) and
-   * the urgent kinds fetched first (`URGENT_MAIL_KINDS`).
+   * `theta.email` runs ten at a time, one member's runs in order;
+   * `theta.mail` a Resend batch, with one recipient's mails kept in order
+   * (`serializeBy`) and the urgent kinds fetched first (`URGENT_MAIL_KINDS`).
    */
   it("works both mail queues in a pool polled every second, transactional mail a batch at a time", () => {
     for (const queue of [QUEUES.mail, QUEUES.email]) {
@@ -636,7 +669,8 @@ describe("what bounds the mail path's latency", () => {
     // A full Resend batch in flight: the transport, not the pool, keeps the
     // request rate under Resend's 10/s (ResendBatchTransport).
     expect(POOLS[QUEUES.mail]!.concurrency).toBe(ResendBatchTransport.MAX_BATCH);
-    expect(POOLS[QUEUES.email]!.concurrency).toBe(1);
+    expect(POOLS[QUEUES.email]).toMatchObject({ concurrency: 10 });
+    expect(POOLS[QUEUES.email]!.serializeBy?.({ userId: 7 })).toBe("7");
   });
 
   /**

@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { AccessibilityInfo, Keyboard, Platform, ScrollView, StyleSheet, View, useColorScheme } from "react-native";
+import { AccessibilityInfo, Keyboard, Linking, Platform, ScrollView, StyleSheet, View, useColorScheme } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { THETA_URL } from "../config";
@@ -29,6 +29,10 @@ import { PitchSlider } from "./PitchSlider";
 import ThetaCredentials from "../../modules/theta-credentials";
 import { noSavedLoginsSheet, savedLoginsSheetDue } from "./savedLogins";
 import { codeStillGood, loginCodeKey, type SentCode } from "../../../next-app/lib/codeStillGood";
+import { SUPPORT_EMAIL } from "../../../next-app/lib/support";
+
+/** Opret konto's "Send igen" waits this long after each mail, as the web's (app/login/opret-konto). */
+const RESEND_COOLDOWN_MS = 60_000;
 
 const mark = require("../../assets/splash-icon.png");
 const markDark = require("../../assets/splash-icon-dark.png");
@@ -152,6 +156,23 @@ export function LoginScreen() {
   const [error, setError] = useState<LoginError | null>(null);
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
   const [resent, setResent] = useState(false);
+  /**
+   * OPRET KONTO, ONE REQUEST AT A TIME (2026-12-08). `busy` stops a second
+   * tap only once React has drawn it; a double tap before that sent the form
+   * twice, and the phone kept the OLDER key while the newer mail's code was
+   * typed. No sessionStorage as on the web: the app keeps its state while it
+   * is in the background, so the key is still here after the mail app.
+   */
+  const signupInFlight = useRef(false);
+  /** When the last sign-up code was mailed: "Send igen" waits `RESEND_COOLDOWN_MS` after it. */
+  const [signupSentAt, setSignupSentAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const cooldownLeft = Math.max(0, Math.ceil((signupSentAt + RESEND_COOLDOWN_MS - now) / 1000));
+  useEffect(() => {
+    if (card !== "signupSent" || cooldownLeft <= 0) return;
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, [card, cooldownLeft]);
   // Read after a request: a card closed while it ran stays closed.
   const openCard = useRef<Card>(null);
   openCard.current = card;
@@ -306,7 +327,7 @@ export function LoginScreen() {
 
   /** Opret konto, step one: the form to the server, which mails a code. `again`: "Send igen". */
   const sendSignup = async (again = false) => {
-    if (busy || !adult) return;
+    if (busy || !adult || signupInFlight.current) return;
     if (newPassword.length < MIN_PASSWORD) {
       setFieldError({ field: "password", message: tr.passwordTooShort });
       return;
@@ -318,20 +339,32 @@ export function LoginScreen() {
       setCode("");
       return;
     }
+    signupInFlight.current = true;
     setBusy(true);
     setSendingCode(true);
     setError(null);
     setFieldError(null);
     setResent(false);
-    const answer = await requestSignup({ firstName, lastName, email, password: newPassword, confirmedAdult: true });
-    setBusy(false);
-    setSendingCode(false);
+    // The key this phone holds goes along: the codes it was mailed before keep working.
+    let answer: Awaited<ReturnType<typeof requestSignup>>;
+    try {
+      answer = await requestSignup({ firstName, lastName, email, password: newPassword, confirmedAdult: true, request: requestKey || undefined });
+    } finally {
+      signupInFlight.current = false;
+      setBusy(false);
+      setSendingCode(false);
+    }
     if ("request" in answer) {
-      lastSignupCode.current = { key, at: Date.now() };
+      const at = Date.now();
+      lastSignupCode.current = { key, at };
+      setSignupSentAt(at);
+      setNow(at);
       setRequestKey(answer.request);
       setCode("");
       if (!again && openCard.current) show("signupSent");
       setResent(again);
+      // iOS has no live region: said aloud once, as the web's role=status. Android hears the line's own.
+      if (again && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(tr.signupCodeResent);
       return;
     }
     if (typeof answer.error === "object") {
@@ -343,12 +376,20 @@ export function LoginScreen() {
   };
 
   const submitSignupCode = async () => {
-    if (!code.trim() || busy) return;
-    await run(async () => {
-      const refused = await signupWithCode(email, code, requestKey);
-      if (refused === "invalidCode") lastSignupCode.current = null;
-      return refused;
-    });
+    if (!code.trim() || busy || signupInFlight.current) return;
+    signupInFlight.current = true;
+    try {
+      await run(async () => {
+        const refused = await signupWithCode(email, code, requestKey);
+        // A refused code may be spent, so Back and on mails a new one; a typo leaves it good.
+        if (refused && refused !== "signupCodeWrong" && refused !== "rateLimited" && refused !== "offline" && refused !== "unknown") {
+          lastSignupCode.current = null;
+        }
+        return refused;
+      });
+    } finally {
+      signupInFlight.current = false;
+    }
   };
 
   const back =
@@ -414,8 +455,12 @@ export function LoginScreen() {
       />,
       which,
     );
-  /** "Tjek din mail": the six boxes, Fortsæt, and "Send igen". */
-  const codeStep = (sent: ReactNode, onSubmit: () => void, onAgain: () => void) => (
+  /**
+   * "Tjek din mail": the six boxes, Fortsæt, and "Send igen". `signup`: Opret
+   * konto's, with its minute between mails, its "Ny kode sendt" and the line
+   * to support.
+   */
+  const codeStep = (sent: ReactNode, onSubmit: () => void, onAgain: () => void, signup = false) => (
     <>
       <View style={styles.titled}>
         {heading(tr.checkEmail)}
@@ -427,9 +472,33 @@ export function LoginScreen() {
       <Button label={busy && !sendingCode ? tr.signingIn : tr.continueLabel} onPress={onSubmit} busy={busy && !sendingCode} disabled={code.length < CODE_LENGTH || sendingCode} />
       <View style={styles.again}>
         <Text style={[styles.againText, { color: t.text }]}>{tr.noMail} </Text>
-        <TextButton label={tr.sendAgain} onPress={onAgain} disabled={busy} hitSlop={12} textStyle={styles.againText} />
+        <TextButton
+          // The seconds are seen, not read aloud every second: the name stays "Send igen", the state dimmed.
+          label={signup && cooldownLeft > 0 ? `${tr.sendAgain} ${tr.resendIn(cooldownLeft)}` : tr.sendAgain}
+          accessibilityLabel={tr.sendAgain}
+          onPress={onAgain}
+          disabled={busy || (signup && cooldownLeft > 0)}
+          hitSlop={12}
+          textStyle={styles.againText}
+        />
       </View>
-      {resent && <Text style={[styles.againText, { color: t.muted, textAlign: "center" }]}>{tr.codeResent}</Text>}
+      {resent && (
+        <Text accessibilityLiveRegion="polite" style={[styles.againText, { color: t.muted, textAlign: "center" }]}>
+          {signup ? tr.signupCodeResent : tr.codeResent}
+        </Text>
+      )}
+      {signup && (
+        <View style={styles.again}>
+          <Text style={[styles.againText, { color: t.text }]}>{tr.signupCodeHelp} </Text>
+          <TextButton
+            label={tr.writeTo(SUPPORT_EMAIL)}
+            role="link"
+            onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`).catch(() => {})}
+            hitSlop={12}
+            textStyle={styles.againText}
+          />
+        </View>
+      )}
     </>
   );
   const bold = (text: string) => <Text style={{ fontWeight: "700", color: t.text }}>{text}</Text>;
@@ -603,7 +672,7 @@ export function LoginScreen() {
       </>
     );
   } else if (card === "signupSent") {
-    content = codeStep(tr.signupCodeSent(bold(email.trim())), submitSignupCode, () => sendSignup(true));
+    content = codeStep(tr.signupCodeSent(bold(email.trim())), submitSignupCode, () => sendSignup(true), true);
   }
 
   return (

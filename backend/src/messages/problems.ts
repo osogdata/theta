@@ -29,6 +29,10 @@ export default defineMessages({
     appRefused: "Appen afviste handlingen.",
     appUnavailable: "Appen svarede ikke. Prøv igen.",
     invalidCredentials: "Forkert brugernavn eller adgangskode.",
+    // Field-level reasons under invalidCredentials (open sign-up's code, 2026-12-08).
+    signupCodeWrong: "Koden passer ikke.",
+    signupCodeExpired: "Koden virker ikke længere.",
+    signupCodeTooManyTries: "For mange forkerte forsøg.",
     clientHeaderRequired: "Ugyldig klient.",
     notFound: "Blev ikke fundet.",
     conflict: "Handlingen er i konflikt med den nuværende tilstand.",
@@ -103,6 +107,9 @@ export default defineMessages({
     appRefused: "The app refused the action.",
     appUnavailable: "The app did not answer. Try again.",
     invalidCredentials: "Wrong username or password.",
+    signupCodeWrong: "The code doesn't match.",
+    signupCodeExpired: "The code no longer works.",
+    signupCodeTooManyTries: "Too many wrong tries.",
     clientHeaderRequired: "Invalid client.",
     notFound: "Not found.",
     conflict: "This conflicts with the current state.",
@@ -176,6 +183,10 @@ export default defineMessages({
     appRefused: "App-ip iliuuseq itigartippaa.",
     appUnavailable: "App akissuteqanngilaq. Misileeqqigit.",
     invalidCredentials: "Atuisup atia imaluunniit isissutissaq kukkusoq.",
+    // Unreviewed Greenlandic drafts (2026-12-08): klPending.
+    signupCodeWrong: "Kodi naleqqutinngilaq.",
+    signupCodeExpired: "Kodi atorsinnaajunnaarpoq.",
+    signupCodeTooManyTries: "Kukkusumik misiliivallaarputit.",
     clientHeaderRequired: "Sullitaq atorsinnaanngitsoq.",
     notFound: "Nassaarineqanngilaq.",
     conflict: "Iliuuseq maanna pisunut akerliuvoq.",
@@ -233,5 +244,6 @@ export default defineMessages({
     "callAlreadyAnswered", "callEnded", "callFull", "callInProgress", "groupCreationHeld", "groupCycle", "groupTooDeep", "identityVerificationRequired", "joinHeld",
     "parentMembershipRequired", "pinOutsideDenmark", "placesUnavailable", "searchTimedOut",
     "userNotEligible", "verificationRequired",
+    "signupCodeExpired", "signupCodeTooManyTries", "signupCodeWrong",
   ],
 });

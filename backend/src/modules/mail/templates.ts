@@ -1029,6 +1029,21 @@ export function buildLoginCodeEmail(args: { to: string; code: string }): Compose
   };
 }
 
+/** Where a member writes for help: the support desk's queue (next-app/lib/support.ts says the same). */
+export const SUPPORT_EMAIL = "support@theta.dk";
+
+/** The hour and minute of `at` in Danish time, both two digits: a subject's "kl. 14.32". */
+function copenhagenClock(at: Date): [string, string] {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Copenhagen",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(at);
+  const part = (type: "hour" | "minute") => parts.find((p) => p.type === type)?.value ?? "00";
+  return [part("hour"), part("minute")];
+}
+
 /**
  * OPEN SIGN-UP'S CODE (2026-11-27): six digits, typed back into
  * `/login/opret-konto`. The same mail whatever the address — a new one gets
@@ -1037,18 +1052,28 @@ export function buildLoginCodeEmail(args: { to: string; code: string }): Compose
  * the page that asked for it, and a link would be one more thing a mail
  * scanner follows. In the BODY only, never the subject (a lock screen shows
  * the subject).
+ *
+ * THE SUBJECT CARRIES THE SEND TIME (2026-12-08), Danish time: with one
+ * subject for every mail, a mail client threaded "Send igen"'s mails and
+ * people typed the first one's code. `sentAt` is for the tests. The mail also
+ * says what to do when the code does not work, and where to get help: people
+ * who were stuck answered the mail, which nobody reads.
  */
-export function buildSignupCodeEmail(args: { to: string; code: string }): ComposedEmail {
+export function buildSignupCodeEmail(args: { to: string; code: string; sentAt?: Date }): ComposedEmail {
   const m = t(mailMessages);
+  const [hour, minute] = copenhagenClock(args.sentAt ?? new Date());
+  const support = `<a href="mailto:${SUPPORT_EMAIL}" style="color:${BRAND.primary};">${escapeHtml(SUPPORT_EMAIL)}</a>`;
   return {
     kind: "signup_code",
     to: args.to,
-    subject: m.signupCodeSubject,
+    subject: m.signupCodeSubject(hour, minute),
     text: [
       m.signupCodeHeading,
       m.signupCodeBody,
       args.code,
       m.signupCodeLifetime(LOGIN_CODE_TTL_MINUTES),
+      m.signupCodeTrouble,
+      m.signupCodeHelp(SUPPORT_EMAIL),
       m.signupCodeNoReply,
       m.signupCodeFine,
     ].join("\n\n"),
@@ -1057,6 +1082,8 @@ export function buildSignupCodeEmail(args: { to: string; code: string }): Compos
         paragraph(m.signupCodeBody) +
         oneTimeCode(args.code) +
         paragraph(m.signupCodeLifetime(LOGIN_CODE_TTL_MINUTES)) +
+        paragraph(m.signupCodeTrouble) +
+        paragraphHtml(m.signupCodeHelp(support)) +
         paragraph(m.signupCodeNoReply) +
         fineprint(m.signupCodeFine),
       { settingsFooter: false },

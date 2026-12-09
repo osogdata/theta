@@ -179,7 +179,7 @@ export const AdminUserVerificationSchema = z
     /** Their open request for the meeting, if any. */
     request: VerificationRequestSchema.nullable(),
     /**
-     * The two 30-day waits (drizzle/0191): when the person may next change
+     * The two 30-day waits (drizzle/0192): when the person may next change
      * their name, and when their MitID may next move to another account.
      * `null`: now. `resets`: staff lifting either early, newest first.
      */

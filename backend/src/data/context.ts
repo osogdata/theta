@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import type { Sql } from "postgres";
 import { txSql as transactionSql } from "../db/tx-sql.ts";
 import { db, readDb } from "../db/client.ts";
+import { primaryPosition, ReplicaBehindError } from "../db/position.ts";
 import { withViewer } from "../db/rls.ts";
 import { replicaTransactions } from "../lib/metrics.ts";
 
@@ -63,11 +64,40 @@ export function txSql(ctx: DataContext): Sql {
  * first statement; see src/db/rls.ts for why that is transaction-local and not
  * session-scoped.
  */
-export function withData<T>(
+export async function withData<T>(
   viewer: Viewer,
   fn: (ctx: DataContext) => Promise<T>,
+  opts: {
+    /** Told the instance's position at the end of the transaction (a read). */
+    onPosition?: (position: string | null) => void;
+    /**
+     * Told the primary's position AFTER the commit (a write, OSO-1924): one
+     * statement more per write, and what makes the client's next read include
+     * it. Only with a read replica, the one thing that could be behind it. A
+     * failure to ask does not fail a write that has committed: the client
+     * simply has no newer position to send.
+     */
+    afterCommitPosition?: (position: string | null) => void;
+  } = {},
 ): Promise<T> {
-  return withViewer(viewer.id, (tx) => fn({ viewer, tx }));
+  const result = await withViewer(
+    viewer.id,
+    (tx) => fn({ viewer, tx }),
+    opts.onPosition ? { onPosition: opts.onPosition } : {},
+  );
+  if (opts.afterCommitPosition && readDb) {
+    opts.afterCommitPosition(await primaryPosition().catch(() => null));
+  }
+  return result;
+}
+
+/**
+ * What a request knows about database positions (OSO-1924, src/db/position.ts):
+ * the furthest its client has seen, and where to report the one it is read at.
+ */
+export interface PositionOptions {
+  minPosition?: string | null;
+  onPosition?: (position: string | null) => void;
 }
 
 /**
@@ -89,20 +119,26 @@ export function withData<T>(
  * conflict (40001) and a replica that is not there (connection errors). The
  * body may therefore run twice; a GET's must be safe to (it is a GET).
  *
- * REPLICATION LAG: a reader can be a few milliseconds behind the primary. A
- * poll that misses a just-committed write sees it on the next poll; the
- * `?ifChanged=` tokens are built from what the replica returned, so they lag
- * with it rather than lying.
+ * REPLICATION LAG: a replica can be behind the primary, by seconds under
+ * load (launch evening, OSO-1924), and the read pool hands each connection to
+ * any instance, primary included, so two reads in a row can disagree. A client that says how far
+ * it has seen (`minPosition`, src/db/position.ts) is never answered by an
+ * instance behind that: the body runs on the primary instead (`behind`).
+ * A client that says nothing is served as before. The `?ifChanged=` tokens are
+ * built from what the instance returned, so they lag with it rather than lying.
  */
 export async function withReplicaData<T>(
   viewer: Viewer,
   fn: (ctx: DataContext) => Promise<T>,
+  positions: PositionOptions = {},
 ): Promise<T> {
   if (!readDb) return withData(viewer, fn);
   try {
     const result = await withViewer(viewer.id, (tx) => fn({ viewer, tx, onReplica: true }), {
       database: readDb,
       verify: true,
+      minPosition: positions.minPosition ?? null,
+      ...(positions.onPosition ? { onPosition: positions.onPosition } : {}),
     });
     replicaTransactions.inc({ outcome: "replica" });
     return result;
@@ -110,12 +146,17 @@ export async function withReplicaData<T>(
     const reason = replicaFallbackReason(err);
     if (!reason) throw err;
     replicaTransactions.inc({ outcome: reason });
-    return withData(viewer, fn);
+    // The primary's position after the COMMIT, on every fallback: a body that
+    // writes is covered as any write is, and a pure read is covered too.
+    return withData(viewer, fn, positions.onPosition ? { afterCommitPosition: positions.onPosition } : {});
   }
 }
 
 /** Why a replica transaction must be re-run on the primary, or null if it must not. */
-function replicaFallbackReason(err: unknown): "write" | "conflict" | "unavailable" | null {
+function replicaFallbackReason(
+  err: unknown,
+): "behind" | "write" | "conflict" | "unavailable" | null {
+  if (err instanceof ReplicaBehindError) return "behind";
   for (let e: unknown = err, depth = 0; e != null && depth < 4; depth++) {
     const code = (e as { code?: unknown }).code;
     if (code === "25006" || code === "25P02") return "write";

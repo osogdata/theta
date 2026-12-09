@@ -254,7 +254,7 @@ export const bannedIdentities = pgTable(
 );
 
 /**
- * WHERE EACH MITID IDENTITY WAS LAST BOUND, AND WHEN IT LAST MOVED (drizzle/0191).
+ * WHERE EACH MITID IDENTITY WAS LAST BOUND, AND WHEN IT LAST MOVED (drizzle/0192).
  *
  * A MitID may move to another account once in 30 days, by the takeover or by
  * unbinding and verifying elsewhere. `user_profiles.mitid_cpr_hash` forgets an
@@ -276,7 +276,7 @@ export const mitidBindings = pgTable("mitid_bindings", {
 });
 
 /**
- * A STAFF MEMBER LIFTED A PERSON'S 30-DAY WAIT EARLY (drizzle/0191): the name
+ * A STAFF MEMBER LIFTED A PERSON'S 30-DAY WAIT EARLY (drizzle/0192): the name
  * change (`users.name_changed_at`) or the MitID move (`mitid_bindings.moved_at`).
  * The audit row, with the reason. Platform admins only.
  */

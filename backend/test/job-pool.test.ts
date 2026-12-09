@@ -16,7 +16,7 @@ import { admin } from "./factories.ts";
  * THE QUEUE POOL — OSO-945 (push) and OSO-948 (mail), against the pg-boss
  * this repo pins.
  *
- * It runs pushes side by side and mail one at a time, and settles each job by
+ * It runs pushes and mail side by side, a recipient's one at a time, and settles each job by
  * itself: a job that was done is never re-run because another one failed, hung
  * or was still running, and a job that failed is never marked done.
  *
@@ -57,6 +57,7 @@ beforeAll(async () => {
   await boss.start();
   await boss.createQueue(queue);
   await boss.createQueue(QUEUES.mail);
+  await boss.createQueue(QUEUES.email);
   await boss.createQueue(QUEUES.transcode);
   await boss.createQueue(QUEUES.bunnyMigration, QUEUE_OPTIONS[QUEUES.bunnyMigration]);
 }, 60_000);
@@ -323,6 +324,38 @@ describe("the push pool", () => {
     expect(events.indexOf("start 2")).toBeGreaterThan(events.indexOf("end 1"));
     // Bo is not held up behind Ada.
     expect(events.indexOf("end 3")).toBeLessThan(events.indexOf("end 1"));
+  }, 30_000);
+
+  it("flushes several members' bundles at once, one run per member at a time", async () => {
+    // A member with three queued runs (one per notification) and two others.
+    // Their runs would only queue on the take's per-member advisory lock.
+    for (const n of [1, 2, 3]) await boss.send(QUEUES.email, { userId: 7, n }, { retryLimit: 0 });
+    await boss.send(QUEUES.email, { userId: 8, n: 4 }, { retryLimit: 0 });
+    await boss.send(QUEUES.email, { userId: 9, n: 5 }, { retryLimit: 0 });
+
+    const events: string[] = [];
+    let running = 0;
+    let most = 0;
+    pool = startJobPool(boss, QUEUES.email, async (data) => {
+      running += 1;
+      most = Math.max(most, running);
+      events.push(`start ${data.n}`);
+      await new Promise((r) => setTimeout(r, 100));
+      events.push(`end ${data.n}`);
+      running -= 1;
+    }, POOLS[QUEUES.email]!);
+
+    const deadline = Date.now() + 10_000;
+    while (Date.now() < deadline && events.filter((e) => e.startsWith("end")).length < 5) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    expect(events.filter((e) => e.startsWith("end"))).toHaveLength(5);
+    expect(events.indexOf("start 2")).toBeGreaterThan(events.indexOf("end 1"));
+    expect(events.indexOf("start 3")).toBeGreaterThan(events.indexOf("end 2"));
+    // The other members are not held up behind member 7's three.
+    expect(events.indexOf("end 4")).toBeLessThan(events.indexOf("end 2"));
+    expect(events.indexOf("end 5")).toBeLessThan(events.indexOf("end 2"));
+    expect(most).toBeGreaterThan(1);
   }, 30_000);
 
   it("waits for the jobs in flight when it is stopped", async () => {

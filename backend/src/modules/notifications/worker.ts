@@ -288,13 +288,31 @@ export class PgBossQueue implements JobQueue {
  * flush and the digest sweep stay under it on the single worker replica, and
  * `ResendApiTransport` waits out a 429 rather than failing the job if the
  * team's limit turns out lower.
- * `theta.email` stays serial: it is the bundled notification mail and nobody
- * is waiting on it. Over SMTP (not prod) `maxConnections: 5` gives each of the
- * five possible senders — three here, `theta.email`, the digest sweep — a
- * connection of its own. Five minutes is far past nodemailer's own timeouts (OSO-574): a backstop,
- * not a budget.
+ * Over SMTP (not prod) `maxConnections: 5` gives each of the five possible
+ * senders a connection of its own. Five minutes is far past nodemailer's own
+ * timeouts (OSO-574): a backstop, not a budget.
  */
 const MAIL_POOL: PoolOptions = { concurrency: 1, idleMs: 1_000, timeoutMs: 5 * 60_000 };
+/**
+ * `theta.email` RUNS TEN AT ONCE, one per member at a time. Every queued
+ * notification schedules its own job (service.ts, the window comment), so an
+ * evening of @alle posts leaves a member dozens of jobs of which one sends and
+ * the rest find nothing due. Serial, each of those no-ops cost a database round
+ * trip in turn, and on 2026-12-08 the queue fell half a day behind: real mail
+ * waited behind hundreds of thousands of empty runs.
+ *
+ * Keyed by member, because `takeEmailBatchForJob` takes a per-member advisory
+ * lock: two runs for one member side by side would only hold two connections
+ * while one waits. Ten, not more, for the reason the push pool gives below:
+ * each run's reads share the process's ten-connection pool. The sends cannot
+ * outrun Resend's limit however many run, since `ResendBatchTransport` posts
+ * from one paced loop per process.
+ */
+const EMAIL_POOL: PoolOptions = {
+  ...MAIL_POOL,
+  concurrency: 10,
+  serializeBy: (data) => (data.userId == null ? undefined : String(data.userId)),
+};
 /**
  * 100 IN FLIGHT since the Resend batch endpoint (2026-12-07): the transport
  * gathers what the pool has in flight into one POST of up to 100
@@ -350,7 +368,7 @@ export const WORK_OPTIONS: Partial<Record<QueueName, PgBoss.WorkOptions>> = {
 export const POOLS: Partial<Record<QueueName, PoolOptions>> = {
   [QUEUES.push]: { concurrency: 20, idleMs: 250, timeoutMs: 60_000 },
   [QUEUES.mail]: TRANSACTIONAL_MAIL_POOL,
-  [QUEUES.email]: MAIL_POOL,
+  [QUEUES.email]: EMAIL_POOL,
   // OSO-1442: one per member who read something, so a busy @alle's reads
   // would queue for half an hour on pg-boss's one-job-per-poll loop.
   [QUEUES.badgeSync]: { concurrency: 5, idleMs: 1_000, timeoutMs: 30_000 },

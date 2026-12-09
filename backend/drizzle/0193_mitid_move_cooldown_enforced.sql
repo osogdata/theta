@@ -1,5 +1,5 @@
 -- THE 30-DAY MITID MOVE WAIT IS THE DATABASE'S TO KEEP (review of #198).
--- 0191's trigger only recorded moves; the routes asked
+-- 0192's trigger only recorded moves; the routes asked
 -- app_mitid_move_available_at first and then wrote. Two flows finishing at
 -- the same moment could both read "no recent move" and both write. The
 -- trigger now locks the identity's row and refuses a second move inside 30

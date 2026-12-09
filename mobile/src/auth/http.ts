@@ -3,6 +3,7 @@ import Constants from "expo-constants";
 import { Platform } from "react-native";
 
 import { THETA_URL } from "../config";
+import { currentPosition, notePosition, POSITION_HEADER } from "./position";
 
 /**
  * The app's own line to `/api/v1`, authenticated with the session token as a
@@ -32,6 +33,8 @@ export async function apiFetch(
   };
   if (init.token) headers.Authorization = `Bearer ${init.token}`;
   if (init.body !== undefined) headers["Content-Type"] = "application/json";
+  const seen = currentPosition();
+  if (seen) headers[POSITION_HEADER] = seen;
   try {
     const res = await fetch(API_BASE + path, {
       method: init.method ?? "GET",
@@ -39,6 +42,7 @@ export async function apiFetch(
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       signal: init.signal,
     });
+    notePosition(res.headers.get(POSITION_HEADER));
     const text = await res.text();
     let body: unknown = null;
     if (text) {
@@ -86,10 +90,13 @@ export function uploadFile(
     xhr.setRequestHeader("X-Theta-Client", "theta-mobile/1");
     xhr.setRequestHeader("Idempotency-Key", opts.idempotencyKey);
     if (opts.token) xhr.setRequestHeader("Authorization", `Bearer ${opts.token}`);
+    const seen = currentPosition();
+    if (seen) xhr.setRequestHeader(POSITION_HEADER, seen);
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) opts.onProgress?.(e.loaded / e.total);
     };
     xhr.onload = () => {
+      notePosition(xhr.getResponseHeader(POSITION_HEADER));
       let body: unknown = null;
       try {
         body = xhr.responseText ? JSON.parse(xhr.responseText) : null;

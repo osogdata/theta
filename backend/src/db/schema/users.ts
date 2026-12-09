@@ -90,7 +90,7 @@ export const users = pgTable(
     legacyPasswordIterations: integer(),
     passwordChangedAt: ts(),
     /**
-     * When the person last changed a name they already had (drizzle/0191):
+     * When the person last changed a name they already had (drizzle/0192):
      * `PATCH /me` refuses another change for 30 days after it. A first name
      * given to an unnamed account does not stamp it.
      */

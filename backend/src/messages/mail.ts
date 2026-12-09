@@ -95,13 +95,19 @@ export default defineMessages({
 
     // Open sign-up (2026-11-27): the code that makes the account. The same
     // mail whether or not the address has one — there, the code signs it in.
-    signupCodeSubject: "Bekræft din e-mail til Theta",
+    // The send time in the subject (2026-12-08): each mail its own, so a mail
+    // client does not thread "Send igen"'s mails into one.
+    signupCodeSubject: (hour: string, minute: string) => `Bekræft din e-mail til Theta (kl. ${hour}.${minute})`,
     signupCodeHeading: "Bekræft din e-mail",
     signupCodeBody: "Skriv koden i Theta, på siden hvor du opretter din konto:",
     // OSO-1741: people answered the mail with the code, thinking that confirmed it.
-    signupCodeNoReply:
-      "Du skal ikke svare på denne e-mail. Gå tilbage til Theta, og skriv koden der. Har du fået flere mails, så brug koden fra den nyeste.",
+    signupCodeNoReply: "Du skal ikke svare på denne e-mail: skriv koden i Theta.",
     signupCodeLifetime: (minutes: number) => `Koden virker i ${minutes} minutter og kan kun bruges én gang.`,
+    // 2026-12-08: what to do when it does not work, and where to get help.
+    signupCodeTrouble:
+      "Virker koden ikke? Gå tilbage til Theta, og tryk 'Send igen'. Har du fået flere mails, så brug koden fra den nyeste.",
+    /** `address`: the support address, as text or as a link. */
+    signupCodeHelp: (address: string) => `Brug for hjælp? Skriv til ${address}.`,
     signupCodeFine:
       "Har du ikke selv oprettet en konto på Theta, kan du roligt ignorere denne e-mail. Der bliver ikke oprettet nogen konto uden koden.",
 
@@ -337,12 +343,14 @@ export default defineMessages({
     loginFine:
       "If you didn't ask to sign in, you can safely ignore this email. Nobody gets in without the code.",
 
-    signupCodeSubject: "Confirm your email for Theta",
+    signupCodeSubject: (hour, minute) => `Confirm your email for Theta (at ${hour}:${minute})`,
     signupCodeHeading: "Confirm your email",
     signupCodeBody: "Enter the code in Theta, on the page where you're creating your account:",
-    signupCodeNoReply:
-      "There's no need to reply to this email. Go back to Theta and enter the code there. If you got more than one email, use the code from the newest.",
+    signupCodeNoReply: "There's no need to reply to this email: enter the code in Theta.",
     signupCodeLifetime: (minutes) => `The code works for ${minutes} minutes and can only be used once.`,
+    signupCodeTrouble:
+      "Code not working? Go back to Theta and tap 'Send again'. If you got more than one email, use the code from the newest.",
+    signupCodeHelp: (address) => `Need help? Write to ${address}.`,
     signupCodeFine:
       "If you didn't create an account on Theta yourself, you can safely ignore this email. No account is created without the code.",
 
@@ -594,13 +602,17 @@ export default defineMessages({
     loginFine:
       "Isernissamut qinnuteqarsimanngikkuit e-mail una soqutiginngiinnarsinnaavat. Kodeqanngitsut isersinnaanngillat.",
 
-    signupCodeSubject: "Theta-mut e-mailit uppernarsaruk",
+    // Unreviewed Greenlandic draft (2026-12-08): klPending shows the Danish.
+    signupCodeSubject: (hour, minute) => `Theta-mut e-mailit uppernarsaruk (nal. ${hour}.${minute})`,
     signupCodeHeading: "E-mailit uppernarsaruk",
     signupCodeBody: "Theta-mi kontomik pilersitsiffinni quppernermi kodi allaguk:",
     // Unreviewed Greenlandic draft (OSO-1741, round 4): klPending shows the Danish.
-    signupCodeNoReply:
-      "E-mail una akissanngilat. Theta-mut uterit kodilu tassani allaguk. E-mailinik arlalinnik tigusaqarsimaguit kodi e-mailimi nutaanerpaamiittoq atoruk.",
+    signupCodeNoReply: "E-mail una akissanngilat: kodi Theta-mi allaguk.",
     signupCodeLifetime: (minutes) => `Kodi ${klNum(minutes, "-mi", "-imi")} minuttini atuussinnaavoq ataasiaannartagaallunilu.`,
+    // Unreviewed Greenlandic drafts (2026-12-08): klPending shows the Danish.
+    signupCodeTrouble:
+      "Kodi atorsinnaanngila? Theta-mut uterit 'Nassiuteqqiguk'-lu tooruk. E-mailinik arlalinnik tigusaqarsimaguit kodi e-mailimi nutaanerpaamiittoq atoruk.",
+    signupCodeHelp: (address) => `Ikiorteqarusuppit? ${address}-mut allagit.`,
     signupCodeFine:
       "Theta-mi kontomik nammineq pilersitsisimanngikkuit e-mail una soqutiginngiinnarsinnaavat. Kodeqanngitsumik kontomik pilersitsisoqarsinnaanngilaq.",
 
@@ -749,5 +761,6 @@ export default defineMessages({
     "groupCreationBody",
     "signupCodeNoReply",
     "signupCodeBody",
+    "signupCodeSubject", "signupCodeTrouble", "signupCodeHelp",
   ],
 });

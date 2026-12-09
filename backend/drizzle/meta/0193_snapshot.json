@@ -1,6 +1,6 @@
 {
-  "id": "e24a5050-17df-4b27-8cf9-1886d4e5d85d",
-  "prevId": "5e551223-b8af-4378-9939-0e20350ac9ae",
+  "id": "35d9db3e-63a5-4c3e-891a-d7ed658e73db",
+  "prevId": "7258afc3-f5a3-48df-b777-1b4fc12b4891",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -11097,7 +11097,7 @@
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
-          "default": true
+          "default": false
         },
         "digest_hour": {
           "name": "digest_hour",

@@ -2688,26 +2688,31 @@ describe("daily digest", () => {
     expect(mailbox).toEqual([]);
   });
 
-  it("mails the members who chose this hour, and those who never chose", async () => {
+  it("mails the members who chose this hour, and nobody who never chose (opt-in, drizzle/0191)", async () => {
     const now = new Date();
+    const atEight = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 8, 0, 0));
+    // Never saved a preference: no row, so the default, which is off.
+    const rowless = await createUser({ name: "Uden indstillinger" });
+    await createMembership(rowless.id, group.id);
     await createPost({
       groupId: group.id,
       authorId: bob.id,
       bodyRaw: "Har nogen en havetrillebør jeg må låne?",
     });
 
-    // Alice has no preferences row at all — the population the plugin's
-    // comment warned about, and the majority of members.
-    const result = await runDigestJob(
-      new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 8, 0, 0)),
-    );
+    expect((await runDigestJob(atEight)).mailed).toBe(0);
+    expect(mailbox.some((m) => m.to === rowless.email || m.to === alice.email)).toBe(false);
 
+    // Alice switches it on, at 08 in UTC (pinned: atEight is 08:00 UTC).
+    await admin`
+      INSERT INTO notification_preferences (user_id, daily_digest, digest_hour, timezone)
+      VALUES (${alice.id}, true, 8, 'UTC')
+      ON CONFLICT (user_id) DO UPDATE SET daily_digest = true, digest_hour = 8, timezone = 'UTC'`;
+    const result = await runDigestJob(atEight);
     expect(result.hour).toBe(8);
-    // Alice has no preferences row at all, so she is in the implicit
-    // population — the one the plugin's comment warned about.
-    expect(result.candidates).toBeGreaterThan(0);
     expect(result.mailed).toBeGreaterThan(0);
     expect(mailbox.some((m) => m.to === alice.email)).toBe(true);
+    expect(mailbox.some((m) => m.to === rowless.email)).toBe(false);
   });
 
   /**
@@ -2763,7 +2768,7 @@ describe("daily digest", () => {
      * deleted. BOB IS THE CONTROL: same row, same hour, not a bot, and he has
      * to come back or this arm is asserting nothing again.
      */
-    for (const id of [bot.id, bob.id]) {
+    for (const id of [bot.id, bob.id, alice.id]) {
       await admin`
         INSERT INTO notification_preferences (user_id, daily_digest, digest_hour, timezone)
         VALUES (${id}, true, 8, 'UTC')
@@ -2774,7 +2779,7 @@ describe("daily digest", () => {
     expect(explicit).toContain(bob.id);
     expect(explicit).not.toContain(bot.id);
 
-    // And the sweep still runs for the humans.
+    // And the sweep still runs for the humans who opted in.
     const result = await runDigestJob(atEight);
     expect(result.mailed).toBeGreaterThan(0);
     expect(mailbox.some((m) => m.to === alice.email)).toBe(true);

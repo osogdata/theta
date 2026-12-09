@@ -1342,15 +1342,22 @@
     {
       "idx": 191,
       "version": "7",
-      "when": 1796800958042,
-      "tag": "0191_mitid_move_and_name_cooldowns",
+      "when": 1796796476566,
+      "tag": "0191_daily_digest_opt_in",
       "breakpoints": true
     },
     {
       "idx": 192,
       "version": "7",
+      "when": 1796800958042,
+      "tag": "0192_mitid_move_and_name_cooldowns",
+      "breakpoints": true
+    },
+    {
+      "idx": 193,
+      "version": "7",
       "when": 1796808870652,
-      "tag": "0192_mitid_move_cooldown_enforced",
+      "tag": "0193_mitid_move_cooldown_enforced",
       "breakpoints": true
     }
   ]

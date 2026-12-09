@@ -134,7 +134,8 @@ export function accountDefaults(
     posts,
     comments: posts,
     events: false,
-    digest: prefs ? prefs.dailyDigest : true,
+    // The account default while it loads: off, as the digest is opt-in (drizzle/0191).
+    digest: prefs ? prefs.dailyDigest : false,
   };
 }
 
