@@ -512,6 +512,16 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
               fields,
             });
           }
+          // OSO-2229: the profile cover is public like the avatar, so it gets the same check.
+          if (body.coverUploadId != null) {
+            await checkUploadUsable(ctx, {
+              uploadId: body.coverUploadId,
+              userId: user.id,
+              path: "coverUploadId",
+              scope: "profile_cover",
+              fields,
+            });
+          }
 
           /**
            * The profile row is created HERE, not by the read.
@@ -524,6 +534,8 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           await authRepo.ensureProfile(ctx, user.id);
 
           const patch = profilePatch(body);
+          // A cover refused above is not written (and not reported twice).
+          if (fields.some((f) => f.path === "coverUploadId")) delete patch.coverImageId;
           if (Object.keys(patch).length > 0) {
             const applied = await authRepo.updateProfile(ctx, user.id, patch);
             if (!applied) {
@@ -902,12 +914,12 @@ async function checkUploadUsable(
     uploadId: number;
     userId: number;
     path: string;
-    scope: "avatar";
+    scope: "avatar" | "profile_cover";
     fields: ProblemField[];
   },
 ): Promise<void> {
-  // Ruling R6: the ONE authorization entry point for a scope. `avatar` names
-  // no subject, so this is "is there a viewer at all" — asked through the
+  // Ruling R6: the ONE authorization entry point for a scope. Neither scope
+  // names a subject, so this is "is there a viewer at all" — asked through the
   // shared function rather than assumed, so a later tightening reaches here.
   if (!(await canWriteToScope(ctx, input.scope, null))) {
     throw new Problem("forbidden");
@@ -926,7 +938,10 @@ async function checkUploadUsable(
     input.fields.push({
       path: input.path,
       code: "notOwned",
-      message: t(uploadMessages).notUploadedAsAvatar,
+      message:
+        input.scope === "avatar"
+          ? t(uploadMessages).notUploadedAsAvatar
+          : t(sharedMessages).fileNotFoundOrNotOwned,
     });
   }
 }

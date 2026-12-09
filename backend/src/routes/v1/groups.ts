@@ -11,6 +11,7 @@ import {
   LockScope,
   lockActor,
   notificationsRepo,
+  uploadsRepo,
   usersRepo,
 } from "../../data/index.ts";
 import type { FeedSort } from "../../data/content.ts";
@@ -56,6 +57,7 @@ import { mediaUrlV1VariantOrNull } from "../../modules/media/sign-url.ts";
 import { isPublicTier, publicTierSet } from "../../modules/media/tier.ts";
 import { forgetPublicMedia } from "../../modules/media/cache.ts";
 import { serializeAttachment } from "../../modules/content/serialize.ts";
+import { scopeAdmits } from "../../modules/uploads/scope.ts";
 import {
   assembleCards,
   viewerForGroup,
@@ -172,6 +174,44 @@ function groupTooDeep(path: string): Problem {
   return new Problem("groupTooDeep", {
     fields: [{ path, code: "groupTooDeep", message: t(problemMessages).groupTooDeep }],
   });
+}
+
+/**
+ * Refuse a group cover the caller did not upload FOR a cover (OSO-2229).
+ *
+ * Ownership alone is not enough (§1.11): a cover is shown with the group, a
+ * public group's to anyone, so a file uploaded for a conversation or a
+ * private group must not become one just because the same person made it.
+ * Admitted: `cover` for THIS group (the settings screens), and `avatar`,
+ * which both create forms declare because the group has no id yet. `legacy`
+ * rows pass (`scopeAdmits`), so every migrated file stays usable.
+ *
+ * One answer for every failure, as the event cover's (`resolveCover`):
+ * telling "not yours" from "wrong scope" would be an oracle over upload ids.
+ */
+async function requireGroupCover(
+  ctx: DataContext,
+  userId: number,
+  uploadId: number,
+  groupId: number | null,
+): Promise<void> {
+  const upload = await uploadsRepo.findById(ctx, uploadId);
+  const admitted =
+    upload != null &&
+    upload.userId === userId &&
+    (scopeAdmits(upload, { scope: "avatar", target: null }) ||
+      (groupId != null && scopeAdmits(upload, { scope: "cover", target: groupId })));
+  if (!admitted) {
+    throw new Problem("attachmentNotOwned", {
+      fields: [
+        {
+          path: "coverImageUploadId",
+          code: "notOwned",
+          message: t(sharedMessages).fileNotFoundOrNotOwned,
+        },
+      ],
+    });
+  }
 }
 
 const RefParams = z.object({
@@ -1237,18 +1277,7 @@ export async function groupCatalogueRoutes(app: FastifyInstance): Promise<void> 
             privacy !== "public_group" ? true : (body.requiresApproval ?? false);
 
           if (body.coverImageUploadId != null) {
-            const found = await groupsRepo.uploadsExist(ctx, [body.coverImageUploadId]);
-            if (!found.has(body.coverImageUploadId)) {
-              throw new Problem("attachmentNotOwned", {
-                fields: [
-                  {
-                    path: "coverImageUploadId",
-                    code: "notOwned",
-                    message: t(sharedMessages).fileNotFoundOrNotOwned,
-                  },
-                ],
-              });
-            }
+            await requireGroupCover(ctx, user.id, body.coverImageUploadId, null);
           }
 
           const place = resolvePin(body, { baseLocation: null });
@@ -1451,18 +1480,7 @@ export async function groupCatalogueRoutes(app: FastifyInstance): Promise<void> 
         }
         if (b.coverImageUploadId !== undefined) {
           if (b.coverImageUploadId != null) {
-            const found = await groupsRepo.uploadsExist(ctx, [b.coverImageUploadId]);
-            if (!found.has(b.coverImageUploadId)) {
-              throw new Problem("attachmentNotOwned", {
-                fields: [
-                  {
-                    path: "coverImageUploadId",
-                    code: "notOwned",
-                    message: t(sharedMessages).fileNotFoundOrNotOwned,
-                  },
-                ],
-              });
-            }
+            await requireGroupCover(ctx, user.id, b.coverImageUploadId, access.groupId);
           }
           patch.coverImageId = b.coverImageUploadId;
         }
