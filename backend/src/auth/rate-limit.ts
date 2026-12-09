@@ -235,7 +235,9 @@ import httpMessages from "../messages/http.ts";
  * OSO-409), `src/routes/v1/registrations.ts`'s MitID app-flow completion
  * (mitidAppFlow — OSO-846), and `src/routes/v1/login-codes.ts` (loginCode,
  * loginCodeRedeem — OSO-866, and emailChange,
- * emailChangeConfirm — OSO-902, and accountCode — OSO-1081). Everything
+ * emailChangeConfirm — OSO-902, and accountCode — OSO-1081), and
+ * `src/routes/v1/two-step.ts` (passkeyOptions, passkeySignIn — OSO-2224, and
+ * mitidAppFlow again for the two-step reset). Everything
  * below is a statement about THOSE routes.
  *
  * IT IS NO LONGER ONE CALL PER BUCKET. `registration` is charged from two
@@ -445,6 +447,19 @@ export const AUTH_LIMITS = {
    * hammer Idura.
    */
   mitidAppFlow: { perOriginFailure: 20, perOriginTotal: 40, perSubject: 10, windowMs: 15 * 60_000 },
+  /**
+   * `POST /sessions/passkey/options` (OSO-2224): asked by every /login that
+   * offers passkeys in the email field, so it is charged like arrivals at
+   * `signIn` (no subject: nobody is named yet). It costs a challenge row,
+   * which the nightly purge removes after its five minutes.
+   */
+  passkeyOptions: { perOriginFailure: 120, perOriginTotal: 120, perSubject: 10, windowMs: 15 * 60_000 },
+  /**
+   * `POST /sessions/passkey`: `signIn`'s numbers. The subject is the
+   * credential id; a signature cannot be guessed, so this only bounds
+   * the work one origin can ask for.
+   */
+  passkeySignIn: { perOriginFailure: 60, perOriginTotal: 120, perSubject: 10, windowMs: 15 * 60_000 },
 } as const satisfies Record<string, Allowance>;
 
 /**

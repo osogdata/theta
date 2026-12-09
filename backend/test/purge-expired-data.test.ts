@@ -148,6 +148,7 @@ describe("expired data purge", () => {
       botTraces: 0,
       emailBatches: 0,
       securityEvents: 0,
+      twoStepChallenges: 0,
     });
     expect(await remaining("sessions")).toEqual([live]);
     expect(await remaining("email_tokens")).toEqual([]);
@@ -430,6 +431,21 @@ describe("expired data purge", () => {
     const left = await admin<{ id: number }[]>`
       SELECT id FROM security_events WHERE user_id = ${user.id}`;
     expect(left.map((r) => Number(r.id))).toEqual([recent]);
+  });
+
+  // OSO-2224: a WebAuthn challenge nobody answered in its five minutes.
+  it("deletes expired WebAuthn challenges, and nothing live", async () => {
+    await admin`DELETE FROM two_step_challenges`;
+    await admin`
+      INSERT INTO two_step_challenges (challenge, purpose, expires_at)
+      VALUES (${"old-" + Date.now()}, 'sign-in', now() - interval '1 minute'),
+             (${"live-" + Date.now()}, 'sign-in', now() + interval '4 minutes')`;
+
+    const result = await runPurgeExpiredDataJob(new Date(), 1);
+
+    expect(result.twoStepChallenges).toBe(1);
+    const left = await admin<{ challenge: string }[]>`SELECT challenge FROM two_step_challenges`;
+    expect(left.map((r) => r.challenge.split("-")[0])).toEqual(["live"]);
   });
 
   it("deletes launch-page requests past their expiry, confirmed or not, and nothing live (OSO-1499)", async () => {
