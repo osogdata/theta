@@ -29,7 +29,7 @@ import { TimeAgo } from "@/components/TimeAgo";
 import Link from "next/link";
 import groupReportMessages from "@/lib/i18n/messages/groupReport";
 import userReportMessages from "@/lib/i18n/messages/userReport";
-import { getStaffUserReports, resolveStaffUserReport, type AdminUserReport } from "@/lib/api/userReports";
+import { getStaffUserReports, resolveStaffUserReport, type AdminUserReportCase } from "@/lib/api/userReports";
 import dmQueueMessages from "@/lib/i18n/messages/cDms";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { AdminReportsLoading } from "@/components/AdminSection";
@@ -55,9 +55,10 @@ import { PHONE_HIDDEN_TITLE } from "@/components/SectionPageTitle";
  * and the same "Markér som behandlet" / "Afvis" with a note. Acting on the
  * group itself is done by hand, outside the queue.
  *
- * Then the people reported from their profile: one card per person with
- * every report on them, newest first, and one verdict that closes them all.
- * Acting on the account is `/admin/brugere`.
+ * Then the people reported from their profile, paged by case on the server:
+ * one card per person (or per verdict, once closed) with the real count and
+ * the newest reports, and one verdict that closes the open ones it showed.
+ * Acting on the account is `/admin/brugere?id=`.
  *
  * First, the posts and comments reported as illegal content (OSO-1594): one
  * card per post or comment with every report on it, its pictures and Theta's
@@ -147,13 +148,12 @@ export default function AdminReportsPage() {
         <h3 id="reports-people" className="text-lg font-semibold text-foreground">{tu.peopleHeading}</h3>
         <p className="text-sm text-muted-foreground">{tu.peopleIntro}</p>
         <Card className="overflow-hidden">
-          <ReportList<AdminUserReport>
+          {/* One item per case from the server: a person's open reports, or one verdict's. */}
+          <ReportList<AdminUserReportCase>
             emptyText={tu.noUserReports}
-            // One card per person, per state: "Alle" keeps a dismissed case apart from a handled one.
-            caseOf={(report) => `${report.status}:${report.reportedUserId}`}
-            head={(report, rest) => <UserReportHead reports={[report, ...rest]} />}
-            buttonNames={(report) => {
-              const name = report.reportedUser?.name?.trim() || String(report.reportedUserId);
+            head={(item) => <UserReportHead item={item} />}
+            buttonNames={(item) => {
+              const name = item.reportedUser?.name?.trim() || tu.deletedPerson;
               return { handle: tu.handleAllFor(name), dismiss: tu.dismissAllFor(name) };
             }}
             source={{
@@ -279,33 +279,40 @@ function GroupReportHead({ report }: { report: AdminGroupReport }) {
 }
 
 /**
- * One reported person: who, how many reports, and each report's reason,
- * reporter, time and words, newest first. The person's profile is a link;
- * acting on the account is `/admin/brugere`, looked up there by the id shown.
+ * One case: who, how many reports in all, and the newest ones' reason,
+ * reporter, time and words. The person's profile is a link, and acting on the
+ * account is `/admin/brugere?id=`. An erased account's report is a case of
+ * its own, "En slettet konto".
  */
-function UserReportHead({ reports }: { reports: AdminUserReport[] }) {
+function UserReportHead({ item }: { item: AdminUserReportCase }) {
   const tu = useT(userReportMessages);
   const name = personNameIn(useLocale());
-  const lead = reports[0]!;
+  const id = item.reportedUserId;
   return (
     <>
-      <ReportHeadline status={lead.status}>
-        {lead.reportedUser ? (
-          <Link href={`/profil/${lead.reportedUserId}`} className="hover:underline">
-            {name(lead.reportedUser)}
+      <ReportHeadline status={item.status}>
+        {item.reportedUser && id != null ? (
+          <Link href={`/profil/${id}`} className="hover:underline">
+            {name(item.reportedUser)}
           </Link>
         ) : (
           tu.deletedPerson
         )}
       </ReportHeadline>
       <p className="text-xs text-subtle-foreground mt-1">
-        {tu.reportCount(reports.length)} · {tu.personId(lead.reportedUserId)} ·{" "}
-        <Link href="/admin/brugere" className="font-medium text-primary hover:underline">
-          {tu.openInUsers}
-        </Link>
+        {tu.reportCount(item.reportCount)}
+        {id != null && (
+          <>
+            {" · "}
+            {tu.personId(id)} ·{" "}
+            <Link href={`/admin/brugere?id=${id}`} className="font-medium text-primary hover:underline">
+              {tu.openInUsers}
+            </Link>
+          </>
+        )}
       </p>
       <ul className="mt-2 space-y-2">
-        {reports.map((r) => (
+        {item.reports.map((r) => (
           <li key={r.id} className="text-sm">
             <span className="font-medium text-foreground">{tu.reason(r.reason)}</span>{" "}
             <span className="text-xs text-subtle-foreground">
@@ -315,6 +322,9 @@ function UserReportHead({ reports }: { reports: AdminUserReport[] }) {
           </li>
         ))}
       </ul>
+      {item.reportCount > item.reports.length && (
+        <p className="text-xs text-subtle-foreground mt-2">{tu.olderNotShown(item.reportCount - item.reports.length)}</p>
+      )}
     </>
   );
 }

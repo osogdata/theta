@@ -828,8 +828,6 @@ describe("the request for a meeting", () => {
     await admin`UPDATE feedbacks SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
     await admin`UPDATE content_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
     await admin`UPDATE dm_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL AND category IS NOT NULL`;
-    await admin`UPDATE group_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
-    await admin`UPDATE user_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
     const lurker = await person({ name: "Ingen MitID" });
     expect((await ask(lurker.cookie, { reason: "Jeg bor i udlandet." })).statusCode).toBe(422);
     expect((await ask(lurker.cookie, { reason: "Jeg bor i udlandet.", consent: false })).statusCode).toBe(422);

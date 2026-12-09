@@ -48,26 +48,21 @@ const patches: unknown[] = [];
 
 let peopleStatus: "pending" | "handled" = "pending";
 const userPatches: { id: string; body: unknown }[] = [];
-function userReport(id: number, reporter: { id: number; name: string }, reason: string, text: string | null, createdAt: string) {
-  return {
-    id,
-    reportedUserId: 77,
-    reportedUser: { id: 77, name: "Falsk Frede", username: null, avatar },
-    reason,
-    text,
-    status: peopleStatus,
-    createdAt,
-    reportedBy: { ...reporter, username: null, avatar },
-    handledBy: null,
-    handledAt: null,
-    note: null,
-    can: { resolve: peopleStatus === "pending" },
-  };
-}
-const userReports = () => [
-  userReport(32, { id: 9, name: "Bo Borger" }, "impersonation", "Det er ikke ham", "2026-11-03T10:00:00Z"),
-  userReport(31, { id: 8, name: "Olga Offer" }, "hateful", null, "2026-11-02T10:00:00Z"),
-];
+const report32 = { id: 32, reason: "impersonation", text: "Det er ikke ham", createdAt: "2026-11-03T10:00:00Z", reportedBy: { id: 9, name: "Bo Borger", username: null, avatar } };
+const report31 = { id: 31, reason: "hateful", text: null, createdAt: "2026-11-02T10:00:00Z", reportedBy: { id: 8, name: "Olga Offer", username: null, avatar } };
+/** One case from the server: Frede's open reports, twelve in all, the newest two carried. */
+const userCase = () => ({
+  id: 32,
+  reportedUserId: 77,
+  reportedUser: { id: 77, name: "Falsk Frede", username: null, avatar },
+  status: peopleStatus,
+  reportCount: 12,
+  reports: [report32, report31],
+  handledBy: null,
+  handledAt: null,
+  note: null,
+  can: { resolve: peopleStatus === "pending" },
+});
 
 function report() {
   return {
@@ -204,7 +199,7 @@ const server = setupServer(
   }),
   http.get("/api/v1/admin/user-reports", ({ request }) => {
     const wanted = new URL(request.url).searchParams.get("status") ?? "pending";
-    const items = wanted === "all" || wanted === peopleStatus ? userReports() : [];
+    const items = wanted === "all" || wanted === peopleStatus ? [userCase()] : [];
     return HttpResponse.json({ data: items, page: { nextCursor: null, prevCursor: null, hasMore: false, limit: 20 }, meta });
   }),
   http.get("/api/v1/admin/user-reports/counts", () =>
@@ -213,7 +208,7 @@ const server = setupServer(
   http.patch("/api/v1/admin/user-reports/:id", async ({ request, params }) => {
     userPatches.push({ id: String(params.id), body: await request.json() });
     peopleStatus = "handled";
-    return HttpResponse.json({ data: userReports()[0], meta });
+    return HttpResponse.json({ data: userCase(), meta });
   }),
   http.put("/api/v1/admin/users/7/dm-strangers-revoked", async ({ request }) => {
     const body = (await request.json()) as { revoked: boolean };
@@ -316,12 +311,13 @@ describe("AdminReportsPage", () => {
     await waitFor(() => expect(within(groups).queryByText("De sælger falske billetter")).toBeNull());
   });
 
-  it("shows one card per reported person with every report on it, and one verdict closes them all", async () => {
+  it("shows the server's case: the real count, the newest reports, and one verdict on its newest", async () => {
     renderPage();
     const people = screen.getByRole("region", { name: "Personer" });
     expect(await within(people).findByRole("link", { name: "Falsk Frede" })).toHaveAttribute("href", "/profil/77");
-    expect(within(people).getByText(/2 anmeldelser · Id 77/)).toBeInTheDocument();
-    expect(within(people).getByRole("link", { name: "Åbn Brugere" })).toHaveAttribute("href", "/admin/brugere");
+    expect(within(people).getByText(/12 anmeldelser · Id 77/)).toBeInTheDocument();
+    expect(within(people).getByText("10 ældre anmeldelser vises ikke her.")).toBeInTheDocument();
+    expect(within(people).getByRole("link", { name: "Åbn i Brugere" })).toHaveAttribute("href", "/admin/brugere?id=77");
     // Every report, newest first: reason, reporter, words.
     const items = within(people).getAllByRole("listitem");
     expect(items).toHaveLength(2);

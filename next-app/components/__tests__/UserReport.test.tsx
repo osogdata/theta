@@ -15,8 +15,15 @@ import { UserReportForm, userReportHref } from "../UserReport";
 const meta = { requestId: "req_test" };
 let sent: unknown = null;
 let conflict = false;
+let capped = false;
 const server = setupServer(
   http.post("/api/v1/users/:id/reports", async ({ request, params }) => {
+    if (capped) {
+      return HttpResponse.json(
+        { error: { code: "rateLimited", message: "Du kan højst sende 20 anmeldelser i døgnet. Prøv igen senere.", status: 429 }, meta },
+        { status: 429 },
+      );
+    }
     if (conflict) {
       return HttpResponse.json({ error: { code: "conflict", message: "Allerede anmeldt", status: 409 }, meta }, { status: 409 });
     }
@@ -29,6 +36,7 @@ afterEach(() => {
   server.resetHandlers();
   sent = null;
   conflict = false;
+  capped = false;
 });
 afterAll(() => server.close());
 
@@ -61,6 +69,14 @@ describe("UserReportForm", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Thetas team kigger på den.");
     fireEvent.click(screen.getByRole("button", { name: "Luk" }));
     expect(onDone).toHaveBeenCalled();
+  });
+
+  it("says the server's words at the daily cap, not Prøv igen", async () => {
+    capped = true;
+    render(<UserReportForm userId={7} onDone={() => {}} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Spam eller svindel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send anmeldelse" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Du kan højst sende 20 anmeldelser i døgnet. Prøv igen senere.");
   });
 
   it("says the person is already reported when one is still open", async () => {

@@ -14547,13 +14547,13 @@
           "name": "reported_user_id",
           "type": "bigint",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "reported_by_id": {
           "name": "reported_by_id",
           "type": "bigint",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "reason": {
           "name": "reason",
@@ -14679,11 +14679,17 @@
           "method": "btree",
           "with": {}
         },
-        "user_reports_reported_user_id_idx": {
-          "name": "user_reports_reported_user_id_idx",
+        "user_reports_reported_user_id_created_at_idx": {
+          "name": "user_reports_reported_user_id_created_at_idx",
           "columns": [
             {
               "expression": "reported_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -14706,7 +14712,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "user_reports_reported_by_id_users_id_fk": {
@@ -14719,7 +14725,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "user_reports_handled_by_id_users_id_fk": {

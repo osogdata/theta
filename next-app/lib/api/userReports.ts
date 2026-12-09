@@ -21,13 +21,17 @@ export async function reportUser(
   );
 }
 
-/** A report in Theta's staff queue on `/admin/reports`. Site admins only. */
-export type AdminUserReport = Schemas["AdminUserReport"];
+/**
+ * A case in Theta's staff queue on `/admin/reports`: a person's open reports,
+ * or the ones a verdict closed, with the real count and the newest ten. Site
+ * admins only.
+ */
+export type AdminUserReportCase = Schemas["AdminUserReportCase"];
 
 export async function getStaffUserReports(
   init: { status?: DmReportStatusFilter; cursor?: string | null } = {},
-): Promise<Page<AdminUserReport>> {
-  return pageOf<AdminUserReport>(
+): Promise<Page<AdminUserReportCase>> {
+  return pageOf<AdminUserReportCase>(
     await thetaApi.http.GET("/admin/user-reports", {
       params: {
         query: {
@@ -39,12 +43,12 @@ export async function getStaffUserReports(
   );
 }
 
-/** Closes every open report on the person this one names. */
+/** Name the case's `id` (its newest report): closes the person's open reports up to it. */
 export async function resolveStaffUserReport(
   reportId: number,
   body: Schemas["ResolveDmReportInput"],
-): Promise<AdminUserReport> {
-  return dataOf<AdminUserReport>(
+): Promise<AdminUserReportCase> {
+  return dataOf<AdminUserReportCase>(
     await thetaApi.http.PATCH("/admin/user-reports/{id}", { params: { path: { id: reportId } }, body }),
   );
 }

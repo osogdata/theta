@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { DataContext } from "../../data/context.ts";
-import type { UserReportRow } from "../../data/user-reports.ts";
+import type { UserReportCaseRow } from "../../data/user-reports.ts";
 import { userReportsRepo, usersRepo } from "../../data/index.ts";
 import {
   cursorFingerprint,
@@ -19,10 +19,10 @@ import conversationMessages from "../../messages/conversations.ts";
 import userMessages from "../../messages/users.ts";
 import { ResolveDmReportBodySchema } from "../../schemas/dms.ts";
 import {
-  AdminUserReportSchema,
+  AdminUserReportCaseSchema,
   CreateUserReportBodySchema,
   UserReportReceiptSchema,
-  type AdminUserReport,
+  type AdminUserReportCase,
 } from "../../schemas/user-reports.ts";
 
 /**
@@ -34,9 +34,10 @@ import {
  * for site admins only.
  *
  * Unlike a group report, ONE VERDICT CLOSES THE CASE: a profile can be
- * reported by dozens within hours, so the queue shows one card per person and
- * closing any of their reports closes every open one (`resolvePendingFor`).
- * The reporter gets no bell row when it is closed.
+ * reported by dozens within hours, so the queue pages by person (one item per
+ * person's open reports, or per verdict once closed), and the verdict closes
+ * the person's open reports up to the one it names (`resolvePendingFor`). The
+ * reporter gets no bell row when it is closed.
  */
 
 /** A day's reports from one person, as a content report's cap. */
@@ -114,12 +115,13 @@ export async function userReportRoutes(app: FastifyInstance): Promise<void> {
     tier: "internal",
     summary: "Thetas kø af anmeldte personer.",
     description:
-      "Site admins only. One item per REPORT; a client draws one card per " +
-      "`reportedUser`, as a verdict on any report closes all of that " +
-      "person's open ones. `?status=` defaults to `pending`; cursor-paged on " +
-      "`(createdAt DESC, id DESC)`.",
+      "Site admins only. One item per CASE: a person's open reports, or the " +
+      "reports one verdict closed (an erased person's report is a case of its " +
+      "own), with the total `reportCount` and the newest ten. `?status=` " +
+      "defaults to `pending`; newest case first, cursor-paged on its newest " +
+      "report.",
     schema: { querystring: QueueQuery },
-    response: { collection: AdminUserReportSchema },
+    response: { collection: AdminUserReportCaseSchema },
     handler: async (request) => {
       requireSiteAdmin(request);
       const status = request.query.status ?? "pending";
@@ -128,7 +130,7 @@ export async function userReportRoutes(app: FastifyInstance): Promise<void> {
       const after = request.query.cursor ? decodeCursor(request.query.cursor, fingerprint) : null;
 
       const result = await request.data(async (ctx) => {
-        const page = await userReportsRepo.listReportsPage(ctx, status, { limit, after });
+        const page = await userReportsRepo.listCasesPage(ctx, status, { limit, after });
         return { page, items: await serialize(ctx, page.rows) };
       });
       return okPage(
@@ -164,12 +166,13 @@ export async function userReportRoutes(app: FastifyInstance): Promise<void> {
     tier: "internal",
     summary: "Afslut anmeldelserne af en person: behandlet eller afvist.",
     description:
-      "Site admins only. Closes EVERY open report on the person this one " +
-      "names, with the same verdict and note, and answers with this one. " +
-      "`pending` is not accepted, a closed report is `409 conflict`, and the " +
-      "note is capped at 500 characters. Nobody is notified.",
+      "Site admins only. Name the case's newest report (its `id`): closes " +
+      "every open report on that person up to it, with the same verdict and " +
+      "note, and answers with the closed case. One filed since stays open, a " +
+      "new case. `pending` is not accepted, a closed report is `409 conflict`, " +
+      "and the note is capped at 500 characters. Nobody is notified.",
     schema: { params: IdParams, body: ResolveDmReportBodySchema },
-    response: { data: AdminUserReportSchema },
+    response: { data: AdminUserReportCaseSchema },
     handler: async (request) => {
       requireSiteAdmin(request);
       const user = request.optionalUser();
@@ -190,9 +193,8 @@ export async function userReportRoutes(app: FastifyInstance): Promise<void> {
             (request.body.note ?? "").trim().slice(0, 500) || null,
           );
           if (!resolved) throw closed();
-          const updated = await userReportsRepo.findReport(ctx, existing.id);
-          if (!updated) throw new Problem("internalError");
-          const [item] = await serialize(ctx, [updated]);
+          const closedCase = await userReportsRepo.listCasesPage(ctx, "all", { limit: 1, after: null, of: existing.id });
+          const [item] = await serialize(ctx, closedCase.rows);
           if (!item) throw new Problem("internalError");
           return item;
         }),
@@ -201,26 +203,30 @@ export async function userReportRoutes(app: FastifyInstance): Promise<void> {
   });
 }
 
-async function serialize(ctx: DataContext, rows: UserReportRow[]): Promise<AdminUserReport[]> {
+async function serialize(ctx: DataContext, rows: UserReportCaseRow[]): Promise<AdminUserReportCase[]> {
   const users = await usersRepo.userSummariesByIds(
     ctx,
-    rows.flatMap((r) =>
-      [r.reportedUserId, r.reportedById, r.handledById].filter((id): id is number => id != null),
+    rows.flatMap((c) => [c.reportedUserId, c.handledById, ...c.reports.map((r) => r.reportedById)]).filter(
+      (id): id is number => id != null,
     ),
   );
   const person = (id: number | null) => (id == null ? null : (users.get(id) ?? null));
-  return rows.map((row) => ({
-    id: row.id,
-    reportedUserId: row.reportedUserId,
-    reportedUser: person(row.reportedUserId),
-    reason: row.reason,
-    text: row.body,
-    status: row.status,
-    createdAt: row.createdAt.toISOString(),
-    reportedBy: person(row.reportedById),
-    handledBy: person(row.handledById),
-    handledAt: row.handledAt?.toISOString() ?? null,
-    note: row.note,
-    can: { resolve: row.status === "pending" },
+  return rows.map((c) => ({
+    id: c.leadId,
+    reportedUserId: c.reportedUserId,
+    reportedUser: person(c.reportedUserId),
+    status: c.status,
+    reportCount: c.reportCount,
+    reports: c.reports.map((r) => ({
+      id: r.id,
+      reason: r.reason,
+      text: r.body,
+      createdAt: r.createdAt.toISOString(),
+      reportedBy: person(r.reportedById),
+    })),
+    handledBy: person(c.handledById),
+    handledAt: c.handledAt?.toISOString() ?? null,
+    note: c.note,
+    can: { resolve: c.status === "pending" },
   }));
 }

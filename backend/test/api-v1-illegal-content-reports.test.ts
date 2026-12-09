@@ -78,8 +78,6 @@ beforeEach(async () => {
   // One database for every file, and every earlier test: a morning mail here is this test's reports only.
   await admin`UPDATE content_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
   await admin`UPDATE dm_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL AND category IS NOT NULL`;
-  await admin`UPDATE group_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
-  await admin`UPDATE user_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
   await admin`UPDATE feedbacks SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
   await admin`UPDATE verification_requests SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
   outbox.clear();

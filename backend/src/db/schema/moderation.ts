@@ -194,19 +194,20 @@ export const USER_REPORT_REASONS = GROUP_REPORT_REASONS;
  * group's admins, and never shown to the person reported. Its own table and
  * not a row in `dm_reports` or `content_reports`: those name a conversation or
  * a post, and this names only the person. One OPEN report per reporter per
- * person (`user_reports_one_open`); the staff queue shows one card per person
- * and one verdict closes all of their open reports. drizzle/0199.
+ * person (`user_reports_one_open`). The staff queue shows one card per person
+ * and verdict; a verdict closes the person's open reports up to the newest
+ * one the card showed.
+ *
+ * THE REPORT OUTLIVES THE ACCOUNT, as a content report: both people are
+ * `ON DELETE SET NULL`, so deleting a fake account keeps its report history.
+ * drizzle/0199.
  */
 export const userReports = pgTable(
   "user_reports",
   {
     id: publicPk("user_reports"),
-    reportedUserId: bigint({ mode: "number" })
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    reportedById: bigint({ mode: "number" })
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    reportedUserId: fk().references(() => users.id, { onDelete: "set null" }),
+    reportedById: fk().references(() => users.id, { onDelete: "set null" }),
     reason: text().$type<(typeof USER_REPORT_REASONS)[number]>().notNull(),
     body: text(),
     status: dmReportStatus().notNull().default("pending"),
@@ -218,19 +219,21 @@ export const userReports = pgTable(
     ...timestamps,
   },
   (t) => [
+    // NULLs are distinct here: an erased person's or reporter's rows never collide.
     uniqueIndex("user_reports_one_open")
       .on(t.reportedUserId, t.reportedById)
       .where(sql`${t.status} = 'pending'`),
     // The queue, newest first, per tab.
     index("user_reports_status_created_at_idx").on(t.status, t.createdAt),
-    // A reporter's day, for the cap; and the FK's cascade.
+    // A reporter's day, for the cap; and the FK's SET NULL walk.
     index("user_reports_reported_by_id_created_at_idx").on(t.reportedById, t.createdAt),
-    // The FK's cascade when an account is erased.
-    index("user_reports_reported_user_id_idx").on(t.reportedUserId),
+    // A person's reports, newest first, for their card; and the FK's SET NULL walk.
+    index("user_reports_reported_user_id_created_at_idx").on(t.reportedUserId, t.createdAt),
     check(
       "user_reports_reason_check",
       sql`${t.reason} IN ('spam', 'hateful', 'impersonation', 'other')`,
     ),
+    // NULL (an erased account) passes.
     check("user_reports_not_self", sql`${t.reportedUserId} <> ${t.reportedById}`),
   ],
 );

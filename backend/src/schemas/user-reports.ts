@@ -26,27 +26,39 @@ export const UserReportReceiptSchema = z
   })
   .meta({ id: "UserReportReceipt" });
 
-/**
- * A report in Theta's staff queue (`/admin/reports`). One per report; the
- * queue draws one card per `reportedUser`.
- */
-export const AdminUserReportSchema = z
+/** One report on a staff card: its reason, words, reporter and time. */
+export const AdminUserReportItemSchema = z
   .object({
     id: entityId("userReport"),
-    /** The person reported, kept when their account is erased: the queue's card is theirs. */
-    reportedUserId: entityId("user"),
-    /** `null` when the account has since been erased. */
-    reportedUser: UserSummarySchema.nullable(),
     reason: UserReportReasonSchema,
     text: z.string().nullable(),
-    status: z.enum(["pending", "handled", "dismissed"]),
     createdAt: timestamp(),
+    /** `null` once the reporter's account is erased. */
     reportedBy: UserSummarySchema.nullable(),
+  })
+  .meta({ id: "AdminUserReportItem" });
+
+/**
+ * A CASE in Theta's staff queue (`/admin/reports`): a person's open reports,
+ * or the reports one verdict closed. `id` is its newest report, the one a
+ * verdict names (`PATCH /admin/user-reports/{id}`).
+ */
+export const AdminUserReportCaseSchema = z
+  .object({
+    id: entityId("userReport"),
+    /** `null` once the account is erased: the reports outlive it, one case each. */
+    reportedUserId: entityId("user").nullable(),
+    reportedUser: UserSummarySchema.nullable(),
+    status: z.enum(["pending", "handled", "dismissed"]),
+    /** Every report in the case. */
+    reportCount: z.number().int().positive(),
+    /** Its newest reports, newest first, at most ten. */
+    reports: z.array(AdminUserReportItemSchema),
     handledBy: UserSummarySchema.nullable(),
     handledAt: timestamp().nullable(),
     note: z.string().nullable(),
     can: z.object({ resolve: z.boolean() }),
   })
-  .meta({ id: "AdminUserReport" });
+  .meta({ id: "AdminUserReportCase" });
 
-export type AdminUserReport = z.infer<typeof AdminUserReportSchema>;
+export type AdminUserReportCase = z.infer<typeof AdminUserReportCaseSchema>;

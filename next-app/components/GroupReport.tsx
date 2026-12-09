@@ -51,7 +51,8 @@ export interface ReasonReportCopy<R extends string> {
 /**
  * A REPORT TO THETA'S TEAM WITH ONE FIXED REASON: a group (above) or a person
  * from their profile (`UserReport`). `send` is the write; its `409` is "you
- * already did", said as such.
+ * already did", said as such, and its `429` (the daily cap) is the server's
+ * own sentence.
  */
 export function ReasonReportForm<R extends string>({
   reasons,
@@ -69,6 +70,8 @@ export function ReasonReportForm<R extends string>({
   const [reason, setReason] = useState<R | null>(null);
   const [text, setText] = useState("");
   const [state, setState] = useState<"form" | "sending" | "sent" | "already" | "failed">("form");
+  // At the daily cap the server says how many and when: "Prøv igen" would only fail again.
+  const [capped, setCapped] = useState<string | null>(null);
 
   const submit = async () => {
     if (!reason) return;
@@ -77,6 +80,7 @@ export function ReasonReportForm<R extends string>({
       await send(reason, text.trim() || null);
       setState("sent");
     } catch (e) {
+      setCapped(isThetaError(e, "rateLimited") ? e.message : null);
       setState(isThetaError(e, "conflict") ? "already" : "failed");
     }
   };
@@ -129,7 +133,7 @@ export function ReasonReportForm<R extends string>({
       </div>
       {state === "failed" && (
         <p role="alert" className="text-sm text-destructive">
-          {t.failed}
+          {capped ?? t.failed}
         </p>
       )}
       <div className="flex justify-end">

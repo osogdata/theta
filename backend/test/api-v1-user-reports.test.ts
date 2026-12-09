@@ -57,7 +57,7 @@ async function person(name = "Anmeldt Anders"): Promise<SeededUser> {
   return u;
 }
 
-function req(method: "GET" | "POST" | "PATCH", url: string, who: SeededUser | null, body?: unknown) {
+function req(method: "GET" | "POST" | "PATCH" | "DELETE", url: string, who: SeededUser | null, body?: unknown) {
   return app.inject({
     method,
     url: `/api/v1${url}`,
@@ -101,10 +101,13 @@ describe("filing", () => {
     expect(JSON.parse(res.body).error.message).toBe("Du kan ikke anmelde dig selv.");
   });
 
-  it("is a 404 for a person the reporter cannot see: missing, erased or a staged invite", async () => {
+  it("is a 404 for a person the reporter cannot see: missing, soft-deleted, erased or a staged invite", async () => {
     expect((await report(reporter, { id: 123456789012345 })).statusCode).toBe(404);
+    const softDeleted = await person();
+    await admin`UPDATE users SET deleted_at = now() WHERE id = ${softDeleted.id}`;
+    expect((await report(reporter, softDeleted)).statusCode).toBe(404);
     const erased = await person();
-    await admin`UPDATE users SET deleted_at = now() WHERE id = ${erased.id}`;
+    expect((await req("DELETE", `/admin/users/${erased.id}`, staff)).statusCode).toBe(204);
     expect((await report(reporter, erased)).statusCode).toBe(404);
     const staged = await person();
     await admin`UPDATE users SET staged = true WHERE id = ${staged.id}`;
@@ -175,58 +178,151 @@ describe("the staff queue", () => {
     expect((await req("PATCH", `/admin/user-reports/${id}`, reporter, { status: "handled" })).statusCode).toBe(403);
   });
 
-  it("lists a report with the person, reason, text and reporter, and counts people", async () => {
+  it("lists one case per person with every report on it, and counts people", async () => {
     const subject = await person("Falsk Frederik");
     expect((await report(reporter, subject, { reason: "hateful", text: "  Grimt  " })).statusCode).toBe(201);
-    expect((await report(await person(), subject, { reason: "spam" })).statusCode).toBe(201);
+    const second = await person("Anden Anmelder");
+    expect((await report(second, subject, { reason: "spam" })).statusCode).toBe(201);
 
     const list = await req("GET", "/admin/user-reports", staff);
     expect(list.statusCode).toBe(200);
-    const rows = JSON.parse(list.body).data.filter((r: { reportedUser: { id: number } | null }) => r.reportedUser?.id === subject.id);
-    expect(rows).toHaveLength(2);
-    expect(rows[1]).toMatchObject({
-      reason: "hateful",
-      text: "Grimt",
+    const cases = JSON.parse(list.body).data.filter((c: { reportedUserId: number | null }) => c.reportedUserId === subject.id);
+    expect(cases).toHaveLength(1);
+    const [newest, oldest] = await idsOf(subject).then((ids) => ids.reverse());
+    expect(cases[0]).toMatchObject({
+      id: newest,
       status: "pending",
+      reportCount: 2,
       reportedUser: { id: subject.id, name: "Falsk Frederik" },
-      reportedBy: { id: reporter.id },
       handledBy: null,
       can: { resolve: true },
+      reports: [
+        { id: newest, reason: "spam", text: null, reportedBy: { id: second.id } },
+        { id: oldest, reason: "hateful", text: "Grimt", reportedBy: { id: reporter.id } },
+      ],
     });
 
     const counts = await req("GET", "/admin/user-reports/counts", staff);
     const [pending] = await admin<{ n: number }[]>`
-      SELECT count(DISTINCT reported_user_id)::int AS n FROM user_reports WHERE status = 'pending'`;
+      SELECT count(DISTINCT coalesce(reported_user_id, -id))::int AS n FROM user_reports WHERE status = 'pending'`;
     expect(dataOf(counts).pending).toBe(pending!.n);
   });
 
-  it("closes every open report on the person with one verdict, and lets them report again", async () => {
+  it("pages by person: one heavily reported person is one item with the real count and the newest ten", async () => {
+    const [heavy, b, c] = [await person("Viral Vera"), await person("Bent B"), await person("Carl C")];
+    const reporters = await Promise.all(Array.from({ length: 12 }, () => createUser({ name: "Anmelder" })));
+    // Newer than everything else in the file, in a known order: Vera's twelve, then Bent, then Carl.
+    for (const [i, r] of reporters.entries()) {
+      await admin`INSERT INTO user_reports (reported_user_id, reported_by_id, reason, created_at)
+        VALUES (${heavy.id}, ${r.id}, 'impersonation', now() + interval '3 hours' + ${i} * interval '1 minute')`;
+    }
+    await admin`INSERT INTO user_reports (reported_user_id, reported_by_id, reason, created_at)
+      VALUES (${b.id}, ${reporter.id}, 'spam', now() + interval '2 hours')`;
+    await admin`INSERT INTO user_reports (reported_user_id, reported_by_id, reason, created_at)
+      VALUES (${c.id}, ${reporter.id}, 'spam', now() + interval '1 hour')`;
+
+    const first = JSON.parse((await req("GET", "/admin/user-reports?limit=2", staff)).body);
+    expect(first.data.map((x: { reportedUserId: number }) => x.reportedUserId)).toEqual([heavy.id, b.id]);
+    expect(first.data[0].reportCount).toBe(12);
+    expect(first.data[0].reports).toHaveLength(10);
+    expect(first.page.hasMore).toBe(true);
+    const next = JSON.parse(
+      (await req("GET", `/admin/user-reports?limit=2&cursor=${encodeURIComponent(first.page.nextCursor)}`, staff)).body,
+    );
+    expect(next.data[0].reportedUserId).toBe(c.id);
+  });
+
+  it("closes the open reports the card showed with one verdict; a newer one stays open as a new case", async () => {
     const subject = await person();
     const other = await person();
+    const third = await person();
     expect((await report(reporter, subject)).statusCode).toBe(201);
     expect((await report(other, subject, { reason: "spam" })).statusCode).toBe(201);
-    const [first, second] = await idsOf(subject);
+    const [first, lead] = await idsOf(subject);
+    // Filed while the staff member reads the card: after its lead.
+    await admin`INSERT INTO user_reports (reported_user_id, reported_by_id, reason, body, created_at)
+      VALUES (${subject.id}, ${third.id}, 'hateful', 'Noget nyt', now() + interval '1 second')`;
 
     // Not accepted: `pending` is no way back.
-    expect((await req("PATCH", `/admin/user-reports/${first}`, staff, { status: "pending" })).statusCode).toBe(422);
+    expect((await req("PATCH", `/admin/user-reports/${lead}`, staff, { status: "pending" })).statusCode).toBe(422);
 
-    const res = await req("PATCH", `/admin/user-reports/${first}`, staff, { status: "handled", note: "Konto lukket" });
+    const res = await req("PATCH", `/admin/user-reports/${lead}`, staff, { status: "handled", note: "Konto lukket" });
     expect(res.statusCode).toBe(200);
-    expect(dataOf(res)).toMatchObject({ id: first, status: "handled", note: "Konto lukket", handledBy: { id: staff.id }, can: { resolve: false } });
-    const rows = await admin<{ status: string; note: string; handled_by_id: string }[]>`
-      SELECT status, note, handled_by_id FROM user_reports WHERE reported_user_id = ${subject.id}`;
-    expect(rows.map((r) => [r.status, r.note, Number(r.handled_by_id)])).toEqual([
-      ["handled", "Konto lukket", staff.id],
-      ["handled", "Konto lukket", staff.id],
+    expect(dataOf(res)).toMatchObject({
+      id: lead,
+      status: "handled",
+      reportCount: 2,
+      note: "Konto lukket",
+      handledBy: { id: staff.id },
+      can: { resolve: false },
+    });
+    const rows = await admin<{ id: string; status: string; note: string | null }[]>`
+      SELECT id, status, note FROM user_reports WHERE reported_user_id = ${subject.id} ORDER BY created_at`;
+    expect(rows.map((r) => [Number(r.id), r.status, r.note])).toEqual([
+      [first, "handled", "Konto lukket"],
+      [lead, "handled", "Konto lukket"],
+      [expect.any(Number), "pending", null],
     ]);
-    // Closed stays closed, the other report with it.
-    expect((await req("PATCH", `/admin/user-reports/${second}`, staff, { status: "dismissed" })).statusCode).toBe(409);
+    // Closed stays closed.
+    expect((await req("PATCH", `/admin/user-reports/${first}`, staff, { status: "dismissed" })).statusCode).toBe(409);
+    // The newer one is a case of its own in the open tab.
+    const open = JSON.parse((await req("GET", "/admin/user-reports", staff)).body).data.filter(
+      (c: { reportedUserId: number }) => c.reportedUserId === subject.id,
+    );
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({ reportCount: 1, reports: [{ text: "Noget nyt" }] });
     // Nobody hears about it.
     const [counted] = await admin<{ n: number }[]>`
       SELECT count(*)::int AS n FROM notifications WHERE user_id IN (${subject.id}, ${reporter.id}, ${other.id})`;
     expect(counted?.n).toBe(0);
     // Closed, the same person may report again.
     expect((await report(reporter, subject)).statusCode).toBe(201);
+  });
+
+  it("keeps two verdicts on one person as two cases on the closed tabs", async () => {
+    const subject = await person();
+    expect((await report(reporter, subject)).statusCode).toBe(201);
+    const [first] = await idsOf(subject);
+    expect((await req("PATCH", `/admin/user-reports/${first}`, staff, { status: "handled", note: "Første gang" })).statusCode).toBe(200);
+    expect((await report(reporter, subject, { reason: "spam" })).statusCode).toBe(201);
+    const [, second] = await idsOf(subject);
+    expect((await req("PATCH", `/admin/user-reports/${second}`, staff, { status: "handled", note: "Anden gang" })).statusCode).toBe(200);
+
+    const handled = JSON.parse((await req("GET", "/admin/user-reports?status=handled", staff)).body).data.filter(
+      (c: { reportedUserId: number }) => c.reportedUserId === subject.id,
+    );
+    expect(handled.map((c: { id: number; note: string; reportCount: number }) => [c.id, c.note, c.reportCount])).toEqual([
+      [second, "Anden gang", 1],
+      [first, "Første gang", 1],
+    ]);
+  });
+
+  it("keeps the reports when staff delete the account: the erased person's reports are cases of their own", async () => {
+    const subject = await person("Slettes Snart");
+    const gone = await person("Anmelder Der Går");
+    expect((await report(reporter, subject)).statusCode).toBe(201);
+    expect((await report(gone, subject, { reason: "spam", text: "Falsk" })).statusCode).toBe(201);
+    const ids = await idsOf(subject);
+    // The real erasure: `DELETE /admin/users/{id}`, through `app_delete_account`.
+    expect((await req("DELETE", `/admin/users/${gone.id}`, staff)).statusCode).toBe(204);
+    expect((await req("DELETE", `/admin/users/${subject.id}`, staff)).statusCode).toBe(204);
+    const rows = await admin<{ id: string; reported_user_id: string | null; reported_by_id: string | null }[]>`
+      SELECT id, reported_user_id, reported_by_id FROM user_reports WHERE id IN ${admin(ids)} ORDER BY created_at`;
+    expect(rows.map((r) => [Number(r.id), r.reported_user_id, r.reported_by_id == null ? null : Number(r.reported_by_id)])).toEqual([
+      [ids[0], null, reporter.id],
+      [ids[1], null, null],
+    ]);
+
+    const open = JSON.parse((await req("GET", "/admin/user-reports", staff)).body).data.filter((c: { id: number }) =>
+      ids.includes(c.id),
+    );
+    expect(open).toHaveLength(2);
+    for (const c of open) expect(c).toMatchObject({ reportedUserId: null, reportedUser: null, reportCount: 1 });
+    expect(open.find((c: { id: number }) => c.id === ids[1]).reports[0]).toMatchObject({ text: "Falsk", reportedBy: null });
+    // A verdict on one closes that one alone.
+    expect((await req("PATCH", `/admin/user-reports/${ids[1]}`, staff, { status: "handled" })).statusCode).toBe(200);
+    const [still] = await admin<{ status: string }[]>`SELECT status FROM user_reports WHERE id = ${ids[0]!}`;
+    expect(still!.status).toBe("pending");
   });
 
   // Two staff ruling on two reports of one person at once: A has locked and closed both and holds its
@@ -244,13 +340,14 @@ describe("the staff queue", () => {
     let closedA!: () => void;
     const aClosed = new Promise<void>((resolve) => (closedA = resolve));
     const a = withData({ id: staff.id, isStaff: true }, async (ctx) => {
-      const ok = await userReportsRepo.resolvePendingFor(ctx, { id: first!, reportedUserId: subject.id }, staff.id, "handled", null);
+      const ok = await userReportsRepo.resolvePendingFor(ctx, { id: second!, reportedUserId: subject.id }, staff.id, "handled", null);
       closedA();
       await held;
       return ok;
     });
     await Promise.race([aClosed, a.then(() => Promise.reject(new Error("A finished without holding")))]);
-    const patch = req("PATCH", `/admin/user-reports/${second}`, staff2, { status: "dismissed" });
+    // B names the older report, which A's verdict on the newer one closes too.
+    const patch = req("PATCH", `/admin/user-reports/${first}`, staff2, { status: "dismissed" });
     await new Promise((resolve) => setTimeout(resolve, 100));
     commitA();
     expect(await a).toBe(true);

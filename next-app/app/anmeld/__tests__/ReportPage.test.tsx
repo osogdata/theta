@@ -228,9 +228,17 @@ describe("Anmeld — a person", () => {
     expect(reportUserMock).toHaveBeenCalledWith(7, { reason: "hateful", text: null });
   });
 
-  it("offers no form for your own profile, nor for one the reader cannot open", async () => {
+  it("offers no form for your own profile", async () => {
     search.value = "profil=7";
     vi.spyOn(thetaApi, "user").mockResolvedValue(person(true) as never);
+    renderPage();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Det her kan du ikke anmelde.");
+    expect(screen.queryByRole("button", { name: "Send anmeldelse" })).toBeNull();
+  });
+
+  it("offers no form for a profile the reader cannot open (the server's 404)", async () => {
+    search.value = "profil=7";
+    vi.spyOn(thetaApi, "user").mockRejectedValue(new ThetaError({ code: "notFound", message: "Ikke fundet", status: 404 }));
     renderPage();
     expect(await screen.findByRole("alert")).toHaveTextContent("Det her kan du ikke anmelde.");
     expect(screen.queryByRole("button", { name: "Send anmeldelse" })).toBeNull();

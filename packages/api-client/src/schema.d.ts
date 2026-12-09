@@ -35497,7 +35497,7 @@ export interface paths {
         };
         /**
          * Thetas kø af anmeldte personer.
-         * @description Site admins only. One item per REPORT; a client draws one card per `reportedUser`, as a verdict on any report closes all of that person's open ones. `?status=` defaults to `pending`; cursor-paged on `(createdAt DESC, id DESC)`.
+         * @description Site admins only. One item per CASE: a person's open reports, or the reports one verdict closed (an erased person's report is a case of its own), with the total `reportCount` and the newest ten. `?status=` defaults to `pending`; newest case first, cursor-paged on its newest report.
          */
         get: {
             parameters: {
@@ -35519,7 +35519,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data: components["schemas"]["AdminUserReport"][];
+                            data: components["schemas"]["AdminUserReportCase"][];
                             page: components["schemas"]["Page"];
                             meta: components["schemas"]["ResponseMeta"];
                         };
@@ -35790,7 +35790,7 @@ export interface paths {
         head?: never;
         /**
          * Afslut anmeldelserne af en person: behandlet eller afvist.
-         * @description Site admins only. Closes EVERY open report on the person this one names, with the same verdict and note, and answers with this one. `pending` is not accepted, a closed report is `409 conflict`, and the note is capped at 500 characters. Nobody is notified.
+         * @description Site admins only. Name the case's newest report (its `id`): closes every open report on that person up to it, with the same verdict and note, and answers with the closed case. One filed since stays open, a new case. `pending` is not accepted, a closed report is `409 conflict`, and the note is capped at 500 characters. Nobody is notified.
          */
         patch: {
             parameters: {
@@ -35814,7 +35814,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data: components["schemas"]["AdminUserReport"];
+                            data: components["schemas"]["AdminUserReportCase"];
                             meta: components["schemas"]["ResponseMeta"];
                         };
                     };
@@ -52245,17 +52245,22 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
-        AdminUserReport: {
+        AdminUserReportItem: {
             id: EntityId<"userReport">;
-            reportedUserId: EntityId<"user">;
-            reportedUser: components["schemas"]["UserSummary"] | null;
             reason: components["schemas"]["UserReportReason"];
             text: string | null;
-            /** @enum {string} */
-            status: "pending" | "handled" | "dismissed";
             /** Format: date-time */
             createdAt: string;
             reportedBy: components["schemas"]["UserSummary"] | null;
+        };
+        AdminUserReportCase: {
+            id: EntityId<"userReport">;
+            reportedUserId: EntityId<"user"> | null;
+            reportedUser: components["schemas"]["UserSummary"] | null;
+            /** @enum {string} */
+            status: "pending" | "handled" | "dismissed";
+            reportCount: number;
+            reports: components["schemas"]["AdminUserReportItem"][];
             handledBy: components["schemas"]["UserSummary"] | null;
             handledAt: string | null;
             note: string | null;

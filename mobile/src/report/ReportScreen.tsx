@@ -114,7 +114,7 @@ function useSend<T>(write: () => Promise<T>, done: (result: T) => void, onSaving
   };
   /** The line under the form when it did not go: the server's words, else `fallback`. */
   const failed = (fallback: string) => (state === "error" ? serverMessage(error, fallback) : null);
-  return { state, send, failed };
+  return { state, send, failed, error };
 }
 
 /** The settings list's ground, scrolling the focused field above the keyboard (Android too, as the event form's). */
@@ -545,7 +545,7 @@ function ReasonReport({
     }),
     retry: noRetryOn404,
   });
-  const { state, send } = useSend(
+  const { state, send, error } = useSend(
     async () => {
       try {
         const body = { reason: reason!, text: text.trim() || null };
@@ -607,7 +607,8 @@ function ReasonReport({
       <Section>
         <FieldRow label={tr.more} value={text} onChangeText={setText} multiline maxLength={1000} />
       </Section>
-      <Foot error={state === "error" ? tr.failed : null}>
+      {/* At the daily cap (429) the server says how many: "Prøv igen" would only fail again. */}
+      <Foot error={state === "error" ? (error instanceof ApiError && error.status === 429 ? serverMessage(error, tr.failed) : tr.failed) : null}>
         <Button label={state === "sending" ? tr.sending : tr.send} variant="destructive" onPress={() => void send()} disabled={!reason} busy={state === "sending"} />
       </Foot>
     </Page>
