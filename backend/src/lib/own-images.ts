@@ -37,22 +37,37 @@ const MEDIA_PATHS = ["/api/v1/media/", "/theta/media/", "/uploads/"];
 /**
  * Ours: a media path on `FRONTEND_URL`'s origin (or one of
  * `OWN_IMAGE_LEGACY_ORIGINS`), or anything under `UPLOADS_PUBLIC_BASE_URL`,
- * the upload CDN. A relative address must be site-relative (`/…`): `kort.png`
- * would resolve against whichever page draws it.
+ * the upload CDN. Only two spellings are judged at all: a site-relative path
+ * (`/…`; `kort.png` would resolve against whichever page draws it) and
+ * `http(s)://host/…` — a URL parser also reads `https:/host/…`, one slash.
  */
 export function isOwnImageSrc(src: string): boolean {
   // A URL parser drops tabs and newlines and reads `\` as `/`, so those are
   // refused before parsing (as the app's `ownPath`).
   if (/[\u0000-\u001f\u007f\\]/.test(src)) return false;
-  if (!/^[a-z][a-z0-9+.-]*:/i.test(src) && !/^\/(?!\/)/.test(src)) return false;
-  const { frontendUrl, ownImageLegacyOrigins, uploadsPublicBase } = config();
-  const u = parse(src, frontendUrl);
+  if (!/^https?:\/\//i.test(src) && !/^\/(?!\/)/.test(src)) return false;
+  const own = ownSources();
+  const u = parse(src, own.frontendUrl);
   if (!u || u.username || u.password) return false;
-  const origins = [frontendUrl, ...ownImageLegacyOrigins].map((o) => parse(o)?.origin);
   // `pathname` is the parsed one, so `/uploads/../api/…` is judged as `/api/…`.
-  if (origins.includes(u.origin)) return MEDIA_PATHS.some((p) => u.pathname.startsWith(p));
-  const cdn = uploadsPublicBase ? parse(uploadsPublicBase) : null;
-  return !!cdn && u.origin === cdn.origin && u.pathname.startsWith(`${cdn.pathname.replace(/\/+$/, "")}/`);
+  if (own.origins.includes(u.origin)) return MEDIA_PATHS.some((p) => u.pathname.startsWith(p));
+  return !!own.cdn && u.origin === own.cdn.origin && u.pathname.startsWith(own.cdn.path);
+}
+
+/** The configured sources, parsed once per `config()` (a new one after `resetConfig`). */
+let memo: { cfg: ReturnType<typeof config>; frontendUrl: string; origins: string[]; cdn: { origin: string; path: string } | null } | null = null;
+
+function ownSources(): NonNullable<typeof memo> {
+  const cfg = config();
+  if (memo?.cfg === cfg) return memo;
+  const cdn = cfg.uploadsPublicBase ? parse(cfg.uploadsPublicBase) : null;
+  memo = {
+    cfg,
+    frontendUrl: cfg.frontendUrl,
+    origins: [cfg.frontendUrl, ...cfg.ownImageLegacyOrigins].flatMap((o) => parse(o)?.origin ?? []),
+    cdn: cdn ? { origin: cdn.origin, path: `${cdn.pathname.replace(/\/+$/, "")}/` } : null,
+  };
+  return memo;
 }
 
 function parse(url: string, base?: string): URL | null {
@@ -122,24 +137,32 @@ export function ownImagesHtml(html: string | null, options: { words?: boolean } 
  * An unchanged body comes back as the same object.
  */
 export function ownImagesBlocks(blocks: Block[] | null): Block[] | null {
-  if (blocks == null) return null;
+  if (blocks == null || !hasImage(blocks)) return blocks;
   let changed = false;
   const walk = (list: Block[]): Block[] =>
-    list.map((b) => {
+    list.flatMap((b): Block[] => {
       if (b.type === "image") {
-        if (isOwnImageSrc(b.src)) return b;
+        if (isOwnImageSrc(b.src)) return [b];
         changed = true;
-        const words = b.alt || b.src;
-        const inner = imageAsLink(b.src, b.alt, false);
-        const content: Inline[] = b.href
-          ? [{ type: "link", href: b.href, content: [{ type: "text", text: words }] }]
-          : inner ? [inner] : [];
-        return { type: "paragraph", content };
+        const inner = b.href
+          ? imageAsLink(b.href, b.alt || b.src, false)
+          : imageAsLink(b.src, b.alt, false);
+        // Nothing to say and nowhere to go: no block, as the HTML pass leaves nothing.
+        return inner ? [{ type: "paragraph", content: [inner] }] : [];
       }
-      if (b.type === "blockquote") return { ...b, blocks: walk(b.blocks) };
-      if (b.type === "list") return { ...b, items: b.items.map(walk) };
-      return b;
+      if (b.type === "blockquote") return [{ ...b, blocks: walk(b.blocks) }];
+      if (b.type === "list") return [{ ...b, items: b.items.map(walk) }];
+      return [b];
     });
   const out = walk(blocks);
   return changed ? out : blocks;
+}
+
+function hasImage(list: readonly Block[]): boolean {
+  return list.some(
+    (b) =>
+      b.type === "image" ||
+      (b.type === "blockquote" && hasImage(b.blocks)) ||
+      (b.type === "list" && b.items.some(hasImage)),
+  );
 }

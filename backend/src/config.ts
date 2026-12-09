@@ -558,7 +558,21 @@ const schema = z.object({
    * origins, or under `UPLOADS_PUBLIC_BASE_URL` (src/lib/own-images.ts). Empty
    * by default.
    */
-  OWN_IMAGE_LEGACY_ORIGINS: z.string().default(""),
+  OWN_IMAGE_LEGACY_ORIGINS: z
+    .string()
+    .default("")
+    .refine(
+      (v) =>
+        v.split(",").map((s) => s.trim()).filter(Boolean).every((o) => {
+          try {
+            const u = new URL(o);
+            return /^https?:$/.test(u.protocol) && u.origin === o.replace(/\/+$/, "");
+          } catch {
+            return false;
+          }
+        }),
+      "each entry must be an absolute http(s) origin, like https://example.org (no path)",
+    ),
 
   // Uploads: the S3-compatible driver.
   UPLOADS_S3_BUCKET: z.string().default(""),
