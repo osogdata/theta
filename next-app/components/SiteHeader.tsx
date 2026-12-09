@@ -926,7 +926,8 @@ export function SiteHeader() {
                   {/* Admin lives here and nowhere else on a computer — the
                       header's shield went (OSO-1014). Giv feedback is the
                       header's bulb, not a row here. */}
-                  {user.admin && (
+                  {/* Locked staff (OSO-2225) keep the row: /admin says how to unlock. */}
+                  {(user.admin || me?.staffLocked) && (
                     <Link href="/admin" onClick={() => setDropdownOpen(false)} className={MENU_ROW}>
                       <MenuRowIcon>{ADMIN_PATH}</MenuRowIcon>
                       {t.admin}

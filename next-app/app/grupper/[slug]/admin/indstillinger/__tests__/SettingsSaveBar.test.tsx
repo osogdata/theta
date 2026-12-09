@@ -63,6 +63,7 @@ vi.mock("@/components/RichTextInput", async () => {
 });
 vi.mock("@/components/GroupRulesEditor", () => ({ GroupRulesEditor: () => null }));
 vi.mock("@/components/GroupAdminFrame", () => ({ AdminPageTitle: () => null }));
+vi.mock("@/components/TwoStepNudgeCard", () => ({ TwoStepNudgeCard: () => null }));
 vi.mock("../AudienceSetting", () => ({ AudienceSetting: () => null }));
 vi.mock("../MoveSection", () => ({ MoveSection: () => null }));
 

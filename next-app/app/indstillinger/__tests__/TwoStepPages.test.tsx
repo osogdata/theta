@@ -1,0 +1,123 @@
+// @vitest-environment jsdom
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
+import type { ReactNode } from "react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import TwoStepSettingsPage from "../konto/totrinsbekraeftelse/page";
+import SessionsPage from "../konto/sessioner/page";
+import { deviceOf } from "@/lib/deviceName";
+
+vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
+vi.mock("@/components/BackLink", () => ({ BackLink: ({ children }: { children: ReactNode }) => <a href="/indstillinger/konto">{children}</a> }));
+vi.mock("@/lib/hooks/useCurrentUser", () => ({ useMe: () => ({ data: { email: "a@example.org", hasPassword: true } }) }));
+vi.mock("@/lib/hooks/useLogout", () => ({ useLogout: () => vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/" }));
+
+/** OSO-2225: Indstillinger > Konto > Totrinsbekræftelse and Aktive sessioner. */
+const meta = { requestId: "req_test" };
+let confirmed: unknown[] = [];
+let revoked: string[] = [];
+const off = {
+  enabled: false,
+  pending: false,
+  methods: { totp: false, passkey: false, recoveryCode: false },
+  factors: [],
+  recoveryCodesLeft: 0,
+  verifiedAt: null,
+  mayEnrol: true,
+};
+const codes = Array.from({ length: 10 }, (_, i) => `code${i}-abcde`);
+
+const server = setupServer(
+  http.get("/api/v1/me/two-step", () => HttpResponse.json({ data: off, meta })),
+  http.post("/api/v1/me/two-step/totp", () =>
+    HttpResponse.json(
+      { data: { secret: "JBSWY3DPEHPK3PXP", otpauthUri: "otpauth://totp/Theta:a@example.org?secret=JBSWY3DPEHPK3PXP", enrolment: "e1" }, meta },
+      { status: 201 },
+    ),
+  ),
+  http.post("/api/v1/me/two-step/totp/confirm", async ({ request }) => {
+    confirmed.push(await request.json());
+    return HttpResponse.json(
+      { data: { factor: { id: 1, kind: "totp", name: "Godkendelsesapp", createdAt: "2026-12-09T10:00:00Z", lastUsedAt: null }, recoveryCodes: codes }, meta },
+      { status: 201 },
+    );
+  }),
+  http.get("/api/v1/sessions", () =>
+    HttpResponse.json({
+      data: [
+        { id: 1, createdAt: "2026-12-01T10:00:00Z", lastSeenAt: null, expiresAt: "2027-12-01T10:00:00Z", userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15", ipAddress: null, isCurrent: true, can: { revoke: true } },
+        { id: 2, createdAt: "2026-11-01T10:00:00Z", lastSeenAt: null, expiresAt: "2027-11-01T10:00:00Z", userAgent: "Theta-app/1.0.15", ipAddress: "192.0.2.1", isCurrent: false, can: { revoke: true } },
+      ],
+      page: { nextCursor: null, prevCursor: null, hasMore: false },
+      meta,
+    }),
+  ),
+  http.delete("/api/v1/sessions/:id", ({ params }) => {
+    revoked.push(String(params.id));
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.delete("/api/v1/sessions", ({ request }) => {
+    revoked.push(new URL(request.url).searchParams.get("scope") ?? "");
+    return new HttpResponse(null, { status: 204 });
+  }),
+);
+beforeAll(() => server.listen());
+afterEach(() => {
+  server.resetHandlers();
+  confirmed = [];
+  revoked = [];
+});
+afterAll(() => server.close());
+
+function wrap(children: ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
+
+describe("Totrinsbekræftelse in settings", () => {
+  it("turns it on with an app: the account's password and the first code, then the recovery codes once", async () => {
+    render(wrap(<TwoStepSettingsPage />));
+    fireEvent.click(await screen.findByRole("button", { name: "Slå til med en godkendelsesapp" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByRole("img", { name: "QR-kode til godkendelsesappen" })).toBeInTheDocument();
+    expect(within(dialog).getByText("JBSW Y3DP EHPK 3PXP")).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText("Din adgangskode"), { target: { value: "hemmelig" } });
+    fireEvent.change(within(dialog).getByLabelText("Kode fra appen"), { target: { value: "123456" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Slå til" }));
+    expect(await screen.findByRole("heading", { name: "Gem dine reservekoder" })).toBeInTheDocument();
+    expect(confirmed).toEqual([{ enrolment: "e1", code: "123456", currentPassword: "hemmelig" }]);
+    const list = screen.getByRole("list", { name: "Dine reservekoder" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(10);
+    expect(screen.getByRole("button", { name: "Hent som fil" })).toBeInTheDocument();
+  });
+
+  it("says it cannot be turned on yet for somebody who may not", async () => {
+    server.use(http.get("/api/v1/me/two-step", () => HttpResponse.json({ data: { ...off, mayEnrol: false }, meta })));
+    render(wrap(<TwoStepSettingsPage />));
+    expect(await screen.findByText("Totrinsbekræftelse kan ikke slås til endnu.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Slå til med en godkendelsesapp" })).toBeNull();
+  });
+});
+
+describe("Aktive sessioner", () => {
+  it("lists the logins, marks this device, and signs out one or every other", async () => {
+    render(wrap(<SessionsPage />));
+    expect(await screen.findByText("Safari på Mac")).toBeInTheDocument();
+    expect(screen.getByText("Denne enhed")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Log ud på Theta-appen" }));
+    await waitFor(() => expect(revoked).toEqual(["2"]));
+    fireEvent.click(screen.getByRole("button", { name: "Log ud alle andre steder" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Log ud alle andre steder" }));
+    await waitFor(() => expect(revoked).toEqual(["2", "others"]));
+  });
+
+  it("names a device from its browser and system, and falls back to the raw string", () => {
+    expect(deviceOf("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 CriOS/131.0 Mobile/15E148 Safari/604.1")).toEqual({ browser: "Chrome", system: "iPhone", app: false });
+    expect(deviceOf("Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/131.0 Safari/537.36 Edg/131.0")).toEqual({ browser: "Edge", system: "Windows", app: false });
+    expect(deviceOf("curl/8.0")).toEqual({ browser: null, system: null, app: false });
+  });
+});

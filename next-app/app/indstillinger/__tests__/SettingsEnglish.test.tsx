@@ -5,6 +5,7 @@ import { LocaleProvider } from "@/lib/i18n/client";
 
 vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
 vi.mock("@/components/DataExportRow", () => ({ DataExportRow: () => null }));
+vi.mock("@/lib/hooks/useTwoStep", () => ({ useTwoStep: () => ({ data: undefined }) }));
 vi.mock("@/lib/hooks/useCurrentUser", () => ({
   useMe: () => ({
     data: { id: 4711, name: "Ida", email: "ida@example.com", dmSharedGroupsOnly: false },
