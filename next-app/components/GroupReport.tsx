@@ -24,9 +24,49 @@ export function groupReportHref(groupId: number): string {
  */
 export function GroupReportForm({ groupId, onDone }: { groupId: number; onDone: () => void }) {
   const t = useT(m);
+  return (
+    <ReasonReportForm
+      reasons={GROUP_REPORT_REASONS}
+      t={t}
+      send={(reason: GroupReportReason, text) => reportGroup(groupId, { reason, text })}
+      onDone={onDone}
+    />
+  );
+}
+
+/** The words a reason form says; a group's (`groupReport`) and a profile's (`userReport`) both fit. */
+export interface ReasonReportCopy<R extends string> {
+  intro: string;
+  why: string;
+  reason: (reason: R) => string;
+  more: string;
+  send: string;
+  sending: string;
+  failed: string;
+  already: string;
+  thanks: string;
+  receipt: string;
+}
+
+/**
+ * A REPORT TO THETA'S TEAM WITH ONE FIXED REASON: a group (above) or a person
+ * from their profile (`UserReport`). `send` is the write; its `409` is "you
+ * already did", said as such.
+ */
+export function ReasonReportForm<R extends string>({
+  reasons,
+  t,
+  send,
+  onDone,
+}: {
+  reasons: readonly R[];
+  t: ReasonReportCopy<R>;
+  send: (reason: R, text: string | null) => Promise<unknown>;
+  onDone: () => void;
+}) {
   const tc = useT(common);
   const ids = useId();
-  const [reason, setReason] = useState<GroupReportReason | null>(null);
+  const [reason, setReason] = useState<R | null>(null);
   const [text, setText] = useState("");
   const [state, setState] = useState<"form" | "sending" | "sent" | "already" | "failed">("form");
 
@@ -34,7 +74,7 @@ export function GroupReportForm({ groupId, onDone }: { groupId: number; onDone: 
     if (!reason) return;
     setState("sending");
     try {
-      await reportGroup(groupId, { reason, text: text.trim() || null });
+      await send(reason, text.trim() || null);
       setState("sent");
     } catch (e) {
       setState(isThetaError(e, "conflict") ? "already" : "failed");
@@ -66,7 +106,7 @@ export function GroupReportForm({ groupId, onDone }: { groupId: number; onDone: 
       <p className="text-sm text-muted-foreground">{t.intro}</p>
       <fieldset>
         <legend className="mb-1 text-sm font-medium text-foreground">{t.why}</legend>
-        {GROUP_REPORT_REASONS.map((r) => (
+        {reasons.map((r) => (
           // The whole row picks the reason, and is at least 44px to tap.
           <label key={r} className="flex min-h-11 cursor-pointer items-center gap-3 py-1.5">
             <input

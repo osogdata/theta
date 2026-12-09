@@ -211,6 +211,7 @@ async function serialize(ctx: DataContext, rows: UserReportRow[]): Promise<Admin
   const person = (id: number | null) => (id == null ? null : (users.get(id) ?? null));
   return rows.map((row) => ({
     id: row.id,
+    reportedUserId: row.reportedUserId,
     reportedUser: person(row.reportedUserId),
     reason: row.reason,
     text: row.body,

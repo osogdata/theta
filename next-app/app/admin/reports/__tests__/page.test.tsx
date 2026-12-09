@@ -46,6 +46,29 @@ function groupReport() {
 const puts: unknown[] = [];
 const patches: unknown[] = [];
 
+let peopleStatus: "pending" | "handled" = "pending";
+const userPatches: { id: string; body: unknown }[] = [];
+function userReport(id: number, reporter: { id: number; name: string }, reason: string, text: string | null, createdAt: string) {
+  return {
+    id,
+    reportedUserId: 77,
+    reportedUser: { id: 77, name: "Falsk Frede", username: null, avatar },
+    reason,
+    text,
+    status: peopleStatus,
+    createdAt,
+    reportedBy: { ...reporter, username: null, avatar },
+    handledBy: null,
+    handledAt: null,
+    note: null,
+    can: { resolve: peopleStatus === "pending" },
+  };
+}
+const userReports = () => [
+  userReport(32, { id: 9, name: "Bo Borger" }, "impersonation", "Det er ikke ham", "2026-11-03T10:00:00Z"),
+  userReport(31, { id: 8, name: "Olga Offer" }, "hateful", null, "2026-11-02T10:00:00Z"),
+];
+
 function report() {
   return {
     id: 11,
@@ -179,6 +202,19 @@ const server = setupServer(
     groupStatus = "dismissed";
     return HttpResponse.json({ data: groupReport(), meta });
   }),
+  http.get("/api/v1/admin/user-reports", ({ request }) => {
+    const wanted = new URL(request.url).searchParams.get("status") ?? "pending";
+    const items = wanted === "all" || wanted === peopleStatus ? userReports() : [];
+    return HttpResponse.json({ data: items, page: { nextCursor: null, prevCursor: null, hasMore: false, limit: 20 }, meta });
+  }),
+  http.get("/api/v1/admin/user-reports/counts", () =>
+    HttpResponse.json({ data: { pending: peopleStatus === "pending" ? 1 : 0 }, meta }),
+  ),
+  http.patch("/api/v1/admin/user-reports/:id", async ({ request, params }) => {
+    userPatches.push({ id: String(params.id), body: await request.json() });
+    peopleStatus = "handled";
+    return HttpResponse.json({ data: userReports()[0], meta });
+  }),
   http.put("/api/v1/admin/users/7/dm-strangers-revoked", async ({ request }) => {
     const body = (await request.json()) as { revoked: boolean };
     puts.push(body);
@@ -200,6 +236,8 @@ afterEach(() => {
   status = "pending";
   groupStatus = "pending";
   groupPatches.length = 0;
+  peopleStatus = "pending";
+  userPatches.length = 0;
   contentStatus = "pending";
   contentOutcome = null;
   withPictures = false;
@@ -276,6 +314,33 @@ describe("AdminReportsPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Afvis anmeldelse" }));
     await waitFor(() => expect(groupPatches).toEqual([{ status: "dismissed", note: "Ikke svindel" }]));
     await waitFor(() => expect(within(groups).queryByText("De sælger falske billetter")).toBeNull());
+  });
+
+  it("shows one card per reported person with every report on it, and one verdict closes them all", async () => {
+    renderPage();
+    const people = screen.getByRole("region", { name: "Personer" });
+    expect(await within(people).findByRole("link", { name: "Falsk Frede" })).toHaveAttribute("href", "/profil/77");
+    expect(within(people).getByText(/2 anmeldelser · Id 77/)).toBeInTheDocument();
+    expect(within(people).getByRole("link", { name: "Åbn Brugere" })).toHaveAttribute("href", "/admin/brugere");
+    // Every report, newest first: reason, reporter, words.
+    const items = within(people).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent("Falsk profil, eller udgiver sig for at være en anden");
+    expect(items[0]).toHaveTextContent("Anmeldt af Bo Borger");
+    expect(items[0]).toHaveTextContent("Det er ikke ham");
+    expect(items[1]).toHaveTextContent("Hadefuld eller chikanerende");
+    expect(items[1]).toHaveTextContent("Anmeldt af Olga Offer");
+    expect(await within(people).findByRole("button", { name: /\(1\)/ })).toBeInTheDocument();
+
+    // One pair of buttons for the card, on its newest report.
+    expect(within(people).getAllByRole("button", { name: "Markér alle anmeldelser af Falsk Frede som behandlet" })).toHaveLength(1);
+    fireEvent.click(within(people).getByRole("button", { name: "Markér alle anmeldelser af Falsk Frede som behandlet" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Konto lukket" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Markér som behandlet" }));
+    await waitFor(() => expect(userPatches).toEqual([{ id: "32", body: { status: "handled", note: "Konto lukket" } }]));
+    await waitFor(() => expect(within(people).queryByText("Det er ikke ham")).toBeNull());
+    expect(within(people).getByText("Ingen anmeldte personer endnu")).toBeInTheDocument();
   });
 
   it("shows one card per reported comment, with every report on it: who, the category, their words", async () => {

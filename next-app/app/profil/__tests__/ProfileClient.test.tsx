@@ -648,6 +648,33 @@ describe("ProfileClient", () => {
     expect(screen.queryByText("Send besked")).toBeNull();
   });
 
+  it("offers Anmeld profil in the ⋯ on somebody else's profile, in a dialog to Theta's team", async () => {
+    user.mockResolvedValue(makeProfile());
+    renderProfile(181);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Flere muligheder for Rigtig Bruger" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Anmeld profil" }));
+    const dialog = await screen.findByRole("dialog", { name: "Anmeld profil" });
+    expect(
+      within(dialog).getByText("Din anmeldelse går kun til Thetas eget team. Personen får ikke at vide, hvem der har anmeldt dem."),
+    ).toBeDefined();
+    expect(within(dialog).getByRole("radio", { name: "Hadefuld eller chikanerende" })).toBeDefined();
+  });
+
+  it("offers no ⋯ on your own profile, nor to somebody signed out", async () => {
+    user.mockResolvedValue(makeProfile({ can: { edit: true, message: false, block: false, unblock: false } }));
+    const own = renderProfile(181);
+    expect(await screen.findByText("Rigtig Bruger")).toBeDefined();
+    expect(screen.queryByRole("button", { name: /Flere muligheder/ })).toBeNull();
+    own.unmount();
+
+    mockCurrentUser = null;
+    user.mockResolvedValue(makeProfile());
+    renderProfile(181);
+    expect(await screen.findByText("Rigtig Bruger")).toBeDefined();
+    expect(screen.queryByRole("button", { name: /Flere muligheder/ })).toBeNull();
+  });
+
   it("does not ask about a thread on your own profile", async () => {
     user.mockResolvedValue(makeProfile({ can: { edit: true, message: false, block: false, unblock: false } }));
     renderProfile(181);

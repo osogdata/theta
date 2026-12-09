@@ -10,8 +10,10 @@ import {
   STAFF_CONTENT_REPORTS_KEY,
   STAFF_DM_REPORTS_KEY,
   STAFF_GROUP_REPORTS_KEY,
+  STAFF_USER_REPORTS_KEY,
   useStaffDmReportCount,
   useStaffGroupReportCount,
+  useStaffUserReportCount,
 } from "@/lib/hooks/useStaffDmReports";
 import {
   getStaffReportedContent,
@@ -26,6 +28,8 @@ import { getStaffGroupReports, resolveStaffGroupReport, type AdminGroupReport } 
 import { TimeAgo } from "@/components/TimeAgo";
 import Link from "next/link";
 import groupReportMessages from "@/lib/i18n/messages/groupReport";
+import userReportMessages from "@/lib/i18n/messages/userReport";
+import { getStaffUserReports, resolveStaffUserReport, type AdminUserReport } from "@/lib/api/userReports";
 import dmQueueMessages from "@/lib/i18n/messages/cDms";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { AdminReportsLoading } from "@/components/AdminSection";
@@ -51,6 +55,10 @@ import { PHONE_HIDDEN_TITLE } from "@/components/SectionPageTitle";
  * and the same "Markér som behandlet" / "Afvis" with a note. Acting on the
  * group itself is done by hand, outside the queue.
  *
+ * Then the people reported from their profile: one card per person with
+ * every report on them, newest first, and one verdict that closes them all.
+ * Acting on the account is `/admin/brugere`.
+ *
  * First, the posts and comments reported as illegal content (OSO-1594): one
  * card per post or comment with every report on it, its pictures and Theta's
  * verdict (OSO-1595), filtered by state and starting on the open ones. No
@@ -64,6 +72,8 @@ export default function AdminReportsPage() {
   const tg = useT(groupReportMessages);
   const pending = useStaffDmReportCount() ?? 0;
   const groupsPending = useStaffGroupReportCount() ?? 0;
+  const peoplePending = useStaffUserReportCount() ?? 0;
+  const tu = useT(userReportMessages);
   const ti = useT(illegalMessages);
   const td = useT(dmQueueMessages);
   const queryClient = useQueryClient();
@@ -129,6 +139,29 @@ export default function AdminReportsPage() {
               resolve: resolveStaffGroupReport,
               onResolved: () => void queryClient.invalidateQueries({ queryKey: [...STAFF_GROUP_REPORTS_KEY, "counts"] }),
               pendingTotal: groupsPending,
+            }}
+          />
+        </Card>
+      </section>
+      <section aria-labelledby="reports-people" className="space-y-4 pt-4">
+        <h3 id="reports-people" className="text-lg font-semibold text-foreground">{tu.peopleHeading}</h3>
+        <p className="text-sm text-muted-foreground">{tu.peopleIntro}</p>
+        <Card className="overflow-hidden">
+          <ReportList<AdminUserReport>
+            emptyText={tu.noUserReports}
+            // One card per person, per state: "Alle" keeps a dismissed case apart from a handled one.
+            caseOf={(report) => `${report.status}:${report.reportedUserId}`}
+            head={(report, rest) => <UserReportHead reports={[report, ...rest]} />}
+            buttonNames={(report) => {
+              const name = report.reportedUser?.name?.trim() || String(report.reportedUserId);
+              return { handle: tu.handleAllFor(name), dismiss: tu.dismissAllFor(name) };
+            }}
+            source={{
+              queryKey: [...STAFF_USER_REPORTS_KEY, "list"],
+              list: (status, cursor) => getStaffUserReports({ status, cursor }),
+              resolve: resolveStaffUserReport,
+              onResolved: () => void queryClient.invalidateQueries({ queryKey: [...STAFF_USER_REPORTS_KEY, "counts"] }),
+              pendingTotal: peoplePending,
             }}
           />
         </Card>
@@ -241,6 +274,47 @@ function GroupReportHead({ report }: { report: AdminGroupReport }) {
           {report.group.name}
         </Link>
       )}
+    </>
+  );
+}
+
+/**
+ * One reported person: who, how many reports, and each report's reason,
+ * reporter, time and words, newest first. The person's profile is a link;
+ * acting on the account is `/admin/brugere`, looked up there by the id shown.
+ */
+function UserReportHead({ reports }: { reports: AdminUserReport[] }) {
+  const tu = useT(userReportMessages);
+  const name = personNameIn(useLocale());
+  const lead = reports[0]!;
+  return (
+    <>
+      <ReportHeadline status={lead.status}>
+        {lead.reportedUser ? (
+          <Link href={`/profil/${lead.reportedUserId}`} className="hover:underline">
+            {name(lead.reportedUser)}
+          </Link>
+        ) : (
+          tu.deletedPerson
+        )}
+      </ReportHeadline>
+      <p className="text-xs text-subtle-foreground mt-1">
+        {tu.reportCount(reports.length)} · {tu.personId(lead.reportedUserId)} ·{" "}
+        <Link href="/admin/brugere" className="font-medium text-primary hover:underline">
+          {tu.openInUsers}
+        </Link>
+      </p>
+      <ul className="mt-2 space-y-2">
+        {reports.map((r) => (
+          <li key={r.id} className="text-sm">
+            <span className="font-medium text-foreground">{tu.reason(r.reason)}</span>{" "}
+            <span className="text-xs text-subtle-foreground">
+              {tu.reportedBy(name(r.reportedBy))} · <TimeAgo date={r.createdAt} />
+            </span>
+            {r.text && <p className="italic text-muted-foreground mt-0.5 whitespace-pre-wrap break-words">{r.text}</p>}
+          </li>
+        ))}
+      </ul>
     </>
   );
 }

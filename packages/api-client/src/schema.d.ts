@@ -52247,6 +52247,7 @@ export interface components {
         };
         AdminUserReport: {
             id: EntityId<"userReport">;
+            reportedUserId: EntityId<"user">;
             reportedUser: components["schemas"]["UserSummary"] | null;
             reason: components["schemas"]["UserReportReason"];
             text: string | null;

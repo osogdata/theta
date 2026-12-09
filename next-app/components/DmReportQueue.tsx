@@ -216,6 +216,18 @@ export interface ClosableReport {
   can: { resolve: boolean };
 }
 
+/** Reports with the same `key`, in the list's order (newest first), one array each. */
+export function foldCases<R>(reports: R[], key: (report: R) => string): R[][] {
+  const cases = new Map<string, R[]>();
+  for (const report of reports) {
+    const k = key(report);
+    const same = cases.get(k);
+    if (same) same.push(report);
+    else cases.set(k, [report]);
+  }
+  return [...cases.values()];
+}
+
 /** A report's first line, with its state beside it once it is closed. */
 export function ReportHeadline({ status, children }: { status: ClosableReport["status"]; children: ReactNode }) {
   const t = useT(m);
@@ -236,6 +248,11 @@ export function ReportHeadline({ status, children }: { status: ClosableReport["s
  * som behandlet" and "Afvis" with their note, and "Indlæs flere". A DM report
  * (above) and a group reported to Theta's team (OSO-1527, `/admin/reports`)
  * each draw their own `head`; closing one is the same everywhere.
+ *
+ * `caseOf` folds several reports into ONE CARD, newest leading: a person
+ * reported to Theta's team by many (`/admin/reports`), where the server
+ * closes every open report on them when the card's verdict is given on its
+ * lead. `head` gets the lead and the rest.
  */
 export function ReportList<R extends ClosableReport>({
   source,
@@ -243,9 +260,11 @@ export function ReportList<R extends ClosableReport>({
   leading,
   emptyText,
   buttonNames,
+  caseOf,
 }: {
   source: DmReportSource<R>;
-  head: (report: R) => ReactNode;
+  head: (report: R, rest: R[]) => ReactNode;
+  caseOf?: (report: R) => string;
   leading?: (report: R) => ReactNode;
   emptyText: string;
   /** What a screen reader hears on a row's two buttons: which report they close (OSO-1339). */
@@ -310,6 +329,7 @@ export function ReportList<R extends ClosableReport>({
   }
 
   const reports = data?.pages.flatMap((page) => page.items) ?? [];
+  const cases = caseOf ? foldCases(reports, caseOf) : reports.map((r) => [r]);
 
   return (
     <div>
@@ -348,12 +368,12 @@ export function ReportList<R extends ClosableReport>({
       )}
 
       <div className={cn("divide-y divide-muted", gate.fade && "animate-arrive")}>
-        {gate.show && reports.map((report) => (
+        {gate.show && cases.map(([report, ...rest]) => report && (
           <div key={report.id} className="p-4">
             <div className="flex items-start gap-3">
               {leading?.(report)}
               <div className="flex-1 min-w-0">
-                {head(report)}
+                {head(report, rest)}
 
                 {report.handledBy && (
                   <p className="text-xs text-subtle-foreground mt-1">

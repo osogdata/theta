@@ -10,19 +10,19 @@ import m from "@/lib/i18n/messages/admin";
 import mf from "@/lib/i18n/messages/adminFeedback";
 import mv from "@/lib/i18n/messages/adminVerification";
 import { PHONE_HIDDEN_TITLE } from "@/components/SectionPageTitle";
-import { useStaffDmReportCount, useStaffGroupReportCount } from "@/lib/hooks/useStaffDmReports";
+import { useStaffDmReportCount, useStaffGroupReportCount, useStaffUserReportCount } from "@/lib/hooks/useStaffDmReports";
 
 /**
  * THE SITE'S OWN ADMINISTRATION — a section with its own pages, framed like
  * the settings (`SectionMenu`): Dashboard, Feedback log, Reports, Users, Verification, Calls and Experiments. "Feedback log",
  * not "Feedback": the side menu's Feedback is where anybody writes one.
- * Reports (OSO-1341) carries the number of DM reports, and of reported groups
- * (OSO-1527), waiting for Theta's staff.
+ * Reports (OSO-1341) carries the number of DM reports, of reported groups
+ * (OSO-1527) and of reported people waiting for Theta's staff.
  */
 function useAdminItems(): SectionItem[] {
   const t = useT(m);
   const tv = useT(mv);
-  const waiting = (useStaffDmReportCount() ?? 0) + (useStaffGroupReportCount() ?? 0);
+  const waiting = (useStaffDmReportCount() ?? 0) + (useStaffGroupReportCount() ?? 0) + (useStaffUserReportCount() ?? 0);
   return [
     {
       href: "/admin",

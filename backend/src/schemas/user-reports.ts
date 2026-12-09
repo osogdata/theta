@@ -33,6 +33,8 @@ export const UserReportReceiptSchema = z
 export const AdminUserReportSchema = z
   .object({
     id: entityId("userReport"),
+    /** The person reported, kept when their account is erased: the queue's card is theirs. */
+    reportedUserId: entityId("user"),
     /** `null` when the account has since been erased. */
     reportedUser: UserSummarySchema.nullable(),
     reason: UserReportReasonSchema,
