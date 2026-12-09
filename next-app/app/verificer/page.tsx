@@ -18,7 +18,7 @@ import dmInvite from "@/lib/i18n/messages/dmInvite";
 import { conversationsKey } from "@/lib/hooks/useConversations";
 import { shareViewPath } from "@/lib/groupSlug";
 import { safeRedirect } from "@/app/login/redirect";
-import { fetchTwoStep, resetTwoStepWithMitid } from "@/lib/api/twoStep";
+import { fetchTwoStep, mitidResetNonce, resetTwoStepWithMitid } from "@/lib/api/twoStep";
 import { forgetResume, markMitidReset, MITID_RESET_PURPOSE, mitidResetUnderWay } from "@/lib/twoStep";
 import { TwoStepResetState, type ResetOutcome } from "./TwoStepResetState";
 
@@ -132,9 +132,22 @@ function VerificationFlow() {
   useEffect(() => {
     if (result) return;
     const hasCode = new URLSearchParams(window.location.search).has("code");
-    if (!hasCode) {
-      loginWithRedirect({ acrValues: "urn:grn:authn:dk:mitid:substantial" });
+    if (hasCode) return;
+    const acrValues = "urn:grn:authn:dk:mitid:substantial";
+    if (!resetting) {
+      loginWithRedirect({ acrValues });
+      return;
     }
+    /**
+     * A RESET'S LOGIN CARRIES THE SESSION'S NONCE: `POST
+     * /two-step/mitid-reset` refuses an id token without it. The SDK puts a
+     * per-call `nonce` into the authorize request as it is (the provider's
+     * prop, when set, wins over it; it neither makes one nor checks the token
+     * for it), so nothing is kept for the way back.
+     */
+    mitidResetNonce()
+      .then((nonce) => loginWithRedirect({ acrValues, nonce }))
+      .catch((err: unknown) => setResetOutcome({ kind: isThetaError(err, "conflict") ? "notPossible" : "failed" }));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {

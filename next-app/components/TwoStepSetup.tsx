@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isThetaError } from "@theta/api-client";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/Dialog";
@@ -8,10 +8,10 @@ import { Field } from "@/components/ui/Field";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { AccountCodeField } from "@/components/AccountCodeField";
 import { CodeBoxes } from "@/app/login/CodeBoxes";
-import { useAddPasskey, useConfirmTotp, useStartTotp } from "@/lib/hooks/useTwoStep";
+import { useConfirmTotp, usePasskeyOptions, useStartTotp, useStorePasskey } from "@/lib/hooks/useTwoStep";
 import { Input } from "@/components/ui/Input";
 import { deviceOf } from "@/lib/deviceName";
-import { passkeyCancelled } from "@/lib/webauthn";
+import { createPasskey, passkeyCancelled, passkeyExists } from "@/lib/webauthn";
 import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
 import { QR_INK } from "@/lib/qr/draw";
 import { qrFor } from "@/lib/qr/encode";
@@ -223,11 +223,17 @@ function deviceLabel(fallback: string): string {
   return system ?? fallback;
 }
 
+/** Creation options are good for five minutes; older than this, they are asked for again. */
+const OPTIONS_FRESH_MS = 4.5 * 60_000;
+
 /**
- * ADD A PASSKEY (OSO-2225 phase B, spec D2): a name, the account's proof
- * for the first factor, then the browser's own prompt. As for the app, the
- * first one turns two-step on and answers the recovery codes; one added
- * while it is on needs a step-up, which the transport asks for.
+ * ADD A PASSKEY (OSO-2225 phase B, spec D2). Two steps, so the device makes
+ * nothing the server would refuse, and Safari sees `create()` called in a
+ * press: first the options (turning two-step on, with the account's
+ * password or a mailed code, checked before anything is made; while it is
+ * on, asked for as the dialog opens, so any step-up comes first), then
+ * "Opret adgangsnøgle" starts the browser's prompt itself. As for the app,
+ * the first one turns two-step on and answers the recovery codes.
  */
 export function PasskeySetupDialog({
   first,
@@ -244,49 +250,84 @@ export function PasskeySetupDialog({
 }) {
   const t = useT(m);
   const tc = useT(common);
-  const add = useAddPasskey();
+  const prepare = usePasskeyOptions();
+  const store = useStorePasskey();
   const [name, setName] = useState(() => deviceLabel(t.kindPasskey));
   const [password, setPassword] = useState("");
   const [proofCode, setProofCode] = useState("");
+  const preparedAt = useRef(0);
 
-  const failure = add.error;
+  const { mutate: ask } = prepare;
+  const askForOptions = useCallback(
+    (proof: { currentPassword?: string; emailCode?: string }) =>
+      ask(proof, { onSuccess: () => (preparedAt.current = Date.now()) }),
+    [ask],
+  );
+  // While two-step is on there is nothing to type first: ask now, so a step-up comes before the press.
+  useEffect(() => {
+    if (!first) askForOptions({});
+  }, [first, askForOptions]);
+  const options = prepare.data;
+  const busy = prepare.isPending || store.isPending;
+
+  const failure = store.error ?? prepare.error;
   const field = isThetaError(failure) ? failure.fields[0]?.path : undefined;
   const message = failure
     ? passkeyCancelled(failure)
       ? t.passkeyCancelled
-      : isThetaError(failure)
-        ? failure.message
-        : tc.somethingWentWrongTryAgain
+      : passkeyExists(failure)
+        ? t.passkeyExists
+        : isThetaError(failure)
+          ? failure.message
+          : tc.somethingWentWrongTryAgain
     : null;
   const proofError = field === "currentPassword" || field === "emailCode" ? (message ?? undefined) : undefined;
   const nameError = field === "name" ? (message ?? undefined) : undefined;
   const otherError = message && !proofError && !nameError ? message : null;
 
+  const proof = () => (hasPassword ? { currentPassword: password } : { emailCode: proofCode.trim() });
+
   const submit = () => {
-    if (add.isPending) return;
-    add.mutate(
-      {
-        ...(name.trim() ? { name: name.trim() } : {}),
-        ...(first ? (hasPassword ? { currentPassword: password } : { emailCode: proofCode.trim() }) : {}),
-      },
+    if (busy) return;
+    if (!options) {
+      askForOptions(first ? proof() : {});
+      return;
+    }
+    if (Date.now() - preparedAt.current > OPTIONS_FRESH_MS) {
+      // Run out: new options (the first factor's proof is asked for again), then press again.
+      store.reset();
+      prepare.reset();
+      if (!first) askForOptions({});
+      return;
+    }
+    // In the press itself, before any await: Safari makes a passkey only from a user's gesture.
+    const made = createPasskey(options);
+    store.mutate(
+      { made, name: name.trim() },
       {
         onSuccess: ({ recoveryCodes }) => {
           if (recoveryCodes) onEnabled(recoveryCodes);
           else onClose();
+        },
+        onError: (err) => {
+          // The server saw these options' challenge: the next try needs new ones.
+          if (!isThetaError(err)) return;
+          prepare.reset();
+          if (!first) askForOptions({});
         },
       },
     );
   };
 
   return (
-    <Dialog open onClose={add.isPending ? undefined : onClose} className="max-w-md">
+    <Dialog open onClose={busy ? undefined : onClose} className="max-w-md">
       <form
         onSubmit={(e) => {
           e.preventDefault();
           submit();
         }}
       >
-        <DialogHeader onClose={onClose} closeDisabled={add.isPending}>
+        <DialogHeader onClose={onClose} closeDisabled={busy}>
           <DialogTitle>{t.passkeyTitle}</DialogTitle>
         </DialogHeader>
         <DialogBody className="space-y-4">
@@ -294,7 +335,7 @@ export function PasskeySetupDialog({
           <Field label={t.nameLabel} error={nameError}>
             {(f) => <Input {...f} value={name} onChange={(e) => setName(e.target.value)} maxLength={64} />}
           </Field>
-          {first && (
+          {first && !options && (
             <ProofFields
               hasPassword={hasPassword}
               email={email}
@@ -303,7 +344,7 @@ export function PasskeySetupDialog({
               code={proofCode}
               onCode={setProofCode}
               error={proofError}
-              onSent={() => add.reset()}
+              onSent={() => prepare.reset()}
             />
           )}
           {otherError && (
@@ -313,8 +354,16 @@ export function PasskeySetupDialog({
           )}
         </DialogBody>
         <DialogFooter>
-          <Button type="submit" disabled={add.isPending}>
-            {add.isPending ? t.saving : t.passkeyCreate}
+          <Button type="submit" disabled={busy || (!first && !options && !prepare.isError)}>
+            {store.isPending
+              ? t.saving
+              : options
+                ? t.passkeyCreate
+                : !first && prepare.isError
+                  ? tc.tryAgain
+                  : first
+                    ? tc.continue
+                    : tc.loading}
           </Button>
         </DialogFooter>
       </form>

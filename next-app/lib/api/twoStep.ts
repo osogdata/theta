@@ -38,19 +38,29 @@ export async function passkeyChallenge(): Promise<RequestOptionsJSON> {
   return dataOf<RequestOptionsJSON>(await thetaApi.http.POST("/two-step/passkey-options", {}));
 }
 
-/** Options to make a new passkey on this device (a step-up while two-step is on). */
-export async function passkeyRegistration(): Promise<CreationOptionsJSON> {
-  return dataOf<CreationOptionsJSON>(await thetaApi.http.POST("/me/two-step/passkeys/options", {}));
+/**
+ * Options to make a new passkey on this device. Turning two-step on, they
+ * take the account's proof (`currentPassword`, or `emailCode` for an
+ * account without one), checked BEFORE the device makes anything: a missing
+ * or wrong one is a field-level `422`. While two-step is on, `{}` and a
+ * step-up (the transport).
+ */
+export async function passkeyRegistration(proof: Schemas["PasskeyOptionsBodyInput"] = {}): Promise<CreationOptionsJSON> {
+  return dataOf<CreationOptionsJSON>(await thetaApi.http.POST("/me/two-step/passkeys/options", { body: proof }));
 }
 
-/** Store the new passkey. As `confirmTotp`: the first factor needs the proof and answers the recovery codes. */
-export async function addPasskey(body: {
-  credential: RegistrationJSON;
-  name?: string;
-  currentPassword?: string;
-  emailCode?: string;
-}): Promise<Schemas["TwoStepFactorAdded"]> {
+/** Store the new passkey. The first factor answers the recovery codes, once; one already stored is `409`. */
+export async function addPasskey(body: { credential: RegistrationJSON; name?: string }): Promise<Schemas["TwoStepFactorAdded"]> {
   return dataOf<Schemas["TwoStepFactorAdded"]>(await thetaApi.http.POST("/me/two-step/passkeys", { body }));
+}
+
+/**
+ * The nonce for a MitID reset's login (the Criipto SDK's `nonce`), bound to
+ * this session: the reset refuses an id token without it. `409` when the
+ * account has no MitID to compare with.
+ */
+export async function mitidResetNonce(): Promise<string> {
+  return dataOf<Schemas["MitidResetStart"]>(await thetaApi.http.POST("/two-step/mitid-reset/start", {})).nonce;
 }
 
 /**

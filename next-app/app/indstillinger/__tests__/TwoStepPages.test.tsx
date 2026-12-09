@@ -20,6 +20,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 const meta = { requestId: "req_test" };
 let confirmed: unknown[] = [];
 let passkeys: unknown[] = [];
+let optionsAsked: unknown[] = [];
 let revoked: string[] = [];
 const off = {
   enabled: false,
@@ -30,6 +31,13 @@ const off = {
   verifiedAt: null,
   mayEnrol: true,
   live: true,
+};
+const on = {
+  ...off,
+  enabled: true,
+  methods: { totp: true, passkey: false, recoveryCode: true, mitid: false },
+  factors: [{ id: 1, kind: "totp", name: "Godkendelsesapp", createdAt: "2026-12-01T10:00:00Z", lastUsedAt: null }],
+  recoveryCodesLeft: 10,
 };
 const codes = Array.from({ length: 10 }, (_, i) => `code${i}-abcde`);
 
@@ -48,7 +56,10 @@ const server = setupServer(
       { status: 201 },
     );
   }),
-  http.post("/api/v1/me/two-step/passkeys/options", () => HttpResponse.json({ data: CREATION_OPTIONS, meta }, { status: 201 })),
+  http.post("/api/v1/me/two-step/passkeys/options", async ({ request }) => {
+    optionsAsked.push(await request.json());
+    return HttpResponse.json({ data: CREATION_OPTIONS, meta }, { status: 201 });
+  }),
   http.post("/api/v1/me/two-step/passkeys", async ({ request }) => {
     passkeys.push(await request.json());
     return HttpResponse.json(
@@ -80,6 +91,7 @@ afterEach(() => {
   server.resetHandlers();
   confirmed = [];
   passkeys = [];
+  optionsAsked = [];
   revoked = [];
 });
 afterAll(() => server.close());
@@ -106,18 +118,44 @@ describe("Totrinsbekræftelse in settings", () => {
     expect(screen.getByRole("button", { name: "Hent som fil" })).toBeInTheDocument();
   });
 
-  it("turns it on with a passkey: a name, the password, the browser's prompt, then the recovery codes", async () => {
+  it("turns it on with a passkey: the password before anything is made, then the browser's prompt, then the recovery codes", async () => {
     const browser = installFakePasskeys();
     render(wrap(<TwoStepSettingsPage />));
     fireEvent.click(await screen.findByRole("button", { name: "Slå til med en adgangsnøgle" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Navn"), { target: { value: "Min Mac" } });
     fireEvent.change(within(dialog).getByLabelText("Din adgangskode"), { target: { value: "hemmelig" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Opret adgangsnøgle" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Fortsæt" }));
+    const create = await within(dialog).findByRole("button", { name: "Opret adgangsnøgle" });
+    expect(optionsAsked).toEqual([{ currentPassword: "hemmelig" }]);
+    expect(browser.create).not.toHaveBeenCalled();
+    fireEvent.click(create);
+    // Safari: the prompt starts in the press itself.
+    expect(browser.create).toHaveBeenCalledTimes(1);
     expect(await screen.findByRole("heading", { name: "Gem dine reservekoder" })).toBeInTheDocument();
-    expect(passkeys).toEqual([{ name: "Min Mac", currentPassword: "hemmelig", credential: FAKE_REGISTRATION }]);
+    expect(passkeys).toEqual([{ name: "Min Mac", credential: FAKE_REGISTRATION }]);
     const made = browser.create.mock.calls[0][0] as CredentialCreationOptions;
     expect(new Uint8Array(made.publicKey!.user.id as ArrayBuffer)).toEqual(new Uint8Array([55]));
+    browser.remove();
+  });
+
+  it("says a wrong password at the password, and makes nothing", async () => {
+    const browser = installFakePasskeys();
+    server.use(
+      http.post("/api/v1/me/two-step/passkeys/options", () =>
+        HttpResponse.json(
+          { error: { code: "validationFailed", message: "Forkert adgangskode.", fields: [{ path: "currentPassword", message: "Forkert adgangskode." }] }, meta },
+          { status: 422 },
+        ),
+      ),
+    );
+    render(wrap(<TwoStepSettingsPage />));
+    fireEvent.click(await screen.findByRole("button", { name: "Slå til med en adgangsnøgle" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Din adgangskode"), { target: { value: "forkert" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Fortsæt" }));
+    await waitFor(() => expect(within(dialog).getByLabelText("Din adgangskode")).toHaveAccessibleDescription(/Forkert adgangskode/));
+    expect(browser.create).not.toHaveBeenCalled();
     browser.remove();
   });
 
@@ -128,8 +166,25 @@ describe("Totrinsbekræftelse in settings", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Slå til med en adgangsnøgle" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Din adgangskode"), { target: { value: "hemmelig" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Opret adgangsnøgle" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Fortsæt" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Opret adgangsnøgle" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Adgangsnøglen blev ikke oprettet. Prøv igen.");
+    expect(passkeys).toEqual([]);
+    browser.remove();
+  });
+
+  it("asks for the options as the dialog opens while two-step is on, and says a device that has one already", async () => {
+    const browser = installFakePasskeys();
+    browser.create.mockRejectedValueOnce(new DOMException("exists", "InvalidStateError"));
+    server.use(http.get("/api/v1/me/two-step", () => HttpResponse.json({ data: on, meta })));
+    render(wrap(<TwoStepSettingsPage />));
+    fireEvent.click(await screen.findByRole("button", { name: "Tilføj en adgangsnøgle" }));
+    const dialog = await screen.findByRole("dialog");
+    const create = await within(dialog).findByRole("button", { name: "Opret adgangsnøgle" });
+    expect(optionsAsked).toEqual([{}]);
+    expect(within(dialog).queryByLabelText("Din adgangskode")).toBeNull();
+    fireEvent.click(create);
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Denne enhed har allerede en adgangsnøgle til Theta.");
     expect(passkeys).toEqual([]);
     browser.remove();
   });

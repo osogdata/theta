@@ -16,7 +16,7 @@ import {
   addPasskey,
   adminResetTwoStep,
 } from "@/lib/api/twoStep";
-import { createPasskey, getPasskey } from "@/lib/webauthn";
+import { getPasskey, type RegistrationJSON } from "@/lib/webauthn";
 import { listSessions, revokeOtherSessions, revokeSession } from "@/lib/api/session";
 import { meKey } from "@/lib/hooks/useConversations";
 import { retryUnlessRefused } from "@/lib/hooks/queryRetry";
@@ -78,14 +78,20 @@ export const useTurnOffTwoStep = () => useTwoStepWrite(turnOffTwoStep);
 export const useNewRecoveryCodes = () => useTwoStepWrite(newRecoveryCodes, { secret: true });
 
 /**
- * Make a passkey on this device and store it: the options (a step-up while
- * two-step is on, by the transport), the browser's prompt, the store. The
- * first one carries the account's proof and answers the recovery codes.
+ * A PASSKEY IN TWO PRESSES' WORTH (Safari wants `create()` called in the
+ * press itself): `usePasskeyOptions` asks for the options first (with the
+ * account's proof when it turns two-step on, a step-up by the transport
+ * while it is on), then `useStorePasskey` is handed the `create()` the
+ * press started and stores what it makes. The first one answers the
+ * recovery codes.
  */
-export const useAddPasskey = () =>
+export const usePasskeyOptions = () =>
+  useMutation({ mutationFn: passkeyRegistration, gcTime: 0 });
+
+export const useStorePasskey = () =>
   useTwoStepWrite(
-    async (body: { name?: string; currentPassword?: string; emailCode?: string }) =>
-      addPasskey({ ...body, credential: await createPasskey(await passkeyRegistration()) }),
+    async ({ made, name }: { made: Promise<RegistrationJSON>; name?: string }) =>
+      addPasskey({ credential: await made, ...(name ? { name } : {}) }),
     { secret: true },
   );
 

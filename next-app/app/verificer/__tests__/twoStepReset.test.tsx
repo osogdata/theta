@@ -29,7 +29,9 @@ vi.mock("@/lib/api/session", () => ({
 }));
 const resetTwoStepWithMitid = vi.fn();
 const fetchTwoStep = vi.fn();
+const mitidResetNonce = vi.fn();
 vi.mock("@/lib/api/twoStep", () => ({
+  mitidResetNonce: () => mitidResetNonce(),
   resetTwoStepWithMitid: (t: string) => resetTwoStepWithMitid(t),
   fetchTwoStep: () => fetchTwoStep(),
 }));
@@ -45,11 +47,11 @@ function renderPage() {
 }
 
 /** Out to MitID from the two-step screen, and back with `?code=`. */
-function backFromMitid() {
+async function backFromMitid() {
   window.history.replaceState(null, "", "/verificer?formaal=nulstil-totrin&return=%2Fgrupper%2Fhaven");
   result = null;
   renderPage();
-  expect(loginWithRedirect).toHaveBeenCalled();
+  await waitFor(() => expect(loginWithRedirect).toHaveBeenCalled());
   document.body.innerHTML = "";
   window.history.replaceState(null, "", "/verificer?code=c&state=s");
   result = { id_token: "t" };
@@ -61,13 +63,32 @@ beforeEach(() => {
   resetTwoStepWithMitid.mockReset();
   fetchTwoStep.mockReset().mockResolvedValue({ enabled: true });
   loginWithRedirect.mockReset();
+  mitidResetNonce.mockReset().mockResolvedValue("n-1");
   sessionStorage.clear();
 });
 
 describe("/verificer for a two-step reset", () => {
+  it("asks for the session's nonce and hands it to the MitID login", async () => {
+    window.history.replaceState(null, "", "/verificer?formaal=nulstil-totrin&return=%2Fgrupper%2Fhaven");
+    result = null;
+    renderPage();
+    await waitFor(() =>
+      expect(loginWithRedirect).toHaveBeenCalledWith({ acrValues: "urn:grn:authn:dk:mitid:substantial", nonce: "n-1" }),
+    );
+  });
+
+  it("goes no further than contact us when the account has no MitID to reset with", async () => {
+    mitidResetNonce.mockRejectedValue(new ThetaError({ code: "conflict", message: "x", status: 409 }));
+    window.history.replaceState(null, "", "/verificer?formaal=nulstil-totrin&return=%2Fgrupper%2Fhaven");
+    result = null;
+    renderPage();
+    expect(await screen.findByRole("link", { name: "Kontakt os" })).toBeInTheDocument();
+    expect(loginWithRedirect).not.toHaveBeenCalled();
+  });
+
   it("resets with the id token instead of verifying, and offers to set it up again", async () => {
     resetTwoStepWithMitid.mockResolvedValue({ enabled: false });
-    backFromMitid();
+    await backFromMitid();
     expect(await screen.findByRole("heading", { name: "Totrinsbekræftelse er nulstillet" })).toBeInTheDocument();
     expect(resetTwoStepWithMitid).toHaveBeenCalledWith("t");
     expect(verifyIdentity).not.toHaveBeenCalled();
@@ -79,7 +100,7 @@ describe("/verificer for a two-step reset", () => {
   it("says the server's sentence for another MitID, and leads back to the two-step screen", async () => {
     const sentence = "Det er ikke den MitID, din konto er verificeret med. Intet er ændret.";
     resetTwoStepWithMitid.mockRejectedValue(new ThetaError({ code: "validationFailed", message: sentence, status: 422 }));
-    backFromMitid();
+    await backFromMitid();
     expect(await screen.findByRole("alert")).toHaveTextContent(sentence);
     expect(screen.getByRole("link", { name: "Tilbage til totrinsbekræftelse" })).toHaveAttribute(
       "href",
@@ -90,7 +111,7 @@ describe("/verificer for a two-step reset", () => {
   it("says two-step is off already when there was nothing left to reset, and goes on signed in", async () => {
     resetTwoStepWithMitid.mockRejectedValue(new ThetaError({ code: "conflict", message: "x", status: 409 }));
     fetchTwoStep.mockResolvedValue({ enabled: false });
-    backFromMitid();
+    await backFromMitid();
     expect(await screen.findByRole("heading", { name: "Totrinsbekræftelse er slået fra" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Senere" })).toHaveAttribute("href", "/grupper/haven");
     expect(screen.queryByRole("link", { name: "Kontakt os" })).toBeNull();
@@ -111,7 +132,7 @@ describe("/verificer for a two-step reset", () => {
 
   it("sends an account MitID cannot reset to contact us", async () => {
     resetTwoStepWithMitid.mockRejectedValue(new ThetaError({ code: "conflict", message: "x", status: 409 }));
-    backFromMitid();
+    await backFromMitid();
     expect(await screen.findByRole("alert")).toHaveTextContent("Din konto kan ikke nulstilles med MitID.");
     expect(screen.getByRole("link", { name: "Kontakt os" })).toHaveAttribute("href", "mailto:support@theta.dk");
   });
