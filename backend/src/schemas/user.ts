@@ -347,6 +347,15 @@ export const MeSchema = z
      * false is the announcement: nothing is refused yet.
      */
     verification: MeVerificationSchema,
+    /**
+     * OSO-2223 (D5): why this staff account's powers are off on this
+     * session, or `null`. `enrol`: the account has no two-step ("Opsæt
+     * totrinsbekræftelse for at bruge personaleværktøjerne"). `verify`: the
+     * session has not passed it within 7 days on the web, 30 in the app
+     * ("Bekræft igen"). While it is set, `can.administerSite` is false and
+     * every staff route refuses, exactly as for a member.
+     */
+    staffLocked: z.enum(["enrol", "verify"]).nullable(),
   })
   .meta({ id: "Me" });
 

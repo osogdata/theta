@@ -1014,6 +1014,7 @@ describe("the response arms and extensions added for this domain", () => {
       textSize: null,
       boldText: null,
       highContrast: null,
+      staffLocked: null,
     };
     local.decorateRequest("optionalUser", function () {
       return this.headers["x-test-user"] ? stubUser : null;

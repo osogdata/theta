@@ -211,9 +211,11 @@ describe("forgetSessionsOf", () => {
       id: userId, name: null, firstName: null, lastName: null, email: "a@example.org",
       admin: false, moderator: false, avatarUploadId: null, locale: null,
       theme: null, textSize: null, boldText: null, highContrast: null,
+      active: true, suspendedTill: null,
     },
     sessionId: 1,
     verification: null,
+    twoStep: { enrolled: false, at: null },
     sessionSeenAt: Date.now(),
     userSeenAt: Date.now(),
   });

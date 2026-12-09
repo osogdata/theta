@@ -53,7 +53,10 @@ export type Purpose =
   // The stateless OIDC-client flow for external verification
   // (src/modules/interop/verification/flow.ts): the state's MAC, and the PKCE
   // verifier and nonce derived from it.
-  | "verification-flow";
+  | "verification-flow"
+  // OSO-2223: the MAC on a two-step enrolment token, which carries a wrapped
+  // authenticator secret between start and confirm (src/modules/two-step/service.ts).
+  | "two-step-enrolment";
 
 export class UnknownKeyIdError extends Error {
   constructor(kid: string) {

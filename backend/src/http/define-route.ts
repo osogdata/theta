@@ -157,6 +157,8 @@ declare module "fastify" {
     thetaWriteGate?: "gated" | "open";
     /** Set by `defineRoute` from `freshSession`. Read by `resolveSession`. */
     thetaFreshSession?: true;
+    /** Set by `defineRoute` from `twoStepPending`. Read by the auth plugin's pending gate. */
+    thetaTwoStepPending?: "allowed";
   }
 }
 
@@ -228,6 +230,16 @@ interface CommonDefinition<
    * verification the moment the flow ends, whichever pod handled it.
    */
   freshSession?: true;
+  /**
+   * TOTRINSBEKRÆFTELSE (OSO-2223, D4): this route answers a PENDING session,
+   * one whose account has two-step and which has not passed it yet. Every
+   * other route refuses such a session with `403 twoStepRequired`
+   * (`src/auth/plugin.ts`), so a new route is closed unless it says so.
+   * Only the two-step routes, `GET /me/two-step` and signing out carry it;
+   * `test/two-step.test.ts` lists them. Published as
+   * `x-theta-two-step-pending`.
+   */
+  twoStepPending?: "allowed";
   /**
    * §1.9's SECOND DECLARED CARVE-OUT, published into the OpenAPI document as
    * `x-theta-aggregate-scope`.
@@ -530,6 +542,7 @@ export function defineRoute<
       ...(definition.unverified ? { thetaUnverified: definition.unverified } : {}),
       ...(isWrite ? { thetaWriteGate: gate ? ("gated" as const) : ("open" as const) } : {}),
       ...(definition.freshSession ? { thetaFreshSession: true as const } : {}),
+      ...(definition.twoStepPending ? { thetaTwoStepPending: definition.twoStepPending } : {}),
     },
     schema: {
       summary: definition.summary,
@@ -560,6 +573,9 @@ export function defineRoute<
       // OSO-1577: which writes an unverified account may still make, readable
       // from the artefact like the two declarations above.
       ...(definition.unverified ? { "x-theta-unverified": definition.unverified } : {}),
+      ...(definition.twoStepPending
+        ? { "x-theta-two-step-pending": definition.twoStepPending }
+        : {}),
     },
     ...(preHandler.length > 0 ? { preHandler } : {}),
     handler: async (request, reply) => {

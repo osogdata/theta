@@ -130,6 +130,14 @@ export const AuthenticatedSessionSchema = z
     sessionId: entityId("session"),
     token: bodyTokenField(),
     expiresAt: timestamp(),
+    /**
+     * OSO-2223 (D4): the account has two-step, so this session is PENDING:
+     * every route but the two-step ones answers `403 twoStepRequired` until
+     * `POST /two-step/verify` passes. `user` then carries the identity
+     * (id, name, email, avatar, appearance) and nothing else: badges zero,
+     * no experiments, no capabilities. Read `GET /me` once verified.
+     */
+    twoStepRequired: z.boolean(),
     user: MeSchema,
   })
   .meta({ id: "AuthenticatedSession" });

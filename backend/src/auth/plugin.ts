@@ -7,11 +7,17 @@ import { verifyClientHeader } from "../http/client-header.ts";
 import { isAppApiPath } from "../modules/interop/oidc/app-token.ts";
 import { isOidcProviderRoute } from "../modules/interop/oidc/provider.ts";
 import { VERIFICATION_HOOK_ROUTE } from "../routes/hooks-verification.ts";
+import { Problem } from "../http/problems.ts";
+import { t } from "../lib/i18n.ts";
+import twoStepMessages from "../messages/two-step.ts";
 import {
+  isAppWithoutTwoStep,
+  isPending,
   resolveSession,
   viewerOf,
   type AuthUser,
   type SessionCarrier,
+  type TwoStepFacts,
 } from "./session.ts";
 
 /**
@@ -58,7 +64,7 @@ declare module "fastify" {
      * `POST /me/password` revokes every session EXCEPT this one. Both need the
      * id, and neither is answerable from a user record.
      */
-    authSession: { id: number; carrier: SessionCarrier } | null;
+    authSession: { id: number; carrier: SessionCarrier; twoStep: TwoStepFacts } | null;
     /**
      * How the account this request arrived as is verified: MitID, "Verificeret
      * af Theta", a bot, or `null` (OSO-1577). Read by the write gate in
@@ -169,8 +175,28 @@ export const installAuth = async (app: FastifyInstance): Promise<void> => {
     request.authUser = resolved?.user ?? null;
     request.authVerification = resolved?.verification ?? null;
     request.authSession = resolved
-      ? { id: resolved.sessionId, carrier: resolved.carrier }
+      ? { id: resolved.sessionId, carrier: resolved.carrier, twoStep: resolved.twoStep }
       : null;
+
+    /**
+     * THE PENDING GATE (OSO-2223, D4). A session of a two-step account that
+     * has not passed a factor may call only the routes that declare
+     * `twoStepPending: "allowed"` (`defineRoute`): the two-step routes,
+     * `GET /me/two-step` and signing out. EVERYTHING ELSE, a route added
+     * tomorrow and the ones outside `/api/v1` included, answers
+     * `403 twoStepRequired`, which the clients read as "show the two-step
+     * screen". Here, once, rather than in each route: every way to mint a
+     * session (`startSession`) lands in this state with no code of its own.
+     */
+    if (
+      resolved &&
+      isPending(resolved.twoStep) &&
+      request.routeOptions.config?.thetaTwoStepPending !== "allowed"
+    ) {
+      throw new Problem("twoStepRequired", isAppWithoutTwoStep(request)
+        ? { message: t(twoStepMessages).appUpdateRequired }
+        : {});
+    }
   });
 
   app.addHook("onRequest", async (request) => {
