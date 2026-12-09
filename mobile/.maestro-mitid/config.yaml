@@ -1,0 +1,6 @@
+# The MitID tab on Android (.eas/workflows/e2e-android-mitid-tab*.yml). Each
+# flow starts a fresh app on fixture data, MitID opening a real browser tab.
+flows:
+  - "0*.yaml"
+executionOrder:
+  continueOnFailure: true

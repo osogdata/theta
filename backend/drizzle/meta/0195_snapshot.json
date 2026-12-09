@@ -1,6 +1,6 @@
 {
   "id": "35d9db3e-63a5-4c3e-891a-d7ed658e73db",
-  "prevId": "7258afc3-f5a3-48df-b777-1b4fc12b4891",
+  "prevId": "3257fd4f-58c7-4806-aae0-50da713a1401",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -11704,6 +11704,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "message": {
+          "name": "message",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "group_ids": {
           "name": "group_ids",
           "type": "bigint[]",
@@ -14877,13 +14883,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "name_verified": {
-          "name": "name_verified",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "avatar_upload_id": {
           "name": "avatar_upload_id",
           "type": "bigint",
@@ -15537,86 +15536,6 @@
         "verification_requests_closed_reason_check": {
           "name": "verification_requests_closed_reason_check",
           "value": "\"verification_requests\".\"closed_reason\" IS NULL OR \"verification_requests\".\"closed_reason\" IN ('granted', 'verified', 'dismissed')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.verified_names": {
-      "name": "verified_names",
-      "schema": "",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "legal_name": {
-          "name": "legal_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "set_by_id": {
-          "name": "set_by_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "confirmed_at": {
-          "name": "confirmed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "verified_names_user_id_users_id_fk": {
-          "name": "verified_names_user_id_users_id_fk",
-          "tableFrom": "verified_names",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "verified_names_set_by_id_users_id_fk": {
-          "name": "verified_names_set_by_id_users_id_fk",
-          "tableFrom": "verified_names",
-          "tableTo": "users",
-          "columnsFrom": [
-            "set_by_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "verified_names_source_check": {
-          "name": "verified_names_source_check",
-          "value": "\"verified_names\".\"source\" IN ('mitid', 'theta')"
-        },
-        "verified_names_legal_name_check": {
-          "name": "verified_names_legal_name_check",
-          "value": "btrim(\"verified_names\".\"legal_name\") <> '' AND length(\"verified_names\".\"legal_name\") <= 300"
         }
       },
       "isRLSEnabled": false

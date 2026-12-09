@@ -852,7 +852,7 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
     },
   });
 
-  /* #11c "Navn bekræftet" (drizzle/0195): MitID's legal name, picked from */
+  /* #11c "Navn bekræftet" (drizzle/0196): MitID's legal name, picked from */
 
   defineRoute(app, {
     method: "POST",
@@ -988,7 +988,7 @@ async function refuseBannedIdentity(ctx: DataContext, cprHash: string): Promise<
 }
 
 /**
- * A MitID moves to another account at most once in 30 days (drizzle/0192),
+ * A MitID moves to another account at most once in 30 days (drizzle/0193),
  * by the takeover or by unbinding and verifying elsewhere alike. Binding it
  * again to the account that holds it is never a move.
  */

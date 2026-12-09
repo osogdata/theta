@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, Alert, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Alert, Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
 
 import { memberCountLabel } from "../../../next-app/lib/counts";
@@ -15,7 +15,7 @@ import { useApi } from "../dm/hooks";
 import { Sheet } from "../ui/Sheet";
 import { useTheme, type Theme } from "../ui/theme";
 import { CoverButton } from "../ui/CoverButton";
-import { Feather, Ionicons, SearchIcon, ShareIcon } from "../ui/icons";
+import { Feather, Ionicons, SearchIcon } from "../ui/icons";
 import { SYSTEM_SAYS_COPIED, useToast } from "../ui/Toast";
 import type { Group } from "../post/types";
 import { useShell } from "../shell/Shell";
@@ -25,11 +25,11 @@ import { Chip } from "../ui/Chip";
 import { IconButton } from "../ui/IconButton";
 import { CoverBack } from "../ui/HeaderBack";
 import { KeepColours } from "../ui/KeepColours";
-import { SheetRow, SheetRows, SheetTitle } from "../ui/SheetRow";
-import { DISPLAY, Text } from "../ui/Text";
+import { SheetDivider, SheetRow, SheetRows, SheetTitle } from "../ui/SheetRow";
+import { Text } from "../ui/Text";
 import { useLook } from "../settings/appearance";
-import { GroupBellIcon, GroupNotificationsSheet } from "./GroupNotifications";
-import { useSettingsPush } from "../settings/hooks";
+import { GroupNotificationsSheet } from "./GroupNotifications";
+import { useNotificationPrefs, useSettingsPush } from "../settings/hooks";
 import { useFacepile, useMembershipRefresh } from "./hooks";
 import { groupPath, listNames, nearestAncestor, spokenPath } from "./subgroups";
 import { aroundPath } from "../../../next-app/lib/groupAncestry";
@@ -76,6 +76,8 @@ const PLUS_GAP = 8;
 /** A member's buttons right of the faces: IconButton's 44, 8 apart, and the row's 8 before them. */
 const BUTTON = 44;
 const BUTTON_GAP = 8;
+/** Medlem's width before it is measured: its picture, its word and its padding (OSO-1818). */
+const MEMBER_BUTTON = 104;
 
 /**
  * HOW MANY FACES FIT IN `room` (OSO-1354): all `faces` when they cover every
@@ -151,10 +153,11 @@ export function GroupHeader({
   // so the first frame already has its faces.
   const screen = useWindowDimensions();
   const [measuredRoom, setFacesRoom] = useState<number | null>(null);
-  const buttons = isMember ? 4 : 0;
+  // Medlem, with its word, and two pictures (OSO-1818).
+  const buttonsWidth = isMember ? MEMBER_BUTTON + 2 * BUTTON + 3 * BUTTON_GAP : 0;
   const facesRoom =
     measuredRoom ??
-    screen.width - 2 * (CARD_INSET + GUTTER + StyleSheet.hairlineWidth) - buttons * (BUTTON + BUTTON_GAP);
+    screen.width - 2 * (CARD_INSET + GUTTER + StyleSheet.hairlineWidth) - buttonsWidth;
   const look = useLook();
   const shownFaces = facesThatFit(facesRoom, facesLoading ? Math.min(group.memberCount, FACES) : facepile.length, group.memberCount, Math.min(CAP, screen.fontScale * look.scale));
   const reduced = useReducedMotion();
@@ -170,6 +173,11 @@ export function GroupHeader({
   // OSO-1527: the "⋯" beside Bliv medlem.
   const [more, setMore] = useState(false);
   const [notifications, setNotifications] = useState(false);
+  // A member's notification switches are read with the card, as the bell
+  // read them: read on the tap, the drawer rose with its title alone and
+  // jumped to full height when they came. Kept 5 minutes, as on the web: the
+  // card mounts again on every tab.
+  useNotificationPrefs({ enabled: isMember, staleTime: 5 * 60_000 });
   const push = useSettingsPush();
   const refresh = useMembershipRefresh(slug, routeRef);
   const tv = useT(verificationMessages);
@@ -282,18 +290,19 @@ export function GroupHeader({
   const canInvite = !!group.can.invite;
   const [inviting, setInviting] = useState(false);
 
-  /** A member's buttons, as small pictures (the web's CARD_ACTIONS_ROW): membership, the group's bell, Del link til gruppe and Søg i gruppen. */
+  /**
+   * A member's buttons (the web's CARD_ACTIONS_ROW): Medlem, Del link til
+   * gruppe and Søg i gruppen. OSO-1818: Medlem says its word, and the bell
+   * went into its sheet as "Administrer notifikationer", beside Forlad
+   * gruppen, where people looked for both.
+   */
   const memberButtons = (
     <View style={styles.iconRow}>
                   {/* Also for a member who may not leave: Anmeld gruppe is here (OSO-1527). */}
-                  <IconButton label={tm.membership} busy={busy === "leave"} onPress={() => setSheet(true)}>
-                    <Feather name="user-check" size={18} color={t.text} />
-                  </IconButton>
-                  <IconButton label={tm.notificationsFromGroup} onPress={() => setNotifications(true)}>
-                    <GroupBellIcon group={group} />
-                  </IconButton>
+                  <MemberButton label={tm.memberButton} a11yLabel={tm.membership} busy={busy === "leave"} onPress={() => setSheet(true)} />
                   <IconButton label={tm.shareGroup} onPress={() => setSharing(true)}>
-                    <ShareIcon size={18} color={t.text} />
+                    {/* The phone's own share picture (Figma, OSO-1818). */}
+                    <Ionicons name={Platform.OS === "ios" ? "share-outline" : "share-social-outline"} size={18} color={t.text} />
                   </IconButton>
                   {/* "Søg i gruppen" (OSO-1282): search, scoped to this group — the web's pill. */}
                   <IconButton label={ts.searchGroup} onPress={() => openPath(`/soeg?gruppe=${group.id}`)}>
@@ -476,19 +485,17 @@ export function GroupHeader({
         </View>
       </View>
 
+      {/* Medlem's sheet (OSO-1818): as the web's menu, the way out last, under a line. */}
       <Sheet open={sheet} onClose={() => setSheet(false)}>
         <SheetRows>
-          {group.can.leave && (
-            <SheetRow
-              destructive
-              icon="exit-outline"
-              label={tm.leaveGroup}
-              onPress={() => {
-                setSheet(false);
-                void leave();
-              }}
-            />
-          )}
+          <SheetRow
+            icon="notifications-outline"
+            label={tm.manageNotifications}
+            onPress={() => {
+              setSheet(false);
+              setNotifications(true);
+            }}
+          />
           <SheetRow
             icon="flag-outline"
             label={tr.reportGroup}
@@ -497,6 +504,19 @@ export function GroupHeader({
               openReport({ kind: "group", id: group.id });
             }}
           />
+          {group.can.leave && (
+            <>
+              <SheetDivider />
+              <SheetRow
+                icon="exit-outline"
+                label={tm.leaveGroup}
+                onPress={() => {
+                  setSheet(false);
+                  void leave();
+                }}
+              />
+            </>
+          )}
         </SheetRows>
       </Sheet>
 
@@ -556,6 +576,32 @@ export function GroupHeader({
         </>
       )}
     </View>
+  );
+}
+
+/**
+ * MEDLEM (OSO-1818): the icon buttons' frame (ui/IconButton) with its word
+ * beside the picture — the button that holds the way out of the group and
+ * its notifications says what it is.
+ */
+function MemberButton({ label, a11yLabel, busy, onPress }: { label: string; a11yLabel: string; busy: boolean; onPress: () => void }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={busy}
+      accessibilityRole="button"
+      // What you are, then what it is for (WCAG 2.4.6); it starts with the word shown (2.5.3).
+      accessibilityLabel={a11yLabel}
+      accessibilityState={{ busy }}
+      hitSlop={{ top: 4, bottom: 4 }}
+      style={({ pressed }) => [styles.memberButton, { borderColor: t.fieldBorder, backgroundColor: pressed ? t.surface : t.card }]}
+    >
+      {busy ? <ActivityIndicator size="small" color={t.text} /> : <Feather name="user-check" size={16} color={t.text} />}
+      <Text maxFontSizeMultiplier={CAP} style={{ color: t.text, fontSize: 14, lineHeight: 20, fontWeight: "500" }}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -642,7 +688,8 @@ const styles = StyleSheet.create({
   // "+N" never draws under the buttons: it shrinks within this room, and what does not fit is cut.
   facesRoom: { flex: 1, minWidth: 0, overflow: "hidden" },
   iconRow: { flexDirection: "row", gap: 8 },
-  name: { fontSize: 24, ...DISPLAY },
+  // The web's group h1 (`font-bold text-2xl`): Inter, no longer Neureal (2026-12-08).
+  name: { fontSize: 24, lineHeight: 32, fontWeight: "700" },
   facepile: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", maxWidth: "100%", minHeight: 44 },
   face: { borderWidth: 2, borderRadius: 18 },
   faces: { flexDirection: "row" },
@@ -650,6 +697,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
   button: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 10 },
   slim: { minHeight: 36, borderRadius: 8 },
+  memberButton: { flexDirection: "row", alignItems: "center", gap: 4, height: 36, paddingLeft: 12, paddingRight: 16, borderRadius: 8, borderWidth: 1 },
   badge: { minWidth: 20, minHeight: 20, borderRadius: 999, paddingHorizontal: 5, alignItems: "center", justifyContent: "center" },
   badgeText: { fontSize: 12, fontWeight: "600" },
 });

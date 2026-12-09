@@ -3,6 +3,7 @@ import { cn } from "@/components/ui/cn";
 import { ABOUT_COLUMN_CLASS } from "@/app/om/aboutColumn";
 import { Item, Mail, Section } from "./parts";
 import { StepBackChip } from "@/components/StepBackChip";
+import { PAGE_TITLE } from "@/components/ui/PageHeader";
 
 /**
  * THE PRIVACY POLICY IN ENGLISH, shown when Theta is in English: a
@@ -20,7 +21,7 @@ export function PolicyEn({ updated }: { updated: string }) {
       >
         <StepBackChip />
         <section className="bg-surface rounded-card border border-border p-6">
-          <h1 className="text-2xl font-bold text-foreground native:sr-only">
+          <h1 className={`${PAGE_TITLE} native:sr-only`}>
             Privacy policy for Theta
           </h1>
           <p className="text-sm text-muted-foreground mt-2 native:mt-0">

@@ -12,7 +12,7 @@ import { signIn } from "./groups-factories.ts";
 import { installMailOutbox, restoreMailOutbox } from "./mail-helpers.ts";
 
 /**
- * "NAVN BEKRÆFTET" (drizzle/0195).
+ * "NAVN BEKRÆFTET" (drizzle/0196).
  *
  * Pinned: MitID's legal name comes back as words and a sealed token, for
  * THIS account's own identity only, and nothing is stored until the pick is

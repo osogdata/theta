@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/* #11c. "Navn bekræftet" (drizzle/0195). */
+/* #11c. "Navn bekræftet" (drizzle/0196). */
 
 /** Whose ID a confirmed name was checked against. */
 export const VerifiedNameSourceSchema = z.enum(["mitid", "theta"]).meta({ id: "VerifiedNameSource" });

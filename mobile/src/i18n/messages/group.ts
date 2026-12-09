@@ -46,6 +46,9 @@ export default defineMessages({
     administration: "Administration",
     /** The round membership button under a group's name: what you are, then what it is for (WCAG 2.4.6). */
     membership: "Du er medlem – forlad gruppen",
+    /** The membership button's word (OSO-1818), and its sheet's first row. */
+    memberButton: "Medlem",
+    manageNotifications: "Administrer notifikationer",
     groupChatTab: "Chat",
     awaitingReview: (n: number) => `${n} venter på gennemgang`,
     notificationsFromGroup: "Notifikationer fra gruppen",
@@ -188,6 +191,8 @@ export default defineMessages({
     inviteTo: (group: string) => `Send an invitation to ${group}`,
     administration: "Admin",
     membership: "You're a member – leave the group",
+    memberButton: "Member",
+    manageNotifications: "Manage notifications",
     groupChatTab: "Chat",
     awaitingReview: (n) => `${n} waiting for review`,
     notificationsFromGroup: "Notifications from the group",
@@ -325,6 +330,8 @@ export default defineMessages({
     inviteTo: (group: string) => `${group}-mut qaaqqusissut nassiuguk`,
     administration: "Aqutsineq",
     membership: "Ilaasortaavutit – eqimattaq qimaguk", // Unreviewed Greenlandic (OSO-1339): as "Eqimattaq qimaguk"
+    memberButton: "Ilaasortaq",
+    manageNotifications: "Aqutsineq: nalunaarutit", // Unreviewed Greenlandic (OSO-1818): as the web's side menu's "Aqutsineq: …"
     groupChatTab: "Eqimattat oqaloqatigiinnerat",
     awaitingReview: (n) => (n === 1 ? "Misissugassaq 1" : `Misissugassat ${n}`),
     notificationsFromGroup: "Eqimattamit nalunaarutit.",

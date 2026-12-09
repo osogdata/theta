@@ -15,6 +15,7 @@ import m from "@/lib/i18n/messages/events";
 import { Segmented } from "@/components/ui/Segmented";
 import groupsMessages from "@/lib/i18n/messages/groups";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
+import { SECTION_PAGE_TITLE } from "@/components/ui/PageHeader";
 
 /**
  * ONE COLLECTION, FOUR LEGACY LISTINGS (§2.8 #66-68)
@@ -199,7 +200,7 @@ function EventsHead({
     // text size (OSO-1243) reaches on a phone; at Normal it keeps its line.
     <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
       <div className="grow basis-28 min-w-0">
-        <h1 className="text-xl sm:text-2xl font-bold text-foreground">
+        <h1 className={SECTION_PAGE_TITLE}>
           {t.heading}
         </h1>
         <p className="text-sm text-muted-foreground mt-0.5">

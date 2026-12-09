@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { cn } from "./cn";
 
+/** The track of a switch that is on. `SwitchLook` in Inviter en ven draws the same switch inside a menu row. */
+export const SWITCH_TRACK_ON = "bg-violet-600";
+
 /**
  * THE APP'S ONE ON/OFF SWITCH. There used to be three designs across twelve
  * hand-built copies; this is the "small knob" one (a 16px knob, 4px from the
@@ -20,6 +23,7 @@ import { cn } from "./cn";
  * and read as a flicker. When it is known the knob fades in where it belongs,
  * without sliding there.
  */
+
 export function Switch({
   checked,
   onChange,
@@ -75,7 +79,7 @@ export function Switch({
         // Off (and not known yet): gray-300 in light mode — the page's gray-100
         // all but hid the track, leaving a white knob on its own.
         on
-          ? muted ? "bg-control-muted" : "bg-violet-600"
+          ? muted ? "bg-control-muted" : SWITCH_TRACK_ON
           : muted && !unknown ? "bg-transparent shadow-[inset_0_0_0_2px_var(--control-muted)]" : "bg-[#858d9a] dark:bg-[#6b7280]",
         // High contrast: its own system colours, never invisible.
         "forced-colors:forced-color-adjust-none forced-colors:outline forced-colors:outline-[color:ButtonText]",

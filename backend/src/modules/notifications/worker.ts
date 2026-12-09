@@ -197,11 +197,18 @@ export class PgBossQueue implements JobQueue {
    */
   readonly sendInTx: NonNullable<JobQueue["sendInTx"]>;
 
-  constructor(instance: PgBoss, options: { inTx?: boolean } = {}) {
+  /** The instance's schema, which pg-boss keeps private; for `pullEarlier`. */
+  readonly #schema: string;
+
+  constructor(instance: PgBoss, options: { inTx?: boolean; schema?: string } = {}) {
     this.#instance = instance;
+    this.#schema = options.schema ?? config().PGBOSS_SCHEMA;
     this.sendInTx = options.inTx
       ? async (ctx, queue, data, sendOpts = {}) =>
-          (await instance.send(queue, data, { ...sendOptions(sendOpts), db: transactionDb(ctx.tx) })) != null
+          (await instance.send(queue, data, {
+            ...sendOptions(withSingletonKey(queue, data, sendOpts)),
+            db: transactionDb(ctx.tx),
+          })) != null
       : async (ctx, queue, data, sendOpts) => {
           const queued = afterCommit(ctx.tx, async () => void (await this.send(queue, data, sendOpts)));
           if (!queued) {
@@ -218,8 +225,47 @@ export class PgBossQueue implements JobQueue {
     data: Record<string, unknown>,
     options: EnqueueOptions = {},
   ): Promise<boolean> {
-    // pg-boss answers null for a send its singleton rules dropped.
-    return (await this.#instance.send(queue, data, sendOptions(options))) != null;
+    const keyed = withSingletonKey(queue, data, options);
+    const key = keyed.singletonKey;
+    // pg-boss answers null for a send its singleton rules dropped. Dropped,
+    // a `pullEarlier` send moves the job waiting under its key up instead.
+    // That job can start between the two, freeing the slot, and another can
+    // take the slot before the next try: three rounds, then give up.
+    for (let round = 0; round < 3; round++) {
+      if ((await this.#instance.send(queue, data, sendOptions(keyed))) != null) return true;
+      if (!options.pullEarlier || key == null) return false;
+      if ((await this.#pullEarlier(queue, [key], options.startAfterSeconds ?? 0)).waiting.has(key)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Start the jobs waiting under `keys` no later than `seconds` from now, and
+   * say which keys have one waiting (moved or already early enough). Only the
+   * rows it moves are written; the WHERE is the `short` policy's partial
+   * unique index (`job_i1`), so it is an index lookup per key.
+   */
+  async #pullEarlier(
+    queue: QueueName,
+    keys: string[],
+    seconds: number,
+  ): Promise<{ waiting: Set<string> }> {
+    const { rows } = await this.#instance.getDb().executeSql(
+      `WITH waiting AS (
+         SELECT id, singleton_key, start_after > now() + make_interval(secs => $3) AS late
+           FROM ${this.#schema}.job
+          WHERE name = $1 AND COALESCE(singleton_key, '') = ANY($2::text[])
+            AND state = 'created' AND policy = 'short'
+       ), moved AS (
+         UPDATE ${this.#schema}.job j
+            SET start_after = now() + make_interval(secs => $3)
+           FROM waiting w
+          WHERE j.id = w.id AND w.late AND j.name = $1 AND j.state = 'created'
+       )
+       SELECT singleton_key AS key FROM waiting`,
+      [queue, keys, seconds],
+    );
+    return { waiting: new Set((rows as { key: string }[]).map((r) => r.key)) };
   }
 
   /**
@@ -230,7 +276,7 @@ export class PgBossQueue implements JobQueue {
   async sendMany(
     queue: QueueName,
     items: Record<string, unknown>[],
-    options: Pick<EnqueueOptions, "startAfterSeconds"> = {},
+    options: Pick<EnqueueOptions, "startAfterSeconds" | "pullEarlier"> = {},
   ): Promise<void> {
     if (items.length === 0) return;
     await this.#instance.insert(
@@ -238,6 +284,9 @@ export class PgBossQueue implements JobQueue {
       items.map((data) => ({
         name: queue,
         data,
+        // A duplicate key is skipped by the INSERT's ON CONFLICT DO NOTHING,
+        // and the rest of the statement still lands.
+        ...(SINGLETON_KEYS[queue] ? { singletonKey: SINGLETON_KEYS[queue](data) } : {}),
         // `insert` reads a string not ending in `Z` as an interval from now.
         ...(options.startAfterSeconds
           ? { startAfter: `${options.startAfterSeconds} seconds` }
@@ -247,6 +296,12 @@ export class PgBossQueue implements JobQueue {
         retryBackoff: true,
       })),
     );
+    // The keys the INSERT skipped have a job waiting; start those no later.
+    // Racing a job that starts meanwhile is left to the caller's next round.
+    const keyOf = SINGLETON_KEYS[queue];
+    if (options.pullEarlier && keyOf) {
+      await this.#pullEarlier(queue, [...new Set(items.map(keyOf))], options.startAfterSeconds ?? 0);
+    }
   }
 }
 
@@ -294,12 +349,14 @@ export class PgBossQueue implements JobQueue {
  */
 const MAIL_POOL: PoolOptions = { concurrency: 1, idleMs: 1_000, timeoutMs: 5 * 60_000 };
 /**
- * `theta.email` RUNS TEN AT ONCE, one per member at a time. Every queued
- * notification schedules its own job (service.ts, the window comment), so an
- * evening of @alle posts leaves a member dozens of jobs of which one sends and
- * the rest find nothing due. Serial, each of those no-ops cost a database round
- * trip in turn, and on 2026-12-08 the queue fell half a day behind: real mail
- * waited behind hundreds of thousands of empty runs.
+ * THE NOTIFICATION MAIL RUNS EIGHT AT ONCE per queue, one per member at a
+ * time within each. Sixteen while the old `theta.email` drains after the
+ * deploy (about an hour of per-notification jobs), then eight. On 2026-12-08 the old queue, one job per notification and
+ * worked serially, fell half a day behind on runs that found nothing due.
+ * `theta.email-flush` keeps one waiting job per member instead (service.ts
+ * `scheduleEmailFlush`). A member with a job on both queues can have two runs
+ * at once; the advisory lock keeps them apart, for as long as the old queue
+ * lasts.
  *
  * Keyed by member, because `takeEmailBatchForJob` takes a per-member advisory
  * lock: two runs for one member side by side would only hold two connections
@@ -310,7 +367,7 @@ const MAIL_POOL: PoolOptions = { concurrency: 1, idleMs: 1_000, timeoutMs: 5 * 6
  */
 const EMAIL_POOL: PoolOptions = {
   ...MAIL_POOL,
-  concurrency: 10,
+  concurrency: 8,
   serializeBy: (data) => (data.userId == null ? undefined : String(data.userId)),
 };
 /**
@@ -368,6 +425,9 @@ export const WORK_OPTIONS: Partial<Record<QueueName, PgBoss.WorkOptions>> = {
 export const POOLS: Partial<Record<QueueName, PoolOptions>> = {
   [QUEUES.push]: { concurrency: 20, idleMs: 250, timeoutMs: 60_000 },
   [QUEUES.mail]: TRANSACTIONAL_MAIL_POOL,
+  [QUEUES.emailFlush]: EMAIL_POOL,
+  // Draining what was queued before `emailFlush`: a deploy finds an hour of
+  // per-notification jobs coming due, which two would take hours to work.
   [QUEUES.email]: EMAIL_POOL,
   // OSO-1442: one per member who read something, so a busy @alle's reads
   // would queue for half an hour on pg-boss's one-job-per-poll loop.
@@ -395,7 +455,30 @@ export const POOLS: Partial<Record<QueueName, PoolOptions>> = {
  */
 export const QUEUE_OPTIONS: Partial<Record<QueueName, Omit<PgBoss.Queue, "name">>> = {
   [QUEUES.bunnyMigration]: { policy: "exclusive" },
+  // `short`: unique among the queue's WAITING jobs only. A member whose flush
+  // is already running can still get the next one queued behind it.
+  [QUEUES.emailFlush]: { policy: "short" },
 };
+
+/**
+ * THE SINGLETON KEY OF EVERY JOB ON A QUEUE, from its data. Set by
+ * `PgBossQueue` on every send to that queue, so no caller can leave it off: a
+ * job without one on a `short` queue is keyed '' and would be the only job
+ * the whole queue could have waiting.
+ */
+export const SINGLETON_KEYS: Partial<Record<QueueName, (data: Record<string, unknown>) => string>> = {
+  [QUEUES.emailFlush]: (data) => String(data.userId),
+};
+
+/** `options` with the queue's own singleton key, when it has one. */
+function withSingletonKey(
+  queue: QueueName,
+  data: Record<string, unknown>,
+  options: EnqueueOptions = {},
+): EnqueueOptions {
+  const key = SINGLETON_KEYS[queue];
+  return key ? { ...options, singletonKey: key(data) } : options;
+}
 
 /**
  * QUEUES THE MEMBERS' WORKER NEVER TOUCHES. Each is worked by a process of its

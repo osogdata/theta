@@ -78,11 +78,12 @@ export function ShareIcon({ strokeWidth = 2 }: { strokeWidth?: number }) {
  * already meant Redigér and Ny besked. Native draws the same paths
  * (`FeedbackIcon`, mobile/src/ui/icons.tsx).
  */
-/** Greatest hits (`/om/greatest-feedback`): Lucide's crown, in the bulb's menu and on the page. */
-export const CROWN_GLYPH = (
+/** Ofte stillede spørgsmål (`/om/greatest-feedback`): Lucide's circle-help, in the bulb's menu and on the page. */
+export const FAQ_GLYPH = (
   <>
-    <path d="M11.56 3.27a.5.5 0 0 1 .88 0l2.95 5.6a1 1 0 0 0 1.52.3l4.27-3.67a.5.5 0 0 1 .8.52l-2.83 10.25a1 1 0 0 1-.96.73H5.81a1 1 0 0 1-.96-.73L2.02 6.02a.5.5 0 0 1 .8-.52l4.27 3.67a1 1 0 0 0 1.52-.3z" />
-    <path d="M5 21h14" />
+    <circle cx="12" cy="12" r="10" />
+    <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+    <path d="M12 17h.01" />
   </>
 );
 

@@ -5,6 +5,7 @@ import { ABOUT_COLUMN_CLASS } from "@/app/om/aboutColumn";
 import { cn } from "@/components/ui/cn";
 import { PRIVACY_CONTACT_EMAIL, PRIVACY_POLICY_PATH } from "@/lib/privacy";
 import { Section } from "../privatlivspolitik/parts";
+import { PAGE_TITLE } from "@/components/ui/PageHeader";
 
 /**
  * THETA'S TERMS OF USE: short and general, in the shape of Oase's EULA
@@ -42,7 +43,7 @@ export default function VilkaarForBrugPage() {
         {/* Back to the form they came from, filled in as they left it (OSO-1923). */}
         <StepBackChip />
         <section className="bg-surface rounded-card border border-border p-6">
-          <h1 className="text-2xl font-bold text-foreground">Vilkår for brug af Theta</h1>
+          <h1 className={PAGE_TITLE}>Vilkår for brug af Theta</h1>
           <p className="text-sm text-muted-foreground mt-2">Senest opdateret {UPDATED}</p>
           <h2 className="mt-5 text-lg font-bold text-foreground">1. Når du bruger Theta</h2>
           <div className="mt-3 space-y-3 text-sm text-foreground leading-relaxed">

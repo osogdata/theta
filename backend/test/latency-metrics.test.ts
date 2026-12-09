@@ -141,6 +141,7 @@ describe("outbound metrics", () => {
   it("names the services it knows and folds every other host into `other`", () => {
     expect(targetOf("video.bunnycdn.com")).toBe("bunny");
     expect(targetOf("fcm.googleapis.com")).toBe("webpush");
+    expect(targetOf("jmt17.google.com")).toBe("webpush");
     expect(targetOf("updates.push.services.mozilla.com")).toBe("webpush");
     expect(targetOf("exp.host")).toBe("expo");
     expect(targetOf("o123.ingest.de.sentry.io")).toBe("sentry");

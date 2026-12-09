@@ -697,7 +697,7 @@ describe("SiteHeader user menu", () => {
     feedback.available = false;
   });
 
-  it("puts the feedback bulb beside the bell at every width: a menu of Greatest Hits, then Tilføj", () => {
+  it("puts the feedback bulb beside the bell at every width: a menu of Ofte stillede spørgsmål, then Giv feedback", () => {
     currentUser.value = ida;
     feedback.available = true;
     feedback.open.mockClear();
@@ -709,18 +709,18 @@ describe("SiteHeader user menu", () => {
     fireEvent.click(bulb);
     expect(bulb).toHaveAttribute("aria-expanded", "true");
     const menu = document.getElementById("feedbackmenu")!;
-    expect(within(menu).getByRole("heading", { name: "Feedback" })).toBeTruthy();
+    expect(within(menu).queryByRole("heading")).toBeNull();
     const rows = menu.querySelectorAll("a, button");
     expect(rows[0].getAttribute("href")).toBe("/om/greatest-feedback");
-    expect(rows[0].textContent).toBe("Greatest Hits");
-    expect(rows[1].textContent).toBe("Tilføj");
-    fireEvent.click(within(menu).getByRole("button", { name: "Tilføj" }));
+    expect(rows[0].textContent).toBe("Ofte stillede spørgsmål");
+    expect(rows[1].textContent).toBe("Giv feedback");
+    fireEvent.click(within(menu).getByRole("button", { name: "Giv feedback" }));
     expect(feedback.open).toHaveBeenCalledTimes(1);
     expect(document.getElementById("feedbackmenu")).toBeNull();
     feedback.available = false;
   });
 
-  it("offers Inviter til Theta only to a member who may invite (OSO-1015)", () => {
+  it("offers Inviter en ven only to a member who may invite (OSO-1015)", () => {
     currentUser.value = ida;
     me.value = { can: { invite: false } };
     const { unmount } = render(<SiteHeader />);
@@ -731,7 +731,7 @@ describe("SiteHeader user menu", () => {
     me.value = { can: { invite: true } };
     render(<SiteHeader />);
     fireEvent.click(trigger());
-    expect(document.querySelector('#brugermenu a[href="/inviter"]')!.textContent).toBe("Inviter til Theta");
+    expect(document.querySelector('#brugermenu a[href="/inviter"]')!.textContent).toBe("Inviter en ven");
     me.value = null;
   });
 
@@ -1071,11 +1071,17 @@ describe("SiteHeader on an invitation", () => {
     expect(href("Log ind")).toBe("/login/log-ind?redirect=%2Finvitationer%2Fsamtale%2Fabc");
   });
 
-  it("is still hidden on the personal invite link, the Messenger invitation and the login", () => {
-    for (const path of ["/invitationer/personlig/abc", "/invitationer/messenger/abc", "/invitationer/link", "/invitationer/samtale", "/login"]) {
+  it("is still hidden on the Messenger invitation and the login", () => {
+    for (const path of ["/invitationer/messenger/abc", "/invitationer/link", "/invitationer/samtale", "/login"]) {
       asGuestOn(path);
       expect(header(), path).toBeNull();
     }
+  });
+
+  it("is shown on a member's personal link, its Opret konto the sign-up page with the link along (2026-12-04)", () => {
+    asGuestOn("/invitationer/personlig/abc");
+    expect(header()).not.toBeNull();
+    expect(href("Opret konto")).toBe("/login/opret-konto?personlig=abc");
   });
 
   it("sends a guest's Theta mark to the welcome screen, not into the feed", () => {

@@ -6,7 +6,7 @@ import type { DataContext } from "./context.ts";
 import { isValidPick, legalNameWords, normaliseLegalName } from "../modules/users/legal-name.ts";
 
 /**
- * "NAVN BEKRÆFTET" (drizzle/0195). The person's legal name is kept only while
+ * "NAVN BEKRÆFTET" (drizzle/0196). The person's legal name is kept only while
  * the confirmed name is on; their shown name is one of its words as the first
  * name and a LATER word as the last name, so a middle name may stand as the
  * last name and a second given name as the first. The rules of the 30-day

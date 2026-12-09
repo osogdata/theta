@@ -12,7 +12,7 @@ import { signIn } from "./groups-factories.ts";
 import { installMailOutbox, restoreMailOutbox } from "./mail-helpers.ts";
 
 /**
- * 18+ AND THE TWO 30-DAY WAITS (drizzle/0192).
+ * 18+ AND THE TWO 30-DAY WAITS (drizzle/0193).
  *
  * Pinned: a MitID token says the holder is 18 or older, or nothing is bound
  * and no takeover is offered; a MitID moves to another account at most once

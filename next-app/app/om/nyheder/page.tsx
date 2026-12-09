@@ -16,6 +16,7 @@ import { NewsTitle } from "../AboutTitle";
 import { ABOUT_COLUMN_CLASS } from "../aboutColumn";
 import { Card } from "@/components/ui/Card";
 import { LoadGate } from "@/components/ui/Loading";
+import { PAGE_TITLE } from "@/components/ui/PageHeader";
 
 type T = (typeof m)["da"];
 
@@ -92,7 +93,7 @@ export default async function NyhederPage() {
               ‹ {t.heading}
             </Link>
             {/* In the app its name is the native header's (mobile WebScreen). */}
-            <h1 className="mt-2 text-2xl font-bold text-foreground native:sr-only">
+            <h1 className={`${PAGE_TITLE} mt-2 native:sr-only`}>
               {t.news}
             </h1>
             <p className="text-sm text-muted-foreground mt-1 native:mt-0">

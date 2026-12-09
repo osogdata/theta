@@ -120,7 +120,7 @@ import {
 import { holdKeyOf } from "./push-hold.ts";
 import { pushAllowedNow } from "./service.ts";
 import { groupPath } from "../groups/path.ts";
-import { enqueue, enqueueInTx, QUEUES, type QueueName } from "./queue.ts";
+import { enqueue, enqueueInTx, enqueueMany, QUEUES, type QueueName } from "./queue.ts";
 import { BELL_TYPE_IDS, NOTIFICATION_TYPES, RSVP_FOLLOWING_EVENT_TYPE_IDS } from "./types.ts";
 import { sendWebPush } from "./webpush.ts";
 import { runAppWebhookJob } from "../interop/apps/events.ts";
@@ -783,15 +783,25 @@ export async function runEmailJob(
   data: { userId: number },
 ): Promise<EmailJobResult> {
   const nothing: EmailJobResult = { queued: 0, mailed: 0, dropped: 0 };
+  // Always onto `emailFlush`, also from a run of the old per-notification
+  // queue. This run is active, so its own job does not hold the slot; a job
+  // already waiting for the member does, and may be queued for later (a
+  // notification since this run's take waits an hour). `pullEarlier` moves
+  // that one up instead, so a one-minute retry stays a one-minute retry.
   const comeBackIn = (seconds: number) =>
-    enqueue(QUEUES.email, { userId: data.userId }, { startAfterSeconds: seconds });
+    enqueue(QUEUES.emailFlush, { userId: data.userId }, { startAfterSeconds: seconds, pullEarlier: true });
 
-  const { taken: batch, gaveUp } = await notificationsRepo.withSystemData((ctx) =>
+  const { taken: batch, gaveUp, nextDueInSeconds } = await notificationsRepo.withSystemData((ctx) =>
     notificationsRepo.takeEmailBatchForJob(ctx, data.userId, EMAIL_DELAY_MINUTES),
   );
   // Reported here, after the take has committed the close.
   if (gaveUp) reportEmailBatchGivenUp(gaveUp.batchId, data.userId, gaveUp.reason);
-  if (batch == null) return nothing;
+  if (batch == null) {
+    // Rows queued while this run was waiting had their own sends dropped for
+    // it, and none is due yet: the run that sends them is this one's to queue.
+    if (nextDueInSeconds != null) await comeBackIn(nextDueInSeconds + 5);
+    return nothing;
+  }
   if ("busyForSeconds" in batch) {
     // Another run holds the member's bundle, or its next attempt is not due.
     // Usually somebody is already coming for it; if that somebody died, the
@@ -802,8 +812,9 @@ export async function runEmailJob(
   // This run may have been the only job of something queued since the bundle
   // was first taken, and it is spending itself on the bundle: one comes back
   // for the rest, an hour after this mail at the earliest.
-  // Best effort: failing it must not cost the bundle this attempt, and those
-  // rows are usually covered by their own jobs anyway.
+  // Best effort: failing it must not cost the bundle this attempt. Those rows
+  // are then picked up after the member's next notification, whose send finds
+  // no job waiting.
   if (batch.leavesQueued) {
     await comeBackIn(EMAIL_DELAY_MINUTES * 60).catch((error) => {
       // eslint-disable-next-line no-console
@@ -900,6 +911,26 @@ export async function runEmailJob(
   return { queued, mailed: sent ? 1 : 0, dropped: queued - kept };
 }
 
+/** How far back the sweep looks; see `overdueEmailMembersForJob`. */
+export const EMAIL_FLUSH_SWEEP_HOURS = 6;
+
+/**
+ * Queue a flush, due now, for every member whose queued rows are past their
+ * hour and have no flush coming. The window comment in service.ts says how a
+ * flush can go missing; this finds it within ten minutes.
+ */
+export async function runEmailFlushSweepJob(): Promise<{ members: number }> {
+  const members = await notificationsRepo.withSystemData((ctx) =>
+    notificationsRepo.overdueEmailMembersForJob(ctx, EMAIL_DELAY_MINUTES, EMAIL_FLUSH_SWEEP_HOURS),
+  );
+  // Sorted for the same reason `scheduleEmailFlush` sorts. A member with a
+  // later job waiting (a notification since the lost one) has it moved up:
+  // the lost row is due now, not when that one would have run.
+  members.sort((a, b) => a - b);
+  await enqueueMany(QUEUES.emailFlush, members.map((userId) => ({ userId })), { pullEarlier: true });
+  return { members: members.length };
+}
+
 /**
  * A bundle given up unsent is said out loud, once: a log line and an error
  * report. Ids only, never an address. `cause` is what threw, when something
@@ -911,7 +942,7 @@ function reportEmailBatchGivenUp(batchId: number, userId: number, reason: string
   if (cause === undefined) console.error(line);
   // eslint-disable-next-line no-console
   else console.error(line, cause);
-  reportError(cause ?? new Error(line), { where: `job:${QUEUES.email}` });
+  reportError(cause ?? new Error(line), { where: `job:${QUEUES.emailFlush}` });
 }
 
 /**
@@ -2294,7 +2325,7 @@ export async function runPurgeExpiredDataJob(
         batchSize,
       ),
     ),
-    // drizzle/0192: a MitID identity unbound 30 days ago is forgotten (its move wait is over too).
+    // drizzle/0193: a MitID identity unbound 30 days ago is forgotten (its move wait is over too).
     mitidBindings: await drain((ctx) =>
       cooldownsRepo.deleteUnboundMitidBindingsForJob(
         ctx,
@@ -2460,6 +2491,7 @@ export const SCHEDULES: { queue: QueueName; cron: string }[] = [
    * definition of stuck.
    */
   { queue: QUEUES.reapStuckUploads, cron: "*/5 * * * *" },
+  { queue: QUEUES.emailFlushSweep, cron: "*/10 * * * *" },
   /**
    * EVERY MINUTE: a sound clip just posted gets its own wave about as soon as
    * anybody plays it. A run with nothing to measure is one indexed query
@@ -2503,7 +2535,9 @@ export const HANDLERS: Record<
   [QUEUES.pushSummarySend]: (data) =>
     runPushSummarySendJob(data as unknown as PushSummarySendJobData),
   [QUEUES.badgeSync]: (data) => runBadgeSyncJob(data as unknown as { userId: number }),
+  [QUEUES.emailFlush]: (data) => runEmailJob(data as unknown as { userId: number }),
   [QUEUES.email]: (data) => runEmailJob(data as unknown as { userId: number }),
+  [QUEUES.emailFlushSweep]: () => runEmailFlushSweepJob(),
   [QUEUES.mail]: (data) => runMailJob(data),
   [QUEUES.digest]: () => runDigestJob(),
   [QUEUES.eventReminder]: () => runEventReminderJob(),

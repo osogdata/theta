@@ -55,6 +55,9 @@ export default defineMessages({
     changeCover: "Skift coverbillede",
     leaveGroup: "Forlad gruppen",
     membership: "Medlemskab",
+    /** The membership menu (OSO-1818): its button says what you are, its first row opens the notification settings. */
+    memberButton: "Medlem",
+    manageNotifications: "Administrer notifikationer",
     administration: "Administration",
     groupPages: "Gruppens sider",
     waiting: (n: number) => `${n} venter`,
@@ -100,6 +103,8 @@ export default defineMessages({
     changeCover: "Change cover photo",
     leaveGroup: "Leave group",
     membership: "Membership",
+    memberButton: "Member",
+    manageNotifications: "Manage notifications",
     administration: "Admin",
     groupPages: "Group pages",
     waiting: (n) => `${n} waiting`,
@@ -146,6 +151,8 @@ export default defineMessages({
     changeCover: "Asseq saqqaaniittoq taarseruk",
     leaveGroup: "Eqimattaq qimaguk",
     membership: "Ilaasortaaneq",
+    memberButton: "Ilaasortaq",
+    manageNotifications: "Aqutsineq: nalunaarutit", // Unreviewed Greenlandic (OSO-1818): as cSideMenu's "Aqutsineq: …"
     administration: "Aqutsineq",
     groupPages: "Eqimattap qupperneri",
     waiting: (n) => `Utaqqisut ${n}`,

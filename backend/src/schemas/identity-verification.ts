@@ -180,7 +180,7 @@ export const AdminUserVerificationSchema = z
     /** Their open request for the meeting, if any. */
     request: VerificationRequestSchema.nullable(),
     /**
-     * The two 30-day waits (drizzle/0192): when the person may next change
+     * The two 30-day waits (drizzle/0193): when the person may next change
      * their name, and when their MitID may next move to another account.
      * `null`: now. `resets`: staff lifting either early, newest first.
      */
@@ -198,7 +198,7 @@ export const AdminUserVerificationSchema = z
         ),
       })
       .meta({ id: "AdminUserCooldowns" }),
-    /** The confirmed name, when on (drizzle/0195): the legal name and whose ID it was checked against. */
+    /** The confirmed name, when on (drizzle/0196): the legal name and whose ID it was checked against. */
     verifiedName: VerifiedNameSchema.nullable(),
   })
   .meta({ id: "AdminUserVerification" });

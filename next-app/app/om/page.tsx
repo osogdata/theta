@@ -54,14 +54,14 @@ const PRESS_EMAIL = "tine@osogdata.dk";
 const LINK = "font-semibold text-primary hover:underline";
 const BODY = "text-[15px] leading-relaxed text-foreground";
 /**
- * The boxes' headings in Theta's display face, Neureal, as the login page's.
- * Beside its mark: `pt-1` centres one line on the 40px square, and a wrapped
- * heading keeps its first line there (the row is top-aligned).
+ * The boxes' headings: Figma's Heading/Section, Inter Semi Bold 20/28 (they
+ * were Neureal until 2026-12-08). Beside its mark: `pt-1.5` centres one line
+ * on the 40px square, and a wrapped heading keeps its first line there (the
+ * row is top-aligned).
  */
-const H2 =
-  "pt-1 font-display text-[26px] leading-tight tracking-[-0.02em] text-foreground";
-const SIDE_H2 =
-  "font-display text-[21px] leading-tight tracking-[-0.02em] text-foreground";
+const H2 = "pt-1.5 text-xl leading-7 font-semibold text-foreground";
+/** The side boxes' headings: Heading/Subsection, Inter Semi Bold 18/28. */
+const SIDE_H2 = "text-lg leading-7 font-semibold text-foreground";
 
 /**
  * `openGraph` is spelled out rather than left to the root layout, so a shared

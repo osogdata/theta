@@ -76,6 +76,33 @@
       "distribution": "internal",
       "channel": "store-screenshots",
       "pnpm": "10.30.1"
+    },
+    "e2e-mitid-tab": {
+      "android": {
+        "buildType": "apk"
+      },
+      "distribution": "internal",
+      "channel": "e2e-mitid-tab",
+      "pnpm": "10.30.1",
+      "env": {
+        "EXPO_PUBLIC_DM_FIXTURES": "1",
+        "EXPO_PUBLIC_MITID_TAB_E2E": "1",
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
+      }
+    },
+    "e2e-mitid-tab-legacy": {
+      "android": {
+        "buildType": "apk"
+      },
+      "distribution": "internal",
+      "channel": "e2e-mitid-tab-legacy",
+      "pnpm": "10.30.1",
+      "env": {
+        "EXPO_PUBLIC_DM_FIXTURES": "1",
+        "EXPO_PUBLIC_MITID_TAB_E2E": "1",
+        "EXPO_PUBLIC_MITID_TAB_LEGACY": "1",
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
+      }
     }
   },
   "submit": {

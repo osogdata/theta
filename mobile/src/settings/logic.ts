@@ -303,8 +303,10 @@ const stateMadeAt = (state: string | undefined) => {
 
 /**
  * ANDROID: A LINK FROM AN OLDER ATTEMPT'S TAB (THETA-MOBILE-12, 2026-12-08).
- * While the first attempt's tab is open, a new tap on MitID only brings that
- * tab back (expo-web-browser's proxy has a task of its own): the new attempt's
+ * Before the tab ran in Theta's own task (mitid.ts `TAB_IN_THETAS_TASK`), and
+ * still for a tab an older app left behind: while the first attempt's tab is
+ * open, a new tap on MitID only brings that tab back (expo-web-browser's proxy
+ * has a task of its own): the new attempt's
  * page never loads, and what the member does there answers the OLD state, often
  * outside `earlier` (five taps on, or once that attempt was answered). What the
  * session does with such a link (the link itself closes that tab: expo-web-browser's
@@ -366,10 +368,9 @@ export function mitidEarlier(prev: (MitidFlowRecord & { outcome?: unknown }) | n
 }
 
 /**
- * ANDROID: THETA IS BACK IN FRONT, AND NO LINK CAME. The MitID tab runs in a
- * task of its own (expo-web-browser's proxy activity), so it is still open
- * behind Theta: the member came back by the app's icon or the app list instead
- * of the tab, often after approving in the MitID app. Worth telling them only
+ * ANDROID: THETA IS BACK IN FRONT, AND NO LINK CAME. The member closed the
+ * tab or came back by the app's icon, which clears the tab (mitid.ts
+ * `TAB_IN_THETAS_TASK`), often after approving in the MitID app. Worth telling them only
  * while THIS flow is live and unanswered (src/settings/mitid.ts `promptStillOpen`).
  */
 export function mitidStillOpen(rec: (MitidFlowRecord & { outcome?: unknown }) | null, state: string, nowMs: number): boolean {

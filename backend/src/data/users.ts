@@ -451,7 +451,7 @@ export interface UserProfileRow {
   thetaVerifiedAt: Date | null;
   isBot: boolean;
   nameVerified: boolean;
-  /** The confirmed name's legal name and source (drizzle/0195), or nulls. */
+  /** The confirmed name's legal name and source (drizzle/0196), or nulls. */
   verifiedLegalName: string | null;
   verifiedNameSource: string | null;
 }

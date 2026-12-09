@@ -6,6 +6,7 @@ import { ABOUT_COLUMN_CLASS } from "@/app/om/aboutColumn";
 import { getLocale } from "@/lib/i18n/server";
 import { Item, Mail, Section } from "./parts";
 import { PolicyEn } from "./PolicyEn";
+import { PAGE_TITLE } from "@/components/ui/PageHeader";
 
 /**
  * THETA'S PRIVACY POLICY (OSO-698) — art. 13 GDPR, in plain Danish.
@@ -69,7 +70,7 @@ export default async function PrivatlivspolitikPage() {
             the app it is the header's above (mobile WebScreen), so the card drops it there
             and starts with its date. */}
         <section className="bg-surface rounded-card border border-border p-6">
-          <h1 className="text-2xl font-bold text-foreground native:sr-only">
+          <h1 className={`${PAGE_TITLE} native:sr-only`}>
             Privatlivspolitik for Theta
           </h1>
           <p className="text-sm text-muted-foreground mt-2 native:mt-0">

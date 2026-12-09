@@ -111,7 +111,7 @@ export const UserSummarySchema = z
      */
     isBot: z.boolean(),
     /**
-     * The person shows a confirmed name ("Navn bekræftet", drizzle/0195):
+     * The person shows a confirmed name ("Navn bekræftet", drizzle/0196):
      * words of a legal name checked against MitID or an ID. `users.name_verified`,
      * threaded through every reader that names a person. Drives the blue badge.
      * The legal name itself is only on the profile (`UserProfile.verifiedName`).
@@ -288,7 +288,7 @@ export const MeSchema = z
      */
     nameChangeAvailableAt: timestamp().nullable(),
     /**
-     * "Navn bekræftet" (drizzle/0195): the legal name the shown name is
+     * "Navn bekræftet" (drizzle/0196): the legal name the shown name is
      * picked from, and whose ID it was checked against. `null` when off;
      * while on, `firstName`/`lastName` change only through
      * `PUT /me/verified-name`.
@@ -551,7 +551,7 @@ export const UserProfileSchema = z
      */
     thetaVerifiedAt: timestamp().nullable(),
     /**
-     * "Navn bekræftet" (drizzle/0195): the full legal name the shown name is
+     * "Navn bekræftet" (drizzle/0196): the full legal name the shown name is
      * picked from, and whose ID it was checked against. `null` when off. Only
      * here and on `Me`: elsewhere a name carries `nameVerified`.
      */
