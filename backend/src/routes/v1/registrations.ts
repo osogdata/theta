@@ -909,13 +909,14 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       "newer legal name under it, and shows the picked words; no 30-day wait " +
       "is started. Without: shows other words of the legal name already on, " +
       "which is a name change like any other (`409 conflict` inside the " +
-      "wait). `first` must come before `last`.",
+      "wait). `keep` lists the words shown, at least two, in the name's " +
+      "order; the last is the last name.",
     schema: { body: VerifiedNamePickBodySchema },
     response: { data: VerifiedNameSchema },
     handler: async (request) => {
       const viewer = request.optionalUser();
       if (!viewer) throw new Problem("unauthenticated");
-      const { token, first, last } = request.body;
+      const { token, keep } = request.body;
       const result = await request.data(async (ctx) => {
         if (token !== undefined) {
           const cfg = requireMitidConfig(request.id);
@@ -924,7 +925,7 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
             throw new Problem("validationFailed", { message: t(userMessages).verifiedNameExpired, expected: true });
           }
           const words = legalNameWords(claim.legalName);
-          if (!isValidPick(words, first, last)) {
+          if (!isValidPick(words, keep)) {
             throw new Problem("validationFailed", { message: t(userMessages).verifiedNameBadPick });
           }
           await verifiedNamesRepo.turnOnVerifiedName(ctx, {
@@ -932,11 +933,10 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
             legalName: claim.legalName,
             source: "mitid",
             setById: null,
-            first,
-            last,
+            keep,
           });
         } else {
-          const picked = await verifiedNamesRepo.repickVerifiedName(ctx, viewer.id, { first, last });
+          const picked = await verifiedNamesRepo.repickVerifiedName(ctx, viewer.id, keep);
           if (picked === null) {
             const on = await verifiedNamesRepo.verifiedNameOf(ctx, viewer.id);
             throw new Problem("validationFailed", {

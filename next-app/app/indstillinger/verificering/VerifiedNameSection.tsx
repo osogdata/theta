@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Notice } from "@/components/ui/Notice";
-import { IdCardIcon } from "@/components/NameBadge";
+import { BadgeCheckIcon } from "@/components/NameBadge";
 import { errorText } from "@/lib/errors";
 import { useMe } from "@/lib/hooks/useCurrentUser";
 import {
@@ -20,18 +20,26 @@ import {
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/verifiedName";
 
-/** The shown name: the first picked word and the last. */
-export const shownName = (words: string[], first: number, last: number) => `${words[first] ?? ""} ${words[last] ?? ""}`.trim();
+/** The shown name: the kept words, in order. */
+export const shownName = (words: string[], keep: number[]) => keep.map((i) => words[i] ?? "").join(" ").trim();
 
 /**
- * Where the picker starts: the words of the name shown now when they are in
- * the legal name, otherwise its first word and its last.
+ * Where the picker starts: the words of the name shown now, found in order in
+ * the legal name; otherwise (and for a new offer) every word.
  */
-function startingPick(words: string[], current: { firstName?: string | null; lastName?: string | null } | undefined) {
-  const last = words.length - 1;
-  const f = current?.firstName ? words.indexOf(current.firstName) : -1;
-  const l = current?.lastName ? words.lastIndexOf(current.lastName) : -1;
-  return f >= 0 && l > f ? { first: f, last: l } : { first: 0, last };
+function startingPick(words: string[], current: { firstName?: string | null; lastName?: string | null } | undefined): number[] {
+  const all = words.map((_, i) => i);
+  const shown = `${current?.firstName ?? ""} ${current?.lastName ?? ""}`.trim().split(/\s+/).filter(Boolean);
+  if (shown.length < 2) return all;
+  const keep: number[] = [];
+  let from = 0;
+  for (const word of shown) {
+    const at = words.indexOf(word, from);
+    if (at < 0) return all;
+    keep.push(at);
+    from = at + 1;
+  }
+  return keep;
 }
 
 /**
@@ -71,9 +79,9 @@ export function VerifiedNameSection({ method }: { method: "mitid" | "theta" }) {
         pending={pick.isPending}
         error={pick.isError ? errorText(pick.error, t.failed) : null}
         onCancel={dropOffer}
-        onSave={(first, last) =>
+        onSave={(keep) =>
           pick.mutate(
-            { token: offer.token, first, last },
+            { token: offer.token, keep },
             {
               onSuccess: () => {
                 clearNameOffer();
@@ -98,9 +106,9 @@ export function VerifiedNameSection({ method }: { method: "mitid" | "theta" }) {
           setChanging(false);
           pick.reset();
         }}
-        onSave={(first, last) =>
+        onSave={(keep) =>
           pick.mutate(
-            { first, last },
+            { keep },
             {
               onSuccess: () => {
                 setChanging(false);
@@ -115,7 +123,7 @@ export function VerifiedNameSection({ method }: { method: "mitid" | "theta" }) {
     body = (
       <div className="space-y-3">
         <p className="flex items-center gap-2 text-sm text-foreground">
-          <IdCardIcon size={16} className="shrink-0 text-info" />
+          <BadgeCheckIcon size={16} className="shrink-0 text-info" />
           {t.onIntro}
         </p>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
@@ -169,7 +177,7 @@ export function VerifiedNameSection({ method }: { method: "mitid" | "theta" }) {
         <p className="text-sm text-muted-foreground">{t.offIntro}</p>
         <Button asChild variant="outline">
           <Link href={NAME_MITID_HREF}>
-            <IdCardIcon size={16} className="text-info" />
+            <BadgeCheckIcon size={16} className="text-info" />
             {t.turnOn}
           </Link>
         </Button>
@@ -195,9 +203,10 @@ export function VerifiedNameSection({ method }: { method: "mitid" | "theta" }) {
 }
 
 /**
- * Which words of the legal name are shown: a first name (any word but the
- * last) and a last name (a word after it). Two radio groups, each a
- * fieldset with its legend, and the name as it will be shown, read out as it
+ * Which words of the legal name are shown: every word is a chip, kept (solid,
+ * with ×) or left out (dashed, struck through, with +), and the same button
+ * flips it, so focus stays where it was. At least two stay; the last kept
+ * word is the last name. The name as it will be shown is read out as it
  * changes.
  */
 export function NamePicker({
@@ -209,74 +218,81 @@ export function NamePicker({
   onCancel,
 }: {
   words: string[];
-  start: { first: number; last: number };
+  start: number[];
   pending: boolean;
   error: string | null;
-  onSave: (first: number, last: number) => void;
+  onSave: (keep: number[]) => void;
   onCancel: () => void;
 }) {
   const t = useT(m);
-  const id = useId();
-  const [first, setFirst] = useState(start.first);
-  const [last, setLast] = useState(start.last);
-  const lastIndex = words.length - 1;
-  const valid = first >= 0 && last > first && last <= lastIndex;
+  const hintId = useId();
+  const [kept, setKept] = useState<ReadonlySet<number>>(() => new Set(start));
+  const keep = words.map((_, i) => i).filter((i) => kept.has(i));
+  const atMinimum = keep.length <= 2;
+  const valid = keep.length >= 2;
+  const lastName = valid ? words[keep[keep.length - 1]!] : null;
 
-  const radio = "h-4 w-4 shrink-0 accent-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring forced-colors:forced-color-adjust-auto";
-  const row = "flex min-h-11 cursor-pointer items-center gap-3 text-sm text-foreground";
+  const toggle = (i: number) =>
+    setKept((now) => {
+      const next = new Set(now);
+      if (next.has(i)) next.delete(i);
+      else next.add(i);
+      return next;
+    });
 
   return (
     <form
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
-        if (valid && !pending) onSave(first, last);
+        if (valid && !pending) onSave(keep);
       }}
     >
       <p className="text-sm text-muted-foreground">{t.pickerIntro}</p>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <fieldset>
-          <legend className="mb-1 text-sm font-semibold text-foreground">{t.pickerFirst}</legend>
-          {words.slice(0, lastIndex).map((word, i) => (
-            <label key={i} className={row}>
-              <input
-                type="radio"
-                name={`${id}-first`}
-                value={i}
-                checked={first === i}
-                onChange={() => {
-                  setFirst(i);
-                  // The last name comes after the first: a pick that no longer does moves to the last word.
-                  if (last <= i) setLast(lastIndex);
+      <ul aria-label={t.pickerWords} className="flex flex-wrap gap-2">
+        {words.map((word, i) => {
+          const on = kept.has(i);
+          const locked = on && atMinimum;
+          return (
+            <li key={i}>
+              <button
+                type="button"
+                aria-label={on ? t.pickerRemove(word) : t.pickerAdd(word)}
+                aria-describedby={locked ? hintId : undefined}
+                aria-disabled={locked || undefined}
+                onClick={() => {
+                  if (!locked) toggle(i);
                 }}
-                className={radio}
-              />
-              {word}
-            </label>
-          ))}
-        </fieldset>
-        <fieldset>
-          <legend className="mb-1 text-sm font-semibold text-foreground">{t.pickerLast}</legend>
-          {words.map((word, i) =>
-            i > first ? (
-              <label key={i} className={row}>
-                <input
-                  type="radio"
-                  name={`${id}-last`}
-                  value={i}
-                  checked={last === i}
-                  onChange={() => setLast(i)}
-                  className={radio}
-                />
-                {word}
-              </label>
-            ) : null,
-          )}
-        </fieldset>
+                className={
+                  "inline-flex min-h-11 items-center gap-2 rounded-full border-2 px-4 text-sm font-medium " +
+                  "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 " +
+                  "forced-colors:border-[ButtonText] " +
+                  (on
+                    ? "border-primary bg-primary-muted text-foreground"
+                    : "border-dashed border-border bg-transparent text-muted-foreground line-through") +
+                  (locked ? " cursor-not-allowed" : " cursor-pointer")
+                }
+              >
+                <span>{word}</span>
+                <span aria-hidden="true" className="text-base leading-none no-underline">
+                  {on ? "×" : "+"}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {atMinimum && (
+        <p id={hintId} className="text-sm text-muted-foreground">
+          {t.pickerMinimum}
+        </p>
+      )}
+      <div className="text-sm text-muted-foreground" aria-live="polite">
+        <p>
+          {t.pickerPreview} <strong className="font-semibold text-foreground">{shownName(words, keep)}</strong>
+        </p>
+        {lastName && <p>{t.pickerLastName(lastName)}</p>}
       </div>
-      <p className="text-sm text-muted-foreground" aria-live="polite">
-        {t.pickerPreview} <strong className="font-semibold text-foreground">{shownName(words, first, last)}</strong>
-      </p>
       {error && (
         <Notice tone="destructive" role="alert">
           {error}

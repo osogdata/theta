@@ -222,7 +222,7 @@
      before it went pale, 4.9:1 on white, so the edge still shows. */
   --success-border: #2b7e65;      /* havgroen-600 */
   --success-hover: #afe7d3;       /* havgroen-200: the green fill's hover, ink 7:1 */
-  /* Info (blue): "Navn bekræftet", the confirmed name's ID card. --info is
+  /* Info (blue): "Navn bekræftet", the confirmed name's blue check. --info is
      the small icon beside a name, on any page ground (7:1 and more, so it
      could carry words too); the pill is --info-muted under
      --info-muted-foreground, edged in --info-border. */

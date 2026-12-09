@@ -29,7 +29,7 @@ describe("axe: verified person and confirmed name", () => {
       </div>,
     );
     expect(await axeViolations(container)).toEqual([]);
-    fireEvent.click(screen.getByRole("button", { name: "Verificeret person" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bekræftet person" }));
     expect(await axeViolations(container)).toEqual([]);
     fireEvent.click(screen.getAllByRole("button", { name: "Navn bekræftet" })[1]!);
     expect(await axeViolations(container)).toEqual([]);
@@ -37,7 +37,7 @@ describe("axe: verified person and confirmed name", () => {
 
   it("finds nothing in the picker", async () => {
     const { container } = render(
-      <NamePicker words={["Anna", "Marie", "Larsen"]} start={{ first: 0, last: 2 }} pending={false} error={null} onSave={() => {}} onCancel={() => {}} />,
+      <NamePicker words={["Anna", "Marie", "Larsen"]} start={[0, 1, 2]} pending={false} error={null} onSave={() => {}} onCancel={() => {}} />,
     );
     expect(await axeViolations(container)).toEqual([]);
   });

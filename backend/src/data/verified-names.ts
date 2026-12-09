@@ -3,7 +3,7 @@ import { users, verifiedNames } from "../db/schema/index.ts";
 import { forgetSessionsOf } from "../auth/session-cache.ts";
 import { setUserName } from "./auth.ts";
 import type { DataContext } from "./context.ts";
-import { isValidPick, legalNameWords, normaliseLegalName } from "../modules/users/legal-name.ts";
+import { isValidPick, legalNameWords, namesOfPick, normaliseLegalName } from "../modules/users/legal-name.ts";
 
 /**
  * "NAVN BEKRÆFTET" (drizzle/0196). The person's legal name is kept only while
@@ -38,7 +38,7 @@ export async function verifiedNameOf(ctx: DataContext, userId: number): Promise<
  */
 export async function turnOnVerifiedName(
   ctx: DataContext,
-  input: { userId: number; legalName: string; source: VerifiedNameSource; setById: number | null; first: number; last: number },
+  input: { userId: number; legalName: string; source: VerifiedNameSource; setById: number | null; keep: number[] },
   now: Date = new Date(),
 ): Promise<void> {
   const legalName = normaliseLegalName(input.legalName);
@@ -52,7 +52,7 @@ export async function turnOnVerifiedName(
     });
   await ctx.tx
     .update(users)
-    .set({ firstName: words[input.first]!, lastName: words[input.last]! })
+    .set(namesOfPick(words, input.keep))
     .where(eq(users.id, input.userId));
   forgetSessionsOf(ctx.tx, input.userId);
 }
@@ -65,14 +65,14 @@ export async function turnOnVerifiedName(
 export async function repickVerifiedName(
   ctx: DataContext,
   userId: number,
-  pick: { first: number; last: number },
+  keep: number[],
   now: Date = new Date(),
 ): Promise<null | { changed: boolean } | { availableAt: Date }> {
   const current = await verifiedNameOf(ctx, userId);
   if (!current) return null;
   const words = legalNameWords(current.legalName);
-  if (!isValidPick(words, pick.first, pick.last)) return null;
-  const named = await setUserName(ctx, userId, { firstName: words[pick.first]!, lastName: words[pick.last]! }, now, {
+  if (!isValidPick(words, keep)) return null;
+  const named = await setUserName(ctx, userId, namesOfPick(words, keep), now, {
     allowWhileVerified: true,
   });
   return "verifiedNameOn" in named ? { changed: false } : named;

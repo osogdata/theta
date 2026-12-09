@@ -3,10 +3,10 @@ import { defineMessages } from "../core";
 /**
  * The two badges a verified person can wear, and "Bekræftet navn" in
  * Indstillinger › Verificering:
- *  - "Verificeret person" (tier 1): a real person stands behind the profile,
+ *  - "Bekræftet person" (tier 1): a real person stands behind the profile,
  *    verified with MitID or by Theta;
  *  - "Navn bekræftet" (tier 2): the shown name is part of the person's legal
- *    name, from MitID or read off an ID by Theta. The small blue ID card
+ *    name, from MitID or read off an ID by Theta. The small blue check
  *    beside a name, and a pill on the profile and the hover card.
  *
  * THE SAME PROMISES AS THE APP'S: reword one, reword the other.
@@ -14,10 +14,10 @@ import { defineMessages } from "../core";
 export default defineMessages({
   da: {
     // The badges
-    verifiedPerson: "Verificeret person",
-    verifiedWithMitid: "Verificeret med MitID",
-    verifiedByTheta: "Verificeret af Theta",
-    personPromise: "Theta har tjekket, at der står en rigtig person bag profilen.",
+    verifiedPerson: "Bekræftet person",
+    verifiedWithMitid: "Bekræftet med MitID",
+    verifiedByTheta: "Bekræftet af Theta i et videomøde",
+    personPromise: "Theta har tjekket, at der står en rigtig person på 18 år eller mere bag profilen, og at personen kun har én bekræftet konto. Det betyder ikke, at navnet er tjekket, eller at Theta ved, hvem personen er.",
     nameConfirmed: "Navn bekræftet",
     /** After a name, read out as part of it: "Arne Kristensen, navn bekræftet". */
     nameConfirmedSpoken: ", navn bekræftet",
@@ -27,24 +27,27 @@ export default defineMessages({
     nameSourceTheta: "Navnet er bekræftet af Theta ud fra legitimation.",
     fullName: (name: string) => `Fulde navn: ${name}`,
     readMore: "Læs mere",
-    aboutVerifiedPerson: "Om Verificeret person",
+    aboutVerifiedPerson: "Om Bekræftet person",
     aboutNameConfirmed: "Om Navn bekræftet",
 
     // Settings: Bekræftet navn
     heading: "Bekræftet navn",
     offIntro:
-      "Med Bekræftet navn står der et lille blåt id-kort ved dit navn. Det viser andre, at dit navn er en del af dit rigtige, fulde navn fra MitID.",
+      "Med Bekræftet navn står der et lille blåt flueben ved dit navn. Det viser andre, at dit navn er en del af dit rigtige, fulde navn fra MitID.",
     turnOn: "Vis bekræftet navn",
     thetaOff:
       "Theta kan bekræfte dit navn ud fra din legitimation. Skriv til admin@theta.dk, eller spørg ved dit næste møde med Theta.",
-    pickerIntro: "Vælg, hvilke dele af dit fulde navn der skal vises.",
-    pickerFirst: "Fornavn",
-    pickerLast: "Efternavn",
+    pickerIntro: "Fjern de dele af dit fulde navn, du ikke vil vise. Det sidste ord, du beholder, er dit efternavn.",
+    pickerWords: "Dit fulde navn",
+    pickerRemove: (word: string) => `Fjern ${word}`,
+    pickerAdd: (word: string) => `Vis ${word} igen`,
+    pickerMinimum: "Du skal beholde mindst to ord.",
+    pickerLastName: (word: string) => `Efternavn: ${word}`,
     pickerPreview: "Dit navn bliver vist sådan:",
     save: "Gem",
     saving: "Gemmer…",
     cancel: "Annuller",
-    onIntro: "Dit navn er bekræftet. Det blå id-kort står ved dit navn overalt på Theta.",
+    onIntro: "Dit navn er bekræftet. Det blå flueben står ved dit navn overalt på Theta.",
     legalName: "Fulde navn",
     shownName: "Vist navn",
     change: "Skift viste navn",
@@ -65,10 +68,10 @@ export default defineMessages({
     nameLockedVerifiedLink: "Bekræftet navn",
   },
   en: {
-    verifiedPerson: "Verified person",
-    verifiedWithMitid: "Verified with MitID",
-    verifiedByTheta: "Verified by Theta",
-    personPromise: "Theta has checked that a real person stands behind the profile.",
+    verifiedPerson: "Confirmed person",
+    verifiedWithMitid: "Confirmed with MitID",
+    verifiedByTheta: "Confirmed by Theta in a video meeting",
+    personPromise: "Theta has checked that a real person aged 18 or over is behind this profile, and that they have only one confirmed account. It doesn't mean the name has been checked, or that Theta knows who the person is.",
     nameConfirmed: "Name confirmed",
     nameConfirmedSpoken: ", name confirmed",
     namePromise:
@@ -77,23 +80,26 @@ export default defineMessages({
     nameSourceTheta: "The name was confirmed by Theta from an ID.",
     fullName: (name: string) => `Full name: ${name}`,
     readMore: "Read more",
-    aboutVerifiedPerson: "About Verified person",
+    aboutVerifiedPerson: "About Confirmed person",
     aboutNameConfirmed: "About Name confirmed",
 
     heading: "Confirmed name",
     offIntro:
-      "With a confirmed name, a small blue ID card appears by your name. It shows others that your name is part of your real, full name from MitID.",
+      "With a confirmed name, a small blue check appears by your name. It shows others that your name is part of your real, full name from MitID.",
     turnOn: "Show confirmed name",
     thetaOff:
       "Theta can confirm your name from your ID. Write to admin@theta.dk, or ask at your next meeting with Theta.",
-    pickerIntro: "Choose which parts of your full name to show.",
-    pickerFirst: "First name",
-    pickerLast: "Last name",
+    pickerIntro: "Remove the parts of your full name you don't want to show. The last word you keep is your last name.",
+    pickerWords: "Your full name",
+    pickerRemove: (word: string) => `Remove ${word}`,
+    pickerAdd: (word: string) => `Show ${word} again`,
+    pickerMinimum: "You must keep at least two words.",
+    pickerLastName: (word: string) => `Last name: ${word}`,
     pickerPreview: "Your name will be shown as:",
     save: "Save",
     saving: "Saving…",
     cancel: "Cancel",
-    onIntro: "Your name is confirmed. The blue ID card appears by your name everywhere on Theta.",
+    onIntro: "Your name is confirmed. The blue check appears by your name everywhere on Theta.",
     legalName: "Full name",
     shownName: "Shown name",
     change: "Change shown name",
@@ -112,10 +118,10 @@ export default defineMessages({
     nameLockedVerifiedLink: "Confirmed name",
   },
   kl: {
-    verifiedPerson: "Verificeret person",
-    verifiedWithMitid: "Verificeret med MitID",
-    verifiedByTheta: "Verificeret af Theta",
-    personPromise: "Theta har tjekket, at der står en rigtig person bag profilen.",
+    verifiedPerson: "Bekræftet person",
+    verifiedWithMitid: "Bekræftet med MitID",
+    verifiedByTheta: "Bekræftet af Theta i et videomøde",
+    personPromise: "Theta har tjekket, at der står en rigtig person på 18 år eller mere bag profilen, og at personen kun har én bekræftet konto. Det betyder ikke, at navnet er tjekket, eller at Theta ved, hvem personen er.",
     nameConfirmed: "Navn bekræftet",
     /** After a name, read out as part of it: "Arne Kristensen, navn bekræftet". */
     nameConfirmedSpoken: ", navn bekræftet",
@@ -125,23 +131,26 @@ export default defineMessages({
     nameSourceTheta: "Navnet er bekræftet af Theta ud fra legitimation.",
     fullName: (name: string) => `Fulde navn: ${name}`,
     readMore: "Læs mere",
-    aboutVerifiedPerson: "Om Verificeret person",
+    aboutVerifiedPerson: "Om Bekræftet person",
     aboutNameConfirmed: "Om Navn bekræftet",
 
     heading: "Bekræftet navn",
     offIntro:
-      "Med Bekræftet navn står der et lille blåt id-kort ved dit navn. Det viser andre, at dit navn er en del af dit rigtige, fulde navn fra MitID.",
+      "Med Bekræftet navn står der et lille blåt flueben ved dit navn. Det viser andre, at dit navn er en del af dit rigtige, fulde navn fra MitID.",
     turnOn: "Vis bekræftet navn",
     thetaOff:
       "Theta kan bekræfte dit navn ud fra din legitimation. Skriv til admin@theta.dk, eller spørg ved dit næste møde med Theta.",
-    pickerIntro: "Vælg, hvilke dele af dit fulde navn der skal vises.",
-    pickerFirst: "Fornavn",
-    pickerLast: "Efternavn",
+    pickerIntro: "Fjern de dele af dit fulde navn, du ikke vil vise. Det sidste ord, du beholder, er dit efternavn.",
+    pickerWords: "Dit fulde navn",
+    pickerRemove: (word: string) => `Fjern ${word}`,
+    pickerAdd: (word: string) => `Vis ${word} igen`,
+    pickerMinimum: "Du skal beholde mindst to ord.",
+    pickerLastName: (word: string) => `Efternavn: ${word}`,
     pickerPreview: "Dit navn bliver vist sådan:",
     save: "Gem",
     saving: "Gemmer…",
     cancel: "Annuller",
-    onIntro: "Dit navn er bekræftet. Det blå id-kort står ved dit navn overalt på Theta.",
+    onIntro: "Dit navn er bekræftet. Det blå flueben står ved dit navn overalt på Theta.",
     legalName: "Fulde navn",
     shownName: "Vist navn",
     change: "Skift viste navn",
@@ -162,7 +171,7 @@ export default defineMessages({
   klPending: [
     "verifiedPerson", "verifiedWithMitid", "verifiedByTheta", "personPromise", "nameConfirmed", "nameConfirmedSpoken", "namePromise",
     "nameSourceMitid", "nameSourceTheta", "fullName", "readMore", "aboutVerifiedPerson", "aboutNameConfirmed",
-    "heading", "offIntro", "turnOn", "thetaOff", "pickerIntro", "pickerFirst", "pickerLast", "pickerPreview",
+    "heading", "offIntro", "turnOn", "thetaOff", "pickerIntro", "pickerWords", "pickerRemove", "pickerAdd", "pickerMinimum", "pickerLastName", "pickerPreview",
     "save", "saving", "cancel", "onIntro", "legalName", "shownName", "change", "turnOff", "turningOff",
     "turnOffTitle", "turnOffBody", "failed", "saved", "fetching", "backToSettings", "nameLockedVerified",
     "nameLockedVerifiedLink",

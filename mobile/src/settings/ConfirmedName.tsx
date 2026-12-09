@@ -10,6 +10,7 @@ import vn from "../i18n/messages/verifiedName";
 import { profileKey } from "../profile/hooks";
 import { useConfirm } from "../ui/confirm";
 import { Ionicons } from "../ui/icons";
+import { EDGE } from "../ui/layout";
 import { ButtonRow, Section, ValueRow } from "../ui/List";
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
@@ -59,7 +60,7 @@ export function ConfirmedNameSection({
   };
   const refused = (e: unknown) => Alert.alert(tn.sectionTitle, serverMessage(e, tn.failed));
 
-  const save = async (first: number, last: number) => {
+  const save = async (keep: number[]) => {
     if (busy) return;
     if (offer && Date.now() - offer.at > OFFER_MS) {
       clear();
@@ -68,7 +69,7 @@ export function ConfirmedNameSection({
     }
     setBusy(true);
     try {
-      await api.putVerifiedName(offer ? { token: offer.token, first, last } : { first, last });
+      await api.putVerifiedName(offer ? { token: offer.token, keep } : { keep });
       clear();
       setRepick(false);
       toast(tn.saved);
@@ -108,12 +109,9 @@ export function ConfirmedNameSection({
         </Section>
       );
     }
-    // A re-pick starts on the words shown now; an offer on the first and the last word.
-    const at = (w: string | null, from: "start" | "end") => (w ? (from === "start" ? words.indexOf(w) : words.lastIndexOf(w)) : -1);
-    const startFirst = !offer ? at(shown.firstName, "start") : -1;
-    const startLast = !offer ? at(shown.lastName, "end") : -1;
-    const initial = startFirst >= 0 && startLast > startFirst ? { first: startFirst, last: startLast } : { first: 0, last: words.length - 1 };
-    return <NamePicker key={words.join(" ")} words={words} initial={initial} busy={busy} onSave={(f, l) => void save(f, l)} onCancel={cancel} />;
+    // An offer starts with every word kept; a re-pick on the words shown now, when they are found in order.
+    const initial = (!offer && shownIndexes(words, `${shown.firstName ?? ""} ${shown.lastName ?? ""}`)) || words.map((_, i) => i);
+    return <NamePicker key={words.join(" ")} words={words} initial={initial} busy={busy} onSave={(k) => void save(k)} onCancel={cancel} />;
   }
 
   if (verifiedName) {
@@ -140,9 +138,27 @@ export function ConfirmedNameSection({
 }
 
 /**
- * Choose the shown name: "Fornavn" from any word but the last, "Efternavn"
- * from the words after it, the name as it will read, then Gem or Annuller.
- * A chosen word has a filled tick as well as its tint, and says "selected".
+ * The indexes of `shownName`'s words in `words`, each found after the one
+ * before it; null when one is missing or fewer than two are found.
+ */
+function shownIndexes(words: string[], shownName: string): number[] | null {
+  const wanted = shownName.trim().split(/\s+/).filter(Boolean);
+  const out: number[] = [];
+  let from = 0;
+  for (const w of wanted) {
+    const i = words.findIndex((x, j) => j >= from && x.toLocaleLowerCase() === w.toLocaleLowerCase());
+    if (i < 0) return null;
+    out.push(i);
+    from = i + 1;
+  }
+  return out.length >= 2 ? out : null;
+}
+
+/**
+ * Choose the shown name: the legal name's words as a row of chips, each one
+ * button that leaves the word out or keeps it. At least two stay kept; the
+ * last kept word is the last name. Under them, the name as it will read, its
+ * last name, then Gem or Annuller.
  */
 function NamePicker({
   words,
@@ -152,63 +168,85 @@ function NamePicker({
   onCancel,
 }: {
   words: string[];
-  initial: { first: number; last: number };
+  initial: number[];
   busy: boolean;
-  onSave: (first: number, last: number) => void;
+  onSave: (keep: number[]) => void;
   onCancel: () => void;
 }) {
   const tn = useT(vn);
-  const [first, setFirst] = useState(initial.first);
-  const [last, setLast] = useState(initial.last);
-  const pickFirst = (i: number) => {
-    setFirst(i);
-    // The last name must come after the first: moved on to the last word when it no longer does.
-    if (last <= i) setLast(words.length - 1);
+  const t = useTheme();
+  const [kept, setKept] = useState<ReadonlySet<number>>(() => new Set(initial));
+  const keep = words.map((_, i) => i).filter((i) => kept.has(i));
+  const atMinimum = keep.length <= 2;
+  const toggle = (i: number) => {
+    if (busy) return;
+    if (kept.has(i) && atMinimum) return;
+    setKept((prev) => {
+      const next = new Set(prev);
+      if (next.has(i)) next.delete(i);
+      else next.add(i);
+      return next;
+    });
   };
-  const preview = `${words[first]} ${words[last]}`;
+  const preview = keep.map((i) => words[i]).join(" ");
+  const lastName = words[keep[keep.length - 1]] ?? "";
   return (
     <>
       <Section title={tn.pickerTitle} footer={tn.pickerExplained} />
-      <Section title={tn.firstHeading}>
-        {words.slice(0, -1).map((w, i) => (
-          <WordRow key={`f${i}`} word={w} selected={i === first} disabled={busy} onPress={() => pickFirst(i)} />
+      <View style={styles.chips}>
+        {words.map((w, i) => (
+          <WordChip key={i} word={w} kept={kept.has(i)} locked={kept.has(i) && atMinimum} disabled={busy} onPress={() => toggle(i)} />
         ))}
-      </Section>
-      <Section title={tn.lastHeading}>
-        {words.map((w, i) => (i > first ? <WordRow key={`l${i}`} word={w} selected={i === last} disabled={busy} onPress={() => setLast(i)} /> : null))}
-      </Section>
+      </View>
+      {atMinimum ? <Text style={[styles.hint, { color: t.muted }]}>{tn.keepTwo}</Text> : null}
       <View accessibilityLiveRegion="polite">
-        <Section>
+        <Section footer={tn.lastNameIs(lastName)}>
           <ValueRow label={tn.preview} value={preview} />
         </Section>
       </View>
       <Section>
-        <ButtonRow label={busy ? tn.saving : tn.save} busy={busy} onPress={() => onSave(first, last)} />
+        <ButtonRow label={busy ? tn.saving : tn.save} busy={busy} onPress={() => onSave(keep)} />
         <ButtonRow label={tn.cancel} disabled={busy} onPress={onCancel} />
       </Section>
     </>
   );
 }
 
-/** One word to choose. Chosen: tinted, bold and ticked, so it is not told by colour alone. */
-function WordRow({ word, selected, disabled, onPress }: { word: string; selected: boolean; disabled: boolean; onPress: () => void }) {
+/**
+ * One word of the legal name. Kept: a solid edge, the blue ground and a ×.
+ * Left out: a dashed edge, no ground, the word struck through and a +. So
+ * the state is told by edge, strike-through and icon, not colour alone.
+ * `locked`: one of the last two kept, which cannot be removed.
+ */
+function WordChip({ word, kept, locked, disabled, onPress }: { word: string; kept: boolean; locked: boolean; disabled: boolean; onPress: () => void }) {
   const t = useTheme();
+  const tn = useT(vn);
+  const ink = kept ? t.blue : t.muted;
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      hitSlop={4}
       accessibilityRole="button"
-      accessibilityLabel={word}
-      accessibilityState={{ selected, disabled }}
-      style={({ pressed }) => [styles.row, selected && { backgroundColor: t.primaryMuted }, pressed && { backgroundColor: t.surface2 }, disabled && { opacity: 0.5 }]}
+      accessibilityLabel={kept ? tn.removeWord(word) : tn.showWordAgain(word)}
+      accessibilityState={{ disabled: locked || disabled }}
+      style={({ pressed }) => [
+        styles.chip,
+        kept ? { borderStyle: "solid", borderColor: t.blue, backgroundColor: t.blueBg } : { borderStyle: "dashed", borderColor: t.subtle, backgroundColor: "transparent" },
+        pressed && !locked && { opacity: 0.7 },
+        disabled && { opacity: 0.5 },
+      ]}
     >
-      <Text style={[styles.word, { color: selected ? t.primary : t.text, fontWeight: selected ? "600" : "400" }]}>{word}</Text>
-      <Ionicons name={selected ? "checkmark-circle" : "ellipse-outline"} size={22} color={selected ? t.primary : t.subtle} />
+      <Text style={[styles.word, { color: ink }, !kept && styles.struck]}>{word}</Text>
+      <Ionicons name={kept ? "close" : "add"} size={18} color={ink} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, paddingHorizontal: 16, paddingVertical: 10 },
-  word: { flex: 1, fontSize: 16 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: -12, marginHorizontal: EDGE + 16, marginBottom: 12 },
+  chip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingLeft: 14, paddingRight: 10, borderRadius: 22, borderWidth: 1.5 },
+  word: { fontSize: 16, fontWeight: "500" },
+  struck: { textDecorationLine: "line-through" },
+  hint: { fontSize: 13, lineHeight: 18, marginHorizontal: EDGE + 16, marginBottom: 12 },
 });

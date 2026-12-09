@@ -582,8 +582,8 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
           throw new Problem("validationFailed", { message: t(userMessages).verifiedNameNotThetaVerified, expected: true });
         }
         const words = legalNameWords(request.body.legalName);
-        const pick = defaultPick(words);
-        if (!pick) {
+        const keep = defaultPick(words);
+        if (!keep) {
           throw new Problem("validationFailed", {
             message: t(userMessages).verifiedNameLegalNameInvalid,
             fields: [{ path: "legalName", code: "validationFailed", message: t(userMessages).verifiedNameLegalNameInvalid }],
@@ -594,7 +594,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
           legalName: request.body.legalName,
           source: "theta",
           setById: admin.id,
-          ...pick,
+          keep,
         });
         return adminUserVerification(ctx, userId);
       });

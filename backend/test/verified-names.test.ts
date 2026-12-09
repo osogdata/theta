@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { resetConfig } from "../src/config.ts";
 import { resetAuthEnv } from "../src/modules/auth/env.ts";
 import { clearJwksCache } from "../src/modules/auth/jwt.ts";
-import { defaultPick, isValidPick, legalNameWords } from "../src/modules/users/legal-name.ts";
+import { defaultPick, isValidPick, legalNameWords, namesOfPick } from "../src/modules/users/legal-name.ts";
 import { openVerifiedName, sealVerifiedName } from "../src/modules/auth/verified-name-token.ts";
 import { buildServer } from "../src/server.ts";
 import { admin, closeFactories, createUser, type SeededUser } from "./factories.ts";
@@ -111,7 +111,7 @@ async function confirmedPerson(sub = `vn-${randomUUID()}`) {
   expect(got.statusCode, got.body).toBe(201);
   const { token, words } = JSON.parse(got.body).data as { token: string; words: string[] };
   expect(words).toEqual(["Niels", "Ørbæk", "Chemnitz"]);
-  const on = await put(user.id, { token, first: 1, last: 2 });
+  const on = await put(user.id, { token, keep: [1, 2] });
   expect(on.statusCode, on.body).toBe(200);
   return { user, sub };
 }
@@ -120,13 +120,16 @@ describe("words and picks", () => {
   it("splits on whitespace, keeps hyphens, and picks a word and a later word", () => {
     expect(legalNameWords("  Anne-Marie   Ib  Hansen ")).toEqual(["Anne-Marie", "Ib", "Hansen"]);
     const words = ["Anne-Marie", "Ib", "Hansen"];
-    expect(isValidPick(words, 0, 2)).toBe(true);
-    expect(isValidPick(words, 1, 2)).toBe(true);
-    expect(isValidPick(words, 0, 1)).toBe(true);
-    expect(isValidPick(words, 2, 2)).toBe(false);
-    expect(isValidPick(words, 2, 1)).toBe(false);
-    expect(isValidPick(words, 0, 3)).toBe(false);
-    expect(defaultPick(words)).toEqual({ first: 0, last: 2 });
+    expect(isValidPick(words, [0, 2])).toBe(true);
+    expect(isValidPick(words, [1, 2])).toBe(true);
+    expect(isValidPick(words, [0, 1, 2])).toBe(true);
+    expect(isValidPick(words, [2])).toBe(false);
+    expect(isValidPick(words, [2, 1])).toBe(false);
+    expect(isValidPick(words, [1, 1])).toBe(false);
+    expect(isValidPick(words, [0, 3])).toBe(false);
+    expect(namesOfPick(words, [0, 1, 2])).toEqual({ firstName: "Anne-Marie Ib", lastName: "Hansen" });
+    expect(namesOfPick(words, [1, 2])).toEqual({ firstName: "Ib", lastName: "Hansen" });
+    expect(defaultPick(words)).toEqual([0, 2]);
     expect(defaultPick(["Madonna"])).toBeNull();
   });
 
@@ -140,7 +143,7 @@ describe("words and picks", () => {
 });
 
 describe("turning a confirmed name on with MitID", () => {
-  it("stores nothing until the pick, then shows the picked words with no wait", async () => {
+  it("stores nothing until the pick, then shows the kept words with no wait", async () => {
     const user = await createUser({ name: "Niels Chemnitz" });
     const sub = `vn-${randomUUID()}`;
     expect((await verify(user.id, sub)).statusCode).toBe(201);
@@ -149,11 +152,11 @@ describe("turning a confirmed name on with MitID", () => {
     expect(await legalNameOf(user.id)).toBeNull();
 
     const { token } = JSON.parse(got.body).data as { token: string };
-    expect((await put(user.id, { token, first: 2, last: 1 })).statusCode).toBe(422);
-    const on = await put(user.id, { token, first: 0, last: 1 });
+    expect((await put(user.id, { token, keep: [2, 1] })).statusCode).toBe(422);
+    const on = await put(user.id, { token, keep: [0, 1, 2] });
     expect(on.statusCode, on.body).toBe(200);
     expect(JSON.parse(on.body).data).toEqual({ legalName: "Niels Ørbæk Chemnitz", source: "mitid" });
-    expect(await nameOf(user.id)).toMatchObject({ first_name: "Niels", last_name: "Ørbæk", name_verified: true, name_changed_at: null });
+    expect(await nameOf(user.id)).toMatchObject({ first_name: "Niels Ørbæk", last_name: "Chemnitz", name_verified: true, name_changed_at: null });
   });
 
   it("refuses another identity's token, an account with no MitID, another account's token, and a name of one word", async () => {
@@ -168,7 +171,7 @@ describe("turning a confirmed name on with MitID", () => {
 
     const { token } = JSON.parse((await offer(user.id, sub)).body).data as { token: string };
     const other = await createUser();
-    expect((await put(other.id, { token, first: 0, last: 2 })).statusCode).toBe(422);
+    expect((await put(other.id, { token, keep: [0, 2] })).statusCode).toBe(422);
     expect(await legalNameOf(other.id)).toBeNull();
   });
 });
@@ -179,10 +182,10 @@ describe("while a confirmed name is on", () => {
     const free = await call("PATCH", "/me", user.id, { firstName: "Hr" });
     expect(free.statusCode).toBe(422);
 
-    const repicked = await put(user.id, { first: 0, last: 2 });
+    const repicked = await put(user.id, { keep: [0, 2] });
     expect(repicked.statusCode, repicked.body).toBe(200);
     expect(await nameOf(user.id)).toMatchObject({ first_name: "Niels", last_name: "Chemnitz" });
-    expect((await put(user.id, { first: 0, last: 1 })).statusCode).toBe(409);
+    expect((await put(user.id, { keep: [0, 1] })).statusCode).toBe(409);
 
     await admin`UPDATE users SET name_changed_at = NULL WHERE id = ${user.id}`;
     expect((await call("DELETE", "/me/verified-name", user.id)).statusCode).toBe(204);
@@ -190,7 +193,7 @@ describe("while a confirmed name is on", () => {
     expect(off).toMatchObject({ first_name: "Niels", last_name: "Chemnitz", name_verified: false });
     expect(off.name_changed_at).not.toBeNull();
     expect(await legalNameOf(user.id)).toBeNull();
-    expect((await put(user.id, { first: 0, last: 1 })).statusCode).toBe(422);
+    expect((await put(user.id, { keep: [0, 1] })).statusCode).toBe(422);
   });
 
   it("goes with its MitID: unbound or taken over, the legal name is deleted and the shown name kept", async () => {
@@ -229,7 +232,7 @@ describe("a Theta-verified person's name, typed by staff", () => {
     expect(await nameOf(person.id)).toMatchObject({ first_name: "Bo", last_name: "Hansen", name_verified: true });
 
     // The person picks other words themself.
-    expect((await put(person.id, { first: 1, last: 2 })).statusCode).toBe(200);
+    expect((await put(person.id, { keep: [1, 2] })).statusCode).toBe(200);
 
     expect((await call("DELETE", `/admin/users/${person.id}/theta-verification`, staff.id)).statusCode).toBe(200);
     expect(await legalNameOf(person.id)).toBeNull();

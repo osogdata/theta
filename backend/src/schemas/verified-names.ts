@@ -31,13 +31,13 @@ export const VerifiedNameOfferSchema = z
 
 /**
  * Turn the confirmed name on (`token` from an offer) or show other words of
- * it (no `token`): word indexes into the legal name, `first` before `last`.
+ * it (no `token`): the indexes of the words kept, at least two, in order.
+ * The last kept word is the last name, the others the first name.
  */
 export const VerifiedNamePickBodySchema = z
   .strictObject({
     token: z.string().min(1).max(2048).optional(),
-    first: z.number().int().min(0).max(50),
-    last: z.number().int().min(1).max(50),
+    keep: z.array(z.number().int().min(0).max(50)).min(2).max(50),
   })
   .meta({ id: "VerifiedNamePickBody" });
 

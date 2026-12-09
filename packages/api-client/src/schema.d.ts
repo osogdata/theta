@@ -7888,7 +7888,7 @@ export interface paths {
         get?: never;
         /**
          * Slå Bekræftet navn til, eller vis andre dele af dit navn.
-         * @description With `token` (from an offer): turns the confirmed name on, or puts a newer legal name under it, and shows the picked words; no 30-day wait is started. Without: shows other words of the legal name already on, which is a name change like any other (`409 conflict` inside the wait). `first` must come before `last`.
+         * @description With `token` (from an offer): turns the confirmed name on, or puts a newer legal name under it, and shows the picked words; no 30-day wait is started. Without: shows other words of the legal name already on, which is a name change like any other (`409 conflict` inside the wait). `keep` lists the words shown, at least two, in the name's order; the last is the last name.
          */
         put: {
             parameters: {
@@ -50430,8 +50430,7 @@ export interface components {
         };
         VerifiedNamePickBodyInput: {
             token?: string;
-            first: number;
-            last: number;
+            keep: number[];
         };
         AdminVerifiedNameBodyInput: {
             legalName: string;

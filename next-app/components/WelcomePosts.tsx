@@ -113,7 +113,7 @@ export function ProfileCard({ profile }: { profile: UserProfile }) {
           <Avatar url={profile.avatar.medium} name={profile.name ?? ""} alt="" size="full" />
         </div>
         <p className="text-base font-semibold text-foreground">{profile.name}</p>
-        {/* The profile's own badge (ProfileClient): "Verificeret person", by MitID or by Theta. */}
+        {/* The profile's own badge (ProfileClient): "Bekræftet person", by MitID or by Theta. */}
         <VerifiedBadge person={profile} className="mt-1.5" />
         {bio && <p className="mt-2 text-sm text-foreground line-clamp-3 wrap-anywhere">{bio}</p>}
         {ask && <p className="mt-2 text-sm italic text-subtle-foreground">{ask}</p>}

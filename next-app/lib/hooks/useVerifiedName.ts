@@ -10,7 +10,7 @@ export type VerifiedNameOffer = components["schemas"]["VerifiedNameOffer"];
 
 /**
  * "BEKRÆFTET NAVN" (tier 2): a verified person shows words of their legal
- * name, with the blue ID card beside it everywhere.
+ * name, with the blue check beside it everywhere.
  *
  * The MitID round trip leaves through `/verificer?formaal=navn` and comes back
  * there; `/verificer` trades the id token for an OFFER (`POST
@@ -63,14 +63,15 @@ export async function fetchNameOffer(idToken: string): Promise<VerifiedNameOffer
 }
 
 /**
- * Pick the shown words (`first < last`, indexes into the words). With the
+ * Pick the shown words (`keep`: indexes into the words, at least two, in
+ * order; the last kept is the last name). With the
  * offer's `token` this turns the confirmed name on; without, it re-picks words
  * of the stored name, which is a name change (`409` inside the 30-day wait).
  */
 export function usePickVerifiedName() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { token?: string; first: number; last: number }) =>
+    mutationFn: async (body: { token?: string; keep: number[] }) =>
       dataOf<VerifiedName>(await thetaApi.http.PUT("/me/verified-name", { body })),
     onSuccess: () => refresh(queryClient),
   });

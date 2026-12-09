@@ -14,12 +14,23 @@ export function legalNameWords(legalName: string): string[] {
   return normal === "" ? [] : normal.split(" ");
 }
 
-/** `first` any word but the last, `last` any word after it. */
-export function isValidPick(words: string[], first: number, last: number): boolean {
-  return Number.isInteger(first) && Number.isInteger(last) && first >= 0 && first < last && last < words.length;
+/**
+ * The words kept, as indexes into the legal name: at least two, in the
+ * name's own order, none twice. Any word may be left out (a person may drop
+ * a given name, a middle name, or keep them all).
+ */
+export function isValidPick(words: string[], keep: number[]): boolean {
+  if (keep.length < 2) return false;
+  return keep.every((i, k) => Number.isInteger(i) && i >= 0 && i < words.length && (k === 0 || i > keep[k - 1]!));
+}
+
+/** The kept words as a name: the last one is the last name, the rest the first name. */
+export function namesOfPick(words: string[], keep: number[]): { firstName: string; lastName: string } {
+  const kept = keep.map((i) => words[i]!);
+  return { firstName: kept.slice(0, -1).join(" "), lastName: kept[kept.length - 1]! };
 }
 
 /** The default pick: the first word and the last. `null` for a one-word name. */
-export function defaultPick(words: string[]): { first: number; last: number } | null {
-  return words.length >= 2 ? { first: 0, last: words.length - 1 } : null;
+export function defaultPick(words: string[]): number[] | null {
+  return words.length >= 2 ? [0, words.length - 1] : null;
 }

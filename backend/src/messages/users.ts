@@ -35,7 +35,7 @@ export default defineMessages({
     nameIsVerified:
       "Dit navn er bekræftet. Du skifter det ved at vælge andre dele af dit navn under Indstillinger › Verificering, eller ved at slå Bekræftet navn fra.",
     verifiedNameNotOn: "Bekræftet navn er ikke slået til.",
-    verifiedNameBadPick: "Vælg et fornavn og et efternavn, der kommer efter det, fra dit navn.",
+    verifiedNameBadPick: "Behold mindst to ord af dit navn, i den rækkefølge de står.",
     verifiedNameOneWord: "Dit navn har kun ét ord. Der skal være mindst to at vælge imellem.",
     verifiedNameExpired: "Det tog for lang tid. Bekræft med MitID igen.",
     verifiedNameOtherMitid: "Brug den MitID, din konto er verificeret med.",
@@ -77,7 +77,7 @@ export default defineMessages({
     nameIsVerified:
       "Your name is confirmed. You change it by picking other parts of your name under Settings › Verification, or by turning Confirmed name off.",
     verifiedNameNotOn: "Confirmed name is not turned on.",
-    verifiedNameBadPick: "Pick a first name, and a last name that comes after it, from your name.",
+    verifiedNameBadPick: "Keep at least two words of your name, in their order.",
     verifiedNameOneWord: "Your name has only one word. There must be at least two to pick from.",
     verifiedNameExpired: "That took too long. Confirm with MitID again.",
     verifiedNameOtherMitid: "Use the MitID your account is verified with.",
@@ -119,7 +119,7 @@ export default defineMessages({
     nameIsVerified:
       "Dit navn er bekræftet. Du skifter det ved at vælge andre dele af dit navn under Indstillinger › Verificering, eller ved at slå Bekræftet navn fra.",
     verifiedNameNotOn: "Bekræftet navn er ikke slået til.",
-    verifiedNameBadPick: "Vælg et fornavn og et efternavn, der kommer efter det, fra dit navn.",
+    verifiedNameBadPick: "Behold mindst to ord af dit navn, i den rækkefølge de står.",
     verifiedNameOneWord: "Dit navn har kun ét ord. Der skal være mindst to at vælge imellem.",
     verifiedNameExpired: "Det tog for lang tid. Bekræft med MitID igen.",
     verifiedNameOtherMitid: "Brug den MitID, din konto er verificeret med.",

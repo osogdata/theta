@@ -123,7 +123,7 @@ const light = {
   dangerBg: "#fef2f2",
   greenBorder: "#afe7d3",
   warnBorder: "#fde68a",
-  // "Navn bekræftet" (a confirmed name): the blue id-card beside a name and
+  // "Navn bekræftet" (a confirmed name): the blue check beside a name and
   // its pill. Blue-900 on blue-100, 8.8:1; the icon alone is 10:1 on white.
   blue: "#1e3a8a",
   blueBg: "#dbeafe",

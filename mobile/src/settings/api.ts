@@ -60,10 +60,11 @@ export function settingsCalls(call: Call) {
     completeVerifiedNameAppFlow: (code: string, state: string) =>
       call<S["VerifiedNameOffer"]>({ method: "POST", path: "/me/verified-name/app-flow/complete", body: { code, state } }),
     /**
-     * Save a pick: `first` and `last` index words of the legal name, `first < last`. With `token` it turns the
+     * Save a pick: `keep` indexes the legal name's words to show, at least two, strictly increasing; the last
+     * kept word is the last name, the others the first name. With `token` it turns the
      * confirmed name on; without, it re-picks words of the stored name (409 inside the 30-day name wait, dated).
      */
-    putVerifiedName: (body: { token?: string; first: number; last: number }) =>
+    putVerifiedName: (body: { token?: string; keep: number[] }) =>
       call<unknown>({ method: "PUT", path: "/me/verified-name", body }),
     /** 204: off, and the 30-day name wait starts. */
     deleteVerifiedName: () => call<null>({ method: "DELETE", path: "/me/verified-name" }),

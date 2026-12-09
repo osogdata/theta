@@ -37,6 +37,31 @@ export function IdCardIcon({ size = 14, className }: { size?: number; className?
   );
 }
 
+/**
+ * Lucide `badge-check` (ISC): the small BLUE CHECK beside a confirmed name.
+ * A seal, not the green circle of "Bekræftet person", so the two differ in
+ * shape as well as colour.
+ */
+export function BadgeCheckIcon({ size = 14, className }: { size?: number; className?: string }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" />
+      <path d="m9 12 2 2 4-4" />
+    </svg>
+  );
+}
+
 /** The popover's "Læs mere", the same in every badge. */
 export function ReadMore() {
   const t = useT(m);
@@ -48,7 +73,7 @@ export function ReadMore() {
 }
 
 /**
- * "NAVN BEKRÆFTET" BESIDE A NAME (tier 2): a small blue ID card wherever a
+ * "NAVN BEKRÆFTET" BESIDE A NAME (tier 2): a small blue check wherever a
  * person's name is shown, from `UserSummary.nameVerified`. A button named
  * "Navn bekræftet"; pressed, it says what the badge promises. The full legal
  * name is NOT here: only the profile and the hover card show it
@@ -70,7 +95,7 @@ export function NameBadge({ nameVerified, className }: { nameVerified: boolean |
       panel={
         <>
           <span className="flex items-center gap-1.5 font-semibold">
-            <IdCardIcon className="text-info" />
+            <BadgeCheckIcon className="text-info" />
             {t.nameConfirmed}
           </span>
           <span className="mt-1 block text-muted-foreground">{t.namePromise}</span>
@@ -78,7 +103,7 @@ export function NameBadge({ nameVerified, className }: { nameVerified: boolean |
         </>
       }
     >
-      <IdCardIcon />
+      <BadgeCheckIcon />
     </BadgePopover>
   );
 }
@@ -121,7 +146,7 @@ export function NameConfirmedPill({ verifiedName, className }: { verifiedName: V
 }
 
 /**
- * The same blue ID card, NOT a button: for a name inside something that is
+ * The same blue check, NOT a button: for a name inside something that is
  * already one control (a picker's option, a chip, a search hit's link), where
  * a button inside would be a control in a control. Its words are read out as
  * part of that control's name.
@@ -131,7 +156,7 @@ export function NameBadgeMark({ nameVerified, className }: { nameVerified: boole
   if (!nameVerified) return null;
   return (
     <span className={cn("inline-flex shrink-0 items-center text-info", className)}>
-      <IdCardIcon />
+      <BadgeCheckIcon />
       <span className="sr-only">{t.nameConfirmedSpoken}</span>
     </span>
   );

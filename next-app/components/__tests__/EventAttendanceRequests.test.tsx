@@ -124,7 +124,7 @@ describe("EventAttendanceRequests", () => {
   it("says who is asking: MitID, member since and the groups in common (OSO-1340)", async () => {
     render(<EventAttendanceRequests event={event} />, { wrapper });
     const anna = (await screen.findByText("Anna")).closest("li")!;
-    expect(within(anna).getByText("Verificeret person")).toBeInTheDocument();
+    expect(within(anna).getByText("Bekræftet person")).toBeInTheDocument();
     expect(within(anna).getByText("Medlem siden juni 2028")).toBeInTheDocument();
     const shared = within(anna).getByText(/^Fælles: Haveforeningen, Kor/);
     // "+1" for the eye, "og 1 flere" for a screen reader.
@@ -132,7 +132,7 @@ describe("EventAttendanceRequests", () => {
     expect(within(shared).getByText("+1", { exact: false })).toHaveAttribute("aria-hidden", "true");
 
     const bo = screen.getByText("Bo").closest("li")!;
-    expect(within(bo).queryByText("Verificeret person")).toBeNull();
+    expect(within(bo).queryByText("Bekræftet person")).toBeNull();
     expect(within(bo).getByText("Medlem siden marts 2029")).toBeInTheDocument();
     expect(within(bo).queryByText(/Fælles/)).toBeNull();
   });

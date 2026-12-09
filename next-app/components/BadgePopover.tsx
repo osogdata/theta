@@ -42,6 +42,8 @@ export interface BadgePopoverProps {
    * only seen.
    */
   tooltipDescribes?: boolean;
+  /** A tooltip of a sentence or two: it wraps in a narrow box instead of one line. */
+  tooltipWraps?: boolean;
   /** What a click or a tap opens. */
   panel: ReactNode;
   className?: string;
@@ -57,7 +59,7 @@ export interface BadgePopoverProps {
  * a press outside close it, and focus goes back to the button when it was in
  * the popover. Focus leaving both closes it too.
  */
-export function BadgePopover({ children, label, buttonClassName, tooltip, tooltipDescribes, panel, className }: BadgePopoverProps) {
+export function BadgePopover({ children, label, buttonClassName, tooltip, tooltipDescribes, tooltipWraps, panel, className }: BadgePopoverProps) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const tooltipId = useId();
@@ -101,7 +103,13 @@ export function BadgePopover({ children, label, buttonClassName, tooltip, toolti
         if (open && !e.currentTarget.contains(e.relatedTarget as Node | null) && e.relatedTarget) setOpen(false);
       }}
     >
-      <Tooltip label={tooltip} decorative={!tooltipDescribes} id={tooltipDescribes ? tooltipId : undefined} suppressed={open}>
+      <Tooltip
+        label={tooltip}
+        decorative={!tooltipDescribes}
+        id={tooltipDescribes ? tooltipId : undefined}
+        suppressed={open}
+        bubbleClassName={tooltipWraps ? "w-64 whitespace-normal leading-snug" : undefined}
+      >
         <button
           ref={trigger}
           type="button"

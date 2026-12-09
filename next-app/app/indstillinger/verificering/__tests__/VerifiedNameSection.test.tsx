@@ -53,10 +53,10 @@ function renderSection(method: "mitid" | "theta" = "mitid") {
   );
 }
 
-const radios = (legend: string) =>
-  within(screen.getByRole("group", { name: legend }))
-    .getAllByRole("radio")
-    .map((r) => (r.closest("label") as HTMLElement).textContent);
+const chips = () =>
+  within(screen.getByRole("list", { name: "Dit fulde navn" }))
+    .getAllByRole("button")
+    .map((b) => b.getAttribute("aria-label"));
 
 describe("Bekræftet navn, off", () => {
   it("offers MitID for the name to somebody verified with MitID", () => {
@@ -81,30 +81,32 @@ describe("the picker, over MitID's offer", () => {
     sessionStorage.setItem(NAME_OFFER_KEY, JSON.stringify({ token: "sealed", words: ["Anna", "Marie", "Holm", "Larsen"] }));
   });
 
-  it("offers any word but the last as the first name, and only later words as the last", () => {
+  it("starts with every word kept, flips a word with the same button, and keeps at least two", () => {
     renderSection();
-    expect(radios("Fornavn")).toEqual(["Anna", "Marie", "Holm"]);
-    expect(radios("Efternavn")).toEqual(["Marie", "Holm", "Larsen"]);
-    expect(screen.getByText("Anna Larsen")).toBeInTheDocument();
+    expect(chips()).toEqual(["Fjern Anna", "Fjern Marie", "Fjern Holm", "Fjern Larsen"]);
+    expect(screen.getByText("Anna Marie Holm Larsen")).toBeInTheDocument();
+    expect(screen.getByText("Efternavn: Larsen")).toBeInTheDocument();
 
-    fireEvent.click(within(screen.getByRole("group", { name: "Fornavn" })).getByRole("radio", { name: "Holm" }));
-    // The last name must come after the first: only Larsen is left, and picked.
-    expect(radios("Efternavn")).toEqual(["Larsen"]);
-    expect(screen.getByRole("radio", { name: "Larsen" })).toBeChecked();
-    expect(screen.getByText("Holm Larsen")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Fjern Larsen" }));
+    expect(screen.getByRole("button", { name: "Vis Larsen igen" })).toBeInTheDocument();
+    expect(screen.getByText("Anna Marie Holm")).toBeInTheDocument();
+    expect(screen.getByText("Efternavn: Holm")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Fjern Marie" }));
+    // Two left: they stay.
+    expect(screen.getByText("Du skal beholde mindst to ord.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Fjern Anna" })).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Fjern Anna" }));
+    expect(screen.getByText("Anna Holm")).toBeInTheDocument();
   });
 
-  it("sends the offer's token with the two word indexes, and drops the offer", async () => {
+  it("sends the offer's token with the kept word indexes, and drops the offer", async () => {
     PUT.mockResolvedValue({ data: { legalName: "Anna Marie Holm Larsen", source: "mitid" } });
     renderSection();
-    const first = within(screen.getByRole("group", { name: "Fornavn" }));
-    fireEvent.click(first.getByRole("radio", { name: "Marie" }));
-    const last = within(screen.getByRole("group", { name: "Efternavn" }));
-    fireEvent.click(last.getByRole("radio", { name: "Holm" }));
-    expect(screen.getByText("Marie Holm")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Fjern Holm" }));
     fireEvent.click(screen.getByRole("button", { name: "Gem" }));
     await waitFor(() =>
-      expect(PUT).toHaveBeenCalledWith("/me/verified-name", { body: { token: "sealed", first: 1, last: 2 } }),
+      expect(PUT).toHaveBeenCalledWith("/me/verified-name", { body: { token: "sealed", keep: [0, 1, 3] } }),
     );
     await waitFor(() => expect(sessionStorage.getItem(NAME_OFFER_KEY)).toBeNull());
   });
@@ -113,7 +115,7 @@ describe("the picker, over MitID's offer", () => {
     renderSection();
     fireEvent.click(screen.getByRole("button", { name: "Annuller" }));
     expect(sessionStorage.getItem(NAME_OFFER_KEY)).toBeNull();
-    expect(screen.queryByRole("group", { name: "Fornavn" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Dit fulde navn" })).toBeNull();
     expect(screen.getByRole("link", { name: "Vis bekræftet navn" })).toBeInTheDocument();
     expect(PUT).not.toHaveBeenCalled();
   });
@@ -136,12 +138,11 @@ describe("Bekræftet navn, on", () => {
     );
     renderSection();
     fireEvent.click(screen.getByRole("button", { name: "Skift viste navn" }));
-    // Starts at the name shown now.
-    expect(within(screen.getByRole("group", { name: "Fornavn" })).getByRole("radio", { name: "Anna" })).toBeChecked();
-    expect(within(screen.getByRole("group", { name: "Efternavn" })).getByRole("radio", { name: "Larsen" })).toBeChecked();
-    fireEvent.click(within(screen.getByRole("group", { name: "Efternavn" })).getByRole("radio", { name: "Holm" }));
+    // Starts at the name shown now: Anna and Larsen kept, the middle names left out.
+    expect(chips()).toEqual(["Fjern Anna", "Vis Marie igen", "Vis Holm igen", "Fjern Larsen"]);
+    fireEvent.click(screen.getByRole("button", { name: "Vis Holm igen" }));
     fireEvent.click(screen.getByRole("button", { name: "Gem" }));
-    await waitFor(() => expect(PUT).toHaveBeenCalledWith("/me/verified-name", { body: { first: 0, last: 2 } }));
+    await waitFor(() => expect(PUT).toHaveBeenCalledWith("/me/verified-name", { body: { keep: [0, 2, 3] } }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Du kan skifte navn igen den 8. januar 2027.");
   });
 

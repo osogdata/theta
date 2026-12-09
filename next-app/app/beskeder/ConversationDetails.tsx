@@ -62,7 +62,7 @@ function PersonRow({
   avatarUrl: string;
   name: string;
   href?: string;
-  /** "Navn bekræftet": the blue ID card after the name. */
+  /** "Navn bekræftet": the blue check after the name. */
   nameVerified?: boolean;
   children: ReactNode;
   /** "Fjern fra samtalen" for this person, where the viewer may (OSO-1713). */
