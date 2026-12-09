@@ -36,20 +36,51 @@ describe("app links", () => {
     expect(assetLinks()[0].target.package_name).toBe("dk.theta.app");
   });
 
-  it("shares saved logins within one world: the real site with the store app, a dev box with its dev build, nobody elsewhere", () => {
+  it("shares saved logins within one world: the real site with the store app, a dev box with its dev build", () => {
     const sharing = (world: SiteWorld) =>
       assetLinks(world)
         .filter((l) => l.relation.includes("delegate_permission/common.get_login_creds"))
         .map((l) => l.target.package_name);
     expect(sharing("real")).toEqual(["dk.theta.app"]);
     expect(sharing("dev")).toEqual(["dk.theta.app.dev"]);
-    expect(sharing("other")).toEqual([]);
+    expect(sharing("other")).toEqual(["dk.theta.app"]);
     expect(appleAppSiteAssociation("real").webcredentials.apps).toEqual(["7Y6NFV2L2R.dk.theta.app"]);
     expect(appleAppSiteAssociation("other").webcredentials.apps).toEqual([]);
+    // The real site's statements are what they were (Play and upload key, links and logins together).
+    expect(assetLinks("real")).toEqual([
+      {
+        relation: ["delegate_permission/common.handle_all_urls", "delegate_permission/common.get_login_creds"],
+        target: {
+          namespace: "android_app",
+          package_name: "dk.theta.app",
+          sha256_cert_fingerprints: [
+            "2D:BE:12:1C:5E:52:EA:C2:B1:40:63:51:98:31:C1:19:64:F8:BB:78:F6:06:30:6A:A3:D9:88:E8:6D:98:C5:2A",
+            "37:69:53:F7:6D:33:C5:1F:A5:C4:BC:A1:08:6C:48:DE:CF:C5:18:95:02:51:23:2E:1C:CE:6E:E3:EB:07:A4:BC",
+          ],
+        },
+      },
+    ]);
     // Links open in the store app only, on every host.
     for (const world of ["real", "dev", "other"] as const) {
       expect(assetLinks(world).filter((l) => l.relation.includes("delegate_permission/common.handle_all_urls")).map((l) => l.target.package_name)).toEqual(["dk.theta.app"]);
     }
+  });
+
+  it("lets a build signed with the EAS upload key use stage's logins and passkeys, and not a store install (OSO-2225)", () => {
+    const logins = assetLinks("other").filter((l) => l.relation.includes("delegate_permission/common.get_login_creds"));
+    expect(logins).toEqual([
+      {
+        relation: ["delegate_permission/common.get_login_creds"],
+        target: {
+          namespace: "android_app",
+          package_name: "dk.theta.app",
+          // android:apk-key-hash:N2lT920zxR-lxLyhCGxI3s_FGJUCUSMuHM5u4-sHpLw, as colon hex.
+          sha256_cert_fingerprints: [
+            Buffer.from("N2lT920zxR-lxLyhCGxI3s_FGJUCUSMuHM5u4-sHpLw", "base64url").toString("hex").toUpperCase().match(/../g)!.join(":"),
+          ],
+        },
+      },
+    ]);
   });
 
   it("tells the real site from a dev box and from any other host", () => {

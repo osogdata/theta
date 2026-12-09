@@ -56,11 +56,12 @@ const IOS_BUNDLE_IDS = ["dk.theta.app", "dk.theta.app.dev"];
  * for an install from the store, and the EAS upload key for a build installed
  * outside it.
  */
+const ANDROID_UPLOAD_CERT_SHA256 = "37:69:53:F7:6D:33:C5:1F:A5:C4:BC:A1:08:6C:48:DE:CF:C5:18:95:02:51:23:2E:1C:CE:6E:E3:EB:07:A4:BC";
 const ANDROID_CERT_SHA256 = [
   // Play app signing — read off a Play-signed universal APK (build 15).
   "2D:BE:12:1C:5E:52:EA:C2:B1:40:63:51:98:31:C1:19:64:F8:BB:78:F6:06:30:6A:A3:D9:88:E8:6D:98:C5:2A",
   // The EAS upload key.
-  "37:69:53:F7:6D:33:C5:1F:A5:C4:BC:A1:08:6C:48:DE:CF:C5:18:95:02:51:23:2E:1C:CE:6E:E3:EB:07:A4:BC",
+  ANDROID_UPLOAD_CERT_SHA256,
 ];
 
 /**
@@ -121,6 +122,11 @@ const ANDROID_DEV_CERT_SHA256 = "F3:8F:17:1E:00:F6:38:1E:07:11:F2:8B:A9:52:EC:18
  * and any Android autofill service that reads it) — the store app's on the
  * real site, the dev build's on a dev box, nobody's elsewhere (above). The
  * dev build opens no links.
+ *
+ * ONE EXCEPTION, ON ANOTHER HOST (stage): an app build signed with the EAS
+ * upload key (installed outside the store) may use the site's logins, so a
+ * passkey made on stage works in that build against stage (OSO-2225). Play's
+ * key is not listed there: no store install talks to stage.
  */
 export function assetLinks(world: SiteWorld = "real") {
   const logins = "delegate_permission/common.get_login_creds";
@@ -133,6 +139,18 @@ export function assetLinks(world: SiteWorld = "real") {
         sha256_cert_fingerprints: ANDROID_CERT_SHA256,
       },
     },
+    ...(world === "other"
+      ? [
+          {
+            relation: [logins],
+            target: {
+              namespace: "android_app",
+              package_name: "dk.theta.app",
+              sha256_cert_fingerprints: [ANDROID_UPLOAD_CERT_SHA256],
+            },
+          },
+        ]
+      : []),
     ...(world === "dev"
       ? [
           {
