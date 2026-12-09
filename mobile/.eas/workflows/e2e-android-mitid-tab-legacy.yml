@@ -1,0 +1,22 @@
+# The flows in mobile/.maestro-mitid/ on the OLD way of opening the MitID tab
+# (a task of its own, EXPO_PUBLIC_MITID_TAB_LEGACY). EXPECTED TO FAIL both
+# flows: the second tap brings back the first attempt's tab (THETA-MOBILE-12).
+# Run it by hand when changing the flows, to see that they still catch that.
+#
+#   npx eas-cli workflow:run .eas/workflows/e2e-android-mitid-tab-legacy.yml --ref <commit-or-branch>
+name: E2E Android MitID tab, old way (expected to fail)
+
+jobs:
+  build_legacy:
+    type: build
+    params:
+      platform: android
+      profile: e2e-mitid-tab-legacy
+
+  maestro_legacy:
+    needs: [build_legacy]
+    type: maestro
+    params:
+      build_id: ${{ needs.build_legacy.outputs.build_id }}
+      flow_path: [".maestro-mitid"]
+      record_screen: true
