@@ -127,6 +127,9 @@ export function nativeRouteFor(webPath: string): string | null {
     if (subject) return `/rapporter?${subject}${groupId ? `&group=${groupId}` : ""}`;
     // A group named alone is the group itself, to Theta's team (OSO-1527).
     if (groupId) return `/rapporter?kind=group&id=${groupId}`;
+    // A person from their profile, to Theta's team.
+    const profileId = number("profil");
+    if (profileId) return `/rapporter?kind=profile&id=${profileId}`;
   }
   const settings = path.match(/^\/indstillinger(\/(konto|notifikationer|privatliv|udseende|verificering))?\/?$/);
   if (settings) return withQuery(`/indstillinger${settings[1] ?? ""}`);

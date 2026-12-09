@@ -344,6 +344,7 @@ assert.strictEqual(r.nativeRouteFor("/anmeld?opslag=5&gruppe=71"), "/rapporter?k
 assert.strictEqual(r.nativeRouteFor("/anmeld?kommentar=9"), "/rapporter?kind=comment&id=9");
 assert.strictEqual(r.nativeRouteFor("/anmeld?samtale=3&person=8&bloker=1"), "/rapporter?kind=user&conversation=3&user=8&block=1");
 assert.strictEqual(r.nativeRouteFor("/anmeld?gruppe=71"), "/rapporter?kind=group&id=71"); // OSO-1527: the group itself
+assert.strictEqual(r.nativeRouteFor("/anmeld?profil=8"), "/rapporter?kind=profile&id=8"); // a person from their profile
 assert.strictEqual(r.hrefFor("/anmeld?opslag=5"), "/rapporter?kind=post&id=5");
 // A group conversation's invite link has its own join page, on Beskeder's stack (OSO-1713); any other invitation is the web's.
 assert.strictEqual(r.nativeRouteFor("/invitationer/samtale/a.b-c"), "/beskeder/invitation?token=a.b-c");

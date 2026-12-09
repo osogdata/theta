@@ -29,6 +29,7 @@ import postMessages from "../i18n/messages/post";
 import { reportClosed, reportOpened, reportSent, type ReportOutcome, type ReportSubject } from "./openReport";
 import { ApiError } from "../dm/transport";
 import groupReportMessages, { GROUP_REPORT_REASONS } from "../i18n/messages/groupReport";
+import userReportMessages, { USER_REPORT_REASONS } from "../i18n/messages/userReport";
 import { noRetryOn404 } from "../group/hooks";
 import illegalMessages, { ILLEGAL_CONTENT_CATEGORIES, type IllegalContentCategory } from "../i18n/messages/illegalReport";
 import { markFiled, openRoutes, wasFiled, type ReportRoute, type ReportRoutes } from "./routes";
@@ -71,8 +72,8 @@ export function ReportScreen({ subject }: { subject: ReportSubject | null }) {
     navigation.setOptions({ title: tc.reportTitle(subject?.kind ?? ""), headerLeft: thanked ? () => null : () => <HeaderBack /> });
   }, [navigation, tc, thanked, subject?.kind]);
   if (!subject) return null;
-  if (subject.kind === "group") {
-    return <GroupReport groupId={subject.id} onSaving={setSaving} onThanked={() => setThanked(true)} />;
+  if (subject.kind === "group" || subject.kind === "profile") {
+    return <ReasonReport kind={subject.kind} id={subject.id} onSaving={setSaving} onThanked={() => setThanked(true)} />;
   }
   return subject.kind === "user" ? (
     <PersonReport conversationId={subject.conversationId} userId={subject.userId} blockFirst={!!subject.block} onSaving={setSaving} onThanked={() => setThanked(true)} />
@@ -503,30 +504,53 @@ function PersonReport({
  * text, never seen by the group's admins. Sent, it says thank you here with
  * where the answer comes; an open report already there is the server's 409.
  */
-function GroupReport({ groupId, onSaving, onThanked }: { groupId: number; onSaving: (saving: boolean) => void; onThanked: () => void }) {
+/**
+ * A group itself (OSO-1527), or a person from their profile: to Theta's own
+ * team, with one fixed reason and an optional text. The same form, in the
+ * group's or the profile's words.
+ */
+function ReasonReport({
+  kind,
+  id,
+  onSaving,
+  onThanked,
+}: {
+  kind: "group" | "profile";
+  id: number;
+  onSaving: (saving: boolean) => void;
+  onThanked: () => void;
+}) {
   const t = useTheme();
   const api = useApi();
   const navigation = useNavigation();
-  const tr = useT(groupReportMessages);
+  const tg = useT(groupReportMessages);
+  const tu = useT(userReportMessages);
+  const tr = kind === "group" ? tg : tu;
+  const reasons = kind === "group" ? GROUP_REPORT_REASONS : USER_REPORT_REASONS;
   const tm = useT(dmMessages);
   const [reason, setReason] = useState<(typeof GROUP_REPORT_REASONS)[number] | null>(null);
   const [text, setText] = useState("");
   const [done, setDone] = useState<"sent" | "already" | null>(null);
   const tp = useT(postMessages);
   const tc = useT(common);
-  // Reached by a link (the web's phone page): a group the reader cannot open is
-  // one they cannot report (the server's 404), as on the web.
-  // Under a key of its own, not ["group", …]: that namespace is the offline snapshot's
-  // few recent groups (cachePolicy.isGroup), and a report is no visit.
-  const group = useQuery({
-    queryKey: ["report", "group", groupId],
-    queryFn: async () => (await api.group(String(groupId))).data,
+  // Reached by a link (the web's phone page): one the reader cannot open is
+  // one they cannot report (the server's 404), as on the web. Your own
+  // profile, which the server refuses, is said the same way.
+  // Under a key of its own, not ["group", …] or ["user", …]: those are the
+  // offline snapshot's (cachePolicy), and a report is no visit.
+  const subject = useQuery({
+    queryKey: ["report", kind, id],
+    queryFn: async () => ({
+      own: kind === "group" ? (await api.group(String(id)), false) : (await api.profile(id)).data.can.edit,
+    }),
     retry: noRetryOn404,
   });
   const { state, send } = useSend(
     async () => {
       try {
-        await api.reportGroup(String(groupId), { reason: reason!, text: text.trim() || null });
+        const body = { reason: reason!, text: text.trim() || null };
+        if (kind === "group") await api.reportGroup(String(id), body);
+        else await api.reportUser(id, body);
         return "sent" as const;
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) return "already" as const;
@@ -558,7 +582,7 @@ function GroupReport({ groupId, onSaving, onThanked }: { groupId: number; onSavi
     );
   }
 
-  if (group.error instanceof ApiError && group.error.status === 404) {
+  if ((subject.error instanceof ApiError && subject.error.status === 404) || subject.data?.own) {
     return (
       <Page>
         <Text accessibilityRole="alert" style={{ color: t.muted, fontSize: 15 }}>
@@ -567,16 +591,16 @@ function GroupReport({ groupId, onSaving, onThanked }: { groupId: number; onSavi
       </Page>
     );
   }
-  if (group.isError && !group.data) {
-    return <LoadFailed error={group.error} onRetry={() => group.refetch()} failed={{ title: tc.pageFailed }} />;
+  if (subject.isError && !subject.data) {
+    return <LoadFailed error={subject.error} onRetry={() => subject.refetch()} failed={{ title: tc.pageFailed }} />;
   }
-  // Not before the group is known: a form for a group that turns out to be closed would be taken away.
-  if (group.isPending && !group.data) return <Loader />;
+  // Not before it is known: a form for a group that turns out to be closed would be taken away.
+  if (subject.isPending && !subject.data) return <Loader />;
   return (
     <Page>
       <Section footer={tr.intro} />
       <Section title={tr.why}>
-        {GROUP_REPORT_REASONS.map((r) => (
+        {reasons.map((r) => (
           <ChoiceRow key={r} label={tr.reason(r)} selected={reason === r} onPress={() => setReason(r)} />
         ))}
       </Section>
