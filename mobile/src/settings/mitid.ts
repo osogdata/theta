@@ -37,10 +37,12 @@ import { mitidEarlier, mitidFailure, mitidLinkDetail, mitidOlderLink, mitidRefus
  * memory, and on disk until a link is taken, so it survives a cold start).
  * The new record still answers the member's earlier attempts that are live
  * (`earlier`, logic.ts): on Android the first one's link can arrive during the
- * second, and the server takes it as readily. A tap while an older attempt's
- * tab is still open only brings that tab back, so its link can come even from
- * outside `earlier`: a code not used yet still goes to the server, and a spent
- * one opens MitID once more, in a new tab (logic.ts `mitidOlderLink`).
+ * second, and the server takes it as readily. Until the tab ran in Theta's own
+ * task (`TAB_IN_THETAS_TASK`), a tap while an older attempt's tab was still open
+ * only brought that tab back, so its link could come even from outside
+ * `earlier`: a code not used yet still goes to the server, and a spent one opens
+ * MitID once more (logic.ts `mitidOlderLink`). Kept for a tab an app from before
+ * the change left behind.
  * Every return link — the session's result, Android's Linking, the link that
  * launched the app — goes through `handleReturn`: the first link for the
  * record's state makes the outcome and keeps it on the record; any later one
@@ -225,13 +227,14 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
 
   /**
    * ANDROID: THETA IS IN FRONT AGAIN, AND NO LINK CAME (`dismiss` with no link).
-   * The MitID tab runs in a task of its own, so it is still open behind Theta:
-   * the member came back by the icon or the app list, often after approving in
-   * the MitID app, and saw nothing, so they gave up. A link on its way arrives
-   * within a moment (the tab's own redirect also brings Theta in front), so
-   * after a pause they are told, if this flow is still open and unanswered:
-   * how to get back to the tab, or start over. Starting over keeps this
-   * attempt answerable (`earlier`), so a link from the old tab still counts.
+   * The member closed the tab, or came back by Theta's icon, often after
+   * approving in the MitID app: the tab runs in Theta's task
+   * (`TAB_IN_THETAS_TASK`), and Theta's singleTask MainActivity coming back
+   * clears it, so the attempt is over and they saw nothing. A link on its way
+   * arrives within a moment (the tab's own redirect also brings Theta in
+   * front), so after a pause they are told, if this flow is still open and
+   * unanswered: start over, and next time wait to be sent back. Starting over
+   * keeps this attempt answerable (`earlier`), so a late link from it still counts.
    */
   const promptStillOpen = useCallback(
     (state: string, web?: WebStart) => {
@@ -350,6 +353,11 @@ const STILL_OPEN_AFTER_MS = 3000;
  * gets the same tab (a Samsung Galaxy A14, 2026-12-08). In Theta's own task
  * there is no second task to come back: the link to MainActivity (singleTask)
  * clears the tab above it. iOS ignores the option.
+ *
+ * The cost: Theta's icon (or any link into Theta) clears the tab too, so a
+ * member who approves in the MitID app and then opens Theta themselves has to
+ * start over (`promptStillOpen` says so). The MitID app closing by itself goes
+ * back to Theta's task with the tab on top, which finishes the attempt.
  */
 const TAB_IN_THETAS_TASK: WebBrowser.AuthSessionOpenOptions = { createTask: false };
 
