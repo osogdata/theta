@@ -45,6 +45,7 @@ export type EmailKind =
   | "email_change_code"
   | "email_changed"
   | "mitid_moved"
+  | "two_step_changed"
   | "account_deleted"
   | "data_export_ready"
   | "notification"

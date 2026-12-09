@@ -1,0 +1,118 @@
+import type { FastifyRequest } from "fastify";
+import type { AuthUser } from "../../auth/session.ts";
+import { signWithKeyId, verifyWithKeyId } from "../../crypto/keys.ts";
+import { twoStepRepo, type DataContext } from "../../data/index.ts";
+import type { SecurityEventKind } from "../../data/two-step.ts";
+import { Problem } from "../../http/problems.ts";
+import { withLocale } from "../../lib/i18n.ts";
+import { buildTwoStepEmail, sendEmailInTx, type TwoStepChange } from "../mail/index.ts";
+import { STEP_UP_WINDOW_MS } from "./policy.ts";
+
+/**
+ * STEP-UP (D6): the act needs a second factor passed within 15 minutes on
+ * THIS session, else `403 twoStepStepUpRequired`; the client asks for one
+ * (`POST /two-step/verify`) and sends the request again.
+ *
+ * An account without two-step passes: before `THETA_TWO_STEP_FROM` a staff
+ * member may not have it yet, and from it the staff gate has already taken a
+ * staff account's powers (`staffLockOf`), so a staff route never gets here
+ * for one. The member's own two-step acts require two-step before they ask.
+ *
+ * Call it AFTER the route's own guard (`requireSiteAdmin`), so a member is
+ * told 403 forbidden and not "confirm again".
+ */
+export function requireFreshTwoStep(request: FastifyRequest, now: number = Date.now()): void {
+  const session = request.authSession;
+  if (!session || !session.twoStep.enrolled) return;
+  const at = session.twoStep.at;
+  if (at === null || now - at.getTime() > STEP_UP_WINDOW_MS) {
+    throw new Problem("twoStepStepUpRequired");
+  }
+}
+
+/** D8: wrong authenticator or recovery codes per account per window. */
+export const TWO_STEP_FAILURE_CAP = 10;
+export const TWO_STEP_FAILURE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * A two-step change, recorded (D10) and, when it is one D9 names, mailed to
+ * the account at once, in the caller's transaction: no log line or mail for
+ * a change that rolled back.
+ */
+export async function recordTwoStepChange(
+  ctx: DataContext,
+  request: FastifyRequest,
+  user: AuthUser,
+  kind: SecurityEventKind,
+  opts: { detail?: Record<string, unknown>; mail?: TwoStepChange } = {},
+): Promise<void> {
+  await twoStepRepo.insertSecurityEvent(ctx, {
+    userId: user.id,
+    actorId: user.id,
+    sessionId: request.authSession?.id ?? null,
+    kind,
+    ...(opts.detail ? { detail: opts.detail } : {}),
+  });
+  const change = opts.mail;
+  if (change) {
+    await sendEmailInTx(
+      ctx,
+      withLocale(user.locale, () => buildTwoStepEmail({ to: user.email, change })),
+      request.log,
+    );
+  }
+}
+
+/** A step-up staff action on somebody else's account, in the log (D10). */
+export async function recordStaffAction(
+  ctx: DataContext,
+  request: FastifyRequest,
+  targetId: number,
+  kind: SecurityEventKind,
+  detail?: Record<string, unknown>,
+): Promise<void> {
+  const actor = request.authUser;
+  if (!actor) return;
+  await twoStepRepo.insertSecurityEvent(ctx, {
+    userId: targetId,
+    actorId: actor.id,
+    sessionId: request.authSession?.id ?? null,
+    kind,
+    ...(detail ? { detail } : {}),
+  });
+}
+
+/**
+ * THE ENROLMENT TOKEN: what `POST /me/two-step/totp` hands out and the
+ * confirm sends back, so a half-finished setup needs no row. It carries the
+ * WRAPPED secret (opened only by the key provider), the account and an
+ * expiry, MACed under the key ring: it cannot be moved to another account,
+ * outlive 15 minutes, or carry a secret the server did not make.
+ */
+const ENROLMENT_TTL_MS = 15 * 60_000;
+
+export function signEnrolment(userId: number, wrapped: string, now: number = Date.now()): string {
+  const payload = Buffer.from(
+    JSON.stringify({ u: userId, w: wrapped, e: now + ENROLMENT_TTL_MS }),
+  ).toString("base64url");
+  return `${payload}.${signWithKeyId("two-step-enrolment", payload)}`;
+}
+
+/** The wrapped secret, or null for a token that is not this account's, not ours, or expired. */
+export function openEnrolment(userId: number, token: string, now: number = Date.now()): string | null {
+  const dot = token.indexOf(".");
+  if (dot <= 0) return null;
+  const payload = token.slice(0, dot);
+  if (!verifyWithKeyId("two-step-enrolment", payload, token.slice(dot + 1))) return null;
+  try {
+    const { u, w, e } = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as {
+      u: unknown;
+      w: unknown;
+      e: unknown;
+    };
+    if (u !== userId || typeof w !== "string" || typeof e !== "number" || now > e) return null;
+    return w;
+  } catch {
+    return null;
+  }
+}

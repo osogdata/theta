@@ -147,6 +147,7 @@ describe("expired data purge", () => {
       eventInvitees: 0,
       botTraces: 0,
       emailBatches: 0,
+      securityEvents: 0,
     });
     expect(await remaining("sessions")).toEqual([live]);
     expect(await remaining("email_tokens")).toEqual([]);
@@ -408,6 +409,26 @@ describe("expired data purge", () => {
     expect(result.emailBatches).toBe(4);
     const left = await admin<{ id: number }[]>`
       SELECT id FROM notification_email_batches WHERE user_id = ${user.id}`;
+    expect(left.map((r) => Number(r.id))).toEqual([recent]);
+  });
+
+  // OSO-2223 (D10): the security log is kept a year.
+  it("deletes security events older than a year, and nothing newer", async () => {
+    const user = await createUser();
+    const event = async (age: string) =>
+      Number((await admin<{ id: number }[]>`
+        INSERT INTO security_events (user_id, actor_id, kind, created_at)
+        VALUES (${user.id}, ${user.id}, 'two_step_enabled', now() - ${age}::interval)
+        RETURNING id`)[0]!.id);
+    await event("366 days");
+    await event("400 days");
+    const recent = await event("364 days");
+
+    const result = await runPurgeExpiredDataJob(new Date(), 1);
+
+    expect(result.securityEvents).toBe(2);
+    const left = await admin<{ id: number }[]>`
+      SELECT id FROM security_events WHERE user_id = ${user.id}`;
     expect(left.map((r) => Number(r.id))).toEqual([recent]);
   });
 
