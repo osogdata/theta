@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { resetConfig } from "../src/config.ts";
 import { resetAuthEnv } from "../src/modules/auth/env.ts";
 import { clearJwksCache } from "../src/modules/auth/jwt.ts";
-import { defaultPick, isValidPick, legalNameWords } from "../src/data/verified-names.ts";
+import { defaultPick, isValidPick, legalNameWords } from "../src/modules/users/legal-name.ts";
 import { openVerifiedName, sealVerifiedName } from "../src/modules/auth/verified-name-token.ts";
 import { buildServer } from "../src/server.ts";
 import { admin, closeFactories, createUser, type SeededUser } from "./factories.ts";

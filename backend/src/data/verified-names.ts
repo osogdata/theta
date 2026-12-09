@@ -3,6 +3,7 @@ import { users, verifiedNames } from "../db/schema/index.ts";
 import { forgetSessionsOf } from "../auth/session-cache.ts";
 import { setUserName } from "./auth.ts";
 import type { DataContext } from "./context.ts";
+import { isValidPick, legalNameWords, normaliseLegalName } from "../modules/users/legal-name.ts";
 
 /**
  * "NAVN BEKRÆFTET" (drizzle/0195). The person's legal name is kept only while
@@ -19,27 +20,6 @@ export interface VerifiedName {
   legalName: string;
   source: VerifiedNameSource;
   confirmedAt: Date;
-}
-
-/** One space between words, none around: how a legal name is kept and compared. */
-export function normaliseLegalName(raw: string): string {
-  return raw.trim().replace(/\s+/g, " ");
-}
-
-/** The words a shown name is picked from. A hyphenated name is one word. */
-export function legalNameWords(legalName: string): string[] {
-  const normal = normaliseLegalName(legalName);
-  return normal === "" ? [] : normal.split(" ");
-}
-
-/** `first` any word but the last, `last` any word after it. */
-export function isValidPick(words: string[], first: number, last: number): boolean {
-  return Number.isInteger(first) && Number.isInteger(last) && first >= 0 && first < last && last < words.length;
-}
-
-/** The default pick: the first word and the last. `null` for a one-word name. */
-export function defaultPick(words: string[]): { first: number; last: number } | null {
-  return words.length >= 2 ? { first: 0, last: words.length - 1 } : null;
 }
 
 export async function verifiedNameOf(ctx: DataContext, userId: number): Promise<VerifiedName | null> {

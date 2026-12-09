@@ -59,6 +59,7 @@ import { announceAfterSignup, joinParentChain } from "../../modules/groups/paren
 import { currentLocale, formatWhen, t, withLocale } from "../../lib/i18n.ts";
 import userMessages from "../../messages/users.ts";
 import authMessages from "../../messages/auth.ts";
+import { isValidPick, legalNameWords, normaliseLegalName } from "../../modules/users/legal-name.ts";
 
 type MitidConfig = ReturnType<typeof requireMitidConfig>;
 
@@ -922,8 +923,8 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
           if (!claim || claim.userId !== viewer.id) {
             throw new Problem("validationFailed", { message: t(userMessages).verifiedNameExpired, expected: true });
           }
-          const words = verifiedNamesRepo.legalNameWords(claim.legalName);
-          if (!verifiedNamesRepo.isValidPick(words, first, last)) {
+          const words = legalNameWords(claim.legalName);
+          if (!isValidPick(words, first, last)) {
             throw new Problem("validationFailed", { message: t(userMessages).verifiedNameBadPick });
           }
           await verifiedNamesRepo.turnOnVerifiedName(ctx, {
@@ -1050,7 +1051,7 @@ async function verifiedNameOffer(
       expected: true,
     });
   }
-  const legalName = typeof claims.name === "string" ? verifiedNamesRepo.normaliseLegalName(claims.name) : "";
+  const legalName = typeof claims.name === "string" ? normaliseLegalName(claims.name) : "";
   if (legalName === "") {
     // Which claims came, never their values: how a missing `name` is debugged.
     reportError(new Error(`MitID token without a name (claims: ${Object.keys(claims).sort().join(",")})`), {
@@ -1059,7 +1060,7 @@ async function verifiedNameOffer(
     });
     throw new Problem("validationFailed", { message: t(userMessages).verifiedNameNoName });
   }
-  const words = verifiedNamesRepo.legalNameWords(legalName);
+  const words = legalNameWords(legalName);
   if (words.length < 2) {
     throw new Problem("validationFailed", { message: t(userMessages).verifiedNameOneWord, expected: true });
   }

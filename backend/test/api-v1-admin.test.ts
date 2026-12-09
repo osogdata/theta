@@ -3670,6 +3670,7 @@ describe("admin — per-user experiment grants", () => {
         theta: null,
         request: null,
         cooldowns: { mitidMoveAvailableAt: null, nameAvailableAt: null, resets: [] },
+        verifiedName: null,
       },
       siteAdmin: false,
       suspension: null,

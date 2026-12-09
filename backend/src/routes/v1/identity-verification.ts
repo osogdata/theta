@@ -34,6 +34,7 @@ import {
 import { AdminVerifiedNameBodySchema } from "../../schemas/verified-names.ts";
 import { reportError } from "../../sentry.ts";
 import { completeHeld } from "./verification-completion.ts";
+import { defaultPick, legalNameWords } from "../../modules/users/legal-name.ts";
 
 /**
  * MANDATORY VERIFICATION (OSO-1577): a person's own standing, the request for
@@ -580,8 +581,8 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
         if (!(await identityVerificationRepo.findLiveGrant(ctx, userId))) {
           throw new Problem("validationFailed", { message: t(userMessages).verifiedNameNotThetaVerified, expected: true });
         }
-        const words = verifiedNamesRepo.legalNameWords(request.body.legalName);
-        const pick = verifiedNamesRepo.defaultPick(words);
+        const words = legalNameWords(request.body.legalName);
+        const pick = defaultPick(words);
         if (!pick) {
           throw new Problem("validationFailed", {
             message: t(userMessages).verifiedNameLegalNameInvalid,
