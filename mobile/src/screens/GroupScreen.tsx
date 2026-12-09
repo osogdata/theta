@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useFocusEffect, useNavigation } from "expo-router";
-import { createElement, isValidElement, Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
+import { useFocusEffect, useNavigation, useRouter } from "expo-router";
+import { createElement, isValidElement, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { FlatList, Pressable, StyleSheet, View } from "react-native";
 
 import { openComposer } from "../compose/openComposer";
@@ -23,13 +23,17 @@ import { SortButton } from "../ui/SortButton";
 import { MembersTab } from "../group/MembersTab";
 import { SubGroupsTab } from "../group/SubGroupsTab";
 import { SuspensionNotice } from "../group/SuspensionNotice";
-import { tabsFor, type GroupTab } from "../group/tabs";
+import { rowTabs, tabsFor, type GroupTab } from "../group/tabs";
 import { TabList, TabListHost, useRefresh, type TabListSpec, type TabProps } from "../group/ui";
 import { PostCard } from "../post/PostCard";
 import type { Group, UserSummary } from "../post/types";
 import { useShell } from "../shell/Shell";
 import { useCardActions } from "./useCardActions";
-import { Ionicons, MessagesIcon } from "../ui/icons";
+import { Ionicons } from "../ui/icons";
+import { ThreadScreen } from "../dm/ThreadScreen";
+import dm from "../i18n/messages/dm";
+import { stackHref } from "../shell/routes";
+import { StackTabContext } from "../shell/WebScreen";
 import { TabRow, type RowMemory } from "../ui/TabRow";
 import { markTap } from "../loadClock";
 import { HidingHeader, useHidingScroll } from "../ui/HidingHeader";
@@ -42,10 +46,14 @@ import { CARD_INSET, GUTTER } from "../ui/layout";
 import { Arrive, Loader, useLoadGate } from "../ui/Loading";
 import { LoadFailed } from "../ui/LoadFailed";
 
-/** The tabs that are a list of their own under the header (Opslag and Om are drawn here). */
+/**
+ * The tabs that are a list of their own under the header (Opslag and Om are
+ * drawn here). Not Chat: a thread is a list of its own, upside down, with its
+ * composer under it — drawn by the page beside the one list (`ChatBody`).
+ */
 // Memoised: a tab hands its list to the page, which draws again — the tab
 // must not draw again for that, or it would hand it over again, endlessly.
-const TAB_BODIES: Record<GroupTab, ComponentType<TabProps>> = {
+const TAB_BODIES: Record<Exclude<GroupTab, "chat">, ComponentType<TabProps>> = {
   opslag: memo((p: TabProps) => <PostsBody {...p} />),
   om: memo((p: TabProps) => <AboutBody {...p} />),
   begivenheder: memo(GroupEventsTab),
@@ -103,22 +111,28 @@ function GroupPage({ slug, tab: initialTab }: { slug: string; tab: GroupTab }) {
     markTap();
     setPicked(key);
   };
+  /**
+   * THE GROUP'S OWN CHAT, A TAB RIGHT AFTER OPSLAG (group chat opt-in): the
+   * thread itself, drawn here under the group's header. Being in the group
+   * never seats you in it: a member who has not joined reads along, with
+   * "Deltag i chatten" where the composer would be. Only a member who has
+   * JOINED gets its unread count on the tab (none when muted), and only theirs
+   * is asked for here — the thread asks for its own when it shows.
+   */
+  const member = group?.viewerMembership?.status === "active";
+  const groupChat = useGroupChat(slug, member);
+  const chatId = groupChat.data?.conversationId ?? 0;
+  const joined = groupChat.data?.joined === true;
+  const { data: chatConversation } = useConversation(joined ? chatId : 0, { refetchMs: 60_000 });
+  const chatUnread = joined && chatConversation && !isMuted(chatConversation) ? chatConversation.unreadCount : 0;
   // Only an offered tab shows: a link to a hidden one (or to Undergrupper on a
   // sub-group) lands on the first — Opslag, or Om for a reader who may not see
   // the content.
-  const offered = group ? tabsFor(group) : [];
-  /**
-   * THE GROUP'S OWN CHAT, THE LAST TAB (OSO-1016) — but not a page of
-   * the group: picking it opens the conversation, so it is never the current
-   * tab. It wears its unread count (none when muted), as the inbox does.
-   */
-  const { openPath } = useShell();
-  const member = group?.viewerMembership?.status === "active";
-  const { data: groupChat } = useGroupChat(slug, member);
-  const chatId = groupChat?.conversationId ?? 0;
-  const { data: chatConversation } = useConversation(chatId, { refetchMs: 60_000 });
-  const chatUnread = chatConversation && !isMuted(chatConversation) ? chatConversation.unreadCount : 0;
-  const tab: GroupTab = !group || offered.some((x) => x.key === picked) ? picked : offered[0].key;
+  const offered = group ? rowTabs(tabsFor(group), chatId > 0) : [];
+  // A link to the Chat tab (the opt-in notice) waits for the chat's own read
+  // before it falls back to the first tab.
+  const chatComing = picked === "chat" && member && groupChat.isLoading;
+  const tab: GroupTab = !group || chatComing || offered.some((x) => x.key === picked) ? picked : offered[0].key;
   // ...and stays there: a tab offered later (a setting changed, a refetch)
   // must not pull the reader away on its own. Not while the content is closed
   // to them — joining is what should bring them to the posts. Nor on a STALE
@@ -205,22 +219,25 @@ function GroupPage({ slug, tab: initialTab }: { slug: string; tab: GroupTab }) {
       />
       <SuspensionNotice group={group} />
       <View style={styles.tabRow}>
-        <TabRow<GroupTab | "gruppechat">
-          tabs={[
-            ...offered.map(({ key }) => ({ key, label: tm.tab(key) })),
-            // Last, with Beskeder's picture: the chat itself, not a page here.
-            ...(chatId
-              ? [{ key: "gruppechat" as const, label: tm.groupChatTab, badge: chatUnread, icon: (color: string) => <MessagesIcon size={16} color={color} /> }]
-              : []),
-          ]}
+        <TabRow<GroupTab>
+          tabs={offered.map(({ key }) => ({ key, label: tm.tab(key), ...(key === "chat" ? { badge: chatUnread } : {}) }))}
           active={tab}
-          onPick={(key) => (key === "gruppechat" ? openPath(`/beskeder/${chatId}`) : pick(key))}
+          onPick={pick}
           memory={rowMemory}
           ground={t.ground}
         />
       </View>
     </View>
   );
+
+  if (tab === "chat") {
+    return (
+      <View style={{ flex: 1, backgroundColor: t.ground }}>
+        {header}
+        {chatId ? <ChatBody slug={slug} id={chatId} /> : <Loader />}
+      </View>
+    );
+  }
 
   const Body = TAB_BODIES[tab]!;
   // A grid (Galleri) is drawn as rows of its columns: the one list cannot change its column count.
@@ -278,6 +295,39 @@ function GroupPage({ slug, tab: initialTab }: { slug: string; tab: GroupTab }) {
 }
 
 const chunk = <T,>(items: T[], size: number): T[][] => Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, i * size + size));
+
+/**
+ * Chat: the group's own chat under the tab row (group chat opt-in) — the
+ * thread as Beskeder draws it, its composer (or "Deltag i chatten") above the
+ * dock, which this page keeps. Seated, a "…" over it leads to Om samtalen on
+ * this stack — mute, "Forlad chatten" — and back here.
+ */
+function ChatBody({ slug, id }: { slug: string; id: number }) {
+  const t = useTheme();
+  const tdm = useT(dm);
+  const router = useRouter();
+  const stack = useContext(StackTabContext);
+  const { dockSpace } = useShell();
+  const { data: conversation } = useConversation(id);
+  return (
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
+      {conversation && !conversation.preview && (
+        <View style={[styles.chatBar, { borderBottomColor: t.border }]}>
+          <Pressable
+            onPress={() => router.push(stackHref(stack, `/grupper/${encodeURIComponent(slug)}/om-chatten`) as never)}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={tdm.aboutConversation}
+            style={styles.chatMenu}
+          >
+            <Ionicons name="ellipsis-horizontal-circle" size={26} color={t.primary} />
+          </Pressable>
+        </View>
+      )}
+      <ThreadScreen id={id} embedded inGroupTab bottomInset={dockSpace} />
+    </View>
+  );
+}
 
 /** Opslag: the group's posts, newest activity first, with the write row on top. */
 const PostsBody = memo(function PostsBody({ group, refreshGroup }: TabProps) {
@@ -426,6 +476,8 @@ const styles = StyleSheet.create({
   sortRow: { flexDirection: "row", justifyContent: "flex-end", paddingHorizontal: CARD_INSET },
   sortRowAlone: { marginTop: 12 },
   footer: { paddingVertical: 24 },
+  chatBar: { flexDirection: "row", justifyContent: "flex-end", paddingHorizontal: CARD_INSET, paddingVertical: 2, borderBottomWidth: StyleSheet.hairlineWidth },
+  chatMenu: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   write: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: CARD_INSET + GUTTER, paddingTop: 12, paddingBottom: 4, minHeight: 52 },
   writeField: { flex: 1, minHeight: 40, borderWidth: 1, borderRadius: 20, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 8 },
   notice: { marginTop: 16, marginHorizontal: CARD_INSET, padding: 20, borderRadius: 12, alignItems: "center", gap: 6 },

@@ -2,6 +2,7 @@ import * as Clipboard from "expo-clipboard";
 import verificationMessages from "../i18n/messages/verification";
 import { gateBlocks } from "../verification/gate";
 import { ReadOnlyReplyBar } from "../verification/GatedField";
+import { JoinGroupChatBar } from "./JoinGroupChatBar";
 import { useVerificationGate } from "../verification/useVerificationGate";
 import * as Haptics from "../ui/haptics";
 import { useAnnounceArrivals } from "../ui/LiveText";
@@ -69,20 +70,29 @@ import { usePageColor } from "../shell/sides";
 type ListItem = Row | { kind: "pending"; key: string; pending: PendingMessage };
 
 /**
- * One conversation. `embedded`: drawn inside Ny besked under the "Til:" field
- * (OSO-1113), so the header stays Ny besked's.
+ * One conversation. `embedded`: drawn inside another screen — Ny besked under
+ * the "Til:" field (OSO-1113), or a group page's Chat tab (group chat opt-in)
+ * — so the header stays that screen's. `inGroupTab`: the group's Chat tab,
+ * which stays put when the conversation goes away (declined, reported); Ny
+ * besked is closed then, as the thread's own screen is.
+ * `bottomInset`: what is under the composer while the keyboard is down — the
+ * safe area, or the dock on a page that keeps it (the group's Chat tab).
  */
 export function ThreadScreen({
   id,
   focusComposer = false,
   embedded = false,
   find,
+  inGroupTab = false,
+  bottomInset,
 }: {
   id: number;
   focusComposer?: boolean;
   embedded?: boolean;
   /** A search result (OSO-815): open at this message, its words marked. */
   find?: { messageId: number; words: string };
+  inGroupTab?: boolean;
+  bottomInset?: number;
 }) {
   const router = useRouter();
   const navigation = useNavigation<{ setOptions: (o: Partial<NativeStackNavigationOptions>) => void }>();
@@ -99,6 +109,7 @@ export function ThreadScreen({
   // The web's words for what is said aloud, one wording on both.
   const tdm = useT(dmsWeb);
   const insets = useSafeAreaInsets();
+  const bottom = bottomInset ?? insets.bottom;
   const focused = useIsFocused();
   // Mark-read only when the reader can actually see the thread.
   const onScreen = useOnScreen(focused);
@@ -136,8 +147,9 @@ export function ThreadScreen({
   useEffect(() => {
     if (!reportedAway || !focused) return;
     patchConversation(id, null);
-    router.back();
-  }, [reportedAway, focused, patchConversation, id, router]);
+    // The group's Chat tab is the group's page, not this conversation's: it stays.
+    if (!inGroupTab) router.back();
+  }, [reportedAway, focused, patchConversation, id, router, inGroupTab]);
   const [highlight, setHighlight] = useState<number | null>(null);
   const [scrolledUp, setScrolledUp] = useState(false);
   const [newBelow, setNewBelow] = useState(0);
@@ -255,8 +267,8 @@ export function ThreadScreen({
   // stale. Android lifts the list otherwise, so 0 there, as before.
   const lift = useKeyboardLift();
   // The arrow to the newest stands above the composer, so it goes up with it.
-  const rideKeyboard = useRideKeyboard(insets.bottom);
-  const keyboardInset = () => (Platform.OS === "ios" ? Math.max(0, -lift.value - insets.bottom) : 0);
+  const rideKeyboard = useRideKeyboard(bottom);
+  const keyboardInset = () => (Platform.OS === "ios" ? Math.max(0, -lift.value - bottom) : 0);
   const scrollToBottom = () => {
     setNewBelow(0);
     // Opened at a found message: the newest are read first, in place of these.
@@ -636,7 +648,7 @@ export function ThreadScreen({
           <OfflineState onRetry={thread.reload} />
         </View>
       ) : !gate.show ? (
-        <ThreadLoading t={t} label={tm.loadingConversation} composer={!conversation} />
+        <ThreadLoading t={t} label={tm.loadingConversation} composer={!conversation} bottomInset={bottom} />
       ) : (
         <View style={styles.root}>
           <Arrive fade={gate.fade} style={styles.root}>
@@ -652,7 +664,7 @@ export function ThreadScreen({
                 windowSize={7}
                 // Read once, when the list is built: down to a found message (see `buildList`).
                 initialNumToRender={findIndex >= 0 ? findIndex + 10 : undefined}
-                renderScrollComponent={(props) => <ChatScroll {...props} bottomOffset={insets.bottom} />}
+                renderScrollComponent={(props) => <ChatScroll {...props} bottomOffset={bottom} />}
                 onEndReached={thread.hasOlder ? thread.loadOlder : undefined}
                 // Opened at a found message: newer ones load as the reader scrolls
                 // down, and the list stays where it is as they come in below.
@@ -704,7 +716,7 @@ export function ThreadScreen({
       )}
 
       {/* Not over the cover: only once the list stands at the found message. */}
-      <Animated.View style={[styles.fabWrap, { bottom: (composerVisible ? 64 : 16) + insets.bottom }, rideKeyboard]}>
+      <Animated.View style={[styles.fabWrap, { bottom: (composerVisible || conversation?.can.join ? 64 : 16) + bottom }, rideKeyboard]}>
         {(scrolledUp || (!covered && thread.hasNewer)) && (
           <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)}>
             <Pressable onPress={scrollToBottom} style={[styles.fab, { backgroundColor: t.menu }]} accessibilityRole="button" accessibilityLabel={tm.toNewest}>
@@ -723,7 +735,7 @@ export function ThreadScreen({
         <RequestBanner
           c={conversation}
           t={t}
-          bottomInset={insets.bottom}
+          bottomInset={bottom}
           onOpenPath={openPath}
           onAccept={async () => {
             // Accepting is answering: read-only until verified (OSO-1577). Afvis stays theirs.
@@ -735,15 +747,18 @@ export function ThreadScreen({
             confirm(tm.declineTitle, tm.declineBody(conversationTitle(conversation, locale)), tm.decline, async () => {
               await api.decline(id).catch(() => {});
               patchConversation(id, null);
-              router.back();
+              if (!inGroupTab) router.back();
             })
           }
         />
+      ) : conversation?.can.join ? (
+        // A group's own chat, read along (group chat opt-in): the way in, where the composer will be.
+        <JoinGroupChatBar conversation={conversation} bottomInset={bottom} />
       ) : composerVisible && readOnly ? (
         // Read-only until verified (OSO-1577): the messages stay readable, and the bar says why there is no field.
-        <ReadOnlyReplyBar bottomInset={insets.bottom} />
+        <ReadOnlyReplyBar bottomInset={bottom} />
       ) : composerVisible ? (
-        <StickyComposer bottomInset={insets.bottom}>
+        <StickyComposer bottomInset={bottom}>
           {other && otherMessaging?.recipientReadOnly ? (
             <Text accessibilityRole="text" style={[styles.recipientReadOnly, { color: t.muted, backgroundColor: t.bg }]}>
               {tv.recipientReadOnly(firstName(other, locale))}
@@ -752,7 +767,7 @@ export function ThreadScreen({
           <Composer
             ref={composer}
             t={t}
-            bottomInset={insets.bottom}
+            bottomInset={bottom}
             autoFocus={focusComposer}
             replyTo={replyTo}
             editing={editing}
@@ -843,8 +858,7 @@ const CardRow = memo(function CardRow({
  * field's bar below until the real composer comes with the conversation
  * (OSO-1151: not both at once).
  */
-function ThreadLoading({ t, label, composer }: { t: Theme; label: string; composer: boolean }) {
-  const insets = useSafeAreaInsets();
+function ThreadLoading({ t, label, composer, bottomInset }: { t: Theme; label: string; composer: boolean; bottomInset: number }) {
   return (
     <View style={styles.root}>
       {/* In the middle of the messages' room, between the bar and the
@@ -853,7 +867,7 @@ function ThreadLoading({ t, label, composer }: { t: Theme; label: string; compos
         <Loader label={label} fill={false} style={{ flex: 1, justifyContent: "center" }} />
       </View>
       {composer && (
-        <View style={[styles.skelComposer, { borderTopColor: t.border, paddingBottom: insets.bottom + 6 }]}>
+        <View style={[styles.skelComposer, { borderTopColor: t.border, paddingBottom: bottomInset + 6 }]}>
           <View style={[styles.skelField, { backgroundColor: t.surface }]} />
         </View>
       )}

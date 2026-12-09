@@ -1,0 +1,23 @@
+import { Stack, useLocalSearchParams } from "expo-router";
+
+import { ConversationInfoScreen } from "../../../../../src/dm/ConversationInfoScreen";
+import { useGroupChat } from "../../../../../src/group/hooks";
+import { useT } from "../../../../../src/i18n";
+import m from "../../../../../src/i18n/messages/dm";
+
+/**
+ * "Om samtalen" for the group's chat, from its Chat tab (group chat opt-in):
+ * on the group's own stack, so "Forlad chatten" goes back to the tab — now the
+ * preview with "Deltag i chatten" — not to Beskeder. App-only, as Om samtalen.
+ */
+export default function GroupChatInfo() {
+  const { slug } = useLocalSearchParams<{ slug: string }>();
+  const tm = useT(m);
+  const { data: chat } = useGroupChat(slug, true);
+  return (
+    <>
+      <Stack.Screen options={{ title: tm.aboutConversation }} />
+      {chat?.conversationId ? <ConversationInfoScreen id={chat.conversationId} /> : null}
+    </>
+  );
+}
