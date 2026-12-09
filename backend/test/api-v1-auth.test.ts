@@ -26,7 +26,8 @@ import { addressProvenance, parseTrustProxy } from "../src/auth/trust-proxy.ts";
 import { hashToken, mintToken } from "../src/auth/tokens.ts";
 import { clearJwksCache, fetchJwks } from "../src/modules/auth/jwt.ts";
 import { resetAuthEnv } from "../src/modules/auth/env.ts";
-import { shortInviteToken } from "../src/modules/auth/tokens.ts";
+import { copiedInviteToken, shortInviteToken } from "../src/modules/auth/tokens.ts";
+import { claimsFor } from "../src/modules/interop/oidc/account.ts";
 import { buildServer } from "../src/server.ts";
 import {
   admin,
@@ -1211,6 +1212,53 @@ describe("POST /api/v1/registrations", () => {
       headers: { authorization: `Bearer ${data.session!.token}` },
     });
     expect(me.json<{ data: { id: number } | null }>().data?.id).toBe(data.user.id);
+    expect((await claimsFor(String(data.user.id), "openid email", null))!.email_verified).toBe(true);
+  });
+
+  it("confirms the address by mail first when the link was COPIED by the admin (OSO-2228)", async () => {
+    const email = `${uniq("kopieret")}@example.test`;
+    const invite = await createInvite({ groupId: group.id, invitedById: inviter.id, email });
+    const membership = async (userId: number) =>
+      (await admin<{ status: string }[]>`
+        SELECT status FROM memberships WHERE user_id = ${userId} AND group_id = ${group.id}`)[0]?.status;
+
+    const res = await call({
+      method: "POST",
+      url: "/api/v1/registrations",
+      payload: body({ email, inviteToken: copiedInviteToken(invite.id, invite.token) }),
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    const data = res.json<{ data: { user: { id: number }; session: unknown; requiresActivation: boolean } }>().data;
+    expect(data.requiresActivation).toBe(true);
+    expect(data.session).toBeNull();
+    expect(res.cookies.find((c) => c.name === "_t")).toBeUndefined();
+
+    // Inactive, and the form's password was not kept: whoever opens the mail chooses it.
+    const row = await passwordRow(data.user.id);
+    expect(row.active).toBe(false);
+    expect(row.password_hash).toBeNull();
+    expect(await membership(data.user.id)).toBeUndefined();
+    expect((await claimsFor(String(data.user.id), "openid email", null))!.email_verified).toBe(false);
+
+    const mail = outbox.to(email);
+    expect(mail).toHaveLength(1);
+    const token = /\/login\/opret-konto\/([\w.-]+)/.exec(mail[0]!.text)![1]!;
+    const activated = await call({
+      method: "POST",
+      url: "/api/v1/registrations/activate",
+      payload: { token, password: NEW_PASSWORD },
+    });
+    expect(activated.statusCode, activated.body).toBe(200);
+
+    // The mail proved the address: the account is on, and in the group it was invited to.
+    expect((await passwordRow(data.user.id)).active).toBe(true);
+    expect(await membership(data.user.id)).toBe("active");
+    const [accepted] = await admin<{ accepted_at: Date | null }[]>`
+      SELECT accepted_at FROM invites WHERE id = ${invite.id}`;
+    expect(accepted!.accepted_at).not.toBeNull();
+    expect((await claimsFor(String(data.user.id), "openid email", null))!.email_verified).toBe(true);
+    const typedAtSignup = await call({ method: "POST", url: "/api/v1/sessions", payload: { login: email, password: PASSWORD } });
+    expect(typedAtSignup.statusCode).toBe(401);
   });
 
   /**

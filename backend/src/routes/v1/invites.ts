@@ -33,6 +33,7 @@ import {
   signupInviteUrl,
 } from "../../modules/auth/links.ts";
 import {
+  copiedInviteToken,
   expandInviteToken,
   inviteTokenFor,
   shortInviteToken,
@@ -433,13 +434,16 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
       "a key-ring HMAC of the id (A9), so it is derived rather than stored " +
       "and can be re-derived; there is no audit table in this schema to " +
       "write an access record to. What it buys is that the credential is no " +
-      "longer riding on every read of the invitation list.",
+      "longer riding on every read of the invitation list. The link is NOT " +
+      "the one in the mail (OSO-2228): it opens the same invitation, but a " +
+      "signup through it confirms the address by mail first, because the " +
+      "admin who copied it could type any address into the form.",
     schema: { params: InviteParams },
     response: { data: InviteLinkSchema },
     handler: async (request) => {
       const link = await request.data(async (ctx) => {
         const invite = await requireAdministrableInvite(ctx, request.params.id);
-        const token = await liveInviteToken(ctx, invite);
+        const token = copiedInviteToken(invite.id, await liveInviteToken(ctx, invite));
         // Which link depends on whether the address has an account: one goes
         // to the signup form pre-filled by the token, the other to
         // accept/decline.

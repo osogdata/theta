@@ -6,12 +6,11 @@ import { admitPasswordWork } from "../../auth/password-work.ts";
 import { chargeAuthAttempt } from "../../auth/rate-limit.ts";
 import { bodyToken, startSession } from "../../auth/session.ts";
 import { hashToken } from "../../auth/tokens.ts";
-import { expandInviteToken } from "../../modules/auth/tokens.ts";
+import { expandInviteToken, isCopiedInviteToken } from "../../modules/auth/tokens.ts";
 import { ANONYMOUS, authRepo, bannedIdentitiesRepo, identityVerificationRepo, personalInvitesRepo, usersRepo, withData, type DataContext } from "../../data/index.ts";
 import { activateOrHoldLinkJoins } from "../../modules/verification/held.ts";
 import {
   completeHeld,
-  completeHeldConversationJoins,
   type CompletedHeld,
 } from "./verification-completion.ts";
 import { isHeldBack } from "../../modules/verification/policy.ts";
@@ -200,10 +199,14 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       "refusal — no token, unknown token, spent token, a token for another " +
       "address — is the SAME 403 with the same sentence, and the password is " +
       "hashed before any of them is evaluated so they take the same time. " +
-      "The account is created ACTIVE and signed in immediately: the only way " +
-      "to reach this endpoint is with an invitation an admin sent to that " +
-      "exact address, so the address is already proven and a confirmation " +
-      "email would confirm nothing. THE INVITE IS APPLIED IN THE SAME " +
+      "With the token from the invitation MAIL the account is created ACTIVE " +
+      "and signed in immediately: the mail went to that exact address, so " +
+      "the address is already proven and a confirmation email would confirm " +
+      "nothing. With the token an admin copied (`POST /invites/{id}/link`, " +
+      "OSO-2228) it is not: the account is created INACTIVE and without the " +
+      "password, `session` is null, `requiresActivation` is true, and the " +
+      "activation mail sets the password and takes up the invitation. THE " +
+      "INVITE IS APPLIED IN THE SAME " +
       "TRANSACTION as the account (quirk A4: the plugin wrapped it in " +
       "`rescue StandardError` and logged a warning, so a failure produced an " +
       "account that had accepted an invitation into a group it was not a " +
@@ -234,10 +237,8 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       const created = await request.data(async (ctx) => {
         if (!body.inviteToken) throw refuseSignup();
 
-        const invite = await authRepo.findPendingInviteByTokenHash(
-          ctx,
-          hashToken(expandInviteToken("invite-token", body.inviteToken)),
-        );
+        const tokenHash = hashToken(expandInviteToken("invite-token", body.inviteToken));
+        const invite = await authRepo.findPendingInviteByTokenHash(ctx, tokenHash);
         /**
          * A token for somebody else's address is not an invitation for THIS
          * signup, and neither is a spent one. Both are the generic refusal:
@@ -275,6 +276,45 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
           });
         }
 
+        /**
+         * A COPIED LINK PROVES NO ADDRESS (OSO-2228). Its holder may be the
+         * admin who copied it, typing an address that is not theirs. So it
+         * signs up the way an open link does (`signUpThroughLink`): the account
+         * is made INACTIVE, with NO password (one chosen here could be the
+         * admin's, on an account bound to somebody else's address), and the
+         * activation mail to the address sets the password. The invitation is
+         * kept as a held join, taken up through `acceptInvite` once the mail
+         * is answered (`POST /registrations/activate`), or once the person is
+         * verified if verification holds them back.
+         */
+        if (isCopiedInviteToken(body.inviteToken)) {
+          const pending = await authRepo.createUser(ctx, {
+            firstName,
+            lastName,
+            email,
+            passwordHash: null,
+            active: false,
+          });
+          await authRepo.ensureProfile(ctx, pending.id);
+          await identityVerificationRepo.holdJoin(ctx, {
+            userId: pending.id,
+            groupId: invite.groupId,
+            kind: "invite",
+            tokenHash,
+          });
+          await mailedInTx(ctx, request.log, () =>
+            resendActivation(ctx, pending.id, email, currentLocale(), (url) =>
+              buildGroupLinkActivationEmail({ to: email, groupName: invite.groupName, url }),
+            ),
+          );
+          return {
+            user: userSummary({ id: pending.id, name, avatarUploadId: null, isBot: false }),
+            session: null,
+            requiresActivation: true,
+            parentJoins: [],
+          };
+        }
+
         const user = await authRepo.createUser(ctx, {
           firstName,
           lastName,
@@ -297,7 +337,7 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
             userId: user.id,
             groupId: invite.groupId,
             kind: "invite",
-            tokenHash: hashToken(expandInviteToken("invite-token", body.inviteToken)),
+            tokenHash,
           });
         }
         // OSO-1495 (D9 revised): the parents a members-only sub-group requires
@@ -331,12 +371,7 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
             ...bodyToken(request, started),
             expiresAt: started.expiresAt.toISOString(),
           },
-          /**
-           * Always false today — an invited address is proven, so the account
-           * is created active. The field is in the contract so that turning
-           * activation on later is a policy change in this handler rather than
-           * a breaking change to the response type.
-           */
+          // The mailed token proved the address; a copied one returned above.
           requiresActivation: false,
           parentJoins: alsoJoined.map((p) => ({ parentGroupId: p.id, subGroupId: invite.groupId, userId: user.id })),
         };
@@ -363,7 +398,8 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       "would land on a login wall otherwise. The token is in the BODY, not " +
       "the path (§2.1). An unknown, spent or expired token is the same " +
       "`410`. The token is minted by the open-link signup (OSO-409) and by " +
-      "its resend; an invited account is created active and gets none. " +
+      "its resend, and by a signup through a copied invitation link " +
+      "(OSO-2228); a signup from the invitation mail is active and gets none. " +
       "`password` is REQUIRED for an account " +
       "that has none — the open-link signup (OSO-409) creates one that way on " +
       "purpose — and IGNORED for one that does; the check happens BEFORE the " +
@@ -515,18 +551,19 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       if (minted.firstActivation) await tellInviterOfActivation(request, minted.user.id);
       await announceAfterSignup(request.log, minted.parentJoins);
       /**
-       * OSO-1713: an account made through a group conversation's invite link
-       * kept that join from the signup form on. Held back, it waits for the
-       * verification (`completeHeld`); otherwise the proven address was all
-       * that was missing, and it runs now. It never fails the activation,
-       * which has committed: a row left behind is the sweep's.
+       * What the signup form kept: a group conversation's invite link
+       * (OSO-1713), an email invitation followed through a copied link
+       * (OSO-2228). Held back, it waits for the verification (`completeHeld`
+       * then); otherwise the proven address was all that was missing, and it
+       * runs now. It never fails the activation, which has committed: a row
+       * left behind is the sweep's.
        */
       try {
         if (!(await request.data((ctx) => isHeldBack(ctx, minted.user.id)))) {
-          await completeHeldConversationJoins(minted.user.id, request.log);
+          await completeHeld(minted.user.id, request.log);
         }
       } catch (err) {
-        reportError(err, { requestId: request.id, where: "activation-held-conversation-joins" });
+        reportError(err, { requestId: request.id, where: "activation-held-joins" });
       }
 
       return ok(session);

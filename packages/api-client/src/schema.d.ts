@@ -6321,7 +6321,7 @@ export interface paths {
         put?: never;
         /**
          * Opret en konto med en invitation.
-         * @description Invite-only, which is the observed production state (quirk A2). Every refusal — no token, unknown token, spent token, a token for another address — is the SAME 403 with the same sentence, and the password is hashed before any of them is evaluated so they take the same time. The account is created ACTIVE and signed in immediately: the only way to reach this endpoint is with an invitation an admin sent to that exact address, so the address is already proven and a confirmation email would confirm nothing. THE INVITE IS APPLIED IN THE SAME TRANSACTION as the account (quirk A4: the plugin wrapped it in `rescue StandardError` and logged a warning, so a failure produced an account that had accepted an invitation into a group it was not a member of, and told the user everything went fine).
+         * @description Invite-only, which is the observed production state (quirk A2). Every refusal — no token, unknown token, spent token, a token for another address — is the SAME 403 with the same sentence, and the password is hashed before any of them is evaluated so they take the same time. With the token from the invitation MAIL the account is created ACTIVE and signed in immediately: the mail went to that exact address, so the address is already proven and a confirmation email would confirm nothing. With the token an admin copied (`POST /invites/{id}/link`, OSO-2228) it is not: the account is created INACTIVE and without the password, `session` is null, `requiresActivation` is true, and the activation mail sets the password and takes up the invitation. THE INVITE IS APPLIED IN THE SAME TRANSACTION as the account (quirk A4: the plugin wrapped it in `rescue StandardError` and logged a warning, so a failure produced an account that had accepted an invitation into a group it was not a member of, and told the user everything went fine).
          */
         post: {
             parameters: {
@@ -6466,7 +6466,7 @@ export interface paths {
         put?: never;
         /**
          * Aktivér en konto med et aktiveringslink.
-         * @description Confirms a `signup`-scoped email token, activates the account and signs it in — the activation page redirects straight to the feed and would land on a login wall otherwise. The token is in the BODY, not the path (§2.1). An unknown, spent or expired token is the same `410`. The token is minted by the open-link signup (OSO-409) and by its resend; an invited account is created active and gets none. `password` is REQUIRED for an account that has none — the open-link signup (OSO-409) creates one that way on purpose — and IGNORED for one that does; the check happens BEFORE the token is spent, so a refusal does not burn the link.
+         * @description Confirms a `signup`-scoped email token, activates the account and signs it in — the activation page redirects straight to the feed and would land on a login wall otherwise. The token is in the BODY, not the path (§2.1). An unknown, spent or expired token is the same `410`. The token is minted by the open-link signup (OSO-409) and by its resend, and by a signup through a copied invitation link (OSO-2228); a signup from the invitation mail is active and gets none. `password` is REQUIRED for an account that has none — the open-link signup (OSO-409) creates one that way on purpose — and IGNORED for one that does; the check happens BEFORE the token is spent, so a refusal does not burn the link.
          */
         post: {
             parameters: {
@@ -16235,7 +16235,7 @@ export interface paths {
         put?: never;
         /**
          * Hent invitationens link.
-         * @description The ONE place a token leaves the server on demand, for ONE invitation, when an admin clicks 'copy link'. §2.5 calls this 'once, audited' and it is honestly neither: the token is a key-ring HMAC of the id (A9), so it is derived rather than stored and can be re-derived; there is no audit table in this schema to write an access record to. What it buys is that the credential is no longer riding on every read of the invitation list.
+         * @description The ONE place a token leaves the server on demand, for ONE invitation, when an admin clicks 'copy link'. §2.5 calls this 'once, audited' and it is honestly neither: the token is a key-ring HMAC of the id (A9), so it is derived rather than stored and can be re-derived; there is no audit table in this schema to write an access record to. What it buys is that the credential is no longer riding on every read of the invitation list. The link is NOT the one in the mail (OSO-2228): it opens the same invitation, but a signup through it confirms the address by mail first, because the admin who copied it could type any address into the form.
          */
         post: {
             parameters: {
