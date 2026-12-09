@@ -41,7 +41,7 @@ export default defineMessages({
     saving: "Gemmer...",
     save: "Gem",
     cancel: "Annullér",
-    verifiedWithMitid: "Verificeret med MitID",
+    verifiedWithMitid: "Verificeret person",
     settings: "Indstillinger",
     replyToRequest: "Svar på anmodning",
     sendMessage: "Send besked",
@@ -87,7 +87,7 @@ export default defineMessages({
     saving: "Saving…",
     save: "Save",
     cancel: "Cancel",
-    verifiedWithMitid: "Verified with MitID",
+    verifiedWithMitid: "Verified person",
     settings: "Settings",
     replyToRequest: "Reply to request",
     sendMessage: "Send message",
@@ -132,7 +132,7 @@ export default defineMessages({
     saving: "Toqqorneqarpoq...",
     save: "Toqqoruk",
     cancel: "Unitsiguk",
-    verifiedWithMitid: "MitID-ikkut uppernarsagaq",
+    verifiedWithMitid: "Verificeret person",
     settings: "Inissiiffiit",
     replyToRequest: "Qinnuteqaat akiguk",
     sendMessage: "Oqariartuummik nassiussigit",
@@ -140,5 +140,5 @@ export default defineMessages({
     moreGroups: (n) => `+${n} allat`,
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: ["nameOncePerMonth", "nameLockedUntil"],
+  klPending: ["nameOncePerMonth", "nameLockedUntil", "verifiedWithMitid"],
 });

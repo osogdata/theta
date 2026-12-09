@@ -11,7 +11,7 @@ export default defineMessages({
     theProfile: "profilen",
     profileCardFor: (name: string) => `Profilkort for ${name}`,
     profileCard: "Profilkort",
-    verifiedWithMitId: "Verificeret med MitID",
+    verifiedWithMitId: "Verificeret person",
     /** `date` is "september 2026". */
     memberSince: (date: string) => `Medlem siden ${date}`,
     groupMemberSince: (date: string) => `Medlem af gruppen siden ${date}`,
@@ -38,7 +38,7 @@ export default defineMessages({
     theProfile: "the profile",
     profileCardFor: (name) => `Profile card for ${name}`,
     profileCard: "Profile card",
-    verifiedWithMitId: "Verified with MitID",
+    verifiedWithMitId: "Verified person",
     memberSince: (date) => `Member since ${date}`,
     groupMemberSince: (date) => `Member of the group since ${date}`,
     replyToRequest: "Reply to request",
@@ -63,7 +63,7 @@ export default defineMessages({
     theProfile: "profili",
     profileCardFor: (name) => `Profilip allagartaa: ${name}`,
     profileCard: "Profilip allagartaa",
-    verifiedWithMitId: "MitID-ikkut uppernarsagaq",
+    verifiedWithMitId: "Verificeret person",
     memberSince: (date) => `Ilaasortaalerpoq ${date}`,
     groupMemberSince: (date) => `Eqimattani ilaasortaalerpoq ${date}`,
     replyToRequest: "Qinnuteqaat akiguk",
@@ -80,4 +80,5 @@ export default defineMessages({
     gapBioHint: "Illit pillutit titarnerit marlussuit.",
     completeProfile: "Profilit immersoruk",
   },
+  klPending: ["verifiedWithMitId"],
 });

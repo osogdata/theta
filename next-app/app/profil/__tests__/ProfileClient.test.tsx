@@ -156,7 +156,7 @@ describe("ProfileClient", () => {
 
     expect(await screen.findByText("Skriver om cykler")).toBeDefined();
     // `verified_at` -> `mitIdVerifiedAt` (§1.2: acronyms are words).
-    expect(screen.getByText("Verificeret med MitID")).toBeDefined();
+    expect(screen.getByText("Verificeret person")).toBeDefined();
   });
 
   it("shows the person's badges from external verifications (contracts §6)", async () => {

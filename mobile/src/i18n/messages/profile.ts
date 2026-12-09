@@ -31,7 +31,7 @@ export default defineMessages({
     welcome: "Velkommen til Theta!",
     welcomeIntro: "Tilføj et profilbillede og en kort bio, så andre kan lære dig at kende.",
     editProfile: "Redigér profil",
-    verifiedWithMitid: "Verificeret med MitID",
+    verifiedWithMitid: "Verificeret person",
     coverUpdated: "Coverbillede er opdateret.",
     avatarUpdated: "Profilbillede er opdateret.",
     coverFailed: "Kunne ikke uploade coverbillede. Prøv igen.",
@@ -101,7 +101,7 @@ export default defineMessages({
     welcome: "Welcome to Theta!",
     welcomeIntro: "Add a profile picture and a short bio so others can get to know you.",
     editProfile: "Edit profile",
-    verifiedWithMitid: "Verified with MitID",
+    verifiedWithMitid: "Verified person",
     coverUpdated: "Cover photo updated.",
     avatarUpdated: "Profile picture updated.",
     coverFailed: "Couldn't upload the cover photo. Please try again.",
@@ -171,7 +171,7 @@ export default defineMessages({
     welcome: "Theta-mut tikilluarit!",
     welcomeIntro: "Profilimut assimik imminullu naatsumik ilisaritinnermik ilanngussigit, taava allat ilisarisinnaalissavaatsit.",
     editProfile: "Profili aaqqissoruk",
-    verifiedWithMitid: "MitID-ikkut uppernarsagaq",
+    verifiedWithMitid: "Verificeret person",
     coverUpdated: "Saqqaani asseq nutarterneqarpoq.",
     avatarUpdated: "Profilip assitaa nutarterneqarpoq.",
     coverFailed: "Saqqaani asseq ikkunneqarsinnaanngilaq. Misileeqqigit.",
@@ -217,5 +217,5 @@ export default defineMessages({
     clear: "Peeruk",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: ["nameChangeOncePerMonth", "nameChangeAvailable"],
+  klPending: ["nameChangeOncePerMonth", "nameChangeAvailable", "verifiedWithMitid"],
 });

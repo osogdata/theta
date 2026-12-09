@@ -7,7 +7,7 @@ import verification from "../i18n/messages/verification";
 import { Text } from "../ui/Text";
 import { Ionicons } from "../ui/icons";
 
-/** "Verificeret med MitID" — the profile's badge, also on an event requester's row (OSO-1340). */
+/** "Verificeret person" — the profile's badge, also on an event requester's row (OSO-1340). */
 export function MitidBadge() {
   const tm = useT(m);
   return <Badge icon="checkmark" label={tm.verifiedWithMitid} />;

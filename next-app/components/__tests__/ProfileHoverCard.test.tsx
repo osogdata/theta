@@ -290,7 +290,7 @@ describe("ProfileHoverCardPanel", () => {
 
     // Every field the panel draws, from the v1 names.
     expect(screen.getByText("Cykler og kaffe")).toBeDefined();
-    expect(screen.getByText("Verificeret med MitID")).toBeDefined();
+    expect(screen.getByText("Verificeret person")).toBeDefined();
     expect(screen.getByText("Moderator")).toBeDefined();
     expect(screen.getByText(/Medlem af gruppen siden/)).toBeDefined();
     expect(screen.getByText("Grønne Gårdlaug")).toBeDefined();

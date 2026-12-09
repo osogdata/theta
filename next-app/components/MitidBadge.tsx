@@ -9,7 +9,7 @@ const BADGE =
   "inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1 rounded-full bg-success-muted text-success-muted-foreground text-xs font-medium border border-havgroen-200 dark:border-havgroen-700";
 
 /**
- * THE BADGE A VERIFIED PERSON WEARS (OSO-1577): "Verificeret med MitID" when
+ * THE BADGE A VERIFIED PERSON WEARS (OSO-1577): "Verificeret person" when
  * they have it, otherwise "Verificeret af Theta" for somebody Theta verified
  * in a meeting, with Theta's own mark and not MitID's tick. MitID wins when a
  * person has both. Nothing for somebody with neither.
@@ -20,7 +20,7 @@ export function VerifiedBadge({
   className,
 }: {
   person: { mitIdVerifiedAt?: string | null; thetaVerifiedAt?: string | null };
-  /** The caller's own "Verificeret med MitID", from the messages it already reads. */
+  /** The caller's own "Verificeret person", from the messages it already reads. */
   mitidLabel: string;
   className?: string;
 }) {
@@ -37,7 +37,7 @@ export function VerifiedBadge({
 }
 
 /**
- * "Verificeret med MitID" — the profile's badge, and the same one on its
+ * "Verificeret person" — the profile's badge, and the same one on its
  * hover card and on a requester's row under an event's "Anmodninger"
  * (OSO-1340). The label is the caller's, from the messages it already reads.
  */
