@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
+import { chargeAuthAttempt } from "../../auth/rate-limit.ts";
 import { isPending, type AuthUser } from "../../auth/session.ts";
 import { sessionsRepo, twoStepRepo, usersRepo, type DataContext } from "../../data/index.ts";
 import type { FactorRow } from "../../data/two-step.ts";
@@ -78,9 +79,9 @@ async function twoStepDocument(
     twoStepRepo.listFactors(ctx, user.id),
     twoStepRepo.recoveryCodesLeft(ctx, user.id),
   ]);
-  const twoStep = request.authSession?.twoStep ?? { enrolled: factors.length > 0, at: null };
+  const twoStep = request.authSession?.twoStep ?? { enrolled: factors.length > 0, at: null, app: false };
   const enabled = factors.length > 0;
-  const pending = isPending({ enrolled: enabled, at: twoStep.at });
+  const pending = isPending({ ...twoStep, enrolled: enabled });
   return {
     enabled,
     pending,
@@ -127,6 +128,7 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       "and an `enrolment` token to send back with the first code to " +
       "`POST /me/two-step/totp/confirm` within 15 minutes. Nothing is stored " +
       "yet. `409 conflict` when the account already has an authenticator app; " +
+      "`429` past 10 starts in 15 minutes; " +
       "`403 twoStepStepUpRequired` when two-step is on and this session has " +
       "not passed it in 15 minutes; `403 forbidden` before " +
       "`THETA_TWO_STEP_FROM` for anyone but staff.",
@@ -136,10 +138,14 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       const user = request.requireUser();
       if (!mayEnrol(user)) throw new Problem("forbidden", { message: t(twoStepMessages).enrolNotOpen });
       requireFreshTwoStep(request);
+      // Each start asks the key provider for a data key: the account-proof
+      // bucket, per person (10 in 15 minutes), as the other account doors.
+      const attempt = chargeAuthAttempt(request, "passwordChange", String(user.id));
       if (await request.data((ctx) => twoStepRepo.findTotp(ctx, user.id))) {
         throw new Problem("conflict", { message: t(twoStepMessages).totpExists });
       }
       const { secret, wrapped } = await newTotpSecret();
+      attempt.succeeded();
       return ok({
         secret: base32(secret),
         otpauthUri: otpauthUri(secret, user.email),
@@ -347,19 +353,31 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       const sessionId = request.authSession?.id;
       if (sessionId === undefined) throw new Problem("unauthenticated");
       const { method, code = "" } = request.body;
+      /**
+       * ONE BRANCH PER METHOD. The failure cap (D8) is the CODES' limit: only
+       * `totp` and `recoveryCode` take its lock, so a passkey (OSO-2224, its
+       * own branch here) is never refused by it, by construction.
+       */
       if (method === "passkey") {
         throw new Problem("notImplemented", { message: t(twoStepMessages).passkeyNotYet });
       }
 
+      const read = await request.data(async (ctx) => ({
+        enrolled: await sessionsRepo.hasTwoStep(ctx, user.id),
+        failures: await twoStepRepo.failuresNow(ctx, user.id, new Date(), TWO_STEP_FAILURE_WINDOW_MS),
+        totp: method === "totp" ? await twoStepRepo.findTotp(ctx, user.id) : null,
+      }));
+      if (!read.enrolled) throw new Problem("conflict", { message: t(twoStepMessages).notEnabled });
+      // Capped: refused before the key provider is asked to open anything.
+      if (read.failures >= TWO_STEP_FAILURE_CAP) throw fieldFailure("code", t(twoStepMessages).tooManyTries);
+      const totp = read.totp;
       // The key provider is asked before the transaction (and its row lock).
-      const totp = method === "totp" ? await request.data((ctx) => twoStepRepo.findTotp(ctx, user.id)) : null;
-      const enrolled = await request.data((ctx) => sessionsRepo.hasTwoStep(ctx, user.id));
-      if (!enrolled) throw new Problem("conflict", { message: t(twoStepMessages).notEnabled });
       const secret = totp ? await openTotpSecret(totp.secretCiphertext) : null;
 
       const outcome = await request.data(async (ctx) => {
         const now = new Date();
-        // Locked first: concurrent guesses queue here (D8).
+        // Locked first: concurrent guesses queue here (D8), and the count is
+        // read again under the lock.
         const failures = await twoStepRepo.lockFailures(ctx, user.id, now, TWO_STEP_FAILURE_WINDOW_MS);
         if (failures >= TWO_STEP_FAILURE_CAP) return "capped" as const;
 
@@ -393,7 +411,10 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
 
       // The session the document describes is the one just stamped.
       const at = new Date();
-      request.authSession = { ...request.authSession!, twoStep: { enrolled: true, at } };
+      request.authSession = {
+        ...request.authSession!,
+        twoStep: { ...request.authSession!.twoStep, enrolled: true, at },
+      };
       return ok(await request.data((ctx) => twoStepDocument(ctx, request, user)));
     },
   });
