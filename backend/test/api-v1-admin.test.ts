@@ -555,6 +555,8 @@ describe("POST /api/v1/feedback: the operator's morning mail", () => {
     await admin`UPDATE verification_requests SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
     await admin`UPDATE content_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
     await admin`UPDATE dm_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL AND category IS NOT NULL`;
+    await admin`UPDATE group_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
+    await admin`UPDATE user_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
     outbox.clear();
   });
 
@@ -580,7 +582,7 @@ describe("POST /api/v1/feedback: the operator's morning mail", () => {
     expect((await send("POST", "/api/v1/feedback", reporter, { voiceUploadId: silent })).statusCode).toBe(201);
     expect(outbox.all).toHaveLength(0);
 
-    expect(await runOperatorDigestJob()).toEqual({ feedback: 2, verificationRequests: 0, illegalReports: 0, groupReports: 0, sent: true });
+    expect(await runOperatorDigestJob()).toEqual({ feedback: 2, verificationRequests: 0, illegalReports: 0, groupReports: 0, userReports: 0, sent: true });
     const queued = outbox.ofKind("operator_digest");
     expect(queued).toHaveLength(1);
     expect(queued[0]!.to).toBe(OPERATOR);
@@ -597,7 +599,7 @@ describe("POST /api/v1/feedback: the operator's morning mail", () => {
 
     // The next morning has nothing new, and says nothing.
     outbox.clear();
-    expect(await runOperatorDigestJob()).toEqual({ feedback: 0, verificationRequests: 0, illegalReports: 0, groupReports: 0, sent: false });
+    expect(await runOperatorDigestJob()).toEqual({ feedback: 0, verificationRequests: 0, illegalReports: 0, groupReports: 0, userReports: 0, sent: false });
     expect(outbox.all).toHaveLength(0);
   });
 
@@ -609,7 +611,7 @@ describe("POST /api/v1/feedback: the operator's morning mail", () => {
     const handled = await send("POST", "/api/v1/feedback", reporter, { message: "Allerede set" });
     await admin`UPDATE feedbacks SET status = 'ignored', closed_at = now() WHERE id = ${handled.json().data.id}`;
 
-    expect(await runOperatorDigestJob()).toEqual({ feedback: 0, verificationRequests: 0, illegalReports: 0, groupReports: 0, sent: false });
+    expect(await runOperatorDigestJob()).toEqual({ feedback: 0, verificationRequests: 0, illegalReports: 0, groupReports: 0, userReports: 0, sent: false });
     expect(outbox.all).toHaveLength(0);
     // Stamped all the same, so they are not considered again.
     const pending = await admin`SELECT 1 FROM feedbacks WHERE operator_alerted_at IS NULL`;

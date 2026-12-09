@@ -828,6 +828,8 @@ describe("the request for a meeting", () => {
     await admin`UPDATE feedbacks SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
     await admin`UPDATE content_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
     await admin`UPDATE dm_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL AND category IS NOT NULL`;
+    await admin`UPDATE group_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
+    await admin`UPDATE user_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
     const lurker = await person({ name: "Ingen MitID" });
     expect((await ask(lurker.cookie, { reason: "Jeg bor i udlandet." })).statusCode).toBe(422);
     expect((await ask(lurker.cookie, { reason: "Jeg bor i udlandet.", consent: false })).statusCode).toBe(422);
@@ -843,7 +845,7 @@ describe("the request for a meeting", () => {
 
     // Nothing on arrival: the weekday morning mail carries it.
     expect(outbox.all).toHaveLength(0);
-    expect(await runOperatorDigestJob()).toEqual({ feedback: 0, verificationRequests: 1, illegalReports: 0, groupReports: 0, sent: true });
+    expect(await runOperatorDigestJob()).toEqual({ feedback: 0, verificationRequests: 1, illegalReports: 0, groupReports: 0, userReports: 0, sent: true });
     const alert = outbox.ofKind("operator_digest");
     expect(alert).toHaveLength(1);
     expect(alert[0]!.to).toBe("drift@theta.test");

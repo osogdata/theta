@@ -2,9 +2,10 @@ import { sql } from "drizzle-orm";
 import type { DataContext } from "./context.ts";
 import type { IllegalContentCategory } from "./content-reports.ts";
 import type { GroupReportReason } from "./group-reports.ts";
+import type { UserReportReason } from "./user-reports.ts";
 
 /**
- * THE OPERATOR'S MORNING MAIL (drizzle/0181, 0190, 0197): what it reads, and the stamp
+ * THE OPERATOR'S MORNING MAIL (drizzle/0181, 0190, 0197, 0199): what it reads, and the stamp
  * that keeps it from reading the same row twice. For the job only, under
  * `withSystemData()`: `feedbacks` is RLS-guarded and the job has no viewer.
  *
@@ -149,5 +150,29 @@ export async function takePendingGroupReportsForJob(
      WHERE status = 'pending'
      GROUP BY reason
      ORDER BY count DESC, reason`)) as unknown as { reason: GroupReportReason; count: number }[];
+  return [...rows].map((r) => ({ reason: r.reason, count: Number(r.count) }));
+}
+
+/**
+ * People reported to Theta's team from their profile since the last morning
+ * mail (OSO-1961, drizzle/0199), counted per reason as the groups above, and
+ * for the same reason never a name or the reporter's text. Reports, not
+ * people: one person reported by five is five. One the staff already closed
+ * is stamped and left out. Most reported reason first.
+ */
+export async function takePendingUserReportsForJob(
+  ctx: DataContext,
+): Promise<PendingReasonCount<UserReportReason>[]> {
+  const rows = (await ctx.tx.execute(sql`
+    WITH taken AS (
+      UPDATE user_reports SET operator_alerted_at = now()
+       WHERE operator_alerted_at IS NULL
+      RETURNING reason, status
+    )
+    SELECT reason, count(*)::int AS count
+      FROM taken
+     WHERE status = 'pending'
+     GROUP BY reason
+     ORDER BY count DESC, reason`)) as unknown as { reason: UserReportReason; count: number }[];
   return [...rows].map((r) => ({ reason: r.reason, count: Number(r.count) }));
 }

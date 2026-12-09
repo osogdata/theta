@@ -6,14 +6,21 @@ import { buildServer } from "../src/server.ts";
 import { resetConfig } from "../src/config.ts";
 import { withViewer } from "../src/db/rls.ts";
 import { userReportsRepo, withData } from "../src/data/index.ts";
+import { runOperatorDigestJob } from "../src/modules/notifications/operator-digest.ts";
+import { installMailOutbox, restoreMailOutbox, type MailOutbox } from "./mail-helpers.ts";
 import { admin, closeFactories, createUser, type SeededUser } from "./factories.ts";
 import { signIn } from "./groups-factories.ts";
 
 /**
  * ANMELD EN PERSON: from a profile, to Theta's site admins only. One open
  * report per reporter per person, 20 a day; the staff close every open report
- * on a person with one verdict.
+ * on a person with one verdict. The operator's morning mail counts them per
+ * reason, and names nobody.
  */
+
+const OPERATOR = "operator@theta.test";
+const configured = process.env.THETA_FEEDBACK_NOTIFY_TO;
+let outbox: MailOutbox;
 
 let app: FastifyInstance;
 let staff: SeededUser;
@@ -25,6 +32,9 @@ const CLIENT = { "x-theta-client": "theta-test/1.0" };
 beforeAll(async () => {
   app = await buildServer();
   await app.ready();
+  outbox = installMailOutbox();
+  process.env.THETA_FEEDBACK_NOTIFY_TO = OPERATOR;
+  resetConfig();
   staff = await createUser({ name: "Staff Sigrid", admin: true });
   siteModerator = await createUser({ name: "Site Moderator" });
   await admin`UPDATE users SET moderator = true WHERE id = ${siteModerator.id}`;
@@ -33,6 +43,10 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  restoreMailOutbox();
+  if (configured === undefined) delete process.env.THETA_FEEDBACK_NOTIFY_TO;
+  else process.env.THETA_FEEDBACK_NOTIFY_TO = configured;
+  resetConfig();
   await app.close();
   await closeFactories();
 });
@@ -248,5 +262,45 @@ describe("the staff queue", () => {
 
   it("is a 404 for a report id that does not exist", async () => {
     expect((await req("PATCH", "/admin/user-reports/123456789012345", staff, { status: "handled" })).statusCode).toBe(404);
+  });
+});
+
+describe("the operator's morning mail", () => {
+  it("counts the open reports per reason, and never names who was reported, who reported or what they wrote", async () => {
+    // Everything the tests above filed is old news.
+    await runOperatorDigestJob();
+    outbox.clear();
+
+    const fake = await person("Falsk Fiona");
+    const other = await person("Grov Gustav");
+    const second = await person("Anden Albert");
+    expect((await report(reporter, fake, { reason: "impersonation", text: "Hemmelig forklaring" })).statusCode).toBe(201);
+    expect((await report(second, fake, { reason: "impersonation" })).statusCode).toBe(201);
+    expect((await report(reporter, other, { reason: "hateful" })).statusCode).toBe(201);
+    // One the staff closed before the morning is stamped and left out.
+    expect((await report(second, other, { reason: "other" })).statusCode).toBe(201);
+    await admin`UPDATE user_reports SET status = 'dismissed', handled_at = now()
+      WHERE reported_user_id = ${other.id} AND reported_by_id = ${second.id}`;
+
+    const run = await runOperatorDigestJob();
+    expect(run).toMatchObject({ userReports: 3, sent: true });
+    const mails = outbox.ofKind("operator_digest");
+    expect(mails).toHaveLength(1);
+    const mail = mails[0]!;
+    expect(mail.to).toBe(OPERATOR);
+    expect(mail.subject).toContain("3 anmeldelser af personer");
+    expect(mail.text).toContain(
+      "Falsk profil, eller udgiver sig for at være en anden: 2 anmeldelser\nHadefuld eller chikanerende: 1 anmeldelse",
+    );
+    expect(mail.text).toContain("/admin/reports");
+    for (const part of [mail.subject, mail.text, mail.html]) {
+      for (const name of ["Falsk Fiona", "Grov Gustav", "Anden Albert", "Anmelder Anne", "Hemmelig forklaring", "Andet"]) {
+        expect(part).not.toContain(name);
+      }
+      expect(part).not.toContain("—");
+    }
+    expect(await admin`SELECT 1 FROM user_reports WHERE operator_alerted_at IS NULL`).toHaveLength(0);
+    // The next morning has nothing new.
+    expect(await runOperatorDigestJob()).toMatchObject({ userReports: 0, sent: false });
   });
 });

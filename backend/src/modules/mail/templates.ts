@@ -1,6 +1,7 @@
 import { config } from "../../config.ts";
 import type { IllegalContentCategory } from "../../data/content-reports.ts";
 import type { GroupReportReason } from "../../data/group-reports.ts";
+import type { UserReportReason } from "../../data/user-reports.ts";
 import { INTL_TAG, currentLocale, t } from "../../lib/i18n.ts";
 import mailMessages from "../../messages/mail.ts";
 import type { ComposedEmail } from "./transport.ts";
@@ -1610,6 +1611,14 @@ const GROUP_REPORT_REASON_DA: Record<GroupReportReason, string> = {
   other: "Andet",
 };
 
+/** The Anmeld profil form's own Danish names for the same four reasons. */
+const USER_REPORT_REASON_DA: Record<UserReportReason, string> = {
+  spam: "Spam eller svindel",
+  hateful: "Hadefuld eller chikanerende",
+  impersonation: "Falsk profil, eller udgiver sig for at være en anden",
+  other: "Andet",
+};
+
 const reportsCount = (n: number) => (n === 1 ? "1 anmeldelse" : `${n} anmeldelser`);
 
 /**
@@ -1673,8 +1682,8 @@ function sectionHeading(text: string): string {
 
 /**
  * THE OPERATOR'S MORNING MAIL: every feedback submission, every request for
- * the verification meeting and every report of illegal content or of a group
- * (counted per reason, OSO-1721) since the last one, in one message, sent
+ * the verification meeting and every report of illegal content, of a group
+ * or of a person (counted per reason, OSO-1721, OSO-1961) since the last one, in one message, sent
  * weekdays at 08:30 by `theta.operator-digest` (`notifications/operator-digest.ts`).
  * It replaced one mail per submission, which interrupted whoever reads
  * `THETA_FEEDBACK_NOTIFY_TO` all day for things that are triaged once a day.
@@ -1697,10 +1706,13 @@ export function buildOperatorDigestEmail(args: {
   verificationRequests: OperatorDigestVerificationRequest[];
   illegalReports?: OperatorDigestIllegalReport[];
   groupReports?: OperatorDigestReasonCount<GroupReportReason>[];
+  userReports?: OperatorDigestReasonCount<UserReportReason>[];
 }): ComposedEmail {
   const illegal = args.illegalReports ?? [];
   const groupReports = args.groupReports ?? [];
   const groupReportTotal = groupReports.reduce((sum, r) => sum + r.count, 0);
+  const userReports = args.userReports ?? [];
+  const userReportTotal = userReports.reduce((sum, r) => sum + r.count, 0);
   const counts = [
     illegal.length === 1
       ? "1 anmeldelse af ulovligt indhold"
@@ -1711,6 +1723,11 @@ export function buildOperatorDigestEmail(args: {
       ? "1 anmeldelse af en gruppe"
       : groupReportTotal > 1
         ? `${groupReportTotal} anmeldelser af grupper`
+        : "",
+    userReportTotal === 1
+      ? "1 anmeldelse af en person"
+      : userReportTotal > 1
+        ? `${userReportTotal} anmeldelser af personer`
         : "",
     args.verificationRequests.length === 1
       ? "1 anmodning om verificering"
@@ -1746,7 +1763,11 @@ export function buildOperatorDigestEmail(args: {
     text.push(`Åbn anmeldelserne: ${url}`, fine);
     html +=
       cta(url, "Åbn anmeldelserne", {
-        last: groupReportTotal === 0 && args.verificationRequests.length === 0 && args.feedback.length === 0,
+        last:
+          groupReportTotal === 0 &&
+          userReportTotal === 0 &&
+          args.verificationRequests.length === 0 &&
+          args.feedback.length === 0,
       }) + fineprint(fine);
   }
 
@@ -1757,6 +1778,19 @@ export function buildOperatorDigestEmail(args: {
       heading: "Anmeldelser af grupper",
       counts: groupReports.map((r) => ({ label: GROUP_REPORT_REASON_DA[r.reason], count: r.count })),
       fine: "Grupperne, hvem der anmeldte, og hvad de skrev, står ikke i denne e-mail. Det læses i køen.",
+      last: userReportTotal === 0 && args.verificationRequests.length === 0 && args.feedback.length === 0,
+    });
+    text.push(...section.text);
+    html += section.html;
+  }
+
+  // People reported from their profile (OSO-1961), right after the groups:
+  // counted per reason, never a name or the reporter's words.
+  if (userReportTotal > 0) {
+    const section = reasonCountSection({
+      heading: "Anmeldelser af personer",
+      counts: userReports.map((r) => ({ label: USER_REPORT_REASON_DA[r.reason], count: r.count })),
+      fine: "Hvem der blev anmeldt, hvem der anmeldte, og hvad de skrev, står ikke i denne e-mail. Det læses i køen.",
       last: args.verificationRequests.length === 0 && args.feedback.length === 0,
     });
     text.push(...section.text);

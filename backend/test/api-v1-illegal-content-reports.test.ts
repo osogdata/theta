@@ -78,6 +78,8 @@ beforeEach(async () => {
   // One database for every file, and every earlier test: a morning mail here is this test's reports only.
   await admin`UPDATE content_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
   await admin`UPDATE dm_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL AND category IS NOT NULL`;
+  await admin`UPDATE group_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
+  await admin`UPDATE user_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
   await admin`UPDATE feedbacks SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
   await admin`UPDATE verification_requests SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
   outbox.clear();
@@ -324,7 +326,7 @@ describe("a post or a comment reported as illegal", () => {
     expect(outbox.all).toEqual([]);
 
     const { run, mail } = await morningMail();
-    expect(run).toEqual({ feedback: 0, verificationRequests: 0, illegalReports: 1, groupReports: 0, sent: true });
+    expect(run).toEqual({ feedback: 0, verificationRequests: 0, illegalReports: 1, groupReports: 0, userReports: 0, sent: true });
     expect(mail!.to).toBe(OPERATOR);
     expect(mail!.subject).toBe("Theta: 1 anmeldelse af ulovligt indhold");
     expect(mail!.text).toContain("Et opslag, anmeldt som: Seksuelt materiale med børn");
@@ -363,7 +365,7 @@ describe("a post or a comment reported as illegal", () => {
     resetConfig();
     const postId = await newPost();
     expect((await reportIllegal(member, postId)).statusCode).toBe(201);
-    expect((await morningMail()).run).toEqual({ feedback: 0, verificationRequests: 0, illegalReports: 1, groupReports: 0, sent: false });
+    expect((await morningMail()).run).toEqual({ feedback: 0, verificationRequests: 0, illegalReports: 1, groupReports: 0, userReports: 0, sent: false });
     expect(outbox.all).toEqual([]);
     process.env.THETA_FEEDBACK_NOTIFY_TO = OPERATOR;
     resetConfig();
@@ -586,7 +588,7 @@ describe("a person's messages reported as illegal", () => {
     expect(outbox.all).toEqual([]);
 
     const { run, mail } = await morningMail();
-    expect(run).toEqual({ feedback: 0, verificationRequests: 0, illegalReports: 1, groupReports: 0, sent: true });
+    expect(run).toEqual({ feedback: 0, verificationRequests: 0, illegalReports: 1, groupReports: 0, userReports: 0, sent: true });
     expect(mail!.to).toBe(OPERATOR);
     expect(mail!.text).toContain("Beskeder i en samtale, anmeldt som: Svindel");
     expect(mail!.text).toContain("/admin/reports");
