@@ -29339,7 +29339,7 @@
     "/me/two-step/passkeys/options": {
       "post": {
         "summary": "Start oprettelse af en adgangsnøgle.",
-        "description": "The WebAuthn creation options for `navigator.credentials.create()`: a discoverable credential with user verification, the account's own passkeys excluded. The challenge is good once, for five minutes, from this session. Then `POST /me/two-step/passkeys`. THE ACCOUNT'S PROOF IS ASKED HERE, before the device makes a passkey: when this would turn two-step on, `currentPassword` (or `emailCode` for an account with no password, spent here), each a field-level `422` when wrong. While two-step is on: `403 twoStepStepUpRequired` when this session has not passed it in 15 minutes, and the body is `{}`. `403 forbidden` before `THETA_TWO_STEP_FROM` for anyone but staff.",
+        "description": "The WebAuthn creation options for `navigator.credentials.create()`: a discoverable credential with user verification, the account's own passkeys excluded. The challenge is good once, for five minutes, from this session. Then `POST /me/two-step/passkeys`. THE ACCOUNT'S PROOF IS ASKED HERE, before the device makes a passkey: when this would turn two-step on, `currentPassword` (or `emailCode` for an account with no password, spent here), each a field-level `422` when wrong. While two-step is on: `403 twoStepStepUpRequired` when this session has not passed it in 15 minutes, and the body is `{}`. `403 forbidden` before `THETA_TWO_STEP_FROM` for anyone but staff. Rate limited per account (`429`).",
         "requestBody": {
           "required": true,
           "content": {
