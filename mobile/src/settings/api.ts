@@ -48,11 +48,22 @@ export function settingsCalls(call: Call) {
      */
     startMitidAppFlow: () =>
       call<{ authorizeUrl: string; state: string }>({ method: "POST", path: "/me/identity-verification/app-flow", body: {} }),
-    completeMitidAppFlow: (code: string, state: string) =>
-      call<{ verifiedAt: string; completed?: S["VerificationCompleted"] }>({ method: "POST", path: "/me/identity-verification/app-flow/complete", body: { code, state } }),
-    /** OSO-1606: move the MitID verification here from the account that has it; `token` came on the `409 cprAlreadyBound`. */
+    /**
+     * `withName`: "Verificér med navn"; the answer's `nameOffer` then carries MitID's name for the picker
+     * (null when MitID gave no name of two words or more). A server from before it answers none at all.
+     */
+    completeMitidAppFlow: (code: string, state: string, withName?: boolean) =>
+      call<{ verifiedAt: string; completed?: S["VerificationCompleted"]; nameOffer?: S["VerifiedNameOffer"] | null }>({
+        method: "POST",
+        path: "/me/identity-verification/app-flow/complete",
+        body: { code, state, ...(withName && { withName: true }) },
+      }),
+    /**
+     * OSO-1606: move the MitID verification here from the account that has it; `token` came on the `409 cprAlreadyBound`.
+     * `nameOffer` as `completeMitidAppFlow`'s, when the attempt that met the 409 asked for the name.
+     */
     takeOverMitid: (token: string) =>
-      call<{ verifiedAt: string; completed?: S["VerificationCompleted"] }>({ method: "POST", path: "/me/identity-verification/takeover", body: { token } }),
+      call<{ verifiedAt: string; completed?: S["VerificationCompleted"]; nameOffer?: S["VerifiedNameOffer"] | null }>({ method: "POST", path: "/me/identity-verification/takeover", body: { token } }),
     /**
      * "Navn bekræftet": the name purpose's end of the same MitID app flow (`startMitidAppFlow` starts it).
      * The words of MitID's name and a sealed ten-minute token; nothing is stored yet. 422: refused, in the server's words.

@@ -16,6 +16,7 @@ import { useT } from "../i18n";
 import m from "../i18n/messages/mitid";
 import profileMessages from "../i18n/messages/profile";
 import verificationMessages from "../i18n/messages/verification";
+import verifiedNameMessages from "../i18n/messages/verifiedName";
 import dmMessages from "../i18n/messages/dm";
 import { closeVerificationSheet } from "../verification/gate";
 import { profileKey } from "../profile/hooks";
@@ -67,19 +68,36 @@ import { mitidEarlier, mitidFailure, mitidLinkDetail, mitidOlderLink, mitidRefus
  * offer is handed to Indstillinger › Verificering (`useNameOffer`), where the
  * member picks the words to show. A flow without a purpose on its record is
  * verifying, as every record written before this was.
+ *
+ * "VERIFICÉR MED NAVN" (VerifyChoice.tsx). Verifying can bring the name in
+ * the same run: `start(web, "verify", true)` keeps `withName` on the record,
+ * and the code goes to `/me/identity-verification/app-flow/complete` with it.
+ * The answer's `nameOffer` (or the takeover's, OSO-1606) is handed to the
+ * same picker, as the name purpose's is; with no name in it the member is
+ * told so, and can try again from Indstillinger.
  */
 export type MitidPurpose = "verify" | "name";
 /** The words of MitID's name and the sealed token for `PUT /me/verified-name`; `at`: when it came (it lasts ten minutes). */
-export type NameOffer = { token: string; words: string[]; at: number };
+/** `afterVerify`: it came with verifying ("Verificér med navn"), so the picker's way out is "Spring over". */
+export type NameOffer = { token: string; words: string[]; at: number; afterVerify?: boolean };
 type Takeover = { maskedEmail: string; token: string };
 /** `again`: the link came from an older attempt's tab and cannot answer; `start` opens MitID once more (logic.ts `mitidOlderLink`). */
 /** `text`: the server's own words for a refusal it explains (under 18, a MitID moved too recently), shown instead of `failed`'s. */
-type Outcome = "verified" | "cancelled" | "unavailable" | "again" | { failed: MitidMessage; text?: string } | { takeover: Takeover } | { name: NameOffer };
+/** `{ verifiedWithName }`: verified, having asked for the name; null when MitID's answer had none to offer. */
+type Outcome =
+  | "verified"
+  | "cancelled"
+  | "unavailable"
+  | "again"
+  | { failed: MitidMessage; text?: string }
+  | { takeover: Takeover; withName: boolean }
+  | { name: NameOffer }
+  | { verifiedWithName: NameOffer | null };
 /** A flow started by a page's MitID button: its path (the fallback), and its WebView's reload. */
 type WebStart = { path: string; reload: () => void };
 /** `outcomeState`: the state whose link made `outcome` — the record's own, or an earlier attempt's. */
-/** `purpose`: "name" for the confirmed name's flow; absent is verifying. */
-type Flow = MitidFlowRecord & { purpose?: "name"; web?: WebStart; outcome?: Promise<Outcome>; outcomeState?: string };
+/** `purpose`: "name" for the confirmed name's flow; absent is verifying. `withName`: verifying that asks for the name too. */
+type Flow = MitidFlowRecord & { purpose?: "name"; withName?: true; web?: WebStart; outcome?: Promise<Outcome>; outcomeState?: string };
 
 type Completed = {
   joins: { group: { name: string }; status: "active" | "pending" }[];
@@ -110,7 +128,7 @@ const getRecord = () => (record === undefined ? (record = readStored<Flow>(MITID
 /** On disk only while no link was taken: a taken flow's later links are memory's to answer. */
 const setRecord = (r: Flow | null) => {
   record = r;
-  writeStored(MITID_FLOW, r && !r.outcome ? { state: r.state, userId: r.userId, startedAt: r.startedAt, earlier: r.earlier, purpose: r.purpose } : null);
+  writeStored(MITID_FLOW, r && !r.outcome ? { state: r.state, userId: r.userId, startedAt: r.startedAt, earlier: r.earlier, purpose: r.purpose, withName: r.withName } : null);
 };
 
 /**
@@ -138,7 +156,7 @@ export function useMitidFlow(
   me: Me | null,
   openWeb: (path: string) => void,
   openPath: (path: string) => void,
-): { busy: boolean; start: (web?: WebStart, purpose?: MitidPurpose) => Promise<void> } {
+): { busy: boolean; start: (web?: WebStart, purpose?: MitidPurpose, withName?: boolean) => Promise<void> } {
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
@@ -147,6 +165,7 @@ export function useMitidFlow(
   const tv = useT(verificationMessages);
   const tdm = useT(dmMessages);
   const tc = useT(common);
+  const tn = useT(verifiedNameMessages);
   const refreshMe = useAuthMaybe()?.refreshMe;
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
@@ -201,13 +220,13 @@ export function useMitidFlow(
                 (res): Outcome => ({ name: { token: res.data.token, words: res.data.words, at: Date.now() } }),
                 (err) => nameRefusal(err) ?? apiFailed("complete", err),
               )
-            : exchangeOnceMore(() => api.completeMitidAppFlow(back.code, back.state)).then(
+            : exchangeOnceMore(() => api.completeMitidAppFlow(back.code, back.state, rec!.withName)).then(
               (res): Outcome => {
                 // What was kept until now (OSO-1577): the joins and the launch page's groups it just ran.
                 completed = res.data?.completed ?? null;
-                return "verified";
+                return rec!.withName ? { verifiedWithName: offerOf(res.data?.nameOffer) } : "verified";
               },
-              (err) => takeoverOf(err) ?? apiFailed("complete", err),
+              (err) => takeoverOf(err, !!rec!.withName) ?? apiFailed("complete", err),
             ).finally(reread);
       setRecord({ ...rec!, outcome, outcomeState: state });
       return { outcome, created: true, web: rec!.web };
@@ -219,13 +238,13 @@ export function useMitidFlow(
   const showRef = useRef<(r: Outcome, web?: WebStart) => void>(() => {});
   const moving = useRef(false);
   const move = useCallback(
-    async (token: string, web?: WebStart) => {
+    async (token: string, web: WebStart | undefined, withName: boolean) => {
       if (moving.current) return;
       moving.current = true;
       const r = await api.takeOverMitid(token).then(
         (res): Outcome => {
           completed = res.data?.completed ?? null;
-          return "verified";
+          return withName ? { verifiedWithName: offerOf(res.data?.nameOffer) } : "verified";
         },
         // An offer that ran out (ten minutes) is "try again": MitID once more makes a new one.
         (err) => apiFailed("takeover", err),
@@ -239,7 +258,8 @@ export function useMitidFlow(
 
   const show = useCallback(
     (r: Outcome, web?: WebStart) => {
-      if (r === "verified") {
+      if (r === "verified" || (typeof r === "object" && "verifiedWithName" in r)) {
+        const offer = r === "verified" ? undefined : r.verifiedWithName;
         const done = completed;
         completed = null;
         closeVerificationSheet();
@@ -247,8 +267,16 @@ export function useMitidFlow(
         const chat = done?.conversationJoins?.[0]?.conversation;
         if (done && (done.joins.length > 0 || done.createdGroups.length > 0 || chat)) void qc.invalidateQueries();
         toast(completedLine(done, tv, tdm.aGroupConversation) ?? tp.mitidVerified);
+        if (offer) {
+          // "Verificér med navn": on to the picker, before anything else (the conversation is a tap away).
+          const shown = nameSubs.size > 0;
+          setNameOffer(offer);
+          if (!shown) openPath(MITID_RESUME_PATH);
+        } else if (offer === null) {
+          Alert.alert(tn.sectionTitle, tn.nameNotFetched);
+        }
         // The link was followed to get into the conversation: that is where verifying ends (OSO-1713, D18).
-        if (chat) openPath(`/beskeder/${chat.id}`);
+        if (chat && !offer) openPath(`/beskeder/${chat.id}`);
         try {
           web?.reload(); // the page's own banner or button goes
         } catch {
@@ -269,18 +297,18 @@ export function useMitidFlow(
         const text = [tm.takeoverBody(r.takeover.maskedEmail), tm.takeoverConsequence, tm.takeoverOtherAccount, tm.takeoverOtherEmail];
         Alert.alert(tm.takeoverTitle, text.join("\n\n"), [
           { text: tc.cancel, style: "cancel" },
-          { text: tm.takeoverConfirm, onPress: () => void move(r.takeover.token, web) },
+          { text: tm.takeoverConfirm, onPress: () => void move(r.takeover.token, web, r.withName) },
         ]);
       } else Alert.alert(tm.failed, r.text ?? tm[r.failed]);
     },
-    [toast, openWeb, openPath, meId, tm, tp, tv, tdm, tc, qc, move],
+    [toast, openWeb, openPath, meId, tm, tp, tv, tdm, tc, tn, qc, move],
   );
   useEffect(() => {
     showRef.current = show;
   }, [show]);
 
   // `start` again from the prompt below, which `start` itself shows.
-  const startRef = useRef<(web?: WebStart, purpose?: MitidPurpose) => Promise<void>>(async () => {});
+  const startRef = useRef<(web?: WebStart, purpose?: MitidPurpose, withName?: boolean) => Promise<void>>(async () => {});
 
   /**
    * ANDROID: THETA IS IN FRONT AGAIN, AND NO LINK CAME (`dismiss` with no link).
@@ -294,12 +322,12 @@ export function useMitidFlow(
    * keeps this attempt answerable (`earlier`), so a late link from it still counts.
    */
   const promptStillOpen = useCallback(
-    (state: string, web?: WebStart, purpose?: MitidPurpose) => {
+    (state: string, web?: WebStart, purpose?: MitidPurpose, withName?: boolean) => {
       setTimeout(() => {
         if (AppState.currentState !== "active" || running.current || !mitidStillOpen(getRecord(), state, Date.now())) return;
         Alert.alert(tm.stillOpenTitle, tm.stillOpenBody, [
           { text: tc.close, style: "cancel" },
-          { text: tm.startOver, onPress: () => void startRef.current(web, purpose) },
+          { text: tm.startOver, onPress: () => void startRef.current(web, purpose, withName) },
         ]);
       }, STILL_OPEN_AFTER_MS);
     },
@@ -307,7 +335,7 @@ export function useMitidFlow(
   );
 
   const start = useCallback(
-    async (web?: WebStart, purpose: MitidPurpose = "verify") => {
+    async (web?: WebStart, purpose: MitidPurpose = "verify", withName = false) => {
       // The flow this tap began, for the prompt above.
       let begun: string | undefined;
       // null: Android's `dismiss` with no link yet — the record waits for a late one, which `take` shows.
@@ -319,7 +347,7 @@ export function useMitidFlow(
           // A server without the app flow: the web's /verificer for verifying; the name has no such way back.
           return err instanceof ApiError && err.status === 404 && purpose === "verify" ? "unavailable" : apiFailed("start", err);
         }
-        setRecord({ state, userId: meId!, startedAt: Date.now(), web, earlier, ...(purpose === "name" && { purpose }) });
+        setRecord({ state, userId: meId!, startedAt: Date.now(), web, earlier, ...(purpose === "name" && { purpose }), ...(purpose === "verify" && withName && { withName: true as const }) });
         Sentry.addBreadcrumb({ category: "mitid", message: "start", data: { earlier: earlier.length, prevAnswered } });
         begun = state;
         // Fixture mode (Maestro on a simulator) cannot finish a real MitID login:
@@ -366,7 +394,7 @@ export function useMitidFlow(
         // A flow that ended without taking a link forgets it — an abandoned one must not complete later.
         if (r !== null && !record?.outcome) setRecord(null);
         if (r !== null) show(r, web);
-        else if (begun) promptStillOpen(begun, web, purpose);
+        else if (begun) promptStillOpen(begun, web, purpose, withName);
       } finally {
         running.current = false;
         setBusy(false);
@@ -441,10 +469,15 @@ function tabTestUrl(state: string): string {
 }
 
 /** `409 cprAlreadyBound` with an offer to move the verification here (OSO-1606), or null. */
-function takeoverOf(err: unknown): Outcome | null {
+function takeoverOf(err: unknown, withName: boolean): Outcome | null {
   if (!(err instanceof ApiError) || errorCode(err.body) !== "cprAlreadyBound") return null;
   const t = (err.body as { error?: { takeover?: Partial<Takeover> } }).error?.takeover;
-  return typeof t?.maskedEmail === "string" && typeof t.token === "string" ? { takeover: { maskedEmail: t.maskedEmail, token: t.token } } : null;
+  return typeof t?.maskedEmail === "string" && typeof t.token === "string" ? { takeover: { maskedEmail: t.maskedEmail, token: t.token }, withName } : null;
+}
+
+/** Verifying's `nameOffer` as the picker takes it; null for none (or a server from before it). */
+function offerOf(o: { token: string; words: string[] } | null | undefined): NameOffer | null {
+  return o && typeof o.token === "string" && Array.isArray(o.words) ? { token: o.token, words: o.words, at: Date.now(), afterVerify: true } : null;
 }
 
 /**

@@ -111,7 +111,9 @@ export function ConfirmedNameSection({
     }
     // An offer starts with every word kept; a re-pick on the words shown now, when they are found in order.
     const initial = (!offer && shownIndexes(words, `${shown.firstName ?? ""} ${shown.lastName ?? ""}`)) || words.map((_, i) => i);
-    return <NamePicker key={words.join(" ")} words={words} initial={initial} busy={busy} onSave={(k) => void save(k)} onCancel={cancel} />;
+    // Right after "Verificér med navn" the way out is "Spring over": nothing is stored, and Indstillinger offers it again.
+    const cancelLabel = offer?.afterVerify ? tn.skip : tn.cancel;
+    return <NamePicker key={words.join(" ")} words={words} initial={initial} busy={busy} cancelLabel={cancelLabel} onSave={(k) => void save(k)} onCancel={cancel} />;
   }
 
   if (verifiedName) {
@@ -164,12 +166,14 @@ function NamePicker({
   words,
   initial,
   busy,
+  cancelLabel,
   onSave,
   onCancel,
 }: {
   words: string[];
   initial: number[];
   busy: boolean;
+  cancelLabel: string;
   onSave: (keep: number[]) => void;
   onCancel: () => void;
 }) {
@@ -206,7 +210,7 @@ function NamePicker({
       </View>
       <Section>
         <ButtonRow label={busy ? tn.saving : tn.save} busy={busy} onPress={() => onSave(keep)} />
-        <ButtonRow label={tn.cancel} disabled={busy} onPress={onCancel} />
+        <ButtonRow label={cancelLabel} disabled={busy} onPress={onCancel} />
       </Section>
     </>
   );

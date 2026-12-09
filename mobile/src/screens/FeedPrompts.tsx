@@ -156,27 +156,42 @@ export function useFeedPrompts(focused: boolean, feedEmpty: boolean | undefined)
 /**
  * MitID's own button (next-app/components/MitidButton.tsx): #0060e6, white, 4px corners, 48 high.
  * It runs MitID in the system's auth session (src/settings/mitid.ts, OSO-846). `onStart`: just
- * before it does (the verification sheet gets out of the way).
+ * before it does (the verification sheet gets out of the way). `withName`, `label` and
+ * `accessibilityLabel`: one of VerifyChoice's two ("Verificér med navn" / "uden navn");
+ * `busy`, when given, is this button's own (the other of the two is then only disabled).
  */
-export function MitidStartButton({ onStart }: { onStart?: () => void }) {
+export function MitidStartButton({
+  onStart,
+  withName,
+  label,
+  accessibilityLabel,
+  busy: ownBusy,
+}: {
+  onStart?: () => void;
+  withName?: boolean;
+  label?: string;
+  accessibilityLabel?: string;
+  busy?: boolean;
+}) {
   const tm = useT(m);
   const { mitid } = useShell();
+  const busy = ownBusy ?? mitid.busy;
   return (
     <Pressable
       onPress={() => {
         onStart?.();
-        void mitid.start();
+        void mitid.start(undefined, "verify", withName);
       }}
       disabled={mitid.busy}
       style={({ pressed }) => [styles.mitid, { opacity: pressed || mitid.busy ? 0.85 : 1 }]}
       accessibilityRole="button"
-      accessibilityLabel={tm.mitidA11y}
-      accessibilityState={{ busy: mitid.busy, disabled: mitid.busy }}
+      accessibilityLabel={accessibilityLabel ?? tm.mitidA11y}
+      accessibilityState={{ busy, disabled: mitid.busy }}
     >
       {/* Busy: the logo and words stay, unseen, under the spinner, so a wrapped label keeps the button's height. */}
-      <Image source={mitidLogo} style={[styles.mitidLogo, mitid.busy && styles.mitidHidden]} contentFit="contain" tintColor="#ffffff" />
-      <Text style={[styles.mitidLabel, mitid.busy && styles.mitidHidden]}>{tm.mitidButton}</Text>
-      {mitid.busy && (
+      <Image source={mitidLogo} style={[styles.mitidLogo, busy && styles.mitidHidden]} contentFit="contain" tintColor="#ffffff" />
+      <Text style={[styles.mitidLabel, busy && styles.mitidHidden]}>{label ?? tm.mitidButton}</Text>
+      {busy && (
         <View style={styles.mitidSpinner}>
           <ActivityIndicator color="#ffffff" />
         </View>

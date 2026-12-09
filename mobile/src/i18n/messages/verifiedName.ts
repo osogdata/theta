@@ -51,6 +51,16 @@ export default defineMessages({
     expired: "Det tog for lang tid. Hent dit navn fra MitID igen.",
     tooFewWords: "Dit navn i MitID har kun ét ord, så vi kan ikke vise både et fornavn og et efternavn.",
     lockedHint: "Dit navn er bekræftet, så du skifter det under Indstillinger › Verificering.",
+    withName: "Verificér med navn",
+    withNameA11y: "Verificér med navn, med MitID",
+    withNameExplained:
+      "Du bliver bekræftet som person, og bagefter vælger du, hvilke dele af dit navn fra MitID der vises. Andre ser et blåt flueben ved dit navn, og dit fulde navn står på din profil.",
+    withoutName: "Verificér uden navn",
+    withoutNameA11y: "Verificér uden navn, med MitID",
+    withoutNameExplained:
+      "Du bliver bekræftet som person. Vi bruger ikke dit navn fra MitID, og du skriver selv dit navn. Du kan altid slå bekræftet navn til senere under Indstillinger.",
+    skip: "Spring over",
+    nameNotFetched: "Du er verificeret, men vi kunne ikke hente dit navn fra MitID. Du kan prøve igen under Indstillinger.",
   },
   en: {
     badge: "Name confirmed",
@@ -92,6 +102,16 @@ export default defineMessages({
     expired: "That took too long. Get your name from MitID again.",
     tooFewWords: "Your name in MitID has only one word, so we cannot show both a first and a last name.",
     lockedHint: "Your name is confirmed, so you change it under Settings › Verification.",
+    withName: "Verify with name",
+    withNameA11y: "Verify with name, with MitID",
+    withNameExplained:
+      "You are confirmed as a person, and then you choose which parts of your name from MitID are shown. Others see a blue check next to your name, and your full name is on your profile.",
+    withoutName: "Verify without name",
+    withoutNameA11y: "Verify without name, with MitID",
+    withoutNameExplained:
+      "You are confirmed as a person. We do not use your name from MitID, and you write your name yourself. You can always turn on confirmed name later under Settings.",
+    skip: "Skip",
+    nameNotFetched: "You are verified, but we could not get your name from MitID. You can try again under Settings.",
   },
   kl: {
     badge: "Navn bekræftet",
@@ -133,12 +153,23 @@ export default defineMessages({
     expired: "Det tog for lang tid. Hent dit navn fra MitID igen.",
     tooFewWords: "Dit navn i MitID har kun ét ord, så vi kan ikke vise både et fornavn og et efternavn.",
     lockedHint: "Dit navn er bekræftet, så du skifter det under Indstillinger › Verificering.",
+    withName: "Verificér med navn",
+    withNameA11y: "Verificér med navn, med MitID",
+    withNameExplained:
+      "Du bliver bekræftet som person, og bagefter vælger du, hvilke dele af dit navn fra MitID der vises. Andre ser et blåt flueben ved dit navn, og dit fulde navn står på din profil.",
+    withoutName: "Verificér uden navn",
+    withoutNameA11y: "Verificér uden navn, med MitID",
+    withoutNameExplained:
+      "Du bliver bekræftet som person. Vi bruger ikke dit navn fra MitID, og du skriver selv dit navn. Du kan altid slå bekræftet navn til senere under Indstillinger.",
+    skip: "Spring over",
+    nameNotFetched: "Du er verificeret, men vi kunne ikke hente dit navn fra MitID. Du kan prøve igen under Indstillinger.",
   },
   // Greenlandic not written yet: shown in Danish (OSO-1646).
   klPending: [
     "badge", "confirmedPerson", "withMitid", "byThetaMeeting", "personPromise", "namePromise", "sourceMitid", "sourceTheta", "fullName", "readMore",
     "sectionTitle", "offExplained", "turnOn", "offTheta", "pickerTitle", "pickerExplained", "removeWord", "showWordAgain", "keepTwo", "lastNameIs",
     "preview", "save", "saving", "cancel", "legalName", "shownName", "onExplained", "change", "turnOff", "turnOffTitle",
-    "turnOffBody", "saved", "turnedOff", "failed", "expired", "tooFewWords", "lockedHint",
+    "turnOffBody", "saved", "turnedOff", "failed", "expired", "tooFewWords", "lockedHint", "withName", "withNameA11y", "withNameExplained",
+    "withoutName", "withoutNameA11y", "withoutNameExplained", "skip", "nameNotFetched",
   ],
 });

@@ -384,7 +384,9 @@ export function ShellProvider({ me, token, children }: { me: Me | null; token: s
       if (msg.type === "open") {
         // A page's MitID button (MitidButton, the banner): MitID cannot run in a
         // WebView. Its path is the fallback; the page reloads after a success.
-        if (isWebMitidStart(msg.path)) return void startMitid({ path: msg.path, reload: () => host.view?.reload() });
+        // The web's "Verificér med navn" (components/MitidChoice.tsx) says so as `navn=ja`.
+        if (isWebMitidStart(msg.path))
+          return void startMitid({ path: msg.path, reload: () => host.view?.reload() }, "verify", /[?&]navn=ja(?:[&#]|$)/.test(msg.path));
         if (takesOver(host, msg.path)) open(msg.path, host.tab, false);
         else host.view?.go(msg.path);
         return;

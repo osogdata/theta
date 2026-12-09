@@ -16,6 +16,7 @@ import { SettingsTabs } from "./SettingsTabs";
 import { useConfirm } from "../ui/confirm";
 import { MitidTroubleSection } from "./MitidTrouble";
 import { ConfirmedNameSection } from "./ConfirmedName";
+import { useNameOffer } from "./mitid";
 import { ButtonRow, FieldRow, ListScreen, Section, SwitchRow, ValueRow } from "../ui/List";
 import v from "../i18n/messages/verification";
 import dm from "../i18n/messages/dm";
@@ -24,6 +25,7 @@ import { ruleDate } from "../verification/gate";
 import { serverMessage } from "../comments/hooks";
 import { useVerificationGate } from "../verification/useVerificationGate";
 import { verificationKey } from "../verification/gate";
+import { VerifyChoice } from "../verification/VerifyChoice";
 import { Loader } from "../ui/Loading";
 import { useToast } from "../ui/Toast";
 
@@ -56,6 +58,8 @@ export function VerificationScreen() {
   const tdm = useT(dm);
   const te = useT(explained);
   const gate = useVerificationGate();
+  // "Verificér med navn" brought MitID's name: the picker, even before the profile is read again as verified.
+  const { offer } = useNameOffer();
   // Read only when there is something of the rule to show, as the web: a date is set, or the account holds
   // Theta's verification (its status shows with no date too). Otherwise the page is the MitID page it was.
   const ruled = !!gate.verification?.requiredFrom || gate.verification?.method === "theta" || !!profile.data?.thetaVerifiedAt;
@@ -155,7 +159,9 @@ export function VerificationScreen() {
       <Stack.Screen options={{ title: ts.title }} />
       <SettingsTabs active="verificering" />
       {rule ? <Section footer={rule.enforced ? tv.ruleReadOnly : tv.ruleAnnounced(ruleDate(rule.requiredFrom!, intlTag))} /> : null}
-      {!profile.data ? (
+      {offer?.afterVerify && !verifiedAt && !thetaAt ? (
+        confirmedName
+      ) : !profile.data ? (
         profile.isError ? <Section footer={ts.loadFailed} /> : <Loader label={ts.loading} />
       ) : verifiedAt ? (
         <>
@@ -188,14 +194,8 @@ export function VerificationScreen() {
               <ValueRow icon="shield-outline" label={tm.notVerified} hint={tm.notVerifiedHint} />
             </Section>
           )}
-          <Section>
-            <ButtonRow
-              label={tm.verifyWithMitid}
-              icon="finger-print-outline"
-              busy={mitid.busy}
-              onPress={() => void mitid.start()}
-            />
-          </Section>
+          {/* With or without the name from MitID (VerifyChoice.tsx). */}
+          <VerifyChoice variant="rows" />
           <MitidTroubleSection />
           {/* The meeting, for somebody who cannot use MitID: only once the rule is announced, and not for the verified. */}
           {rule && !thetaAt && statusFailed ? (
