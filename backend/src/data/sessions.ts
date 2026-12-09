@@ -468,14 +468,12 @@ export async function stampTwoStep(
   ctx: DataContext,
   userId: number,
   sessionId: number,
-): Promise<Date> {
-  const at = new Date();
+): Promise<void> {
   await ctx.tx
     .update(sessions)
-    .set({ twoStepAt: at })
+    .set({ twoStepAt: new Date() })
     .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId)));
   forgetSessionsOf(ctx.tx, userId);
-  return at;
 }
 
 /**
