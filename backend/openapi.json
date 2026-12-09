@@ -4246,6 +4246,23 @@
         ],
         "additionalProperties": false
       },
+      "VerifyIdentityBodyInput": {
+        "type": "object",
+        "properties": {
+          "idToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          },
+          "withName": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "idToken"
+        ],
+        "additionalProperties": false
+      },
       "MitidTakeoverBodyInput": {
         "type": "object",
         "properties": {
@@ -4272,6 +4289,29 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 256
+          }
+        },
+        "required": [
+          "code",
+          "state"
+        ],
+        "additionalProperties": false
+      },
+      "VerifyIdentityAppFlowCompleteBodyInput": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "state": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "withName": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -20303,11 +20343,22 @@
           },
           "completed": {
             "$ref": "#/components/schemas/VerificationCompleted"
+          },
+          "nameOffer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VerifiedNameOffer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "verifiedAt",
-          "completed"
+          "completed",
+          "nameOffer"
         ],
         "additionalProperties": false
       },
@@ -29723,13 +29774,13 @@
     "/me/identity-verification": {
       "post": {
         "summary": "Bekræft din identitet med MitID.",
-        "description": "Verifies an RS256 id token against the broker's JWKS (src/modules/auth/jwt.ts: `alg` comes from OUR list and never from the token, the issuer is exact, the audience must contain our client id). THE CPR IS NEVER STORED — what is stored is HMAC-SHA256(secret, sub), so the uniqueness constraint that stops one identity backing two accounts works without the service ever holding the identifier. An identity already bound to SOMEBODY ELSE is `409 cprAlreadyBound`; re-verifying an identity already bound to YOU succeeds, because a phone retrying a request it never saw the answer to must not be told it failed. D5 killed the machine-code error body the legacy endpoint had (quirk A5) — every endpoint has codes now.",
+        "description": "Verifies an RS256 id token against the broker's JWKS (src/modules/auth/jwt.ts: `alg` comes from OUR list and never from the token, the issuer is exact, the audience must contain our client id). THE CPR IS NEVER STORED — what is stored is HMAC-SHA256(secret, sub), so the uniqueness constraint that stops one identity backing two accounts works without the service ever holding the identifier. An identity already bound to SOMEBODY ELSE is `409 cprAlreadyBound`; re-verifying an identity already bound to YOU succeeds, because a phone retrying a request it never saw the answer to must not be told it failed. D5 killed the machine-code error body the legacy endpoint had (quirk A5) — every endpoint has codes now. With `withName` (\"Verificér med navn\"), the same token's `name` comes back as `nameOffer` for `PUT /me/verified-name`, so one MitID does both; nothing of it is stored here.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/IdentityVerificationBodyInput"
+                "$ref": "#/components/schemas/VerifyIdentityBodyInput"
               }
             }
           }
@@ -30154,7 +30205,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MitidAppFlowCompleteBodyInput"
+                "$ref": "#/components/schemas/VerifyIdentityAppFlowCompleteBodyInput"
               }
             }
           }

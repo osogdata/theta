@@ -6901,7 +6901,7 @@ export interface paths {
         put?: never;
         /**
          * Bekræft din identitet med MitID.
-         * @description Verifies an RS256 id token against the broker's JWKS (src/modules/auth/jwt.ts: `alg` comes from OUR list and never from the token, the issuer is exact, the audience must contain our client id). THE CPR IS NEVER STORED — what is stored is HMAC-SHA256(secret, sub), so the uniqueness constraint that stops one identity backing two accounts works without the service ever holding the identifier. An identity already bound to SOMEBODY ELSE is `409 cprAlreadyBound`; re-verifying an identity already bound to YOU succeeds, because a phone retrying a request it never saw the answer to must not be told it failed. D5 killed the machine-code error body the legacy endpoint had (quirk A5) — every endpoint has codes now.
+         * @description Verifies an RS256 id token against the broker's JWKS (src/modules/auth/jwt.ts: `alg` comes from OUR list and never from the token, the issuer is exact, the audience must contain our client id). THE CPR IS NEVER STORED — what is stored is HMAC-SHA256(secret, sub), so the uniqueness constraint that stops one identity backing two accounts works without the service ever holding the identifier. An identity already bound to SOMEBODY ELSE is `409 cprAlreadyBound`; re-verifying an identity already bound to YOU succeeds, because a phone retrying a request it never saw the answer to must not be told it failed. D5 killed the machine-code error body the legacy endpoint had (quirk A5) — every endpoint has codes now. With `withName` ("Verificér med navn"), the same token's `name` comes back as `nameOffer` for `PUT /me/verified-name`, so one MitID does both; nothing of it is stored here.
          */
         post: {
             parameters: {
@@ -6912,7 +6912,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["IdentityVerificationBodyInput"];
+                    "application/json": components["schemas"]["VerifyIdentityBodyInput"];
                 };
             };
             responses: {
@@ -7320,7 +7320,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["MitidAppFlowCompleteBodyInput"];
+                    "application/json": components["schemas"]["VerifyIdentityAppFlowCompleteBodyInput"];
                 };
             };
             responses: {
@@ -51130,12 +51130,21 @@ export interface components {
         IdentityVerificationBodyInput: {
             idToken: string;
         };
+        VerifyIdentityBodyInput: {
+            idToken: string;
+            withName?: boolean;
+        };
         MitidTakeoverBodyInput: {
             token: string;
         };
         MitidAppFlowCompleteBodyInput: {
             code: string;
             state: string;
+        };
+        VerifyIdentityAppFlowCompleteBodyInput: {
+            code: string;
+            state: string;
+            withName?: boolean;
         };
         GroupCreationRequestBodyInput: {
             firstName?: string;
@@ -53866,6 +53875,7 @@ export interface components {
             /** Format: date-time */
             verifiedAt: string;
             completed: components["schemas"]["VerificationCompleted"];
+            nameOffer: components["schemas"]["VerifiedNameOffer"] | null;
         };
         MitidAppFlow: {
             authorizeUrl: string;

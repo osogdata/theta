@@ -43,6 +43,8 @@ import {
   ActivationStatusSchema,
   AuthenticatedSessionSchema,
   IdentityVerificationBodySchema,
+  VerifyIdentityBodySchema,
+  VerifyIdentityAppFlowCompleteBodySchema,
   IdentityVerificationSchema,
   MitidAppFlowCompleteBodySchema,
   MitidTakeoverBodySchema,
@@ -661,8 +663,11 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       "re-verifying an identity already bound to YOU succeeds, because a " +
       "phone retrying a request it never saw the answer to must not be told " +
       "it failed. D5 killed the machine-code error body the legacy endpoint " +
-      "had (quirk A5) — every endpoint has codes now.",
-    schema: { body: IdentityVerificationBodySchema },
+      "had (quirk A5) — every endpoint has codes now. With `withName` " +
+      "(\"Verificér med navn\"), the same token's `name` comes back as " +
+      "`nameOffer` for `PUT /me/verified-name`, so one MitID does both; " +
+      "nothing of it is stored here.",
+    schema: { body: VerifyIdentityBodySchema },
     response: { data: IdentityVerificationSchema },
     handler: async (request) => {
       const viewer = request.optionalUser();
@@ -672,8 +677,10 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       // see `requireMitidConfig`.
       const cfg = requireMitidConfig(request.id);
 
-      const verifiedAt = await verifyAndBind(request, viewer.id, cfg, request.body.idToken);
-      return ok({ verifiedAt, completed: await afterVerified(request, viewer.id) });
+      const { verifiedAt, nameOffer } = await verifyAndBind(request, viewer.id, cfg, request.body.idToken, {
+        withName: request.body.withName === true,
+      });
+      return ok({ verifiedAt, completed: await afterVerified(request, viewer.id), nameOffer });
     },
   });
 
@@ -736,7 +743,7 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       "expired (15 minutes) or future state, a refused exchange, an invalid " +
       "token and a wrong nonce are all `422 validationFailed`; an identity " +
       "bound to somebody else is `409 cprAlreadyBound`.",
-    schema: { body: MitidAppFlowCompleteBodySchema },
+    schema: { body: VerifyIdentityAppFlowCompleteBodySchema },
     response: { data: IdentityVerificationSchema },
     handler: async (request) => {
       const viewer = request.optionalUser();
@@ -744,9 +751,12 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       const cfg = requireMitidConfig(request.id);
       const attempt = chargeAuthAttempt(request, "mitidAppFlow", String(viewer.id));
       const { idToken, nonce } = await appFlowIdToken(request, cfg, viewer.id, request.body);
-      const verifiedAt = await verifyAndBind(request, viewer.id, cfg, idToken, nonce);
+      const { verifiedAt, nameOffer } = await verifyAndBind(request, viewer.id, cfg, idToken, {
+        nonce,
+        withName: request.body.withName === true,
+      });
       attempt.succeeded();
-      return ok({ verifiedAt, completed: await afterVerified(request, viewer.id) });
+      return ok({ verifiedAt, completed: await afterVerified(request, viewer.id), nameOffer });
     },
   });
 
@@ -848,7 +858,11 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
           reportError(err, { requestId: request.id, where: "mitid-moved-mail" });
         }
       }
-      return ok({ verifiedAt: moved.verifiedAt.toISOString(), completed: await afterVerified(request, viewer.id) });
+      return ok({
+        verifiedAt: moved.verifiedAt.toISOString(),
+        completed: await afterVerified(request, viewer.id),
+        nameOffer: nameOfferFor(cfg, viewer.id, claim.legalName ?? null),
+      });
     },
   });
 
@@ -1024,10 +1038,40 @@ async function verifyAndBind(
   viewerId: number,
   cfg: MitidConfig,
   idToken: string,
-  nonce?: string,
-): Promise<string> {
-  const { cprHash } = await verifyMitidToken(request, cfg, idToken, nonce);
-  return bindMitid(request, viewerId, cfg, cprHash);
+  opts: { nonce?: string; withName: boolean },
+): Promise<{ verifiedAt: string; nameOffer: { token: string; words: string[] } | null }> {
+  const { cprHash, claims } = await verifyMitidToken(request, cfg, idToken, opts.nonce);
+  /**
+   * "Verificér med navn": the name is read from this same token and sealed
+   * for the pick, so no second MitID. A missing or one-word name does not
+   * undo the verification; the person is verified, with no offer.
+   */
+  const legalName = opts.withName ? usableLegalName(request, claims) : null;
+  const verifiedAt = await bindMitid(request, viewerId, cfg, cprHash, legalName);
+  return { verifiedAt, nameOffer: nameOfferFor(cfg, viewerId, legalName) };
+}
+
+/** MitID's `name`, normalised, when it has at least two words; otherwise `null` (a missing one reported). */
+function usableLegalName(request: FastifyRequest, claims: Record<string, unknown>): string | null {
+  const legalName = typeof claims.name === "string" ? normaliseLegalName(claims.name) : "";
+  if (legalName === "") {
+    // Which claims came, never their values: how a missing `name` is debugged.
+    reportError(new Error(`MitID token without a name (claims: ${Object.keys(claims).sort().join(",")})`), {
+      requestId: request.id,
+      where: "mitid-name",
+    });
+    return null;
+  }
+  return legalNameWords(legalName).length >= 2 ? legalName : null;
+}
+
+function nameOfferFor(
+  cfg: MitidConfig,
+  viewerId: number,
+  legalName: string | null,
+): { token: string; words: string[] } | null {
+  if (legalName === null) return null;
+  return { token: sealVerifiedName(cfg.cprHmacSecret, { userId: viewerId, legalName }), words: legalNameWords(legalName) };
 }
 
 /**
@@ -1199,6 +1243,7 @@ async function bindMitid(
   viewerId: number,
   cfg: MitidConfig,
   cprHash: string,
+  legalName: string | null = null,
 ): Promise<string> {
   /**
    * ONLY THE HMAC IS KEPT (OSO-1577). A token may also carry `uuid`, the MitID
@@ -1231,7 +1276,12 @@ async function bindMitid(
               message: t(authMessages).mitidTakeoverOffer(maskEmail(holder.email)),
               takeover: {
                 maskedEmail: maskEmail(holder.email),
-                token: sealTakeover(cfg.cprHmacSecret, { userId: viewerId, ownerId: owner, cprHash }),
+                token: sealTakeover(cfg.cprHmacSecret, {
+                  userId: viewerId,
+                  ownerId: owner,
+                  cprHash,
+                  ...(legalName !== null ? { legalName } : {}),
+                }),
               },
             }
           : {}),

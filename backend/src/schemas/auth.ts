@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { VerificationCompletedSchema } from "./identity-verification.ts";
+import { VerifiedNameOfferSchema } from "./verified-names.ts";
 import {
   confirmedAdultField,
   entityId,
@@ -479,6 +480,17 @@ export const IdentityVerificationBodySchema = z
   .meta({ id: "IdentityVerificationBody" });
 
 /**
+ * "Verificér med navn": the same MitID also reads the legal name for
+ * "Navn bekræftet", so the person picks their shown name straight after with
+ * no second MitID. The name is sealed into `nameOffer`, never stored here.
+ */
+const withName = z.boolean().optional();
+
+export const VerifyIdentityBodySchema = IdentityVerificationBodySchema.extend({ withName }).meta({
+  id: "VerifyIdentityBody",
+});
+
+/**
  * The result of a MitID verification.
  *
  * NOTHING IDENTIFYING IS ON IT, and that is the design rather than an
@@ -495,6 +507,13 @@ export const IdentityVerificationSchema = z
      * empty when nothing was kept.
      */
     completed: VerificationCompletedSchema,
+    /**
+     * With `withName` (or a takeover offered from such a request): the legal
+     * name's words and a sealed ten-minute token for `PUT /me/verified-name`.
+     * `null` when not asked for, or when MitID sent no usable name (the
+     * verification itself still stands).
+     */
+    nameOffer: VerifiedNameOfferSchema.nullable(),
   })
   .meta({ id: "IdentityVerification" });
 
@@ -518,4 +537,8 @@ export const MitidAppFlowCompleteBodySchema = z
     state: z.string().min(1).max(256),
   })
   .meta({ id: "MitidAppFlowCompleteBody" });
+
+export const VerifyIdentityAppFlowCompleteBodySchema = MitidAppFlowCompleteBodySchema.extend({ withName }).meta({
+  id: "VerifyIdentityAppFlowCompleteBody",
+});
 

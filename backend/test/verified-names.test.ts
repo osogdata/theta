@@ -176,6 +176,56 @@ describe("turning a confirmed name on with MitID", () => {
   });
 });
 
+describe("\"Verificér med navn\": one MitID for both", () => {
+  const verifyWithName = (userId: number, sub: string, claims?: Record<string, unknown>) =>
+    call("POST", "/me/identity-verification", userId, { idToken: idToken(sub, claims), withName: true });
+
+  it("verifies and offers the name from the same token, storing nothing until the pick", async () => {
+    const user = await createUser({ name: "Niels Chemnitz" });
+    const got = await verifyWithName(user.id, `vn-${randomUUID()}`);
+    expect(got.statusCode, got.body).toBe(201);
+    const data = JSON.parse(got.body).data as { verifiedAt: string; nameOffer: { token: string; words: string[] } | null };
+    expect(data.verifiedAt).toBeTruthy();
+    expect(data.nameOffer?.words).toEqual(["Niels", "Ørbæk", "Chemnitz"]);
+    expect(await legalNameOf(user.id)).toBeNull();
+
+    const on = await put(user.id, { token: data.nameOffer!.token, keep: [0, 2] });
+    expect(on.statusCode, on.body).toBe(200);
+    expect(await nameOf(user.id)).toMatchObject({ first_name: "Niels", last_name: "Chemnitz", name_verified: true, name_changed_at: null });
+  });
+
+  it("offers nothing without withName, and still verifies when the name is missing or one word", async () => {
+    const plain = await createUser();
+    const without = await verify(plain.id, `vn-${randomUUID()}`);
+    expect(without.statusCode).toBe(201);
+    expect(JSON.parse(without.body).data.nameOffer).toBeNull();
+
+    const oneWord = await createUser();
+    const got = await verifyWithName(oneWord.id, `vn-${randomUUID()}`, { birthdate: "1980-01-01", name: "Madonna" });
+    expect(got.statusCode, got.body).toBe(201);
+    expect(JSON.parse(got.body).data.nameOffer).toBeNull();
+
+    const nameless = await createUser();
+    const missing = await verifyWithName(nameless.id, `vn-${randomUUID()}`, { birthdate: "1980-01-01" });
+    expect(missing.statusCode, missing.body).toBe(201);
+    expect(JSON.parse(missing.body).data.nameOffer).toBeNull();
+  });
+
+  it("carries the name through a takeover, and offers it only once the move is made", async () => {
+    const sub = `vn-${randomUUID()}`;
+    const old = await createUser();
+    expect((await verify(old.id, sub)).statusCode).toBe(201);
+    const fresh = await createUser();
+    const refused = await verifyWithName(fresh.id, sub);
+    expect(refused.statusCode, refused.body).toBe(409);
+    const body = JSON.parse(refused.body) as { error: { takeover?: { token: string } } };
+    expect(JSON.stringify(body)).not.toContain("Chemnitz");
+    const moved = await call("POST", "/me/identity-verification/takeover", fresh.id, { token: body.error.takeover!.token });
+    expect(moved.statusCode, moved.body).toBe(201);
+    expect(JSON.parse(moved.body).data.nameOffer?.words).toEqual(["Niels", "Ørbæk", "Chemnitz"]);
+  });
+});
+
 describe("while a confirmed name is on", () => {
   it("refuses free text, lets other words be picked once in 30 days, and turning off starts the wait", async () => {
     const { user } = await confirmedPerson();

@@ -27,6 +27,8 @@ export interface TakeoverClaim {
   /** The account the identity verified when the offer was made. */
   ownerId: number;
   cprHash: string;
+  /** "Verificér med navn": MitID's legal name, offered for the pick once the move is made. */
+  legalName?: string;
 }
 
 function key(secret: string): Buffer {
@@ -36,7 +38,7 @@ function key(secret: string): Buffer {
 export function sealTakeover(secret: string, claim: TakeoverClaim, now = Date.now()): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key(secret), iv);
-  const body = JSON.stringify({ u: claim.userId, o: claim.ownerId, h: claim.cprHash, e: Math.floor(now / 1000) + TAKEOVER_TTL_S });
+  const body = JSON.stringify({ u: claim.userId, o: claim.ownerId, h: claim.cprHash, n: claim.legalName, e: Math.floor(now / 1000) + TAKEOVER_TTL_S });
   const sealed = Buffer.concat([cipher.update(body, "utf8"), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), sealed]).toString("base64url");
 }
@@ -50,10 +52,11 @@ export function openTakeover(secret: string, token: string, now = Date.now()): T
     decipher.setAuthTag(raw.subarray(12, 28));
     const body: unknown = JSON.parse(Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString("utf8"));
     if (typeof body !== "object" || body === null) return null;
-    const { u, o, h, e } = body as Record<string, unknown>;
+    const { u, o, h, n, e } = body as Record<string, unknown>;
     if (typeof u !== "number" || typeof o !== "number" || typeof h !== "string" || typeof e !== "number") return null;
+    if (n !== undefined && typeof n !== "string") return null;
     if (e < Math.floor(now / 1000)) return null;
-    return { userId: u, ownerId: o, cprHash: h };
+    return { userId: u, ownerId: o, cprHash: h, ...(n !== undefined ? { legalName: n } : {}) };
   } catch {
     return null;
   }
