@@ -161,9 +161,10 @@ export function CommentComposer({
    * Hidden while it is sent, because the placeholder in the thread already
    * shows the reply — which `useCreateComment` draws only once it knows who is
    * writing. Without that the box stays, as it was, so the reply never
-   * vanishes from the screen.
+   * vanishes from the screen. A send paused offline shows the box again: it
+   * may wait indefinitely, and the writer must be able to cancel or copy it.
    */
-  const hidden = createReply.isPending && currentUser != null;
+  const hidden = createReply.isPending && !createReply.isPaused && currentUser != null;
 
   // Shown again with the text still in it after a refusal: the writer's place
   // is the box — unless they have already moved on to somewhere else.
