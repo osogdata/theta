@@ -130,6 +130,9 @@ export default defineMessages({
     joiningGroupChat: "Deltager …",
     joinGroupChatIntro: "Du kan læse med. Deltag for at skrive og få besked om nye beskeder.",
     joinGroupChatFailed: "Du kunne ikke komme med i chatten. Prøv igen.",
+    /** Read out once the seat has moved: joined, or left. */
+    joinedGroupChat: "Du er med i chatten",
+    leftGroupChat: "Du har forladt chatten",
     loadOlder: "Hent ældre beskeder",
     loadNewer: "Hent nyere beskeder",
 
@@ -259,6 +262,8 @@ export default defineMessages({
     joiningGroupChat: "Joining …",
     joinGroupChatIntro: "You can read along. Join to write and to hear about new messages.",
     joinGroupChatFailed: "Couldn't join the chat. Please try again.",
+    joinedGroupChat: "You're in the chat",
+    leftGroupChat: "You left the chat",
     loadOlder: "Load older messages",
     loadNewer: "Load newer messages",
 
@@ -387,6 +392,8 @@ export default defineMessages({
     joiningGroupChat: "Peqataalersoq …",
     joinGroupChatIntro: "Atuarsinnaavutit. Allassaguit oqariartuutinillu nutaanik ilisimatinneqassaguit peqataagit.",
     joinGroupChatFailed: "Oqaloqatigiinnermut peqataasinnaanngilatit. Misileeqqigit.",
+    joinedGroupChat: "Oqaloqatigiinnermut peqataavutit",
+    leftGroupChat: "Oqaloqatigiinneq qimavat",
     loadOlder: "Oqariartuutit pisoqaanerusut aakkit",
     loadNewer: "Oqariartuutit nutaanerusut aakkit",
 
@@ -422,5 +429,6 @@ export default defineMessages({
     "repliedTo", "repliedYouSelf", "repliedSelf", "repliedGoneYou", "repliedGone", "quoteLabel",
     "quoteLabelYou",
     "joinGroupChat", "joinGroupChatFailed", "joinGroupChatIntro", "joiningGroupChat",
+    "joinedGroupChat", "leftGroupChat",
   ],
 });

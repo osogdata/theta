@@ -633,6 +633,7 @@ export function ThreadScreen({
             showAvatar={item.showAvatar}
             highlighted={highlight === item.message.id}
             marked={find?.messageId === item.message.id ? find.words : undefined}
+            preview={conversation?.preview === true}
             {...bubbleHandlers}
           />
         );

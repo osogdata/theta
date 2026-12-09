@@ -102,6 +102,18 @@ describe("GroupChatPage", () => {
     expect(screen.getByRole("heading", { name: "Chat" })).toBeInTheDocument();
   });
 
+  it("scrolls the page once, so the chat's bottom (the join bar or the composer) is in view", async () => {
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    try {
+      await renderPage();
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(scroll).toHaveBeenCalledWith({ block: "end" });
+      expect(scroll.mock.contexts[0]).toBe(screen.getByTestId("thread").parentElement);
+    } finally {
+      scroll.mockRestore();
+    }
+  });
+
   it("reaches the chat by the group's number too, as the opt-in notice links it", async () => {
     state.group = group({ slug: "5" });
     await renderPage("5");

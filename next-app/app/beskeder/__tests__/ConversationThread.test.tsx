@@ -853,6 +853,25 @@ describe("ConversationThread — a group chat's preview", () => {
     const join = screen.getByRole("button", { name: "Deltag i chatten" });
     expect(document.activeElement).toBe(join);
     expect(screen.queryByRole("textbox", { name: COMPOSER })).toBeNull();
+    expect(screen.getByText("Du har forladt chatten").closest('[role="status"]')).not.toBeNull();
+  });
+
+  it("a double click on Deltag i chatten joins once", () => {
+    stub.conversation = preview();
+    held([1], null);
+    renderThread();
+    const button = screen.getByRole("button", { name: "Deltag i chatten" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(joinMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("a preview's reaction pills are counts, not buttons: who reacted is for the seated", () => {
+    stub.conversation = preview();
+    stub.messages = [{ ...makeMessage(1), reactions: [{ emoji: "👍", count: 1, mine: false, url: null }] }];
+    renderThread();
+    expect(screen.queryByRole("button", { name: "👍 1" })).toBeNull();
+    expect(screen.getByText("👍 1")).toBeInTheDocument();
   });
 
   it("keeps focus on the button while the join is on its way, and ignores a second press", () => {
@@ -897,6 +916,7 @@ describe("ConversationThread — a group chat's preview", () => {
     });
     expect(screen.queryByRole("button", { name: "Deltag i chatten" })).toBeNull();
     expect(screen.getByRole("textbox", { name: COMPOSER })).toBeInTheDocument();
+    expect(screen.getByText("Du er med i chatten").closest('[role="status"]')).not.toBeNull();
   });
 });
 

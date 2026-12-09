@@ -28,6 +28,9 @@ export function JoinGroupChatBar({
   const t = useT(m);
   const join = useJoinGroupChat(conversation.id);
   const button = useRef<HTMLButtonElement>(null);
+  // One press, one join: `isPending` is only seen after the next render, and
+  // a double click lands both presses before it.
+  const sending = useRef(false);
   useEffect(() => {
     if (autoFocus) button.current?.focus();
   }, [autoFocus]);
@@ -43,9 +46,16 @@ export function JoinGroupChatBar({
         ref={button}
         aria-disabled={join.isPending || undefined}
         onClick={() => {
-          if (!join.isPending) join.mutate();
+          if (join.isPending || sending.current) return;
+          sending.current = true;
+          join.mutate(undefined, {
+            onSettled: () => {
+              sending.current = false;
+            },
+          });
         }}
-        className="aria-disabled:opacity-50 aria-disabled:cursor-default"
+        // 44px under a finger (WCAG 2.5.5), as the house's tap targets.
+        className="aria-disabled:opacity-50 aria-disabled:cursor-default max-sm:min-h-11 pointer-coarse:min-h-11"
       >
         {join.isPending ? t.joiningGroupChat : t.joinGroupChat}
       </Button>

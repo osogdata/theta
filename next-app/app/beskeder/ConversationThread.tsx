@@ -27,6 +27,7 @@ import { ReplyComposerBar } from "./MessageQuote";
 import { RequestBanner } from "./RequestBanner";
 import { JoinGroupChatBar } from "./JoinGroupChatBar";
 import { NewArrivalsAnnouncer } from "@/components/NewArrivalsAnnouncer";
+import { useLiveAnnouncer } from "@/lib/hooks/useLiveAnnouncer";
 import { ConversationThreadLoading } from "@/components/PageLoading";
 import { Loader, useLoadGate } from "@/components/ui/Loading";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -175,6 +176,12 @@ export function ConversationThread({
 
   const [loadingOlder, setLoadingOlder] = useState(false);
   const t = useT(m);
+  // A seat that moved (above) is said, too: the focus lands on a field or a button, which tells nobody that
+  // the seat moved (WCAG 4.1.3).
+  const { ref: seatRegion, announce: announceSeat } = useLiveAnnouncer(0);
+  useEffect(() => {
+    if (seatMoved) announceSeat(seatMoved === "joined" ? t.joinedGroupChat : t.leftGroupChat);
+  }, [seatMoved, announceSeat, t]);
   const tv = useT(verificationGate);
   const locale = useLocale();
   const [olderError, setOlderError] = useState<string | null>(null);
@@ -701,6 +708,7 @@ export function ConversationThread({
         at={(m) => m.createdAt}
         say={t.newMessagesArrived}
       />
+      <div ref={seatRegion} role="status" aria-live="polite" className="sr-only" />
 
       <div
         ref={setScroller}
@@ -763,6 +771,7 @@ export function ConversationThread({
               row={row}
               marked={message.id === findId ? find?.words : undefined}
               selfId={selfId}
+              preview={conversation.preview}
             />
           ))}
 

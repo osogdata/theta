@@ -1,6 +1,6 @@
 "use client";
 
-import { use } from "react";
+import { use, useCallback } from "react";
 import Link from "next/link";
 import { useV1Group } from "@/lib/hooks/useGroupPage";
 import { useGroupChat } from "@/lib/hooks/useGroupChat";
@@ -33,6 +33,18 @@ export default function GroupChatPage({ params }: { params: Promise<{ slug: stri
   // Members only — a public group's outsiders read its posts, never its chat.
   const member = group?.viewerMembership?.status === "active";
   const chat = useGroupChat(slug, member);
+  /**
+   * THE WAY IN, IN VIEW ON ARRIVAL. The card sits under the group's cover,
+   * card and tabs, and a tab keeps the scroll (`scroll={false}`), so its
+   * bottom, where "Deltag i chatten" or the composer stands, opened below
+   * the fold. Sizing the card from where it starts left a strip on a
+   * computer (cover, card and tabs fill most of the screen); so the page is scrolled
+   * once, as the chat arrives, until the card's bottom meets the screen's;
+   * at its `100dvh - 14rem` its top, with the ⋯, is in view as well.
+   */
+  const intoView = useCallback((card: HTMLDivElement | null) => {
+    card?.scrollIntoView({ block: "end" });
+  }, []);
 
   if (!group) return null;
 
@@ -73,7 +85,7 @@ export default function GroupChatPage({ params }: { params: Promise<{ slug: stri
         // The thread is shell-less: it needs a bounded flex column to scroll
         // in, as the dock's window gives it — here the room under the group's
         // tabs, never less than a usable strip and never taller than reads well.
-        <Card className="flex flex-col h-[calc(100dvh-14rem)] min-h-96 max-h-[48rem]">
+        <Card ref={intoView} className="flex flex-col h-[calc(100dvh-14rem)] min-h-96 max-h-[48rem]">
           <ConversationThread
             conversationId={conversationId}
             // A page of the group: the caret stays where the reader put it.

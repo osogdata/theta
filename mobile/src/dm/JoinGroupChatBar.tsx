@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { Button } from "../ui/Button";
@@ -24,8 +24,12 @@ export function JoinGroupChatBar({ conversation, bottomInset }: { conversation: 
   const join = useJoinGroupChat();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  // One tap, one join: `busy` only disables the button after the next render,
+  // and a quick double tap lands both before it.
+  const sending = useRef(false);
   const onJoin = async () => {
-    if (busy) return;
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     setFailed(false);
     try {
@@ -35,6 +39,7 @@ export function JoinGroupChatBar({ conversation, bottomInset }: { conversation: 
       // verification sheet, which is the whole answer — no "failed" under it.
       if (!refusalCode(e)) setFailed(true);
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -42,7 +47,7 @@ export function JoinGroupChatBar({ conversation, bottomInset }: { conversation: 
     <View style={[styles.bar, { backgroundColor: t.bg, borderTopColor: t.border, paddingBottom: bottomInset + 8 }]}>
       <View style={styles.row}>
         <Text style={[styles.intro, { color: t.muted }]}>{tm.joinGroupChatIntro}</Text>
-        <Button label={busy ? tm.joiningGroupChat : tm.joinGroupChat} size="small" busy={busy} onPress={onJoin} />
+        <Button label={busy ? tm.joiningGroupChat : tm.joinGroupChat} size="small" busy={busy} onPress={onJoin} style={styles.join} />
       </View>
       {failed && (
         // Said as it appears, without moving the focus (WCAG 4.1.3).
@@ -59,5 +64,7 @@ const styles = StyleSheet.create({
   bar: { paddingHorizontal: 10, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, gap: 6 },
   row: { flexDirection: "row", alignItems: "center", gap: 12 },
   intro: { flex: 1, fontSize: 14, lineHeight: 19 },
+  // A small button's look, at a finger's 44pt (WCAG 2.5.5).
+  join: { minHeight: 44 },
   failed: { fontSize: 13 },
 });

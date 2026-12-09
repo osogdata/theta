@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActionMenuItem } from "@/components/ui/ActionMenu";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { RowMenu } from "@/components/RowMenu";
+import { focusAfterRow, RowMenu } from "@/components/RowMenu";
 import { BodyPortal } from "@/components/BodyPortal";
 import {
   useLeaveConversation,
@@ -16,6 +16,7 @@ import { MUTE_CHOICES, useUnmuteLabel } from "@/lib/conversationMute";
 import { showNotice } from "@/lib/notice";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/dmsMenu";
+import md from "@/lib/i18n/messages/dms";
 import mm from "@/lib/i18n/messages/cMessages";
 import mu from "@/lib/i18n/messages/cUnread";
 import common from "@/lib/i18n/messages/common";
@@ -34,6 +35,10 @@ import common from "@/lib/i18n/messages/common";
  * dropdown the question is a dialog over a dropdown that must stay open under
  * it, so the dropdown is told (`onHold`) to stop closing on outside presses and Escape meanwhile,
  * until the question is answered or the row is gone.
+ *
+ * "Forlad chatten" takes the row, and its ⋯, at once: focus goes on to the
+ * next row's ⋯ (`focusAfterRow`, as a notification's Slet), the list says
+ * where (`data-conversation-list`), and a notice says it was done.
  */
 export function ConversationRowMenu({
   conversation,
@@ -51,9 +56,11 @@ export function ConversationRowMenu({
   inDropdown?: boolean;
 }) {
   const t = useT(m);
+  const td = useT(md);
   const tm = useT(mm);
   const tu = useT(mu);
   const tc = useT(common);
+  const ref = useRef<HTMLSpanElement>(null);
   const { id, can, isRequest } = conversation;
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<"main" | "mute">("main");
@@ -120,7 +127,16 @@ export function ConversationRowMenu({
               <ActionMenuItem
                 key="leave"
                 destructive
-                onSelect={() => leave.mutate(undefined, { onError: () => showNotice(t.leaveFailed) })}
+                // Focus is moved on, not back to this row's ⋯, which is going.
+                keepOpen
+                onSelect={() => {
+                  focusAfterRow(ref.current, "[data-conversation-list]", "[data-conversation-menu]");
+                  // The promise, not `mutate`'s callbacks: those go with the row.
+                  leave.mutateAsync().then(
+                    () => showNotice(td.leftGroupChat),
+                    () => showNotice(t.leaveFailed),
+                  );
+                }}
               >
                 {t.leaveGroupChat}
               </ActionMenuItem>
@@ -132,7 +148,7 @@ export function ConversationRowMenu({
         ];
 
   return (
-    <>
+    <span ref={ref} data-conversation-menu className="contents">
       <RowMenu
         label={t.rowActions(title)}
         open={open}
@@ -169,6 +185,6 @@ export function ConversationRowMenu({
           />
         </BodyPortal>
       )}
-    </>
+    </span>
   );
 }

@@ -548,8 +548,11 @@ export function useConversationThread(id: number, limit = 50, around: number | n
     // The server owns the cadence (D12): changing it is a backend deploy, not
     // an App Store release. The visibility check is what actually pauses a
     // backgrounded tab — in TanStack v5 `refetchIntervalInBackground: false`
-    // alone does not — so the two must stay together.
-    refetchInterval: () =>
+    // alone does not — so the two must stay together. A 404 is an answer
+    // (the conversation is gone, or the seat): asked again it stays one, so
+    // the poll stops until something else reads it again (a focus, a reload).
+    refetchInterval: (query) =>
+      !isThetaError(query.state.error, "notFound") &&
       typeof document !== "undefined" && document.visibilityState !== "hidden"
         ? (threadStores(queryClient).get(id)?.pollAfterMs ?? FALLBACK_POLL_MS)
         : (false as const),
