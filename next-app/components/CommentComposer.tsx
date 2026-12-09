@@ -157,9 +157,20 @@ export function CommentComposer({
    */
   const createReply = useCreateComment({ rootPostId: postId, postedTo: target });
 
-  // Shown again with the text still in it after a refusal: the writer's place is the box.
+  /**
+   * Hidden while it is sent, because the placeholder in the thread already
+   * shows the reply — which `useCreateComment` draws only once it knows who is
+   * writing. Without that the box stays, as it was, so the reply never
+   * vanishes from the screen.
+   */
+  const hidden = createReply.isPending && currentUser != null;
+
+  // Shown again with the text still in it after a refusal: the writer's place
+  // is the box — unless they have already moved on to somewhere else.
   useEffect(() => {
-    if (createReply.isError) mentionRef.current?.focus();
+    if (!createReply.isError) return;
+    const active = document.activeElement;
+    if (!active || active === document.body) mentionRef.current?.focus();
   }, [createReply.isError]);
 
   const submit = () => {
@@ -188,8 +199,8 @@ export function CommentComposer({
          * optimistic reply that already shows what was typed. That reads as
          * "did this send blank?" for exactly as long as the request takes.
          * Keeping it open and full instead showed the reply twice, the box
-         * and the placeholder (2026-12-09). So the box is HIDDEN while
-         * `createReply.isPending`, with everything still in it, and clear
+         * and the placeholder (2026-12-09). So the box is HIDDEN while it is
+         * sent (`hidden`), with everything still in it, and clear
          * and close happen together once the server confirms.
          *
          * The composer closes only once the reply is really written, same as
@@ -252,7 +263,7 @@ export function CommentComposer({
   );
 
   return (
-    <div ref={rootRef} className={`${createReply.isPending ? "hidden" : "flex"} items-start gap-2 pt-2`}>
+    <div ref={rootRef} className={`${hidden ? "hidden" : "flex"} items-start gap-2 pt-2`}>
       {anonymous ? (
         <AnonymousFace />
       ) : currentUserId != null && currentUser && (

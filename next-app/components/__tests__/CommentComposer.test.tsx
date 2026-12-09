@@ -280,4 +280,30 @@ describe("CommentComposer — while the reply is being sent", () => {
     expect(box().textContent).toBe("ja tak");
     expect(document.activeElement).toBe(box());
   });
+
+  it("leaves focus where the writer went while the reply was being sent", async () => {
+    let refuse!: () => void;
+    server.use(
+      http.post(
+        "/api/v1/posts/:id/comments",
+        () =>
+          new Promise<Response>((resolve) => {
+            refuse = () =>
+              resolve(HttpResponse.json({ error: { code: "internal", message: "nej" }, meta }, { status: 500 }));
+          }),
+      ),
+    );
+    renderComposer();
+    const elsewhere = document.body.appendChild(document.createElement("input"));
+    box().textContent = "ja tak";
+    fireEvent.input(box());
+    fireEvent.click(screen.getByLabelText("Send svar"));
+    await waitFor(() => expect(root()).toHaveClass("hidden"));
+
+    elsewhere.focus();
+    refuse();
+    await screen.findByRole("alert");
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
 });
