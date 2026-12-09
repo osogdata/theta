@@ -53,7 +53,13 @@ type Res = Awaited<ReturnType<FastifyInstance["inject"]>>;
 function call(
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   url: string,
-  opts: { cookie?: string; bearer?: string; payload?: unknown; client?: string; headers?: Record<string, string> } = {},
+  opts: {
+    cookie?: string | undefined;
+    bearer?: string;
+    payload?: unknown;
+    client?: string;
+    headers?: Record<string, string> | undefined;
+  } = {},
 ): Promise<Res> {
   const headers: Record<string, string> = {
     "x-theta-client": opts.client ?? CLIENT["x-theta-client"],
@@ -381,7 +387,7 @@ describe("the pending gate", () => {
    */
   const acting: Record<
     string,
-    (user: SeededUser) => Promise<{ redeem: (cookie?: string) => Promise<Res>; acted: () => Promise<number> }>
+    (user: SeededUser) => Promise<{ redeem: (cookie?: string, headers?: Record<string, string>) => Promise<Res>; acted: () => Promise<number> }>
   > = {
     "POST /group-creation-requests/redeem-code": async (user) => {
       const email = user.email.toLowerCase();
@@ -389,8 +395,8 @@ describe("the pending gate", () => {
       await call("POST", "/group-creation-requests", { payload: form });
       const code = /^(\d{6})$/m.exec(outbox.to(email).at(-1)!.text)![1];
       return {
-        redeem: (cookie) =>
-          call("POST", "/group-creation-requests/redeem-code", { ...(cookie ? { cookie } : {}), payload: { email, code } }),
+        redeem: (cookie, headers) =>
+          call("POST", "/group-creation-requests/redeem-code", { cookie, headers, payload: { email, code } }),
         acted: async () => (await admin`SELECT 1 FROM groups WHERE name = ${form.groupName}`).length,
       };
     },
@@ -400,7 +406,7 @@ describe("the pending gate", () => {
       await call("POST", "/group-creation-requests", { payload: form });
       const token = /\/opret-faellesskab\/bekraeft\/(\S+)/.exec(outbox.to(email).at(-1)!.text)![1];
       return {
-        redeem: (cookie) => call("POST", "/group-creation-requests/redeem", { ...(cookie ? { cookie } : {}), payload: { token } }),
+        redeem: (cookie, headers) => call("POST", "/group-creation-requests/redeem", { cookie, headers, payload: { token } }),
         acted: async () => (await admin`SELECT 1 FROM groups WHERE name = ${form.groupName}`).length,
       };
     },
@@ -426,7 +432,7 @@ describe("the pending gate", () => {
       });
       const token = /\/tilmelding\/(k[0-9]+\.[a-f0-9]+)/.exec(outbox.to(user.email).at(-1)!.text)![1];
       return {
-        redeem: (cookie) => call("POST", "/event-signups/redeem", { ...(cookie ? { cookie } : {}), payload: { token } }),
+        redeem: (cookie, headers) => call("POST", "/event-signups/redeem", { cookie, headers, payload: { token } }),
         acted: async () =>
           (await admin`SELECT 1 FROM event_rsvps WHERE event_id = ${eventId} AND user_id = ${user.id}`).length +
           (await admin`SELECT 1 FROM memberships WHERE group_id = ${group.id} AND user_id = ${user.id}`).length +
@@ -457,6 +463,42 @@ describe("the pending gate", () => {
     // Spent now: a third press acts no more.
     expect((await flow.redeem(cookieOf(done))).statusCode).toBeGreaterThanOrEqual(400);
     expect(await flow.acted()).toBe(once);
+  });
+
+  /**
+   * WHOSE STAMP A REDEEM CARRIES OVER (`startSession`'s `carryTwoStep`): only
+   * a full session of the SAME account, of the SAME kind. The account's own
+   * web session, sent from the browser, carries it (the control); another
+   * account's full session, or the account's web session sent without an
+   * `Origin` (the app's kind), does not.
+   */
+  it.each(Object.keys(acting))("%s carries the stamp of the account's own web session", async (name) => {
+    const user = await account();
+    await enrol(user);
+    const flow = await acting[name]!(user);
+    const res = await flow.redeem(user.cookie, BROWSER);
+    expect(res.statusCode, res.body).toBe(200);
+    expect(await flow.acted()).toBeGreaterThan(0);
+  });
+
+  it.each(Object.keys(acting))("%s carries no stamp from another account's full session", async (name) => {
+    const user = await account();
+    await enrol(user);
+    const other = await account();
+    await enrol(other);
+    const flow = await acting[name]!(user);
+    const res = await flow.redeem(other.cookie, BROWSER);
+    expect(errorOf(res)?.code, res.body).toBe("twoStepRequired");
+    expect(await flow.acted()).toBe(0);
+  });
+
+  it.each(Object.keys(acting))("%s carries no stamp from a web session to the app's kind", async (name) => {
+    const user = await account();
+    await enrol(user);
+    const flow = await acting[name]!(user);
+    const res = await flow.redeem(user.cookie);
+    expect(errorOf(res)?.code, res.body).toBe("twoStepRequired");
+    expect(await flow.acted()).toBe(0);
   });
 
   it("lets a pending session unregister its own device as it signs out, and nobody else's", async () => {
@@ -599,8 +641,11 @@ describe("the pending gate", () => {
     const user = await account();
     await enrol(user);
     const reset = await createEmailToken({ userId: user.id, email: user.email, scope: "password_reset" });
+    // From the browser: the same kind as the web session held, so only the
+    // missing `carryTwoStep` keeps the stamp from carrying over.
     const byReset = await call("POST", "/password-resets/redeem", {
       cookie: user.cookie,
+      headers: BROWSER,
       payload: { token: reset, password: "endnu-mere-hemmeligt-456" },
     });
     expect(byReset.statusCode, byReset.body).toBe(200);
@@ -613,7 +658,11 @@ describe("the pending gate", () => {
     await enrol(user);
     await call("POST", "/login-codes", { cookie: user.cookie, payload: { email: user.email } });
     const code = /^(\d{6})$/m.exec(outbox.to(user.email).at(-1)!.text)![1];
-    const byCode = await call("POST", "/login-codes/redeem", { cookie: user.cookie, payload: { email: user.email, code } });
+    const byCode = await call("POST", "/login-codes/redeem", {
+      cookie: user.cookie,
+      headers: BROWSER,
+      payload: { email: user.email, code },
+    });
     expect(byCode.statusCode, byCode.body).toBe(200);
     expect(byCode.json().data.twoStepRequired).toBe(true);
     expect((await call("GET", "/me/two-step", { cookie: cookieOf(byCode) })).json().data.pending).toBe(true);
