@@ -1544,7 +1544,8 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
           } catch (error) {
             const code = sqlStateOf(error);
             // P0002: a plain conversation the viewer sits in. 42501: the
-            // membership ended between the check above and the join.
+            // membership ended, or an admin deleted the chat, between the
+            // check above and the join.
             if (code === "P0002") {
               throw new Problem("validationFailed", { message: t(conversationMessages).notAGroupChat });
             }

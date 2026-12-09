@@ -438,4 +438,35 @@ describe("a membership ending while its group's chat is created", () => {
     expect(res.statusCode, res.body).toBe(403);
     expect(await seated()).toBe(false);
   });
+
+  // `app_join_group_chat` takes turns with `app_delete_group_chat` (0175) on
+  // the chat's lock: a join that waited on a delete finds no chat to join.
+  for (const reported of [false, true]) {
+    it(`refuses a join that waited on the chat's delete — ${reported ? "kept for a report" : "deleted"}`, async () => {
+      const { owner, group, createChat } = await scenario();
+      await held.begin(createChat);
+      const [chat] = await admin<{ id: string }[]>`SELECT id FROM conversations WHERE group_id = ${group.id}`;
+      const chatId = Number(chat!.id);
+      const member = await createUser();
+      await createMembership(member.id, group.id);
+      if (reported) {
+        await admin`
+          INSERT INTO dm_reports (conversation_id, reported_user_id, reported_by_id, group_id, reason, messages_snapshot, status)
+          VALUES (${chatId}, ${owner.id}, ${member.id}, ${group.id}, 'spam', '[]'::jsonb, 'pending')`;
+      }
+      const res = await race(
+        group.id,
+        async (tx) => {
+          await tx`SELECT set_config('app.user_id', ${String(owner.id)}, true)`;
+          await tx`SELECT app_delete_group_chat(${group.id})`;
+        },
+        async () =>
+          app.inject({ method: "POST", url: `/api/v1/conversations/${chatId}/join`, headers: await authFor(member.id) }),
+      );
+      expect(res.statusCode, res.body).toBe(404);
+      const [row] = await admin<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM conversation_participants WHERE conversation_id = ${chatId} AND user_id = ${member.id}`;
+      expect(row?.n).toBe(0);
+    });
+  }
 });

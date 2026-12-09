@@ -154,6 +154,17 @@ BEGIN
     RAISE EXCEPTION 'app_join_group_chat: not a group chat' USING ERRCODE = 'P0002';
   END IF;
 
+  -- Take turns with `app_delete_group_chat` (0175), which holds this lock
+  -- exclusively while it deletes the chat or detaches it for a report. The
+  -- re-read then sees what the delete left: no chat, or a detached one, which
+  -- is nobody's to join (42501, a 404), instead of a seat in a report's
+  -- conversation or a foreign-key error.
+  PERFORM pg_advisory_xact_lock_shared(hashtextextended('group_chat:' || g::text, 0));
+  PERFORM 1 FROM conversations c WHERE c.id = p_conversation_id AND c.group_id = g;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'app_join_group_chat: the chat is gone' USING ERRCODE = '42501';
+  END IF;
+
   -- A soft-deleted group's chat is nobody's to join, as it is nobody's to
   -- create (`app_create_group_chat`): refused like a non-member.
   PERFORM 1 FROM memberships m
@@ -192,7 +203,7 @@ REVOKE ALL ON FUNCTION app_join_group_chat(bigint) FROM PUBLIC;--> statement-bre
 -- `can.readContent`: a public group's posts are open to outsiders, its chat
 -- is not. `conversationPreviewable` (src/db/visibility.ts) is its TS twin.
 CREATE OR REPLACE FUNCTION app_can_preview_group_chat(p_conversation_id bigint) RETURNS boolean
-  LANGUAGE sql STABLE SECURITY DEFINER
+  LANGUAGE sql STABLE SECURITY DEFINER PARALLEL SAFE
   SET search_path = public, pg_temp
 AS $$
   SELECT EXISTS (
@@ -264,40 +275,8 @@ BEGIN
   END IF;
 END $$;--> statement-breakpoint
 
--- ---------------------------------------------------------------------------
--- THE PREVIEW: an active member reads a group's chat without a seat
--- ---------------------------------------------------------------------------
---
--- Every table the conversation and its thread are assembled from admitted
--- participants only (`app_is_participant`, 0001/0006). A member who has not
--- joined has no seat, so each gets a second PERMISSIVE policy, FOR SELECT
--- only: Postgres ORs permissive policies, so a seat still reads as before,
--- and `app_can_preview_group_chat` adds the group's active members.
---
--- EACH PREVIEW POLICY REPEATS ITS TABLE'S OWN SEAT CHECK FIRST. Postgres puts
--- this policy's USING ahead of the table's own in the OR it builds, and
--- neither SECURITY DEFINER function can be inlined, so a bare
--- `app_can_preview_group_chat(…)` here was called for every row every viewer
--- read — every 1:1 DM included — before the seat check: about 3x on a long
--- thread's fingerprint poll. With the seat check first, a seated reader
--- answers on its first call and only a real previewer pays for the probe.
---
--- SELECT ONLY, AND THAT IS THE WHOLE SAFETY ARGUMENT. Every write policy on
--- these tables is untouched, so a previewer can change nothing the database
--- did not already let them change. The routes refuse them first anyway: every
--- write in routes/v1/conversations.ts and routes/v1/messages.ts starts at
--- `requireSeat` / `conversationReadable`, which ask for a seat explicitly and
--- do not lean on these policies.
---
--- `message_reactions` and `message_attachments` carry no RLS (their readers
--- apply the conversation's predicate themselves), so they need no policy here.
-CREATE POLICY conversations_group_chat_preview ON conversations FOR SELECT
-  USING (app_is_participant(id) OR app_can_preview_group_chat(id));--> statement-breakpoint
-CREATE POLICY messages_group_chat_preview ON messages FOR SELECT
-  USING (app_is_participant(conversation_id) OR app_can_preview_group_chat(conversation_id));--> statement-breakpoint
-CREATE POLICY conversation_participants_group_chat_preview ON conversation_participants FOR SELECT
-  USING (user_id = app_current_user_id() OR app_is_participant(conversation_id)
-         OR app_can_preview_group_chat(conversation_id));--> statement-breakpoint
+-- THE PREVIEW'S SELECT POLICIES are created at the end of 0194, after its
+-- one-time cleanup: see there.
 
 -- ---------------------------------------------------------------------------
 -- A GROUP'S CHAT OUTLIVES ITS LAST SEATED PERSON

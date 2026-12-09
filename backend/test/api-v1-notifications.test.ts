@@ -411,7 +411,7 @@ describe("GET /api/v1/notifications", () => {
     const [row] = body.data;
     expect(row.notificationType).toBe("group_chat_opt_in");
     expect(row.template.key).toBe("group_chat_opt_in");
-    expect(row.text).toBe(`Chatten i ${publicG.name} er nu frivillig — deltag igen, når du vil`);
+    expect(row.text).toBe(`Chatten i ${publicG.name} er nu frivillig. Deltag igen, når du vil`);
     expect(row.href).toBe(`/grupper/${publicG.id}/chat`);
   });
 

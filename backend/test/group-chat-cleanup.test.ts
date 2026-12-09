@@ -218,6 +218,31 @@ describe("app_group_chat_keep_writers", () => {
     expect(await notices([gone.id])).toEqual([]);
   });
 
+  it("removes a left seat, even a writer's, without notifying it", async () => {
+    const leaver = await createUser();
+    const { conversationId } = await oldStyleChat([leaver]);
+    await write(conversationId, leaver.id);
+    await admin`
+      UPDATE conversation_participants SET state = 'left', left_at = now()
+       WHERE conversation_id = ${conversationId} AND user_id = ${leaver.id}`;
+
+    await keepWriters();
+
+    expect(await seats(conversationId)).not.toContain(leaver.id);
+    expect(await notices([leaver.id])).toEqual([]);
+  });
+
+  it("removes the seats in a soft-deleted group's chat without notifying anyone", async () => {
+    const member = await createUser();
+    const { creator, group, conversationId } = await oldStyleChat([member]);
+    await admin`UPDATE groups SET deleted_at = now() WHERE id = ${group.id}`;
+
+    await keepWriters();
+
+    expect(await seats(conversationId)).toEqual([]);
+    expect(await notices([member.id, creator.id])).toEqual([]);
+  });
+
   it("plain DMs are untouched", async () => {
     const [ada, bo] = [await createUser(), await createUser()];
     const [conv] = await admin<{ id: string }[]>`

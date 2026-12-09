@@ -119,7 +119,7 @@ const all: Notification[] = [
   // OSO-1495: to a parent group's admins, when a sub-group's invitation brought somebody in.
   row({ type: "joined_via_sub_group", text: "Jonas Friis kom ind i Fælleshaven via Køkkenhaven", href: "/grupper/faelleshaven/admin/medlemmer", min: 60 * 50, actor: JONAS, group: HAVE }),
   // drizzle/0193: once, to whoever's group chat seat the opt-in cleanup took. No actor: the group's face.
-  row({ type: "group_chat_opt_in", text: "Chatten i Fælleshaven er nu frivillig — deltag igen, når du vil", href: "/grupper/faelleshaven/chat", min: 60 * 51, group: HAVE }),
+  row({ type: "group_chat_opt_in", text: "Chatten i Fælleshaven er nu frivillig. Deltag igen, når du vil", href: "/grupper/faelleshaven/chat", min: 60 * 51, group: HAVE }),
   row({ type: "content_flagged", text: "Anmeldt indhold i Fælleshaven", href: "/grupper/faelleshaven/admin/moderering", min: 60 * 52, group: HAVE }),
   row({ type: "pending_approval", text: "Nyt opslag venter på godkendelse i Fælleshaven", href: "/grupper/faelleshaven/admin/moderering", min: 60 * 56, group: HAVE }),
   row({ type: "dm_report", text: "Spam-anmeldelse i Fælleshaven", href: "/grupper/faelleshaven/admin/spam", min: 60 * 60, group: HAVE }),
