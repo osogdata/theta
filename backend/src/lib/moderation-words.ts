@@ -15,9 +15,14 @@
  * Scotland, Wales) all fold to the same black flag.
  */
 function foldForWordMatch(s: string): string {
+  // NFKC twice: the first maps compatibility forms (some of which become
+  // ignorable characters, such as the halfwidth Hangul filler) before the
+  // strip; the second composes a letter an ignorable character had kept
+  // apart (`a`, a combining grapheme joiner, a combining ring is `å` again).
   return s
     .normalize("NFKC")
     .replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "")
+    .normalize("NFKC")
     .toLowerCase();
 }
 

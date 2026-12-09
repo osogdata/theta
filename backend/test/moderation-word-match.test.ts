@@ -40,6 +40,11 @@ describe("matchModerationWords", () => {
     expect(matchModerationWords(words, "for\u3164budt")).toEqual(["forbudt"]);
   });
 
+  it("composes a letter an invisible character had kept apart", () => {
+    // `a`, a combining grapheme joiner, a combining ring: `å` once the joiner is gone.
+    expect(matchModerationWords(["blåbær"], "bla\u034F\u030Abær")).toEqual(["blåbær"]);
+  });
+
   it("finds a word written in fullwidth letters", () => {
     expect(matchModerationWords(words, "\uFF46\uFF4F\uFF52\uFF42\uFF55\uFF44\uFF54")).toEqual(["forbudt"]);
     expect(matchModerationWords(words, "\uFF26\uFF2F\uFF32\uFF22\uFF35\uFF24\uFF34")).toEqual(["forbudt"]);

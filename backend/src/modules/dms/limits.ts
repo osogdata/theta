@@ -90,7 +90,7 @@ export async function enforceReportLimit(
   ctx: DataContext,
   reporterId: number,
 ): Promise<void> {
-  // Locked first, so two at once cannot both count under the cap (OSO-2216).
+  // Locked before the count, so two at once cannot both count under the cap (OSO-2216).
   await lockActor(ctx, LockScope.reports, reporterId);
   const now = Date.now();
   const since = new Date(now - WINDOW_MS);

@@ -330,7 +330,7 @@ export async function moderationRoutes(app: FastifyInstance): Promise<void> {
               });
             }
 
-            // Locked first, so two at once cannot both count under the cap.
+            // Locked before the count, so two at once cannot both count under the cap.
             await lockActor(ctx, LockScope.reports, user.id);
             const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
             if ((await moderationRepo.countFlagsCreatedSince(ctx, user.id, since)) >= FLAGS_PER_DAY) {
