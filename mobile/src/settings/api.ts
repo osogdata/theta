@@ -78,9 +78,12 @@ export function settingsCalls(call: Call) {
     confirmTotp: (enrolment: string, code: string, proof?: AccountProof) =>
       call<FactorAdded>({ method: "POST", path: "/me/two-step/totp/confirm", body: { enrolment, code, ...proof } }),
     /** WebAuthn creation options for the native module (typed here until OSO-2224 is in the generated client). */
-    passkeyOptions: () => call<unknown>({ method: "POST", path: "/me/two-step/passkeys/options" }),
-    addPasskey: (credential: Record<string, unknown>, name?: string, proof?: AccountProof) =>
-      call<FactorAdded>({ method: "POST", path: "/me/two-step/passkeys", body: { credential, ...(name ? { name } : {}), ...proof } }),
+    // The FIRST passkey's proof goes with the options (OSO-2224 r1): checked before the phone makes anything.
+    // A missing or wrong one is a field-level 422, and no options are issued. `{}` while two-step is on (step-up).
+    passkeyOptions: (proof?: AccountProof) => call<unknown>({ method: "POST", path: "/me/two-step/passkeys/options", body: { ...proof } }),
+    /** 201 `{ factor, recoveryCodes }`; 409 when this passkey is already on the account. */
+    addPasskey: (credential: Record<string, unknown>, name?: string) =>
+      call<FactorAdded>({ method: "POST", path: "/me/two-step/passkeys", body: { credential, ...(name ? { name } : {}) } }),
     /** The last one turns two-step off. */
     removeTwoStepFactor: (id: number) => call<null>({ method: "DELETE", path: `/me/two-step/factors/${id}` }),
     turnOffTwoStep: () => call<null>({ method: "DELETE", path: "/me/two-step" }),

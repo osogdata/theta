@@ -114,13 +114,14 @@ export function TwoStepScreen() {
 
   const addPasskey = () =>
     act("passkey", async () => {
-      const options = (await api.passkeyOptions()).data;
+      // The account's proof first: the phone makes no passkey the server would then refuse.
+      const options = (await api.passkeyOptions(proof)).data;
       const made = await makePasskey(options);
       if ("error" in made) {
         if (made.error !== "cancelled") throw new Error(made.error);
         return;
       }
-      added((await api.addPasskey(made.credential, Device.modelName ?? undefined, proof)).data);
+      added((await api.addPasskey(made.credential, Device.modelName ?? undefined)).data);
     });
 
   const remove = (f: TwoStepFactor) =>
