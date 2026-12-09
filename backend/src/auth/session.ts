@@ -517,7 +517,9 @@ export async function resolveSession(
     app: found.appSession,
   };
   const user = toAuthUser(found.user, twoStep);
-  if (cacheable) {
+  // A pending session is never stored: its pass may land on another pod, and a
+  // cached "pending" would send the member back to the two-step step for the TTL.
+  if (cacheable && !isPending(twoStep)) {
     rememberSession(
       tokenHash,
       {
