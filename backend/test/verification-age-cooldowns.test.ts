@@ -334,8 +334,8 @@ describe("a platform admin lifts a wait", () => {
     expect(again.statusCode).toBe(422);
     const onA = await call("POST", `/admin/users/${a.id}/cooldown-resets`, staff.id, { kind: "mitid_move", note: "Forkert konto" });
     expect(onA.statusCode).toBe(422);
-    const [{ n }] = await admin<{ n: number }[]>`
+    const [logged] = await admin<{ n: number }[]>`
       SELECT count(*)::int AS n FROM cooldown_resets WHERE user_id IN (${a.id}, ${b.id}, ${c.id})`;
-    expect(n).toBe(2);
+    expect(logged!.n).toBe(2);
   });
 });
