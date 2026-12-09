@@ -645,6 +645,7 @@ function PostCardBody({
         bodyMarkdown: text,
         attachments: commentFiles.uploadIds,
         trayAttachments: tray,
+        mentionLabels: mentionRef.current?.getMentionLabels(),
         isAnonymous: anonymous,
         ownAnonymousPost: ownAnonymous,
       },

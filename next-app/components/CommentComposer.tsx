@@ -166,6 +166,7 @@ export function CommentComposer({
         bodyMarkdown: raw,
         attachments: files.uploadIds,
         trayAttachments: tray,
+        mentionLabels: mentionRef.current?.getMentionLabels(),
         isAnonymous: anonymous,
         ownAnonymousPost: own,
         // Only when it is still the link being sent — see `PostComposer`.
