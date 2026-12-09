@@ -74,8 +74,9 @@ export async function claimsFor(
        * mail (the open signup, an activation, a password reset, an event
        * sign-up, a group-creation request), or the invitation mail's own
        * token; a link an admin copied makes the account inactive until its
-       * mail is answered (OSO-2228). Accounts from Discourse were activated
-       * by its confirmation mail. A bot is active with an `.invalid` address,
+       * mail is answered (OSO-2228). Accounts migrated from Discourse, and
+       * those made through a copied link before OSO-2228, are taken as they
+       * are: there is no telling them apart. A bot is active with an `.invalid` address,
        * but never signs in here. Keep it so: an active account on an address
        * nobody confirmed would make this claim false.
        */

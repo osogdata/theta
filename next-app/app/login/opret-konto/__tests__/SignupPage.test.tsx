@@ -217,8 +217,14 @@ describe("signing up through an invitation while signed in", () => {
  * what it is for and is plainly skippable. With no date it is the old line.
  */
 describe("sign-up, the MitID step after it", () => {
-  const registered = () =>
-    http.post("/api/v1/registrations", () => HttpResponse.json({ data: { user: { id: 9, name: "Ada" }, session: null, requiresActivation: true }, meta }, { status: 201 }));
+  const session = { sessionId: "s1", token: "t", expiresAt: "2027-01-01T00:00:00.000Z" };
+  const registered = (signedIn = true) =>
+    http.post("/api/v1/registrations", () =>
+      HttpResponse.json(
+        { data: { user: { id: 9, name: "Ada" }, session: signedIn ? session : null, requiresActivation: true }, meta },
+        { status: 201 },
+      ),
+    );
   const metaWith = (verification: { requiredFrom: string | null; enforced: boolean }) =>
     http.get("/api/v1/meta", () => HttpResponse.json({ data: { verification }, meta }));
 
@@ -243,6 +249,16 @@ describe("sign-up, the MitID step after it", () => {
     server.use(registered(), metaWith({ requiredFrom: null, enforced: false }));
     await signUp();
     expect(screen.queryByText("Bekræft, at du er dig")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Kig dig omkring først" })).toBeNull();
+  });
+
+  // OSO-2228: a copied invitation link signs nobody in until the mail is answered.
+  it("offers neither MitID nor the feed while the mail is still to be answered", async () => {
+    server.use(registered(false), metaWith({ requiredFrom: "2027-01-15", enforced: false }));
+    await signUp();
+    expect(screen.getByText(/Klik på linket for at aktivere din konto/)).toBeInTheDocument();
+    expect(screen.queryByText("Bekræft, at du er dig")).toBeNull();
+    expect(screen.queryByRole("link", { name: /Verificér/ })).toBeNull();
     expect(screen.queryByRole("link", { name: "Kig dig omkring først" })).toBeNull();
   });
 });

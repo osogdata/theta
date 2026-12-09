@@ -11,6 +11,7 @@ import { ANONYMOUS, authRepo, bannedIdentitiesRepo, identityVerificationRepo, pe
 import { activateOrHoldLinkJoins } from "../../modules/verification/held.ts";
 import {
   completeHeld,
+  completeHeldOnceProven,
   type CompletedHeld,
 } from "./verification-completion.ts";
 import { isHeldBack } from "../../modules/verification/policy.ts";
@@ -97,6 +98,53 @@ export async function tellInviterOfActivation(request: FastifyRequest, userId: n
   } catch (err) {
     request.log.warn({ err }, "invitee_joined notification failed");
   }
+}
+
+type ParentJoin = { parentGroupId: number; subGroupId: number; userId: number };
+
+/**
+ * THE ADDRESS IS PROVEN, in the transaction that proved it: an activation
+ * link, or the invitation mail finishing an account a link left waiting
+ * (OSO-2228). `firstActivation` is true only for the call that flipped the
+ * account: a second signup token (the resend) spent on an active account must
+ * not tell the inviter twice, concurrently or not.
+ */
+async function turnOnProvenAccount(
+  ctx: DataContext,
+  userId: number,
+): Promise<{ firstActivation: boolean; parentJoins: ParentJoin[] }> {
+  const firstActivation = await authRepo.activateUser(ctx, userId);
+  await authRepo.ensureProfile(ctx, userId);
+  // OSO-1353: the address is proven, so its e-mail invitations are theirs.
+  await authRepo.claimEmailInvites(ctx, userId);
+  /**
+   * THE OTHER HALF OF AN OPEN-LINK SIGNUP (OSO-409). That flow creates
+   * the account inactive and its membership `invited`, because a link
+   * anybody may hold proves no address — so this mail is the proof, and
+   * this is the line that makes the person a member. Scoped to the links
+   * they actually followed, never to every `invited` row they hold: an
+   * unanswered EMAIL invitation into some other group must not be
+   * accepted on their behalf by an activation click.
+   */
+  // OSO-1495: first the parents a members-only sub-group's link requires.
+  // OSO-1577: kept as held joins instead, while the person is unverified.
+  const parentJoins = await activateOrHoldLinkJoins(ctx, userId, { parents: true });
+  return { firstActivation, parentJoins: parentJoins.map((j) => ({ ...j, userId })) };
+}
+
+/**
+ * After the proving transaction committed: tell the inviter (OSO-454),
+ * announce the parents a link joined (OSO-1495), and run what the signup form
+ * kept (`completeHeldOnceProven`). None of it can fail what has committed.
+ */
+async function afterProven(
+  request: FastifyRequest,
+  userId: number,
+  proven: { firstActivation: boolean; parentJoins: ParentJoin[] },
+): Promise<void> {
+  if (proven.firstActivation) await tellInviterOfActivation(request, userId);
+  await announceAfterSignup(request.log, proven.parentJoins);
+  await completeHeldOnceProven(userId, request.log);
 }
 
 /**
@@ -248,7 +296,54 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
           throw refuseSignup();
         }
 
-        if (await authRepo.findUserByEmail(ctx, email)) {
+        const copied = isCopiedInviteToken(body.inviteToken);
+        const existing = await authRepo.findUserByEmail(ctx, email);
+
+        /**
+         * AN ACCOUNT A LINK LEFT WAITING, FINISHED BY THE MAIL (OSO-2228).
+         * A signup through a copied link (or an open link, or an event
+         * sign-up) makes the account inactive and without a password, and
+         * mails the address. If the person clicks the invitation MAIL instead,
+         * that token proves the same address, so the account is finished
+         * here rather than refused as taken: the mailbox owner's password and
+         * name win over whatever the first form was given, the account is
+         * turned on as an activation would, and the invitation is taken up
+         * through the held join (`completeHeldOnceProven`, after commit),
+         * which copes with the `invited` row the claim just made. Any other
+         * existing account is the `409` below.
+         */
+        if (
+          existing &&
+          !copied &&
+          !existing.active &&
+          !(await authRepo.hasPassword(ctx, existing.id))
+        ) {
+          await authRepo.setPassword(ctx, existing.id, hash);
+          await authRepo.setUserName(ctx, existing.id, { firstName, lastName });
+          const proven = await turnOnProvenAccount(ctx, existing.id);
+          await identityVerificationRepo.holdJoin(ctx, {
+            userId: existing.id,
+            groupId: invite.groupId,
+            kind: "invite",
+            tokenHash,
+          });
+          // Throws, and rolls all of it back, for an account that may not hold a session.
+          const started = await startSession(ctx, reply, request, existing.id);
+          return {
+            user: userSummary({ id: existing.id, name, avatarUploadId: null, isBot: false }),
+            session: {
+              sessionId: started.sessionId,
+              ...bodyToken(request, started),
+              expiresAt: started.expiresAt.toISOString(),
+            },
+            requiresActivation: false,
+            parentJoins: [],
+            // Announced with the rest of the activation, after commit.
+            finished: proven,
+          };
+        }
+
+        if (existing) {
           /**
            * AND ONLY FOR AN INVITATION THAT NAMES NO ACCOUNT — OSO-441.
            *
@@ -287,7 +382,7 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
          * is answered (`POST /registrations/activate`), or once the person is
          * verified if verification holds them back.
          */
-        if (isCopiedInviteToken(body.inviteToken)) {
+        if (copied) {
           const pending = await authRepo.createUser(ctx, {
             firstName,
             lastName,
@@ -312,6 +407,7 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
             session: null,
             requiresActivation: true,
             parentJoins: [],
+            finished: null,
           };
         }
 
@@ -374,11 +470,13 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
           // The mailed token proved the address; a copied one returned above.
           requiresActivation: false,
           parentJoins: alsoJoined.map((p) => ({ parentGroupId: p.id, subGroupId: invite.groupId, userId: user.id })),
+          finished: null,
         };
       });
 
-      await announceAfterSignup(request.log, created.parentJoins);
-      const { parentJoins: _announced, ...signedUp } = created;
+      if (created.finished) await afterProven(request, created.user.id, created.finished);
+      else await announceAfterSignup(request.log, created.parentJoins);
+      const { parentJoins: _announced, finished: _finished, ...signedUp } = created;
       void reply.header("Location", `/api/v1/users/${created.user.id}`);
       return ok(signedUp);
     },
@@ -490,25 +588,7 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
           );
         }
 
-        // True for the one call that flipped it: a second signup token (the
-        // resend) spent on an active account must not tell the inviter twice,
-        // concurrently or not.
-        const firstActivation = await authRepo.activateUser(ctx, found.userId);
-        await authRepo.ensureProfile(ctx, found.userId);
-        // OSO-1353: this mail proved the address, so its e-mail invitations are theirs.
-        await authRepo.claimEmailInvites(ctx, found.userId);
-        /**
-         * THE OTHER HALF OF AN OPEN-LINK SIGNUP (OSO-409). That flow creates
-         * the account inactive and its membership `invited`, because a link
-         * anybody may hold proves no address — so this mail is the proof, and
-         * this is the line that makes the person a member. Scoped to the links
-         * they actually followed, never to every `invited` row they hold: an
-         * unanswered EMAIL invitation into some other group must not be
-         * accepted on their behalf by an activation click.
-         */
-        // OSO-1495: first the parents a members-only sub-group's link requires.
-        // OSO-1577: kept as held joins instead, while the person is unverified.
-        const parentJoins = await activateOrHoldLinkJoins(ctx, found.userId, { parents: true });
+        const proven = await turnOnProvenAccount(ctx, found.userId);
         // The name a resent open-link signup carried, for an account left
         // nameless by an unfinished event sign-up (OSO-785) — never a rename.
         if (found.firstName != null && found.lastName != null) {
@@ -530,8 +610,7 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
         return {
           started: await startSession(ctx, reply, request, user.id),
           user,
-          firstActivation,
-          parentJoins: parentJoins.map((j) => ({ ...j, userId: found.userId })),
+          proven,
         };
       });
 
@@ -548,24 +627,7 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
        */
       const session = await authenticatedSession(request, minted.started, minted.user);
 
-      if (minted.firstActivation) await tellInviterOfActivation(request, minted.user.id);
-      await announceAfterSignup(request.log, minted.parentJoins);
-      /**
-       * What the signup form kept: a group conversation's invite link
-       * (OSO-1713), an email invitation followed through a copied link
-       * (OSO-2228). Held back, it waits for the verification (`completeHeld`
-       * then); otherwise the proven address was all that was missing, and it
-       * runs now. It never fails the activation, which has committed: a row
-       * left behind is the sweep's.
-       */
-      try {
-        if (!(await request.data((ctx) => isHeldBack(ctx, minted.user.id)))) {
-          await completeHeld(minted.user.id, request.log);
-        }
-      } catch (err) {
-        reportError(err, { requestId: request.id, where: "activation-held-joins" });
-      }
-
+      await afterProven(request, minted.user.id, minted.proven);
       return ok(session);
     },
   });

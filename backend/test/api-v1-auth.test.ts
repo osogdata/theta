@@ -1261,6 +1261,122 @@ describe("POST /api/v1/registrations", () => {
     expect(typedAtSignup.statusCode).toBe(401);
   });
 
+  /** A signup through the copied link: the inactive, password-less account it leaves. */
+  async function copiedSignup(invite: { id: number; token: string }, email: string): Promise<number> {
+    const res = await call({
+      method: "POST",
+      url: "/api/v1/registrations",
+      payload: body({ email, firstName: "Fra", lastName: "Kopien", inviteToken: copiedInviteToken(invite.id, invite.token) }),
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    return res.json<{ data: { user: { id: number } } }>().data.user.id;
+  }
+  const memberOf = async (userId: number, groupId: number) =>
+    (await admin<{ status: string }[]>`
+      SELECT status FROM memberships WHERE user_id = ${userId} AND group_id = ${groupId}`)[0]?.status;
+
+  it("lets the invitation MAIL finish the account a copied link left waiting (OSO-2228)", async () => {
+    const email = `${uniq("venter")}@example.test`;
+    const invite = await createInvite({ groupId: group.id, invitedById: inviter.id, email });
+    const userId = await copiedSignup(invite, email);
+
+    const res = await call({
+      method: "POST",
+      url: "/api/v1/registrations",
+      payload: body({
+        email,
+        firstName: "Ejer",
+        lastName: "Selv",
+        password: NEW_PASSWORD,
+        inviteToken: shortInviteToken(invite.id, invite.token),
+      }),
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    const data = res.json<{ data: { user: { id: number; name: string }; session: { token: string } | null; requiresActivation: boolean } }>().data;
+    expect(data.user).toMatchObject({ id: userId, name: "Ejer Selv" });
+    expect(data.requiresActivation).toBe(false);
+    expect(data.session).not.toBeNull();
+
+    // The mailbox owner's name and password, the account on, the invitation taken up.
+    const [row] = await admin<{ active: boolean; first_name: string; last_name: string }[]>`
+      SELECT active, first_name, last_name FROM users WHERE id = ${userId}`;
+    expect(row).toEqual({ active: true, first_name: "Ejer", last_name: "Selv" });
+    expect(await memberOf(userId, group.id)).toBe("active");
+    const [accepted] = await admin<{ accepted_at: Date | null }[]>`
+      SELECT accepted_at FROM invites WHERE id = ${invite.id}`;
+    expect(accepted!.accepted_at).not.toBeNull();
+    expect((await call({ method: "POST", url: "/api/v1/sessions", payload: { login: email, password: NEW_PASSWORD } })).statusCode).toBe(201);
+  });
+
+  it("still answers 409 for every other existing account, and to a copied link", async () => {
+    // An inactive account WITH a password.
+    const withPassword = await seedAccount({ active: false });
+    const one = await createInvite({ groupId: group.id, invitedById: inviter.id, email: withPassword.email });
+    const refused = await call({
+      method: "POST",
+      url: "/api/v1/registrations",
+      payload: body({ email: withPassword.email, inviteToken: one.token }),
+    });
+    expect(refused.statusCode).toBe(409);
+    expect((await passwordRow(withPassword.id)).active).toBe(false);
+
+    // An account a copied link left waiting, and the copied link again.
+    const email = `${uniq("igen")}@example.test`;
+    const invite = await createInvite({ groupId: group.id, invitedById: inviter.id, email });
+    const userId = await copiedSignup(invite, email);
+    const again = await call({
+      method: "POST",
+      url: "/api/v1/registrations",
+      payload: body({ email, inviteToken: copiedInviteToken(invite.id, invite.token) }),
+    });
+    expect(again.statusCode).toBe(409);
+    expect((await passwordRow(userId))).toMatchObject({ active: false, password_hash: null });
+  });
+
+  it("takes up the invitation when a password reset activates a copied link's account", async () => {
+    const email = `${uniq("nulstil")}@example.test`;
+    const invite = await createInvite({ groupId: group.id, invitedById: inviter.id, email });
+    const userId = await copiedSignup(invite, email);
+    const token = await createEmailToken({ userId, email, scope: "password_reset" });
+    const res = await call({
+      method: "POST",
+      url: "/api/v1/password-resets/redeem",
+      payload: { token, password: NEW_PASSWORD },
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(await memberOf(userId, group.id)).toBe("active");
+  });
+
+  it("drops the kept invitation if it is revoked before the mail is answered", async () => {
+    const email = `${uniq("tilbage")}@example.test`;
+    const invite = await createInvite({ groupId: group.id, invitedById: inviter.id, email });
+    const userId = await copiedSignup(invite, email);
+    await admin`DELETE FROM invites WHERE id = ${invite.id}`;
+
+    const token = /\/login\/opret-konto\/([\w.-]+)/.exec(outbox.to(email)[0]!.text)![1]!;
+    const activated = await call({
+      method: "POST",
+      url: "/api/v1/registrations/activate",
+      payload: { token, password: NEW_PASSWORD },
+    });
+    expect(activated.statusCode, activated.body).toBe(200);
+    expect((await passwordRow(userId)).active).toBe(true);
+    expect(await memberOf(userId, group.id)).toBeUndefined();
+    expect(await admin`SELECT 1 FROM held_joins WHERE user_id = ${userId}`).toHaveLength(0);
+  });
+
+  it("is no open link: the copied token is refused there", async () => {
+    const email = `${uniq("aaben")}@example.test`;
+    const invite = await createInvite({ groupId: group.id, invitedById: inviter.id, email });
+    const res = await call({
+      method: "POST",
+      url: `/api/v1/invite-links/token/${copiedInviteToken(invite.id, invite.token)}/registrations`,
+      payload: { email, firstName: "Fra", lastName: "Kopien" },
+    });
+    expect(res.statusCode).toBe(404);
+    expect(await admin`SELECT 1 FROM users WHERE lower(email) = ${email.toLowerCase()}`).toHaveLength(0);
+  });
+
   /**
    * Signup mints no handle, because there is nowhere to put one — O-22.
    *

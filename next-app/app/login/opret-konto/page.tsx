@@ -158,7 +158,8 @@ function SignupForm() {
   /** The field the server's refusal is about ("email" when the address is taken): the error goes under it. */
   const [errorPath, setErrorPath] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [success, setSuccess] = useState(false);
+  /** "Tjek din mail": the account waits for its activation mail. `signedIn`: a session came with it. */
+  const [success, setSuccess] = useState<{ signedIn: boolean } | null>(null);
   /**
    * OPEN SIGN-UP (no invitation, 2026-11-27): the code from the mail, a step
    * of its own after the form. A history entry, as the login's steps are, so
@@ -442,7 +443,7 @@ function SignupForm() {
 
       draft.forget();
       if (registration.requiresActivation) {
-        setSuccess(true);
+        setSuccess({ signedIn: registration.session != null });
         return;
       }
 
@@ -597,6 +598,10 @@ function SignupForm() {
             <p className={`${AUTH_INTRO} mb-6`}>
               {t.confirmationSent(<strong>{effectiveEmail}</strong>)}
             </p>
+            {/* Not signed in until the mail is answered (a copied invitation
+                link, OSO-2228): MitID and the feed both need a session, so
+                they come after the activation, not here. */}
+            {success.signedIn && (
             <div className="border-t border-border pt-4 sm:pt-6 mb-4 sm:mb-6">
               {/* OSO-1577: once verification has a date, this is a step of signing
                   up and says what it is for. Still theirs to skip. */}
@@ -617,6 +622,7 @@ function SignupForm() {
                 </Button>
               )}
             </div>
+            )}
           </AuthCard>
     );
   }
