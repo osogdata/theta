@@ -134,8 +134,46 @@ export function pendingTwoStep(next?: string, resume?: TwoStepResume): Promise<n
  */
 export function noteTwoStepRequired(url: string): void {
   if (typeof window === "undefined" || window.location.pathname.startsWith("/login")) return;
+  if (window.location.pathname === MITID_PATH && mitidResetUnderWay()) return;
   if (CALLER_KEEPS.some((path) => new URL(url, window.location.origin).pathname.endsWith(path))) return;
   goToTwoStep();
+}
+
+/* THE MITID RESET (D7.2) */
+
+/**
+ * MitID runs on `/verificer`, the redirect URI registered at Idura, with
+ * `?formaal=` saying it is for a reset. The pending session's other reads
+ * are refused there meanwhile, and must not send the reader back to the
+ * two-step screen in the middle of it.
+ */
+const MITID_PATH = "/verificer";
+export const MITID_RESET_PURPOSE = "nulstil-totrin";
+const MITID_RESET_KEY = "theta-two-step-mitid-reset";
+
+/** The MitID flow on this tab is a two-step reset (set on the way out, read on the way back). */
+export function mitidResetUnderWay(): boolean {
+  try {
+    return window.sessionStorage.getItem(MITID_RESET_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function markMitidReset(underWay: boolean): void {
+  try {
+    if (underWay) window.sessionStorage.setItem(MITID_RESET_KEY, "1");
+    else window.sessionStorage.removeItem(MITID_RESET_KEY);
+  } catch {
+    // No storage: the callback reads as a verification, which refuses a pending session.
+  }
+}
+
+/** From the two-step screen's help: MitID instead, then on to `next`. */
+export function startMitidReset(next: string): void {
+  markMitidReset(true);
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load: the page goes straight on to MitID
+  window.location.assign(`${MITID_PATH}?formaal=${MITID_RESET_PURPOSE}&return=${encodeURIComponent(next)}`);
 }
 
 /* THE STEP-UP SHEET */

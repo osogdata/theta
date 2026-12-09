@@ -4,6 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { clearDrafts } from "@/lib/hooks/useDraft";
 import { setVerificationRule } from "@/lib/verificationSheet";
 import { forgetResume, pendingTwoStep, type TwoStepResume } from "@/lib/twoStep";
+import type { AssertionJSON, RequestOptionsJSON } from "@/lib/webauthn";
 
 /**
  * Authentication on /api/v1 — spec §2.1. Three things died here and are not
@@ -77,6 +78,20 @@ export async function login(loginId: string, password: string): Promise<Me> {
       }),
     ),
   );
+}
+
+/**
+ * A PASSKEY FROM THE E-MAIL FIELD'S AUTOFILL (OSO-2224, spec D3): the
+ * options name no account, so the device offers whatever passkey it holds for
+ * this site. The sign-in is both factors at once, so the session is full.
+ * Every failure is one `401 invalidCredentials`.
+ */
+export async function passkeySignInOptions(): Promise<RequestOptionsJSON> {
+  return dataOf<RequestOptionsJSON>(await thetaApi.http.POST("/sessions/passkey/options", {}));
+}
+
+export async function signInWithPasskey(credential: AssertionJSON): Promise<Me> {
+  return signedIn(dataOf<AuthenticatedSession>(await thetaApi.http.POST("/sessions/passkey", { body: { credential } })));
 }
 
 /**

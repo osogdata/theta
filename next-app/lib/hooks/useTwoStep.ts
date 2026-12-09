@@ -11,8 +11,12 @@ import {
   startTotp,
   turnOffTwoStep,
   verifyTwoStep,
-  type TwoStepMethod,
+  passkeyChallenge,
+  passkeyRegistration,
+  addPasskey,
+  adminResetTwoStep,
 } from "@/lib/api/twoStep";
+import { createPasskey, getPasskey } from "@/lib/webauthn";
 import { listSessions, revokeOtherSessions, revokeSession } from "@/lib/api/session";
 import { meKey } from "@/lib/hooks/useConversations";
 import { retryUnlessRefused } from "@/lib/hooks/queryRetry";
@@ -29,14 +33,19 @@ export function useTwoStep({ enabled = true }: { enabled?: boolean } = {}) {
 }
 
 /**
- * Pass the second factor. On success `/me` and everything under it is read
- * again: a pending session has just become a full one, and a staff lock may
- * have lifted.
+ * Pass the second factor: a typed code, or a passkey (the challenge, the
+ * browser's prompt and the verify, as one act). On success `/me` and
+ * everything under it is read again: a pending session has just become a
+ * full one, and a staff lock may have lifted. A closed passkey prompt
+ * rejects with the browser's `NotAllowedError` (`passkeyCancelled`).
  */
 export function useVerifyTwoStep() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ method, code }: { method: TwoStepMethod; code: string }) => verifyTwoStep(method, code),
+    mutationFn: async (proof: { method: "totp" | "recoveryCode"; code: string } | { method: "passkey" }) =>
+      proof.method === "passkey"
+        ? verifyTwoStep({ method: "passkey", credential: await getPasskey(await passkeyChallenge()) })
+        : verifyTwoStep(proof),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: meKey });
     },
@@ -67,6 +76,29 @@ export const useRenameFactor = () =>
 export const useRemoveFactor = () => useTwoStepWrite(removeFactor);
 export const useTurnOffTwoStep = () => useTwoStepWrite(turnOffTwoStep);
 export const useNewRecoveryCodes = () => useTwoStepWrite(newRecoveryCodes, { secret: true });
+
+/**
+ * Make a passkey on this device and store it: the options (a step-up while
+ * two-step is on, by the transport), the browser's prompt, the store. The
+ * first one carries the account's proof and answers the recovery codes.
+ */
+export const useAddPasskey = () =>
+  useTwoStepWrite(
+    async (body: { name?: string; currentPassword?: string; emailCode?: string }) =>
+      addPasskey({ ...body, credential: await createPasskey(await passkeyRegistration()) }),
+    { secret: true },
+  );
+
+/** Staff: reset a member's two-step (D7.3); their security log is read again. */
+export function useAdminResetTwoStep(userId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => adminResetTwoStep(userId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["v1", "admin", "user-lookup"] });
+    },
+  });
+}
 
 /** My live logins, newest first. */
 export function useSessions() {

@@ -23,7 +23,11 @@ vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
 const login = vi.fn();
 const requestLoginCode = vi.fn();
 const redeemLoginCode = vi.fn();
+const passkeySignInOptions = vi.fn();
+const signInWithPasskey = vi.fn();
 vi.mock("@/lib/api/session", () => ({
+  passkeySignInOptions: (...a: unknown[]) => passkeySignInOptions(...a),
+  signInWithPasskey: (...a: unknown[]) => signInWithPasskey(...a),
   login: (...a: unknown[]) => login(...a),
   requestLoginCode: (...a: unknown[]) => requestLoginCode(...a),
   redeemLoginCode: (...a: unknown[]) => redeemLoginCode(...a),
@@ -35,6 +39,7 @@ vi.mock("@/lib/api/connect", () => ({
 }));
 
 import LoginPage from "../page";
+import { FAKE_ASSERTION, installFakePasskeys, REQUEST_OPTIONS } from "@/lib/__tests__/fakePasskeys";
 
 function renderPage(client = new QueryClient()) {
   return render(
@@ -59,6 +64,8 @@ beforeEach(() => {
   login.mockReset().mockResolvedValue({ id: 1 });
   requestLoginCode.mockReset().mockResolvedValue(undefined);
   redeemLoginCode.mockReset().mockResolvedValue({ id: 1 });
+  passkeySignInOptions.mockReset().mockResolvedValue(REQUEST_OPTIONS);
+  signInWithPasskey.mockReset().mockResolvedValue({ id: 1 });
   params = new URLSearchParams();
   fetchConnectingApp.mockReset();
   sessionStorage.clear();
@@ -80,7 +87,8 @@ describe("/login — start", () => {
     renderPage();
     expect(screen.getByRole("heading", { name: "Log ind på Theta" })).toBeInTheDocument();
     expect(screen.getAllByText(/Et demokratisk ejet,/).length).toBeGreaterThan(0);
-    expect(screen.getByLabelText("E-mail")).toHaveAttribute("autocomplete", "username");
+    // `webauthn`: a passkey for Theta is offered in the same autofill (OSO-2225, D3).
+    expect(screen.getByLabelText("E-mail")).toHaveAttribute("autocomplete", "username webauthn");
     expect(screen.getByLabelText("Adgangskode")).toHaveAttribute("autocomplete", "current-password");
     expect(screen.getByRole("link", { name: "Jeg har glemt min adgangskode" })).toHaveAttribute("href", "/login/forgot-password");
     for (const link of screen.getAllByRole("link", { name: "Ny på Theta? Opret konto" })) {
@@ -329,5 +337,38 @@ describe("/login — on the way to an app", () => {
     renderPage();
     expect(fetchConnectingApp).not.toHaveBeenCalled();
     expect(screen.getByRole("heading", { name: "Log ind på Theta" })).toBeInTheDocument();
+  });
+});
+
+describe("/login — a passkey from the address field's autofill (OSO-2225, D3)", () => {
+  it("asks the browser for one quietly, and signs in with the one picked", async () => {
+    const browser = installFakePasskeys({ autofill: true });
+    params = new URLSearchParams("redirect=/grupper/haven");
+    renderPage();
+    await waitFor(() => expect(signInWithPasskey).toHaveBeenCalledWith(FAKE_ASSERTION));
+    expect((browser.get.mock.calls[0][0] as CredentialRequestOptions).mediation).toBe("conditional");
+    await waitFor(() => expect(routerReplace).toHaveBeenCalledWith("/grupper/haven"));
+    expect(login).not.toHaveBeenCalled();
+    browser.remove();
+  });
+
+  it("says a passkey that did not work, and the password still signs in", async () => {
+    const browser = installFakePasskeys({ autofill: true });
+    signInWithPasskey.mockRejectedValue(problem("invalidCredentials", 401));
+    renderPage();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Adgangsnøglen virkede ikke.");
+    typeEmail("ada@example.dk");
+    typePassword("hemmelig-kode");
+    signIn();
+    await waitFor(() => expect(login).toHaveBeenCalledWith("ada@example.dk", "hemmelig-kode"));
+    browser.remove();
+  });
+
+  it("asks for nothing where the browser cannot offer passkeys in a field", async () => {
+    const browser = installFakePasskeys({ autofill: false });
+    renderPage();
+    await act(async () => {});
+    expect(passkeySignInOptions).not.toHaveBeenCalled();
+    browser.remove();
   });
 });

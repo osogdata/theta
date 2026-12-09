@@ -21,7 +21,7 @@ const meta = { requestId: "req_test" };
 const pending = {
   enabled: true,
   pending: true,
-  methods: { totp: true, passkey: false, recoveryCode: true },
+  methods: { totp: true, passkey: false, recoveryCode: true, mitid: false },
   factors: [],
   recoveryCodesLeft: 10,
   verifiedAt: null,
@@ -108,5 +108,12 @@ describe("/login/totrin with a kept redeem", () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/feed"));
     expect(redeemed).toEqual([]);
     expect(takeResume()).toBeNull();
+  });
+  it("offers MitID in the help to an account verified with it, and goes there with the way back (D7.2)", async () => {
+    state = { ...pending, methods: { ...pending.methods, mitid: true } };
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Kan du ikke bruge din adgangsnøgle eller app?" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fortsæt med MitID" }));
+    expect(assign).toHaveBeenCalledWith("/verificer?formaal=nulstil-totrin&return=%2Ffeed");
   });
 });

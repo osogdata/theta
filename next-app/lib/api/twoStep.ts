@@ -1,5 +1,6 @@
 import type { components, Page } from "@theta/api-client";
 import { thetaApi, dataOf, pageOf, unwrapV1 } from "./theta";
+import type { AssertionJSON, CreationOptionsJSON, RegistrationJSON, RequestOptionsJSON } from "../webauthn";
 
 /**
  * Totrinsbekræftelse on `/api/v1` (OSO-2223's routes, OSO-2225's screens).
@@ -22,9 +23,48 @@ export async function fetchTwoStep(): Promise<TwoStep> {
   return dataOf<TwoStep>(await thetaApi.http.GET("/me/two-step", {}));
 }
 
-/** Pass the second factor on this session: a wrong code is a field-level `422` on `code`. */
-export async function verifyTwoStep(method: TwoStepMethod, code: string): Promise<TwoStep> {
-  return dataOf<TwoStep>(await thetaApi.http.POST("/two-step/verify", { body: { method, code } }));
+/**
+ * Pass the second factor on this session: a wrong code is a field-level
+ * `422` on `code`, a passkey that does not verify one on `credential`.
+ */
+export async function verifyTwoStep(
+  proof: { method: "totp" | "recoveryCode"; code: string } | { method: "passkey"; credential: AssertionJSON },
+): Promise<TwoStep> {
+  return dataOf<TwoStep>(await thetaApi.http.POST("/two-step/verify", { body: proof }));
+}
+
+/** A challenge for this account's passkeys, for the two-step screen or a step-up. `409` without one. */
+export async function passkeyChallenge(): Promise<RequestOptionsJSON> {
+  return dataOf<RequestOptionsJSON>(await thetaApi.http.POST("/two-step/passkey-options", {}));
+}
+
+/** Options to make a new passkey on this device (a step-up while two-step is on). */
+export async function passkeyRegistration(): Promise<CreationOptionsJSON> {
+  return dataOf<CreationOptionsJSON>(await thetaApi.http.POST("/me/two-step/passkeys/options", {}));
+}
+
+/** Store the new passkey. As `confirmTotp`: the first factor needs the proof and answers the recovery codes. */
+export async function addPasskey(body: {
+  credential: RegistrationJSON;
+  name?: string;
+  currentPassword?: string;
+  emailCode?: string;
+}): Promise<Schemas["TwoStepFactorAdded"]> {
+  return dataOf<Schemas["TwoStepFactorAdded"]>(await thetaApi.http.POST("/me/two-step/passkeys", { body }));
+}
+
+/**
+ * MITID INSTEAD (D7.2): the id token of the MitID the account is verified
+ * with removes every factor and makes this pending session a full one.
+ * Another MitID is `422`; no MitID on the account (or no two-step) `409`.
+ */
+export async function resetTwoStepWithMitid(idToken: string): Promise<TwoStep> {
+  return dataOf<TwoStep>(await thetaApi.http.POST("/two-step/mitid-reset", { body: { idToken } }));
+}
+
+/** Staff (D7.3): remove a member's two-step after a video meeting. Step-up; `409` for oneself or none. */
+export async function adminResetTwoStep(userId: number): Promise<void> {
+  unwrapV1<null>(await thetaApi.http.POST("/admin/users/{id}/two-step-reset", { params: { path: { id: userId } } }));
 }
 
 /** A fresh secret for an authenticator app; nothing is stored until `confirmTotp`. */

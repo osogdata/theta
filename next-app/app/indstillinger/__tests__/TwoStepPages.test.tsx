@@ -8,6 +8,7 @@ import { setupServer } from "msw/node";
 import TwoStepSettingsPage from "../konto/totrinsbekraeftelse/page";
 import SessionsPage from "../konto/sessioner/page";
 import { deviceOf } from "@/lib/deviceName";
+import { CREATION_OPTIONS, FAKE_REGISTRATION, installFakePasskeys } from "@/lib/__tests__/fakePasskeys";
 
 vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
 vi.mock("@/components/BackLink", () => ({ BackLink: ({ children }: { children: ReactNode }) => <a href="/indstillinger/konto">{children}</a> }));
@@ -18,11 +19,12 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 /** OSO-2225: Indstillinger > Konto > Totrinsbekræftelse and Aktive sessioner. */
 const meta = { requestId: "req_test" };
 let confirmed: unknown[] = [];
+let passkeys: unknown[] = [];
 let revoked: string[] = [];
 const off = {
   enabled: false,
   pending: false,
-  methods: { totp: false, passkey: false, recoveryCode: false },
+  methods: { totp: false, passkey: false, recoveryCode: false, mitid: false },
   factors: [],
   recoveryCodesLeft: 0,
   verifiedAt: null,
@@ -43,6 +45,14 @@ const server = setupServer(
     confirmed.push(await request.json());
     return HttpResponse.json(
       { data: { factor: { id: 1, kind: "totp", name: "Godkendelsesapp", createdAt: "2026-12-09T10:00:00Z", lastUsedAt: null }, recoveryCodes: codes }, meta },
+      { status: 201 },
+    );
+  }),
+  http.post("/api/v1/me/two-step/passkeys/options", () => HttpResponse.json({ data: CREATION_OPTIONS, meta }, { status: 201 })),
+  http.post("/api/v1/me/two-step/passkeys", async ({ request }) => {
+    passkeys.push(await request.json());
+    return HttpResponse.json(
+      { data: { factor: { id: 2, kind: "passkey", name: "Mac", createdAt: "2026-12-09T10:00:00Z", lastUsedAt: null }, recoveryCodes: codes }, meta },
       { status: 201 },
     );
   }),
@@ -69,6 +79,7 @@ beforeAll(() => server.listen());
 afterEach(() => {
   server.resetHandlers();
   confirmed = [];
+  passkeys = [];
   revoked = [];
 });
 afterAll(() => server.close());
@@ -93,6 +104,40 @@ describe("Totrinsbekræftelse in settings", () => {
     const list = screen.getByRole("list", { name: "Dine reservekoder" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(10);
     expect(screen.getByRole("button", { name: "Hent som fil" })).toBeInTheDocument();
+  });
+
+  it("turns it on with a passkey: a name, the password, the browser's prompt, then the recovery codes", async () => {
+    const browser = installFakePasskeys();
+    render(wrap(<TwoStepSettingsPage />));
+    fireEvent.click(await screen.findByRole("button", { name: "Slå til med en adgangsnøgle" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Navn"), { target: { value: "Min Mac" } });
+    fireEvent.change(within(dialog).getByLabelText("Din adgangskode"), { target: { value: "hemmelig" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Opret adgangsnøgle" }));
+    expect(await screen.findByRole("heading", { name: "Gem dine reservekoder" })).toBeInTheDocument();
+    expect(passkeys).toEqual([{ name: "Min Mac", currentPassword: "hemmelig", credential: FAKE_REGISTRATION }]);
+    const made = browser.create.mock.calls[0][0] as CredentialCreationOptions;
+    expect(new Uint8Array(made.publicKey!.user.id as ArrayBuffer)).toEqual(new Uint8Array([55]));
+    browser.remove();
+  });
+
+  it("says a closed passkey prompt in the dialog, and stores nothing", async () => {
+    const browser = installFakePasskeys();
+    browser.cancel();
+    render(wrap(<TwoStepSettingsPage />));
+    fireEvent.click(await screen.findByRole("button", { name: "Slå til med en adgangsnøgle" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Din adgangskode"), { target: { value: "hemmelig" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Opret adgangsnøgle" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Adgangsnøglen blev ikke oprettet. Prøv igen.");
+    expect(passkeys).toEqual([]);
+    browser.remove();
+  });
+
+  it("offers no passkey in a browser without them", async () => {
+    render(wrap(<TwoStepSettingsPage />));
+    expect(await screen.findByRole("button", { name: "Slå til med en godkendelsesapp" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Slå til med en adgangsnøgle" })).toBeNull();
   });
 
   it("says it cannot be turned on yet for somebody who may not", async () => {

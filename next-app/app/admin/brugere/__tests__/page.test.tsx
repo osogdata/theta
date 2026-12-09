@@ -24,6 +24,7 @@ let suspension: { until: string | null } | null = null;
 const suspendPuts: string[] = [];
 let lifts = 0;
 let deletes = 0;
+let twoStepReset = false;
 let soleAdminGroups: { id: number; name: string; slug: string }[] = [];
 
 const person = (id: number, extra: Record<string, unknown> = {}) => ({
@@ -37,6 +38,7 @@ const person = (id: number, extra: Record<string, unknown> = {}) => ({
   dmStrangersRevoked: false,
   verification: { mitIdVerifiedAt: null, theta: null, request: null },
   siteAdmin: false,
+  twoStep: false,
   suspension,
   ...extra,
 });
@@ -45,6 +47,7 @@ const server = setupServer(
   http.get("*/api/v1/admin/users/lookup", ({ request }) => {
     const q = new URL(request.url).searchParams.get("q");
     if (q === "42") return HttpResponse.json({ data: person(42), meta });
+    if (q === "43") return HttpResponse.json({ data: person(43, { name: "Bo Staff", siteAdmin: true, twoStep: !twoStepReset }), meta });
     if (q === "7") return HttpResponse.json({ data: person(7, { name: "Bo Admin", siteAdmin: true }), meta });
     if (q === "1") return HttpResponse.json({ data: person(1), meta });
     return HttpResponse.json(
@@ -81,6 +84,10 @@ const server = setupServer(
       meta,
     }),
   ),
+  http.post("*/api/v1/admin/users/43/two-step-reset", () => {
+    twoStepReset = true;
+    return new HttpResponse(null, { status: 204 });
+  }),
   http.delete("*/api/v1/admin/users/42", () => {
     deletes += 1;
     return new HttpResponse(null, { status: 204 });
@@ -96,6 +103,7 @@ afterEach(() => {
   suspendPuts.length = 0;
   lifts = 0;
   deletes = 0;
+  twoStepReset = false;
   soleAdminGroups = [];
 });
 afterAll(() => server.close());
@@ -155,6 +163,20 @@ describe("/admin/brugere", () => {
     expect(screen.getByText("Anden ændring")).toBeInTheDocument();
     expect(screen.queryByText(/something_new/)).toBeNull();
     expect(screen.getAllByText("(af personalet)")).toHaveLength(1);
+  });
+
+  it("resets a staff member's two-step behind a confirmation, and offers it for nobody without it (D7.3)", async () => {
+    renderPage();
+    lookUp("42");
+    expect(await screen.findByText("Anna Holm")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nulstil totrinsbekræftelse" })).toBeNull();
+    lookUp("43");
+    fireEvent.click(await screen.findByRole("button", { name: "Nulstil totrinsbekræftelse" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Nulstil totrinsbekræftelse for Bo Staff?");
+    expect(twoStepReset).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Nulstil" }));
+    expect(await screen.findByText("Totrinsbekræftelse er nulstillet.")).toBeInTheDocument();
+    expect(twoStepReset).toBe(true);
   });
 
   it("says 'until lifted' for a suspension with no end", async () => {

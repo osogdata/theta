@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { isThetaError } from "@theta/api-client";
 import { BackLink } from "@/components/BackLink";
 import { SettingsPage } from "@/components/SettingsSidebar";
-import { RecoveryCodesDialog, TotpSetupDialog } from "@/components/TwoStepSetup";
+import { PasskeySetupDialog, RecoveryCodesDialog, TotpSetupDialog } from "@/components/TwoStepSetup";
+import { passkeysSupported } from "@/lib/webauthn";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/Dialog";
@@ -42,8 +43,9 @@ function errorOf(error: unknown, fallback: string): string | null {
  * changes the factors on an account that has two-step asks for a step-up
  * first (the transport opens the sheet), and the server mails the account.
  *
- * Adgangsnøgler are added here with OSO-2224.
+ * Adgangsnøgler too, where the browser can make one (OSO-2224).
  */
+const noSubscription = () => () => {};
 export default function TwoStepSettingsPage() {
   const t = useT(m);
   const tc = useT(common);
@@ -52,7 +54,8 @@ export default function TwoStepSettingsPage() {
   const { data: me } = useMe();
   const twoStep = useTwoStep();
   const data = twoStep.data;
-  const [setup, setSetup] = useState(false);
+  const [setup, setSetup] = useState<"app" | "passkey" | null>(null);
+  const canPasskey = useSyncExternalStore(noSubscription, passkeysSupported, () => false);
   const [codes, setCodes] = useState<string[] | null>(null);
   const [asking, setAsking] = useState<"newCodes" | "turnOff" | null>(null);
   const newCodes = useNewRecoveryCodes();
@@ -80,11 +83,18 @@ export default function TwoStepSettingsPage() {
             <>
               <p className="mt-4 text-sm font-medium text-foreground">{enabled ? t.statusOn : t.statusOff}</p>
               <p className="mt-1 text-xs text-muted-foreground">{t.mailNote}</p>
-              {!hasApp && (
-                <Button type="button" className="mt-4" onClick={() => setSetup(true)}>
-                  {enabled ? t.addApp : t.turnOn}
-                </Button>
-              )}
+              <div className="mt-4 flex flex-wrap gap-2">
+                {canPasskey && (
+                  <Button type="button" onClick={() => setSetup("passkey")}>
+                    {enabled ? t.addPasskey : t.turnOnPasskey}
+                  </Button>
+                )}
+                {!hasApp && (
+                  <Button type="button" variant={canPasskey ? "secondary" : "primary"} onClick={() => setSetup("app")}>
+                    {enabled ? t.addApp : t.turnOn}
+                  </Button>
+                )}
+              </div>
             </>
           )
         )}
@@ -124,13 +134,14 @@ export default function TwoStepSettingsPage() {
       )}
 
       {setup && me && (
-        <TotpSetupDialog
+        <SetupDialog
+          kind={setup}
           first={!enabled}
           hasPassword={me.hasPassword !== false}
           email={me.email}
-          onClose={() => setSetup(false)}
+          onClose={() => setSetup(null)}
           onEnabled={(fresh) => {
-            setSetup(false);
+            setSetup(null);
             setCodes(fresh);
           }}
         />
@@ -183,6 +194,11 @@ export default function TwoStepSettingsPage() {
       </ConfirmDialog>
     </SettingsPage>
   );
+}
+
+/** The setup for the method chosen: an authenticator app, or a passkey. */
+function SetupDialog({ kind, ...props }: { kind: "app" | "passkey" } & Parameters<typeof TotpSetupDialog>[0]) {
+  return kind === "app" ? <TotpSetupDialog {...props} /> : <PasskeySetupDialog {...props} />;
 }
 
 /** One method: what it is, when added and last used; Omdøb and Fjern. */

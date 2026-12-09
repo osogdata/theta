@@ -18,8 +18,12 @@ import dmInvite from "@/lib/i18n/messages/dmInvite";
 import { conversationsKey } from "@/lib/hooks/useConversations";
 import { shareViewPath } from "@/lib/groupSlug";
 import { safeRedirect } from "@/app/login/redirect";
+import { resetTwoStepWithMitid } from "@/lib/api/twoStep";
+import { forgetResume, markMitidReset, MITID_RESET_PURPOSE, mitidResetUnderWay } from "@/lib/twoStep";
+import { TwoStepResetState } from "./TwoStepResetState";
 
 type Status = "loading" | "success" | "error" | "takeover";
+type ResetOutcome = "reset" | "mismatch" | "notPossible" | "failed";
 type Takeover = { maskedEmail: string; token: string };
 
 export default function VerificerPage() {
@@ -61,6 +65,27 @@ function VerificationFlow() {
   const [completed, setCompleted] = useState<VerificationCompleted | null>(null);
   const [takeover, setTakeover] = useState<Takeover | null>(null);
   const [moving, setMoving] = useState(false);
+  const [resetOutcome, setResetOutcome] = useState<ResetOutcome | null>(null);
+
+  /**
+   * A TWO-STEP RESET (OSO-2225, spec D7.2), not a verification: started from
+   * the two-step screen with `?formaal=nulstil-totrin`, remembered for this
+   * tab through the trip to MitID. A visit that starts without it is a
+   * verification, and forgets any reset that was abandoned.
+   */
+  const [resetting] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("formaal") === MITID_RESET_PURPOSE) {
+      markMitidReset(true);
+      return true;
+    }
+    if (!params.has("code") && !params.has("error")) {
+      markMitidReset(false);
+      return false;
+    }
+    return mitidResetUnderWay();
+  });
 
   // Preserve returnTo through the OAuth redirect via sessionStorage.
   // On the initial visit (?return=...) we save it; on the callback (?code=...)
@@ -130,9 +155,34 @@ function VerificationFlow() {
       // TODO: this OIDC result handling is a state machine that wants modelling as
       // one reducer rather than status/errorReason set from an effect. Left as-is
       // deliberately: it's the live MitID login path and has no test coverage yet.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (resetting) {
+        markMitidReset(false);
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setResetOutcome("failed");
+        return;
+      }
       setErrorReason(reason);
       setStatus("error");
+      return;
+    }
+
+    if (result.id_token && resetting) {
+      resetTwoStepWithMitid(result.id_token)
+        .then(() => {
+          // A full session now: what was read as pending is read again, and a kept redeem is pressed again by hand.
+          forgetResume();
+          void queryClient.invalidateQueries({ queryKey: meKey });
+          setResetOutcome("reset");
+        })
+        .catch((err: unknown) => {
+          setResetOutcome(
+            isThetaError(err) && err.status === 422 ? "mismatch" : isThetaError(err, "conflict") ? "notPossible" : "failed",
+          );
+        })
+        .finally(() => {
+          markMitidReset(false);
+          sessionStorage.removeItem("mitid_return");
+        });
       return;
     }
 
@@ -180,6 +230,7 @@ function VerificationFlow() {
       .finally(() => setMoving(false));
   };
 
+  if (resetOutcome) return <TwoStepResetState outcome={resetOutcome} returnTo={returnTo} />;
   if (status === "takeover" && takeover) {
     return <TakeoverState maskedEmail={takeover.maskedEmail} moving={moving} onMove={move} returnTo={returnTo} />;
   }

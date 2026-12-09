@@ -7,17 +7,18 @@ import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { TwoStepChallenge, firstView, type TwoStepView } from "../TwoStepChallenge";
 import type { TwoStep } from "@/lib/api/twoStep";
+import { FAKE_ASSERTION, installFakePasskeys, REQUEST_OPTIONS } from "@/lib/__tests__/fakePasskeys";
 
 /** OSO-2225: the second factor, as the two-step screen and the step-up sheet ask for it. */
 const meta = { requestId: "req_test" };
-const methods: TwoStep["methods"] = { totp: true, passkey: false, recoveryCode: true };
+const methods: TwoStep["methods"] = { totp: true, passkey: false, recoveryCode: true, mitid: false };
 let sent: unknown[] = [];
 
 const server = setupServer(
   http.post("/api/v1/two-step/verify", async ({ request }) => {
-    const body = (await request.json()) as { method: string; code: string };
+    const body = (await request.json()) as { method: string; code?: string };
     sent.push(body);
-    if (body.code === "123456" || body.code === "abcde-fghij") {
+    if (body.method === "passkey" || body.code === "123456" || body.code === "abcde-fghij") {
       return HttpResponse.json({ data: { pending: false }, meta });
     }
     const message = "Koden passer ikke. Prøv igen.";
@@ -26,6 +27,7 @@ const server = setupServer(
       { status: 422 },
     );
   }),
+  http.post("/api/v1/two-step/passkey-options", () => HttpResponse.json({ data: REQUEST_OPTIONS, meta })),
 );
 beforeAll(() => server.listen());
 afterEach(() => {
@@ -34,7 +36,15 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-function Harness({ onVerified, given = methods }: { onVerified: () => void; given?: TwoStep["methods"] }) {
+function Harness({
+  onVerified,
+  given = methods,
+  onMitid,
+}: {
+  onVerified: () => void;
+  given?: TwoStep["methods"];
+  onMitid?: () => void;
+}) {
   const [view, setView] = useState<TwoStepView>(firstView(given));
   return (
     <TwoStepChallenge
@@ -48,6 +58,7 @@ function Harness({ onVerified, given = methods }: { onVerified: () => void; give
         </h1>
       )}
       onVerified={onVerified}
+      onMitid={onMitid}
     />
   );
 }
@@ -99,8 +110,56 @@ describe("TwoStepChallenge", () => {
   });
 
   it("starts at the help when there is nothing to type a code from", () => {
-    render(wrap(<Harness onVerified={vi.fn()} given={{ totp: false, passkey: false, recoveryCode: false }} />));
+    render(wrap(<Harness onVerified={vi.fn()} given={{ totp: false, passkey: false, recoveryCode: false, mitid: false }} />));
     expect(screen.getByRole("heading", { name: "Andre måder at komme ind på" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Brug en reservekode" })).toBeNull();
+  });
+});
+
+describe("TwoStepChallenge with passkeys (phase B)", () => {
+  const withPasskey: TwoStep["methods"] = { totp: true, passkey: true, recoveryCode: true, mitid: true };
+
+  it("starts at the passkey where the browser has them, and passes with one press", async () => {
+    const browser = installFakePasskeys();
+    const onVerified = vi.fn();
+    render(wrap(<Harness onVerified={onVerified} given={withPasskey} />));
+    expect(screen.getByText("Brug den adgangsnøgle, du har gemt til Theta.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Brug adgangsnøgle" }));
+    await waitFor(() => expect(onVerified).toHaveBeenCalled());
+    expect(sent).toEqual([{ method: "passkey", credential: FAKE_ASSERTION }]);
+    // The challenge as bytes, for the account's own passkeys.
+    const asked = browser.get.mock.calls[0][0] as CredentialRequestOptions;
+    expect(new Uint8Array(asked.publicKey!.challenge as ArrayBuffer)).toEqual(new Uint8Array([0, 1, 2]));
+    browser.remove();
+  });
+
+  it("says so when the passkey prompt is closed, and offers the app instead", async () => {
+    const browser = installFakePasskeys();
+    browser.cancel();
+    render(wrap(<Harness onVerified={vi.fn()} given={withPasskey} />));
+    fireEvent.click(screen.getByRole("button", { name: "Brug adgangsnøgle" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Adgangsnøglen blev ikke brugt.");
+    expect(sent).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Brug koden fra godkendelsesappen" }));
+    expect(screen.getByLabelText("Kode fra godkendelsesappen")).toBeInTheDocument();
+    browser.remove();
+  });
+
+  it("starts at the app's code in a browser without passkeys", () => {
+    render(wrap(<Harness onVerified={vi.fn()} given={withPasskey} />));
+    expect(screen.getByLabelText("Kode fra godkendelsesappen")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Brug en adgangsnøgle" })).toBeNull();
+  });
+
+  it("offers MitID in the help, on the two-step screen only", () => {
+    const onMitid = vi.fn();
+    const { unmount } = render(wrap(<Harness onVerified={vi.fn()} given={withPasskey} onMitid={onMitid} />));
+    fireEvent.click(screen.getByRole("button", { name: "Kan du ikke bruge din adgangsnøgle eller app?" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fortsæt med MitID" }));
+    expect(onMitid).toHaveBeenCalled();
+    unmount();
+    render(wrap(<Harness onVerified={vi.fn()} given={withPasskey} />));
+    fireEvent.click(screen.getByRole("button", { name: "Kan du ikke bruge din adgangsnøgle eller app?" }));
+    expect(screen.queryByRole("button", { name: "Fortsæt med MitID" })).toBeNull();
   });
 });

@@ -20,7 +20,8 @@ import {
   type SuspensionLength,
 } from "@/lib/hooks/useAdminUserActions";
 import { useMe } from "@/lib/hooks/useCurrentUser";
-import { useSecurityEvents } from "@/lib/hooks/useTwoStep";
+import { useAdminResetTwoStep, useSecurityEvents } from "@/lib/hooks/useTwoStep";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import type { SecurityEvent } from "@/lib/api/twoStep";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { formatShortDateTime, THETA_TIME_ZONE } from "@/lib/dates";
@@ -166,8 +167,62 @@ function PersonCard({
           <Deletion user={user} onDeleted={onDeleted} />
         </>
       )}
+      {!isMe && <TwoStepReset user={user} />}
       <SecurityLog userId={user.id} />
     </div>
+  );
+}
+
+/**
+ * "NULSTIL TOTRINSBEKRÆFTELSE" (OSO-2225, spec D7.3): for a member who can
+ * use neither a factor nor MitID, after a video meeting with photo ID. Staff
+ * accounts too: a staff member who lost their phone needs another admin. A
+ * step-up (the transport), a security event and a mail; never for oneself,
+ * whose settings do that.
+ */
+function TwoStepReset({ user }: { user: AdminUserLookup }) {
+  const t = useT(m);
+  const tc = useT(common);
+  const [asking, setAsking] = useState(false);
+  const reset = useAdminResetTwoStep(user.id);
+  if (!user.twoStep && !reset.isSuccess) return null;
+
+  return (
+    <section className="space-y-2" aria-labelledby="admin-user-two-step">
+      <h4 id="admin-user-two-step" className="text-sm font-semibold text-foreground">
+        {t.twoStepHeading}
+      </h4>
+      {reset.isSuccess ? (
+        <Notice tone="success" role="status">
+          {t.twoStepResetDone}
+        </Notice>
+      ) : (
+        <>
+          <p className="text-xs text-muted-foreground">{t.twoStepResetHint}</p>
+          <Button type="button" variant="outline" onClick={() => setAsking(true)}>
+            {t.twoStepReset}
+          </Button>
+        </>
+      )}
+      <ConfirmDialog
+        open={asking}
+        title={t.twoStepResetTitle(user.name)}
+        description={t.twoStepResetBody}
+        confirmLabel={t.twoStepResetConfirm}
+        pending={reset.isPending}
+        onCancel={() => {
+          setAsking(false);
+          reset.reset();
+        }}
+        onConfirm={() => reset.mutate(undefined, { onSuccess: () => setAsking(false) })}
+      >
+        {reset.error && (
+          <p role="alert" className="text-sm text-destructive">
+            {isThetaError(reset.error) ? reset.error.message : tc.somethingWentWrong}
+          </p>
+        )}
+      </ConfirmDialog>
+    </section>
   );
 }
 

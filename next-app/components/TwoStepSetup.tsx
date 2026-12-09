@@ -8,7 +8,10 @@ import { Field } from "@/components/ui/Field";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { AccountCodeField } from "@/components/AccountCodeField";
 import { CodeBoxes } from "@/app/login/CodeBoxes";
-import { useConfirmTotp, useStartTotp } from "@/lib/hooks/useTwoStep";
+import { useAddPasskey, useConfirmTotp, useStartTotp } from "@/lib/hooks/useTwoStep";
+import { Input } from "@/components/ui/Input";
+import { deviceOf } from "@/lib/deviceName";
+import { passkeyCancelled } from "@/lib/webauthn";
 import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
 import { QR_INK } from "@/lib/qr/draw";
 import { qrFor } from "@/lib/qr/encode";
@@ -121,39 +124,18 @@ export function TotpSetupDialog({
                   {status === "copied" ? t.copied : ""}
                 </span>
               </div>
-              {first &&
-                (hasPassword ? (
-                  <Field label={t.passwordLabel} error={proofError}>
-                    {(f) => (
-                      <>
-                        <p className="mb-2 text-sm text-muted-foreground">{t.proofPassword}</p>
-                        <PasswordInput
-                          {...f}
-                          autoComplete="current-password"
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          required
-                        />
-                      </>
-                    )}
-                  </Field>
-                ) : (
-                  <div>
-                    <AccountCodeField
-                      id="two-step-proof"
-                      email={email}
-                      intro={t.proofCode}
-                      value={proofCode}
-                      onChange={setProofCode}
-                      onSent={() => confirm.reset()}
-                    />
-                    {proofError && (
-                      <p role="alert" className="mt-1 text-xs text-destructive">
-                        {proofError}
-                      </p>
-                    )}
-                  </div>
-                ))}
+              {first && (
+                <ProofFields
+                  hasPassword={hasPassword}
+                  email={email}
+                  password={password}
+                  onPassword={setPassword}
+                  code={proofCode}
+                  onCode={setProofCode}
+                  error={proofError ?? undefined}
+                  onSent={() => confirm.reset()}
+                />
+              )}
               <Field label={t.codeLabel} error={codeError}>
                 {(f) => (
                   <>
@@ -184,6 +166,156 @@ export function TotpSetupDialog({
               {confirm.isPending ? t.saving : first ? t.enable : t.add}
             </Button>
           )}
+        </DialogFooter>
+      </form>
+    </Dialog>
+  );
+}
+
+/**
+ * THE ACCOUNT'S PROOF before its first factor (D6, `requireAccountProof`):
+ * the password, or a code mailed to the account when it has none.
+ */
+function ProofFields({
+  hasPassword,
+  email,
+  password,
+  onPassword,
+  code,
+  onCode,
+  error,
+  onSent,
+}: {
+  hasPassword: boolean;
+  email: string;
+  password: string;
+  onPassword: (value: string) => void;
+  code: string;
+  onCode: (value: string) => void;
+  error?: string;
+  onSent: () => void;
+}) {
+  const t = useT(m);
+  return hasPassword ? (
+    <Field label={t.passwordLabel} error={error}>
+      {(f) => (
+        <>
+          <p className="mb-2 text-sm text-muted-foreground">{t.proofPassword}</p>
+          <PasswordInput {...f} autoComplete="current-password" value={password} onChange={(e) => onPassword(e.target.value)} required />
+        </>
+      )}
+    </Field>
+  ) : (
+    <div>
+      <AccountCodeField id="two-step-proof" email={email} intro={t.proofCode} value={code} onChange={onCode} onSent={onSent} />
+      {error && (
+        <p role="alert" className="mt-1 text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** A passkey's first name: the kind of device it was made on, renamed at will. */
+function deviceLabel(fallback: string): string {
+  const { system } = deviceOf(navigator.userAgent);
+  return system ?? fallback;
+}
+
+/**
+ * ADD A PASSKEY (OSO-2225 phase B, spec D2): a name, the account's proof
+ * for the first factor, then the browser's own prompt. As for the app, the
+ * first one turns two-step on and answers the recovery codes; one added
+ * while it is on needs a step-up, which the transport asks for.
+ */
+export function PasskeySetupDialog({
+  first,
+  hasPassword,
+  email,
+  onClose,
+  onEnabled,
+}: {
+  first: boolean;
+  hasPassword: boolean;
+  email: string;
+  onClose: () => void;
+  onEnabled: (recoveryCodes: string[]) => void;
+}) {
+  const t = useT(m);
+  const tc = useT(common);
+  const add = useAddPasskey();
+  const [name, setName] = useState(() => deviceLabel(t.kindPasskey));
+  const [password, setPassword] = useState("");
+  const [proofCode, setProofCode] = useState("");
+
+  const failure = add.error;
+  const field = isThetaError(failure) ? failure.fields[0]?.path : undefined;
+  const message = failure
+    ? passkeyCancelled(failure)
+      ? t.passkeyCancelled
+      : isThetaError(failure)
+        ? failure.message
+        : tc.somethingWentWrongTryAgain
+    : null;
+  const proofError = field === "currentPassword" || field === "emailCode" ? (message ?? undefined) : undefined;
+  const nameError = field === "name" ? (message ?? undefined) : undefined;
+  const otherError = message && !proofError && !nameError ? message : null;
+
+  const submit = () => {
+    if (add.isPending) return;
+    add.mutate(
+      {
+        ...(name.trim() ? { name: name.trim() } : {}),
+        ...(first ? (hasPassword ? { currentPassword: password } : { emailCode: proofCode.trim() }) : {}),
+      },
+      {
+        onSuccess: ({ recoveryCodes }) => {
+          if (recoveryCodes) onEnabled(recoveryCodes);
+          else onClose();
+        },
+      },
+    );
+  };
+
+  return (
+    <Dialog open onClose={add.isPending ? undefined : onClose} className="max-w-md">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <DialogHeader onClose={onClose} closeDisabled={add.isPending}>
+          <DialogTitle>{t.passkeyTitle}</DialogTitle>
+        </DialogHeader>
+        <DialogBody className="space-y-4">
+          <p className="text-sm text-foreground">{t.passkeyIntro}</p>
+          <Field label={t.nameLabel} error={nameError}>
+            {(f) => <Input {...f} value={name} onChange={(e) => setName(e.target.value)} maxLength={64} />}
+          </Field>
+          {first && (
+            <ProofFields
+              hasPassword={hasPassword}
+              email={email}
+              password={password}
+              onPassword={setPassword}
+              code={proofCode}
+              onCode={setProofCode}
+              error={proofError}
+              onSent={() => add.reset()}
+            />
+          )}
+          {otherError && (
+            <p role="alert" className="text-sm text-destructive">
+              {otherError}
+            </p>
+          )}
+        </DialogBody>
+        <DialogFooter>
+          <Button type="submit" disabled={add.isPending}>
+            {add.isPending ? t.saving : t.passkeyCreate}
+          </Button>
         </DialogFooter>
       </form>
     </Dialog>

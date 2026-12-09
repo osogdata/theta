@@ -11,7 +11,7 @@ import { Loader } from "@/components/ui/Loading";
 import { AUTH_HEADING, AuthCard, errorClass, ghostButtonClass } from "@/app/login/AuthCard";
 import { safeRedirect } from "@/app/login/redirect";
 import { redeemEventSignup, redeemGroupCreation, redeemGroupCreationCode } from "@/lib/api/session";
-import { forgetResume, takeResume } from "@/lib/twoStep";
+import { forgetResume, startMitidReset, takeResume } from "@/lib/twoStep";
 import { EVENT_ANSWER_PARAM, EVENT_TO_PARAM } from "@/app/tilmelding/[token]/answer";
 import { LAUNCH_CREATE_PATH } from "@/lib/standalonePages";
 import { useT } from "@/lib/i18n/client";
@@ -156,6 +156,7 @@ function TwoStepScreen() {
             {text}
           </h1>
         )}
+        onMitid={() => startMitidReset(to)}
         onVerified={async () => {
           verified.current = true;
           window.location.replace((await resumed()) ?? to);
