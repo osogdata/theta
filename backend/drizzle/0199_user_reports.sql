@@ -13,10 +13,12 @@
 -- One OPEN report per reporter per person: a partial unique index on the
 -- pending rows, so once a report is closed the same person may report again.
 --
--- THE REPORT OUTLIVES THE ACCOUNT, as `content_reports` and `dm_reports` do:
--- both people are `ON DELETE SET NULL`, so staff deleting a fake account keep
--- its report history. A NULL is distinct in the unique index and passes the
--- not-self CHECK, so an erased person's rows never collide or fail.
+-- THE REPORT OUTLIVES WHAT IT IS ABOUT, as `content_reports`' address does:
+-- `reported_user_id` is a plain number with NO foreign key (a public id,
+-- never reused), so when the account is deleted, by staff or by its owner,
+-- its reports keep their person and stay one case on the staff's card. The
+-- reporter is `ON DELETE SET NULL`; a NULL is distinct in the unique index
+-- and passes the not-self CHECK.
 --
 -- `operator_alerted_at`, as on `content_reports` (drizzle/0190): NULL until
 -- the operator's weekday morning mail has counted the report.
@@ -29,7 +31,7 @@
 
 CREATE TABLE IF NOT EXISTS "user_reports" (
 	"id" bigint PRIMARY KEY DEFAULT gen_public_id('user_reports'::regclass) NOT NULL,
-	"reported_user_id" bigint,
+	"reported_user_id" bigint NOT NULL,
 	"reported_by_id" bigint,
 	"reason" text NOT NULL,
 	"body" text,
@@ -45,9 +47,6 @@ CREATE TABLE IF NOT EXISTS "user_reports" (
 );
 --> statement-breakpoint
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'user_reports_reported_user_id_users_id_fk') THEN
-    ALTER TABLE "user_reports" ADD CONSTRAINT "user_reports_reported_user_id_users_id_fk" FOREIGN KEY ("reported_user_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;
-  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'user_reports_reported_by_id_users_id_fk') THEN
     ALTER TABLE "user_reports" ADD CONSTRAINT "user_reports_reported_by_id_users_id_fk" FOREIGN KEY ("reported_by_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;
   END IF;
@@ -59,6 +58,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS "user_reports_one_open" ON "user_reports" USIN
 CREATE INDEX IF NOT EXISTS "user_reports_status_created_at_idx" ON "user_reports" USING btree ("status","created_at");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "user_reports_reported_by_id_created_at_idx" ON "user_reports" USING btree ("reported_by_id","created_at");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "user_reports_reported_user_id_created_at_idx" ON "user_reports" USING btree ("reported_user_id","created_at");--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "user_reports_created_at_id_idx" ON "user_reports" USING btree ("created_at","id");--> statement-breakpoint
 
 ALTER TABLE user_reports ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE user_reports FORCE ROW LEVEL SECURITY;--> statement-breakpoint

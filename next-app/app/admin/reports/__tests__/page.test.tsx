@@ -47,6 +47,7 @@ const puts: unknown[] = [];
 const patches: unknown[] = [];
 
 let peopleStatus: "pending" | "handled" = "pending";
+let personGone = false;
 const userPatches: { id: string; body: unknown }[] = [];
 const report32 = { id: 32, reason: "impersonation", text: "Det er ikke ham", createdAt: "2026-11-03T10:00:00Z", reportedBy: { id: 9, name: "Bo Borger", username: null, avatar } };
 const report31 = { id: 31, reason: "hateful", text: null, createdAt: "2026-11-02T10:00:00Z", reportedBy: { id: 8, name: "Olga Offer", username: null, avatar } };
@@ -54,9 +55,13 @@ const report31 = { id: 31, reason: "hateful", text: null, createdAt: "2026-11-02
 const userCase = () => ({
   id: 32,
   reportedUserId: 77,
-  reportedUser: { id: 77, name: "Falsk Frede", username: null, avatar },
+  reportedUser: personGone ? null : { id: 77, name: "Falsk Frede", username: null, avatar },
   status: peopleStatus,
   reportCount: 12,
+  reasons: [
+    { reason: "impersonation", count: 9 },
+    { reason: "hateful", count: 3 },
+  ],
   reports: [report32, report31],
   handledBy: null,
   handledAt: null,
@@ -232,6 +237,7 @@ afterEach(() => {
   groupStatus = "pending";
   groupPatches.length = 0;
   peopleStatus = "pending";
+  personGone = false;
   userPatches.length = 0;
   contentStatus = "pending";
   contentOutcome = null;
@@ -316,7 +322,15 @@ describe("AdminReportsPage", () => {
     const people = screen.getByRole("region", { name: "Personer" });
     expect(await within(people).findByRole("link", { name: "Falsk Frede" })).toHaveAttribute("href", "/profil/77");
     expect(within(people).getByText(/12 anmeldelser · Id 77/)).toBeInTheDocument();
-    expect(within(people).getByText("10 ældre anmeldelser vises ikke her.")).toBeInTheDocument();
+    // The whole case per reason, the ten not carried included, and the verdict closes the hidden ones too.
+    expect(
+      within(people).getByText(
+        "Falsk profil, eller udgiver sig for at være en anden: 9 · Hadefuld eller chikanerende: 3",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(people).getByText("10 ældre anmeldelser vises ikke her. Afgørelsen lukker også dem."),
+    ).toBeInTheDocument();
     expect(within(people).getByRole("link", { name: "Åbn i Brugere" })).toHaveAttribute("href", "/admin/brugere?id=77");
     // Every report, newest first: reason, reporter, words.
     const items = within(people).getAllByRole("listitem");
@@ -337,6 +351,16 @@ describe("AdminReportsPage", () => {
     await waitFor(() => expect(userPatches).toEqual([{ id: "32", body: { status: "handled", note: "Konto lukket" } }]));
     await waitFor(() => expect(within(people).queryByText("Det er ikke ham")).toBeNull());
     expect(within(people).getByText("Ingen anmeldte personer endnu")).toBeInTheDocument();
+  });
+
+  it("shows an erased person's case as a deleted account, with the id it had", async () => {
+    personGone = true;
+    renderPage();
+    const people = screen.getByRole("region", { name: "Personer" });
+    expect(await within(people).findByText("En slettet konto")).toBeInTheDocument();
+    expect(within(people).queryByRole("link", { name: "Falsk Frede" })).toBeNull();
+    expect(within(people).getByText(/12 anmeldelser · Id 77/)).toBeInTheDocument();
+    expect(within(people).getByRole("link", { name: "Åbn i Brugere" })).toHaveAttribute("href", "/admin/brugere?id=77");
   });
 
   it("shows one card per reported comment, with every report on it: who, the category, their words", async () => {

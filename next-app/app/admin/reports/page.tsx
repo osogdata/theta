@@ -291,7 +291,7 @@ function UserReportHead({ item }: { item: AdminUserReportCase }) {
   return (
     <>
       <ReportHeadline status={item.status}>
-        {item.reportedUser && id != null ? (
+        {item.reportedUser ? (
           <Link href={`/profil/${id}`} className="hover:underline">
             {name(item.reportedUser)}
           </Link>
@@ -300,17 +300,16 @@ function UserReportHead({ item }: { item: AdminUserReportCase }) {
         )}
       </ReportHeadline>
       <p className="text-xs text-subtle-foreground mt-1">
-        {tu.reportCount(item.reportCount)}
-        {id != null && (
-          <>
-            {" · "}
-            {tu.personId(id)} ·{" "}
-            <Link href={`/admin/brugere?id=${id}`} className="font-medium text-primary hover:underline">
-              {tu.openInUsers}
-            </Link>
-          </>
-        )}
+        {tu.reportCount(item.reportCount)} · {tu.personId(id)} ·{" "}
+        <Link href={`/admin/brugere?id=${id}`} className="font-medium text-primary hover:underline">
+          {tu.openInUsers}
+        </Link>
       </p>
+      {item.reportCount > 1 && (
+        <p className="text-xs text-subtle-foreground mt-1">
+          {item.reasons.map((x) => tu.reasonCount(x.reason, x.count)).join(" · ")}
+        </p>
+      )}
       <ul className="mt-2 space-y-2">
         {item.reports.map((r) => (
           <li key={r.id} className="text-sm">
@@ -323,7 +322,7 @@ function UserReportHead({ item }: { item: AdminUserReportCase }) {
         ))}
       </ul>
       {item.reportCount > item.reports.length && (
-        <p className="text-xs text-subtle-foreground mt-2">{tu.olderNotShown(item.reportCount - item.reports.length)}</p>
+        <p className="text-xs text-subtle-foreground mt-2">{tu.olderNotShown(item.reportCount - item.reports.length, item.status === "pending")}</p>
       )}
     </>
   );

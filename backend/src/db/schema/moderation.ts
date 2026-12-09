@@ -198,15 +198,16 @@ export const USER_REPORT_REASONS = GROUP_REPORT_REASONS;
  * and verdict; a verdict closes the person's open reports up to the newest
  * one the card showed.
  *
- * THE REPORT OUTLIVES THE ACCOUNT, as a content report: both people are
- * `ON DELETE SET NULL`, so deleting a fake account keeps its report history.
- * drizzle/0199.
+ * THE REPORT OUTLIVES WHAT IT IS ABOUT, as a content report's address:
+ * `reported_user_id` is a plain number with NO foreign key (a public id,
+ * never reused), so deleting a fake account keeps its reports and their case
+ * together. The reporter is `ON DELETE SET NULL`. drizzle/0199.
  */
 export const userReports = pgTable(
   "user_reports",
   {
     id: publicPk("user_reports"),
-    reportedUserId: fk().references(() => users.id, { onDelete: "set null" }),
+    reportedUserId: bigint({ mode: "number" }).notNull(),
     reportedById: fk().references(() => users.id, { onDelete: "set null" }),
     reason: text().$type<(typeof USER_REPORT_REASONS)[number]>().notNull(),
     body: text(),
@@ -219,7 +220,7 @@ export const userReports = pgTable(
     ...timestamps,
   },
   (t) => [
-    // NULLs are distinct here: an erased person's or reporter's rows never collide.
+    // NULLs are distinct here: an erased reporter's rows never collide.
     uniqueIndex("user_reports_one_open")
       .on(t.reportedUserId, t.reportedById)
       .where(sql`${t.status} = 'pending'`),
@@ -227,13 +228,15 @@ export const userReports = pgTable(
     index("user_reports_status_created_at_idx").on(t.status, t.createdAt),
     // A reporter's day, for the cap; and the FK's SET NULL walk.
     index("user_reports_reported_by_id_created_at_idx").on(t.reportedById, t.createdAt),
-    // A person's reports, newest first, for their card; and the FK's SET NULL walk.
+    // A person's reports, newest first: a case's lead, count and card.
     index("user_reports_reported_user_id_created_at_idx").on(t.reportedUserId, t.createdAt),
+    // "Alle", every case newest first.
+    index("user_reports_created_at_id_idx").on(t.createdAt, t.id),
     check(
       "user_reports_reason_check",
       sql`${t.reason} IN ('spam', 'hateful', 'impersonation', 'other')`,
     ),
-    // NULL (an erased account) passes.
+    // NULL (an erased reporter) passes.
     check("user_reports_not_self", sql`${t.reportedUserId} <> ${t.reportedById}`),
   ],
 );

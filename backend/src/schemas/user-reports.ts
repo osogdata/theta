@@ -46,12 +46,15 @@ export const AdminUserReportItemSchema = z
 export const AdminUserReportCaseSchema = z
   .object({
     id: entityId("userReport"),
-    /** `null` once the account is erased: the reports outlive it, one case each. */
-    reportedUserId: entityId("user").nullable(),
+    /** Kept when the account is erased: the reports outlive it, still one case. */
+    reportedUserId: entityId("user"),
+    /** `null` once the account is erased. */
     reportedUser: UserSummarySchema.nullable(),
     status: z.enum(["pending", "handled", "dismissed"]),
     /** Every report in the case. */
     reportCount: z.number().int().positive(),
+    /** The whole case per reason, most first: the reports the card does not carry are counted here. */
+    reasons: z.array(z.object({ reason: UserReportReasonSchema, count: z.number().int().positive() })),
     /** Its newest reports, newest first, at most ten. */
     reports: z.array(AdminUserReportItemSchema),
     handledBy: UserSummarySchema.nullable(),

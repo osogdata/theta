@@ -14547,7 +14547,7 @@
           "name": "reported_user_id",
           "type": "bigint",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "reported_by_id": {
           "name": "reported_by_id",
@@ -14699,22 +14699,30 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "user_reports_created_at_id_idx": {
+          "name": "user_reports_created_at_id_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
-        "user_reports_reported_user_id_users_id_fk": {
-          "name": "user_reports_reported_user_id_users_id_fk",
-          "tableFrom": "user_reports",
-          "tableTo": "users",
-          "columnsFrom": [
-            "reported_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
         "user_reports_reported_by_id_users_id_fk": {
           "name": "user_reports_reported_by_id_users_id_fk",
           "tableFrom": "user_reports",

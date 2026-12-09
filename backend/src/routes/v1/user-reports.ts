@@ -116,8 +116,8 @@ export async function userReportRoutes(app: FastifyInstance): Promise<void> {
     summary: "Thetas kø af anmeldte personer.",
     description:
       "Site admins only. One item per CASE: a person's open reports, or the " +
-      "reports one verdict closed (an erased person's report is a case of its " +
-      "own), with the total `reportCount` and the newest ten. `?status=` " +
+      "reports one verdict closed (kept together when the account is erased), " +
+      "with the total `reportCount`, the counts per reason and the newest ten. `?status=` " +
       "defaults to `pending`; newest case first, cursor-paged on its newest " +
       "report.",
     schema: { querystring: QueueQuery },
@@ -167,7 +167,8 @@ export async function userReportRoutes(app: FastifyInstance): Promise<void> {
     summary: "Afslut anmeldelserne af en person: behandlet eller afvist.",
     description:
       "Site admins only. Name the case's newest report (its `id`): closes " +
-      "every open report on that person up to it, with the same verdict and " +
+      "every open report on that person up to it, also those the case does " +
+      "not carry, with the same verdict and " +
       "note, and answers with the closed case. One filed since stays open, a " +
       "new case. `pending` is not accepted, a closed report is `409 conflict`, " +
       "and the note is capped at 500 characters. Nobody is notified.",
@@ -193,7 +194,11 @@ export async function userReportRoutes(app: FastifyInstance): Promise<void> {
             (request.body.note ?? "").trim().slice(0, 500) || null,
           );
           if (!resolved) throw closed();
-          const closedCase = await userReportsRepo.listCasesPage(ctx, "all", { limit: 1, after: null, of: existing.id });
+          const closedCase = await userReportsRepo.listCasesPage(ctx, "all", {
+            limit: 1,
+            after: null,
+            of: { id: existing.id, reportedUserId: existing.reportedUserId },
+          });
           const [item] = await serialize(ctx, closedCase.rows);
           if (!item) throw new Problem("internalError");
           return item;
@@ -217,6 +222,7 @@ async function serialize(ctx: DataContext, rows: UserReportCaseRow[]): Promise<A
     reportedUser: person(c.reportedUserId),
     status: c.status,
     reportCount: c.reportCount,
+    reasons: c.reasons,
     reports: c.reports.map((r) => ({
       id: r.id,
       reason: r.reason,

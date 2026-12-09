@@ -10,6 +10,7 @@ import { runOperatorDigestJob } from "../src/modules/notifications/operator-dige
 import { installMailOutbox, restoreMailOutbox, type MailOutbox } from "./mail-helpers.ts";
 import { admin, closeFactories, createUser, type SeededUser } from "./factories.ts";
 import { signIn } from "./groups-factories.ts";
+import { createSignedInUser, PASSWORD, signIn as signInWithPassword } from "./auth-helpers.ts";
 
 /**
  * ANMELD EN PERSON: from a profile, to Theta's site admins only. One open
@@ -193,6 +194,10 @@ describe("the staff queue", () => {
       id: newest,
       status: "pending",
       reportCount: 2,
+      reasons: [
+        { reason: "hateful", count: 1 },
+        { reason: "spam", count: 1 },
+      ],
       reportedUser: { id: subject.id, name: "Falsk Frederik" },
       handledBy: null,
       can: { resolve: true },
@@ -204,7 +209,7 @@ describe("the staff queue", () => {
 
     const counts = await req("GET", "/admin/user-reports/counts", staff);
     const [pending] = await admin<{ n: number }[]>`
-      SELECT count(DISTINCT coalesce(reported_user_id, -id))::int AS n FROM user_reports WHERE status = 'pending'`;
+      SELECT count(DISTINCT reported_user_id)::int AS n FROM user_reports WHERE status = 'pending'`;
     expect(dataOf(counts).pending).toBe(pending!.n);
   });
 
@@ -214,7 +219,7 @@ describe("the staff queue", () => {
     // Newer than everything else in the file, in a known order: Vera's twelve, then Bent, then Carl.
     for (const [i, r] of reporters.entries()) {
       await admin`INSERT INTO user_reports (reported_user_id, reported_by_id, reason, created_at)
-        VALUES (${heavy.id}, ${r.id}, 'impersonation', now() + interval '3 hours' + ${i} * interval '1 minute')`;
+        VALUES (${heavy.id}, ${r.id}, ${i < 2 ? "spam" : "impersonation"}, now() + interval '3 hours' + ${i} * interval '1 minute')`;
     }
     await admin`INSERT INTO user_reports (reported_user_id, reported_by_id, reason, created_at)
       VALUES (${b.id}, ${reporter.id}, 'spam', now() + interval '2 hours')`;
@@ -225,6 +230,12 @@ describe("the staff queue", () => {
     expect(first.data.map((x: { reportedUserId: number }) => x.reportedUserId)).toEqual([heavy.id, b.id]);
     expect(first.data[0].reportCount).toBe(12);
     expect(first.data[0].reports).toHaveLength(10);
+    // The two spam reports are the oldest, not among the ten carried, and still counted.
+    expect(first.data[0].reports.map((r: { reason: string }) => r.reason)).not.toContain("spam");
+    expect(first.data[0].reasons).toEqual([
+      { reason: "impersonation", count: 10 },
+      { reason: "spam", count: 2 },
+    ]);
     expect(first.page.hasMore).toBe(true);
     const next = JSON.parse(
       (await req("GET", `/admin/user-reports?limit=2&cursor=${encodeURIComponent(first.page.nextCursor)}`, staff)).body,
@@ -297,32 +308,57 @@ describe("the staff queue", () => {
     ]);
   });
 
-  it("keeps the reports when staff delete the account: the erased person's reports are cases of their own", async () => {
-    const subject = await person("Slettes Snart");
+  it("keeps an erased person's case together, open and closed, whether staff or the person delete the account", async () => {
     const gone = await person("Anmelder Der Går");
-    expect((await report(reporter, subject)).statusCode).toBe(201);
-    expect((await report(gone, subject, { reason: "spam", text: "Falsk" })).statusCode).toBe(201);
-    const ids = await idsOf(subject);
-    // The real erasure: `DELETE /admin/users/{id}`, through `app_delete_account`.
+    const cards = async (status: string, subject: { id: number }) =>
+      JSON.parse((await req("GET", `/admin/user-reports?status=${status}`, staff)).body).data.filter(
+        (c: { reportedUserId: number }) => c.reportedUserId === subject.id,
+      );
+
+    // Staff delete it (`DELETE /admin/users/{id}`, through `app_delete_account`): one verdict closed, two open.
+    const byStaff = await person("Slettes Snart");
+    expect((await report(reporter, byStaff, { reason: "spam" })).statusCode).toBe(201);
+    const [closedId] = await idsOf(byStaff);
+    expect((await req("PATCH", `/admin/user-reports/${closedId}`, staff, { status: "dismissed" })).statusCode).toBe(200);
+    expect((await report(reporter, byStaff)).statusCode).toBe(201);
+    expect((await report(gone, byStaff, { reason: "spam", text: "Falsk" })).statusCode).toBe(201);
+    const ids = await idsOf(byStaff);
     expect((await req("DELETE", `/admin/users/${gone.id}`, staff)).statusCode).toBe(204);
-    expect((await req("DELETE", `/admin/users/${subject.id}`, staff)).statusCode).toBe(204);
-    const rows = await admin<{ id: string; reported_user_id: string | null; reported_by_id: string | null }[]>`
-      SELECT id, reported_user_id, reported_by_id FROM user_reports WHERE id IN ${admin(ids)} ORDER BY created_at`;
-    expect(rows.map((r) => [Number(r.id), r.reported_user_id, r.reported_by_id == null ? null : Number(r.reported_by_id)])).toEqual([
-      [ids[0], null, reporter.id],
-      [ids[1], null, null],
+    expect((await req("DELETE", `/admin/users/${byStaff.id}`, staff)).statusCode).toBe(204);
+    const rows = await admin<{ reported_user_id: string; reported_by_id: string | null }[]>`
+      SELECT reported_user_id, reported_by_id FROM user_reports WHERE id IN ${admin(ids)} ORDER BY created_at`;
+    expect(rows.map((r) => [Number(r.reported_user_id), r.reported_by_id == null ? null : Number(r.reported_by_id)])).toEqual([
+      [byStaff.id, reporter.id],
+      [byStaff.id, reporter.id],
+      [byStaff.id, null],
     ]);
 
-    const open = JSON.parse((await req("GET", "/admin/user-reports", staff)).body).data.filter((c: { id: number }) =>
-      ids.includes(c.id),
-    );
-    expect(open).toHaveLength(2);
-    for (const c of open) expect(c).toMatchObject({ reportedUserId: null, reportedUser: null, reportCount: 1 });
-    expect(open.find((c: { id: number }) => c.id === ids[1]).reports[0]).toMatchObject({ text: "Falsk", reportedBy: null });
-    // A verdict on one closes that one alone.
-    expect((await req("PATCH", `/admin/user-reports/${ids[1]}`, staff, { status: "handled" })).statusCode).toBe(200);
-    const [still] = await admin<{ status: string }[]>`SELECT status FROM user_reports WHERE id = ${ids[0]!}`;
-    expect(still!.status).toBe("pending");
+    const open = await cards("pending", byStaff);
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({ id: ids[2], reportedUser: null, reportCount: 2 });
+    expect(open[0].reports[0]).toMatchObject({ text: "Falsk", reportedBy: null });
+    const closed = await cards("dismissed", byStaff);
+    expect(closed).toHaveLength(1);
+    expect(closed[0]).toMatchObject({ id: closedId, reportedUser: null, reportCount: 1 });
+    // One verdict still closes the whole case.
+    expect((await req("PATCH", `/admin/user-reports/${ids[2]}`, staff, { status: "handled" })).statusCode).toBe(200);
+    expect(await cards("pending", byStaff)).toHaveLength(0);
+    expect(await cards("handled", byStaff)).toMatchObject([{ id: ids[2], reportCount: 2 }]);
+
+    // The person deletes it themselves (`DELETE /me`), under FORCE RLS: the open case stays one card.
+    const self = await createSignedInUser({ name: "Smutter Selv" });
+    expect((await report(reporter, self)).statusCode).toBe(201);
+    expect((await report(await person(), self, { reason: "hateful" })).statusCode).toBe(201);
+    const session = await signInWithPassword(app, self.email);
+    const del = await app.inject({
+      method: "DELETE",
+      url: "/api/v1/me",
+      headers: { ...CLIENT, cookie: session.cookie, "idempotency-key": randomUUID() },
+      payload: { currentPassword: PASSWORD },
+    });
+    expect(del.statusCode, del.body).toBe(204);
+    expect(await admin`SELECT 1 FROM users WHERE id = ${self.id}`).toHaveLength(0);
+    expect(await cards("pending", self)).toMatchObject([{ reportedUser: null, reportCount: 2 }]);
   });
 
   // Two staff ruling on two reports of one person at once: A has locked and closed both and holds its

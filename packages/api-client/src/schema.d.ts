@@ -35497,7 +35497,7 @@ export interface paths {
         };
         /**
          * Thetas kø af anmeldte personer.
-         * @description Site admins only. One item per CASE: a person's open reports, or the reports one verdict closed (an erased person's report is a case of its own), with the total `reportCount` and the newest ten. `?status=` defaults to `pending`; newest case first, cursor-paged on its newest report.
+         * @description Site admins only. One item per CASE: a person's open reports, or the reports one verdict closed (kept together when the account is erased), with the total `reportCount`, the counts per reason and the newest ten. `?status=` defaults to `pending`; newest case first, cursor-paged on its newest report.
          */
         get: {
             parameters: {
@@ -35790,7 +35790,7 @@ export interface paths {
         head?: never;
         /**
          * Afslut anmeldelserne af en person: behandlet eller afvist.
-         * @description Site admins only. Name the case's newest report (its `id`): closes every open report on that person up to it, with the same verdict and note, and answers with the closed case. One filed since stays open, a new case. `pending` is not accepted, a closed report is `409 conflict`, and the note is capped at 500 characters. Nobody is notified.
+         * @description Site admins only. Name the case's newest report (its `id`): closes every open report on that person up to it, also those the case does not carry, with the same verdict and note, and answers with the closed case. One filed since stays open, a new case. `pending` is not accepted, a closed report is `409 conflict`, and the note is capped at 500 characters. Nobody is notified.
          */
         patch: {
             parameters: {
@@ -52255,11 +52255,15 @@ export interface components {
         };
         AdminUserReportCase: {
             id: EntityId<"userReport">;
-            reportedUserId: EntityId<"user"> | null;
+            reportedUserId: EntityId<"user">;
             reportedUser: components["schemas"]["UserSummary"] | null;
             /** @enum {string} */
             status: "pending" | "handled" | "dismissed";
             reportCount: number;
+            reasons: {
+                reason: components["schemas"]["UserReportReason"];
+                count: number;
+            }[];
             reports: components["schemas"]["AdminUserReportItem"][];
             handledBy: components["schemas"]["UserSummary"] | null;
             handledAt: string | null;

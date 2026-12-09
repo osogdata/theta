@@ -25,8 +25,8 @@ export type UserReportStatus = "pending" | "handled" | "dismissed";
 
 export interface UserReportRow {
   id: number;
-  /** NULL once the account is erased: the report outlives it. */
-  reportedUserId: number | null;
+  /** Kept when the account is erased: no foreign key, the report outlives it. */
+  reportedUserId: number;
   /** NULL once the reporter's account is erased. */
   reportedById: number | null;
   reason: UserReportReason;
@@ -105,31 +105,30 @@ export async function findReport(ctx: DataContext, reportId: number): Promise<Us
 /** The people with an open report: the queue's count, one per card as the queue shows them. */
 export async function pendingCount(ctx: DataContext): Promise<number> {
   const rows = await ctx.tx
-    .select({ n: sql<number>`count(DISTINCT coalesce(${userReports.reportedUserId}, -${userReports.id}))::int` })
+    .select({ n: sql<number>`count(DISTINCT ${userReports.reportedUserId})::int` })
     .from(userReports)
     .where(eq(userReports.status, "pending"));
   return rows[0]?.n ?? 0;
 }
 
 /**
- * Close the open reports on the person `report` names, UP TO `report`, with
- * one verdict. `report` is the newest the staff member saw (the card's
- * lead): one filed since, while they read and typed, may be about something
- * new, so it stays open and makes a new card. `false` when `report` itself
- * was not pending any more.
+ * Close the person's open reports UP TO `report`, with one verdict: every
+ * one, also the older ones the card does not show. `report` is the newest
+ * the staff member saw (the card's lead): one filed since, while they read
+ * and typed, may be about something new, so it stays open and makes a new
+ * card. `false` when `report` itself was not pending any more.
  *
  * The pending rows are read `FOR UPDATE` in id order before the write, so two
  * staff ruling on two reports of one person at once queue behind each other
  * instead of deadlocking; the second then finds its report closed, and the
- * route answers `409 conflict`. An erased person's report (`reported_user_id`
- * NULL) is a case of its own.
+ * route answers `409 conflict`.
  *
  * Compared against the lead's own row in SQL, not a JS `Date`: that is
  * millisecond precision, and `created_at` is microseconds.
  */
 export async function resolvePendingFor(
   ctx: DataContext,
-  report: { id: number; reportedUserId: number | null },
+  report: { id: number; reportedUserId: number },
   reviewerId: number,
   status: "handled" | "dismissed",
   note: string | null,
@@ -139,9 +138,7 @@ export async function resolvePendingFor(
     .from(userReports)
     .where(
       and(
-        report.reportedUserId == null
-          ? eq(userReports.id, report.id)
-          : eq(userReports.reportedUserId, report.reportedUserId),
+        eq(userReports.reportedUserId, report.reportedUserId),
         eq(userReports.status, "pending"),
         sql`(${userReports.createdAt}, ${userReports.id}) <= (SELECT l.created_at, l.id FROM user_reports l WHERE l.id = ${report.id})`,
       ),
@@ -163,95 +160,92 @@ export const CASE_REPORTS = 10;
 export interface UserReportCaseRow {
   /** The case's newest report: the one a verdict names. */
   leadId: number;
-  reportedUserId: number | null;
+  reportedUserId: number;
   status: UserReportStatus;
   handledById: number | null;
   handledAt: Date | null;
   note: string | null;
   reportCount: number;
+  /** The whole case, per reason, most first. */
+  reasons: { reason: UserReportReason; count: number }[];
   /** The newest `CASE_REPORTS`, newest first. */
   reports: UserReportRow[];
 }
 
+/** Rows of the same case as `r`: the person, the state and, once closed, the verdict's one `handled_at`. */
+const sameCase = (s: string, r: string) =>
+  sql.raw(`${s}.reported_user_id = ${r}.reported_user_id AND ${s}.status = ${r}.status
+       AND ${s}.handled_at IS NOT DISTINCT FROM ${r}.handled_at`);
+
 /**
  * THE STAFF QUEUE, ONE CASE PER ITEM: a person's open reports are one case,
  * and a person's closed reports are one case per verdict (the verdict writes
- * one `handled_at` on every report it closes). An erased person's report
- * (`reported_user_id` NULL) is a case of its own. Newest case first, by its
- * newest report, keyset-paged on `(newest created_at, lead id)`; a person
- * reported by dozens is one item, so the page still holds twenty people.
+ * one `handled_at` on every report it closes). Newest case first, by its
+ * newest report (its LEAD), keyset-paged on the lead's `(created_at, id)`; a
+ * person reported by dozens is one item, so the page still holds twenty
+ * people.
  *
- * `of` narrows it to the case holding that report (the verdict's answer).
+ * It walks the reports newest first (`(status, created_at)`, or
+ * `(created_at, id)` for "Alle") and keeps a report only when no newer one is
+ * in its case (`(reported_user_id, created_at)`), so a page costs its own
+ * cases and not the whole history. Only the page's cases are counted.
  *
- * Each page groups the tab's reports: the open tab is read through
- * `(status, created_at)`, and a card's reports through
- * `(reported_user_id, created_at)`.
+ * `of` is a verdict's answer: the case that report leads.
  */
 export async function listCasesPage(
   ctx: DataContext,
   status: UserReportStatus | "all",
-  opts: { limit: number; after: CursorPosition | null; of?: number },
+  opts: { limit: number; after: CursorPosition | null; of?: { id: number; reportedUserId: number } },
 ): Promise<{ rows: UserReportCaseRow[]; hasMore: boolean; last: CursorPosition | null }> {
-  const where = [sql`TRUE`];
-  if (status !== "all") where.push(sql`status = ${status}`);
-  if (opts.of != null) {
-    where.push(sql`EXISTS (
-      SELECT 1 FROM user_reports o
-       WHERE o.id = ${opts.of}
-         AND o.status = user_reports.status
-         AND coalesce(o.reported_user_id, -o.id) = coalesce(user_reports.reported_user_id, -user_reports.id)
-         AND o.handled_at IS NOT DISTINCT FROM user_reports.handled_at)`);
-  }
-  const after = opts.after
-    ? sql`WHERE (newest_at, lead_id) < (${opts.after.key}::timestamptz, ${opts.after.id})`
-    : sql``;
+  const where = [
+    sql`NOT EXISTS (SELECT 1 FROM user_reports s WHERE ${sameCase("s", "r")} AND (s.created_at, s.id) > (r.created_at, r.id))`,
+  ];
+  if (status !== "all") where.push(sql`r.status = ${status}`);
+  if (opts.after) where.push(sql`(r.created_at, r.id) < (${opts.after.key}::timestamptz, ${opts.after.id})`);
+  if (opts.of) where.push(sql`r.reported_user_id = ${opts.of.reportedUserId} AND r.id = ${opts.of.id}`);
   const cases = (await ctx.tx.execute(sql`
-    WITH cases AS (
-      SELECT status, handled_at,
-             max(reported_user_id) AS reported_user_id,
-             count(*)::int AS report_count,
-             max(created_at) AS newest_at,
-             (array_agg(id ORDER BY created_at DESC, id DESC))[1] AS lead_id,
-             (array_agg(handled_by_id ORDER BY created_at DESC, id DESC))[1] AS handled_by_id,
-             (array_agg(note ORDER BY created_at DESC, id DESC))[1] AS note
-        FROM user_reports
-       WHERE ${sql.join(where, sql` AND `)}
-       GROUP BY status, coalesce(reported_user_id, -id), handled_at
-    )
-    SELECT *, newest_at::text AS sort_key FROM cases ${after}
-     ORDER BY newest_at DESC, lead_id DESC
-     LIMIT ${opts.limit + 1}`)) as unknown as {
+    SELECT l.id, l.reported_user_id, l.status, l.handled_by_id, l.handled_at, l.note, l.sort_key, c.reasons
+      FROM (
+        SELECT r.id, r.reported_user_id, r.status, r.handled_by_id, r.handled_at, r.note, r.created_at,
+               r.created_at::text AS sort_key
+          FROM user_reports r
+         WHERE ${sql.join(where, sql` AND `)}
+         ORDER BY r.created_at DESC, r.id DESC
+         LIMIT ${opts.limit + 1}
+      ) l
+      CROSS JOIN LATERAL (
+        SELECT json_agg(json_build_object('reason', reason, 'count', n) ORDER BY n DESC, reason) AS reasons
+          FROM (SELECT s.reason, count(*)::int AS n FROM user_reports s WHERE ${sameCase("s", "l")} GROUP BY s.reason) x
+      ) c
+     ORDER BY l.created_at DESC, l.id DESC`)) as unknown as {
+    id: string | number;
+    reported_user_id: string | number;
     status: UserReportStatus;
-    handled_at: string | Date | null;
-    reported_user_id: string | number | null;
-    report_count: number;
-    lead_id: string | number;
     handled_by_id: string | number | null;
+    handled_at: string | Date | null;
     note: string | null;
     sort_key: string;
+    reasons: { reason: UserReportReason; count: number }[] | null;
   }[];
   const list = [...cases];
   const hasMore = list.length > opts.limit;
   const page = hasMore ? list.slice(0, opts.limit) : list;
 
-  const leadIds = page.map((c) => Number(c.lead_id));
+  const leadIds = page.map((c) => Number(c.id));
   const reports = leadIds.length === 0 ? [] : ((await ctx.tx.execute(sql`
     SELECT l.id AS lead_id, r.id, r.reported_user_id, r.reported_by_id, r.reason, r.body, r.status,
            r.handled_by_id, r.handled_at, r.note, r.created_at
       FROM user_reports l
       CROSS JOIN LATERAL (
         SELECT * FROM user_reports r
-         WHERE r.status = l.status
-           AND r.handled_at IS NOT DISTINCT FROM l.handled_at
-           -- The person's reports; for an erased person, the lead alone.
-           AND (r.reported_user_id = l.reported_user_id OR r.id = l.id)
+         WHERE ${sameCase("r", "l")}
          ORDER BY r.created_at DESC, r.id DESC
          LIMIT ${CASE_REPORTS}
       ) r
-     WHERE l.id IN ${sql`(${sql.join(leadIds.map((id) => sql`${id}`), sql`, `)})`}`)) as unknown as {
+     WHERE l.id IN (${sql.join(leadIds.map((id) => sql`${id}`), sql`, `)})`)) as unknown as {
     lead_id: string | number;
     id: string | number;
-    reported_user_id: string | number | null;
+    reported_user_id: string | number;
     reported_by_id: string | number | null;
     reason: UserReportReason;
     body: string | null;
@@ -266,10 +260,10 @@ export async function listCasesPage(
   const byLead = new Map<number, UserReportRow[]>();
   for (const r of reports) {
     const lead = Number(r.lead_id);
-    const list = byLead.get(lead) ?? [];
-    list.push({
+    const rows = byLead.get(lead) ?? [];
+    rows.push({
       id: Number(r.id),
-      reportedUserId: num(r.reported_user_id),
+      reportedUserId: Number(r.reported_user_id),
       reportedById: num(r.reported_by_id),
       reason: r.reason,
       body: r.body,
@@ -279,21 +273,25 @@ export async function listCasesPage(
       note: r.note,
       createdAt: new Date(r.created_at),
     });
-    byLead.set(lead, list);
+    byLead.set(lead, rows);
   }
   const tail = page[page.length - 1];
   return {
-    rows: page.map((c) => ({
-      leadId: Number(c.lead_id),
-      reportedUserId: num(c.reported_user_id),
-      status: c.status,
-      handledById: num(c.handled_by_id),
-      handledAt: date(c.handled_at),
-      note: c.note,
-      reportCount: Number(c.report_count),
-      reports: byLead.get(Number(c.lead_id)) ?? [],
-    })),
+    rows: page.map((c) => {
+      const reasons = (c.reasons ?? []).map((x) => ({ reason: x.reason, count: Number(x.count) }));
+      return {
+        leadId: Number(c.id),
+        reportedUserId: Number(c.reported_user_id),
+        status: c.status,
+        handledById: num(c.handled_by_id),
+        handledAt: date(c.handled_at),
+        note: c.note,
+        reportCount: reasons.reduce((sum, x) => sum + x.count, 0),
+        reasons,
+        reports: byLead.get(Number(c.id)) ?? [],
+      };
+    }),
     hasMore,
-    last: tail === undefined ? null : { unpinned: false, key: timestampKey(tail.sort_key), id: Number(tail.lead_id) },
+    last: tail === undefined ? null : { unpinned: false, key: timestampKey(tail.sort_key), id: Number(tail.id) },
   };
 }
