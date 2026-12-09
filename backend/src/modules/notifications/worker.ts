@@ -731,6 +731,13 @@ export async function startNotificationJobs(
   }
 
   const inTx = await grantEnqueueToRequestRole(instance);
+  // BEFORE the first worker or pool, not after the schedules: a job that
+  // runs during the rest of the boot and queues a follow-up (the mail
+  // flush's come-back) would otherwise reach UnconfiguredQueue, which drops
+  // it ("theta.email-flush was enqueued but no queue is configured" on every
+  // worker boot, 2026-12-09). Every queue exists by now, and a stop asked
+  // during `start()` has already thrown above.
+  setJobQueue(new PgBossQueue(instance, { inTx }));
 
   const works = (queue: QueueName) =>
     options.only ? queue === options.only : !DEDICATED_QUEUES.has(queue);
@@ -823,7 +830,6 @@ export async function startNotificationJobs(
   }
 
   boss = instance;
-  setJobQueue(new PgBossQueue(instance, { inTx }));
   // theta_queue_jobs, from the process that works the queues (src/lib/metrics.ts).
   if (work && !options.only) {
     const names = new Set<string>(Object.values(QUEUES));
