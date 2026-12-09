@@ -160,6 +160,8 @@ export async function loginCodesRoutes(app: FastifyInstance): Promise<void> {
     method: "POST",
     url: "/login-codes",
     unverified: "allowed",
+    // A pending session (OSO-2223) may sign in again, as nobody.
+    twoStepPending: "anonymous",
     visibility: PUBLIC,
     status: 202,
     summary: "Send en login-kode på mail.",
@@ -215,6 +217,7 @@ export async function loginCodesRoutes(app: FastifyInstance): Promise<void> {
     method: "POST",
     url: "/login-codes/redeem",
     unverified: "allowed",
+    twoStepPending: "anonymous",
     visibility: PUBLIC,
     summary: "Log ind med koden fra mailen.",
     description:

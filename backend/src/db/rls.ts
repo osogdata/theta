@@ -61,18 +61,18 @@ export async function withViewer<T>(
      */
     onPosition?: (position: string | null) => void;
     /**
-     * `Viewer.isStaff`, written to `app.viewer_staff` ('on' / 'off') with the
-     * viewer (OSO-2223): `app_is_staff()` and `app_is_platform_admin()` answer
-     * false on 'off', so RLS sees a staff member whose session has no recent
-     * two-step the way every TS check does (drizzle/0200). `withData` always
-     * passes it; left out, the functions read the flags alone, as before.
+     * `Viewer.staffMasked`: a staff member whose session has no recent
+     * two-step (OSO-2223). Written as `app.viewer_staff = 'off'`, on which
+     * `app_is_staff()` and `app_is_platform_admin()` answer false, so RLS sees
+     * them as every TS check does (drizzle/0200). Every other viewer leaves
+     * the setting empty and the functions read the flags, as before.
      */
-    staff?: boolean;
+    staffMasked?: boolean;
   } = {},
 ): Promise<T> {
   const database = opts.database ?? db;
   const viewer = viewerId == null ? "" : String(viewerId);
-  const staff = opts.staff === undefined ? "" : opts.staff ? "on" : "off";
+  const staff = opts.staffMasked ? "off" : "";
   // `withAfterCommit`: what a caller hands `afterCommit(tx, …)` runs once
   // this commits — see after-commit.ts.
   return withAfterCommit<Parameters<typeof fn>[0], T>(
