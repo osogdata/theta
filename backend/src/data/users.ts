@@ -1290,7 +1290,9 @@ export async function accountDeletionPreview(
  * `groups.parent_id` is `ON DELETE SET NULL`, so deleting the parent would
  * turn its sub-groups into top-level groups — another admin's group, or a
  * `members_only` one, suddenly open to everybody. `DELETE /groups/{ref}`
- * refuses a group with sub-groups for the same reason.
+ * refuses a group with sub-groups for the same reason. Through the definer
+ * walk, as `hasSubGroups`: a sub-group Theta's staff closed (OSO-1722) is
+ * hidden from the person asking, and still must not lose its parent.
  */
 export async function groupsWithSurvivingSubGroups(
   ctx: DataContext,
@@ -1303,9 +1305,8 @@ export async function groupsWithSurvivingSubGroups(
       FROM groups p
      WHERE p.id IN (${ids})
        AND EXISTS (
-         SELECT 1 FROM groups c
-          WHERE c.parent_id = p.id AND c.deleted_at IS NULL
-            AND c.id NOT IN (${ids}))
+         SELECT 1 FROM app_group_descendants(p.id) c
+          WHERE c.distance = 1 AND c.group_id NOT IN (${ids}))
      ORDER BY lower(p.name), p.id`);
   return [...rows].map((g) => ({ id: Number(g.id), name: g.name }));
 }

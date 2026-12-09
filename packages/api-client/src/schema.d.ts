@@ -35352,7 +35352,7 @@ export interface paths {
         put?: never;
         /**
          * Luk den anmeldte gruppe.
-         * @description Site admins only (OSO-1722). Closes the report's group and its sub-groups: every reader but this queue answers as if they did not exist (drizzle/0180); nothing is deleted. Every pending report of them is closed as handled with the note, and each reporter gets the usual bell row. The group's admins get a mail with the note; members are told nothing. A group already closed is `409 conflict`.
+         * @description Site admins only (OSO-1722). Closes the report's group and its sub-groups: every reader but this queue answers as if they did not exist (drizzle/0198); nothing is deleted. Every pending report of them is closed as handled with the note, and each reporter gets the usual bell row. The group's admins get a mail with the note; members are told nothing. A group already closed is `409 conflict`.
          */
         post: {
             parameters: {
