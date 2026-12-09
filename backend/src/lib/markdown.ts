@@ -5,7 +5,7 @@ import type Token from "markdown-it/lib/token.mjs";
 import sanitizeHtml from "sanitize-html";
 
 import { altText, blocksToMarkup, toBlocks, type Block } from "./body-blocks.ts";
-import { config } from "../config.ts";
+import { imageAsLink, isOwnImageSrc } from "./own-images.ts";
 import { displayName } from "../modules/users/display-name.ts";
 
 /**
@@ -101,6 +101,11 @@ export interface RenderOptions {
    * regular member gets no chip and, downstream, no fan-out.
    */
   mentionsEveryone?: boolean;
+  /**
+   * A picture that is not ours becomes its words, never a link (OSO-2213):
+   * a poll option is drawn inside a button, which cannot hold one.
+   */
+  imagesAsWords?: boolean;
 }
 
 /**
@@ -403,6 +408,8 @@ interface RenderEnv {
   thetaBotAddressLength?: number;
   /** `RenderOptions.mentionsEveryone` — the caller authorized `@[alle]`. */
   thetaMentionsEveryone?: boolean;
+  /** `RenderOptions.imagesAsWords`. */
+  thetaImagesAsWords?: boolean;
 }
 
 /**
@@ -487,37 +494,15 @@ function stripUploadTokens(children: Token[]): Token[] {
 }
 
 /**
- * IMAGES ONLY FROM THETA'S OWN HOST (OSO-2213).
- *
- * A body is read by everyone who opens it, and every `<img>` in it is fetched
- * by the reader's browser or app the moment it is drawn. So a picture in a
- * body is shown only when it lives on Theta itself: a site-relative path, or
- * an absolute URL on `FRONTEND_URL`'s origin. Uploads are not in this
- * question at all — an attachment is a ROW (see above), drawn from the
- * attachments array, never from the body — and the one image this renderer
- * writes itself, a custom emoji, is `/theta/media/<id>` from `customEmojiMap`.
- * Any other image becomes a plain link to the same address, its alt text as
- * the words (the address when there is none), so nothing the author wrote is
- * lost; one inside a link is just its words, as an anchor cannot hold one.
- *
- * A TOKEN REWRITE, so `body_html` and `body_blocks` get it from the same
- * parse. The web (`next-app/lib/ownImage.ts`) and the app apply the same rule
- * when drawing a body stored before this existed.
+ * PICTURES ONLY FROM THETA'S OWN MEDIA (OSO-2213) — the write-time half; the
+ * rule and the read-time half are in ./own-images.ts. A TOKEN REWRITE, so
+ * `body_html` and `body_blocks` get it from the same parse: an image that is
+ * not ours becomes a link to its address reading its alt text, or, inside a
+ * link (an anchor cannot hold one) or under `imagesAsWords`, just its words.
  */
-export function isOwnImageSrc(src: string, frontendUrl: string): boolean {
-  // As the app's `ownPath`: a URL parser drops tabs and newlines and reads
-  // `\` as `/`, so the verdict is never left to which parser runs it.
-  if (/[\u0000-\u001f\u007f\\]/.test(src)) return false;
-  try {
-    return new URL(src, frontendUrl).origin === new URL(frontendUrl).origin;
-  } catch {
-    return false;
-  }
-}
-
 const ownImagesOnlyPlugin: PluginSimple = (md) => {
   md.core.ruler.push("theta_own_images_only", (state) => {
-    const frontendUrl = config().frontendUrl;
+    const words = !!(state.env as RenderEnv | undefined)?.thetaImagesAsWords;
     for (const block of state.tokens) {
       if (block.type !== "inline" || !block.children) continue;
       const out: Token[] = [];
@@ -527,19 +512,21 @@ const ownImagesOnlyPlugin: PluginSimple = (md) => {
         if (token.type === "link_close") linkDepth--;
         const src = token.attrGet("src") ?? "";
         // An emoji's `src` is `customEmojiMap`'s, never the author's.
-        if (token.type !== "image" || token.attrGet("class") === "theta-emoji" || isOwnImageSrc(src, frontendUrl)) {
+        if (token.type !== "image" || token.attrGet("class") === "theta-emoji" || isOwnImageSrc(src)) {
           out.push(token);
           continue;
         }
-        const web = /^https?:\/\//i.test(src);
+        const node = imageAsLink(src, altText(token.children), linkDepth > 0 || words);
+        if (!node) continue;
         const text = new state.Token("text", "", 0);
-        text.content = altText(token.children) || (web ? src : "");
-        if (!web || linkDepth > 0) {
-          if (text.content) out.push(text);
+        if (node.type !== "link") {
+          text.content = (node as { text: string }).text;
+          out.push(text);
           continue;
         }
+        text.content = (node.content[0] as { text: string }).text;
         const open = new state.Token("link_open", "a", 1);
-        open.attrSet("href", src);
+        open.attrSet("href", node.href);
         out.push(open, text, new state.Token("link_close", "a", -1));
       }
       block.children = out;
@@ -712,6 +699,7 @@ export function renderBody(raw: string, options: RenderOptions = {}): RenderedBo
   if (options.customEmoji) env.thetaCustomEmoji = options.customEmoji;
   if (options.botAddressLength) env.thetaBotAddressLength = options.botAddressLength;
   if (options.mentionsEveryone) env.thetaMentionsEveryone = true;
+  if (options.imagesAsWords) env.thetaImagesAsWords = true;
   const tokens = md.parse(raw ?? "", env);
   return {
     bodyHtml: sanitizeHtml(md.renderer.render(tokens, md.options, env), SANITIZE).trim(),

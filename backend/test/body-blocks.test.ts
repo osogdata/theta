@@ -137,25 +137,25 @@ describe("block emission", () => {
   it("an image is lifted out of its paragraph — a linked one keeps the link", () => {
     // In the MIDDLE of a wrapper, the wrapper splits around it: order kept,
     // styling kept, and the words on either side never merge.
-    expect(blocks("[![i](/billeder/i.png) Klik her](https://x.dk)")).toEqual([
-      { type: "image", src: "/billeder/i.png", alt: "i", href: "https://x.dk" },
+    expect(blocks("[![i](/uploads/i.png) Klik her](https://x.dk)")).toEqual([
+      { type: "image", src: "/uploads/i.png", alt: "i", href: "https://x.dk" },
       para({ type: "link", href: "https://x.dk", content: [text("Klik her")] }),
     ]);
-    expect(blocks("*a ![b](/billeder/b.png) c*")).toEqual([
+    expect(blocks("*a ![b](/uploads/b.png) c*")).toEqual([
       para({ type: "em", content: [text("a")] }),
-      { type: "image", src: "/billeder/b.png", alt: "b" },
+      { type: "image", src: "/uploads/b.png", alt: "b" },
       para({ type: "em", content: [text("c")] }),
     ]);
-    expect(blocks("før\n![foto](/billeder/a.png)\nefter\n\n[![alt](/billeder/b.png)](https://x.dk)")).toEqual([
+    expect(blocks("før\n![foto](/uploads/a.png)\nefter\n\n[![alt](/uploads/b.png)](https://x.dk)")).toEqual([
       para(text("før")),
-      { type: "image", src: "/billeder/a.png", alt: "foto" },
+      { type: "image", src: "/uploads/a.png", alt: "foto" },
       para(text("efter")),
       // The emptied link is dropped, and so is the empty paragraph it leaves.
-      { type: "image", src: "/billeder/b.png", alt: "alt", href: "https://x.dk" },
+      { type: "image", src: "/uploads/b.png", alt: "alt", href: "https://x.dk" },
     ]);
-    expect(blocks("*se ![b](/billeder/b.png)*")).toEqual([
+    expect(blocks("*se ![b](/uploads/b.png)*")).toEqual([
       para({ type: "em", content: [text("se")] }),
-      { type: "image", src: "/billeder/b.png", alt: "b" },
+      { type: "image", src: "/uploads/b.png", alt: "b" },
     ]);
   });
 
@@ -177,8 +177,8 @@ describe("block emission", () => {
 
   it("alt text and code language read as body_html renders them", () => {
     // The rendered alt, not the markdown source — what `alt=` says.
-    expect(blocks("![*kursiv* tekst](/billeder/c.png)")).toEqual([
-      { type: "image", src: "/billeder/c.png", alt: "kursiv tekst" },
+    expect(blocks("![*kursiv* tekst](/uploads/c.png)")).toEqual([
+      { type: "image", src: "/uploads/c.png", alt: "kursiv tekst" },
     ]);
     expect(blocks("```c\\+\\+\nx\n```")).toEqual([{ type: "code", lang: "c++", text: "x" }]);
   });
@@ -230,8 +230,8 @@ describe("blocks rendered back say what body_html says", () => {
       mentionsEveryone: true,
       customEmoji: new Map([["sol", "/theta/media/9"]]),
     }],
-    ["![foto](/billeder/a.png)\n\n[ring](tel:1234)", {}],
-    ["[![foto](/billeder/a.png)](https://theta.dk)\n\n[a](www.x.dk) [b](#top) [c](/grupper/x)", {}],
+    ["![foto](/uploads/a.png)\n\n[ring](tel:1234)", {}],
+    ["[![foto](/uploads/a.png)](https://theta.dk)\n\n[a](www.x.dk) [b](#top) [c](/grupper/x)", {}],
     ["Kære Robot, hvad *mener* du?", { botAddressLength: 10 }],
     ["![foto](https://andet.example/a.png) [![b](https://andet.example/b.png)](https://theta.dk)", {}],
   ];
@@ -252,18 +252,18 @@ describe("the audit's verdict", () => {
   };
 
   it.each([
-    ["an image lifted out of a link, text after it", "[![i](/billeder/i.png) Klik her](https://x.dk)"],
-    ["an image lifted out of emphasis", "*a ![b](/billeder/b.png) c*"],
-    ["an image lifted with line breaks around it", "*a\n![b](/billeder/b.png)\nc*"],
-    ["an image between words", "før ![b](/billeder/b.png) efter"],
+    ["an image lifted out of a link, text after it", "[![i](/uploads/i.png) Klik her](https://x.dk)"],
+    ["an image lifted out of emphasis", "*a ![b](/uploads/b.png) c*"],
+    ["an image lifted with line breaks around it", "*a\n![b](/uploads/b.png)\nc*"],
+    ["an image between words", "før ![b](/uploads/b.png) efter"],
     ["a refused image src is its alt text", "se ![kortet](kort.png) her"],
     ["a refused link href is its text", "[a](www.x.dk) og [b](#top)"],
     ["an empty heading is no block", "#\n\ntekst"],
     ["a whitespace-only paragraph is no block", "&nbsp;\n\ntekst"],
     // Blocks carry no `title`, for a link or an image alike.
     ["a link's title is dropped", '[x](https://x.dk "En titel")'],
-    ["an image's title is dropped", '![a](/billeder/a.png "En titel")'],
-    ["a split link keeps no stray space at the cut", "[y ![i](/billeder/i.png) z](https://x.dk)"],
+    ["an image's title is dropped", '![a](/uploads/a.png "En titel")'],
+    ["a split link keeps no stray space at the cut", "[y ![i](/uploads/i.png) z](https://x.dk)"],
   ])("%s is not lossy", (_what, raw) => {
     expect(["match", "reshaped"]).toContain(verdict(raw));
   });
@@ -285,14 +285,14 @@ describe("the audit's verdict", () => {
     ["two words run together", "a b", [para(text("ab"))]],
     [
       "an image moved to the end",
-      "før ![b](/billeder/b.png) efter",
-      [para(text("før efter")), { type: "image", src: "/billeder/b.png", alt: "b" }],
+      "før ![b](/uploads/b.png) efter",
+      [para(text("før efter")), { type: "image", src: "/uploads/b.png", alt: "b" }],
     ],
     [
       // The order bug the wrapper split fixed: the em closed AFTER the image.
       "em(a c) then the image",
-      "*a ![b](/billeder/b.png) c*",
-      [para({ type: "em", content: [text("a  c")] }), { type: "image", src: "/billeder/b.png", alt: "b" }],
+      "*a ![b](/uploads/b.png) c*",
+      [para({ type: "em", content: [text("a  c")] }), { type: "image", src: "/uploads/b.png", alt: "b" }],
     ],
     ["a lost link", "[her](https://x.dk)", [para(text("her"))]],
     [
@@ -329,23 +329,23 @@ describe("the audit's verdict", () => {
 
 describe("a wrapper split around a lifted image", () => {
   it("keeps no line break at the cut", () => {
-    expect(blocks("*a\n![b](/billeder/b.png)\nc*")).toEqual([
+    expect(blocks("*a\n![b](/uploads/b.png)\nc*")).toEqual([
       para({ type: "em", content: [text("a")] }),
-      { type: "image", src: "/billeder/b.png", alt: "b" },
+      { type: "image", src: "/uploads/b.png", alt: "b" },
       para({ type: "em", content: [text("c")] }),
     ]);
   });
 
   it("trims only at the cut: the wrapper's outer edges are the author's", () => {
-    expect(blocks("[![i](/billeder/i.png) b ](https://u.dk)c")).toEqual([
-      { type: "image", src: "/billeder/i.png", alt: "i", href: "https://u.dk" },
+    expect(blocks("[![i](/uploads/i.png) b ](https://u.dk)c")).toEqual([
+      { type: "image", src: "/uploads/i.png", alt: "i", href: "https://u.dk" },
       para({ type: "link", href: "https://u.dk", content: [text("b ")] }, text("c")),
     ]);
   });
 
   it("drops a half that holds only whitespace — no empty clickable paragraph", () => {
-    expect(blocks("[![i](/billeder/i.png) ](https://x.dk)")).toEqual([
-      { type: "image", src: "/billeder/i.png", alt: "i", href: "https://x.dk" },
+    expect(blocks("[![i](/uploads/i.png) ](https://x.dk)")).toEqual([
+      { type: "image", src: "/uploads/i.png", alt: "i", href: "https://x.dk" },
     ]);
   });
 });

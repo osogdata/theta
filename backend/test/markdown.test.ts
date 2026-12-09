@@ -4,10 +4,10 @@ import {
   extractMentions,
   extractMentionUserIds,
   htmlMentionsEveryone,
-  isOwnImageSrc,
   renderMarkdown,
 } from "../src/lib/markdown.ts";
 import { config } from "../src/config.ts";
+import { renderOption } from "../src/modules/reactions/polls.ts";
 import {
   applyMentionLabels,
   mentionIdsInText,
@@ -121,38 +121,34 @@ describe("markdown rendering", () => {
   });
 });
 
-describe("images only from Theta's own host (OSO-2213)", () => {
+describe("pictures only from Theta's own media, at write time (OSO-2213)", () => {
   const own = config().frontendUrl;
 
-  it("keeps an image on Theta's own host, relative or absolute", () => {
+  it("keeps a picture on Theta's own media paths, relative or absolute", () => {
     expect(renderMarkdown("![kort](/uploads/kort.png)")).toContain('<img src="/uploads/kort.png" alt="kort"');
-    expect(renderMarkdown(`![kort](${own}/uploads/kort.png)`)).toContain(`<img src="${own}/uploads/kort.png"`);
+    expect(renderMarkdown(`![kort](${own}/api/v1/media/9/full)`)).toContain(`<img src="${own}/api/v1/media/9/full"`);
   });
 
-  it("turns an image from anywhere else into a link with its alt text, or its address", () => {
+  it("turns any other picture into a link reading its alt text, or its address", () => {
     const html = renderMarkdown("se ![kortet](https://andet.example/k.png) og ![](https://andet.example/l.png)");
     expect(html).not.toContain("<img");
     expect(html).toContain('<a href="https://andet.example/k.png" rel="nofollow ugc noopener" target="_blank">kortet</a>');
     expect(html).toContain(">https://andet.example/l.png</a>");
+    // Our own origin, but not a media path.
+    expect(renderMarkdown("![x](/api/v1/me/verifications/1/start)")).toBe(
+      '<p><a href="/api/v1/me/verifications/1/start">x</a></p>',
+    );
   });
 
-  it("does not take a lookalike host, a protocol-relative one or a data: image for its own", () => {
-    for (const src of [
-      `${own}.andet.example/k.png`,
-      "//andet.example/k.png",
-      `https://x@andet.example/k.png`,
-      "data:image/png;base64,AAAA",
-    ]) {
-      expect(renderMarkdown(`![k](${src})`), src).not.toContain("<img");
-    }
-    expect(isOwnImageSrc("/\\andet.example/k.png", own)).toBe(false);
-    expect(isOwnImageSrc("/uploads/k.png", own)).toBe(true);
-  });
-
-  it("an image inside a link is its words, inside that link", () => {
+  it("a picture inside a link is its words, inside that link; a data: picture its words", () => {
     expect(renderMarkdown("[![kortet](https://andet.example/k.png)](https://theta.dk)")).toBe(
       '<p><a href="https://theta.dk" rel="nofollow ugc noopener" target="_blank">kortet</a></p>',
     );
+    expect(renderMarkdown("![kortet](data:image/png;base64,AAAA)")).toBe("<p>kortet</p>");
+  });
+
+  it("a poll option keeps only the words: it is drawn inside a button", () => {
+    expect(renderOption("Ja ![kortet](https://andet.example/k.png)")).toBe("Ja kortet");
   });
 
   it("keeps a custom emoji", () => {

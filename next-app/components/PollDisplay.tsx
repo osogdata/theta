@@ -13,7 +13,6 @@ import type { Locale } from "@/lib/i18n/core";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/cPolls";
 import { useVerificationGate } from "@/lib/hooks/useVerification";
-import { foreignImagesAsLinks } from "@/lib/ownImage";
 
 /**
  * One round marker for single and multiple choice alike: an empty ring, or a
@@ -108,7 +107,7 @@ function PollOptionBar({
   onClick: () => void;
 }) {
   const t = useT(m);
-  const html = foreignImagesAsLinks(option.html);
+  const { html } = option;
   // `null` never reaches a drawn bar — `showResults` is false whenever the
   // server withheld the result (OSO-462) — but the arithmetic must not NaN.
   const votes = option.voteCount ?? 0;

@@ -88,7 +88,7 @@ export function optionDigest(text: string): string {
  * it a block and breaks the bar layout.
  */
 export function renderOption(text: string): string {
-  const html = renderMarkdown(text);
+  const html = renderMarkdown(text, { imagesAsWords: true });
   const single = /^<p>([\s\S]*)<\/p>$/.exec(html);
   return single && !single[1]!.includes("<p>") ? single[1]! : html;
 }

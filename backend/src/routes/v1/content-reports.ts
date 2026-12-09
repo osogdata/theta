@@ -16,6 +16,7 @@ import { once, requestFingerprint, requireIdempotencyKey } from "../../http/idem
 import { Problem } from "../../http/problems.ts";
 import { requireSiteAdmin } from "../../http/site-admin.ts";
 import { t } from "../../lib/i18n.ts";
+import { ownImagesHtml } from "../../lib/own-images.ts";
 import conversationMessages from "../../messages/conversations.ts";
 import postMessages from "../../messages/posts.ts";
 import { viewerForPost } from "../../modules/content/postViewer.ts";
@@ -292,7 +293,7 @@ async function lookups(ctx: DataContext, rows: ContentReportRow[]) {
   const reporter = (row: ContentReportRow) =>
     row.reportedById == null ? null : (users.get(row.reportedById) ?? null);
   const snapshot = (row: ContentReportRow) =>
-    row.snapshotBodyHtml == null ? null : { title: row.snapshotTitle, bodyHtml: row.snapshotBodyHtml };
+    row.snapshotBodyHtml == null ? null : { title: row.snapshotTitle, bodyHtml: ownImagesHtml(row.snapshotBodyHtml) };
   return { contentState, author, reporter, snapshot };
 }
 

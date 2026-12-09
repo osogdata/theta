@@ -10,6 +10,7 @@ import {
 } from "../../data/dms.ts";
 import { serializeAttachment } from "../content/serialize.ts";
 import { relocateEmojiBlocks, relocateEmojiHtml, relocateEmojiUrl } from "../media/relocate.ts";
+import { ownImagesBlocks, ownImagesHtml } from "../../lib/own-images.ts";
 import { BODY_FORMAT } from "../../schemas/body-blocks.ts";
 import type { Block } from "../../lib/body-blocks.ts";
 import { renderBody } from "../../lib/markdown.ts";
@@ -574,9 +575,9 @@ export function serializeMessage(
      * `:shortcode:` in a DM would come out pointing at an address §2.14
      * deletes. It is a no-op on a body with no emoji in it.
      */
-    bodyHtml: live ? relocateEmojiHtml(row.bodyHtml) : null,
+    bodyHtml: live ? ownImagesHtml(relocateEmojiHtml(row.bodyHtml)) : null,
     bodyFormat: BODY_FORMAT,
-    bodyBlocks: live ? relocateEmojiBlocks(row.bodyBlocks) : null,
+    bodyBlocks: live ? ownImagesBlocks(relocateEmojiBlocks(row.bodyBlocks)) : null,
     // The unrendered source, for the author's own editor. `bodyHtml` above is
     // what everybody reads; this is what it was written from.
     bodyMarkdown: editable ? (row.bodyRaw ?? "") : null,
