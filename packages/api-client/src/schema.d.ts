@@ -6128,7 +6128,7 @@ export interface paths {
         put?: never;
         /**
          * Start oprettelse af en adgangsnøgle.
-         * @description The WebAuthn creation options for `navigator.credentials.create()`: a discoverable credential with user verification, the account's own passkeys excluded. The challenge is good once, for five minutes, from this session. Then `POST /me/two-step/passkeys`. `403 twoStepStepUpRequired` when two-step is on and this session has not passed it in 15 minutes; `403 forbidden` before `THETA_TWO_STEP_FROM` for anyone but staff.
+         * @description The WebAuthn creation options for `navigator.credentials.create()`: a discoverable credential with user verification, the account's own passkeys excluded. The challenge is good once, for five minutes, from this session. Then `POST /me/two-step/passkeys`. THE ACCOUNT'S PROOF IS ASKED HERE, before the device makes a passkey: when this would turn two-step on, `currentPassword` (or `emailCode` for an account with no password, spent here), each a field-level `422` when wrong. While two-step is on: `403 twoStepStepUpRequired` when this session has not passed it in 15 minutes, and the body is `{}`. `403 forbidden` before `THETA_TWO_STEP_FROM` for anyone but staff.
          */
         post: {
             parameters: {
@@ -6137,7 +6137,11 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PasskeyOptionsBodyInput"];
+                };
+            };
             responses: {
                 /** @description Default Response */
                 200: {
@@ -6269,7 +6273,7 @@ export interface paths {
         put?: never;
         /**
          * Gem en adgangsnøgle.
-         * @description Verifies the new credential against the challenge from `POST /me/two-step/passkeys/options` (spent either way) and stores it with `name`. As `POST /me/two-step/totp/confirm`: the FIRST factor turns two-step on, needs the account's proof (`currentPassword`, or `emailCode` for an account with no password), answers the ten recovery codes and makes every other session pending; a factor added while two-step is on needs a step-up. This session counts as verified. A credential that does not verify is a `422` on `credential`; one already registered is `409 conflict`. Mails the account.
+         * @description Verifies the new credential against the challenge from `POST /me/two-step/passkeys/options` (spent either way) and stores it with `name`. The FIRST factor turns two-step on: only with a challenge whose options took the account's proof; it answers the ten recovery codes and makes every other session pending. A factor added while two-step is on needs a step-up. This session counts as verified. A credential that does not verify, or a challenge that does not fit, is a `422` on `credential`; one already registered is `409 conflict`. Mails the account.
          */
         post: {
             parameters: {
@@ -7259,7 +7263,7 @@ export interface paths {
         put?: never;
         /**
          * Start log ind med en adgangsnøgle.
-         * @description The WebAuthn request options for the email field's autofill (`navigator.credentials.get({ mediation: "conditional" })`): no `allowCredentials`, so the device offers any passkey it holds for this site; user verification required. The challenge is good once, for five minutes. Answer it with `POST /sessions/passkey`. No account is named, so nothing here says whether one exists. Rate limited per origin.
+         * @description The WebAuthn request options for the email field's autofill (`navigator.credentials.get({ mediation: "conditional" })`): no `allowCredentials`, so the device offers any passkey it holds for this site; user verification required. The challenge is good once, for five minutes. Answer it with `POST /sessions/passkey`. No account is named, so nothing here says whether one exists. Not charged to the sign-in limits (every /login asks): the global per-address limit bounds it.
          */
         post: {
             parameters: {
@@ -7400,7 +7404,7 @@ export interface paths {
         put?: never;
         /**
          * Log ind med en adgangsnøgle.
-         * @description Signs in with the passkey that answered `POST /sessions/passkey/options`. A passkey is both factors (D3): the session has passed two-step at once (`twoStepRequired: false`). Otherwise exactly `POST /sessions`: both carriers, the full `Me`, a suspended or deleted account refused, an app too old for two-step refused with `403 appUpdateRequired`. Every failure (spent or unknown challenge, unknown passkey, a signature that does not verify) is the same `401 invalidCredentials`. Rate limited per origin and per credential.
+         * @description Signs in with the passkey that answered `POST /sessions/passkey/options`. A passkey is both factors (D3): the session has passed two-step at once (`twoStepRequired: false`). Otherwise exactly `POST /sessions`: both carriers, the full `Me`, a suspended, deleted or not yet activated account refused, an app too old for two-step refused with `403 appUpdateRequired`. Every failure (spent or unknown challenge, unknown passkey, a signature that does not verify) is the same `401 invalidCredentials`. Rate limited per origin and per credential.
          */
         post: {
             parameters: {
@@ -7534,6 +7538,147 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/two-step/mitid-reset/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start nulstilling af totrinsbekræftelse med MitID.
+         * @description The website's flow: the `nonce` to hand Idura (the Criipto SDK's `nonce`) for the MitID login whose id token goes to `POST /two-step/mitid-reset`. Bound to this session. `409 conflict` when the account has no MitID verification. Answers a pending session.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["MitidResetStart"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/two-step/mitid-reset": {
         parameters: {
             query?: never;
@@ -7545,7 +7690,7 @@ export interface paths {
         put?: never;
         /**
          * Nulstil totrinsbekræftelse med MitID.
-         * @description The website's flow: `idToken` is the MitID id token the page got from Idura, verified as `POST /me/identity-verification` verifies it. If it is the MitID the account is verified with: every passkey, the authenticator app and the recovery codes are removed, every OTHER session is signed out, this one becomes a full session, and the account is mailed (a staff account's reset also mails every site admin). Another MitID is `422 validationFailed` and changes nothing. `409 conflict` when the account has no MitID verification (`methods.mitid` false: "Kontakt os") or no two-step. Answers a pending session, and answers `GET /me/two-step`.
+         * @description The website's flow: `idToken` is the MitID id token the page got from Idura with the nonce `POST /two-step/mitid-reset/start` gave this session, verified as `POST /me/identity-verification` verifies it; another nonce is `422 validationFailed`. If it is the MitID the account is verified with: every passkey, the authenticator app and the recovery codes are removed, every OTHER session is signed out, this one becomes a full session, and the account is mailed (a staff account's reset also mails every site admin). Another MitID is `422 validationFailed` and changes nothing. `409 conflict` when the account has no MitID verification (`methods.mitid` false: "Kontakt os") or no two-step. Answers a pending session, and answers `GET /me/two-step`.
          */
         post: {
             parameters: {
@@ -53013,11 +53158,13 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        PasskeyOptionsBodyInput: {
+            currentPassword?: string;
+            emailCode?: string;
+        };
         PasskeyRegisterBodyInput: {
             credential: components["schemas"]["PasskeyRegistrationInput"];
             name?: string;
-            currentPassword?: string;
-            emailCode?: string;
         };
         PasskeySignInBodyInput: {
             credential: components["schemas"]["PasskeyAssertionInput"];
@@ -56016,6 +56163,9 @@ export interface components {
         TwoStepFactorAdded: {
             factor: components["schemas"]["TwoStepFactor"];
             recoveryCodes: string[] | null;
+        };
+        MitidResetStart: {
+            nonce: string;
         };
         SecurityEvent: {
             id: EntityId<"securityEvent">;
