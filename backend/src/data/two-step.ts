@@ -313,7 +313,9 @@ export async function deleteExpiredAnonymousChallenges(ctx: DataContext, now: Da
     .select({ id: twoStepChallenges.id })
     .from(twoStepChallenges)
     .where(and(isNull(twoStepChallenges.userId), lt(twoStepChallenges.expiresAt, now)))
-    .limit(limit);
+    .limit(limit)
+    // Concurrent options calls and the purge each take rows nobody else holds.
+    .for("update", { skipLocked: true });
   const rows = await ctx.tx
     .delete(twoStepChallenges)
     .where(inArray(twoStepChallenges.id, batch))
@@ -327,7 +329,8 @@ export async function deleteExpiredChallengesForJob(ctx: DataContext, now: Date,
     .select({ id: twoStepChallenges.id })
     .from(twoStepChallenges)
     .where(lt(twoStepChallenges.expiresAt, now))
-    .limit(limit);
+    .limit(limit)
+    .for("update", { skipLocked: true });
   const rows = await ctx.tx
     .delete(twoStepChallenges)
     .where(inArray(twoStepChallenges.id, batch))
