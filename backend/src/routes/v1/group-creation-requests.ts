@@ -221,7 +221,18 @@ async function signInCreator(
   if (!user) return null;
   await usersRepo.touchLastSeen(ctx, user.id);
   // Throws, and rolls all of it back, for an account that may not hold a session.
-  return { started: await startSession(ctx, reply, request, user.id), user, firstActivation, found };
+  const started = await startSession(ctx, reply, request, user.id);
+  /**
+   * A TWO-STEP ACCOUNT, SIGNED IN AS PENDING (OSO-2223): the mail proved one
+   * factor, so nothing is created on it. The request is given back in this
+   * same transaction, and the same link or code works again once this
+   * session has passed the second factor; that repeat comes with the now
+   * full session, whose stamp the new session inherits (`startSession`).
+   */
+  if (started.twoStepRequired && found.confirmedAt) {
+    await groupCreationRepo.unspendRequest(ctx, found.id, found.confirmedAt);
+  }
+  return { started, user, firstActivation, found };
 }
 
 /**
@@ -233,6 +244,9 @@ async function signInCreator(
  * or the code works again, and the error goes on as it was.
  */
 async function finishRedeem(request: FastifyRequest, minted: NonNullable<Awaited<ReturnType<typeof signInCreator>>>) {
+  // Pending (see `signInCreator`): the cookie on this reply is the pending
+  // session; the client asks for the second factor and sends this again.
+  if (minted.started.twoStepRequired) throw new Problem("twoStepRequired");
   const session = await authenticatedSession(request, minted.started, minted.user);
   if (minted.firstActivation) {
     await tellInviterOfActivation(request, minted.user.id);
@@ -416,7 +430,10 @@ export async function groupCreationRequestRoutes(app: FastifyInstance): Promise<
       "invite link, as the signed-in submit does; the answer carries the " +
       "session, the `group`, and `redirect`, its share view " +
       "`/grupper/<slug>/inviter`. The token is in the BODY and the page sends " +
-      "it only on a press. An unknown, spent or expired token is the same `410`.",
+      "it only on a press. An unknown, spent or expired token is the same `410`. " +
+      "An account with two-step is signed in as PENDING and answered `403 " +
+      "twoStepRequired` (the cookie is on the reply): nothing is created and " +
+      "the token is not spent; send it again once `POST /two-step/verify` has passed.",
     schema: { body: LoginLinkRedeemBodySchema },
     response: { data: GroupCreationSessionSchema },
     handler: async (request, reply) => {
@@ -448,7 +465,8 @@ export async function groupCreationRequestRoutes(app: FastifyInstance): Promise<
       "code, a wrong code, too many wrong codes today. Five wrong guesses " +
       "spend a code (the link still works); ten in 24 hours refuse codes for " +
       "the address until the window rolls. No account is looked at before " +
-      "the code matches, so the answer never says whether one exists.",
+      "the code matches, so the answer never says whether one exists. A " +
+      "two-step account: `403 twoStepRequired` as on `/redeem`, the code kept.",
     schema: { body: GroupCreationCodeBodySchema },
     response: { data: GroupCreationSessionSchema },
     handler: async (request, reply) => {

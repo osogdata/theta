@@ -24,6 +24,14 @@ export interface Viewer {
   readonly id: number | null;
   /** Platform staff (`users.admin` / `users.moderator`). NOT a group role. */
   readonly isStaff: boolean;
+  /**
+   * A staff account whose session has no recent two-step (OSO-2223, D5):
+   * `isStaff` is false for it, and RLS's `app_is_staff()` must say so too
+   * (`withViewer` writes `app.viewer_staff = 'off'`). Set by `viewerOf` for a
+   * request's principal only: a job's viewer leaves it out, and the database
+   * reads the flags as it always has.
+   */
+  readonly staffMasked?: boolean;
 }
 
 export const ANONYMOUS: Viewer = Object.freeze({ id: null, isStaff: false });
@@ -84,8 +92,8 @@ export async function withData<T>(
     viewer.id,
     (tx) => fn({ viewer, tx }),
     opts.onPosition
-      ? { onPosition: opts.onPosition, staff: viewer.isStaff }
-      : { staff: viewer.isStaff },
+      ? { onPosition: opts.onPosition, staffMasked: viewer.staffMasked === true }
+      : { staffMasked: viewer.staffMasked === true },
   );
   if (opts.afterCommitPosition && readDb) {
     opts.afterCommitPosition(await primaryPosition().catch(() => null));
@@ -137,7 +145,7 @@ export async function withReplicaData<T>(
   if (!readDb) return withData(viewer, fn);
   try {
     const result = await withViewer(viewer.id, (tx) => fn({ viewer, tx, onReplica: true }), {
-      staff: viewer.isStaff,
+      staffMasked: viewer.staffMasked === true,
       database: readDb,
       verify: true,
       minPosition: positions.minPosition ?? null,

@@ -18,8 +18,13 @@ export function twoStepLive(now: number = Date.now()): boolean {
   return from !== null && now >= from.from.getTime();
 }
 
-/** Staff powers need a second factor this recent (D5): the web's cookie, the app's bearer. */
-export const STAFF_WINDOW_MS = { cookie: 7 * 86_400_000, bearer: 30 * 86_400_000 } as const;
+/**
+ * Staff powers need a second factor this recent (D5): 7 days on a web
+ * session, 30 on the app's. Which one a session is was decided when it was
+ * minted (`sessions.app_session`), not by the carrier a request uses: a web
+ * session's token sent as a bearer is still a web session.
+ */
+export const STAFF_WINDOW_MS = { web: 7 * 86_400_000, app: 30 * 86_400_000 } as const;
 
 /** D6: a step-up is fresh for this long. */
 export const STEP_UP_WINDOW_MS = 15 * 60_000;
