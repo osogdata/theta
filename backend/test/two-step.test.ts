@@ -264,6 +264,14 @@ describe("the pending gate", () => {
     expect(allowed).toEqual([
       "DELETE /api/v1/sessions/current",
       "GET /api/v1/me/two-step",
+      // OSO-2224: the passkey sign-in (it mints a NEW session), its own
+      // passkey challenge, and the MitID reset.
+      "POST /api/v1/sessions/passkey",
+      "POST /api/v1/sessions/passkey/options",
+      "POST /api/v1/two-step/mitid-reset",
+      "POST /api/v1/two-step/mitid-reset/app-flow",
+      "POST /api/v1/two-step/mitid-reset/app-flow/complete",
+      "POST /api/v1/two-step/passkey-options",
       "POST /api/v1/two-step/verify",
     ]);
   });
@@ -425,12 +433,13 @@ describe("the pending gate", () => {
     expect(spent.statusCode).toBe(422);
   });
 
-  it("answers a passkey with not yet", async () => {
+  // Passkeys themselves: test/two-step-passkeys.test.ts (OSO-2224).
+  it("refuses the passkey method without a credential", async () => {
     const user = await account();
     await withFactor(user.id);
     const cookie = cookieOf(await paths["POST /sessions"]!(user));
     const res = await call("POST", "/two-step/verify", { cookie, payload: { method: "passkey" } });
-    expect(res.statusCode).toBe(501);
+    expect(errorOf(res)?.fields?.[0]?.path).toBe("credential");
   });
 
   it("refuses codes for a day after ten wrong ones, the right one too, and logs it once", async () => {
