@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { withData, withReplicaData, type DataContext, type Viewer } from "../data/context.ts";
+import { laterPosition, parsePosition, POSITION_HEADER } from "../db/position.ts";
 import type { VerificationMethod } from "../data/identity-verification.ts";
 import { notSignedIn } from "../http/errors.ts";
 import { verifyClientHeader } from "../http/client-header.ts";
@@ -69,6 +70,13 @@ declare module "fastify" {
     optionalUser(): AuthUser | null;
     requireUser(): AuthUser;
     data<T>(fn: (ctx: DataContext) => Promise<T>): Promise<T>;
+    /**
+     * The database position this request's reads and writes reached
+     * (OSO-1924, src/db/position.ts), sent back as `X-Theta-Position` by
+     * the onSend hook below, on every reply. `null` until `data()` has run, and always without a
+     * read replica.
+     */
+    dbPosition: string | null;
   }
 }
 
@@ -87,6 +95,7 @@ export const installAuth = async (app: FastifyInstance): Promise<void> => {
   app.decorateRequest("authUser", null);
   app.decorateRequest("authSession", null);
   app.decorateRequest("authVerification", null);
+  app.decorateRequest("dbPosition", null);
 
   /**
    * `viewer` is DERIVED from `authUser`, not stored alongside it.
@@ -121,12 +130,30 @@ export const installAuth = async (app: FastifyInstance): Promise<void> => {
       // A GET's body reads from the replica when one is configured; it falls
       // back to the primary by itself if it turns out to write
       // (src/data/context.ts `withReplicaData`).
+      const note = (position: string | null) => {
+        this.dbPosition = laterPosition(this.dbPosition, position);
+      };
       if (this.method === "GET" || this.method === "HEAD") {
-        return withReplicaData(this.viewer, fn);
+        // Never from an instance behind what this client has already seen.
+        return withReplicaData(this.viewer, fn, {
+          minPosition: parsePosition(this.headers[POSITION_HEADER]),
+          onPosition: note,
+        });
       }
-      return withData(this.viewer, fn);
+      return withData(this.viewer, fn, { afterCommitPosition: note });
     },
   );
+
+  /**
+   * OSO-1924: how far the database had got for this answer (src/db/position.ts),
+   * on EVERY reply that ran `data()`: a 204 delete, a byte route and an error
+   * after a write included, not only the envelopes `defineRoute` builds. A
+   * delete without it would let the next poll bring the deleted row back.
+   */
+  app.addHook("onSend", async (request, reply, payload) => {
+    if (request.dbPosition) void reply.header(POSITION_HEADER, request.dbPosition);
+    return payload;
+  });
 
   app.addHook("onRequest", async (request) => {
     /**

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isWebPushEndpoint } from "../lib/webpush-endpoint.ts";
 import { entityId, timestamp } from "./common.ts";
 import { GroupSummarySchema } from "./groups.ts";
 import { UserSummarySchema } from "./user.ts";
@@ -833,7 +834,11 @@ export const CreatePushSubscriptionBodySchema = z
   .discriminatedUnion("kind", [
     z.strictObject({
       kind: z.literal("web"),
-      endpoint: z.string().min(1).max(2048),
+      endpoint: z
+        .string()
+        .min(1)
+        .max(2048)
+        .refine(isWebPushEndpoint, { error: "endpoint is not a known web push service" }),
       keys: z.strictObject({
         p256dh: z.string().min(1).max(255),
         auth: z.string().min(1).max(255),

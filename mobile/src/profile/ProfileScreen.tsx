@@ -5,7 +5,7 @@ import { Image } from "expo-image";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import * as Updates from "expo-updates";
-import { router, useFocusEffect, useLocalSearchParams, useNavigation, useScrollToTop } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useNavigation, useScrollToTop } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
@@ -15,6 +15,7 @@ import linkMessages from "../../../next-app/lib/i18n/messages/profileLinks";
 import strangerMessages from "../../../next-app/lib/i18n/messages/strangerDms";
 import webProfile from "../../../next-app/lib/i18n/messages/profile";
 import roleMessages from "../../../next-app/lib/i18n/messages/cProfile";
+import faqMessages from "../../../next-app/lib/i18n/messages/feedbackFaq";
 import {
   MAX_PROFILE_LINKS,
   PROFILE_LINK_LABEL_MAX,
@@ -48,12 +49,11 @@ import { useLocationPicker } from "./LocationScreen";
 import adminMessages from "../i18n/messages/admin";
 import authMessages from "../i18n/messages/auth";
 import common from "../i18n/messages/common";
-import feedbackMessages from "../i18n/messages/feedback";
 import m from "../i18n/messages/profile";
-import invites from "../i18n/messages/invites";
 import settings from "../i18n/messages/settings";
 import { useConfirm } from "../ui/confirm";
 import { CoverButton } from "../ui/CoverButton";
+import { useFeedbackMenu } from "../ui/FeedbackBulb";
 import { FeedbackIcon, Feather, Ionicons, MessagesIcon } from "../ui/icons";
 import { CropModal, pickForCrop, type CropSource } from "../ui/CropModal";
 import { BRAND_COVER } from "../ui/GradientButton";
@@ -102,7 +102,8 @@ const MITID_ERRORS: Record<string, "mitidCprTaken" | "mitidNoCpr"> = {
 export function ProfileScreen({ id }: { id: number }) {
   const t = useTheme();
   const tm = useT(m);
-  const tf = useT(feedbackMessages);
+  const tq = useT(faqMessages);
+  const feedbackMenu = useFeedbackMenu();
   const ta = useT(authMessages);
   const tc = useT(common);
   const tad = useT(adminMessages);
@@ -146,7 +147,6 @@ export function ProfileScreen({ id }: { id: number }) {
 
   const auth = useAuthMaybe();
   const ts = useT(settings);
-  const ti = useT(invites);
   const [signingOut, setSigningOut] = useState(false);
   // Someone else's "…": the app's own bottom drawer, as everywhere else — not
   // the system's alert box Android drew (Thea, 2026-10-08).
@@ -368,12 +368,10 @@ export function ProfileScreen({ id }: { id: number }) {
         {own && (
           <View style={styles.pageButtons}>
             <Button variant="secondary" icon="settings-outline" label={tm.settings} onPress={() => openPath("/indstillinger")} style={styles.button} />
-            {/* Your own invitation links (OSO-975) — gone when a Theta admin has switched "Kan invitere" off. */}
-            {me?.can.invite && <Button variant="secondary" icon="person-add-outline" label={ti.title} onPress={() => openPath("/inviter")} style={styles.button} />}
             {/* The site administration (the web header's shield), here rather than in the dock (OSO-961). */}
             {me?.can.administerSite && <Button variant="secondary" icon="shield-outline" label={tm.admin} onPress={() => openPath("/admin")} style={styles.button} />}
-            {/* Besides the feed's bulb, the one other way in (OSO-1085). */}
-            <Button variant="secondary" icon={<FeedbackIcon size={17} color={t.text} />} label={tf.giveFeedback} onPress={() => router.push("/feedback")} style={styles.button} />
+            {/* Besides the feed's bulb, the one other way in (OSO-1085): the bulb's own drawer. */}
+            <Button variant="secondary" icon={<FeedbackIcon size={17} color={t.text} />} label={tq.menu} onPress={feedbackMenu} style={styles.button} />
             <Button variant="secondary" icon="information-circle-outline" label={tm.aboutTheta} onPress={() => openPath("/om")} style={styles.button} />
             {/* Last; it asks in a drawer, as Forlad gruppen does. */}
             {auth && <Button variant="secondary" icon="log-out-outline" label={ts.signOut} onPress={() => setSigningOut(true)} style={styles.button} />}

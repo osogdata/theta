@@ -98,6 +98,27 @@ export function routeBefore(path: string): string | null {
   return currentIsPop ? null : previous;
 }
 
+/**
+ * EACH PAGE'S NAME, AS ITS TAB SAID IT WHEN A LINK LEFT IT (OSO-1923), so a
+ * back chip can name the page behind it whatever page that was ("‹ Om
+ * Theta", "‹ Indstillinger"), not "Forrige side". Taken at the click, while
+ * the page and its title are still the one being left; this document only,
+ * like the rest of this file.
+ */
+const titles = new Map<string, string>();
+
+/** `path`'s page is showing `title` (the tab's text) and is being left by a link. */
+export function rememberTitle(path: string, title: string): void {
+  // "(3) Albumklubben | Theta" → "Albumklubben"; Theta's bare name names no page.
+  const name = title.replace(/^\(\d+\)\s*/, "").replace(/\s*\|\s*Theta$/, "").trim();
+  if (name && name !== "Theta") titles.set(path, name);
+}
+
+/** The name `path`'s page had when a link left it, if one did. */
+export function titleOf(path: string): string | null {
+  return titles.get(path) ?? null;
+}
+
 /** Test seam. */
 /**
  * THE NEXT ARRIVAL AT `path` KEEPS THE PAGE WHERE IT IS: a tab under a group's
@@ -118,6 +139,7 @@ export function takeKeepScroll(path: string): boolean {
 
 export function __resetRouteHistory(): void {
   keepScrollFor = null;
+  titles.clear();
   previous = null;
   current = null;
   currentIsPop = false;

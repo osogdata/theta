@@ -75,6 +75,15 @@ export function klCase(name: string, afterVowel: string, afterConsonant: string)
 }
 
 /**
+ * A case ending on a clock time. "11.00" is read "elleve", so a time on the
+ * hour takes the hour's ending; "8.30" ends as "tredive", as klCase reads it.
+ */
+export function klClock(time: string, afterVowel: string, afterConsonant: string): string {
+  const hour = time.replace(/[.:]00$/, "");
+  return `${time}${klCase(hour, afterVowel, afterConsonant).slice(hour.length)}`;
+}
+
+/**
  * A Greenlandic case ending on a count. The number is read aloud in Danish, so
  * the ending follows the Danish word's last sound: Naja's "48-t" (otteogfyrre)
  * and "13-it" (tretten). `klNum(1234, "-t", "-it")` is "1.234-t".

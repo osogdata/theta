@@ -74,3 +74,12 @@ export const FIXTURES = Platform.OS === "web" || process.env.EXPO_PUBLIC_DM_FIXT
  * exist to test an edge case (src/post/fixtures.ts `testCase`).
  */
 export const STORE_SHOTS = FIXTURES && process.env.EXPO_PUBLIC_STORE_SHOTS === "1";
+
+/**
+ * The MitID tab test (the `e2e-mitid-tab` build profiles, flows in
+ * .maestro-mitid/, Android): fixture data, but the MitID button opens a real
+ * browser tab on the website (src/settings/mitid.ts). `MITID_TAB_LEGACY` opens
+ * it the old way, in a task of its own, to show what the test catches.
+ */
+export const MITID_TAB_E2E = FIXTURES && process.env.EXPO_PUBLIC_MITID_TAB_E2E === "1";
+export const MITID_TAB_LEGACY = MITID_TAB_E2E && process.env.EXPO_PUBLIC_MITID_TAB_LEGACY === "1";

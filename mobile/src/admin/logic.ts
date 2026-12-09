@@ -1,5 +1,5 @@
 import type { Attachment, Block, Group, UserSummary } from "../post/types";
-import type { DmReport, Flag, FlagStatus, Membership } from "./api";
+import type { DmReport, Flag, FlagStatus, HiddenPost, Membership } from "./api";
 import { mayBroadcast, mayOpenSubGroupsAdmin } from "../group/subgroups";
 import { hasBody, stripCopyImages } from "../../../next-app/lib/reportedBody";
 
@@ -222,6 +222,27 @@ export function banDays(raw: string): number | null {
 /** The filter's order; each is labelled by messages/adminModeration.ts `flagStatus`. */
 export const FLAG_TABS: (FlagStatus | "all")[] = ["pending", "dismissed", "post_hidden", "post_deleted", "all"];
 
+/**
+ * One card per reported post or comment, as the web's ModerationQueue `groupFlags`:
+ * several reports of one thing are one case, which one verdict closes (the server
+ * closes the open siblings). A closed report joins only those closed by the same
+ * verdict (same status and moment), so a separate ruling keeps its own card.
+ * Newest first, so the first flag leads.
+ */
+export function groupFlags<F extends Pick<Flag, "id" | "status" | "content" | "reviewedAt">>(flags: F[]): F[][] {
+  const cases = new Map<string, F[]>();
+  for (const flag of flags) {
+    const c = flag.content;
+    const id = !c ? null : c.state === "post" ? c.post.id : c.state === "comment" ? c.comment.id : c.removed.id;
+    const key =
+      id == null ? `flag:${flag.id}` : flag.status === "pending" ? `pending:${id}` : `${flag.status}:${id}:${flag.reviewedAt}`;
+    const reports = cases.get(key);
+    if (reports) reports.push(flag);
+    else cases.set(key, [flag]);
+  }
+  return [...cases.values()];
+}
+
 /** Who raised it — three states, not two (see the web's ModerationQueue `reporterLabel`). */
 export function reporterLabel(flag: Pick<Flag, "isAutomatic" | "reportedBy">, t: FlagsText = FLAGS_DA): string {
   if (flag.isAutomatic) return t.automatic;
@@ -325,6 +346,33 @@ export function flagBody(flag: Pick<Flag, "content" | "reportedCopy">, t: FlagsT
     ? { ...base, title: copy.title, blocks: null, html: copyHtml, hasBody: hasBody(copyHtml), attachments: [], copyNote: copyNote(copy, isComment, t) }
     : { ...base, hasBody: hasBody(base.html), copyNote: null };
 }
+
+/*
+ * THE SKJULT TAB: not the flags whose verdict was a hide but every post and
+ * comment a moderator hid, from its ⋮ menu too (GET /groups/{ref}/hidden-posts).
+ * Its row says who hid it and when, in the web's words.
+ */
+export const HIDDEN_DA = {
+  /** Who hid it; the time stands beside it, as on a flag card. */
+  hiddenBy: (name: string) => `Skjult af ${name}`,
+  /** An old hide, from before Theta noted who did it. */
+  hiddenByUnknown: "Skjult",
+  noHidden: "Ingen skjulte opslag eller kommentarer",
+  hiddenLoadFailed: "De skjulte opslag kunne ikke hentes.",
+  showAgain: "Vis igen",
+  /** "Vis igen: opslaget fra Ida", the button's accessible name; it starts with the words on the button (WCAG 2.5.3). */
+  showAgainOn: (isComment: boolean, name: string) => `Vis igen: ${isComment ? "kommentaren" : "opslaget"} fra ${name}`,
+};
+type HiddenText = typeof HIDDEN_DA;
+
+/** "Skjult af Mette", or "Skjult" for a hide from before who was recorded (or an erased account). */
+export function hiddenLine(row: Pick<HiddenPost, "hiddenBy">, t: HiddenText = HIDDEN_DA): string {
+  const name = row.hiddenBy?.name?.trim();
+  return name ? t.hiddenBy(name) : t.hiddenByUnknown;
+}
+
+/** What a hidden row shows of its post or comment: the flag card's own reading (never a copy: nothing was reported). */
+export const hiddenBody = (row: Pick<HiddenPost, "content">, t: FlagsText = FLAGS_DA): FlagBody | null => flagBody({ content: row.content, reportedCopy: null }, t);
 
 // --- Spam-anmeldelser ----------------------------------------------------------
 

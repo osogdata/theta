@@ -132,13 +132,10 @@ export default defineMessages({
     closesOn: (date) => `${date} matussaaq`,
     changeAnswer: "Akissut allanngortiguk",
     removeVote: "Taasineq peeruk",
-    yourVote: "taasissutit",
+    yourVote: "illit taasinerit",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "closePoll",
-    "yourVote",
-    // OSO-1698: the ballot's label.
-    "chooseOne",
+    "yourVote", "chooseOne",
   ],
 });

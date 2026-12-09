@@ -66,6 +66,7 @@ const HAND_WRITTEN_ONLY = {
     "feedbacks_voice_upload_id_idx",
     "groups_name_lower_idx",
     "memberships_group_joined_idx",
+    "memberships_group_role_joined_idx",
     "memberships_group_roster_idx",
     "posts_feed_group_created_idx",
     "posts_feed_group_pinned_bumped_idx",

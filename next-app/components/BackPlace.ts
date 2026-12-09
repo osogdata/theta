@@ -14,8 +14,9 @@ import notifications from "@/lib/i18n/messages/notifications";
 import linkPreview from "@/lib/i18n/messages/cLinkPreview";
 import search from "@/lib/i18n/messages/search";
 import backPlace from "@/lib/i18n/messages/cBackPlace";
+import auth from "@/lib/i18n/messages/auth";
 import { knownPerson } from "@/lib/hooks/knownPerson";
-import { routeBefore } from "@/lib/routeHistory";
+import { routeBefore, titleOf } from "@/lib/routeHistory";
 
 /** A path segment as written, decoded where it can be: a hand-typed `%` is not a crash. */
 function decodedSegment(raw: string): string {
@@ -60,6 +61,7 @@ export function useBackPlace(fallback: Place): Place {
   const tKind = useT(linkPreview);
   const tSearch = useT(search);
   const tBack = useT(backPlace);
+  const tAuth = useT(auth);
   const here = pathname ?? (typeof window === "undefined" ? null : window.location.pathname);
   const behind = here == null ? null : routeBefore(here);
   if (behind == null) return fallback;
@@ -68,6 +70,8 @@ export function useBackPlace(fallback: Place): Place {
     if (behind === "/feed") return tFeed.title;
     if (behind === "/beskeder") return tDms.heading;
     if (behind === "/inviter") return tInviter.title;
+    if (behind === "/login/opret-konto") return tAuth.createAccount;
+    if (behind === "/login" || behind === "/login/log-ind") return tAuth.signInTitle;
     if (behind === "/notifikationer") return tNotifications.title;
     const conversation = behind.match(/^\/beskeder\/(\d+)$/);
     if (conversation) {
@@ -86,7 +90,8 @@ export function useBackPlace(fallback: Place): Place {
     // A group's page, or one of its tabs or posts: the group is where it goes.
     const group = behind.match(/^\/grupper\/([^/]+)/);
     if (group) return knownGroup(queryClient, decodedSegment(group[1]))?.name ?? tKind.group;
-    return tBack.previousPage;
+    // Any other page: the name its tab had when it was left (OSO-1923).
+    return titleOf(behind) ?? tBack.previousPage;
   })();
   return { href: behind, label };
 }

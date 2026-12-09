@@ -295,6 +295,7 @@ export function serializeAdminStats(input: {
       commentCount: input.totals.comments,
       eventCount: input.totals.events,
       membershipCount: input.totals.memberships,
+      dmMessageCount: input.totals.dmMessages,
     },
     activityDays: input.activityDays,
     topDays: input.topDays,

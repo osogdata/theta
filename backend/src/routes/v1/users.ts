@@ -725,10 +725,11 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
     summary: "Hvad en sletning af min konto vil fjerne.",
     description:
       "The counts the confirmation dialog warns with, and the two things " +
-      "that make `DELETE /me` answer `409`: groups the caller is the ONLY " +
+      "that need the member's attention: groups the caller is the ONLY " +
       "admin of (another admin of the group, or of its parent group, keeps " +
-      "it administrable) and being the last site admin. The counts are what " +
-      "the caller can still see.",
+      "it administrable), which `DELETE /me` deletes with the account once " +
+      "it names them in `deleteGroupIds`, and being the last site admin, " +
+      "which refuses it. The counts are what the caller can still see.",
     response: { data: AccountDeletionPreviewSchema },
     handler: async (request) => {
       const viewer = request.optionalUser();
@@ -754,9 +755,17 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       "`emailCode` instead, the code `POST /me/account-code` mailed it: " +
       "a wrong, spent or expired one is a `422` on `emailCode`, and an " +
       "account with a password cannot use one. " +
-      "`409 lastAdmin` naming the groups when the caller is the only admin " +
-      "of any (see `GET /me/deletion-preview`); `409 conflict` when they are " +
-      "the last site admin. Otherwise, in one transaction: the caller's " +
+      "The groups the caller is the only admin of (`soleAdminGroups` in " +
+      "`GET /me/deletion-preview`) are DELETED WITH THE ACCOUNT, exactly as " +
+      "`DELETE /groups/{ref}` would — but only when `deleteGroupIds` names " +
+      "every one of them: one it leaves out is `409 lastAdmin` naming it, " +
+      "so a group that became the caller's alone after the dialog was drawn " +
+      "is never deleted unseen, and a client that does not know the field " +
+      "is refused as before. A named group that has since gained another " +
+      "admin is kept, and an id that is not a sole-admin group is ignored. " +
+      "`409 conflict` when such a group has a sub-group that would outlive " +
+      "it, and when the caller is the last site admin. Otherwise, in one " +
+      "transaction: those groups are deleted, the caller's " +
       "events (not those a group organizes, which stay without a creator) " +
       "and group documents are deleted, every post, comment and " +
       "message becomes a \"slettet\" placeholder (others' replies survive), " +
@@ -780,16 +789,38 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         }
         await usersRepo.lockAccountDeletions(ctx);
         const preview = await usersRepo.accountDeletionPreview(ctx, viewer.id);
-        if (preview.soleAdminGroups.length > 0) {
-          const names = preview.soleAdminGroups.map((g) => g.name).join(", ");
+        /**
+         * THE SOLE-ADMIN GROUPS GO WITH THE ACCOUNT, BUT ONLY ONES THE MEMBER
+         * WAS SHOWN. Decided from the preview read under the lock, never from
+         * the ids sent: an id that is not one of the caller's sole-admin
+         * groups deletes nothing, and one of them the client did not name
+         * (it became theirs alone after the dialog was drawn) refuses.
+         */
+        const confirmed = new Set(request.body.deleteGroupIds ?? []);
+        const unconfirmed = preview.soleAdminGroups.filter((g) => !confirmed.has(g.id));
+        if (unconfirmed.length > 0) {
           throw new Problem("lastAdmin", {
-            message: t(userMessages).soleGroupAdmin(names),
+            message: t(userMessages).soleGroupAdmin(unconfirmed.map((g) => g.name).join(", ")),
           });
         }
         if (preview.lastSiteAdmin) {
           throw new Problem("conflict", {
             message: t(userMessages).lastSiteAdmin,
           });
+        }
+        const doomed = preview.soleAdminGroups.map((g) => g.id);
+        const withSubGroups = await usersRepo.groupsWithSurvivingSubGroups(ctx, doomed);
+        if (withSubGroups.length > 0) {
+          throw new Problem("conflict", {
+            message: t(userMessages).soleAdminGroupHasSubGroups(
+              withSubGroups.map((g) => g.name).join(", "),
+            ),
+          });
+        }
+        // While the caller is still their admin: RLS lets a group's admin
+        // delete it, and the account deletion takes the memberships.
+        for (const groupId of doomed) {
+          if (!(await groupsRepo.deleteGroup(ctx, groupId))) throw new Problem("forbidden");
         }
         await usersRepo.deleteAccount(ctx, viewer.id);
         return "deleted" as const;

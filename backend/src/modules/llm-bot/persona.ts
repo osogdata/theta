@@ -1,3 +1,5 @@
+import { wholeEnd } from "../content/excerpt.ts";
+
 /**
  * The fixed platform-level layer under every group's persona (decided, not
  * assumed — see the grilling session this feature came out of: "platform
@@ -73,7 +75,7 @@ function groupPrompt(group: GroupContext): string {
     const d = group.description.trim();
     lines.push(
       `Gruppen beskriver sig selv sådan: ${
-        d.length > DESCRIPTION_MAX ? `${d.slice(0, DESCRIPTION_MAX).trimEnd()}…` : d
+        d.length > DESCRIPTION_MAX ? `${d.slice(0, wholeEnd(d, DESCRIPTION_MAX)).trimEnd()}…` : d
       }`,
     );
   }

@@ -122,6 +122,16 @@ const CATALOGUE = {
   groupCreationHeld: 403,
   userNotEligible: 403,
   invalidCredentials: 401,
+  /**
+   * FIELD-LEVEL ONLY, under `invalidCredentials` (2026-12-08): why open
+   * sign-up's code was refused (`fields: [{ path: "code", code }]`,
+   * routes/v1/signup-requests.ts), so the page can say what to do. Read from
+   * the key's own requests and the address's daily count alone, never from
+   * accounts or other keys. A client that knows none of them still has the 401.
+   */
+  signupCodeWrong: 401,
+  signupCodeExpired: 401,
+  signupCodeTooManyTries: 401,
   /** D6: cookie-authenticated mutation with no `X-Theta-Client` / bad Origin. */
   clientHeaderRequired: 403,
 
@@ -266,7 +276,7 @@ const CATALOGUE = {
   searchTimedOut: 503,
   /**
    * ADDRESS SEARCH (OSO-1342): no Dataforsyningen token is configured, or
-   * GSearch answered non-2xx, failed or did not answer within 5 s. The answer
+   * Bifrost answered non-2xx, failed or did not answer within 5 s. The answer
    * is unknown, not "no addresses"; the pin picker offers the area instead.
    */
   placesUnavailable: 503,
@@ -351,9 +361,11 @@ export class Problem extends Error {
       takeover?: ProblemTakeover;
       callId?: number;
       expected?: boolean;
+      /** What went wrong underneath, for the log and Sentry only: never sent to the client. */
+      cause?: unknown;
     } = {},
   ) {
-    super(options.message ?? defaultMessage(code));
+    super(options.message ?? defaultMessage(code), options.cause === undefined ? undefined : { cause: options.cause });
     this.name = "Problem";
     this.code = code;
     this.statusCode = options.status ?? statusForProblem(code);

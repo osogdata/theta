@@ -192,7 +192,7 @@ export default function ProfileClient({
     type: "success" | "error";
     message: string;
   } | null>(null);
-  const [cropperImage, setCropperImage] = useState<string | null>(null);
+  const [cropperImage, setCropperImage] = useState<File | null>(null);
   /** "Skift cover" is pressed: the pick step of `CoverFlow` is showing. */
   const [pickingCover, setPickingCover] = useState(false);
 
@@ -318,9 +318,8 @@ export default function ProfileClient({
   const handleAvatarFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const url = URL.createObjectURL(file);
-    setCropperImage(url);
     e.target.value = "";
+    setCropperImage(file);
   };
 
   // The cover, from `CoverFlow`. Rejects when it is not saved, so a karton it

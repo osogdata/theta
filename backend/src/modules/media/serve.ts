@@ -294,13 +294,50 @@ export function keyFor(
  * object store before every redirect would put a network round trip back on
  * the path this whole design exists to keep clear.
  */
+/**
+ * VARIANT KEYS SEEN TO EXIST, so the next request for one skips the S3 HEAD
+ * (2026-12-07). Every image request asked the store whether its variant was
+ * rendered yet; on the launch evening that was most of RGW's ~1,300
+ * requests a second, on three 4-core control planes at 100%, and the SDK's
+ * 50 sockets per pod queued thousands of HEADs behind each other — images
+ * took 10 s. A rendered variant is never re-rendered under the same key, so
+ * "it exists" stays true; it is remembered for ten minutes, not forever, so a
+ * variant removed with its upload is asked about again soon after.
+ * Insertion-order eviction, as `rememberPublicMedia` (./cache.ts).
+ */
+const KNOWN_VARIANT_TTL_MS = 10 * 60_000;
+const KNOWN_VARIANT_MAX = 50_000;
+const knownVariants = new Map<string, number>();
+
+async function variantExists(key: string): Promise<boolean> {
+  const until = knownVariants.get(key);
+  if (until != null && until > Date.now()) return true;
+  const exists = await uploadStore().exists(key);
+  if (exists) rememberVariant(key);
+  else knownVariants.delete(key);
+  return exists;
+}
+
+function rememberVariant(key: string): void {
+  if (knownVariants.size >= KNOWN_VARIANT_MAX) {
+    const oldest = knownVariants.keys().next();
+    if (!oldest.done) knownVariants.delete(oldest.value);
+  }
+  knownVariants.set(key, Date.now() + KNOWN_VARIANT_TTL_MS);
+}
+
+/** Test helper. */
+export function forgetKnownVariants(): void {
+  knownVariants.clear();
+}
+
 async function ensureVariant(
   row: UploadRow,
   key: string,
   size: RenderedSize,
 ): Promise<boolean> {
   const store = uploadStore();
-  if (await store.exists(key)) return true;
+  if (await variantExists(key)) return true;
 
   const originalStoreKey = keyForUrl(row.url);
   if (!originalStoreKey) return false;
@@ -313,6 +350,7 @@ async function ensureVariant(
       ? await renderVariant(bytes, row.extension!, size)
       : await renderSquare(bytes, row.extension!, size.square, row.squareAt ?? SQUARE_CENTRE);
   await store.put(key, rendered, row.contentType);
+  rememberVariant(key);
   return true;
 }
 
@@ -375,7 +413,7 @@ export async function deliverMedia(
   }
   // `ensureVariant` is NOT extended to posters: a missing still 404s, and
   // `<video poster>` with a 404 degrades to today's behaviour (§3.6).
-  if (target.size === "poster" && !(await store.exists(key))) {
+  if (target.size === "poster" && !(await variantExists(key))) {
     throw notFound();
   }
 

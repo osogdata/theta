@@ -7,6 +7,7 @@ import { useApi } from "../dm/hooks";
 import { useIntlTag, useT } from "../i18n";
 import m from "../i18n/messages/verification";
 import { MitidStartButton } from "../screens/FeedPrompts";
+import { MitidTroubleText } from "../settings/MitidTrouble";
 import { useShell } from "../shell/Shell";
 import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
@@ -105,6 +106,7 @@ function Content({ ask }: { ask: GateAsk }) {
         <Text style={[styles.text, { color: t.muted }]}>{body}</Text>
         <Text style={[styles.text, { color: t.muted }]}>{tm.mitidPromise}</Text>
         <MitidStartButton onStart={closeVerificationSheet} />
+        <MitidTroubleText />
         {mine.data?.request ? (
           <Button label={tm.requestSentRow} variant="secondary" icon="checkmark-circle-outline" onPress={toRequest} accessibilityHint={tm.sentBodyNoEmail} />
         ) : (

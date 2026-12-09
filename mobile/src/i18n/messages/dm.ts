@@ -1,6 +1,6 @@
 import { EMOJI_CATEGORIES, type EmojiCategory } from "../../../../next-app/lib/emoji/categories";
 import { joinList } from "../../../../next-app/lib/joinList";
-import { defineMessages, klCase } from "../core";
+import { defineMessages, klCase, klClock, klNum } from "../core";
 
 /** Beskeder: the inbox, a thread, new message, the sheets. */
 export default defineMessages({
@@ -567,7 +567,6 @@ export default defineMessages({
     getVerified: "Get verified",
   },
   kl: {
-    // Unreviewed Greenlandic (2026-11-25, OSO-1613): post.ts's words for comment and post, common's for unread.
     cardUnreadComments: (n) => (n === 1 ? "oqaaseqaat atuarneqanngitsoq 1" : `oqaaseqaatit atuarneqanngitsut ${n}`),
     // Unreviewed.
     cardNewPost: "Eqimattami allagarsiussaq nutaaq",
@@ -577,27 +576,21 @@ export default defineMessages({
     postCardPush: "Allagarsiussat nutaat pillugit nalunaarutit",
     messages: "Oqariartuutit",
     newMessage: "Oqariartuut nutaaq",
-    // Unreviewed Greenlandic (2026-11-16, OSO-1339): postActions' pattern with *oqariartuut*.
     messageActions: "Oqariartuummut iliuutsit",
-    messageActionsFrom: (name, time) => `Oqariartuummut iliuutsit: ${name}, ${time}`,
-    // Unreviewed Greenlandic (2026-11-16, OSO-1339): glossary *Peeruk* (delete) for discard.
+    messageActionsFrom: (name, time) => `${klCase(name, "-mit", "-imit")} oqariartuummut iliuutsit, ${time}`,
     discardMessage: "Oqariartuut igiguk",
     newGroupMessage: "Eqimattamut oqariartuut nutaaq",
-    // Unreviewed Greenlandic (OSO-1311): post.ts's *allagarsiussaq* and *Oqariartuutitut nassiuguk* (Send som besked).
     sendPostAsMessage: "Allagarsiussaq oqariartuutitut nassiuguk",
     sendGroupAsMessage: "Eqimattaq oqariartuutitut nassiuguk",
     // The web's cPost.sentTo.
     sentTo: (name) => `${klCase(name, "-mut", "-imut")} nassiunneqarpoq`,
-    // Unreviewed Greenlandic (OSO-1311).
     sentToMany: (n) => `Inunnut ${n}-nut nassiunneqarpoq`,
     // The web's dmsCompose.pickRecipient.
     pickRecipient: "Tigusisussaq minnerpaamik ataaseq toqqaruk",
     backToNamed: (name) => `${klCase(name, "-mut", "-imut")} uterit`,
     messageRequests: "Oqariartuuteqarniarlutit qinnuteqarit",
     onlyYou: "Illit kisivit",
-    // Unreviewed Greenlandic: the web's (lib/i18n/messages/dms.tsx).
     deletedPerson: "Atuisoq peerneqarsimasoq",
-    // Unreviewed Greenlandic: the web's (lib/i18n/messages/dms.tsx, dmsCompose.ts).
     yourselfTitle: (name) => `${name} (illit)`,
     notesToSelf: "Maani illit nammineq atugassannik allattuisinnaavutit. Illit kisivit takusinnaavatit.",
     searchHint: "Oqariartuutini ujarlerit",
@@ -609,8 +602,7 @@ export default defineMessages({
     searchFailed: "Oqariartuutini ujaasisoqarsinnaanngilaq",
     searchOffline: "Oqariartuutini ujaasinissamut internet pisariaqarpoq",
     messageHits: (n, more) => (more ? `Oqariartuutit ${n} sinnerlugit` : n === 1 ? "Oqariartuut 1" : `Oqariartuutit ${n}`),
-    messageGone: "Oqariartuut peereersimavoq",
-    // Unreviewed Greenlandic (2026-11-27, OSO-1339): the web's dms.showLabel.
+    messageGone: "Oqariartuut piujunnaarpoq",
     showLabel: "Oqaloqatigiinnerit takutikkit",
     signInToSee: "Oqariartuutit takuniarlugit iserit",
     loadFailed: "Oqariartuutit aaneqarsinnaanngillat",
@@ -625,10 +617,8 @@ export default defineMessages({
     previewMine: "Illit: ",
     attachmentKind: (kind) => ({ image: "Asseq", video: "Video", audio: "Nipi", file: "Fili" })[kind],
     leaveTitle: "Oqaloqatigiinneq qimanniarpiuk?",
-    // Unreviewed Greenlandic (2026-10-21).
     leaveBody:
       "Oqaloqatigiinneq oqariartuutinnit peerneqassaaq, nalunaarutinillu tassannga pissarsissanngilatit. Inuit taakku allaffigeqqikkukkit, oqaloqatigiinnermut uteqqissaatit.",
-    // Unreviewed Greenlandic (2026-10-21).
     leaveBodyDirect:
       "Oqaloqatigiinneq oqariartuutinnit peerneqassaaq, nalunaarutinillu tassannga pissarsissanngilatit. Inuk taanna allaffigeqqikkukku, oqaloqatigiinnermut uteqqissaatit.",
     leave: "Qimaguk",
@@ -636,13 +626,12 @@ export default defineMessages({
     leaveConversation: "Oqaloqatigiinneq qimaguk",
     leaveTheConversation: "Oqaloqatigiinneq qimaguk",
     unmuteShort: "Nippaguk",
-    muteFor: (hours) => (hours === 1 ? "Nalunaaquttap akunnerani ataatsimi" : `Nalunaaquttap akunnerini ${hours}-ni`),
-    muteUntilTurnedOn: "Nammineq ikinnissaata tungaanut",
+    muteFor: (hours) => (hours === 1 ? "Nal.ak. ataatsimi" : `Nal.ak. ${klNum(hours, "-ni", "-ini")}`),
+    muteUntilTurnedOn: "Nammineerlunga ikinnissaata tungaanut",
     unmuteUntil: (when) => `Nipaa ikiguk (${when} tikillugu qaminngavoq)`,
-    mutedOnUntil: (when) => `Nipaa ${when} tikillugu qaminngavoq`,
+    mutedOnUntil: (when) => `${klClock(when, "-mut", "-imut")} nipaa qaminngavoq`,
     wantsToMessage: "Ilinnut allakkusuppoq · ",
     aboutConversation: "Oqaloqatigiinneq pillugu",
-    // Unreviewed Greenlandic (OSO-1135).
     markUnreadFromHere: "Uanngaanniit atuarneqanngitsutut nalunaaqutseruk",
     markUnreadFailed: "Oqaloqatigiinneq atuarneqanngitsutut nalunaaqutserneqarsinnaanngilaq",
     deleteMessageTitle: "Oqariartuut peerniarpiuk?",
@@ -656,7 +645,6 @@ export default defineMessages({
     people: (n) => (n === 1 ? "inuk 1" : `inuit ${n}`),
     allLeft: "Oqaloqatigiinneq qimanneqarpoq",
     systemLeft: (name) => `${name} oqaloqatigiinnermit anivoq`,
-    // Unreviewed Greenlandic (2026-10-21).
     systemRejoined: (name) => `${name} oqaloqatigiinnermut uteqqippoq`,
     // Not yet translated (OSO-1016 experiment; review: OSO-1031) — English until it is.
     fromMessenger: (name) => `${name} · aasaq`,
@@ -672,15 +660,14 @@ export default defineMessages({
     wantsToMessageYou: (name) => `${name} ilinnut allakkusuppoq`,
     requestPrivacy: "Akitinnak oqariartuutip takusimaneria ilisimanavianngilaat.",
     editMessage: "Oqariartuut aaqqissoruk",
-    // Unreviewed Greenlandic (OSO-1339): the web's *Akissut unitsiguk*; *aaqqissuineq* (editing).
     cancelReply: "Akissut unitsiguk",
     cancelEdit: "Aaqqissuineq unitsiguk",
     replyingTo: (name) => `Akineqartoq: ${name}`,
     yourself: "illit nammineq",
     closeAttach: "Kakkiussiffik matujuk",
     attach: "Assinik filinilluunniit ilanngussigit",
-    attachOrEmoji: "Assinik filinilluunniit ilanngussigit, imaluunniit emoji ikkuguk",
-    attachEmojiOrFormat: "Assinik filinilluunniit ilanngussigit, emoji ikkuguk imaluunniit ilusilersuineq takutiguk",
+    attachOrEmoji: "Assinik filinilluunniit kakkiussigit imaluunniit emojinik ilanngussigit",
+    attachEmojiOrFormat: "Assinik filinilluunniit kakkiussigit, emojinik ilanngussigit imaluunniit ilusaa takutiguk",
     messagePlaceholder: "Oqariartuut",
     writeMessage: "Oqariartuummik allagit",
     gallery: "Assit",
@@ -695,41 +682,37 @@ export default defineMessages({
     showMedia: (n, videos) => (videos ? `Assit videollu ${n} takutikkit` : n === 1 ? "Asseq takutiguk" : `Assit ${n} takutikkit`),
     // Unreviewed Greenlandic (OSO-1698).
     repliedYouTo: (to) => `${to} akivat`,
-    repliedToYou: (from) => `${from}-p akivaatit`,
-    repliedTo: (from, to) => `${from}-p ${to} akivaa`,
+    repliedToYou: (from) => `${klCase(from, "-p", "-ip")} akivaatit`,
+    repliedTo: (from, to) => `${klCase(from, "-p", "-ip")} ${to} akivaa`,
     repliedYouSelf: "Imminut akivutit",
     repliedSelf: (from) => `${from} imminut akivoq`,
     repliedGoneYou: "Oqariartuut akivat",
-    repliedGone: (from) => `${from}-p oqariartuut akivaa`,
+    repliedGone: (from) => `${klCase(from, "-p", "-ip")} oqariartuut akivaa`,
     quoteGone: "Oqariartuut peerneqarpoq",
-    quoteNoWords: "Ilanngussaq",
-    quoteLabel: (to, text) => `Akissut, ${to}: ${text}`,
-    quoteLabelYou: (text) => `Akissut, illit: ${text}`,
+    quoteNoWords: "Kakkiussaq",
+    quoteLabel: (to, text) => `${klCase(to, "-mut", "-imut")} akissut: ${text}`,
+    quoteLabelYou: (text) => `Ilinnut akissut: ${text}`,
     edited: "aaqqissorneqarpoq",
-    // Unreviewed Greenlandic (OSO-1607).
     removeYours: "Qisuariarnerit peeruk",
     // Web's common.ts *Ilanngukkiuk*.
     addYours: "Ilanngukkiuk",
-    // Unreviewed Greenlandic (OSO-1339).
-    pillTip: "Qisuariarneq marloriarlugu tooruk, illit qisuariarnerit erniinnaq ilanngunniarlugu peerniarluguluunniit.",
+    pillTip: "Qisuariarneq marloriarlugu tooruk, qisuariarnerit ilanngunniarlugu iml. piaartumik peerniarlugu.",
     pillTipOk: "OK",
-    // Unreviewed Greenlandic (2026-11-23/24, OSO-1339): *assit* (pictures), *video* (video), *toqqoruk* (save), *tamarmik* (all of it).
     saveMedia: (kind, n) => (kind === "mixed" ? "Toqqukkit" : kind === "video" ? (n === 1 ? "Video toqqoruk" : "Videot toqqukkit") : n === 1 ? "Asseq toqqoruk" : "Assit toqqukkit"),
     mediaSaved: (kind, n) =>
       kind === "mixed"
-        ? "Assit videollu assinni toqqorneqarput"
+        ? "Assit videollu assiutinni toqqorneqarput"
         : kind === "video"
-          ? n === 1 ? "Video assinni toqqorneqarpoq" : "Videot assinni toqqorneqarput"
-          : n === 1 ? "Asseq assinni toqqorneqarpoq" : "Assit assinni toqqorneqarput",
-    mediaNotSaved: (kind) => `${kind === "mixed" ? "Toqqorneqanngillat" : kind === "video" ? "Video toqqorneqanngilaq" : "Asseq toqqorneqanngilaq"}. Theta assinni toqqorsisinnaatitaanersoq misissoruk, misileeqqigillu.`,
+          ? n === 1 ? "Video assiutinni toqqorneqarpoq" : "Videot assiutinni toqqorneqarput"
+          : n === 1 ? "Asseq assiutinni toqqorneqarpoq" : "Assit assiutinni toqqorneqarput",
+    mediaNotSaved: (kind) => `${kind === "mixed" ? "Toqqorneqanngillat" : kind === "video" ? "Video toqqorneqanngilaq" : "Asseq toqqorneqanngilaq"}. Theta assiutinni toqqorsisinnaanersoq misissoruk misileeqqillutillu.`,
     nameConversation: "Oqaloqatigiinneq atseruk",
     conversationName: "Oqaloqatigiinnerup aqqa",
     nameNotSaved: "Ateq toqqorneqanngilaq. Misileeqqigit.",
     nameHint: "Oqaloqatigiinnermi tamarmik ateq takusinnaavaat. Ateqanngippat taarsiullugu peqataasut takutinneqassapput.",
     saveName: "Ateq toqqoruk",
     renameConversation: "Oqaloqatigiinnerup taaguutaa allanngortiguk",
-    // Unreviewed Greenlandic (OSO-1339): starts with the button's own "Nutaamik atseruk".
-    renameConversationNamed: (name) => `Nutaamik atseruk: ${name}`,
+    renameConversationNamed: (name) => `${klCase(name, "-mi", "-imi")} oqaloqatigiinneq nutaamik atseruk`,
     groupConversation: (n) => `Eqimattami oqaloqatigiinneq · ${n === 1 ? "inuk 1" : `inuit ${n}`}`,
     groupChatFor: (group) => `Eqimattatut oqaloqatigiinneq ${klCase(group, "-p", "-ip")} ilaasortaanut tamanut`,
     bothInGroup: (name) => `${name}: marluullusi ilaasortaavusi`,
@@ -742,7 +725,6 @@ export default defineMessages({
     andMoreMembers: (n) => `aammalu ${n === 1 ? "ilaasortaq alla" : `ilaasortat ${n} allat`} — eqimattaq takuuk`,
     you: "Illit",
     sharedGroups: "Eqimattat ataatsimoorfigisat",
-    // Unreviewed Greenlandic (OSO-1232).
     sharedGroupsLine: (names) => `Ataatsimoorfigisat: ${names.join(", ")}`,
     reportThanks: "Nalunaarutiginninnernut qujanaq",
     reportSeenBy: (group) =>
@@ -752,11 +734,10 @@ export default defineMessages({
     reportIntro: "Nalunaarutiginninneq eqimattami marluullusi ilaasortaaffigisassinni aqutsisunut nassiunneqassaaq. Inuup oqaloqatigiinnermi matumani oqariartuutai takusinnaavatit.",
     whoToReport: "Kina nalunaarutiginiarpiuk?",
     alreadyReported: (name) => `${name} uanngaanit nalunaarutigereerpat.`,
-    cannotReport: (name) => `${name} ilinnut suminik allanngilaq, taamaattumik nalunaarutigisassaqanngilaq.`,
+    cannotReport: (name) => `${klCase(name, "-p", "-ip")} allaffigisimanngilaatit, taamaammat nalunaarutigisassaqanngilaq.`,
     whichAdmins: "Eqimattat sorliit aqutsisui?",
     // Unreviewed Greenlandic (OSO-1341).
-    reportIntroStaff:
-      "Eqimattanik peqatigiinngilasi, taamaattumik nalunaarutiginninneq Theta-mut ingerlavoq. Theta-p sulisuisa inuup oqaloqatigiinnermi matumani oqariartuutai takusinnaavaat.",
+    reportIntroStaff: "Eqimattanik avitseqateqanngilasi, taamaammat nalunaarutiginninneq Thetamut ingerlavoq. Thetami sulisut inuup taassuma oqaloqatigiinnermi uani ilinnut oqariartuutai takusinnaavaat.",
     reportGoesTo: "Nalunaarutiginninneq uunga ingerlavoq",
     reportSeenByStaff: "Theta-p sulisuisa maanna takusinnaavaat.",
     whatHappenedPlaceholderStaff: "Theta-p sumik ilisimasaqartariaqarnera naatsumik allaguk",
@@ -769,29 +750,23 @@ export default defineMessages({
     to: "Uunga:",
     typeName: "Ateq allaguk",
     existingConversation: "Oqaloqatigiinneq pigereerparsi. Oqariartuutit tassunga pissaaq.",
-    // Unreviewed Greenlandic (2026-10-21): the web's (lib/i18n/messages/dmsCompose.ts).
     alreadyHaveConversation: "Oqaloqatigiinnermeereerpusi",
     returnToConversation: "Oqaloqatigiinnermut uteqqigit",
     // Unreviewed Greenlandic (OSO-1310): the web's (lib/i18n/messages/dmsCompose.ts).
     requestNotice: (name) =>
-      `Oqariartuut siulleq qinnuteqaammiilissaaq. ${name} akuersereerpat aatsaat allaffigeqatigiinnersi nangissinnaavarsi.`,
-    // Unreviewed Greenlandic (OSO-1576), as the web's.
+      `Oqariartuutit siulleq qinnuteqaataavoq. ${name} akuersereerpat aatsaat allaffigeqatigiinnersi nangissinnaavarsi.`,
     groupRequestNotice: (names) =>
-      `${joinList(names, "aamma")} oqariartuut qinnuteqaatitut tigussavaat, siornatigut allaffigeqatigiinnginnassi.`,
-    // Unreviewed Greenlandic (OSO-1576), as the web's.
+      `${klCase(joinList(names, "aamma"), "-mit", "-imit")} oqariartuut qinnuteqaatitut tiguneqassaaq, siornatigut allaffigeqatigiissimannginnersi pissutigalugu.`,
     addAsRequest: (names) =>
-      `${joinList(names, "aamma")} oqaloqatigiinneq qinnuteqaatitut tigussavaat, siornatigut allaffigeqatigiinnginnassi.`,
+      `${klCase(joinList(names, "aamma"), "-mi", "-imi")} oqaloqatigiinneq qinnuteqaatitut tiguneqassaaq, siornatigut allaffigeqatigiinnikuunnginnassi.`,
     rejoinFailed: "Oqaloqatigiinnermut uteqqissinnaanngilatit. Misileeqqigit.",
     open: "Ammaruk",
     peopleHeader: "Inuit",
-    // Unreviewed Greenlandic: "the latest" for "Senest skrevet til".
     recent: "Kingullermik allaffigisatit",
     groupMembers: (group) => `Eqimattami ilaasortat: ${group}`,
-    // Unreviewed Greenlandic (OSO-1311): the web's (lib/i18n/messages/dmsCompose.ts).
     membersOnlyUnavailable: "Eqimattap ilaasortaasa kisimik allagarsiussaq takusinnaavaat, taakkulu maannakkut nassaarineqarsinnaanngillat. Kingusinnerusukkut misileeqqigit.",
     selectAll: "Tamaasa toqqakkit",
     tooMany: "Oqaloqatigiinnermi peqataasut 100-t sinnersinnaanngillat",
-    // Unreviewed Greenlandic (OSO-1047).
     postParticipants: (leftOut) =>
       leftOut > 0
         ? `Allagarsiussap allattua oqaaseqarsimasullu — siulliit 99. ${leftOut} ilanngunneqarsinnaanngillat, oqaloqatigiinnermi peqataasut 100-t sinnersinnaanngimmata.`
@@ -807,84 +782,69 @@ export default defineMessages({
     adding: "Ilanngunneqarpoq…",
     addFailed: "Peqataasut ilanngunneqarsinnaanngillat. Misileeqqigit.",
     selectAllFrom: (group) => `${klCase(group, "-mi", "-imi")} ilaasortat tamaasa toqqakkit`,
-    // Unreviewed Greenlandic (2026-11-23), as the web's dmsMenu.
     addSeesHistory: (names) =>
-      `${joinList(names, "aamma")} oqaloqatigiinnermi oqariartuutit siusinnerusut tamaasa takusinnaavaat.`,
+      `${klCase(joinList(names, "aamma"), "-mi", "-imi")} siusinnerusukkut oqariartuutaasimasut tamarmik takuneqarsinnaapput.`,
     addAnyway: "Taamaattoq ilanngussigit",
-    newGroupChatInstead: "Taarsiullugu eqimattatut oqaloqatigiinnermik nutaamik pilersitsigit",
-    // OSO-1713: not yet translated. Danish is shown (klPending); English stands here until the review round.
-    shareALink: "Share a link",
-    inviteLinkHelp: "Anyone with the link can join the conversation and read what has been written. That includes people who aren't on Theta yet.",
-    inviteLinkFailed: "Couldn't load the link.",
-    inviteJoinCount: (n) => (n === 1 ? "1 person has joined through the link." : `${n} people have joined through the link.`),
-    inviteShareTitle: (name) => (name ? `Join ${name} on Theta` : "Join a group conversation on Theta"),
-    newLink: "Replace the invite link",
-    newLinkTitle: "Replace the invite link?",
-    newLinkBody: "The old link and its QR code stop working. Those who have already joined stay in the conversation.",
-    removeFromConversation: "Remove from the conversation",
-    removeNamed: (name) => `Remove ${name} from the conversation`,
-    removeTitle: (name) => `Remove ${name} from the conversation?`,
-    removeBody: "Everyone in the conversation can see that you removed the person. They can't come back through the invite link, but can be added again.",
-    removeFailed: "The person wasn't removed.",
-    systemJoinedViaLink: (name) => `${name} joined through the invite link`,
-    systemRemovedBy: (name, removed) => `${name} removed ${removed} from the conversation`,
-    newGroupChat: "New group chat",
-    newGroupChatHint: "Create a conversation and invite with a link",
-    newGroupChatHeading: "Want to write with someone who isn't on Theta yet?",
-    newGroupChatBody: "Start a conversation and invite them with a link or a QR code. If they already have a Theta account, they simply join with that. You can give the conversation a name if you like.",
-    goToConversation: "Go to the conversation",
-    directLinkHelp: (name) => `The link starts a new group chat with you and ${name}. Your chat with ${name} stays private.`,
-    createConversation: "Create conversation",
-    createFailed: "The conversation wasn't created. Try again.",
-    inviteLandingTitle: "Invitation",
-    invitedTo: (what) => `You've been invited to ${what}`,
-    theGroupChat: (name) => `the group conversation ${name}`,
-    inviterLine: (name) => `Invited by ${name}`,
-    aGroupConversation: "a group conversation",
-    inviteParticipants: (n) => (n === 1 ? "1 participant" : `${n} participants`),
-    joinConversation: "Join the conversation",
-    joinFailed: "You didn't join the conversation. Try again.",
-    inviteFull: "The conversation is full. It can have at most 100 participants.",
-    inviteDeadTitle: "The link no longer works",
-    inviteDeadBody: "Ask someone in the conversation for a new link.",
-    inviteLoadFailed: "Couldn't load the invitation.",
-    joinHeldNote: "You join the conversation as soon as you're verified.",
-    getVerified: "Get verified",
-    disableLink: "Turn the link off",
-    disableLinkTitle: "Turn the invite link off?",
-    disableLinkBody: "The link and its QR code stop working. Those who are already in stay in the conversation.",
-    linkDisabled: "The invite link is turned off.",
-    disableLinkFailed: "The link wasn't turned off.",
+    newGroupChatInstead: "Taarsiullugu eqimattami oqaloqatigiinnermik nutaamik pilersitsigit",
+    // OSO-1713: unreviewed Greenlandic drafts (round 4). Danish is shown (klPending) until the review round.
+    shareALink: "Linkimik siammarterigit",
+    inviteLinkHelp: "Linkeqartut tamarmik oqaloqatigiinnermut peqataalersinnaapput allassimasullu atuarsinnaallugit. Tamanna aamma inunnut suli Theta-miinngitsunut atuuppoq.",
+    inviteLinkFailed: "Linki aaneqarsinnaanngilaq.",
+    inviteJoinCount: (n) => (n === 1 ? "Inuk 1 linki atorlugu peqataalerpoq." : `Inuit ${n} linki atorlugu peqataalerput.`),
+    inviteShareTitle: (name) => (name ? `Theta-mi oqaloqatigiinnermut peqataagit: ${name}` : "Theta-mi eqimattami oqaloqatigiinnermut peqataagit"),
+    newLink: "Qaaqqusissummut linki taarseruk",
+    newLinkTitle: "Qaaqqusissummut linki taarserniarpiuk?",
+    newLinkBody: "Linki pisoqaq QR-kodialu atorsinnaajunnaassapput. Peqataalereersut oqaloqatigiinnermiiginnassapput.",
+    removeFromConversation: "Oqaloqatigiinnermit peeruk",
+    removeNamed: (name) => `${name} oqaloqatigiinnermit peeruk`,
+    removeTitle: (name) => `${name} oqaloqatigiinnermit peerniarpiuk?`,
+    removeBody: "Oqaloqatigiinnermi peqataasut tamarmik takusinnaavaat inuk peerit. Inuk qaaqqusissummut linki atorlugu uteqqissinnaanngilaq, ilanngunneqaqqissinnaavorli.",
+    removeFailed: "Inuk peerneqanngilaq.",
+    systemJoinedViaLink: (name) => `${name} qaaqqusissummut linki atorlugu peqataalerpoq`,
+    systemRemovedBy: (name, removed) => `${klCase(name, "-p", "-ip")} ${removed} oqaloqatigiinnermit peerpaa`,
+    newGroupChat: "Eqimattami oqaloqatigiinneq nutaaq",
+    newGroupChatHint: "Oqaloqatigiinnermik pilersitsigit linkilu atorlugu qaaqqusigit",
+    newGroupChatHeading: "Inuit suli Theta-miinngitsut allaffigerusuppigit?",
+    newGroupChatBody: "Oqaloqatigiinnermik aallartitsigit, linkilu imaluunniit QR-kodi atorlugu qaaqqukkit. Theta-mi kontoqareerpata soorunami taanna atorlugu peqataassapput. Piumaguit oqaloqatigiinneq atsersinnaavat.",
+    goToConversation: "Oqaloqatigiinnermukarit",
+    directLinkHelp: (name) => `Linkip eqimattami oqaloqatigiinneq nutaaq aallartissavaa, illit ${klCase(name, "-lu", "-ilu")} peqataaffigisassarsi. Marluullusi oqaloqatigiinnersi suli allanut matoqqassaaq.`,
+    createConversation: "Oqaloqatigiinnermik pilersitsigit",
+    createFailed: "Oqaloqatigiinneq pilersinneqanngilaq. Misileeqqigit.",
+    inviteLandingTitle: "Qaaqqusissut",
+    invitedTo: (what) => `Uunga qaaqqusaavutit: ${what}`,
+    theGroupChat: (name) => `eqimattami oqaloqatigiinneq ${name}`,
+    inviterLine: (name) => `Qaaqqusisoq: ${name}`,
+    aGroupConversation: "eqimattami oqaloqatigiinneq",
+    inviteParticipants: (n) => (n === 1 ? "Peqataasoq 1" : `Peqataasut ${n}`),
+    joinConversation: "Oqaloqatigiinnermut peqataagit",
+    joinFailed: "Oqaloqatigiinnermut peqataalinngilatit. Misileeqqigit.",
+    inviteFull: "Oqaloqatigiinneq ulikkaarpoq. Peqataasut 100-t sinnersinnaanngillat.",
+    inviteDeadTitle: "Linki atorsinnaajunnaarpoq",
+    inviteDeadBody: "Oqaloqatigiinnermi peqataasut arlaat linkimik nutaamik qinnuigiuk.",
+    inviteLoadFailed: "Qaaqqusissut aaneqarsinnaanngilaq.",
+    joinHeldNote: "Uppernarsarneqariaruit oqaloqatigiinnermut peqataalissaatit.",
+    getVerified: "Uppernarsartigit",
+    disableLink: "Linki qamiguk",
+    disableLinkTitle: "Qaaqqusissummut linki qaminniarpiuk?",
+    disableLinkBody: "Linki QR-kodialu atorsinnaajunnaassapput. Peqataareersut oqaloqatigiinnermiiginnassapput.",
+    linkDisabled: "Qaaqqusissummut linki qaminneqarpoq.",
+    disableLinkFailed: "Linki qaminneqanngilaq.",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "searchNameHint",
-    "addAnyway", "addAsRequest", "addSeesHistory", "alreadyReported", "attachEmojiOrFormat",
-    "attachOrEmoji", "cancelEdit", "cannotReport", "cardNewEvent", "cardNewPost", "cardSharedBy",
-    "cardUnreadComments", "conversationCount", "deletedPerson", "discardMessage", "emoji",
-    "existingConversation", "groupRequestNotice", "leaveBody", "leaveBodyDirect",
-    "markUnreadFailed", "markUnreadFromHere", "mediaNotSaved", "mediaSaved",
-    "membersOnlyUnavailable", "messageActions", "messageActionsFrom", "muteFor",
-    "muteUntilTurnedOn", "mutedOnUntil", "newGroupChatInstead", "noUnread", "notesToSelf",
-    "peopleSection", "pillTip", "postCardPush", "recent", "rejoinFailed", "removeYours",
-    "renameConversationNamed", "reportGoesTo", "reportIntroStaff", "reportSeenByStaff",
-    "requestNotice", "returnToConversation", "saveMedia", "searchEmoji", "searchHint",
-    "sendGroupAsMessage", "sendPostAsMessage", "sentToMany", "sharedGroupsLine", "showLabel",
-    "showMedia", "systemRejoined", "unmuteUntil", "whatHappenedPlaceholderStaff", "yourselfTitle",
-    // OSO-815, drafted 2026-12-02.
-    "messageGone", "messageHits", "searchPeople", "searchFailed", "searchFurther",
-    "searchingMessages", "searchMessages", "searchOffline",
-    // OSO-1698: replies with the quote above them.
-    "repliedYouTo", "repliedToYou", "repliedTo", "repliedYouSelf", "repliedSelf",
-    "repliedGoneYou", "repliedGone", "quoteGone", "quoteNoWords", "quoteLabel", "quoteLabelYou",
-    // OSO-1713: group conversation invite links and removal.
-    "shareALink", "inviteLinkHelp", "inviteLinkFailed", "inviteJoinCount", "inviteShareTitle",
-    "newLink", "newLinkTitle", "newLinkBody", "removeFromConversation", "removeNamed",
-    "removeTitle", "removeBody", "removeFailed", "systemJoinedViaLink", "systemRemovedBy",
-    "newGroupChat", "newGroupChatHint", "newGroupChatBody", "createConversation", "createFailed",
-    "inviteLandingTitle", "invitedTo", "theGroupChat", "inviterLine",
-    "aGroupConversation", "inviteParticipants", "joinConversation", "joinFailed", "inviteFull",
-    "inviteDeadTitle", "inviteDeadBody", "inviteLoadFailed", "joinHeldNote", "getVerified",
-    "newGroupChatHeading", "goToConversation", "directLinkHelp", "disableLink", "disableLinkTitle", "disableLinkBody", "linkDisabled", "disableLinkFailed",
+    "searchNameHint", "searchHint", "messageGone", "messageHits", "searchPeople", "searchFailed",
+    "searchFurther", "searchingMessages", "searchMessages", "searchOffline", "repliedYouTo",
+    "repliedToYou", "repliedTo", "repliedYouSelf", "repliedSelf", "repliedGoneYou", "repliedGone",
+    "quoteGone", "quoteNoWords", "quoteLabel", "quoteLabelYou", "shareALink", "inviteLinkHelp",
+    "inviteLinkFailed", "inviteJoinCount", "inviteShareTitle", "newLink", "newLinkTitle",
+    "newLinkBody", "removeFromConversation", "removeNamed", "removeTitle", "removeBody",
+    "removeFailed", "systemJoinedViaLink", "systemRemovedBy", "newGroupChat", "newGroupChatHint",
+    "newGroupChatBody", "createConversation", "createFailed", "inviteLandingTitle", "invitedTo",
+    "theGroupChat", "inviterLine", "aGroupConversation", "inviteParticipants", "joinConversation",
+    "joinFailed", "inviteFull", "inviteDeadTitle", "inviteDeadBody", "inviteLoadFailed",
+    "joinHeldNote", "getVerified", "newGroupChatHeading", "goToConversation", "directLinkHelp",
+    "disableLink", "disableLinkTitle", "disableLinkBody", "linkDisabled", "disableLinkFailed",
+    "reportIntroStaff",
+    "requestNotice",
   ],
 });

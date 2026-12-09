@@ -97,15 +97,12 @@ export default defineMessages({
   kl: {
     gapComments: (n) => (n === 1 ? "oqaaseqaat 1" : `oqaaseqaatit ${n}`),
     gapReplies: (n) => `Akissutit takukkit (${n})`,
-    // Unreviewed Greenlandic (OSO-1411)
-    gapEarlier: (n) => (n === 1 ? "Oqaaseqaat siusinnerusoq 1 takutiguk" : `Oqaaseqaatit siusinnerusut ${n} takutikkit`),
+    gapEarlier: (n) => (n === 1 ? "Takutiguk siuliani oqaaseqaat 1" : `Takutikkit siuliani oqaaseqaatit ${n}`),
     newSince: (n) => (n === 1 ? "nutaaq 1" : `nutaat ${n}`),
-    // Unreviewed Greenlandic (OSO-642)
     newCommentsArrived: (n) => (n === 1 ? "Oqaaseqaat nutaaq 1" : `Oqaaseqaatit nutaat ${n}`),
     loadingComments: "Oqaaseqaatit aaneqarput",
     commentsHeading: (n) => `Oqaaseqaatit (${n})`,
     anonymous: "Ateqanngitsoq",
-    // Unreviewed Greenlandic (OSO-1263)
     newComment: "Nutaaq",
 
     writeReply: "Akissummik allagit",
@@ -115,7 +112,7 @@ export default defineMessages({
     addImageToReply: "Akissummut asseq ilanngukkiuk",
 
     commentNotSaved: "Oqaaseqaat toqqorneqarsinnaanngilaq. Misileeqqigit.",
-    heldAfterEdit: "Oqaaseqaatit nakkutilliisumit allannguutip misissorneqarnissaata tungaanut isertorneqarpoq.",
+    heldAfterEdit: "Oqaaseqaatit allanit takuneqarsinnaanngikkallarpoq allannguut nakkutilliisumit takuneqareernissaata tungaanut.",
     editComment: "Oqaaseqaat aaqqissoruk",
     saveChanges: "Allannguutit toqqukkit",
     savingDots: "Toqqorneqarpoq...",
@@ -137,9 +134,4 @@ export default defineMessages({
     reported: "Nalunaarutigineqarpoq ✓",
     replies: (n) => (n === 1 ? "akissut 1" : `akissutit ${n}`),
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "commentsHeading", "gapEarlier", "heldAfterEdit", "newComment", "newCommentsArrived",
-    "newSince",
-  ],
 });

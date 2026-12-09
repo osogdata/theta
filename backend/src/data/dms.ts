@@ -27,6 +27,7 @@ import {
   publishedRow,
   publishedSql,
   suspensionInForce,
+  eventRowSql,
 } from "../db/visibility.ts";
 import { timestampKey, type CursorPosition } from "../http/cursor.ts";
 import { isSealed } from "../crypto/dm/cipher.ts";
@@ -260,7 +261,7 @@ function cardPostSql(alias: string, viewer: number, extra: SQL): SQL {
     SELECT 1 FROM posts pcp
      WHERE pcp.id = ${a}.post_id
        AND pcp.deleted_at IS NULL
-       AND ${heldPostVisible(sql`pcp.hidden_at`, sql`pcp.author_id`, sql`pcp.group_id`, { id: viewer })}
+       AND ${heldPostVisible(sql`pcp.hidden_at`, sql`pcp.staff_hidden_at`, sql`pcp.author_id`, sql`pcp.group_id`, { id: viewer })}
        ${extra}))`;
 }
 
@@ -4174,7 +4175,7 @@ async function senderContextsFor(
                   WHEN 'organizer' THEN ${organizes(sql`scu.id`)}
                   ELSE ${organizes(sql`${viewer}`)}
                 END)
-           AND ${eventVisible(sql`sce.id`, sql`sce.is_private`, sql`sce.is_public`, viewer)}
+           AND ${eventVisible(sql`sce.id`, sql`sce.is_private`, sql`sce.is_public`, viewer, eventRowSql("sce"))}
          ORDER BY sca.at DESC
          LIMIT 1
       ) scx ON true

@@ -7,6 +7,7 @@ import { attendeeCountLabel, interestedCountLabel } from "@/lib/counts";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { eventWhen } from "@/lib/dates";
 import m from "@/lib/i18n/messages/cEvents";
+import { RetryImg } from "@/components/ui/RetryImg";
 import { HYPHENATE_CLASS, softHyphenate } from "@/lib/softHyphenate";
 import { EventInviteOnlyBadge } from "./EventInviteOnlyBadge";
 
@@ -43,6 +44,8 @@ export function EventCard({
   const Heading = headingLevel === 2 ? "h2" : "h3";
   const day = start.getDate();
 
+  // A cover that fails twice (RetryImg) is the same colour as no cover.
+  const noCover = <div className="w-full h-full bg-violet-400" />;
   return (
     <Link
       href={`/begivenheder/${event.id}`}
@@ -50,13 +53,9 @@ export function EventCard({
     >
       <div className="relative h-40 sm:h-48 overflow-hidden">
         {event.coverUrl ? (
-          <img
-            src={event.coverUrl}
-            alt=""
-            className="w-full h-full object-cover"
-          />
+          <RetryImg src={event.coverUrl} alt="" className="w-full h-full object-cover" fallback={noCover} />
         ) : (
-          <div className="w-full h-full bg-violet-400" />
+          noCover
         )}
         <div className="absolute top-3 left-3 bg-surface rounded-lg shadow-lg px-2.5 py-1.5 text-center min-w-[48px]">
           <div className="text-[0.625rem] font-bold text-destructive uppercase leading-tight">

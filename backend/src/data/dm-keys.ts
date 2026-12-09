@@ -29,6 +29,23 @@ export async function wrappedConversationKeys(
 }
 
 /**
+ * Of these conversations, the ones whose row no longer exists — so their
+ * sealed fields elsewhere can never open again, by design (OSO-1983).
+ * `app_conversations_gone` (drizzle/0188) looks past RLS: under a viewer, a
+ * conversation they are not in reads like a missing one, and is not gone.
+ */
+export async function goneConversations(
+  ctx: DataContext,
+  ids: readonly number[],
+): Promise<Set<number>> {
+  const unique = [...new Set(ids)].filter((id) => Number.isSafeInteger(id) && id > 0);
+  if (unique.length === 0) return new Set();
+  const rows = await ctx.tx.execute<{ id: string | number }>(sql`
+    SELECT g AS id FROM app_conversations_gone(${`{${unique.join(",")}}`}::bigint[]) AS g`);
+  return new Set([...rows].map((r) => Number(r.id)));
+}
+
+/**
  * Store a first key — only if there is none. Raw SQL, so `updated_at` does
  * not move (that column is the inbox fingerprint, and a key is not news).
  *

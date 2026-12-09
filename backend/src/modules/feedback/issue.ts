@@ -103,7 +103,7 @@ export async function buildIssueDescription(
       ? `**Fra:** ${who(source)}`
       : `**Fra:** ${who(source)} (bruger ${source.authorId})`,
     `**Sendt:** ${danishDateTime(source.createdAt)}`,
-    ...(source.clientInfo ? [`**Klient:** ${source.clientInfo}`] : []),
+    ...(source.clientInfo ? [`**Enhed:** ${source.clientInfo}`] : []),
     "",
   ];
 

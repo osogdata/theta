@@ -44,7 +44,9 @@ function cachedCard(qc: QueryClient, id: number): CardPost | undefined {
     if (hit || node === null || typeof node !== "object") return;
     if (Array.isArray(node)) return node.forEach(walk);
     const r = node as Record<string, unknown>;
-    if (r.id === id && "permalink" in r && "group" in r) hit = r as unknown as CardPost;
+    // `can` too: a search hit has the post's id, permalink and group but no
+    // `can`, and the screen read `p.can.comment` off it (THETA-MOBILE-1F).
+    if (r.id === id && "permalink" in r && "group" in r && "can" in r) hit = r as unknown as CardPost;
     else Object.values(r).forEach(walk);
   };
   qc.getQueryCache()

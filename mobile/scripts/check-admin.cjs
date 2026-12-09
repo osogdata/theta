@@ -125,6 +125,16 @@ assert.match(copied.copyNote, /billeder og filer er ikke med\.$/);
 const onlyCopy = L.flagBody({ content: null, reportedCopy: { because: "unavailable", title: "T", bodyHtml: "<p>c</p>" } });
 eq([onlyCopy.showAuthor, onlyCopy.label, onlyCopy.title, onlyCopy.context], [false, "Anmeldt indhold", "T", null]);
 eq(L.flagBody({ content: null, reportedCopy: null }), null);
+// Several reports of one post or comment are one card; a case per status, an unreadable row alone.
+{
+  const f = (id, postId, status = "pending", reviewedAt = status === "pending" ? null : "t1") => ({ id, status, reviewedAt, content: postId == null ? null : { state: "post", post: { id: postId } } });
+  const c = (id, commentId) => ({ id, status: "pending", reviewedAt: null, content: { state: "comment", comment: { id: commentId } } });
+  const r = (id, postId) => ({ id, status: "pending", reviewedAt: null, content: { state: "removed", removed: { id: postId } } });
+  eq(
+    L.groupFlags([f(9, 1), c(8, 2), f(7, 1), f(6, 1, "dismissed"), r(5, 2), f(4, null), f(3, null), f(2, 1, "dismissed"), f(1, 1, "dismissed", "t0")]).map((g) => g.map((x) => x.id)),
+    [[9, 7], [8, 5], [6, 2], [4], [3], [1]],
+  );
+}
 // OSO-1204: a photo-only post has no body box, and its pictures come along; a removed row's and a copy's do not.
 const photo = { id: 1, kind: "image", status: "ready", url: "/f.png" };
 const photoOnly = L.flagBody({ content: { state: "post", container: { type: "group" }, post: { ...post, bodyBlocks: [], bodyHtml: "", attachments: [photo] } }, reportedCopy: null });
@@ -136,6 +146,37 @@ eq(L.flagBody({ content: { state: "comment", container: { type: "group" }, comme
 const picCopy = L.flagBody({ content: null, reportedCopy: { because: "deleted", title: null, bodyHtml: '<p><img src="/theta/media/x.png"></p>' } });
 eq([picCopy.hasBody, picCopy.html], [false, "<p></p>"]);
 eq(L.flagBody({ content: { state: "post", container: { type: "group" }, post: { ...post, bodyBlocks: [], bodyHtml: '<p><iframe src="https://x"></iframe></p>' } }, reportedCopy: null }).hasBody, true);
+
+// --- the Skjult tab (hidden-posts) ----------------------------------------------------------
+// Still a tab of its own, under its old key (the label "Skjult").
+assert.ok(L.FLAG_TABS.includes("post_hidden"));
+// Who hid it and when, in the web's words; a hide from before that was recorded says only when.
+eq(L.hiddenLine({ hiddenBy: { id: 4, name: "Mette" } }), "Skjult af Mette");
+eq(L.hiddenLine({ hiddenBy: null }), "Skjult");
+eq(L.hiddenLine({ hiddenBy: { id: 4, name: null } }), "Skjult");
+eq(L.HIDDEN_DA.showAgainOn(true, "Ida"), "Vis igen: kommentaren fra Ida");
+// Its content is read as a flag card's, with no copy: a hidden post and a hidden comment.
+const hiddenPostBody = L.hiddenBody({ content: { state: "post", container: { type: "group" }, post: { ...post, isHidden: true } } });
+eq([hiddenPostBody.label, hiddenPostBody.isHidden, hiddenPostBody.copyNote, hiddenPostBody.context], ["Opslag", true, null, inGroup.context]);
+eq(L.hiddenBody({ content: { state: "comment", container: { type: "group" }, comment } }).context, "/grupper/haven/opslag/9#kommentar-12");
+eq(L.hiddenBody({ content: null }), null);
+eq([L.HIDDEN_DA.noHidden, L.HIDDEN_DA.showAgain], ["Ingen skjulte opslag eller kommentarer", "Vis igen"]);
+// The call: GET /groups/{ref}/hidden-posts, paged as the flags are.
+const A = require(path.resolve("src/admin/api.ts"));
+const calls = [];
+A.adminCalls((req) => (calls.push(req), Promise.resolve({ data: [] }))).hiddenPosts("fælles haven", { cursor: "c2" });
+eq(calls[0], { method: "GET", path: "/groups/f%C3%A6lles%20haven/hidden-posts", query: { limit: 20, cursor: "c2" } });
+// The screen: Skjult reads hidden-posts (not post_hidden flags) under the admin key, and
+// "Vis igen" is the ⋮ menu's unhide, then the queue's re-read (useAfterAction), so the row leaves.
+const screen = fs.readFileSync("src/admin/ModerationScreen.tsx", "utf8");
+assert.match(screen, /usePaged\(\[\.\.\.adminKey\(slug\), "hidden-posts"\], \(cursor\) => api\.hiddenPosts\(slug, \{ cursor \}\), !!group && hiddenTab\)/);
+assert.match(screen, /usePaged\(\[\.\.\.adminKey\(slug\), "flags", status\][^\n]*!!group && !hiddenTab\)/);
+const card = screen.slice(screen.indexOf("function HiddenCard"));
+assert.match(card, /await api\.unhidePost\(row\.id\);[\s\S]*patchPostEverywhere\(qc, row\.id,[\s\S]*await after\(\);/);
+assert.match(card, /\{row\.can\.unhide && \(/);
+assert.match(card, /hiddenLine\(row, tm\)/);
+assert.match(card, /timeAgo\(row\.hiddenAt, locale\)/);
+assert.match(card, /\{row\.reason \?/);
 
 // --- invitations ----------------------------------------------------------------------------
 eq(["Anna@Example.dk ", "anna@example", "anna", "a b@c.dk", "x@y.z"].map(L.typedEmail), ["anna@example.dk", null, null, null, "x@y.z"]);

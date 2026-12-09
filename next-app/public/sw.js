@@ -80,7 +80,7 @@ const SHELL_CACHE = `theta-shell-${CACHE_VERSION}`;
 const SHELL_SECTIONS = new Set([
   "afgoerelser", "anmeld", "begivenheder", "beskeder", "boernesikkerhed", "feed", "feedback",
   "gruppe-kanal", "grupper", "hent-appen", "inviter", "kort", "notifikationer", "om", "opslag",
-  "privatlivspolitik", "profil", "soeg", "tilgaengelighed", "velkommen",
+  "privatlivspolitik", "profil", "soeg", "tilgaengelighed", "velkommen", "vilkaar-for-brug",
 ]);
 
 function hasShell(url) {

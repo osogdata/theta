@@ -18,6 +18,7 @@ import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import { PerlerDialog, clearPerlerDraft } from "@/components/perler/PerlerDialog";
 import perler from "@/lib/i18n/messages/cPerler";
 import { OwnEmojiRow } from "@/components/OwnEmojiRow";
+import { pickedImageUrl } from "@/lib/heic";
 
 interface EmojiPickerProps {
   /** The group whose custom emoji it offers; none for a groupless event's discussion (OSO-1643). */
@@ -232,7 +233,9 @@ function UploadForm({
     const seq = ++pickSeq.current;
     setFromEmojiId(null);
     setUploadId(null);
-    setPreview(URL.createObjectURL(file));
+    void pickedImageUrl(file).then((url) => {
+      if (seq === pickSeq.current) setPreview(url);
+    });
     setError(null);
     if (!name) setName(slugifyEmojiName(file.name));
     try {

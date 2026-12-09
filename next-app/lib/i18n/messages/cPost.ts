@@ -228,7 +228,6 @@ export default defineMessages({
     youAnonymous: "Illit (ateqanngitsutut)",
     onlyVisibleToYou: "Illit kisivit takusinnaasat",
     broadcastFrom: (group) => `${group}: ataatsikkut nassiussaq`,
-    // Unreviewed Greenlandic (OSO-1600).
     postBy: (name) => `${klCase(name, "-p", "-ip")} allagarsiussaa`,
     postByTitled: (name, title) => (title ? `${klCase(name, "-p", "-ip")} allagarsiussaa: ${title}` : `${klCase(name, "-p", "-ip")} allagarsiussaa`),
     // Unreviewed.
@@ -249,7 +248,7 @@ export default defineMessages({
     unpinFailed: "Allagarsiussaq kaanngartinneqarsinnaanngilaq. Misileeqqigit.",
     shareInChat: "Eqimattami oqaloqatigiinnermi siammaruk",
     sharedInChat: "Allagarsiussaq eqimattami oqaloqatigiinnermi siammarneqarpoq",
-    alreadyInChat: "Allagarsiussaq eqimattami oqaloqatigiinnermiireerpoq",
+    alreadyInChat: "Allagarsiussaq eqimattat oqallittarfianeereerpoq",
     shareInChatFailed: "Allagarsiussaq eqimattami oqaloqatigiinnermi siammarneqarsinnaanngilaq. Misileeqqigit.",
     makePublic: "Tamanut ammasunngortiguk",
     makePrivate: "Matoqqasunngorteqqiguk",
@@ -267,18 +266,15 @@ export default defineMessages({
     videoFailedNothingElse: "Video suliarineqarsinnaanngilaq allagarsiussarlu allamik imaqanngilaq.",
     videoFailedRemoveIt: "Video suliarineqarsinnaanngilaq. Peeruk, taava allagarsiussaq saqqummiunneqassaaq.",
 
-    // Unreviewed Greenlandic (OSO-1339): as Native's (mobile/src/i18n/messages/post.ts).
-    postActions: (name) => `Allagarsiussamut iliuutsit: ${name}`,
+    postActions: (name) => `${klCase(name, "-mi", "-imi")} allagarsiussaq pillugu iliuutsit`,
     whatIsTheProblem: "Suna ajornartorsiutaava?",
     optionalReason: "Pissutaa (piumagaanni)...",
     sending: "Nassiunneqarpoq...",
     sendReport: "Nalunaarutiginninneq nassiuguk",
     goToPost: "Allagarsiussamukarit",
-    // Unreviewed Greenlandic (OSO-1047).
     messageParticipants: "Peqataasunut allagit",
     reported: "Nalunaarutigineqarpoq ✓",
-    // Unreviewed Greenlandic (2026-11-30, OSO-1640): eventOrganizers' mute, about the post.
-    muteNotifications: "Allagarsiussaq pillugu nalunaarutit qamikkit",
+    muteNotifications: "Allagarsiussaq nalunaarutinit ilaajunnaarsiguk",
     unmuteNotifications: "Allagarsiussaq pillugu nalunaarutit ikikkit",
     notificationsFailed: "Nalunaarutit allanngortinneqarsinnaanngillat. Misileeqqigit.",
 
@@ -288,7 +284,6 @@ export default defineMessages({
     moreShareOptions: "Toqqagassat allat…",
     shareToGroup: "Eqimattanut siammaruk",
     sendAsMessage: "Oqariartuutitut nassiuguk",
-    // Unreviewed Greenlandic (OSO-1311): Native's dm.ts, *oqariartuut* and *nassiuguk* as above.
     sendPostAsMessage: "Allagarsiussaq oqariartuutitut nassiuguk",
     sendGroupAsMessage: "Eqimattaq oqariartuutitut nassiuguk",
     sendMessageLabel: "Oqariartuut",
@@ -332,11 +327,4 @@ export default defineMessages({
     turnOffAnonymous: "Ateqanngitsuujunnaarit",
     commentAnonymously: "Ateqanngitsutut oqaaseqarit",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "alreadyInChat", "muteNotifications", "newPostInGroup", "notificationsFailed", "postActions",
-    "postBy", "postByTitled", "sendGroupAsMessage", "sendPostAsMessage", "sendToName",
-    "sentToMany", "shareInChat", "shareInChatFailed", "sharedInChat", "sharedPostBy",
-    "unmuteNotifications",
-  ],
 });

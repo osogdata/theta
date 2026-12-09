@@ -240,6 +240,18 @@ export const contentReports = pgTable(
     handledById: fk().references(() => users.id, { onDelete: "set null" }),
     handledAt: ts(),
     note: text(),
+    /**
+     * A COPY OF WHAT WAS REPORTED (OSO-1595, drizzle/0182), taken when the
+     * report is filed, as a flag's. It outlives the author's edit, delete and
+     * account erasure, and `runPurgeExpiredDataJob` empties it 90 days after
+     * the report was closed (or filed, if nothing closed it).
+     */
+    snapshotTitle: text(),
+    snapshotBodyHtml: text(),
+    /** Which removal closed the report; NULL while pending and when dismissed. */
+    outcome: text().$type<"hidden" | "deleted">(),
+    /** When the operator's morning mail covered it (drizzle/0190); NULL until then. */
+    operatorAlertedAt: ts(),
     ...timestamps,
   },
   (t) => [
@@ -252,5 +264,6 @@ export const contentReports = pgTable(
       sql`${t.category} IN ('threats', 'hate_speech', 'child_sexual_material', 'intimate_images', 'fraud', 'other')`,
     ),
     check("content_reports_kind_check", sql`${t.kind} IN ('post', 'comment')`),
+    check("content_reports_outcome_check", sql`${t.outcome} IN ('hidden', 'deleted')`),
   ],
 );

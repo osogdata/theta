@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { resetConfig } from "../src/config.ts";
 import { withViewer } from "../src/db/rls.ts";
+import { runOperatorDigestJob } from "../src/modules/notifications/operator-digest.ts";
 import { buildServer } from "../src/server.ts";
 import {
   admin,
@@ -23,8 +24,9 @@ import { installMailOutbox, restoreMailOutbox, type MailOutbox } from "./mail-he
  * ULOVLIGT INDHOLD — OSO-1594. The Anmeld form's second route: a post, a
  * comment or a person's messages reported to Theta's staff with one of six
  * categories. The group's admins and moderators must not learn of it through
- * any route, count or notification; the operator is mailed once, without the
- * content; and a request with no category behaves as it always did.
+ * any route, count or notification; the operator hears of it in the next
+ * morning mail, without the content; and a request with no category behaves
+ * as it always did.
  */
 
 const OPERATOR = "operator@theta.test";
@@ -73,6 +75,11 @@ beforeEach(async () => {
   await admin`UPDATE content_reports SET created_at = now() - interval '2 days'`;
   await admin`UPDATE dm_reports SET created_at = now() - interval '2 days'`;
   await admin`UPDATE conversations SET created_at = now() - interval '2 days'`;
+  // One database for every file, and every earlier test: a morning mail here is this test's reports only.
+  await admin`UPDATE content_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
+  await admin`UPDATE dm_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL AND category IS NOT NULL`;
+  await admin`UPDATE feedbacks SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
+  await admin`UPDATE verification_requests SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
   outbox.clear();
 });
 
@@ -106,6 +113,15 @@ const notificationsFor = async (...users: SeededUser[]) =>
 
 /** Everything a mail says, for "the content is not in it". */
 const everyPart = (mail: { subject: string; text: string; html: string }) => [mail.subject, mail.text, mail.html];
+
+/** Run the weekday morning mail and return what it sent (at most one mail). */
+async function morningMail() {
+  const before = outbox.ofKind("operator_digest").length;
+  const run = await runOperatorDigestJob();
+  const mails = outbox.ofKind("operator_digest").slice(before);
+  expect(mails.length).toBe(run.sent ? 1 : 0);
+  return { run, mail: mails[0] };
+}
 
 describe("a post or a comment reported as illegal", () => {
   it("is stored with its category, and the reporter gets a receipt and nothing else", async () => {
@@ -197,23 +213,27 @@ describe("a post or a comment reported as illegal", () => {
       kind: "post",
       permalink: `/grupper/${group.id}/opslag/${postId}`,
       group: { id: group.id, name: group.name },
-      category: "fraud",
-      text: null,
-      reportedBy: { id: member.id },
+      reports: [{ category: "fraud", text: null, reportedBy: { id: member.id } }],
     });
-    // Exactly these: no author, no verdict fields before there are verdicts (OSO-1595).
+    // Exactly these: one item per post or comment, its reports inside. OSO-1595
+    // added the author, the copy, the content's state and the verdict.
     expect(Object.keys(byPost[postId]).sort()).toEqual(
-      ["category", "createdAt", "group", "id", "kind", "permalink", "postId", "reportedBy", "text"].sort(),
+      [
+        "attachments", "author", "contentState", "group", "kind", "lastReportedAt", "permalink", "postId",
+        "reports", "snapshot", "state",
+      ].sort(),
     );
-    expect(list.body).not.toContain("Finn");
+    expect(Object.keys(byPost[postId].reports[0]).sort()).toEqual(
+      ["category", "createdAt", "handledAt", "id", "note", "outcome", "reportedBy", "status", "text"].sort(),
+    );
+    expect(byPost[postId]).toMatchObject({ author: { id: author.id }, state: "open", contentState: "visible" });
     expect(byPost[commentId]).toMatchObject({
       kind: "comment",
       permalink: `/grupper/${group.id}/opslag/${postId}#kommentar-${commentId}`,
-      category: "other",
-      text: "Ulovligt salg",
+      reports: [{ category: "other", text: "Ulovligt salg" }],
     });
-    // The content itself is not on the wire.
-    expect(list.body).not.toContain("Hemmelig");
+    // The copy of the content, taken when it was reported (OSO-1595).
+    expect(byPost[postId].snapshot).toEqual({ title: null, bodyHtml: `<p>${SECRET_BODY}</p>` });
   });
 
   it("stays readable to staff when the post, its group or the reporter's account is deleted", async () => {
@@ -236,14 +256,11 @@ describe("a post or a comment reported as illegal", () => {
     expect(list.find((r) => r.postId === inDoomed)).toMatchObject({
       kind: "post",
       group: { id: doomed.id, name: doomed.name },
-      category: "threats",
-      text: "Gem dette",
-      reportedBy: null,
+      reports: [{ category: "threats", text: "Gem dette", reportedBy: null }],
     });
     expect(list.find((r) => r.postId === hardDeleted)).toMatchObject({
       group: { id: group.id, name: group.name },
-      category: "fraud",
-      reportedBy: { id: member.id },
+      reports: [{ category: "fraud", reportedBy: { id: member.id } }],
     });
   });
 
@@ -272,7 +289,7 @@ describe("a post or a comment reported as illegal", () => {
     expect(JSON.stringify(mine)).not.toContain(String(author.id));
   });
 
-  it("answers a retried request with the stored receipt, and mails once", async () => {
+  it("answers a retried request with the stored receipt, and is in the morning mail once", async () => {
     const postId = await newPost();
     const key = randomUUID();
     const send = () =>
@@ -287,7 +304,7 @@ describe("a post or a comment reported as illegal", () => {
     expect(first.statusCode).toBe(201);
     expect(again.statusCode).toBe(201);
     expect(dataOf(again).id).toBe(dataOf(first).id);
-    expect(outbox.ofKind("illegal_content_report")).toHaveLength(1);
+    expect((await morningMail()).run.illegalReports).toBe(1);
     // Without a key it is refused, as a rule report is.
     const bare = await app.inject({
       method: "POST",
@@ -299,20 +316,20 @@ describe("a post or a comment reported as illegal", () => {
     expect(await admin`SELECT 1 FROM content_reports WHERE post_id = ${postId}`).toHaveLength(1);
   });
 
-  it("mails the operator once, with the category and the queue's address and none of the content", async () => {
+  it("mails nothing at once, and the morning mail has the category and the queue's address and none of the content", async () => {
     const postId = await newPost();
     expect((await reportIllegal(member, postId, { category: "child_sexual_material", text: "Billedet i opslaget" })).statusCode).toBe(201);
     // A second try is refused and announces nothing.
     expect((await reportIllegal(member, postId)).statusCode).toBe(409);
+    expect(outbox.all).toEqual([]);
 
-    const mails = outbox.ofKind("illegal_content_report");
-    expect(mails).toHaveLength(1);
-    const mail = mails[0]!;
-    expect(mail.to).toBe(OPERATOR);
-    expect(mail.subject).toBe("Ulovligt indhold anmeldt: Seksuelt materiale med børn");
-    expect(mail.text).toContain("et opslag");
-    expect(mail.text).toContain("/admin/reports");
-    for (const part of everyPart(mail)) {
+    const { run, mail } = await morningMail();
+    expect(run).toEqual({ feedback: 0, verificationRequests: 0, illegalReports: 1, sent: true });
+    expect(mail!.to).toBe(OPERATOR);
+    expect(mail!.subject).toBe("Theta: 1 anmeldelse af ulovligt indhold");
+    expect(mail!.text).toContain("Et opslag, anmeldt som: Seksuelt materiale med børn");
+    expect(mail!.text).toContain("/admin/reports");
+    for (const part of everyPart(mail!)) {
       expect(part).not.toContain("kanelsnegle");
       expect(part).not.toContain("Billedet i opslaget");
       expect(part).not.toContain("Mette");
@@ -320,36 +337,37 @@ describe("a post or a comment reported as illegal", () => {
       expect(part).not.toContain("—");
     }
     expect(outbox.all).toHaveLength(1);
+    // The next morning has nothing new.
+    expect((await morningMail()).run).toMatchObject({ illegalReports: 0, sent: false });
   });
 
-  it("says a comment is a comment in the mail", async () => {
+  it("leaves out of the morning mail a report the staff already closed", async () => {
+    const postId = await newPost();
+    expect((await reportIllegal(member, postId)).statusCode).toBe(201);
+    await admin`UPDATE content_reports SET status = 'dismissed', handled_at = now() WHERE post_id = ${postId}`;
+    expect((await morningMail()).run).toMatchObject({ illegalReports: 0, sent: false });
+    expect(await admin`SELECT 1 FROM content_reports WHERE post_id = ${postId} AND operator_alerted_at IS NULL`).toHaveLength(0);
+  });
+
+  it("says a comment is a comment in the morning mail", async () => {
     const postId = await newPost();
     const commentId = await createPost({ groupId: group.id, authorId: author.id, bodyRaw: "Grim kommentar", parentId: postId });
     expect((await reportIllegal(member, commentId)).statusCode).toBe(201);
-    const [mail] = outbox.ofKind("illegal_content_report");
-    expect(mail!.text).toContain("en kommentar");
-    expect(mail!.text).toContain("Kategori: Trusler eller vold");
+    const { mail } = await morningMail();
+    expect(mail!.text).toContain("En kommentar, anmeldt som: Trusler eller vold");
     expect(mail!.text).not.toContain("Grim kommentar");
   });
 
-  it("mails each site admin instead when no operator address is set, never one it is about", async () => {
+  it("mails nobody when no operator address is set, and does not save it up", async () => {
     process.env.THETA_FEEDBACK_NOTIFY_TO = "";
     resetConfig();
     const postId = await newPost();
     expect((await reportIllegal(member, postId)).statusCode).toBe(201);
-    const [mail] = outbox.to(staff.email);
-    expect(mail?.kind).toBe("illegal_content_report");
-    expect(mail!.text).not.toContain("kanelsnegle");
-    expect(outbox.to(siteModerator.email)).toEqual([]);
-    expect(outbox.to(groupAdmin.email)).toEqual([]);
-
-    // A site admin's own post: they are not the one told.
-    outbox.clear();
-    await createMembership(staff.id, group.id);
-    const staffsOwn = await createPost({ groupId: group.id, authorId: staff.id, bodyRaw: "Mit eget" });
-    expect((await reportIllegal(member, staffsOwn)).statusCode).toBe(201);
-    expect(outbox.to(staff.email)).toEqual([]);
-    await admin`DELETE FROM memberships WHERE group_id = ${group.id} AND user_id = ${staff.id}`;
+    expect((await morningMail()).run).toEqual({ feedback: 0, verificationRequests: 0, illegalReports: 1, sent: false });
+    expect(outbox.all).toEqual([]);
+    process.env.THETA_FEEDBACK_NOTIFY_TO = OPERATOR;
+    resetConfig();
+    expect((await morningMail()).run).toMatchObject({ illegalReports: 0, sent: false });
   });
 
   it("takes a report only of what the reporter can read", async () => {
@@ -470,7 +488,7 @@ describe("a post or a comment reported as illegal", () => {
     expect(res.statusCode).toBe(201);
     expect(dataOf(res)).toMatchObject({ status: "pending", reason: "Off topic" });
     expect(await admin`SELECT 1 FROM content_reports WHERE post_id = ${postId}`).toHaveLength(0);
-    expect(outbox.ofKind("illegal_content_report")).toEqual([]);
+    expect((await morningMail()).run.illegalReports).toBe(0);
     const queue = dataOf(await req("GET", `/groups/${group.id}/flags`, groupAdmin));
     expect(queue.some((f: { id: number }) => f.id === dataOf(res).id)).toBe(true);
     // A category is not something the rule report's body knows.
@@ -484,7 +502,10 @@ describe("a post or a comment reported as illegal", () => {
     const posts = await Promise.all(Array.from({ length: 21 }, (_, i) => newPost(`Opslag ${i}`)));
     for (const postId of posts.slice(0, 20)) expect((await reportIllegal(reporter, postId)).statusCode).toBe(201);
     expect((await reportIllegal(reporter, posts[20]!)).statusCode).toBe(429);
-    expect(outbox.ofKind("illegal_content_report")).toHaveLength(20);
+    const { run, mail } = await morningMail();
+    expect(run.illegalReports).toBe(20);
+    // Ten are listed; the rest are counted.
+    expect(mail!.text).toContain("10 mere, som ikke er vist her.");
   });
 });
 
@@ -558,20 +579,18 @@ describe("a person's messages reported as illegal", () => {
     expect((await req("GET", "/admin/dm-reports", siteModerator)).statusCode).toBe(403);
   });
 
-  it("mails the operator once, without names or message text, and not the site admins' mail", async () => {
+  it("is in the operator's morning mail once, without names or message text, and nothing is mailed at once", async () => {
     const f = await sharedThread();
     expect((await reportPerson(f, { category: "fraud", reason: "Vil have mit kortnummer" })).statusCode).toBe(201);
     expect((await reportPerson(f, { category: "fraud" })).statusCode).toBe(409);
+    expect(outbox.all).toEqual([]);
 
-    expect(outbox.ofKind("staff_dm_report")).toEqual([]);
-    const mails = outbox.ofKind("illegal_content_report");
-    expect(mails).toHaveLength(1);
-    const mail = mails[0]!;
-    expect(mail.to).toBe(OPERATOR);
-    expect(mail.text).toContain("beskeder i en samtale");
-    expect(mail.text).toContain("Kategori: Svindel");
-    expect(mail.text).toContain("/admin/reports");
-    for (const part of everyPart(mail)) {
+    const { run, mail } = await morningMail();
+    expect(run).toEqual({ feedback: 0, verificationRequests: 0, illegalReports: 1, sent: true });
+    expect(mail!.to).toBe(OPERATOR);
+    expect(mail!.text).toContain("Beskeder i en samtale, anmeldt som: Svindel");
+    expect(mail!.text).toContain("/admin/reports");
+    for (const part of everyPart(mail!)) {
       expect(part).not.toContain("Jeg ved hvor du bor");
       expect(part).not.toContain("kortnummer");
       for (const name of f.names) expect(part).not.toContain(name);
@@ -610,7 +629,11 @@ describe("a person's messages reported as illegal", () => {
       SELECT group_id, category FROM dm_reports WHERE conversation_id = ${f.conversationId}`;
     expect(row).toMatchObject({ group_id: String(f.shared.id), category: null });
     expect(dataOf(await req("GET", `/groups/${f.shared.id}/dm-reports`, f.sharedAdmin))).toHaveLength(1);
-    expect(outbox.ofKind("illegal_content_report")).toEqual([]);
+    expect((await morningMail()).run.illegalReports).toBe(0);
+    // Not the morning mail's, so never stamped.
+    expect(
+      await admin`SELECT 1 FROM dm_reports WHERE conversation_id = ${f.conversationId} AND operator_alerted_at IS NOT NULL`,
+    ).toHaveLength(0);
     // What a shipped app reads is as it was: the report is filed, and a second is refused.
     const targets = dataOf(await req("GET", `/conversations/${f.conversationId}/report-targets?userId=${f.sender.id}`, f.victim));
     expect(targets).toMatchObject({ toStaff: false, alreadyReported: true, can: { report: false } });
@@ -671,19 +694,6 @@ describe("a person's messages reported as illegal", () => {
     expect((await reportPerson(f, { reason: "Også til gruppen", groupId: f.shared.id })).statusCode).toBe(201);
     expect((await reportPerson(f, { groupId: f.shared.id })).statusCode).toBe(409);
     expect((await reportPerson(f, { category: "hate_speech" })).statusCode).toBe(409);
-  });
-
-  it("mails each site admin when no operator address is set, never the two it is about", async () => {
-    process.env.THETA_FEEDBACK_NOTIFY_TO = "";
-    resetConfig();
-    const f = await sharedThread();
-    expect((await reportPerson(f, { category: "threats" })).statusCode).toBe(201);
-    const [mail] = outbox.to(staff.email);
-    expect(mail?.kind).toBe("illegal_content_report");
-    expect(mail!.text).toContain("beskeder i en samtale");
-    for (const part of everyPart(mail!)) expect(part).not.toContain("Jeg ved hvor du bor");
-    expect(outbox.to(f.sharedAdmin.email)).toEqual([]);
-    expect(outbox.to(f.victim.email)).toEqual([]);
   });
 
   it("cannot be stored in a group's queue: the table refuses a category with a group", async () => {

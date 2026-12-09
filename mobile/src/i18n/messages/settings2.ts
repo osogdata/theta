@@ -117,14 +117,10 @@ export default defineMessages({
     removeConfirmBody: "Ilisarnaatit uppernarsagaq profilinnit peerneqassaaq. MitID atorlugu qaqugukkulluunniit uppernarsaaqqissinnaavutit.",
     removeFailed: "Uppernarsaaneq peerneqarsinnaanngilaq. Misileeqqigit.",
     intro:
-      "Inuttut piviusuunerit MitID atorlugu uppernarsaruk. Taamaalilluni profilit eqqunngitsut ikinnerulissapput, inuk ataaseq kontomik ataatsimik peqassaaq, nakkutigineqarnanilu toqqissisimasoqassaaq, kinaassutsit uagutsinnut oqaatigineqarani.",
+      "Illiunerit MitID atorlugu uppernarsaruk. Taamaaliornikkut profilini salloqittaatit ikinnerulissapput, konto ataaseq inummut ataatsimut taavalu nakkutigineqarani toqqissisimanerulerneq, kinaanerit uagut paasinngikkaluarlugu.",
     introMore: "Sooq taamaaliortoqarnersoq paasissutissatillu sumut atornerigut quppernerup naanerani atuarsinnaavat.",
     notVerified: "Suli uppernarsarneqanngilaq",
     notVerifiedHint: "Profilinni ilisarnaammik pissaqarniarlutit kinaassutsit uppernarsaruk",
     verifyWithMitid: "MitID atorlugu uppernarsaagit",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "intro", "introMore",
-  ],
 });

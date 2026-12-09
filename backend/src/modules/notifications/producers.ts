@@ -1147,6 +1147,106 @@ export async function notifyGroupReportResolved(
   });
 }
 
+/* Theta's staff on content reported as illegal (OSO-1595) */
+
+/**
+ * To the author of a post or comment Theta's staff hid or deleted. No actor
+ * (which staff member is not theirs to know), never who reported. The row
+ * stores what the author was told, as `postRejected`'s does: the decision
+ * page (`/afgoerelser/{id}`) reads it. Bell only; the email goes beside it
+ * (`modules/moderation/staff-removal.ts`). The created row, for its id.
+ */
+export async function notifyContentRemovedByTheta(
+  ctx: DataContext,
+  input: {
+    authorId: number;
+    groupId: number;
+    groupName: string | null;
+    postId: number;
+    isComment: boolean;
+    removal: "hidden" | "deleted";
+    category: string;
+    note: string | null;
+    bodyRaw: string;
+  },
+): Promise<{ id: number } | null> {
+  return notify(ctx, {
+    userId: input.authorId,
+    actorId: null,
+    notificationType: NOTIFICATION_TYPES.contentRemovedByTheta,
+    groupId: input.groupId,
+    // The post itself, so the scrub on an author's own delete can reach the excerpt.
+    postId: input.postId,
+    bellOnly: true,
+    data: {
+      ...(input.groupName ? { group: input.groupName } : {}),
+      group_id: input.groupId,
+      excerpt: excerpt(input.bodyRaw, EXCERPT_LENGTH),
+      removal: input.removal,
+      category: input.category,
+      is_comment: input.isComment,
+      ...(input.note ? { review_note: input.note } : {}),
+    },
+  });
+}
+
+/**
+ * To the group's admins and moderators (parent-group admins too), minus the
+ * author: Theta made a decision in their group that they cannot undo. The
+ * author's name, the category and the note. NEVER the content (it may be
+ * illegal, so it is not repeated to more people) and never who reported.
+ */
+export async function notifyGroupContentRemovedByTheta(
+  ctx: DataContext,
+  input: {
+    recipientIds: number[];
+    groupId: number;
+    groupName: string | null;
+    authorName: string | null;
+    isComment: boolean;
+    removal: "hidden" | "deleted";
+    category: string;
+    note: string | null;
+  },
+): Promise<void> {
+  if (input.recipientIds.length === 0) return;
+  await notifyMany(ctx, input.recipientIds, {
+    actorId: null,
+    notificationType: NOTIFICATION_TYPES.groupContentRemovedByTheta,
+    groupId: input.groupId,
+    bellOnly: true,
+    data: {
+      ...(input.groupName ? { group: input.groupName } : {}),
+      group_id: input.groupId,
+      ...(input.authorName ? { author_name: input.authorName } : {}),
+      removal: input.removal,
+      category: input.category,
+      is_comment: input.isComment,
+      ...(input.note ? { review_note: input.note } : {}),
+    },
+  });
+}
+
+/** To a reporter: Theta removed what they reported, or did not. Never the note. */
+export async function notifyContentReportResolved(
+  ctx: DataContext,
+  input: { userId: number; groupId: number; groupName: string | null; isComment: boolean; removed: boolean },
+): Promise<void> {
+  await notify(ctx, {
+    userId: input.userId,
+    actorId: null,
+    notificationType: NOTIFICATION_TYPES.contentReportResolved,
+    groupId: input.groupId,
+    bellOnly: true,
+    data: {
+      ...(input.groupName ? { group: input.groupName } : {}),
+      group_id: input.groupId,
+      is_comment: input.isComment,
+      outcome: input.removed ? "removed" : "dismissed",
+    },
+  });
+}
+
 /** An invitation was accepted: the person who sent it hears about it. */
 export async function notifyInviteAccepted(
   ctx: DataContext,

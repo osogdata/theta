@@ -115,7 +115,7 @@ The backend suite needs a Postgres it may create and drop databases in; see
 requests, and issues are turned off. We intend to open up, and
 [CONTRIBUTING.md](CONTRIBUTING.md) says what has to be in place first. Until
 then, feedback, bug reports and questions are very welcome at
-[hej@theta.dk](mailto:hej@theta.dk).
+[support@theta.dk](mailto:support@theta.dk).
 
 Security issues: please report privately; see [SECURITY.md](SECURITY.md).
 
@@ -158,5 +158,5 @@ and logos are not covered by the licence; see [TRADEMARKS.md](TRADEMARKS.md).
 
 ## Contact
 
-- Feedback and questions: [hej@theta.dk](mailto:hej@theta.dk)
+- Feedback and questions: [support@theta.dk](mailto:support@theta.dk)
 - Security issues: [SECURITY.md](SECURITY.md)

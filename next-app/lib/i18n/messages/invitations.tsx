@@ -65,14 +65,6 @@ export default defineMessages({
     invitedToTheta: (name: string) => `${name} har inviteret dig til Theta`,
     personalOgDescription: "Følg linket for at komme med på Theta.",
     recommends: (name: string) => `${name} anbefaler disse grupper`,
-    createAccountForTheta: "Opret en konto for at komme med. Du vælger selv, hvilke grupper du vil være med i.",
-    emailSentTheta: (email: ReactNode): ReactNode => (
-      <>
-        Vi har sendt en e-mail til {email}. Følg linket i den for at vælge en
-        adgangskode.
-      </>
-    ),
-    hadAccountTheta: "Havde du allerede en konto, står der i stedet, hvordan du logger ind.",
     alreadyOnTheta: "Du er allerede med på Theta.",
     goToFeed: "Gå til forsiden",
     getTheApp: "Hent appen",
@@ -143,14 +135,6 @@ export default defineMessages({
     invitedToTheta: (name) => `${name} has invited you to Theta`,
     personalOgDescription: "Follow the link to join Theta.",
     recommends: (name) => `${name} recommends these groups`,
-    createAccountForTheta: "Create an account to join. You choose which groups you want to be in.",
-    emailSentTheta: (email) => (
-      <>
-        We&apos;ve sent an email to {email}. Follow the link in it to choose a
-        password.
-      </>
-    ),
-    hadAccountTheta: "If you already had an account, it tells you how to sign in instead.",
     alreadyOnTheta: "You're already on Theta.",
     goToFeed: "Go to the front page",
     getTheApp: "Get the app",
@@ -189,16 +173,16 @@ export default defineMessages({
     youAreInvitedTo: "Uunga qaaqqusaavutit:",
     invitedBy: "Qaaqqusisoq:",
     signInToTheta: "Theta-mut iserit",
-    newToTheta: "Theta-mi nutaaviit? Kontomik pilersitsigit",
+    newToTheta: "Theta-mi nutaajuvit? Kontomik pilersitsigit",
     acceptInvitation: "Qaaqqusissut akueriuk",
     noThanks: "Naamik, qujanaq",
     // Unreviewed Greenlandic: *uppernarsaruk* as in the MitID texts.
-    mitidRequiredTitle: "Eqimattat kinaanerit uppernarsarnissaanik piumasaqarput",
-    mitidRequiredBody: "MitID atorlugu kinaanerit uppernarsaruk",
+    mitidRequiredTitle: "Eqimattap uppernarsarneqarsimanissat piumasaraa",
+    mitidRequiredBody: "Illiunerit MitID atorlugu uppernarsaruk",
 
     invitedTo: (group) => `Uunga qaaqqusaavutit: ${group}`,
     ogDescription: "Ilaasortanngorniarlutit linki tooruk.",
-    joinTitle: (group) => `${klCase(group, "-mut", "-imut")} ilanngutigit`,
+    joinTitle: (group) => `${klCase(group, "-mut", "-imut")} ilanngugit`,
     invitingYou: (name) => `${klCase(name, "-p", "-ip")} qaaqquvaatit`,
     invalidLinkHeading: "Linki atorsinnaanngitsoq",
     invalidLink: "Linki atorsinnaajunnaarpoq. Nassiussisoq nutaamik aperiuk.",
@@ -222,14 +206,6 @@ export default defineMessages({
     invitedToTheta: (name) => `${klCase(name, "-p", "-ip")} Theta-mut qaaqquvaatit`,
     personalOgDescription: "Theta-mut ilanngunniarlutit linki tooruk.",
     recommends: (name) => `${klCase(name, "-p", "-ip")} eqimattat makku inassutigai`,
-    createAccountForTheta: "Ilanngunniarlutit kontomik pilersitsigit. Eqimattat sorliit ilaaffigerusunnerlugit nammineq toqqassavatit.",
-    emailSentTheta: (email) => (
-      <>
-        Uunga e-mail nassiupparput: {email}. Linkia toorlugu isissutissamik
-        toqqaagit.
-      </>
-    ),
-    hadAccountTheta: "Kontoqareersimaguit, taakkunani allassimavoq qanoq isissanersutit.",
     alreadyOnTheta: "Theta-mut ilaareerputit.",
     goToFeed: "Saqqaanukarit",
     getTheApp: "App aajuk",
@@ -247,8 +223,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "invitingYou", "joinTitle", "passwordByEmail",
-    "youAreInvitedTo", "invitedBy", "signInToTheta", "newToTheta", "acceptInvitation", "noThanks",
-    "mitidRequiredTitle", "mitidRequiredBody",
+    "invitingYou", "youAreInvitedTo", "invitedBy", "signInToTheta", "newToTheta",
+    "acceptInvitation", "noThanks", "mitidRequiredTitle", "mitidRequiredBody",
   ],
 });

@@ -35,6 +35,7 @@ vi.mock("@/components/ModerationQueue", () => ({
   ModerationQueue: () => null,
   moderationTab: () => "pending",
   moderationQueueQuery: () => emptyList("queue"),
+  hiddenPostsQuery: () => emptyList("hidden"),
 }));
 vi.mock("@/components/WordlistManager", () => ({
   WordlistManager: () => null,

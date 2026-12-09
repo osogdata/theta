@@ -16,6 +16,7 @@ import {
   groupVisible,
   inEffectiveMemberships,
   publishedSql,
+  eventRowSql,
 } from "../db/visibility.ts";
 import { packKey, timestampKey } from "../http/cursor.ts";
 import {
@@ -419,6 +420,8 @@ export interface AdminTotals {
   comments: number;
   events: number;
   memberships: number;
+  /** Direct messages sent, 1:1 and group DMs; not a group's own chat (drizzle/0180). */
+  dmMessages: number;
 }
 
 export async function adminTotals(ctx: DataContext): Promise<AdminTotals> {
@@ -430,6 +433,11 @@ export async function adminTotals(ctx: DataContext): Promise<AdminTotals> {
     event_count: string;
     membership_count: string;
   }>(sql`SELECT * FROM app_admin_stat_totals()`);
+  // Its own function, not a column on the one above: that one's row type stays
+  // as the previous build prepared it (drizzle/0180).
+  const dm = await ctx.tx.execute<{ n: string }>(
+    sql`SELECT app_admin_stat_dm_message_count() AS n`,
+  );
 
   const row = rows[0];
   if (!row) throw new Error("app_admin_stat_totals returned no row");
@@ -440,6 +448,7 @@ export async function adminTotals(ctx: DataContext): Promise<AdminTotals> {
     comments: Number(row.comment_count),
     events: Number(row.event_count),
     memberships: Number(row.membership_count),
+    dmMessages: Number(dm[0]?.n ?? 0),
   };
 }
 
@@ -1535,7 +1544,7 @@ export async function searchRanked(
          AND e.deleted_at IS NULL
          AND ${match}
          -- OSO-1643: plus a groupless event its organizer shows on Theta.
-         AND ${eventFindable(sql`e.id`, sql`e.is_private`, viewer)}
+         AND ${eventFindable(sql`e.id`, sql`e.is_private`, viewer, eventRowSql("e"))}
          AND ${inGroupEvents}
          AND ${keyset("event", rank, null, sql`e.id`)}`);
 

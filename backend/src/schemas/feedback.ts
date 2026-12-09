@@ -23,18 +23,17 @@ import { entityId, timestamp } from "./common.ts";
  * `uploadsRepo.isReferenced` names both new columns, so `GET /uploads/{id}`
  * stops advertising a reaping window the foreign keys will not honour.
  *
- * DS4 is settled: the operator is mailed again, on narrower terms.
- * The plugin emailed the operator from this handler; the port did not, and
- * said so, because the missing part was never the wiring — it was the two
- * decisions the wiring implies. Both are made now, in
- * `modules/feedback/alert.ts`: the recipient is configuration
+ * DS4 is settled: the operator is told, once a day. The plugin emailed the
+ * operator from this handler; now `theta.operator-digest` sends one mail every
+ * weekday at 08:30 with every submission since the last one
+ * (`notifications/operator-digest.ts`). The recipient is configuration
  * (`THETA_FEEDBACK_NOTIFY_TO`, empty for none), and a STAFF submission is not
- * announced, because the people who receive the alert are the people testing
- * the widget.
+ * listed, because the people who receive the mail are the people testing the
+ * widget.
  *
- * The row is still the record. The mail is a nudge towards it, is queued after
- * the commit, is not queued again on an idempotent replay, and cannot fail the
- * submission — a member's 201 does not depend on our inbox.
+ * The row is still the record. The mail is a nudge towards it, lists a
+ * replayed submission once, and cannot fail the submission: nothing is mailed
+ * from this handler at all.
  */
 
 /**

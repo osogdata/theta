@@ -87,6 +87,10 @@ describe("the type registry", () => {
       joinedViaSubGroup: 1032,
       groupReportResolved: 1033,
       eventPost: 1034,
+      contentRemovedByTheta: 1035,
+      groupContentRemovedByTheta: 1036,
+      contentReportResolved: 1037,
+      thetaMessage: 1038,
     });
   });
 
@@ -1114,8 +1118,7 @@ describe("the sentence and the link", () => {
     expect(body("coComment", { file: 1 })).toBe("Delte en fil");
     expect(body("postCreated", { image: 2, video: 2, file: 1 })).toBe("Delte 2 billeder, 2 videoer og en fil");
     expect(body("postCreated", { image: 3 }, "en")).toBe("Shared 3 photos");
-    // Its Greenlandic is in klPending (OSO-1646): Danish until the translator has read it.
-    expect(body("postCreated", { image: 1, video: 1 }, "kl")).toBe("Delte et billede og en video");
+    expect(body("postCreated", { image: 1, video: 1 }, "kl")).toBe("Siammarpai: asseq 1 aamma video 1");
     // A row written before OSO-1203 keeps today's fallback.
     expect(body("postCreated")).toBe("Haven");
     // Text wins: the attachments are only for a post with none.

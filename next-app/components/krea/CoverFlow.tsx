@@ -44,7 +44,7 @@ export function CoverFlow({
   onCrop: (blob: Blob, squareAt: number | undefined, forget: () => void) => unknown;
 }) {
   /** The picture in the cropper: a picked photo, or a finished karton. */
-  const [cropping, setCropping] = useState<string | null>(null);
+  const [cropping, setCropping] = useState<string | File | null>(null);
   /** Krearummet: open, and with which photo (none when entered directly). */
   const [krea, setKrea] = useState<{ photo?: string } | null>(null);
   /** The cropper's picture came from krearummet: saving it finishes the karton. */
@@ -83,7 +83,7 @@ export function CoverFlow({
         onFile={(file) => {
           onClose();
           fromKrea.current = false;
-          setCropping(URL.createObjectURL(file));
+          setCropping(file);
         }}
         onKrea={
           draftKey
@@ -96,16 +96,16 @@ export function CoverFlow({
       />
       {cropping && (
         <ImageCropper
-          key={cropping}
+          key={typeof cropping === "string" ? cropping : "picked"}
           src={cropping}
           aspect={aspect}
           square={square}
           onCancel={() => setCropping(null)}
           onKrea={
             draftKey
-              ? () => {
+              ? (photo) => {
                   // A finished karton back in krearummet is already on the karton: no photo to bring.
-                  setKrea(fromKrea.current ? {} : { photo: cropping });
+                  setKrea(fromKrea.current || !photo ? {} : { photo });
                   setCropping(null);
                 }
               : undefined

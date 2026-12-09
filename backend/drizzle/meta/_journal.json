@@ -1265,8 +1265,99 @@
     {
       "idx": 180,
       "version": "7",
-      "when": 1796545021452,
-      "tag": "0180_close_group",
+      "when": 1796594202212,
+      "tag": "0180_admin_dm_message_count",
+      "breakpoints": true
+    },
+    {
+      "idx": 181,
+      "version": "7",
+      "when": 1796594302212,
+      "tag": "0181_operator_morning_digest",
+      "breakpoints": true
+    },
+    {
+      "idx": 182,
+      "version": "7",
+      "when": 1796594362212,
+      "tag": "0182_staff_content_report_actions",
+      "breakpoints": true
+    },
+    {
+      "idx": 183,
+      "version": "7",
+      "when": 1796663390189,
+      "tag": "0183_staff_post_attachments",
+      "breakpoints": true
+    },
+    {
+      "idx": 184,
+      "version": "7",
+      "when": 1796706758781,
+      "tag": "0184_event_visibility_twins",
+      "breakpoints": true
+    },
+    {
+      "idx": 185,
+      "version": "7",
+      "when": 1796730266402,
+      "tag": "0185_posts_hidden_by",
+      "breakpoints": true
+    },
+    {
+      "idx": 186,
+      "version": "7",
+      "when": 1796734940052,
+      "tag": "0186_member_list_role_first",
+      "breakpoints": true
+    },
+    {
+      "idx": 187,
+      "version": "7",
+      "when": 1796742865246,
+      "tag": "0187_staff_suspend_delete",
+      "breakpoints": true
+    },
+    {
+      "idx": 188,
+      "version": "7",
+      "when": 1796751516876,
+      "tag": "0188_conversations_gone",
+      "breakpoints": true
+    },
+    {
+      "idx": 189,
+      "version": "7",
+      "when": 1796751517876,
+      "tag": "0189_feedback_faq",
+      "breakpoints": true
+    },
+    {
+      "idx": 190,
+      "version": "7",
+      "when": 1796796416566,
+      "tag": "0190_illegal_reports_in_operator_digest",
+      "breakpoints": true
+    },
+    {
+      "idx": 191,
+      "version": "7",
+      "when": 1796796476566,
+      "tag": "0191_daily_digest_opt_in",
+      "breakpoints": true
+    },
+    {
+      "idx": 192,
+      "version": "7",
+      "when": 1796796536566,
+      "tag": "0192_invite_message",
+      "breakpoints": true
+    },
+    {
+      "idx": 198,
+      "version": "7",
+      "when": 1796830011055,
+      "tag": "0198_close_group",
       "breakpoints": true
     }
   ]

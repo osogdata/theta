@@ -1,5 +1,5 @@
 import type { SearchFailure } from "../../hooks/useRecipientSearch";
-import { defineMessages } from "../core";
+import { defineMessages, klCase } from "../core";
 import { joinList } from "../../joinList";
 
 /** Ny besked (`/beskeder/ny`), and the people picker it shares with "Tilføj deltagere". */
@@ -117,21 +117,17 @@ export default defineMessages({
 
     alreadyHaveConversation: "Oqaloqatigiinnermeereerpusi",
     goToConversation: "Oqaloqatigiinnermukarit",
-    // Unreviewed Greenlandic (2026-10-21).
     returnToConversation: "Oqaloqatigiinnermut uteqqigit",
-    // Unreviewed Greenlandic (2026-10-21).
     rejoinFailed: "Oqaloqatigiinnermut uteqqissinnaanngilatit. Misileeqqigit.",
 
     cantWriteTo: (name) => `${name} allaffigisinnaanngilat`,
     noSharedGroup: "Oqariartuutit eqimattameeqatissi akornanni ikinnerpaamik ataatsimut ingerlasarput - taamaanngilasi.",
 
-    // Unreviewed Greenlandic (OSO-1310), from the earlier first-contact note.
     requestNotice: (name) =>
       `Oqariartuutit siulleq qinnuteqaataavoq. ${name} akuersereerpat aatsaat allaffigeqatigiinnersi nangissinnaavarsi.`,
     attachLater: "Assit filillu oqaloqatigiinneq akuerineqareerpat ilanngussinnaavatit.",
-    // Unreviewed Greenlandic (OSO-1576).
     groupRequestNotice: (names) =>
-      `${joinList(names, "aamma")} oqariartuut qinnuteqaatitut tigussavaat, siornatigut allaffigeqatigiinnginnassi.`,
+      `Oqariartuut ${klCase(joinList(names, "aamma"), "-mi", "-imi")} qinnuteqaatitut tiguneqarpoq, siornatigut allaqatigiissimannginnersi pissutigalugu.`,
 
     searchPlaceholder: "Inummik ujarlerit…",
     removePerson: (name) => `${name} peeruk`,
@@ -140,35 +136,24 @@ export default defineMessages({
     tooMany: "Oqaloqatigiinnermi peqataasut 100-t sinnersinnaanngillat",
     suggestions: "Siunnersuutit",
     noneFound: "Inuit nassaarineqanngillat",
-    // Unreviewed Greenlandic (OSO-1232), after the app's "Eqimattat ataatsimoorfigisat".
     sharedGroups: (names) => `Ataatsimoorfigisat: ${names.join(", ")}`,
-    // Unreviewed Greenlandic (OSO-1172).
     searchFailed: (why) =>
       ({
-        offline: "Internettimut attaveqanngilatit",
-        theta: "Theta-mi kukkuneqarpoq, utoqqatserpugut. Kingusinnerusukkut misileeqqigit.",
+        offline: "Internettimut attaveqanngilaq",
+        theta: "Kukkuneq Thetameersuuvoq ajuusaarutigaarpullu. Kingusinnerusukkut misileeqqikkina.",
         noAccess: "Eqimattamut isersinnaajunnaarputit.",
         signedOut: "Theta-mit anivutit",
       })[why],
-    // Unreviewed Greenlandic (OSO-1172): the older, shorter wording.
-    typeMore: "Inernerit amerlavallaarput. Ateq annertunerusumik allaguk, inernerit ikilisinniarlugit.",
+    typeMore: "Inernerit amerlavallaartut nassaaraagut. Atermi allannerulaarit, inernerit eqikkaamisinniassavagut.",
 
     groupMembers: (group) => `Eqimattap ilaasortai: ${group}`,
     selectAll: "Tamaasa toqqakkit",
-    // Unreviewed Greenlandic (OSO-1532): "Eqimattap ilaasortai" and "Misileeqqigit" as elsewhere.
-    membersOnlyUnavailable: "Eqimattap ilaasortaannaat allagarsiussaq takusinnaavaat, massakkullu nassaarineqarsinnaanngillat. Kingusinnerusukkut misileeqqigit.",
-    // Unreviewed Greenlandic (OSO-1532)
+    membersOnlyUnavailable: "Allagarsiussaq eqimattami ilaasortat kisimik takusinnaavaat taakkuli massakkut nassaarisinnaanngilagut. Kingusinnerusukkut misileeqqikkina.",
     shareRefused: "Linki maanngaanniit siammarneqarsinnaanngilaq.",
 
-    // Unreviewed Greenlandic (OSO-1047).
     postParticipants: (leftOut) =>
       leftOut > 0
         ? `Allagarsiussap allattua oqaaseqarsimasullu — siulliit 99. ${leftOut} ilanngunneqarsinnaanngillat, oqaloqatigiinnermi peqataasut 100-t sinnersinnaanngimmata.`
         : "Allagarsiussap allattua oqaaseqarsimasullu.",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "groupRequestNotice", "membersOnlyUnavailable", "rejoinFailed", "requestNotice",
-    "returnToConversation", "searchFailed", "shareRefused", "sharedGroups", "typeMore",
-  ],
 });

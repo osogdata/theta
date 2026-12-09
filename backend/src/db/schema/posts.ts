@@ -167,6 +167,19 @@ export const posts = pgTable(
 
     hiddenAt: ts(),
     hiddenReason: text(),
+    /**
+     * The moderator who hid it (drizzle/0185), shown in the group's "Skjult"
+     * tab. NULL for an approval-mode hold, a hide by Theta's staff, and a
+     * direct hide from before the column existed.
+     */
+    hiddenById: fk().references(() => users.id, { onDelete: "set null" }),
+    /**
+     * A HIDE BY THETA'S STAFF (OSO-1595, drizzle/0182). Set beside `hiddenAt`,
+     * never instead of it: every reader that withholds a hidden post withholds
+     * this one. It only narrows who still reads it: the author and the staff,
+     * not the group's moderators, and only the staff undo it.
+     */
+    staffHiddenAt: ts(),
 
     deletedAt: ts(),
     deletedById: fk().references(() => users.id, { onDelete: "set null" }),
@@ -190,6 +203,11 @@ export const posts = pgTable(
       .where(
         sql`${t.deletedAt} IS NULL AND ${t.parentId} IS NULL AND ${t.hiddenAt} IS NULL`,
       ),
+    // The group's "Skjult" tab (`GET /groups/{ref}/hidden-posts`), newest
+    // hide first. Partial: only the few hidden rows (drizzle/0185).
+    index("posts_group_hidden_idx")
+      .on(t.groupId, t.hiddenAt.desc(), t.id.desc())
+      .where(sql`${t.hiddenAt} IS NOT NULL AND ${t.deletedAt} IS NULL`),
     // A thread: every comment under one root, in order.
     index("posts_parent_id_created_at_idx")
       .on(t.parentId, t.createdAt)

@@ -55,6 +55,9 @@ export default defineMessages({
     changeCover: "Skift coverbillede",
     leaveGroup: "Forlad gruppen",
     membership: "Medlemskab",
+    /** The membership menu (OSO-1818): its button says what you are, its first row opens the notification settings. */
+    memberButton: "Medlem",
+    manageNotifications: "Administrer notifikationer",
     administration: "Administration",
     groupPages: "Gruppens sider",
     waiting: (n: number) => `${n} venter`,
@@ -100,6 +103,8 @@ export default defineMessages({
     changeCover: "Change cover photo",
     leaveGroup: "Leave group",
     membership: "Membership",
+    memberButton: "Member",
+    manageNotifications: "Manage notifications",
     administration: "Admin",
     groupPages: "Group pages",
     waiting: (n) => `${n} waiting`,
@@ -126,7 +131,6 @@ export default defineMessages({
     privacy: (level) => PRIVACY_KL[level],
     // The app's reviewed word for the tab (mobile group.ts `tab`).
     tabDiscussion: "Allagarsiussat",
-    // Unreviewed Greenlandic / English (OSO-1031).
     tabGroupChat: "Eqimattat oqaloqatigiinnerat",
     groupChatUnread: (n) => (n === 1 ? "Oqariartuut atuarneqarsimanngitsoq 1" : `Oqariartuutit atuarneqarsimanngitsut ${n}`),
     tabAbout: "Pillugu",
@@ -144,9 +148,11 @@ export default defineMessages({
     withdrawFailed: "Qinnuteqaat utertinneqarsinnaanngilaq. Misileeqqigit.",
     leaveFailed: "Eqimattat qimanneqarsinnaanngillat. Misileeqqigit.",
     uploadingDots: "Ilineqarpoq...",
-    changeCover: "Saqqaani asseq taarseruk",
+    changeCover: "Asseq saqqaaniittoq taarseruk",
     leaveGroup: "Eqimattaq qimaguk",
     membership: "Ilaasortaaneq",
+    memberButton: "Ilaasortaq",
+    manageNotifications: "Aqutsineq: nalunaarutit", // Unreviewed Greenlandic (OSO-1818): as cSideMenu's "Aqutsineq: …"
     administration: "Aqutsineq",
     groupPages: "Eqimattap qupperneri",
     waiting: (n) => `Utaqqisut ${n}`,
@@ -154,12 +160,11 @@ export default defineMessages({
     requestSent: "Qinnuteqaat nassiunneqarpoq",
     sendingRequest: "Qinnuteqaat nassiunneqarpoq...",
     joining: "Ilaasortanngortinneqarpoq...",
-    // Unreviewed Greenlandic (OSO-1353)
-    invited: "Qaaqqusaavutit",
+    invited: "Qaaqqusaavoq",
     requestToJoin: "Ilanngunnissamut qinnuteqarit",
     join: "Ilaasortanngorit",
     signInToJoin: "Ilaasortanngorniarlutit iserit",
-    newToTheta: "Theta-mi nutaajuvit? Linkimik nassitsisoq qaaqqusissummut linkimik qinnuigiuk.",
+    newToTheta: "Thetami nutaajuit? Linkimik nassitsisoq qinnuigiuk qaaqqusissummut linkimik.",
     withdrawTitle: "Qinnuteqaat utertinniarpiuk?",
     leaveTitle: "Eqimattat qimakkit?",
     withdrawBody: (group) =>
@@ -170,8 +175,4 @@ export default defineMessages({
     withdrawing: "Utertinneqarpoq…",
     leaving: "Qimanneqarpoq…",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "changeCover", "invited", "newToTheta",
-  ],
 });

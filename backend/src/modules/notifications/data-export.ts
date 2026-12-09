@@ -91,7 +91,7 @@ maskinlæsbart format, og kan åbnes i en teksteditor.
 Adgangskoder, loginnøgler og dit MitID-id er ikke med. Det er nøgler til
 kontoen, ikke oplysninger om dig.
 
-Spørgsmål: admin@theta.dk
+Spørgsmål: support@theta.dk
 `;
 
 /** Safe inside a zip and on every desktop OS: no separators, no control characters, bounded. */
@@ -235,7 +235,7 @@ export async function runDataExportJob(data: { exportId: number }): Promise<{ st
         present.push({ from: source, zipPath });
         index.push({ ...meta, path: zipPath, ...(compressed ? { version: "komprimeret" } : {}) });
       } else {
-        index.push({ ...meta, path: null, missing: "Filen kunne ikke hentes. Skriv til admin@theta.dk, hvis du har brug for den." });
+        index.push({ ...meta, path: null, missing: "Filen kunne ikke hentes. Skriv til support@theta.dk, hvis du har brug for den." });
       }
     }
 

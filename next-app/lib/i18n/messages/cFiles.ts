@@ -31,8 +31,4 @@ export default defineMessages({
     shareOrSave: "Siammaruk imaluunniit toqqoruk",
     download: "Aajuk",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "download", "fileFailed", "loadingFile", "shareOrSave",
-  ],
 });

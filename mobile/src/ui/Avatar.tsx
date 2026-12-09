@@ -7,6 +7,7 @@ import { GroupTile } from "../groups/GroupTile";
 import { SMART_INVERT } from "./KeepColours";
 import { mediaUrl } from "./mediaUrl";
 import { useTheme } from "./theme";
+import { useImageRetry } from "./useImageRetry";
 import { titleUsers } from "../dm/format";
 import type { Avatar as AvatarUrls, Conversation, UserSummary } from "../dm/types";
 
@@ -34,12 +35,15 @@ export function AvatarImage({ url, size }: { url: string | null | undefined; siz
   // The URL that failed, not a flag: a new picture (or a retry after coming online) gets its chance.
   const [failed, setFailed] = useState<string | null>(null);
   const uri = mediaUrl(url);
+  // One more try first: a failure is mostly a passing 429.
+  const retry = useImageRetry(uri, () => setFailed(uri));
   const composite = isGroupAvatarUrl(uri);
   const round = { width: size, height: size, borderRadius: size / 2, backgroundColor: t.surface2 };
   if (!uri || failed === uri) return <View style={round} />;
   const frame = composite ? { width: size, height: size } : round;
   const picture = (
     <Image
+      key={retry.key}
       accessibilityIgnoresInvertColors
       source={{ uri }}
       style={SMART_INVERT ? StyleSheet.absoluteFill : frame}
@@ -50,7 +54,7 @@ export function AvatarImage({ url, size }: { url: string | null | undefined; siz
       // answer that carries it, the picture does not.
       transition={shown.has(uri.split("?")[0]) ? 0 : 200}
       onLoad={() => shown.add(uri.split("?")[0])}
-      onError={() => setFailed(uri)}
+      onError={retry.onError}
     />
   );
   // On iPhone the empty circle behind is the theme's, outside the picture Smart Invert keeps (ui/KeepColours).

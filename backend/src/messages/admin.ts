@@ -30,6 +30,13 @@ export default defineMessages({
     verificationCprTaken: (who: string) => `CPR-nummeret er allerede brugt til at verificere ${who}.`,
     verificationNoDate: "Der er ikke sat en dato for obligatorisk verificering.",
     verificationAlreadyAnnounced: "Varslingsmailen er allerede sendt for denne dato.",
+    staffCannotSuspendSiteAdmin: "En platformadministrator kan ikke suspenderes. Fjern administratorrettighederne først.",
+    staffCannotSuspendSelf: "Du kan ikke suspendere dig selv.",
+    staffCannotDeleteSiteAdmin: "En platformadministrators konto kan ikke slettes herfra. Fjern administratorrettighederne først.",
+    staffCannotDeleteSelf: "Din egen konto sletter du under Indstillinger.",
+    staffSoleGroupAdmin: (names: string) =>
+      `Personen er den eneste administrator af ${names}. Gør en anden til administrator, før kontoen slettes.`,
+    verificationCprBanned: "Personen med dette CPR-nummer er udelukket fra Theta.",
   },
   en: {
     siteAdminsOnly: "Only platform admins have access to this.",
@@ -54,6 +61,13 @@ export default defineMessages({
     verificationCprTaken: (who) => `The CPR number has already been used to verify ${who}.`,
     verificationNoDate: "No date has been set for mandatory verification.",
     verificationAlreadyAnnounced: "The announcement email has already been sent for this date.",
+    staffCannotSuspendSiteAdmin: "A platform admin cannot be suspended. Remove their admin rights first.",
+    staffCannotSuspendSelf: "You can't suspend yourself.",
+    staffCannotDeleteSiteAdmin: "A platform admin's account cannot be deleted from here. Remove their admin rights first.",
+    staffCannotDeleteSelf: "You delete your own account under Settings.",
+    staffSoleGroupAdmin: (names) =>
+      `This person is the only admin of ${names}. Make someone else an admin before the account is deleted.`,
+    verificationCprBanned: "The person with this CPR number is barred from Theta.",
   },
   kl: {
     siteAdminsOnly: "Theta-p aqutsisui kisimik uunga isersinnaatitaapput.",
@@ -82,5 +96,17 @@ export default defineMessages({
     verificationCprTaken: (who) => `The CPR number has already been used to verify ${who}.`,
     verificationNoDate: "No date has been set for mandatory verification.",
     verificationAlreadyAnnounced: "The announcement email has already been sent for this date.",
+    // Not yet translated: shown in Danish (klPending).
+    staffCannotSuspendSiteAdmin: "En platformadministrator kan ikke suspenderes. Fjern administratorrettighederne først.",
+    staffCannotSuspendSelf: "Du kan ikke suspendere dig selv.",
+    staffCannotDeleteSiteAdmin: "En platformadministrators konto kan ikke slettes herfra. Fjern administratorrettighederne først.",
+    staffCannotDeleteSelf: "Din egen konto sletter du under Indstillinger.",
+    staffSoleGroupAdmin: (names) =>
+      `Personen er den eneste administrator af ${names}. Gør en anden til administrator, før kontoen slettes.`,
+    verificationCprBanned: "Personen med dette CPR-nummer er udelukket fra Theta.",
   },
+  klPending: [
+    "staffCannotSuspendSiteAdmin", "staffCannotSuspendSelf", "staffCannotDeleteSiteAdmin",
+    "staffCannotDeleteSelf", "staffSoleGroupAdmin", "verificationCprBanned",
+  ],
 });

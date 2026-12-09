@@ -115,12 +115,12 @@ export default defineMessages({
     welcomeIntro: "Profilimut assimik imminullu ilisaritinnermik naatsumik ilanngussigit, taava allat ilisarisinnaalissavaatsit.",
     editProfile: "Profili aaqqissoruk",
     signOutConfirm: "Aniniarpit?",
-    changeCover: "Saqqaani asseq allanngortiguk",
+    changeCover: "Saqqaani asseq taarseruk",
     changeAvatar: "Profilip assitaa allanngortiguk",
     firstNames: "Ateq (atit)",
     lastNames: "Naggat (naggatit)",
     realNameHint: "Atit ilumoortoq atoqqullugu kajumissaarpatsigit",
-    bio: "Imminut ilisaritinneq",
+    bio: "Illit pillutit",
     bioPlaceholder: "Ilinnut oqaluttuarilaarit...",
     location: "Inissiiffik",
     saving: "Toqqorneqarpoq...",
@@ -133,8 +133,4 @@ export default defineMessages({
     sharedGroups: "Eqimattat ataatsimoorfigisat",
     moreGroups: (n) => `+${n} allat`,
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "bio", "changeCover", "editProfile", "moreGroups",
-  ],
 });

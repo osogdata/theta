@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "../src/server.ts";
@@ -490,6 +490,22 @@ describe("drizzle/0053 — the backfill", () => {
         await admin.unsafe(statement);
       }
     }
+    // `app_delete_account` was redefined after 0109 (0122, then 0186's staff
+    // guard), so its newest definition is put back on its own: re-running
+    // those whole files would create their tables a second time.
+    await admin.unsafe(await newestDefinition("app_delete_account"));
+  }
+
+  /** The last `CREATE OR REPLACE FUNCTION <name>` statement in the migration chain. */
+  async function newestDefinition(fn: string): Promise<string> {
+    const folder = new URL("../drizzle/", import.meta.url);
+    const files = (await readdir(folder)).filter((f) => /^\d{4}_.*\.sql$/.test(f)).sort().reverse();
+    for (const name of files) {
+      const statements = (await readFile(new URL(name, folder), "utf8")).split("--> statement-breakpoint");
+      const found = statements.filter((s) => s.includes(`CREATE OR REPLACE FUNCTION ${fn}(`));
+      if (found.length > 0) return found[found.length - 1]!;
+    }
+    throw new Error(`no migration defines ${fn}`);
   }
 
   it("scrubs author-deleted posts and leaves moderator and unknown deletions alone", async () => {

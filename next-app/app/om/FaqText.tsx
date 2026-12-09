@@ -6,7 +6,8 @@ const LINK = "font-medium text-primary underline underline-offset-2 hover:text-p
 /**
  * AN FAQ ANSWER, FROM ITS LITTLE MARKDOWN (`aboutFaq`): a paragraph per blank
  * line, `- ` and `1. ` lists, a `## ` subheading, and `**bold**`, `*italic*`
- * and `[text](href)` inside a line. Only what the answers use; a full
+ * and `[text](href)` inside a line, `->` as an arrow (Profil → Indstillinger).
+ * Only what the answers use; a full
  * markdown parser would be a dependency for nine shapes.
  */
 export function FaqText({ text }: { text: string }) {
@@ -52,16 +53,19 @@ function inline(text: string): ReactNode[] {
   let last = 0;
   for (const match of text.matchAll(pattern)) {
     const at = match.index ?? 0;
-    if (at > last) out.push(text.slice(last, at));
+    if (at > last) out.push(arrows(text.slice(last, at)));
     const key = out.length;
     if (match[1] !== undefined) out.push(<strong key={key} className="font-semibold text-foreground">{inline(match[1])}</strong>);
     else if (match[2] !== undefined) out.push(<em key={key}>{inline(match[2])}</em>);
     else out.push(<FaqLink key={key} href={match[4]}>{match[3]}</FaqLink>);
     last = at + match[0].length;
   }
-  if (last < text.length) out.push(text.slice(last));
+  if (last < text.length) out.push(arrows(text.slice(last)));
   return out;
 }
+
+/** `->` as an arrow, with one space either side. */
+const arrows = (text: string) => text.replace(/\s*->\s*/g, " → ");
 
 /** Theta's own pages through the router (and so a Native screen in the app); the rest as plain links. */
 function FaqLink({ href, children }: { href: string; children: ReactNode }) {

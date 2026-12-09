@@ -29,9 +29,11 @@ import search from "@/lib/i18n/messages/search";
  * that (OSO-984). The frame is white itself, so wherever it fills the width — a
  * phone, beside channel mode's sidebar — nothing changes; the grey only shows
  * where the cap leaves room. Edged left and right from `lg`, where the panes
- * sit side by side. `relative`: the details open over the thread.
+ * sit side by side. `relative`: the details open over the thread. Its height
+ * is the screen under the header: 56px and the header's 1px edge line, or the
+ * page is a pixel too tall and shows a scrollbar while it loads.
  */
-export const MESSENGER_FRAME_CLASS = "relative flex overflow-hidden h-[calc(100dvh-3.5rem)] max-w-[1368px] mx-auto bg-background lg:border-x border-border";
+export const MESSENGER_FRAME_CLASS = "relative flex overflow-hidden h-[calc(100dvh-3.5rem-1px)] max-w-[1368px] mx-auto bg-background lg:border-x border-border";
 
 /**
  * The open conversation's details on a wide screen (`MessengerLayout`'s

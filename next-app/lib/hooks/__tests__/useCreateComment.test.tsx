@@ -142,10 +142,9 @@ describe("writing a comment into a seeded, unpolled thread", () => {
     await waitFor(() => expect(result.current.thread.data).toHaveLength(3));
     const optimistic = result.current.thread.data!.at(-1)!;
     expect(optimistic.id).toBeLessThan(0);
-    // The text the user typed, with its tags defused — a placeholder never
-    // renders what somebody typed as markup. A lone `>` is inert, so only `<`
-    // is escaped.
-    expect(optimistic.bodyHtml).toBe("<p>min &lt;b>tekst&lt;/b></p>");
+    // The text the user typed, with its tags defused: a placeholder never
+    // renders what somebody typed as markup.
+    expect(optimistic.bodyHtml).toBe("<p>min &lt;b&gt;tekst&lt;/b&gt;</p>\n");
     // Nothing is offered on a row whose id no route can answer for (D11).
     expect(Object.values(optimistic.can)).not.toContain(true);
 
@@ -160,6 +159,34 @@ describe("writing a comment into a seeded, unpolled thread", () => {
       id: 13,
       bodyHtml: "<p>fra serveren</p>",
     });
+  });
+
+  /**
+   * The placeholder is formatted as the server will format it, so a comment
+   * with bold, a list or a second line does not show its raw markdown for the
+   * round trip and then change (2026-12-07).
+   */
+  it("draws the placeholder formatted, not as the raw markdown typed", async () => {
+    server.use(
+      http.get("/api/v1/me", () => HttpResponse.json(me)),
+      http.post("/api/v1/posts/:parent/comments", () => new Promise<never>(() => {})),
+    );
+    const { result } = renderHook(() => useCardWithComposer(ROOT), { wrapper: wrapper() });
+    await ready(result);
+
+    act(() => {
+      result.current.write.mutate({
+        bodyMarkdown: "**fed** og _skrå_\nanden linje\n\n- et punkt\n\n<script>x</script>",
+        attachments: [],
+      });
+    });
+
+    await waitFor(() => expect(result.current.thread.data).toHaveLength(3));
+    const html = result.current.thread.data!.at(-1)!.bodyHtml;
+    expect(html).toContain("<strong>fed</strong> og <em>skrå</em><br>");
+    expect(html).toContain("<ul>\n<li>et punkt</li>\n</ul>");
+    expect(html).toContain("&lt;script&gt;x&lt;/script&gt;");
+    expect(html).not.toContain("<script>");
   });
 
   /**

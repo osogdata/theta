@@ -12,6 +12,7 @@ import { timestampKey, type CursorPosition } from "../http/cursor.ts";
 import type { DataContext } from "./context.ts";
 import { flagInGroupQueue } from "../db/visibility.ts";
 import { HELD_REASON } from "./content.ts";
+import { rootPostIdSql } from "./thread.ts";
 
 /**
  * MODERATION — the queue, the verdicts and the wordlist (spec §2.11)
@@ -281,6 +282,92 @@ export async function listFlagsPage(
   };
 }
 
+/** One row of the "Skjult" tab, before its content and people are attached. */
+export interface HiddenPostRow {
+  postId: number;
+  groupId: number;
+  groupName: string;
+  hiddenAt: Date;
+  hiddenReason: string | null;
+  /** NULL for a hide from before drizzle/0185, or a moderator since erased. */
+  hiddenById: number | null;
+}
+
+export interface HiddenPostPage {
+  rows: HiddenPostRow[];
+  hasMore: boolean;
+  last: CursorPosition | null;
+}
+
+/**
+ * WHAT THE GROUP'S MODERATORS HAVE HIDDEN, newest hide first: posts and
+ * comments, however they were hidden (a verdict in the queue or the ⋮ menu).
+ *
+ * Until drizzle/0185 the "Skjult" tab listed flags whose verdict was a hide, so
+ * a post hidden from its menu, with no report behind it, was on no list at all.
+ *
+ * Left out: a post approval mode is HOLDING (it waits in "Afventer", and is not
+ * a moderator's decision), one Theta's staff hid (the group's moderators may
+ * not read it, and only the staff undo it), and a deleted one, or a comment
+ * whose top post is deleted or staff-hidden. The scope is the
+ * queue's: the group's own posts, and posts in events shared in it.
+ *
+ * Keyset-paged on `(hidden_at DESC, id DESC)`, the sort key read as `::text`
+ * for the reason `listFlagsPage` gives.
+ */
+export async function listHiddenPostsPage(
+  ctx: DataContext,
+  groupId: number,
+  input: { limit: number; after: CursorPosition | null },
+): Promise<HiddenPostPage> {
+  const where = [
+    flagInGroupQueue(posts.groupId, posts.id, groupId),
+    isNotNull(posts.hiddenAt),
+    sql`${posts.deletedAt} IS NULL`,
+    sql`${posts.staffHiddenAt} IS NULL`,
+    sql`${posts.hiddenReason} IS DISTINCT FROM ${HELD_REASON}`,
+    // A comment goes with its thread: one under a deleted top post, or one
+    // Theta's staff hid, is gone for the moderators too, and its "Vis igen"
+    // could never succeed. A root the viewer cannot read walks to NULL.
+    sql`EXISTS (SELECT 1 FROM posts rp
+                 WHERE rp.id = ${rootPostIdSql(posts.id)}
+                   AND rp.deleted_at IS NULL AND rp.staff_hidden_at IS NULL)`,
+  ];
+  if (input.after) {
+    where.push(
+      sql`(${posts.hiddenAt}, ${posts.id}) < (${input.after.key}::timestamptz, ${input.after.id})`,
+    );
+  }
+
+  const rows = await ctx.tx
+    .select({
+      postId: posts.id,
+      groupId: sql<number>`${posts.groupId}`.mapWith(Number),
+      groupName: groups.name,
+      hiddenAt: posts.hiddenAt,
+      hiddenReason: posts.hiddenReason,
+      hiddenById: posts.hiddenById,
+      sortKey: sql<string>`${posts.hiddenAt}::text`,
+    })
+    .from(posts)
+    .innerJoin(groups, eq(groups.id, posts.groupId))
+    .where(and(...where))
+    .orderBy(desc(posts.hiddenAt), desc(posts.id))
+    .limit(input.limit + 1);
+
+  const hasMore = rows.length > input.limit;
+  const page = hasMore ? rows.slice(0, input.limit) : rows;
+  const tail = page.at(-1);
+
+  return {
+    rows: page.map(({ sortKey: _key, ...row }) => row as HiddenPostRow),
+    hasMore,
+    last: tail
+      ? { unpinned: true, key: timestampKey(tail.sortKey), id: tail.postId }
+      : null,
+  };
+}
+
 /** One flag, in the shape the queue renders. `null` = absent, or invisible. */
 export async function findFlag(
   ctx: DataContext,
@@ -426,7 +513,7 @@ export async function insertFlag(
 }
 
 /**
- * THE VERDICT, AS ONE CONDITIONAL UPDATE — the S4 pattern
+ * THE VERDICT, A LOCKED READ THEN ONE UPDATE — the S4 pattern
  *
  * `groupsRepo.reviewModerationFlag` is an unconditional UPDATE that returns
  * nothing, and the legacy `reviewFlag` handler had NO status guard at all. So
@@ -436,18 +523,18 @@ export async function insertFlag(
  * queue only ever drew the buttons on pending rows, which is why nobody saw
  * it — the C21 class again.
  *
- * `WHERE status = 'pending'` closes it, and it has to be INSIDE the statement.
- * A read-then-check-then-write leaves a window in which two moderators both
- * read `pending` and both act, which is exactly what
- * `test/concurrency.test.ts` exists to catch; the conditional UPDATE makes the
- * second one match zero rows and the route answer `409 conflict`.
+ * The pending rows are read `FOR UPDATE`, so the check holds until the write.
+ * A plain read-then-write leaves a window in which two moderators both read
+ * `pending` and both act, which is exactly what `test/concurrency.test.ts`
+ * exists to catch; with the lock the second waits, finds the flag closed, and
+ * the route answers `409 conflict`.
  *
  * `false` = it did not apply, because the flag is not pending (or is not
  * visible, or does not exist — the caller has already distinguished those).
  */
 export async function reviewFlagIfPending(
   ctx: DataContext,
-  flagId: number,
+  flag: { id: number; postId: number },
   patch: {
     status: Exclude<FlagStatus, "pending">;
     reviewedById: number;
@@ -456,14 +543,28 @@ export async function reviewFlagIfPending(
     ruleId?: number | null;
   },
 ): Promise<boolean> {
-  const rows = await ctx.tx
+  /**
+   * ONE VERDICT ANSWERS EVERY OPEN REPORT ON THE SAME POST OR COMMENT. The
+   * queue shows one card per reported thing, so the other reports are closed
+   * with the same ruling instead of asking about it again.
+   *
+   * Locked in id order first, so two moderators ruling on two reports of one
+   * post queue behind each other instead of deadlocking; the lock waits out
+   * the first verdict, and the second then finds its flag closed (409).
+   */
+  const pending = await ctx.tx
+    .select({ id: moderationFlags.id })
+    .from(moderationFlags)
+    .where(and(eq(moderationFlags.postId, flag.postId), eq(moderationFlags.status, "pending")))
+    .orderBy(asc(moderationFlags.id))
+    .for("update");
+  const ids = pending.map((r) => r.id);
+  if (!ids.includes(flag.id)) return false;
+  await ctx.tx
     .update(moderationFlags)
     .set({ ...patch, reviewedAt: new Date() })
-    .where(
-      and(eq(moderationFlags.id, flagId), eq(moderationFlags.status, "pending")),
-    )
-    .returning({ id: moderationFlags.id });
-  return rows.length > 0;
+    .where(inArray(moderationFlags.id, ids));
+  return true;
 }
 
 /**
@@ -507,7 +608,11 @@ export async function clearClosedSnapshotsForJob(
         ),
       ),
     )
-    .limit(limit);
+    // In id order, skipping rows a verdict holds: a verdict locks every open
+    // report on a post at once, and an unordered batch could deadlock with it.
+    .orderBy(asc(moderationFlags.id))
+    .limit(limit)
+    .for("update", { skipLocked: true });
   const rows = await ctx.tx
     .update(moderationFlags)
     .set({ snapshotTitle: null, snapshotBodyHtml: null })

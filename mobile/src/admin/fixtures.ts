@@ -3,7 +3,7 @@ import type { EntityId } from "@theta/api-client";
 import type { ApiRequest, ApiResponse } from "../dm/transport";
 import { handlePostRequest } from "../post/fixtures";
 import type { Block, Group, GroupSummary, UserSummary } from "../post/types";
-import type { BannedWord, DmReport, Flag, Invite, Membership } from "./api";
+import type { BannedWord, DmReport, Flag, HiddenPost, Invite, Membership } from "./api";
 import { STORE_SHOTS } from "../config";
 
 /**
@@ -250,6 +250,47 @@ function verdict(id: number, status: Flag["status"], note: string | null, ruleId
   return ok(f);
 }
 
+// --- hidden posts (the Skjult tab) ---------------------------------------------------
+// Post 3015 is post/fixtures.ts's hidden post, so its "Vis igen" there agrees; the
+// comment is this file's own, hidden before who hid it was recorded.
+const hiddenPosts: HiddenPost[] = [
+  {
+    id: eid<"post">(3015),
+    group: HAVE,
+    hiddenAt: ago(40),
+    reason: "Regel 2: Ingen salg",
+    hiddenBy: ANNA,
+    content: flaggedPost(3015, PETER, "Sælger billige cykler, skriv privat", true),
+    can: { unhide: true },
+  },
+  {
+    id: eid<"post">(5002),
+    group: HAVE,
+    hiddenAt: ago(60 * 24 * 3),
+    reason: null,
+    hiddenBy: null,
+    content: {
+      state: "comment",
+      container: { type: "group" },
+      comment: {
+        id: eid<"post">(5002),
+        parentId: null,
+        author: JONAS,
+        authorAffiliation: null,
+        isAnonymous: false,
+        anonymousAuthorRef: null,
+        bodyHtml: "<p>Køb billige cykellygter her!!</p>",
+        bodyFormat: 1,
+        bodyBlocks: text("Køb billige cykellygter her!!"),
+        rootPostId: eid<"post">(3000),
+        group: HAVE,
+        isHidden: true,
+      },
+    } as unknown as HiddenPost["content"],
+    can: { unhide: true },
+  },
+];
+
 // --- DM reports -------------------------------------------------------------------
 const reports: DmReport[] = [
   {
@@ -351,6 +392,17 @@ export function handleAdminRequest(req: ApiRequest): ApiResponse | null {
   if (method === "POST" && (m = path.match(/^\/flags\/(\d+)\/(dismiss|hide-post|delete-post)$/))) {
     const status = m[2] === "dismiss" ? "dismissed" : m[2] === "hide-post" ? "post_hidden" : "post_deleted";
     return verdict(+m[1], status, (b.note as string | null) ?? null, (b.ruleId as number | null) ?? null);
+  }
+  if (method === "GET" && /^\/groups\/[^/]+\/hidden-posts$/.test(path)) return page(hiddenPosts);
+  // "Vis igen" (the Skjult tab's or the ⋮ menu's) takes the row off the list;
+  // post/fixtures.ts answers for its own posts, this file for its comment.
+  if (method === "POST" && (m = path.match(/^\/posts\/(\d+)\/unhide$/))) {
+    const i = hiddenPosts.findIndex((x) => x.id === +m![1]);
+    if (i >= 0) {
+      const [gone] = hiddenPosts.splice(i, 1);
+      if (gone.content?.state === "comment") return ok({ ...gone.content.comment, isHidden: false, can: { hide: true, unhide: false } });
+    }
+    return null;
   }
   if (/^\/groups\/[^/]+\/banned-words$/.test(path)) {
     if (method === "GET") return page(words);

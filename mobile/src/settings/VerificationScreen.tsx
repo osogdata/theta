@@ -14,6 +14,7 @@ import { profileKey, useProfile } from "../profile/hooks";
 import { useShell } from "../shell/Shell";
 import { SettingsTabs } from "./SettingsTabs";
 import { useConfirm } from "../ui/confirm";
+import { MitidTroubleSection } from "./MitidTrouble";
 import { ButtonRow, FieldRow, ListScreen, Section, SwitchRow, ValueRow } from "../ui/List";
 import v from "../i18n/messages/verification";
 import dm from "../i18n/messages/dm";
@@ -180,6 +181,7 @@ export function VerificationScreen() {
               onPress={() => void mitid.start()}
             />
           </Section>
+          <MitidTroubleSection />
           {/* The meeting, for somebody who cannot use MitID: only once the rule is announced, and not for the verified. */}
           {rule && !thetaAt && statusFailed ? (
             <Section footer={tv.statusFailed}>

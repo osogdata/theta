@@ -208,7 +208,6 @@ export default defineMessages({
 
     // /grupper
     groupsTitle: "Eqimattat",
-    // Unreviewed Greenlandic (2026-10-27): "qummut" = upwards.
     toTop: "Qummut",
     exploreGroups: "Eqimattat misissukkit",
     exploreIntro: "Peqatigiinneq ilinnut naleqquttoq nassaariuk",
@@ -216,7 +215,6 @@ export default defineMessages({
     // Unreviewed Greenlandic (2026-10-23): "grid" as a layout of cards, "view" as a way of showing.
     grid: "Allattorsimaffik",
     view: "Takutitsineq",
-    // Unreviewed Greenlandic (2026-10-23): searchGroups' "ujaasi-" with common.clear's "peeruk".
     clearSearch: "Ujaasineq peeruk",
     createGroup: "Eqimattamik pilersitsigit",
     create: "Pilersiguk",
@@ -298,7 +296,5 @@ export default defineMessages({
     backToDiscussion: "Oqallinneq",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "clearSearch", "editPostTitle", "grid", "sortPostsBy", "toTop",
-  ],
+  klPending: ["grid"],
 });

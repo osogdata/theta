@@ -200,7 +200,7 @@ export default defineMessages({
 
     // The list
     events: "Pisussat",
-    whose: (key) => ({ all: "Tamarmik", mine: "Pisussakka" })[key],
+    whose: (key) => ({ all: "Tamaasa", mine: "Pikka" })[key],
     showWhose: "Pisussat sorliit", // Danish until the next kl review round
     showWhen: "Pisussat takutikkit",
     noUpcoming: "Eqimattani peqataaffigisanni pisussaq siulleq pilersiguk!",
@@ -239,7 +239,7 @@ export default defineMessages({
     opensLink: "Linki ammarpaa",
     opensMap: "Nunap assinga ammarpaa",
     showOnMap: "Nunap assingani takuuk",
-    showRoute: "Aqqusineq takuuk",
+    showRoute: "Aqqutaa takuuk",
     places: (going, capacity) => `inissat ${going} / ${capacity}`,
     organizedBy: "Aaqqissuussisoq",
     eventActions: "Pisussamut iliuutsit",
@@ -270,7 +270,6 @@ export default defineMessages({
     details: "Nassuiaat",
     groups: "Aaqqissuussisut",
     attendees: "Peqataasut",
-    // Unreviewed Greenlandic (OSO-1339): *Takutikkit* (show them); *immersoruk* (fill it in), as "Profilit immersoruk".
     showAttendees: "Peqataasut takutikkit",
     requiredField: (label) => `${label.replace(/\s*\*$/, "")}, immersortariaqarpoq`,
     goingTab: (n) => `Peqataasut (${n})`,
@@ -280,11 +279,4 @@ export default defineMessages({
     areYouGoing: "Peqataassavit?",
     removeMyAnswer: "Akissutiga peeruk",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "changeCover", "createdEvent", "editDetails", "editEvent", "editGroups", "eventActions",
-    "groups", "muteFailed", "organizedBy", "requiredField", "shareEvent", "shareSignupPage",
-    "showAttendees", "showOnMap", "showRoute", "showWhose", "signUp", "signupPage",
-    "signupPageHint", "whose",
-  ],
 });

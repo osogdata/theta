@@ -13,6 +13,7 @@ import {
   startNotificationJobs,
   stopNotificationJobs,
 } from "./modules/notifications/index.ts";
+import { retryQueueBoot } from "./modules/notifications/boot-retry.ts";
 import { reportError, startErrorTracking, stopErrorTracking } from "./sentry.ts";
 import { buildServer } from "./server.ts";
 
@@ -175,7 +176,19 @@ if (cfg.THETA_JOBS !== "off") {
      * failure is an alarm that is usually wrong.
      */
     if (!shuttingDown) {
-      app.log.error({ err }, "background jobs failed to start");
+      app.log.error({ err }, "background jobs failed to start; retrying in the background");
+      // Not awaited: the API comes up meanwhile. See boot-retry.ts.
+      void stopNotificationJobs()
+        .catch(() => undefined)
+        .then(() =>
+          retryQueueBoot({
+            start: () => startNotificationJobs({ work, schedule: work }),
+            release: stopNotificationJobs,
+            stopping: () => shuttingDown,
+            log: app.log,
+          }),
+        )
+        .catch((retryErr: unknown) => reportError(retryErr, { where: "queue-boot-retry" }));
     }
   }
 }

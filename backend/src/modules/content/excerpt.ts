@@ -82,7 +82,7 @@ export function excerptFromHtml(html: string): string | null {
 
   if (text === "") return null;
   if (text.length <= EXCERPT_LIMIT) return text;
-  return `${text.slice(0, EXCERPT_LIMIT).trimEnd()}…`;
+  return `${text.slice(0, wholeEnd(text, EXCERPT_LIMIT)).trimEnd()}…`;
 }
 
 /**
@@ -103,7 +103,17 @@ export function excerptFromHtml(html: string): string | null {
 export function excerpt(raw: string, length: number): string {
   const flat = flatten(raw);
   if (flat.length <= length) return flat;
-  return `${flat.slice(0, mentionSafeEnd(flat, length - 1)).trimEnd()}…`;
+  return `${flat.slice(0, wholeEnd(flat, mentionSafeEnd(flat, length - 1))).trimEnd()}…`;
+}
+
+/**
+ * A cut never falls between the two halves of an emoji (a surrogate pair):
+ * the half left over is not text, and Postgres refuses it in a json column —
+ * the post's whole publish failed with it (THETA-APP-23).
+ */
+export function wholeEnd(text: string, end: number): number {
+  const before = text.charCodeAt(end - 1);
+  return before >= 0xd800 && before <= 0xdbff ? end - 1 : end;
 }
 
 /**

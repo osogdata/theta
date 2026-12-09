@@ -71,22 +71,19 @@ export default defineMessages({
     sendTo: "Nalunaarutiginninneq aqutsisunut nassiuguk, eqimattat:",
     chooseGroup: "Eqimattamik toqqaagit",
     sendToStaff: "Nalunaarutiginninneq Theta-mut ingerlavoq",
-    staffNote: "Eqimattanik peqatigiinngilasi, taamaattumik Theta-p sulisuisa misissussavaat, eqimattap aqutsisui pinnagit.",
+    staffNote: "Eqimattat avitseqatigiissutigineq ajorpasi, taamaammat eqimattap aqutsisui taarserlugit Thetami sulisut misissuissapput.",
     reason: "Pissutaasoq",
     reasonPlaceholder: "Pissutaasoq, kissaatigigukku...",
     blockAndHide: "Nassiussisoq assersoruk oqaloqatigiinnerlu isertoruk",
     adminsSee: (name) =>
-      `Eqimattap aqutsisuisa oqariartuutit ${name ? `${klCase(name, "-p", "-ip")}` : "inuup"} ilinnut nassiussimasai kisiisa takusinnaavaat. Oqaloqatigiinnerup sinnera allanut matoqqavoq.`,
+      `Eqimattami aqutsisut oqariartuutit ${name ? `${klCase(name, "-p", "-ip")}` : "inuup"} ilinnut nassiussai kisiisa takusinnaavaat. Oqaloqatigiinnerup sinnerani allanut matoqqavoq.`,
     sending: "Nassiunneqarpoq...",
     send: "Nalunaarutiginninneq nassiuguk",
     nothingToReport: (name) =>
-      `${name ?? "Inuk"} ilinnut suminik allanngilaq, taamaattumik nalunaarutigisassaqanngilaq.`,
+      `${name ?? "Inuk"} ilinnut allassimanngilaq, taamaammallu nalunaarutigisassaqanngilaq.`,
     staffSee: (name) =>
-      `Theta-p oqariartuutit ${name ? `${klCase(name, "-p", "-ip")}` : "inuup"} ilinnut nassiussimasai kisiisa takusinnaavai. Oqaloqatigiinnerup sinnera allanut matoqqavoq.`,
+      `Thetami oqariartuutit ${name ? `${klCase(name, "-p", "-ip")}` : "inuup"} ilinnut nassiussai kisimik takuneqartarput. Oqaloqatigiinnerup sinnera allanut matoqqasuuvoq.`,
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "adminsSee", "alreadyReported", "gone", "nothingToReport", "sendToStaff", "staffNote",
-    "staffSee",
-  ],
+  klPending: ["staffSee", "staffNote"],
 });

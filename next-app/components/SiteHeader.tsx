@@ -14,8 +14,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCurrentUser, useMe } from "@/lib/hooks/useCurrentUser";
 import { useFeedback } from "@/components/FeedbackButton";
-import { useNotifications, useUnreadNotificationCount, useMarkNotificationRead, useMarkAllNotificationsRead, notificationsOf, notificationsKey } from "@/lib/hooks/useNotifications";
-import { useTrimPagesOnClose } from "@/lib/hooks/useTrimPagesOnClose";
+import { useUnreadNotificationCount, useMarkNotificationRead, useMarkAllNotificationsRead } from "@/lib/hooks/useNotifications";
+import { useBellNotifications } from "@/lib/hooks/useBellNotifications";
 import { CountBadge, Dot, UNREAD_ROW_BG, UnreadSlot } from "@/components/UnreadMarker";
 import mu from "@/lib/i18n/messages/cUnread";
 import { useUnreadMessageCount } from "@/lib/hooks/useConversations";
@@ -27,7 +27,7 @@ import { Avatar } from "./ui/Avatar";
 import { OverlayScrollArea, PANEL_INSET } from "./ui/OverlayScrollArea";
 import { DropdownHeader } from "./ui/DropdownHeader";
 import { HEADER_ICON_NOT_READY_CLASS, headerAvatarButtonClass, headerAvatarRingClass, headerIconClass } from "./ui/headerIcon";
-import { ADMIN_PATH, BellIcon, BulbIcon, INVITE_PATHS, MenuIcon, SearchIcon, MessagesIcon } from "./HeaderIcons";
+import { ADMIN_PATH, BellIcon, BulbIcon, FAQ_GLYPH, INVITE_PATHS, MenuIcon, SearchIcon, MessagesIcon } from "./HeaderIcons";
 import { useShownPathname } from "./NavigationPendingContext";
 import { NOT_READY_CLASS, READY_IN_CLASS, READY_TRANSITION_CLASS } from "./ui/notReady";
 import { NotificationFace } from "./NotificationFace";
@@ -45,7 +45,8 @@ import common from "@/lib/i18n/messages/common";
 import authMessages from "@/lib/i18n/messages/auth";
 import { loginHref, signUpHref } from "@/lib/loginHref";
 import { Button } from "@/components/ui/Button";
-import feedbackMessages from "@/lib/i18n/messages/cFeedback";
+import feedbackFaqMessages from "@/lib/i18n/messages/feedbackFaq";
+import { FEEDBACK_FAQ_PATH } from "@/lib/feedbackFaq";
 import inviterMessages from "@/lib/i18n/messages/inviter";
 import { SideMenu } from "@/components/SideMenu";
 import { Loader } from "@/components/ui/Loading";
@@ -64,17 +65,19 @@ import { ThetaMark } from "./ThetaMark";
  * The bar's "Log ind" is no loss either: `InviteLinkClient` already handles
  * the signed-in and the has-an-account reader inside the card.
  *
- * EXCEPT A GROUP INVITATION (2026-12-02): with open sign-up, a personal group
- * invitation and an open group link stand under the bar, which says who you
+ * EXCEPT AN INVITATION (2026-12-02): with open sign-up, a personal group
+ * invitation, an open group link and a member's personal link stand under the bar, which says who you
  * are signed in as, or offers "Opret konto" and "Log ind" (`InvitationLanding`).
  */
 const HIDDEN_PATHS = ["/login", "/adgang", "/tilmelding", "/invitationer", "/u/activate-account", "/u/password-reset"];
 
 /**
- * `/invitationer/{token}` and `/invitationer/link/{token}`: a group's invitation, with the bar.
- * And `/invitationer/samtale/{token}`, a group conversation's (OSO-1713).
+ * `/invitationer/{token}`, `/invitationer/link/{token}`, a group conversation's
+ * `/invitationer/samtale/{token}` (OSO-1713) and, since "Inviter en ven"
+ * (2026-12-04), a member's personal link `/invitationer/personlig/{token}`:
+ * an invitation, with the bar.
  */
-const GROUP_INVITATION = /^\/invitationer\/(?:link\/|samtale\/)?(?!personlig\/|messenger\/|link\/?$|samtale\/?$)[^/]+\/?$/;
+const GROUP_INVITATION = /^\/invitationer\/(?:link\/|samtale\/|personlig\/)?(?!personlig\/|messenger\/|link\/?$|samtale\/?$)[^/]+\/?$/;
 
 /** A guest's "Opret konto" and "Log ind": back to this page, and an invitation's own sign-up on one (`lib/loginHref`). */
 function guestHrefs(pathname: string): { signIn: string; signUp: string } {
@@ -148,6 +151,12 @@ export function SiteHeader() {
     returnFocus: avatarButtonRef,
   });
 
+  const [bulbOpen, setBulbOpen] = useState(false);
+  const bulbButtonRef = useRef<HTMLButtonElement>(null);
+  const bulbRef = useDismissable<HTMLDivElement>(bulbOpen, () => setBulbOpen(false), {
+    returnFocus: bulbButtonRef,
+  });
+
   const [notifOpen, setNotifOpen] = useState(false);
   const bellButtonRef = useRef<HTMLButtonElement>(null);
   const notifRef = useDismissable<HTMLDivElement>(notifOpen, () => setNotifOpen(false), {
@@ -157,20 +166,18 @@ export function SiteHeader() {
   // anonymous caller, so polling it is five requests a minute that cannot
   // succeed (OSO-575).
   const {
-    data: notifData,
-    hasNextPage: moreNotifications,
-    fetchNextPage: fetchMoreNotifications,
-    isFetchingNextPage: fetchingMoreNotifications,
-  } = useNotifications({ enabled: !!user });
-  const notifications = notificationsOf(notifData);
+    rows: notifications,
+    waiting: findingUnread,
+    hasMore: moreNotifications,
+    fetchingMore: fetchingMoreNotifications,
+    fetchMore: fetchMoreNotifications,
+  } = useBellNotifications({ signedIn: !!user, open: notifOpen, unreadCount });
   // The bell's list pages as it is scrolled (OSO-1448), where it stopped at ten.
   const notifSentinelRef = useInfiniteScrollRef(
     moreNotifications,
-    !!fetchingMoreNotifications,
+    fetchingMoreNotifications,
     fetchMoreNotifications,
   );
-  // Closed, the bell gives back the pages it loaded, so /notifikationer keeps polling.
-  useTrimPagesOnClose(notifOpen, notificationsKey);
   const markRead = useMarkNotificationRead();
   const markAllRead = useMarkAllNotificationsRead();
   /**
@@ -257,7 +264,7 @@ export function SiteHeader() {
   const logout = useLogout();
   const { data: me } = useMe();
   const { openFeedback, feedbackAvailable } = useFeedback();
-  const tf = useT(feedbackMessages);
+  const tff = useT(feedbackFaqMessages);
   const tSearch = useT(searchMessages);
   const ti = useT(inviterMessages);
   const [searchQuery, setSearchQuery] = useState("");
@@ -690,12 +697,9 @@ export function SiteHeader() {
                    still — and a short list simply ends early. */
                 <div className="absolute right-0 top-full mt-1 w-96 max-h-[calc(100dvh-146px)] flex flex-col bg-surface rounded-xl border border-border shadow-lg z-50 overflow-hidden">
                   {/* THE UNREAD TOTAL, SPELLED OUT (OSO-524, OSO-586).
-                        It is a count of ROWS now, so it is countable from the
-                        list — but this dropdown pages and is ordered by time,
-                        so an older unread row can still sit below its fold.
-                        Saying the number here means the badge is explicable
-                        without the member having to reconcile it against the
-                        few rows this panel has space for. */}
+                        It is a count of ROWS, and the unread rows come first
+                        (`useBellNotifications`), so it is countable from the
+                        top of the list. */}
                   <DropdownHeader
                     title={
                       <>
@@ -720,7 +724,7 @@ export function SiteHeader() {
                   <OverlayScrollArea className="min-h-0 flex-1">
                     {/* Where focus goes after the last row's Slet (`NotificationRowMenu`). */}
                     <div data-notification-list tabIndex={-1} className="outline-none">
-                    {notifications.length === 0 ? (
+                    {notifications.length === 0 && !findingUnread ? (
                       <p className="px-4 py-6 text-sm text-muted-foreground text-center">
                         {t.noNotifications}
                       </p>
@@ -780,7 +784,7 @@ export function SiteHeader() {
                     )}
                     </div>
                     <div ref={notifSentinelRef} className="h-px" />
-                    {fetchingMoreNotifications && (
+                    {(fetchingMoreNotifications || findingUnread) && (
                       <p className="px-4 py-3 text-sm text-muted-foreground text-center">{t.fetching}</p>
                     )}
                   </OverlayScrollArea>
@@ -797,18 +801,52 @@ export function SiteHeader() {
               )}
             </div>
 
-            {/* GIV FEEDBACK: the bulb beside the bell, on every page and at
-                every width — its one door on the web. */}
+            {/* FEEDBACK: the bulb beside the bell, on every page and at every
+                width. A menu of two: Ofte stillede spørgsmål, the answers to what is
+                written most often, first, so they are seen before Giv feedback
+                (the feedback dialog) writes the same once more. */}
             {feedbackAvailable && (
-              <button
-                type="button"
-                onClick={() => openFeedback()}
-                aria-label={tf.giveFeedback}
-                title={tf.giveFeedback}
-                className={`flex native:hidden p-2.5 lg:p-2 ${headerIconClass(false)} rounded-lg`}
-              >
-                <BulbIcon />
-              </button>
+              <div className="relative native:hidden" ref={bulbRef}>
+                <button
+                  type="button"
+                  ref={bulbButtonRef}
+                  onClick={() => setBulbOpen((open) => !open)}
+                  aria-label={tff.menu}
+                  title={tff.menu}
+                  aria-haspopup="menu"
+                  aria-expanded={bulbOpen}
+                  aria-controls="feedbackmenu"
+                  className={`flex p-2.5 lg:p-2 ${headerIconClass(bulbOpen)} rounded-lg`}
+                >
+                  <BulbIcon />
+                </button>
+                {bulbOpen && (
+                  <div id="feedbackmenu" role="group" aria-label={tff.menu} className="absolute right-0 top-full mt-1 w-max max-w-[min(20rem,calc(100vw-6rem))] bg-surface rounded-xl border border-border shadow-lg overflow-hidden z-50">
+                    <Link
+                      href={FEEDBACK_FAQ_PATH}
+                      onClick={() => setBulbOpen(false)}
+                      aria-current={pathname === FEEDBACK_FAQ_PATH ? "page" : undefined}
+                      className={MENU_ROW}
+                    >
+                      <MenuRowIcon>{FAQ_GLYPH}</MenuRowIcon>
+                      {tff.title}
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBulbOpen(false);
+                        openFeedback();
+                      }}
+                      className={`w-full text-left ${MENU_ROW}`}
+                    >
+                      <MenuRowIcon>
+                        <path d="M12 5v14M5 12h14" />
+                      </MenuRowIcon>
+                      {tff.add}
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
 
             {/* Inside the app the dock's last tab is the avatar, so this one

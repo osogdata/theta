@@ -8,6 +8,7 @@ import {
   publicPost,
   publishedSql,
   type ViewerId,
+  eventRowSql,
 } from "../db/visibility.ts";
 import type { DataContext } from "./context.ts";
 import type { UploadRow, UploadHost, UploadStatus } from "./uploads.ts";
@@ -206,7 +207,7 @@ function referencedAndVisible(viewer: ViewerId): SQL {
                   AND ${groupVisible(sql`emo.group_id`, viewer)})
     OR EXISTS (SELECT 1 FROM events evt
                 WHERE evt.cover_image_id = upl.id
-                  AND ${eventVisible(sql`evt.id`, sql`evt.is_private`, sql`evt.is_public`, viewer)})
+                  AND ${eventVisible(sql`evt.id`, sql`evt.is_private`, sql`evt.is_public`, viewer, eventRowSql("evt"))})
     OR EXISTS (SELECT 1 FROM documents doc
                 WHERE doc.upload_id = upl.id
                   AND ${groupVisible(sql`doc.group_id`, viewer)})

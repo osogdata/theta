@@ -61,9 +61,21 @@ beforeEach(() => {
   redeemLoginCode.mockReset().mockResolvedValue({ id: 1 });
   params = new URLSearchParams();
   fetchConnectingApp.mockReset();
+  sessionStorage.clear();
 });
 
 describe("/login — start", () => {
+  it("keeps the address typed when the page is left for the privacy policy and come back to, never the password (OSO-1923)", async () => {
+    const first = renderPage();
+    typeEmail("ada@example.dk");
+    typePassword("hemmelig-kode");
+    first.unmount();
+    renderPage();
+    await waitFor(() => expect(screen.getByLabelText("E-mail")).toHaveValue("ada@example.dk"));
+    expect(screen.getByLabelText("Adgangskode")).toHaveValue("");
+    expect(JSON.stringify(sessionStorage)).not.toContain("hemmelig");
+  });
+
   it("shows the pitch, and the address and the password with the browser's hints", () => {
     renderPage();
     expect(screen.getByRole("heading", { name: "Log ind på Theta" })).toBeInTheDocument();

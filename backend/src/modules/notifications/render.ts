@@ -6,6 +6,7 @@ import {
   GROUPABLE_TYPE_IDS,
   NOTIFICATION_TYPES,
   notificationTypeName,
+  THETA_NAME,
   wireNameFor,
   type NotificationTypeName,
 } from "./types.ts";
@@ -347,6 +348,46 @@ export function renderNotification(input: RenderInput): RenderedNotification {
       break;
     }
 
+    /**
+     * OSO-1595: Theta's staff on content reported as illegal. The group's
+     * name is the one the report stored, so a group the reader cannot open
+     * (or one deleted since) still names itself. `is_comment` is stored, not
+     * derived: the author's row of a removed root carries no `rootPostId` to
+     * compare with.
+     */
+    case "contentRemovedByTheta":
+    case "groupContentRemovedByTheta": {
+      const removal = str(d["removal"]) ?? "hidden";
+      const category = m.illegalCategory(str(d["category"]) ?? "other");
+      const named = groupName ?? str(d["group"]);
+      const storedIsComment = d["is_comment"] === true;
+      set("groupName", named);
+      set("removal", removal);
+      set("category", str(d["category"]));
+      set("isComment", storedIsComment);
+      set("reviewNote", reviewNote);
+      set("byTheta", true);
+      if (type === "contentRemovedByTheta") {
+        text = m.contentRemovedByTheta(storedIsComment, removal, named, category, reviewNote);
+      } else {
+        const author = localStoredName(str(d["author_name"]) ?? m.somebody);
+        set("authorName", author);
+        text = m.groupContentRemovedByTheta(author, storedIsComment, removal, named, category, reviewNote);
+      }
+      break;
+    }
+
+    case "contentReportResolved": {
+      const named = groupName ?? str(d["group"]);
+      const storedIsComment = d["is_comment"] === true;
+      const removed = d["outcome"] === "removed";
+      set("groupName", named);
+      set("isComment", storedIsComment);
+      set("outcome", removed ? "removed" : "dismissed");
+      text = removed ? m.contentReportRemoved(storedIsComment, named) : m.contentReportDismissed(storedIsComment, named);
+      break;
+    }
+
     case "membershipRequest":
       set("actorName", actorName);
       set("groupName", groupName);
@@ -544,6 +585,15 @@ export function renderNotification(input: RenderInput): RenderedNotification {
       set("appName", appName);
       set("text", appText);
       text = m.appNotification(appName, appText);
+      break;
+    }
+
+    /** Theta's staff's own sentence, under Theta's name, as an app's is under its. */
+    case "thetaMessage": {
+      const messageText = str(d["text"]) ?? "";
+      set("appName", THETA_NAME);
+      set("text", messageText);
+      text = m.appNotification(THETA_NAME, messageText);
       break;
     }
 
@@ -754,7 +804,7 @@ export function notificationHref(input: {
    * on Theta — checked when it was written (`modules/interop/apps/notify.ts`).
    * First, because it is the only arm whose address is not Theta's to build.
    */
-  if (type === "appNotification") {
+  if (type === "appNotification" || type === "thetaMessage") {
     const href = str(d["href"]);
     if (href) return href;
   }
@@ -844,6 +894,8 @@ export function notificationHref(input: {
    * into the thread.
    */
   if (type === "postRejected") return `/afgoerelser/${input.notificationId}`;
+  // OSO-1595: Theta's decision has the same page, which reads this row.
+  if (type === "contentRemovedByTheta") return `/afgoerelser/${input.notificationId}`;
   // OSO-1495: the parent's members, where the "Kom ind via" tag is.
   if (type === "joinedViaSubGroup" && group) return `${group}/admin/medlemmer`;
   if (type === "membershipRequest" && group) {

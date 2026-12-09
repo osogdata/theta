@@ -874,7 +874,7 @@ calls, for the next review.
 ## Strings added for a members-only sub-group in a personal link (2026-11-12, unreviewed)
 
 The new-link dialog (web `next-app/lib/i18n/messages/inviter.ts`) and sheet
-(app `mobile/src/i18n/messages/invites.ts`) mute a members-only sub-group
+(the app's, removed 2026-12-08) mute a members-only sub-group
 (OSO-1492). *Ilaasortanut kisimi* as cGroup's "Kun for medlemmer";
 *inassutigineqarsinnaanngilaq* from *inassutigaa* (recommends it), as the
 dialog's *Eqimattanik inassuteqarit*. A judgement call, for the next review.

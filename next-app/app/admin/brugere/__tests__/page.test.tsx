@@ -1,0 +1,198 @@
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
+import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { LocaleProvider } from "@/lib/i18n/client";
+import AdminUsersPage from "../page";
+
+/**
+ * /admin/brugere: look a person up, suspend them, lift it, and delete the
+ * account behind a dialog that shows what goes and wants the name typed. The
+ * hooks and the client are real; only the network is stubbed.
+ */
+
+vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
+let administerSite = true;
+vi.mock("@/lib/hooks/useCurrentUser", () => ({
+  meKey: ["v1", "me"],
+  useMe: () => ({ data: { id: 1, name: "Ida", can: { administerSite } }, isLoading: false }),
+}));
+
+const meta = { requestId: "req_test" };
+let suspension: { until: string | null } | null = null;
+const suspendPuts: string[] = [];
+let lifts = 0;
+let deletes = 0;
+let soleAdminGroups: { id: number; name: string; slug: string }[] = [];
+
+const person = (id: number, extra: Record<string, unknown> = {}) => ({
+  id,
+  name: id === 1 ? "Ida" : "Anna Holm",
+  email: id === 1 ? "ida@example.com" : "anna@example.com",
+  canInvite: true,
+  invitedBy: null,
+  invitedCount: 0,
+  reviewAccount: false,
+  dmStrangersRevoked: false,
+  verification: { mitIdVerifiedAt: null, theta: null, request: null },
+  siteAdmin: false,
+  suspension,
+  ...extra,
+});
+
+const server = setupServer(
+  http.get("*/api/v1/admin/users/lookup", ({ request }) => {
+    const q = new URL(request.url).searchParams.get("q");
+    if (q === "42") return HttpResponse.json({ data: person(42), meta });
+    if (q === "7") return HttpResponse.json({ data: person(7, { name: "Bo Admin", siteAdmin: true }), meta });
+    if (q === "1") return HttpResponse.json({ data: person(1), meta });
+    return HttpResponse.json(
+      { error: { code: "notFound", message: "Findes ikke.", fields: null, retryAfter: null }, meta },
+      { status: 404 },
+    );
+  }),
+  http.put("*/api/v1/admin/users/42/suspension", async ({ request }) => {
+    const { length } = (await request.json()) as { length: string };
+    suspendPuts.push(length);
+    suspension = { until: length === "untilLifted" ? null : "2026-12-15T12:00:00.000Z" };
+    return HttpResponse.json({ data: person(42), meta });
+  }),
+  http.delete("*/api/v1/admin/users/42/suspension", () => {
+    lifts += 1;
+    suspension = null;
+    return HttpResponse.json({ data: person(42), meta });
+  }),
+  http.get("*/api/v1/admin/users/42/deletion-preview", () =>
+    HttpResponse.json({
+      data: { posts: 12, messages: 3, documents: 2, events: 1, soleAdminGroups, lastSiteAdmin: false },
+      meta,
+    }),
+  ),
+  http.delete("*/api/v1/admin/users/42", () => {
+    deletes += 1;
+    return new HttpResponse(null, { status: 204 });
+  }),
+);
+
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  server.resetHandlers();
+  cleanup();
+  administerSite = true;
+  suspension = null;
+  suspendPuts.length = 0;
+  lifts = 0;
+  deletes = 0;
+  soleAdminGroups = [];
+});
+afterAll(() => server.close());
+
+function renderPage(locale?: "en") {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      {locale ? (
+        <LocaleProvider locale="en" enabled>
+          <AdminUsersPage />
+        </LocaleProvider>
+      ) : (
+        <AdminUsersPage />
+      )}
+    </QueryClientProvider>,
+  );
+}
+
+function lookUp(value: string, label = /Person \(e-mail eller id\)/, button = "Slå op") {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.click(screen.getByRole("button", { name: button }));
+}
+
+describe("/admin/brugere", () => {
+  it("is for platform admins only", () => {
+    administerSite = false;
+    renderPage();
+    expect(screen.getByText("Ingen adgang")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Person \(e-mail eller id\)/)).toBeNull();
+  });
+
+  it("shows the person's status, suspends them for 30 days and lifts it", async () => {
+    renderPage();
+    lookUp("42");
+    expect(await screen.findByText("Anna Holm")).toBeInTheDocument();
+    expect(screen.getByText("Aktiv")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ophæv suspension" })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Hvor længe"), { target: { value: "30d" } });
+    fireEvent.click(screen.getByRole("button", { name: "Suspender" }));
+    expect(await screen.findByText("Kontoen er suspenderet.")).toBeInTheDocument();
+    expect(await screen.findByText(/^Suspenderet til 15\. december/)).toBeInTheDocument();
+    expect(suspendPuts).toEqual(["30d"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Ophæv suspension" }));
+    expect(await screen.findByText("Suspensionen er ophævet.")).toBeInTheDocument();
+    expect(await screen.findByText("Aktiv")).toBeInTheDocument();
+    expect(lifts).toBe(1);
+  });
+
+  it("says 'until lifted' for a suspension with no end", async () => {
+    suspension = { until: null };
+    renderPage();
+    lookUp("42");
+    expect(await screen.findByText("Suspenderet, til det ophæves")).toBeInTheDocument();
+  });
+
+  it("offers nothing for a platform admin, nor for yourself", async () => {
+    renderPage();
+    lookUp("7");
+    expect(await screen.findByText(/^Platformadministrator\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Suspender" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Slet konto …" })).toBeNull();
+
+    lookUp("1");
+    expect(await screen.findByText(/^Det er dig\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Suspender" })).toBeNull();
+  });
+
+  it("deletes only once the counts are shown and the name is typed", async () => {
+    renderPage();
+    lookUp("42");
+    fireEvent.click(await screen.findByRole("button", { name: "Slet konto …" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(await screen.findByText('12 opslag og kommentarer og 3 beskeder bliver til "slettet".')).toBeInTheDocument();
+    expect(screen.getByText("2 dokumenter og 1 begivenheder slettes.")).toBeInTheDocument();
+    const confirm = screen.getByRole("button", { name: "Slet kontoen" });
+    expect(confirm).toBeDisabled();
+
+    const field = screen.getByLabelText("Skriv personens navn, Anna Holm, for at bekræfte");
+    fireEvent.change(field, { target: { value: "Anna" } });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(field, { target: { value: "anna holm" } });
+    expect(confirm).toBeEnabled();
+    fireEvent.click(confirm);
+
+    expect(await screen.findByText("Kontoen for Anna Holm er slettet.")).toBeInTheDocument();
+    expect(dialog).not.toBeInTheDocument();
+    expect(deletes).toBe(1);
+  });
+
+  it("refuses up front when they are the only admin of a group", async () => {
+    soleAdminGroups = [{ id: 5, name: "Strikkeklubben", slug: "strikkeklubben" }];
+    renderPage();
+    lookUp("42");
+    fireEvent.click(await screen.findByRole("button", { name: "Slet konto …" }));
+
+    expect(await screen.findByText("Strikkeklubben")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Slet kontoen" })).toBeNull();
+    expect(deletes).toBe(0);
+  });
+
+  it("renders in English", async () => {
+    renderPage("en");
+    lookUp("42", /Person \(email or id\)/, "Look up");
+    expect(await screen.findByText("Active")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Suspend" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete account …" })).toBeInTheDocument();
+  });
+});

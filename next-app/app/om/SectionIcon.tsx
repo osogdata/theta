@@ -1,7 +1,9 @@
+import { FAQ_GLYPH } from "@/components/HeaderIcons";
+
 /**
  * THE MARK BEFORE A BOX'S HEADING on /om (OSO-1684), each in the same green
  * square: Theta's mark for the platform, Os & Data's dandelion for the
- * project, an open book for the questions.
+ * project, an open book for the questions, a question mark for Ofte stillede spørgsmål.
  * In Windows high contrast the square is an outline and the mark the text
  * colour.
  *
@@ -9,13 +11,26 @@
  * two are lines in `currentColor`. So all three take the square's colour in
  * every theme. Decoration: the heading beside it says what the box is.
  */
-export function SectionIcon({ mark }: { mark: "theta" | "osogdata" | "book" }) {
+export function SectionIcon({ mark }: { mark: "theta" | "osogdata" | "book" | "faq" }) {
   return (
     <span
       aria-hidden
       className={`flex size-10 shrink-0 items-center justify-center rounded-[10px] high-contrast:border high-contrast:border-foreground forced-colors:border forced-colors:border-[color:CanvasText] bg-success-muted text-accent`}
     >
-      {mark === "book" ? (
+      {mark === "faq" ? (
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          {FAQ_GLYPH}
+        </svg>
+      ) : mark === "book" ? (
         <svg
           width="22"
           height="22"

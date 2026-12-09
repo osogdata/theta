@@ -54,13 +54,12 @@ export default defineMessages({
   // channel names the settings page's columns.
   kl: {
     actions: (row) => `Nalunaarummut iliuutsit: ${row}`,
-    showLess: "Taamaattunik ikinnerusunik takutinnga",
+    showLess: "Taamaattunik annikinnerusunik takusassinnga",
     deleted: "Nalunaarut peerneqarpoq.",
     deleteFailed: "Nalunaarut peerneqarsinnaanngilaq. Misileeqqigit.",
-    futureOnly: "Maannamiit nalunaarutissannut atuuppoq.",
+    futureOnly: "Maannamiit nalunaarutisiannut atuuppoq.",
     categoryEverywhere: (type) => `${type} (sumi tamaani)`,
-    // Unreviewed Greenlandic (2026-11-30): the app's words (mobile, OSO-1640).
-    turnOffFor: "Makkunani qamikkit",
+    turnOffFor: "Makkunaniittut qamikkit",
     push: "Push",
     inApp: "App-imi",
     email: "E-mail",
@@ -71,12 +70,6 @@ export default defineMessages({
     seeAllSettings: "Nalunaarutinut inissiiffiit tamaasa takukkit",
     saveFailed: "Inissiiffiit toqqorneqarsinnaanngillat. Misileeqqigit.",
     loadFailed: "Inissiiffiit aaneqarsinnaanngillat.",
-    nothingOffered: "Nalunaarut una pillugu qamitassaqarunnaarpoq.",
+    nothingOffered: "Nalunaarut una pillugu qamitassaaruppoq.",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "actions", "categoryEverywhere", "deleteFailed", "deleted", "futureOnly", "inApp",
-    "loadFailed", "nothingOffered", "saveFailed", "saved", "seeAllSettings", "showLess",
-    "theEvent", "theGroup", "thisPost", "turnOffFor",
-  ],
 });

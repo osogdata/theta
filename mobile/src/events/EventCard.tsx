@@ -1,8 +1,10 @@
 import { Image } from "expo-image";
+import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { Avatar, mediaUrl } from "../ui/Avatar";
 import { useTheme } from "../ui/theme";
+import { useImageRetry } from "../ui/useImageRetry";
 import { BRAND_COVER } from "../ui/GradientButton";
 import { Text } from "../ui/Text";
 import { useLocale, useT } from "../i18n";
@@ -20,8 +22,11 @@ const MAX_AVATARS = 5;
 /** Violet Light where there is no cover (the web's `bg-violet-400`). */
 export function EventCover({ uri, height }: { uri: string | null; height: number }) {
   const src = mediaUrl(uri);
-  return src ? (
-    <Image source={{ uri: src }} style={{ width: "100%", height }} contentFit="cover" transition={120} accessibilityIgnoresInvertColors />
+  // A cover that fails twice (useImageRetry) is the brand colour, as one with none.
+  const [failed, setFailed] = useState<string | null>(null);
+  const retry = useImageRetry(src, () => setFailed(src));
+  return src && failed !== src ? (
+    <Image key={retry.key} source={{ uri: src }} style={{ width: "100%", height }} contentFit="cover" transition={120} onError={retry.onError} accessibilityIgnoresInvertColors />
   ) : (
     <View style={{ width: "100%", height, backgroundColor: BRAND_COVER }} />
   );

@@ -70,27 +70,21 @@ export default defineMessages({
     and: "aamma",
     failedCancelled: "Uppernarsaaneq unitsippat. Kissaatigigukku misileeqqissinnaavutit.",
     failedTaken: "Ilaasortaaneq Theta-mi kontomut allamut atareerpoq.",
-    failedOther: "Uppernarsaaneq iluatsinngilaq. Sivitsunngitsukkut misileeqqigit.",
+    failedOther: "Uppernarsaaneq iluatsinngilaq. Sivikitsumik utaqqigit misileeqqillutillu.",
     dismiss: "Nalunaarut matuguk",
     badgeTitle: (shortName) => `${klCase(shortName, "-mit", "-imit")} uppernarsarneqarpoq`,
-    sectionHeading: "Ilaasortaanerit",
+    sectionHeading: "Ilaasortaaffiit",
     sectionIntro:
-      "Peqatigiiffimmi ilaasortaanerit uppernarsaruk. Taava peqatigiiffiup eqimattaanut ilanngunneqarsinnaavutit, allallu atippit saniatigut ilaasortaanerit takusinnaavaat.",
+      "Peqatigiiffimmi ilaasortaanerit uppernarsaruk. Taava peqatigiiffimmi eqimattanut ilanngunneqarsinnaalissaatit allallu atit aqqutigalugu ilaasortaanerit takusinnaanngussavaat.",
     verifiedOn: (date) => `Uppernarsarneqarpoq ${date}`,
     memberOf: (groups) => `Ilaasortaaneq aqqutigalugu ${klCase(groups, "-mi", "-imi")} ilaasortaavutit`,
     remove: "Peeruk",
     removing: "Peerneqarpoq …",
     removeConfirmTitle: (provider) => `${klCase(provider, "-mi", "-imi")} ilaasortaaneq peerniarpiuk?`,
-    removeConfirmBody:
-      "Uppernarsaaneq profilinnit peerneqassaaq, eqimattanillu ilaasortaaneq aqqutigalugu ilanngunneqarfigisannit anisinneqassaatit. Eqimattat nammineq ilaasortanngorfigisatit pigiinnassavatit.",
+    removeConfirmBody: "Uppernarsaaneq profilinnit peerneqassaaq, eqimattanillu ilaasortaaneq aqqutigalugu ilanngunneqarfigisannit anisinneqassaatit. Eqimattat nammineq ilaasortanngorfigisatit pigiinnassavatit.",
     removeFailed: "Ilaasortaaneq peerneqarsinnaanngilaq. Misileeqqigit.",
-    loadFailed: "Ilaasortaanerit aaneqarsinnaanngillat.",
+    loadFailed: "Ilaasortaaffiit aaneqarsinnaanngillat.",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "and", "andJoined", "badgeTitle", "dismiss", "failedCancelled", "failedOther", "failedTaken",
-    "loadFailed", "memberOf", "removeConfirmBody", "removeConfirmTitle", "removeFailed",
-    "removing", "requiresBody", "requiresTitle", "sectionHeading", "sectionIntro", "verifiedAs",
-    "verifiedOn",
-  ],
+  klPending: ["removeConfirmBody", "failedOther"],
 });

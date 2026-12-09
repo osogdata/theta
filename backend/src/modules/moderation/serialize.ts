@@ -10,6 +10,7 @@ import type {
 import type {
   BannedWordRow,
   FlagRow,
+  HiddenPostRow,
 } from "../../data/moderation.ts";
 import { assembleCards } from "../content/assemble.ts";
 import type { PostViewer } from "../content/capabilities.ts";
@@ -27,8 +28,10 @@ import { publicTierSet } from "../media/tier.ts";
 import {
   type Flag,
   type FlaggedContainer,
+  type HiddenPost,
 } from "../../schemas/moderation.ts";
 import type { z } from "zod";
+import type { UserSummary } from "../../schemas/user.ts";
 import type { BannedWordSchema } from "../../schemas/moderation.ts";
 import { bannedWordCapabilities, flagCapabilities } from "./capabilities.ts";
 
@@ -91,28 +94,45 @@ function flaggedContainer(row: {
 }
 
 /**
- * A page of flags, complete.
+ * ONE ROW OF A MODERATION LIST: a post or comment, and where its row links.
  *
- * `viewer` is ONE `PostViewer` rather than a function of the group, because
- * both callers are single-group by construction: the queue is
- * `/groups/{ref}/flags` and the 201 answer to `POST /posts/{id}/flags` is the
- * flag that was just filed. If a cross-group moderation surface ever exists it
- * takes the `viewersForGroups` shape, exactly as the home feed did.
+ * `key` names the row, not the post: the queue has one row per FLAG, and two
+ * flags on one post are two rows with two anchors. The hidden-posts list has
+ * one row per post, and its key is the post id.
  */
-export async function assembleFlags(
-  ctx: DataContext,
-  flags: FlagRow[],
-  viewer: PostViewer,
-): Promise<Flag[]> {
-  if (flags.length === 0) return [];
+export interface ModeratedSubject {
+  key: number;
+  postId: number;
+  permalink: (groupId: number) => string;
+}
 
+/**
+ * WHAT A MODERATOR IS LOOKING AT, for a page of rows: the live post, the live
+ * comment or the removed row, assembled in a fixed number of reads (see the
+ * header). Shared by the queue and the "Skjult" tab, so a post looks the same
+ * in both.
+ *
+ * `userIds` are read in the same batch as the removed rows' authors, so the
+ * caller's own people (reporters, reviewers, who hid it) cost no extra read.
+ */
+export async function assembleModeratedContent(
+  ctx: DataContext,
+  subjects: ModeratedSubject[],
+  viewer: PostViewer,
+  userIds: number[],
+): Promise<{
+  content: Map<number, Flag["content"]>;
+  rows: Map<number, FlaggedContentRow>;
+  users: Map<number, UserSummary>;
+}> {
+  if (subjects.length === 0) return { content: new Map(), rows: new Map(), users: new Map() };
   const content = await contentRepo.hydrateFlaggedContent(
     ctx,
-    flags.map((f) => f.postId),
+    subjects.map((f) => f.postId),
   );
 
   /**
-   * ONE ROW OBJECT PER FLAG, even when two flags name the same post.
+   * ONE ROW OBJECT PER SUBJECT, even when two flags name the same post.
    *
    * Two members reporting one post is the ordinary case, and each report is
    * its own queue row with its own anchor. `assembleCards` maps rows to cards
@@ -120,23 +140,23 @@ export async function assembleFlags(
    * the permalink is resolved through a Map keyed on the ROW OBJECT's
    * identity, which is unambiguous where the post id would not be.
    */
-  const flagIdOfRow = new Map<FeedPostRow, number>();
+  const subjectOfRow = new Map<FeedPostRow, ModeratedSubject>();
   const cardRowOfFlag = new Map<number, FeedPostRow>();
-  const commentRows: { flagId: number; row: FlaggedContentRow }[] = [];
-  const removedRows: { flagId: number; row: FlaggedContentRow }[] = [];
+  const commentRows: { flagId: number; subject: ModeratedSubject; row: FlaggedContentRow }[] = [];
+  const removedRows: { flagId: number; subject: ModeratedSubject; row: FlaggedContentRow }[] = [];
 
-  for (const flag of flags) {
-    const row = content.get(flag.postId);
+  for (const subject of subjects) {
+    const row = content.get(subject.postId);
     if (!row) continue;
     if (row.deletedAt != null) {
-      removedRows.push({ flagId: flag.id, row });
+      removedRows.push({ flagId: subject.key, subject, row });
     } else if (row.parentId != null) {
-      commentRows.push({ flagId: flag.id, row });
+      commentRows.push({ flagId: subject.key, subject, row });
     } else {
-      // A fresh object per flag: see the note above.
+      // A fresh object per subject: see the note above.
       const cardRow: FeedPostRow = { ...row };
-      flagIdOfRow.set(cardRow, flag.id);
-      cardRowOfFlag.set(flag.id, cardRow);
+      subjectOfRow.set(cardRow, subject);
+      cardRowOfFlag.set(subject.key, cardRow);
     }
   }
 
@@ -146,14 +166,11 @@ export async function assembleFlags(
   const [cards, commentExtras, users] = await Promise.all([
     assembleCards(ctx, cardRows, viewer, {
       permalink: (row) => {
-        const flagId = flagIdOfRow.get(row);
-        return queuePermalink(
-          row.groupId,
-          // Unreachable: every row handed to `assembleCards` here was put in
-          // the map two lines before. Falling back to 0 rather than throwing
-          // keeps one malformed link from taking down a whole queue page.
-          flagId ?? 0,
-        );
+        const subject = subjectOfRow.get(row);
+        // Unreachable: every row handed to `assembleCards` here was put in the
+        // map above. Falling back to the queue rather than throwing keeps one
+        // malformed link from taking down a whole page.
+        return subject ? subject.permalink(row.groupId) : queuePermalink(row.groupId, 0);
       },
     }),
     loadCommentExtras(ctx, commentRows.map((c) => c.row)),
@@ -167,8 +184,7 @@ export async function assembleFlags(
     usersRepo.userSummariesByIds(
       ctx,
       [
-        ...flags.map((f) => f.flaggedById),
-        ...flags.map((f) => f.reviewedById),
+        ...userIds,
         ...removedRows.map(({ row }) => (row.isAnonymous ? null : row.authorId)),
       ].filter((id): id is number => id != null),
     ),
@@ -189,12 +205,12 @@ export async function assembleFlags(
   const cardOfFlag = new Map<number, (typeof cards)[number]>();
   cardRows.forEach((row, index) => {
     const card = cards[index];
-    const flagId = flagIdOfRow.get(row);
-    if (card && flagId != null) cardOfFlag.set(flagId, card);
+    const subject = subjectOfRow.get(row);
+    if (card && subject) cardOfFlag.set(subject.key, card);
   });
 
   const commentOfFlag = new Map<number, Flag["content"]>();
-  for (const { flagId, row } of commentRows) {
+  for (const { flagId, subject, row } of commentRows) {
     const extras = commentExtras.get(row.id);
     if (!extras) continue;
     /**
@@ -273,13 +289,13 @@ export async function assembleFlags(
         can,
         rootPostId: row.rootId,
         group: groupSummary(toGroupRow(row)),
-        permalink: queuePermalink(row.groupId, flagId),
+        permalink: subject.permalink(row.groupId),
       },
     });
   }
 
   const removedOfFlag = new Map<number, Flag["content"]>();
-  for (const { flagId, row } of removedRows) {
+  for (const { flagId, subject, row } of removedRows) {
     removedOfFlag.set(flagId, {
       state: "removed",
       removed: {
@@ -305,14 +321,15 @@ export async function assembleFlags(
         excerpt: excerptFromHtml(row.bodyHtml) ?? "",
         createdAt: row.createdAt.toISOString(),
         deletedAt: row.deletedAt ? row.deletedAt.toISOString() : null,
-        permalink: queuePermalink(row.groupId, flagId),
+        permalink: subject.permalink(row.groupId),
       },
     });
   }
 
-  return flags.map((flag) => {
-    const card = cardOfFlag.get(flag.id);
-    const cardRow = card ? content.get(flag.postId) : undefined;
+  const contentOf = new Map<number, Flag["content"]>();
+  for (const subject of subjects) {
+    const card = cardOfFlag.get(subject.key);
+    const cardRow = card ? content.get(subject.postId) : undefined;
     const content_: Flag["content"] =
       card && cardRow
         ? {
@@ -378,8 +395,42 @@ export async function assembleFlags(
               };
             })(),
           }
-        : (commentOfFlag.get(flag.id) ?? removedOfFlag.get(flag.id) ?? null);
+        : (commentOfFlag.get(subject.key) ?? removedOfFlag.get(subject.key) ?? null);
+    contentOf.set(subject.key, content_);
+  }
 
+  return { content: contentOf, rows: content, users };
+}
+
+/**
+ * A page of flags, complete.
+ *
+ * `viewer` is ONE `PostViewer` rather than a function of the group, because
+ * both callers are single-group by construction: the queue is
+ * `/groups/{ref}/flags` and the 201 answer to `POST /posts/{id}/flags` is the
+ * flag that was just filed. If a cross-group moderation surface ever exists it
+ * takes the `viewersForGroups` shape, exactly as the home feed did.
+ */
+export async function assembleFlags(
+  ctx: DataContext,
+  flags: FlagRow[],
+  viewer: PostViewer,
+): Promise<Flag[]> {
+  if (flags.length === 0) return [];
+
+  const { content: contentOf, rows: content, users } = await assembleModeratedContent(
+    ctx,
+    flags.map((flag) => ({
+      key: flag.id,
+      postId: flag.postId,
+      permalink: (groupId) => queuePermalink(groupId, flag.id),
+    })),
+    viewer,
+    flags.flatMap((f) => [f.flaggedById, f.reviewedById]).filter((id): id is number => id != null),
+  );
+
+  return flags.map((flag) => {
+    const content_ = contentOf.get(flag.id) ?? null;
     return {
       id: flag.id,
       group: groupSummary({ id: flag.groupId, name: flag.groupName }),
@@ -426,6 +477,51 @@ export async function assembleFlags(
           : null,
       reportedCopy: reportedCopy(flag, content.get(flag.postId)),
       can: flagCapabilities(flag, viewer),
+    };
+  });
+}
+
+/**
+ * WHERE A HIDDEN POST IS REVIEWED: its own row in the "Skjult" tab, for the
+ * reason `queuePermalink` gives.
+ */
+export function hiddenPermalink(groupId: number, postId: number): string {
+  return groupPath(groupId, `/admin/moderering?fane=post_hidden#skjult-${postId}`);
+}
+
+/** A page of the "Skjult" tab, complete: the queue's assembly, keyed by post. */
+export async function assembleHiddenPosts(
+  ctx: DataContext,
+  rows: HiddenPostRow[],
+  viewer: PostViewer,
+): Promise<HiddenPost[]> {
+  const { content, users } = await assembleModeratedContent(
+    ctx,
+    rows.map((row) => ({
+      key: row.postId,
+      postId: row.postId,
+      permalink: (groupId) => hiddenPermalink(groupId, row.postId),
+    })),
+    viewer,
+    rows.map((row) => row.hiddenById).filter((id): id is number => id != null),
+  );
+
+  return rows.map((row) => {
+    const embedded = content.get(row.postId) ?? null;
+    const unhide =
+      embedded?.state === "post"
+        ? embedded.post.can.unhide
+        : embedded?.state === "comment"
+          ? embedded.comment.can.unhide
+          : false;
+    return {
+      id: row.postId,
+      group: groupSummary({ id: row.groupId, name: row.groupName }),
+      hiddenAt: row.hiddenAt.toISOString(),
+      reason: row.hiddenReason,
+      hiddenBy: row.hiddenById == null ? null : (users.get(row.hiddenById) ?? null),
+      content: embedded,
+      can: { unhide },
     };
   });
 }

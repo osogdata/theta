@@ -29,7 +29,8 @@
     "dm:placeholder": "node --env-file-if-exists=.env --experimental-strip-types src/db/dm-jobs-main.ts placeholder",
     "openapi:dump": "node --experimental-strip-types scripts/dump-openapi.ts",
     "openapi:check": "pnpm openapi:dump && git diff --exit-code openapi.json",
-    "interop:admin": "node --env-file-if-exists=.env --experimental-strip-types tools/interop-admin.ts"
+    "interop:admin": "node --env-file-if-exists=.env --experimental-strip-types tools/interop-admin.ts",
+    "theta:message": "node --env-file-if-exists=.env --experimental-strip-types tools/theta-message.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1179.0",
@@ -54,7 +55,7 @@
     "oidc-provider": "9.15.1",
     "pg-boss": "^11.0.4",
     "pino-std-serializers": "7.1.0",
-    "postgres": "^3.4.7",
+    "postgres": "^4.2.0",
     "sanitize-html": "^2.18.2",
     "sharp": "^0.35.6",
     "undici": "^6.29.1",

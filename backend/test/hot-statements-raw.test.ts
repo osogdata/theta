@@ -422,8 +422,11 @@ describe("notificationCollapsedPage: raw = Drizzle", () => {
         expect(typeof first.primaryId).toBe("number");
         expect(first.memberIds.every((id) => typeof id === "number")).toBe(true);
         expect(typeof first.maxCreatedAt).toBe("string");
-        // Postgres's own text at the column's precision, not a JS Date.
-        expect(first.maxCreatedAt).toMatch(/^2026-11-20 10:\d\d:00\.123\+00$/);
+        // Postgres's own text at the column's precision (microseconds), not a
+        // JS Date, which would have cut it to milliseconds. (Under postgres.js
+        // 3.x the seed itself was cut to .123: it sent a string bound for a
+        // timestamptz through `new Date(x).toISOString()`. 4.x sends it as is.)
+        expect(first.maxCreatedAt).toMatch(/^2026-11-20 10:\d\d:00\.123456\+00$/);
       });
     }
   }
@@ -492,9 +495,11 @@ describe("groupActivityMarker: raw = Drizzle", () => {
   it("SQL text: the raw statement is the Drizzle one, character for character (bar whitespace)", async () => {
     const dialect = new PgDialect({ casing: "snake_case" });
     const expected = dialect.sqlToQuery(groupActivityMarkerSqlDrizzle(ada.id)).sql;
-    let captured: { string?: string } | undefined;
+    // postgres.js 4.x: a query's text is `statement.string` once it has run.
+    type Captured = { statement?: { string?: string } | null };
+    let captured: Captured | undefined;
     await withData(viewerOf(ada), async (ctx) => {
-      const real = txSql(ctx) as unknown as (...a: unknown[]) => { string?: string };
+      const real = txSql(ctx) as unknown as (...a: unknown[]) => Captured;
       const client = Object.assign((...a: unknown[]) => (captured = real(...a)), { unsafe: () => {} });
       // Inherits from the real transaction, so src/db/tx-sql.ts still sees a PgTransaction.
       const tx = Object.create(ctx.tx, { session: { value: { client } } });
@@ -502,8 +507,9 @@ describe("groupActivityMarker: raw = Drizzle", () => {
     });
     const norm = (s: string) =>
       s.replace(/\s+/g, " ").replace(/\( /g, "(").replace(/ \)/g, ")").trim();
-    expect(captured?.string).toBeDefined();
-    expect(norm(captured!.string!)).toBe(norm(expected));
+    const text = captured?.statement?.string;
+    expect(text).toBeDefined();
+    expect(norm(text!)).toBe(norm(expected));
   });
 
   it("member, non-member, follower, author, anonymous: across a series of posts", async () => {

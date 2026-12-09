@@ -3,7 +3,9 @@ import {
   __resetRouteHistory,
   markPopNavigation,
   recordRoute,
+  rememberTitle,
   routeBefore,
+  titleOf,
 } from "@/lib/routeHistory";
 
 /**
@@ -81,5 +83,19 @@ describe("routeHistory", () => {
     expect(markPopNavigation(POST)).toBe(false);
     recordRoute("/grupper/ddf/opslag/8");
     expect(routeBefore("/grupper/ddf/opslag/8")).toBe(POST);
+  });
+});
+
+describe("the name of the page a link left (OSO-1923)", () => {
+  beforeEach(() => __resetRouteHistory());
+
+  it("is the tab's text without the count and Theta's name", () => {
+    rememberTitle("/om", "(3) Om Theta | Theta");
+    expect(titleOf("/om")).toBe("Om Theta");
+  });
+
+  it("is nothing for a page whose tab only says Theta", () => {
+    rememberTitle("/feed", "Theta");
+    expect(titleOf("/feed")).toBeNull();
   });
 });

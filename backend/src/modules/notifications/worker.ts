@@ -35,6 +35,7 @@ const RETIRED_SCHEDULES: readonly string[] = [
 ];
 import { notificationsConfig } from "./config.ts";
 import {
+  jobQueue,
   QUEUES,
   setJobQueue,
   type EnqueueOptions,
@@ -197,11 +198,18 @@ export class PgBossQueue implements JobQueue {
    */
   readonly sendInTx: NonNullable<JobQueue["sendInTx"]>;
 
-  constructor(instance: PgBoss, options: { inTx?: boolean } = {}) {
+  /** The instance's schema, which pg-boss keeps private; for `pullEarlier`. */
+  readonly #schema: string;
+
+  constructor(instance: PgBoss, options: { inTx?: boolean; schema?: string } = {}) {
     this.#instance = instance;
+    this.#schema = options.schema ?? config().PGBOSS_SCHEMA;
     this.sendInTx = options.inTx
       ? async (ctx, queue, data, sendOpts = {}) =>
-          (await instance.send(queue, data, { ...sendOptions(sendOpts), db: transactionDb(ctx.tx) })) != null
+          (await instance.send(queue, data, {
+            ...sendOptions(withSingletonKey(queue, data, sendOpts)),
+            db: transactionDb(ctx.tx),
+          })) != null
       : async (ctx, queue, data, sendOpts) => {
           const queued = afterCommit(ctx.tx, async () => void (await this.send(queue, data, sendOpts)));
           if (!queued) {
@@ -218,8 +226,47 @@ export class PgBossQueue implements JobQueue {
     data: Record<string, unknown>,
     options: EnqueueOptions = {},
   ): Promise<boolean> {
-    // pg-boss answers null for a send its singleton rules dropped.
-    return (await this.#instance.send(queue, data, sendOptions(options))) != null;
+    const keyed = withSingletonKey(queue, data, options);
+    const key = keyed.singletonKey;
+    // pg-boss answers null for a send its singleton rules dropped. Dropped,
+    // a `pullEarlier` send moves the job waiting under its key up instead.
+    // That job can start between the two, freeing the slot, and another can
+    // take the slot before the next try: three rounds, then give up.
+    for (let round = 0; round < 3; round++) {
+      if ((await this.#instance.send(queue, data, sendOptions(keyed))) != null) return true;
+      if (!options.pullEarlier || key == null) return false;
+      if ((await this.#pullEarlier(queue, [key], options.startAfterSeconds ?? 0)).waiting.has(key)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Start the jobs waiting under `keys` no later than `seconds` from now, and
+   * say which keys have one waiting (moved or already early enough). Only the
+   * rows it moves are written; the WHERE is the `short` policy's partial
+   * unique index (`job_i1`), so it is an index lookup per key.
+   */
+  async #pullEarlier(
+    queue: QueueName,
+    keys: string[],
+    seconds: number,
+  ): Promise<{ waiting: Set<string> }> {
+    const { rows } = await this.#instance.getDb().executeSql(
+      `WITH waiting AS (
+         SELECT id, singleton_key, start_after > now() + make_interval(secs => $3) AS late
+           FROM ${this.#schema}.job
+          WHERE name = $1 AND COALESCE(singleton_key, '') = ANY($2::text[])
+            AND state = 'created' AND policy = 'short'
+       ), moved AS (
+         UPDATE ${this.#schema}.job j
+            SET start_after = now() + make_interval(secs => $3)
+           FROM waiting w
+          WHERE j.id = w.id AND w.late AND j.name = $1 AND j.state = 'created'
+       )
+       SELECT singleton_key AS key FROM waiting`,
+      [queue, keys, seconds],
+    );
+    return { waiting: new Set((rows as { key: string }[]).map((r) => r.key)) };
   }
 
   /**
@@ -230,7 +277,7 @@ export class PgBossQueue implements JobQueue {
   async sendMany(
     queue: QueueName,
     items: Record<string, unknown>[],
-    options: Pick<EnqueueOptions, "startAfterSeconds"> = {},
+    options: Pick<EnqueueOptions, "startAfterSeconds" | "pullEarlier"> = {},
   ): Promise<void> {
     if (items.length === 0) return;
     await this.#instance.insert(
@@ -238,6 +285,9 @@ export class PgBossQueue implements JobQueue {
       items.map((data) => ({
         name: queue,
         data,
+        // A duplicate key is skipped by the INSERT's ON CONFLICT DO NOTHING,
+        // and the rest of the statement still lands.
+        ...(SINGLETON_KEYS[queue] ? { singletonKey: SINGLETON_KEYS[queue](data) } : {}),
         // `insert` reads a string not ending in `Z` as an interval from now.
         ...(options.startAfterSeconds
           ? { startAfter: `${options.startAfterSeconds} seconds` }
@@ -247,6 +297,12 @@ export class PgBossQueue implements JobQueue {
         retryBackoff: true,
       })),
     );
+    // The keys the INSERT skipped have a job waiting; start those no later.
+    // Racing a job that starts meanwhile is left to the caller's next round.
+    const keyOf = SINGLETON_KEYS[queue];
+    if (options.pullEarlier && keyOf) {
+      await this.#pullEarlier(queue, [...new Set(items.map(keyOf))], options.startAfterSeconds ?? 0);
+    }
   }
 }
 
@@ -264,6 +320,7 @@ export class PgBossQueue implements JobQueue {
  *
  *   theta.mail    n=39   wait avg 1.28 s  max 4.35 s   run avg 0.006 s
  *   theta.email   n=17   wait avg 1.17 s  max 2.43 s   run avg 0.024 s
+ *   (theta.email: the per-notification mail queue, retired 2026-12-09)
  *   (every other queue, the same ~0.95–1.0 s avg / ~2.0 s max)
  *
  * The wait is ENTIRELY the poll — the run is three orders of magnitude
@@ -279,25 +336,48 @@ export class PgBossQueue implements JobQueue {
  * per message. (It used to be `batchSize: 5`, which pg-boss settled as a
  * unit: one failed mail re-sent the ones before it.)
  *
- * `theta.mail` RUNS THREE AT ONCE, `theta.email` ONE. Prod sends over
- * Resend's HTTP API at ~0.7 s a message, so a serial `theta.mail` drained a
- * 500-job fan-out in about six minutes — with every login code behind it.
- * Urgent kinds now jump the queue (`URGENT_MAIL_KINDS`, mail/outbox.ts) and
- * three in flight cut the drain to about two. Resend documents 10 requests a
- * second per team (2026-11): three here (~4/s), one bundled-notification
- * flush and the digest sweep stay under it on the single worker replica, and
- * `ResendApiTransport` waits out a 429 rather than failing the job if the
- * team's limit turns out lower.
- * `theta.email` stays serial: it is the bundled notification mail and nobody
- * is waiting on it. Over SMTP (not prod) `maxConnections: 5` gives each of the
- * five possible senders — three here, `theta.email`, the digest sweep — a
- * connection of its own. Five minutes is far past nodemailer's own timeouts (OSO-574): a backstop,
- * not a budget.
+ * HOW MANY RUN AT ONCE is each pool's own comment: `theta.mail` a Resend
+ * batch (TRANSACTIONAL_MAIL_POOL), the notification mail eight (EMAIL_POOL).
+ * It was three and one when a serial `theta.mail` at ~0.7 s a message drained
+ * a 500-job fan-out in six minutes, with every login code behind it; urgent
+ * kinds jump the queue since (`URGENT_MAIL_KINDS`, mail/outbox.ts). Resend's
+ * limit, 10 requests a second per team (2026-11), no longer depends on these
+ * numbers: `ResendBatchTransport` posts from one paced loop per process, and
+ * `ResendApiTransport` waits out a 429 rather than failing the job.
+ * Over SMTP (not prod) `maxConnections: 5` gives each of the five possible
+ * senders a connection of its own. Five minutes is far past nodemailer's own
+ * timeouts (OSO-574): a backstop, not a budget.
  */
 const MAIL_POOL: PoolOptions = { concurrency: 1, idleMs: 1_000, timeoutMs: 5 * 60_000 };
+/**
+ * THE NOTIFICATION MAIL RUNS EIGHT AT ONCE, one per member at a time. On
+ * 2026-12-08 the queue before `theta.email-flush`, `theta.email` with one job
+ * per notification and worked serially, fell half a day behind on runs that
+ * found nothing due. `theta.email-flush` keeps one waiting job per member
+ * instead (service.ts `scheduleEmailFlush`).
+ *
+ * Keyed by member, because `takeEmailBatchForJob` takes a per-member advisory
+ * lock: two runs for one member side by side would only hold two connections
+ * while one waits. Ten, not more, for the reason the push pool gives below:
+ * each run's reads share the process's ten-connection pool. The sends cannot
+ * outrun Resend's limit however many run, since `ResendBatchTransport` posts
+ * from one paced loop per process.
+ */
+const EMAIL_POOL: PoolOptions = {
+  ...MAIL_POOL,
+  concurrency: 8,
+  serializeBy: (data) => (data.userId == null ? undefined : String(data.userId)),
+};
+/**
+ * 100 IN FLIGHT since the Resend batch endpoint (2026-12-07): the transport
+ * gathers what the pool has in flight into one POST of up to 100
+ * (`ResendBatchTransport`, mail/transport.ts), so the pool's concurrency is
+ * now the batch size, not the number of HTTP requests. Three in flight would
+ * make batches of three.
+ */
 const TRANSACTIONAL_MAIL_POOL: PoolOptions = {
   ...MAIL_POOL,
-  concurrency: 3,
+  concurrency: 100,
   // One recipient's mails stay in order: a second login code must land above
   // the first, which it cancelled. See `PoolOptions.serializeBy`.
   serializeBy: (data) => (typeof data.to === "string" ? data.to.trim().toLowerCase() : undefined),
@@ -343,7 +423,7 @@ export const WORK_OPTIONS: Partial<Record<QueueName, PgBoss.WorkOptions>> = {
 export const POOLS: Partial<Record<QueueName, PoolOptions>> = {
   [QUEUES.push]: { concurrency: 20, idleMs: 250, timeoutMs: 60_000 },
   [QUEUES.mail]: TRANSACTIONAL_MAIL_POOL,
-  [QUEUES.email]: MAIL_POOL,
+  [QUEUES.emailFlush]: EMAIL_POOL,
   // OSO-1442: one per member who read something, so a busy @alle's reads
   // would queue for half an hour on pg-boss's one-job-per-poll loop.
   [QUEUES.badgeSync]: { concurrency: 5, idleMs: 1_000, timeoutMs: 30_000 },
@@ -370,7 +450,30 @@ export const POOLS: Partial<Record<QueueName, PoolOptions>> = {
  */
 export const QUEUE_OPTIONS: Partial<Record<QueueName, Omit<PgBoss.Queue, "name">>> = {
   [QUEUES.bunnyMigration]: { policy: "exclusive" },
+  // `short`: unique among the queue's WAITING jobs only. A member whose flush
+  // is already running can still get the next one queued behind it.
+  [QUEUES.emailFlush]: { policy: "short" },
 };
+
+/**
+ * THE SINGLETON KEY OF EVERY JOB ON A QUEUE, from its data. Set by
+ * `PgBossQueue` on every send to that queue, so no caller can leave it off: a
+ * job without one on a `short` queue is keyed '' and would be the only job
+ * the whole queue could have waiting.
+ */
+export const SINGLETON_KEYS: Partial<Record<QueueName, (data: Record<string, unknown>) => string>> = {
+  [QUEUES.emailFlush]: (data) => String(data.userId),
+};
+
+/** `options` with the queue's own singleton key, when it has one. */
+function withSingletonKey(
+  queue: QueueName,
+  data: Record<string, unknown>,
+  options: EnqueueOptions = {},
+): EnqueueOptions {
+  const key = SINGLETON_KEYS[queue];
+  return key ? { ...options, singletonKey: key(data) } : options;
+}
 
 /**
  * QUEUES THE MEMBERS' WORKER NEVER TOUCHES. Each is worked by a process of its
@@ -396,6 +499,9 @@ export interface StartOptions {
    */
   only?: QueueName;
 }
+
+/** pg pool options pg-boss passes through; see the note in pgBossOptions. */
+const PG_BOSS_POOL = { connectionTimeoutMillis: 10_000, keepAlive: true };
 
 /**
  * The pg-boss constructor options this service runs with — exported so that a
@@ -437,6 +543,17 @@ export function pgBossOptions(
      */
     schedule: options.schedule ?? work,
     max: 4,
+    /**
+     * pg's default is to wait for a connection forever. During a switchover
+     * the rw Service can point at an instance that is gone, and a connect
+     * then hangs for the kernel's SYN timeout (minutes): the boot, or its
+     * retry (boot-retry.ts), sits there while the pod has no queue. Fail fast
+     * and let the retry try again; keepAlive notices a peer that vanished
+     * without a reset. pg-boss hands its whole config to `new pg.Pool()`
+     * (pg-boss src/db.js) but its types list only some pool options, hence
+     * the spread.
+     */
+    ...PG_BOSS_POOL,
   };
 }
 
@@ -543,9 +660,28 @@ async function grantEnqueueToRequestRole(instance: PgBoss): Promise<boolean> {
   }
 }
 
+/**
+ * Open the queue and, per `options`, work it and schedule its crons.
+ *
+ * THE JOB QUEUE IS ARMED PART-WAY THROUGH (see `bootNotificationJobs`), so a
+ * boot that throws after that point would leave `jobQueue()` on an instance
+ * the caller is about to stop: every enqueue would then throw on a closed
+ * pool instead of reaching `UnconfiguredQueue`'s defined drop-and-warn.
+ * Whatever was installed before the boot is put back.
+ */
 export async function startNotificationJobs(
   options: StartOptions = {},
 ): Promise<PgBoss> {
+  const previousQueue = jobQueue();
+  try {
+    return await bootNotificationJobs(options);
+  } catch (err) {
+    setJobQueue(previousQueue);
+    throw err;
+  }
+}
+
+async function bootNotificationJobs(options: StartOptions): Promise<PgBoss> {
   if (boss) return boss;
 
   // This boot's own flag — see `stopRequested`. A stop that was asked for
@@ -609,6 +745,18 @@ export async function startNotificationJobs(
   }
 
   const inTx = await grantEnqueueToRequestRole(instance);
+  // BEFORE the first worker or pool, not after the schedules: a job that
+  // runs during the rest of the boot and queues a follow-up (the mail
+  // flush's come-back) would otherwise reach UnconfiguredQueue, which drops
+  // it ("theta.email-flush was enqueued but no queue is configured" on every
+  // worker boot, 2026-12-09). Every queue exists by now.
+  //
+  // `stopRequested` AGAIN, for a stop that landed during the queue
+  // declarations or the grant: the check after `start()` cannot see it, and
+  // arming after the shutdown is what OSO-667 forbids. If anything below
+  // throws, `startNotificationJobs` puts the previous queue back.
+  if (stopRequested) throw new Error("queue stopped during boot");
+  setJobQueue(new PgBossQueue(instance, { inTx }));
 
   const works = (queue: QueueName) =>
     options.only ? queue === options.only : !DEDICATED_QUEUES.has(queue);
@@ -701,7 +849,6 @@ export async function startNotificationJobs(
   }
 
   boss = instance;
-  setJobQueue(new PgBossQueue(instance, { inTx }));
   // theta_queue_jobs, from the process that works the queues (src/lib/metrics.ts).
   if (work && !options.only) {
     const names = new Set<string>(Object.values(QUEUES));

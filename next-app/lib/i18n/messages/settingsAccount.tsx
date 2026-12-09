@@ -66,7 +66,7 @@ export default defineMessages({
     securityHeading: "Isumannaallisaaneq",
     password: "Isissutissaq",
     passwordHint: "Isissutissat taarseruk",
-    noPasswordHint: "E-mailikkut linkimik isertarputit. Isissutissamik toqqaasinnaavutit.",
+    noPasswordHint: "Mailinni linki atorlugu isissaatit. Isissutissamik toqqaasinnaavutit.",
     choose: "Toqqaruk",
     change: "Taarseruk",
     dangerZone: "Kontot peeruk",
@@ -75,6 +75,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "choose", "dangerZone", "nameHint", "noPasswordHint", "userId", "userIdHint",
+    "nameHint",
   ],
 });

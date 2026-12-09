@@ -1,4 +1,4 @@
-import type { components, Me } from "@theta/api-client";
+import type { components, EntityId, Me } from "@theta/api-client";
 import { thetaApi, dataOf, unwrapV1 } from "./theta";
 import type { QueryClient } from "@tanstack/react-query";
 import { clearDrafts } from "@/lib/hooks/useDraft";
@@ -320,13 +320,17 @@ export const dataExportDownloadUrl = (id: number) => `/api/v1/me/data-exports/${
 
 /**
  * Delete my account — immediately, with no undo (OSO-692). The same proof as
- * `changePassword`, and the same field-level `422` for a wrong one; a `409`
- * names the groups the caller is the only admin of. On success the session is
+ * `changePassword`, and the same field-level `422` for a wrong one.
+ * `deleteGroupIds` confirms that the groups the caller is the only admin of go
+ * with the account; one it leaves out is a `409` naming it. On success the session is
  * gone server-side and the cookie cleared, so this also drops what the
  * browser kept, as signing out does.
  */
-export async function deleteAccount(proof: AccountProof, queryClient: QueryClient): Promise<void> {
-  unwrapV1<null>(await thetaApi.http.DELETE("/me", { body: proof }));
+export async function deleteAccount(
+  body: AccountProof & { deleteGroupIds?: EntityId<"group">[] },
+  queryClient: QueryClient,
+): Promise<void> {
+  unwrapV1<null>(await thetaApi.http.DELETE("/me", { body }));
   await clearLocalState(queryClient);
 }
 
@@ -358,6 +362,8 @@ export async function requestSignup(input: {
   lastName: string;
   email: string;
   password: string;
+  /** The key an earlier 202 gave this browser: its earlier codes keep working, and the same key comes back. */
+  request?: string;
 }): Promise<string> {
   return dataOf<{ request: string }>(await thetaApi.http.POST("/signup-requests", { body: input })).request;
 }
@@ -365,11 +371,15 @@ export async function requestSignup(input: {
 /**
  * Open sign-up, step two: the code from the mail. Makes the account (or signs
  * an existing one in) and answers the session. Every refusal is one `401
- * invalidCredentials`, on purpose.
+ * invalidCredentials`, on purpose; its `fields[0].code` says why (`wrong`,
+ * `expired`, `replaced`, `tooManyTries`).
  */
-export async function redeemSignupCode(email: string, code: string, request: string): Promise<Me> {
+/** `personalLink`: the friend's personal invitation link the sign-up began from, which records who invited. */
+export async function redeemSignupCode(email: string, code: string, request: string, personalLink?: string): Promise<Me> {
   return dataOf<AuthenticatedSession>(
-    await thetaApi.http.POST("/signup-requests/redeem-code", { body: { email, code, request } }),
+    await thetaApi.http.POST("/signup-requests/redeem-code", {
+      body: { email, code, request, ...(personalLink ? { personalLink } : {}) },
+    }),
   ).user;
 }
 

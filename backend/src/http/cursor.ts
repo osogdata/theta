@@ -60,6 +60,12 @@ export interface CursorPosition {
    * predicate cannot be one row-value comparison.
    */
   unpinned: boolean;
+  /**
+   * A leading sort RANK, ascending, for a sort with more than two leading
+   * groups: the member list's admins, then moderators, then members. Absent
+   * where a sort has none.
+   */
+  rank?: number;
   /** The sort column's value on that row, rendered as text. */
   key: string;
   id: number;
@@ -68,6 +74,7 @@ export interface CursorPosition {
 const BlobSchema = z.object({
   f: z.string(),
   u: z.boolean(),
+  r: z.number().int().optional(),
   k: z.string(),
   i: z.number().int().positive(),
 });
@@ -90,6 +97,7 @@ export function encodeCursor(fingerprint: string, position: CursorPosition): str
   const blob = JSON.stringify({
     f: fingerprint,
     u: position.unpinned,
+    ...(position.rank !== undefined ? { r: position.rank } : {}),
     k: position.key,
     i: position.id,
   });
@@ -125,7 +133,12 @@ export function decodeCursor(raw: string, fingerprint: string): CursorPosition {
   if (!blob.success) throw new Problem("cursorMismatch");
   if (blob.data.f !== fingerprint) throw new Problem("cursorMismatch");
 
-  return { unpinned: blob.data.u, key: blob.data.k, id: blob.data.i };
+  return {
+    unpinned: blob.data.u,
+    ...(blob.data.r !== undefined ? { rank: blob.data.r } : {}),
+    key: blob.data.k,
+    id: blob.data.i,
+  };
 }
 
 /** `?limit=`, clamped by the schema and defaulted here so one number exists. */

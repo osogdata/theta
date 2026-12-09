@@ -110,7 +110,7 @@ export default defineMessages({
     requestToAttend: "Peqataanissamut qinnuteqarit",
     requestDialogTitle: "Peqataanissamut qinnuteqarit",
     requestDialogIntro:
-      "Pisussaq qaaqqusissummik peqataaffigineqarsinnaavoq. Aaqqissuussisut qinnuteqaatit tigussavaat, sapinngisamillu piaarnerpaamik akissavaatsit.",
+      "Pisussami qaaqqusat peqataassapput. Aaqqissuussisut qinnuteqaatit tigussavaat piaartumillu akiumaarlutit.",
     noteLabel: "Aaqqissuussisunut allagaaraq (pisariaqanngitsoq)",
     questionLabel: (question) => `${question} (pisariaqanngitsoq)`,
     noteCount: (used, max) => `${used}/${max}`,
@@ -119,12 +119,11 @@ export default defineMessages({
     sending: "Nassiunneqarpoq…",
     cancel: "Unitsiguk",
 
-    pendingHeading: "Qinnuteqaatit aaqqissuussisut akissuteqarnissaannik utaqqivoq",
+    pendingHeading: "Qinnuteqaatinni utaqqisaapput aaqqissuisut akissuteqarnissaat",
     yourNote: "Allagaaqqat",
     withdrawRequest: "Qinnuteqaat tunuartiguk",
-    // Unreviewed Greenlandic (2026-10-30).
     otherEmailHint:
-      "E-mailimut isernermi atukkannit allaanerusumut qaaqqusaavit? Taava Theta-p qaaqqusissut takusinnaanngilaa. Aaqqissuussisut akissuteqarnissaat utaqqiuk, imaluunniit toqqaannartumik attavigikkit.",
+      "E-maili alla isersimaffiginngisat atorlugu qaaqqusaavit? Taamaappat Thetap qaaqqusissut takusinnaanngilaa. Aaqqissuussisut akissutaat utaqqiuk iml. toqqarlugit attavigikkit.",
     withdrawing: "Tunuartinneqarpoq…",
     requestWithdrawn: "Qinnuteqaatit tunuartinneqarpoq.",
 
@@ -132,26 +131,17 @@ export default defineMessages({
     messageFromOrganisers: "Aaqqissuussisunit allagaaraq",
 
     requestConflict: "Iluatsinngilaq. Qupperneq nutarterneqarpoq, qanoq inissisimanerit takusinnaaqqullugu.",
-    approvalRequired: "Pisussaq qaaqqusissummik peqataaffigineqarsinnaavoq. Peqataanissamut qinnuteqarsinnaavutit.",
+    approvalRequired: "Pisussamut qaaqqusat peqataasinnaapput. Peqataarusullutit qinnuteqarsinnaavutit.",
     somethingWentWrong: "Ajutoorpoq. Misileeqqigit.",
 
     attendeesForInvited: "Aaqqissuussisut peqataasullu kisimik takusinnaavaat kikkut peqataanersut.",
 
     signupInviteOnlyIntro:
-      "Pisussaq qaaqqusissummik peqataaffigineqarsinnaavoq. E-mailit qaaqqusisani allattorsimanngippat, nalunaarnerit qinnuteqaatinngussaaq, aaqqissuussisut akuerisassaannik.",
+      "Pisussamut qaaqqusaasut peqataassapput. E-mailit qaaqqusaasut allattorsimaffianniinngippat peqataaniarlutit nalunaarnerit qinnuteqaatinngussaaq, aaqqissuussisunit akuerineqartussaq.",
 
     requestSentHeading: "Qinnuteqaatit nassiunneqarpoq",
     requestSentBody:
-      "Pisussaq qaaqqusissummik peqataaffigineqarsinnaavoq, e-mailillu nalunaarfigisat allattorsimanngilaq. E-mailimut allamut qaaqqusaasimaguit, aaqqissuussisut akissuteqarnissaat utaqqiuk, imaluunniit toqqaannartumik attavigikkit. Qinnuteqaatit pisussap quppernerani takusinnaavat.",
-    toEvent: "Pisussamut ingerlaqqit",
+      "Pisussamut qaaqqusaasut peqataassapput, e-mailikkullu nalunaarsimanerit allattorsimaffimmi ilaanngilaq. E-maili alla atorlugu qaaqqusaasimaguit aaqqissuisunit akissutisinissat utaqqiuk iml. toqqarlugit attavigikkit. Qinnuteqaatit pisussap quppernerani takusinnaavat.",
+    toEvent: "Pisussaq naniuk",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "approvalRequired", "attendeesForInvited", "declinedHeading", "inviteOnly",
-    "messageFromOrganisers", "noteCount", "noteLabel", "noteLimit", "otherEmailHint",
-    "pendingHeading", "questionLabel", "requestConflict", "requestDialogIntro",
-    "requestDialogTitle", "requestSentBody", "requestSentHeading", "requestToAttend",
-    "requestWithdrawn", "sendRequest", "sending", "signupInviteOnlyIntro", "somethingWentWrong",
-    "toEvent", "withdrawRequest", "withdrawing", "youAreInvited", "yourNote",
-  ],
 });

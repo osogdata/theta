@@ -97,6 +97,17 @@ export function FeedbackIcon({ size = 24, color, stroke = 1.5 }: IconProps & { s
   );
 }
 
+/** Ofte stillede spørgsmål: Lucide's circle-help, the web's FAQ_GLYPH (HeaderIcons), at the app's 1.5 line. */
+export function FaqIcon({ size = 24, color, stroke = 1.5 }: IconProps & { stroke?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={(stroke * 24) / size} strokeLinecap="round" strokeLinejoin="round">
+      <Circle cx="12" cy="12" r="10" />
+      <Path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+      <Path d="M12 17h.01" />
+    </Svg>
+  );
+}
+
 /**
  * People in a group: Feather's "users", the web's GROUP_GLYPH (HeaderIcons).
  * Drawn, not the icon font, so its line can match FeedbackIcon's beside it:

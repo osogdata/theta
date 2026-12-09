@@ -79,6 +79,13 @@ GET /notifications/{id} added the new `joined_via_sub_group` enum value to the `
 # OSO-1527's `group_report_resolved` (the reporter: Theta's team has looked at your report of a group), the same way.
 GET /notifications added the new `group_report_resolved` enum value to the `data/anyOf[subschema #1]/items/notificationType` response property for the response status `200`
 GET /notifications/{id} added the new `group_report_resolved` enum value to the `data/notificationType` response property for the response status `200`
+# OSO-1595's three: Theta's staff removed your content, removed something in your group, closed your report.
+GET /notifications added the new `content_removed_by_theta` enum value to the `data/anyOf[subschema #1]/items/notificationType` response property for the response status `200`
+GET /notifications/{id} added the new `content_removed_by_theta` enum value to the `data/notificationType` response property for the response status `200`
+GET /notifications added the new `group_content_removed_by_theta` enum value to the `data/anyOf[subschema #1]/items/notificationType` response property for the response status `200`
+GET /notifications/{id} added the new `group_content_removed_by_theta` enum value to the `data/notificationType` response property for the response status `200`
+GET /notifications added the new `content_report_resolved` enum value to the `data/anyOf[subschema #1]/items/notificationType` response property for the response status `200`
+GET /notifications/{id} added the new `content_report_resolved` enum value to the `data/notificationType` response property for the response status `200`
 # OSO-1341's `recipient_setting` on the messaging verdict ("<Navn> modtager kun beskeder fra folk,
 # de deler en gruppe med"). `reason` is a D15 open enum, and no shipped client reads it: mobile and
 # next-app on main act on `canMessage` alone, and the clients that name the new value ship with it.
@@ -132,3 +139,6 @@ GET /notifications/{id} added the new `event_post` enum value to the `data/notif
 POST /uploads added `subschema #9, subschema #10` to the `data/scope/anyOf[#/components/schemas/UploadScope]` response property `oneOf` list for the response status `201`
 POST /uploads/video added `subschema #9, subschema #10` to the `data/upload/scope/anyOf[#/components/schemas/UploadScope]` response property `oneOf` list for the response status `201`
 GET /uploads/{id} added `subschema #9, subschema #10` to the `data/scope/anyOf[#/components/schemas/UploadScope]` response property `oneOf` list for the response status `200`
+# A message from Theta (`theta_message`), the same way.
+GET /notifications added the new `theta_message` enum value to the `data/anyOf[subschema #1]/items/notificationType` response property for the response status `200`
+GET /notifications/{id} added the new `theta_message` enum value to the `data/notificationType` response property for the response status `200`

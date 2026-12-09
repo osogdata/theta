@@ -306,15 +306,15 @@ const kl: typeof da = {
 
   inviteTitle: "Eqimattannut inunnik qanoq qaaqqusisinnaavit",
   inviteIntro:
-    "Oqinnerpaavoq linki, ilagerusutannut nassiussallugu, imaluunniit QR-kode, oqarasuaammikkut scannerisinnaasaat.",
+    "Oqinnerpaavoq linki, ilagerusutannut nassiussallugu, imaluunniit QR-kodi, oqarasuaammikkut scannerisinnaasaat.",
   inviteWeb1: "Eqimattamut ikaarit, **Inviter** tooruk.",
   inviteApp1: "Eqimattamut ikaarit, **Inviter** tooruk.",
   inviteWeb2: "**Linkimik pilersitsigit** tooruk.",
   inviteApp2: "**Linkimik pilersitsigit** tooruk.",
   inviteWeb3:
-    "**Assiliuk** tooruk, linkilu e-mailikkut, sms-ikkut imaluunniit oqaloqatigiiffissinni nassiuguk. Saniatsinniippata **QR-kode** tooruk scannerisitsillugillu.",
+    "**Assiliuk** tooruk, linkilu e-mailikkut, sms-ikkut imaluunniit oqaloqatigiiffissinni nassiuguk. Saniatsinniippata **QR-kodi** tooruk scannerisitsillugillu.",
   inviteApp3:
-    "**Linki siammaruk** tooruk sms-ikkut, e-mailikkut app-imilluunniit allamit nassiussallugu. Saniatsinniippata **QR-kode** tooruk scannerisitsillugillu.",
+    "**Linki siammaruk** tooruk sms-ikkut, e-mailikkut app-imilluunniit allamit nassiussallugu. Saniatsinniippata **QR-kodi** tooruk scannerisitsillugillu.",
   inviteStep4: "Inuk Theta-mi peqareersimappat aamma aqqa **Inummik qaaqqusigit** ataani allassinnaavat. Aamma Theta-mi suli peqanngitsup e-mailiata najugaa allassinnaavat.",
   inviteNote: "Eqimattani matoqqasuni isertorsimasunilu aqutsisut kikkut qaaqqusisinnaanersut aalajangertarpaat. Aallaqqaammut aqutsisut kisimik. **Aqutsineq** › **Qaaqqusissutit** ataani allanngortinneqarsinnaavoq.",
 
@@ -349,9 +349,9 @@ const kl: typeof da = {
   dmAppInvite1: "Kimilluunniit toqqaanngikkallarlutit **Eqimattatut oqaloqatigiinneq nutaaq** tooruk.",
   dmAppInvite2: "Oqaloqatigiinneq aqqissiuk, **Oqaloqatigiinnermik pilersitsigit** tooruk.",
   dmWebInvite2:
-    "Linki assiliguk nassiullugulu, imaluunniit QR-kode scannerisitsiuk. Theta-mi nalunaarsoreerunik oqaloqatigiinnermut ilanngussapput.",
+    "Linki assiliguk nassiullugulu, imaluunniit QR-kodi scannerisitsiuk. Theta-mi nalunaarsoreerunik oqaloqatigiinnermut ilanngussapput.",
   dmAppInvite3:
-    "**Linki siammaruk** tooruk, imaluunniit QR-kode scannerisitsiuk. Theta-mi nalunaarsoreerunik oqaloqatigiinnermut ilanngussapput.",
+    "**Linki siammaruk** tooruk, imaluunniit QR-kodi scannerisitsiuk. Theta-mi nalunaarsoreerunik oqaloqatigiinnermut ilanngussapput.",
 
   chatTitle: "Eqimattamut chat-imik qanoq aallartitsisinnaavit",
   chatIntro: "Eqimattap oqaloqatigiinnera eqimattap ilaasortaasa tamarmik oqaloqatigiiffiat. Eqimattami ilivittut **Eqimattat oqaloqatigiinnerat**-iuvoq. Eqimattap aqutsisuata kisimi ikisinnaavaa.",

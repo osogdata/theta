@@ -1471,7 +1471,8 @@ export function SideMenu({
           : // A row's own 10px inset plus these 6px and the border: its picture
             // stands 17px in, as a post's text does in its card.
             // 288px, then 320px from `roomy` — its column's widths (`MENU_COLUMN`, OSO-1008).
-            "w-72 roomy:w-80 h-[calc(100vh-5.5rem)] flex gap-2 pt-2.5 pb-1.5 px-1.5 bg-surface border border-border rounded-card",
+            // Its height: the screen less the 57px header (56 and its edge line) and 16px above and below.
+            "w-72 roomy:w-80 h-[calc(100vh-5.5625rem)] flex gap-2 pt-2.5 pb-1.5 px-1.5 bg-surface border border-border rounded-card",
         !inDrawer && isFolded && "overflow-hidden",
       )}
     >

@@ -158,6 +158,7 @@ export function serializeAdminFeedback(input: {
     imageUrls,
     transcript: row.transcript,
     transcribedAt: row.transcribedAt?.toISOString() ?? null,
+    clientInfo: row.clientInfo,
     status: row.status,
     linearIssueIdentifier: row.linearIssueIdentifier,
     linearIssueUrl: row.linearIssueUrl,

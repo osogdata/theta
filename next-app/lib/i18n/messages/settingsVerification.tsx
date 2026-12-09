@@ -73,12 +73,7 @@ export default defineMessages({
     removing: "Peerneqarpoq…",
     notVerified: "Suli uppernarsarneqanngilaq",
     notVerifiedHint: "Profilinni ilisarnaammik piniarlutit kinaassutsit uppernarsaruk",
-    intro:
-      "Inuk piviusuunerit MitID atorlugu uppernarsaruk. Taamaalilluni profilit piviunngitsut ikinnerulissapput, inuk ataaseq kontomik ataatsimik peqassaaq, nakkutigineqarnanilu toqqissisimasoqarsinnaavoq, kinaanerit paasinagu.",
-    introMore: "Sooq taamaannersoq paasissutissatillu qanoq atortarnerivut atuaruk",
+    intro: "Illiunerit MitID atorlugu uppernarsaruk. Taamaaliornikkut profilini salloqittaatit ikinnerulissapput, konto ataaseq inummut ataatsimut aamma nakkutigineqarnak toqqissisimasinnaalissaatit, kinaanerit paasitinngikkaluarlugu.",
+    introMore: "Sooq taamaannersoq paasissutissallu ilinnut tunngasut qanoq pisarnerigut atuakkit",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "intro", "introMore",
-  ],
 });

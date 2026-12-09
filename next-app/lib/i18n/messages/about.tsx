@@ -40,6 +40,7 @@ export default defineMessages({
     beta: "Theta er ikke færdig. Det, du ser her, er den første version. Vi kalder den Theta Beta. Nu skal vi udvikle den videre sammen med fonde, foreninger, digitale frivillige og alle jer, der bruger platformen.",
     guideLink: "Brugervejledning: Sådan kommer du i gang",
     privacyLink: "Læs om, hvordan vi håndterer dine data",
+    termsLink: "Læs vilkårene for brug",
     accessibilityLink: "Følg vores arbejde med tilgængelighed",
 
     projectHeading: "Theta-projektet",
@@ -125,6 +126,7 @@ export default defineMessages({
     beta: "Theta isn’t finished. What you see here is the first version. We call it Theta Beta. Now we will continue the development along with foundations, associations, digital volunteers and all of you using the platform.",
     guideLink: "User guide: Getting started",
     privacyLink: "See how we handle your data",
+    termsLink: "Read the terms of use (Danish)",
     accessibilityLink: "Follow our work on accessibility",
 
     projectHeading: "The Theta project",
@@ -195,38 +197,39 @@ export default defineMessages({
     // Unreviewed Greenlandic (2026-12-04, OSO-1684): every key from here down to
     // `press` is a new text for the rebuilt page, drafted from existing kl wording.
     description:
-      "Theta suua, kikkut tunuliaqutaanersut, apeqqutinullu akulikitsumik apeqqutigineqartartunut akissutit.",
+      "Theta suua, kikkut tunuaniinnersut, apeqqutinullu akulikinnerpaamik apeqqutigineqartartunut akissutit.",
     heading: "Theta pillugu",
 
     platformHeading: "Theta-platformi",
     lastUpdated: (when: string) => `Kingullermik nutarterneqarpoq ${when}`,
     platformMission:
-      "Theta peqatigiiffiit digitaliusut oqallinnerlu tamanut ammasoq pillugit iluanaarniutaanngitsumik, demokratiskiusumillu piginneqatigiiffigineqartumik aaqqissuussaavoq: profileqanngitsoq salloqittaataasunik algoritmeqanngitsorlu isertortunik, akianiittorlu inuiaqatigiinni innuttaasuuvoq. Neriuutigaarput Theta piffissap ingerlanerani big tech-ip platformiinut taarsiussallugu aaqqissuussinermi sumiiffittut pingaarnertut.",
+      "Theta tassaavoq platformi iluanaarniutaanngitsoq demokratiskiusumillu pigineqartoq, peqatigiinnernut digitaliusunut tamanullu ammasumik oqallinnermut atugassaq: sumiiffik profilinik salloqittaatinik algoritminillu atuivallaalersitsisunik peqanngitsoq. Neriuppugut Theta piffissap ingerlanerani big tech-ip platformiinut taartaasinnaassasoq, danskit aaqqissuuffigisartagaattut pingaarnertut.",
     platformFeatures:
-      "Theta-mi eqimattani naapittarpusi, ammasuusinnaasuni, matoqqasuusinnaasuni isertortuusinnaasuniluunniit, allagarsiussat, oqaaseqaatit fiilillu ilanngullugit. Pisussanik peqataanissamut nalunaarfeqartunik pilersitsisinnaavusi saqqummersitsiviullu avataani naapissinnaallusi, aamma allagarsianik namminersortunik allaffigeqatigiissinnaavusi. Feed-it eqimattanit ilinnut tunngasunit allagarsiussanik takutitsivoq algoritmimit aalajangerneqanngitsunik, profilillu tamarmik uppernarsarsimapput, inuk piviusoq tunuaniittoq ilisimaqqullugu.",
-    beta: "Theta suli naammassinngilaq. Atugarisat versioniuvoq siulleq, aqutsisunillu, peqatigiiffinnik tamanillu platformimik atuisunik suleqateqarluni ineriartortinneqarpoq.",
+      "Theta-mi eqimattani naapittarpugut, tamanut ammasuusinnaasuni, matoqqasuusinnaasuni toqqortaasinnaasuniluunniit, allagarsiussanillu, oqaaseqaatinik allakkianillu siammarterisarluta. Pisussanik pilersitsisarpugut isiginnaarutillu avataani naapittarluta, oqariartuutinillu matoqqasunik imminnut allaffigeqatigiittarpugut. Saqqaata eqimattatit pillugit malinnaatittarpaatit, tigummiinnarniarnak, Theta-milu profilit uppernarsarneqartarnerisa qulakkeerpaa inuit piviusut attaveqarfigigitit.",
+    beta: "Theta suli naammassinngilaq. Maani takusat tassaavoq versioni siulleq. Theta Beta-mik taasarparput. Maanna aningaasaateqarfiit, peqatigiiffiit, digitalikkut kajumissutsiminnik sulisut ilissilu platformimik atuisut tamassi peqatigalusi ineriartorteqqissavarput.",
     guideLink: "Atuisunut ilitsersuut: Aallartinneq",
-    privacyLink: "Namminermut paasissutissat pillugit politikki",
-    accessibilityLink: "Atorneqarsinnaanermut nalunaarut",
+    privacyLink: "Paasissutissatit qanoq suliarisarnerivut atuaruk",
+    termsLink: "Atuinermut piumasaqaatit atuakkit (qallunaatut)",
+    accessibilityLink: "Tikinneqarsinnaassutsimik suliarput malinnaaffigiuk",
 
     projectHeading: "Theta-suliniut",
     projectOwners:
-      "Theta Foreningen Theta-mit pigineqarpoq, siulersuisunilu Røde Kors, Red Barnet DGI-lu ilaapput. Piginnittut 2028-mi minnerpaamik suliffeqarfiit 50-iulissapput.",
+      "Theta Foreningen Theta-mit pigineqarpoq, tassanilu Røde Kors, Red Barnet aamma DGI siulersuisuni ilaasortaapput. Piginnittut 2028-mi minnerpaamik kattuffinnut 50-inut amerlisinneqassapput.",
     projectStart:
-      "Suliniut Os & Data-mit aallartinneqarpoq, ukiuni siullerni Theta aqutsivigalugu ineriartortillugulu, CAISA, Det Nationale Center for AI i Samfundet, Københavns Universitet-imiittoq, suleqatigalugu. Danmarkimi aningaasaateqarfiit immikkoortoq siulleq, december 2026-imit december 2028-mut, akilerpaat.",
-    linkDescription: "Suliniummut nassuiaat (qallunaatut)",
-    linkTeam: "Theta-mi suliaqartut (qallunaatut)",
-    linkSupport: "Kikkut tapersersuinerat (qallunaatut)",
-    linkInterop: "Interoperabilitet: platformit oqaloqatigiittut (qallunaatut)",
+      "Suliniut Os & Data-mit aallartinneqarpoq, taassumalu ukiuni siullerni Theta aqullugulu ineriartortippaa, CAISA, Det Nationale Center for AI i Samfundet, Københavns Universitet-imiittoq, peqatigalugu. Danmarkimi aningaasaateqarfiit immikkoortoq siulleq, decembari 2026-imit decembari 2028-mut, akilerpaat.",
+    linkDescription: "Suliniutip nassuiaataa atuaruk (qallunaatut)",
+    linkTeam: "Theta-p tunuani sulisut takukkit (qallunaatut)",
+    linkSupport: "Kikkut tapersersuinersut takuuk (qallunaatut)",
+    linkInterop: "Interoperabilitet pillugu atuarnerugit (qallunaatut)",
 
     faqHeading: "Apeqqutit akulikitsumik apeqqutigineqartartut",
     faqIntro:
-      "Maani amerlanerpaanut akissutissarsisinnaavutit: kikkut tunuliaqutaanersut, Theta qanoq aningaasalersorneqarnersoq, paasissutissatit qanoq atortarnerivut, teknikkillu qanoq ataqatigiinnera.",
+      "Maani apeqqutit amerlanerpaat akissutissarsisinnaavatit: kikkut tunuaniinnersut, qanoq aningaasalersorneqarnersoq, paasissutissatit qanoq suliarisarnerivut, teknikkilu qanoq ataqatigiinnersoq.",
     faqTopics: "Sammisat",
-    questionCount: (n) => `apeqqutit ${n}`,
+    questionCount: (n) => (n === 1 ? "apeqqut 1" : `apeqqutit ${n}`),
 
     appHeading: "App aajuk",
-    appButton: "Theta qanoq aassanerlugu",
+    appButton: "Theta-app ima aasinnaavat",
 
     versionHeading: "Versioni",
     versionWeb: "Web",
@@ -235,24 +238,24 @@ export default defineMessages({
     versionAndroid: "Android",
     yourApp: "App-it",
     updated: (when) => `${when} nutarterneqarpoq`,
-    whatsNew: "Nutaat takukkit",
+    whatsNew: "Theta-p allannguutai kingulliit takukkit",
 
     helpHeading: "Ikiortissarsiorpit?",
     helpBulb: (bulb) => (
       <>
-        Suna sulinngilaa? Qulaani talerpiatungaani qullertaq {bulb} tooruk,
-        sulilu suna kukkunersoq allaguk. Taava Theta-mik sanaartortunut
-        toqqaannartumik apuussaaq.
+        Arlaannik atorsinnaanngitsoqarpa? Qulleq {bulb} qulaani talerpiup
+        tungaaniittoq tooruk, sunalu ajutoorsimanersoq allallugu. Taava
+        Theta-mik sanasunut toqqaannartumik apuutissaaq.
       </>
     ),
-    mailUs: "E-mailikkut allaffigisigut:",
+    mailUs: "E-mailikkut allaffigitigut:",
     getStarted: "Aallartigit:",
     guideShort: "Atuisunut ilitsersuut",
-    askUsers: "Atuisut apersorikkit:",
+    askUsers: "Atuisut aperikkit:",
     press: "Tusagassiuutit:",
 
     news: "Nutaarsiassat",
-    newsDescription: "Theta-mi suut allanngortinneqarsimanersut, ulluinnaq.",
+    newsDescription: "Theta-mi suut allanngortinneqarsimanersut, ullormiit ullormut.",
     newsIntro: "Allannguutit kingulliit",
     changelogInDanish: "Allannguutit qallunaatut allassimapput.",
     dayHeading: (day, month, year) => `${day}. ${month} ${year}`,
@@ -295,6 +298,7 @@ export default defineMessages({
     "getStarted",
     "guideShort",
     "privacyLink",
+    "termsLink",
     "accessibilityLink",
     "projectHeading",
     "projectOwners",

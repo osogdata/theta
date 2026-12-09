@@ -149,7 +149,7 @@ export const DEFAULT_PREFERENCES: PreferenceValues = Object.freeze({
   inAppModeration: true,
   inAppPosts: false,
   inAppInvites: true,
-  /** Email is the digest and messages, the rest off (drizzle/0079, OSO-925). */
+  /** Email is messages, the rest off (drizzle/0079, OSO-925; the digest since 0191). */
   emailActivity: false,
   /**
    * OFF, while `pushReactions` is on (drizzle/0065). A reaction is worth a
@@ -164,7 +164,8 @@ export const DEFAULT_PREFERENCES: PreferenceValues = Object.freeze({
   emailPosts: false,
   emailInvites: false,
   emailNews: false,
-  dailyDigest: true,
+  /** Opt-in (drizzle/0191): too much mail nobody asked for. */
+  dailyDigest: false,
   digestHour: 8,
   quietHoursStart: null,
   quietHoursEnd: null,

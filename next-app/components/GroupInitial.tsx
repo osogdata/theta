@@ -1,4 +1,5 @@
 import { cn } from "@/components/ui/cn";
+import { RetryImg } from "@/components/ui/RetryImg";
 import { defaultTileColors, initialsOf } from "@/lib/tileColors";
 
 /**
@@ -69,8 +70,10 @@ export function GroupPicture({
   className?: string;
   fade?: boolean;
 }) {
-  if (src) return <img src={src} alt="" className={cn(GROUP_PICTURE_CLASS, "object-cover", className)} />;
-  return <GroupInitial id={id} name={name} cover={fade && "soft"} className={cn(GROUP_PICTURE_CLASS, className)} />;
+  const initials = <GroupInitial id={id} name={name} cover={fade && "soft"} className={cn(GROUP_PICTURE_CLASS, className)} />;
+  // A cover that fails twice is the initials, not a broken picture.
+  if (src) return <RetryImg src={src} alt="" className={cn(GROUP_PICTURE_CLASS, "object-cover", className)} fallback={initials} />;
+  return initials;
 }
 
 /**

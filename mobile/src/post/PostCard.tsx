@@ -401,6 +401,8 @@ function PostCardBody(props: PostCardProps) {
             const patch = { isHidden: data.isHidden, can: data.can };
             setLocal({ base: props.post, patch });
             patchPostEverywhere(qc, post.id, patch);
+            // Off the moderation screen's Skjult tab (`adminKey`), in every group that lists it.
+            qc.invalidateQueries({ queryKey: ["admin"] });
           })
           .catch(() => say(tm.unhideFailed));
       case "pin":

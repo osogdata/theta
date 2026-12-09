@@ -16,7 +16,7 @@ import { admin } from "./factories.ts";
  * THE QUEUE POOL — OSO-945 (push) and OSO-948 (mail), against the pg-boss
  * this repo pins.
  *
- * It runs pushes side by side and mail one at a time, and settles each job by
+ * It runs pushes and mail side by side, a recipient's one at a time, and settles each job by
  * itself: a job that was done is never re-run because another one failed, hung
  * or was still running, and a job that failed is never marked done.
  *
@@ -57,6 +57,7 @@ beforeAll(async () => {
   await boss.start();
   await boss.createQueue(queue);
   await boss.createQueue(QUEUES.mail);
+  await boss.createQueue(QUEUES.emailFlush, QUEUE_OPTIONS[QUEUES.emailFlush]);
   await boss.createQueue(QUEUES.transcode);
   await boss.createQueue(QUEUES.bunnyMigration, QUEUE_OPTIONS[QUEUES.bunnyMigration]);
 }, 60_000);
@@ -145,6 +146,80 @@ describe("sendMany", () => {
     expect(jobs.map((j) => j.data.i).sort()).toEqual([0, 1, 2]);
     const one = await boss.getJobById(queue, jobs[0]!.id);
     expect(one?.retryLimit).toBe(3);
+  });
+});
+
+/**
+ * ONE WAITING FLUSH PER MEMBER (service.ts `scheduleEmailFlush`). Against the
+ * real pg-boss, because the guarantee is its `short` policy's unique index,
+ * keyed by `PgBossQueue` from the job's data.
+ */
+describe("the email-flush queue", () => {
+  const flush = QUEUES.emailFlush;
+  const waiting = async () =>
+    (
+      await admin.unsafe<{ key: string }[]>(
+        `SELECT singleton_key AS key FROM ${schema}.job WHERE name = $1 AND state = 'created' ORDER BY 1`,
+        [flush],
+      )
+    ).map((r) => r.key);
+
+  it("keeps one waiting job per member, whichever way it is sent", async () => {
+    const q = new PgBossQueue(boss);
+    expect(await q.send(flush, { userId: 7 }, { startAfterSeconds: 3600 })).toBe(true);
+    expect(await q.send(flush, { userId: 7 }, { startAfterSeconds: 3600 })).toBe(false);
+    // A fan-out: member 7 already waits, member 8 twice in one statement.
+    await q.sendMany(flush, [{ userId: 7 }, { userId: 8 }, { userId: 8 }], { startAfterSeconds: 3600 });
+    expect(await waiting()).toEqual(["7", "8"]);
+  });
+
+  it("queues the next one while a member's flush is running", async () => {
+    const q = new PgBossQueue(boss);
+    await q.send(flush, { userId: 7 });
+    const [running] = await boss.fetch(flush);
+    expect(running).toBeDefined();
+    expect(await waiting()).toEqual([]);
+    // The come-back from inside the run, or a notification after its take.
+    expect(await q.send(flush, { userId: 7 }, { startAfterSeconds: 65 })).toBe(true);
+    expect(await waiting()).toEqual(["7"]);
+  });
+
+  it("moves a later waiting job up for a come-back, and never back", async () => {
+    const q = new PgBossQueue(boss, { schema });
+    const startsIn = async () =>
+      Number(
+        (
+          await admin.unsafe<{ s: number }[]>(
+            `SELECT extract(epoch FROM start_after - now())::int AS s FROM ${schema}.job WHERE name = $1 AND state = 'created'`,
+            [flush],
+          )
+        )[0]!.s,
+      );
+    // A notification after the run's take: an hour out.
+    await q.send(flush, { userId: 7 }, { startAfterSeconds: 3600 });
+    // The run's one-minute retry is dropped, but pulls that job up.
+    expect(await q.send(flush, { userId: 7 }, { startAfterSeconds: 65, pullEarlier: true })).toBe(true);
+    expect(await waiting()).toEqual(["7"]);
+    expect(await startsIn()).toBeLessThanOrEqual(65);
+    // A later come-back does not push it back out.
+    await q.send(flush, { userId: 7 }, { startAfterSeconds: 900, pullEarlier: true });
+    expect(await startsIn()).toBeLessThanOrEqual(65);
+    // Without the option, a dropped send leaves it alone.
+    expect(await q.send(flush, { userId: 7 }, { startAfterSeconds: 0 })).toBe(false);
+    expect(await startsIn()).toBeGreaterThan(30);
+  });
+
+  it("moves waiting jobs up from a sweep's one statement, and queues the rest", async () => {
+    const q = new PgBossQueue(boss, { schema });
+    await q.send(flush, { userId: 7 }, { startAfterSeconds: 3600 });
+    await q.sendMany(flush, [{ userId: 7 }, { userId: 8 }], { pullEarlier: true });
+    const rows = await admin.unsafe<{ key: string; s: number }[]>(
+      `SELECT singleton_key AS key, extract(epoch FROM start_after - now())::int AS s
+         FROM ${schema}.job WHERE name = $1 AND state = 'created' ORDER BY 1`,
+      [flush],
+    );
+    expect(rows.map((r) => r.key)).toEqual(["7", "8"]);
+    for (const r of rows) expect(Number(r.s)).toBeLessThanOrEqual(1);
   });
 });
 
@@ -243,7 +318,7 @@ describe("the push pool", () => {
     ]);
   }, 30_000);
 
-  it("sends mail three at a time, and re-sends none of it when one fails", async () => {
+  it("sends mail several at a time, and re-sends none of it when one fails", async () => {
     const ids: string[] = [];
     for (let i = 0; i < 7; i++) {
       ids.push((await boss.send(QUEUES.mail, { i, boom: i === 2 }, { retryLimit: 0 })) as string);
@@ -278,7 +353,7 @@ describe("the push pool", () => {
     ]);
     expect([...sent].sort((a, b) => a - b)).toEqual([0, 1, 3, 4, 5, 6]);
     expect(most).toBeGreaterThan(1);
-    expect(most).toBeLessThanOrEqual(3);
+    expect(most).toBeLessThanOrEqual(POOLS[QUEUES.mail]!.concurrency);
   }, 30_000);
 
   it("sends a login code queued behind a fan-out before the fan-out", async () => {
@@ -323,6 +398,39 @@ describe("the push pool", () => {
     expect(events.indexOf("start 2")).toBeGreaterThan(events.indexOf("end 1"));
     // Bo is not held up behind Ada.
     expect(events.indexOf("end 3")).toBeLessThan(events.indexOf("end 1"));
+  }, 30_000);
+
+  it("flushes several members' bundles at once, one run per member at a time", async () => {
+    // The flush pool's options on a plain queue: the flush queue itself keeps
+    // one waiting job per member, so three for one member is a retry and a
+    // come-back racing, the case `serializeBy` is for.
+    for (const n of [1, 2, 3]) await boss.send(queue, { userId: 7, n }, { retryLimit: 0 });
+    await boss.send(queue, { userId: 8, n: 4 }, { retryLimit: 0 });
+    await boss.send(queue, { userId: 9, n: 5 }, { retryLimit: 0 });
+
+    const events: string[] = [];
+    let running = 0;
+    let most = 0;
+    pool = startJobPool(boss, queue, async (data) => {
+      running += 1;
+      most = Math.max(most, running);
+      events.push(`start ${data.n}`);
+      await new Promise((r) => setTimeout(r, 100));
+      events.push(`end ${data.n}`);
+      running -= 1;
+    }, POOLS[QUEUES.emailFlush]!);
+
+    const deadline = Date.now() + 10_000;
+    while (Date.now() < deadline && events.filter((e) => e.startsWith("end")).length < 5) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    expect(events.filter((e) => e.startsWith("end"))).toHaveLength(5);
+    expect(events.indexOf("start 2")).toBeGreaterThan(events.indexOf("end 1"));
+    expect(events.indexOf("start 3")).toBeGreaterThan(events.indexOf("end 2"));
+    // The other members are not held up behind member 7's three.
+    expect(events.indexOf("end 4")).toBeLessThan(events.indexOf("end 2"));
+    expect(events.indexOf("end 5")).toBeLessThan(events.indexOf("end 2"));
+    expect(most).toBeGreaterThan(1);
   }, 30_000);
 
   it("waits for the jobs in flight when it is stopped", async () => {

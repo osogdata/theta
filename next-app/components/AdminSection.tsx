@@ -14,7 +14,7 @@ import { useStaffDmReportCount, useStaffGroupReportCount } from "@/lib/hooks/use
 
 /**
  * THE SITE'S OWN ADMINISTRATION — a section with its own pages, framed like
- * the settings (`SectionMenu`): Dashboard, Feedback log, Reports, Calls and Experiments. "Feedback log",
+ * the settings (`SectionMenu`): Dashboard, Feedback log, Reports, Users, Verification, Calls and Experiments. "Feedback log",
  * not "Feedback": the side menu's Feedback is where anybody writes one.
  * Reports (OSO-1341) carries the number of DM reports, and of reported groups
  * (OSO-1527), waiting for Theta's staff.
@@ -55,6 +55,20 @@ function useAdminItems(): SectionItem[] {
         <>
           <path d="M4 22V4" />
           <path d="M4 4h12l-2 4 2 4H4" />
+        </>
+      ),
+    },
+    {
+      // Suspend or delete a person's account.
+      href: "/admin/brugere",
+      label: t.navUsers,
+      // Two people.
+      icon: (
+        <>
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
         </>
       ),
     },
@@ -119,8 +133,14 @@ export function AdminCard({ title, subtitle, children }: { title: string; subtit
   );
 }
 
-/** The dashboard's six figures: two, three, and six in a row as the room allows. */
-export const ADMIN_FIGURES_GRID = "grid grid-cols-2 sm:grid-cols-3 2xl:grid-cols-6 gap-4";
+/**
+ * The dashboard's seven figures. Two to a row on a phone, the seventh across
+ * both; from `sm` as many as fit at 10.5rem each, which is room for
+ * "1.234.567" in the big type (seven in a row at 2xl left "100.963" 100px
+ * where it needs 105).
+ */
+export const ADMIN_FIGURES_GRID =
+  "grid grid-cols-2 [&>*:last-child]:col-span-2 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] sm:[&>*:last-child]:col-span-1 gap-4";
 
 /**
  * The dashboard before its figures (2026-10-23): its heading, and the loader
@@ -158,6 +178,17 @@ export function AdminExperimentsLoading() {
   return (
     <div>
       <PageHeader title={t.navExperiments} as="h2" className={PHONE_HIDDEN_TITLE} />
+      <Loader />
+    </div>
+  );
+}
+
+/** `/admin/brugere` before it arrives: its heading, and the loader. */
+export function AdminUsersLoading() {
+  const t = useT(m);
+  return (
+    <div>
+      <PageHeader title={t.navUsers} as="h2" className={PHONE_HIDDEN_TITLE} />
       <Loader />
     </div>
   );
@@ -202,6 +233,7 @@ export function AdminSectionPageLoading({ path }: { path: string }) {
   if (/^\/admin\/reports/.test(path)) return <AdminReportsLoading />;
   if (/^\/admin\/experiments/.test(path)) return <AdminExperimentsLoading />;
   if (/^\/admin\/verificering/.test(path)) return <AdminVerificationLoading />;
+  if (/^\/admin\/brugere/.test(path)) return <AdminUsersLoading />;
   if (/^\/admin\/opkald/.test(path)) return <AdminCallsLoading />;
   return <AdminDashboardLoading />;
 }

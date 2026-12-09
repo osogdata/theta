@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
  * OSO-1714) asks who can find it, and
  * what the server refuses for one (a group, an organizing or sign-up group,
  * members-only, a series) is neither offered nor sent. Its edit can show it
- * on Theta and names nothing else.
+ * on Theta and names nothing else, or move it into a group, for good.
  */
 
 const myGroupsQuery = vi.hoisted(() => ({ current: undefined as unknown }));
@@ -432,6 +432,18 @@ describe("EventComposer — editing an event with no group (OSO-1643)", () => {
     );
     expect(screen.getByRole("button", { name: "Avanceret" })).toHaveAttribute("aria-expanded", "true");
     expect(showOnTheta()).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("moves it into a group from the groups card, for good, naming only the group", async () => {
+    const onClose = vi.fn();
+    const mine = { ...grouplessEvent, can: { manageAttendance: false, manageEditors: true } };
+    render(<EventComposer open section="groups" onClose={onClose} editEvent={mine as never} />, { wrapper });
+    expect(screen.getByText(/Det kan ikke fortrydes\./)).toBeInTheDocument();
+    fireEvent.change(organizer(), { target: { value: "10" } });
+    fireEvent.click(screen.getByRole("button", { name: "Gem ændringer" }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(patched).toEqual({ groupIds: [10] });
   });
 
   it("is not offered to a group event, which stays in its groups", () => {

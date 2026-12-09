@@ -44,8 +44,4 @@ export default defineMessages({
     locationUrlInvalid: "Linki tamakkiisoq https://-mik aallartittoq allaguk",
     listNotSaved: "Pisussaq pilersinneqarpoq, kisianni qaaqqusat allattorsimaffiat toqqorneqanngilaq. \"Pisussaq aaqqissoruk\"-mi ilanngussinnaavat.",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "cannotEdit", "choose", "listNotSaved", "locationUrlInvalid",
-  ],
 });

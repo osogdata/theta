@@ -35,8 +35,4 @@ export default defineMessages({
     theGroupsBot: "Eqimattap AI-bottia",
     loadingDots: "Utaqqilaarit...",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "theGroupsBot",
-  ],
 });

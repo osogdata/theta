@@ -91,7 +91,6 @@ export default defineMessages({
   },
   kl: {
     systemLeft: (name) => `${name} oqaloqatigiinnermit anivoq`,
-    // Unreviewed Greenlandic (2026-10-21).
     systemRejoined: (name) => `${name} oqaloqatigiinnermut uteqqippoq`,
     systemRemoved: (name) => `${name} oqaloqatigiinnermit peerneqarpoq`,
     // Unreviewed Greenlandic (OSO-1713).
@@ -124,7 +123,6 @@ export default defineMessages({
     // The plural: unreviewed Greenlandic (2026-11-11).
     awaitingVideo: (videos) => (videos > 1 ? "Videot piareerpata nassiunneqassaaq" : "Video piareerpat nassiunneqassaaq"),
     deleteFailed: "Oqariartuut peerneqarsinnaanngilaq. Misileeqqigit.",
-    // Unreviewed Greenlandic (OSO-1339)
     sentAt: (when) => `Nassiunneqarpoq ${when}`,
     deleteConfirmTitle: "Oqariartuut peerniarpiuk?",
     deleteConfirmBody: "Oqariartuut oqaloqatigiinnermi tamanut peerneqassaq. Peqqissisoqarsinnaanngilaq.",
@@ -134,6 +132,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "awaitingVideo", "sentAt", "showMedia", "systemJoinedViaLink", "systemRejoined", "systemRemovedBy",
+    "systemJoinedViaLink", "systemRemovedBy",
   ],
 });

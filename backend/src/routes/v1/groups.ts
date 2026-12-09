@@ -8,6 +8,8 @@ import {
   groupChatRepo,
   groupRulesRepo,
   groupsRepo,
+  LockScope,
+  lockActor,
   notificationsRepo,
   usersRepo,
 } from "../../data/index.ts";
@@ -100,6 +102,40 @@ import sharedMessages from "../../messages/shared.ts";
 import httpMessages from "../../messages/http.ts";
 import { requireParticipation } from "../../modules/groups/suspension.ts";
 import { refuseReviewAccount } from "../../modules/users/review-account.ts";
+
+/** The per-day caps on new groups (`POST /groups`): ones the lists show, and Skjulte ones. */
+export const LISTED_GROUPS_PER_DAY = 10;
+export const HIDDEN_GROUPS_PER_DAY = 50;
+
+/**
+ * NEW GROUPS A DAY (2026-12-07): one account made 118 public groups in an
+ * hour, named after parties, the royal house and companies, the night Theta
+ * was in the news. What hurts is the lists, so the tight cap is on groups they
+ * show (public and private, sub-groups too): `LISTED_GROUPS_PER_DAY`. Skjulte
+ * groups are only seen by their members: `HIDDEN_GROUPS_PER_DAY`. Refuses with
+ * `429 rateLimited` when `newListed`/`newHidden` more would cross a cap.
+ *
+ * Takes the member's own advisory lock first, so parallel requests are
+ * counted one after another and a script cannot race past the cap. Call it
+ * inside the transaction that then writes. Theta's staff are not capped.
+ */
+async function refuseOverGroupCaps(
+  ctx: DataContext,
+  user: { id: number; admin: boolean; moderator: boolean },
+  newListed: number,
+  newHidden: number,
+): Promise<void> {
+  if (user.admin || user.moderator || (newListed === 0 && newHidden === 0)) return;
+  await lockActor(ctx, LockScope.groupCreation, user.id);
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const made = await groupsRepo.countGroupsCreatedSince(ctx, user.id, since);
+  if (newListed > 0 && made.listed + newListed > LISTED_GROUPS_PER_DAY) {
+    throw new Problem("rateLimited", { message: t(groupMessages).listedGroupsPerDay(LISTED_GROUPS_PER_DAY) });
+  }
+  if (newHidden > 0 && made.hidden + newHidden > HIDDEN_GROUPS_PER_DAY) {
+    throw new Problem("rateLimited", { message: t(groupMessages).hiddenGroupsPerDay(HIDDEN_GROUPS_PER_DAY) });
+  }
+}
 
 /**
  * THE GROUP PAGE — spec §4.2, "the single best slice to prove the pipeline"
@@ -1143,6 +1179,12 @@ export async function groupCatalogueRoutes(app: FastifyInstance): Promise<void> 
       const created = await request.data(async (ctx) => {
         const make = async (): Promise<Group> => {
           await refuseReviewAccount(ctx, user.id);
+          // The caps (`refuseOverGroupCaps`); the sub-groups made here count, each by its own privacy.
+          {
+            const asked = [body.privacyLevel ?? "public_group", ...(body.subGroups ?? []).map((sg) => sg.privacyLevel)];
+            const newHidden = asked.filter((p) => p === "secret_group").length;
+            await refuseOverGroupCaps(ctx, user, asked.length - newHidden, newHidden);
+          }
           const privacy: Privacy = body.privacyLevel ?? "public_group";
           let parentId: number | null = null;
           let audience: GroupAudience | undefined;
@@ -1438,6 +1480,11 @@ export async function groupCatalogueRoutes(app: FastifyInstance): Promise<void> 
          * kept precisely because the column still exists.
          */
         const newPrivacy = patch.privacyLevel ?? access.privacyLevel;
+        // A Skjult group made public or private enters the lists: the listed cap
+        // applies, or 50 Skjulte groups flipped one by one would get round it.
+        if (access.privacyLevel === "secret_group" && newPrivacy !== "secret_group") {
+          await refuseOverGroupCaps(ctx, user, 1, 0);
+        }
         if (newPrivacy !== "public_group") {
           patch.requiresApproval = true;
           patch.activityPubEnabled = false;

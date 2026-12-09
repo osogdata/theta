@@ -106,9 +106,7 @@ export default defineMessages({
     bundleIntro: "Aaku arajutsisatit.",
     seeAllNotifications: "Nalunaarutit tamaasa takukkit",
     openTheta: "Theta ammaruk",
-    // Unreviewed Greenlandic (OSO-1050).
     openConversation: "Oqaloqatigiinneq ammaruk",
-    // Unreviewed Greenlandic (OSO-1365).
     newMessagesFrom: (names, n) =>
       `${nameList(names, "aamma", (k) => `allat ${k}`)}: ${n === 1 ? "oqariartuut 1 nutaaq" : `oqariartuutit ${n} nutaat`}`,
     moreComments: (n) => (n === 1 ? "+ aamma una 1" : `+ aamma ukua ${n}`),
@@ -131,20 +129,14 @@ export default defineMessages({
     digestTomorrow: (clock) => `aqagu ${clock}`,
     digestClock: (hh, mm) => `nal. ${hh}.${mm}`,
     digestDate: (day, month, clock) => `${day}. ${DA_MONTHS[month - 1]} ${clock}`,
-    // Unreviewed Greenlandic (OSO-1130).
     openInTheta: "Theta-mi ammaruk",
     images: (n) => (n === 1 ? "asseq 1" : `assit ${n}`),
     moreImages: (n) => (n === 1 ? "+ aamma asseq 1" : `+ aamma assit ${n}`),
     comments: (n) => (n === 1 ? "oqaaseqaat 1" : `oqaaseqaatit ${n}`),
     reactions: (n) => (n === 1 ? "qisuariarneq 1" : `qisuariarnerit ${n}`),
     videos: (n) => (n === 1 ? "video 1" : `videot ${n}`),
-    audio: (n) => (n === 1 ? "nipinik fili 1" : `nipinik filit ${n}`),
+    audio: (n) => (n === 1 ? "nipip filia 1" : `nipip filii ${n}`),
     newCommentsOn: (name) => `${klCase(name, "-p", "-ip")} allagarsiussaanut oqaaseqaatit nutaat`,
     imageAlt: "Allagarsiussami asseq",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "audio", "comments", "imageAlt", "images", "moreImages", "newCommentsOn", "newMessagesFrom",
-    "openInTheta", "reactions", "videos",
-  ],
 });

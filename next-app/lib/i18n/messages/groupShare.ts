@@ -89,7 +89,7 @@ export default defineMessages({
     textLabel: "Allagaq ilanngullugu nassiussinnaasat",
     draft: (group, url, name) =>
       `Inuulluaqqusivunga!\n\nPaasissutissavut ataqatigiissutivullu big tech-ip kukiinit peersinnaanngilagut? "${group}" Theta-mi pilersippara, Danmarkimi inunnut attaveqaatit nutaat.\n\nTheta iluanaarniutaanngilaq, suleqatigiiffimmillu Os & Data-mit sanaajuvoq. DTU Computerome-mi toqqorneqarpoq, Danmarkimi aningaasaateqarfinnit aningaasalersorneqarpoq, Danmarkimilu innuttaasut kattuffiinit oqartussaaqataanikkut pigineqarluni.\n\nTheta-mi eqimattanik pisussanillu pilersitsisinnaavugut allaqatigiissinnaallutalu, soorlu Facebook-imi, Messenger-imi, WhatsApp-imi Signal-imiluunniit. Taamaalilluta tamatta peqataasinnaavugut.\n\nUani peqataagit: ${url}\n\n${name}`.trimEnd(),
-    qr: "QR-kode takuuk",
+    qr: "QR-kodi takuuk",
     tipsTitle: "Qanoq peqataatissinnaavatit",
     tip1Title: "Sumiikkussi siammarteruk",
     tip1: "Linki Messenger-imi, WhatsApp-imi sms-imiluunniit eqimattassinni ikkuguk. Taava tamarmik ataatsikkut takussavaat.",

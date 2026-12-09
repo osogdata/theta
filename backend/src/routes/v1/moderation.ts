@@ -8,6 +8,7 @@ import {
 } from "../../data/index.ts";
 import type { DataContext } from "../../data/context.ts";
 import type { FlagStatus } from "../../data/moderation.ts";
+import { QUEUE_HIDE_REASON } from "../../data/content.ts";
 import {
   cursorFingerprint,
   decodeCursor,
@@ -39,6 +40,7 @@ import {
 import { resolveCitedRule } from "../../modules/moderation/cited-rule.ts";
 import {
   assembleFlags,
+  assembleHiddenPosts,
   serializeBannedWord,
 } from "../../modules/moderation/serialize.ts";
 import {
@@ -49,6 +51,7 @@ import {
   FlagRemovalVerdictBodySchema,
   FlagSchema,
   FlagVerdictBodySchema,
+  HiddenPostSchema,
   type Flag,
 } from "../../schemas/moderation.ts";
 import { postCapabilities } from "../../modules/content/capabilities.ts";
@@ -389,6 +392,8 @@ export async function moderationRoutes(app: FastifyInstance): Promise<void> {
       "home on `Group.pendingCounts.flags`. Each row embeds what was " +
       "reported as a discriminated union: a live post, a live comment, or a " +
       "removed row whose attachments and reactions are no longer readable. " +
+      "Several flags can name the same post or comment; a verdict on any of " +
+      "them closes every pending one with the same ruling. " +
       "A non-moderator gets a 404 byte-identical to a group with no queue.",
     schema: { params: RefParams, querystring: QueueQuery },
     response: { collection: FlagSchema },
@@ -438,6 +443,55 @@ export async function moderationRoutes(app: FastifyInstance): Promise<void> {
     },
   });
 
+  /* the hidden posts */
+
+  defineRoute(app, {
+    method: "GET",
+    url: "/groups/:ref/hidden-posts",
+    visibility: groupVisible,
+    summary: "Gruppens skjulte opslag og kommentarer.",
+    description:
+      "Everything the group's moderators have hidden, posts and comments, " +
+      "however it was hidden: a verdict in the queue or the post's own menu. " +
+      "Newest hide first, cursor-paged on `(hiddenAt DESC, id DESC)`, no " +
+      "`total` (D4). Each row says who hid it, when and why, embeds the " +
+      "content as the queue does, and carries `can.unhide` for " +
+      "`POST /posts/{id}/unhide`. A post held by approval mode, one hidden by " +
+      "Theta's staff and a deleted one are not listed. A non-moderator gets " +
+      "a 404 byte-identical to the queue's.",
+    schema: { params: RefParams, querystring: z.strictObject({ ...paginationFields }) },
+    response: { collection: HiddenPostSchema },
+    handler: async (request) => {
+      const { access } = requireGroupScope(request);
+      const limit = limitOf(request.query);
+      const fingerprint = cursorFingerprint("groupHiddenPosts", access.groupId);
+      const after = request.query.cursor
+        ? decodeCursor(request.query.cursor, fingerprint)
+        : null;
+
+      const viewer = viewerForGroup(access, request.viewer.id);
+
+      const result = await request.data(async (ctx) => {
+        if (!viewer.canModerate) throw new Problem("notFound");
+        const page = await moderationRepo.listHiddenPostsPage(ctx, access.groupId, {
+          limit,
+          after,
+        });
+        return { page, items: await assembleHiddenPosts(ctx, page.rows, viewer) };
+      });
+
+      return okPage(
+        result.items,
+        pageInfo({
+          limit,
+          hasMore: result.page.hasMore,
+          fingerprint,
+          last: result.page.last,
+        }),
+      );
+    },
+  });
+
   /* the verdicts */
 
   defineRoute(app, {
@@ -462,7 +516,7 @@ export async function moderationRoutes(app: FastifyInstance): Promise<void> {
             request,
             ctx,
           );
-          await applyVerdict(ctx, flag.id, "dismissed", user.id, request.body.note);
+          await applyVerdict(ctx, flag, "dismissed", user.id, request.body.note);
 
           /**
            * BEHAVIOUR PRESERVED, and it is narrower than it looks: the post is
@@ -480,7 +534,7 @@ export async function moderationRoutes(app: FastifyInstance): Promise<void> {
             flag.postHiddenAt != null &&
             flag.postDeletedAt == null
           ) {
-            await contentRepo.setHidden(ctx, flag.postId, false, null);
+            await contentRepo.setHidden(ctx, flag.postId, false, null, null);
           }
 
           return readFlag(ctx, flag.id, viewer);
@@ -510,7 +564,7 @@ export async function moderationRoutes(app: FastifyInstance): Promise<void> {
           const { flag, viewer, user } = await requireVerdict(request, ctx);
           const note = request.body.note?.trim() || null;
           const rule = await resolveCitedRule(ctx, flag.groupId, request.body.ruleId);
-          await applyVerdict(ctx, flag.id, "post_hidden", user.id, note, rule?.id ?? null);
+          await applyVerdict(ctx, flag, "post_hidden", user.id, note, rule?.id ?? null);
 
           /**
            * A post an earlier verdict already REMOVED gets the flag closed and
@@ -543,11 +597,20 @@ export async function moderationRoutes(app: FastifyInstance): Promise<void> {
                 actorId: user.id,
               });
             }
-            // Already hidden: the verdict is still recorded, the write is not
-            // repeated. `hidden_at` is when it was hidden, not when it was
-            // last confirmed.
-            if (flag.postHiddenAt == null) {
-              await contentRepo.setHidden(ctx, flag.postId, true, "moderation");
+            // Already hidden by a moderator: the verdict is still recorded,
+            // the write is not repeated. `hidden_at` is when it was hidden,
+            // not when it was last confirmed. A post approval mode is HOLDING
+            // is rewritten: the hold becomes this moderator's hide, so it
+            // leaves "Afventer godkendelse" and lands in the "Skjult" tab.
+            if (flag.postHiddenAt == null || flag.postHeld) {
+              await contentRepo.setHidden(
+                ctx,
+                flag.postId,
+                true,
+                // The same words the ⋮-menu's hide records (drizzle/0185).
+                rule ? `Regel ${rule.position}: ${rule.title}` : QUEUE_HIDE_REASON,
+                user.id,
+              );
             }
             await refreshIfComment(ctx, flag);
           }
@@ -579,7 +642,7 @@ export async function moderationRoutes(app: FastifyInstance): Promise<void> {
           const { flag, viewer, user } = await requireVerdict(request, ctx);
           const note = request.body.note?.trim() || null;
           const rule = await resolveCitedRule(ctx, flag.groupId, request.body.ruleId);
-          await applyVerdict(ctx, flag.id, "post_deleted", user.id, note, rule?.id ?? null);
+          await applyVerdict(ctx, flag, "post_deleted", user.id, note, rule?.id ?? null);
 
           if (flag.postDeletedAt == null) {
             // Before the delete, for the same excerpt reason as hide-post.
@@ -791,24 +854,25 @@ async function requireVerdict(
 }
 
 /**
- * The state transition, as ONE conditional UPDATE.
+ * The state transition: the open reports locked, then closed in one UPDATE.
  *
  * `409 conflict` when it did not apply, which means the flag is no longer
- * pending. The guard is inside the statement rather than in a read above it
- * for the reason `test/concurrency.test.ts` exists: two moderators clicking at
+ * pending. Closes the other open reports on the same post or comment too. The
+ * pending rows are locked before the write for the reason
+ * `test/concurrency.test.ts` exists: two moderators clicking at
  * once would both read `pending`, both act, and the author would be told twice
  * that their post was removed while the record of who closed the case was
  * overwritten by whoever finished second.
  */
 async function applyVerdict(
   ctx: DataContext,
-  flagId: number,
+  flag: { id: number; postId: number },
   status: Exclude<FlagStatus, "pending">,
   reviewedById: number,
   note: string | null | undefined,
   ruleId: number | null = null,
 ): Promise<void> {
-  const applied = await moderationRepo.reviewFlagIfPending(ctx, flagId, {
+  const applied = await moderationRepo.reviewFlagIfPending(ctx, flag, {
     status,
     reviewedById,
     reviewNote: note?.trim() || null,

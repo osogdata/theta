@@ -121,7 +121,7 @@ export default defineMessages({
     loadingDiscussion: "Oqallinneq aaneqarpoq...",
     title: "Pisussat",
     heading: "Pisussat misissukkit",
-    intro: "Pisussat eqimattatinni aammalu pisussat tamanut ammasut Theta tamakkerlugu.",
+    intro: "Eqimattani peqataaffigisanni pisussat aamma Theta tamakkerlugu pisussat tamanut ammasut.",
     listView: "Allattorsiffiittut",
     calendarView: "Ullorsiutiniittut",
     viewAs: "Takutitsineq",
@@ -169,9 +169,4 @@ export default defineMessages({
 
     discussionTitle: (event) => `Oqallinneq — ${event}`,
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "alsoAskToJoinGroup", "alsoJoinGroup", "attendeesForParticipants", "deleteTitle",
-    "discussionTitle", "editDetails", "editEvent", "editGroups", "groups", "intro",
-  ],
 });

@@ -521,6 +521,11 @@ export const dmReports = pgTable(
     handledById: fk().references(() => users.id, { onDelete: "set null" }),
     handledAt: ts(),
     note: text(),
+    /**
+     * When the operator's morning mail covered this illegal-content report
+     * (drizzle/0190). Only a row with a `category` is ever stamped.
+     */
+    operatorAlertedAt: ts(),
     ...timestamps,
   },
   (t) => [

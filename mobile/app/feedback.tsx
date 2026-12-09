@@ -27,6 +27,8 @@ import { useConfirm } from "../src/ui/confirm";
 import { GradientButton } from "../src/ui/GradientButton";
 import { Text } from "../src/ui/Text";
 import { useToast } from "../src/ui/Toast";
+import { useShell } from "../src/shell/Shell";
+import { FAQ_PATH, SUPPORT_EMAIL, USER_GUIDE_PATH } from "../../next-app/lib/support";
 import { Ionicons } from "../src/ui/icons";
 
 // Speech for a transcriber, not music: mono at 64 kbps, half the preset's bytes.
@@ -55,6 +57,7 @@ const clientInfo = FIXTURES ? "iOS 26.0 · app 1.0.0 (16)" : CLIENT_INFO.test(AP
 export default function Feedback() {
   const t = useTheme();
   const tm = useT(m);
+  const { openPath } = useShell();
   const tc = useT(common);
   const tp = useT(profile);
   const api = useApi();
@@ -163,7 +166,8 @@ export default function Feedback() {
    * is something to lose (the web's OSO-679). While it is being sent, nothing
    * closes it: the send itself closes it, or says why not.
    */
-  usePreventRemove((typed.length > 0 || uploads.drafts.length > 0 || phase !== "idle" || !!memo || submitting) && !leaving, ({ data }) => {
+  const dirty = typed.length > 0 || uploads.drafts.length > 0 || phase !== "idle" || !!memo || submitting;
+  usePreventRemove(dirty && !leaving, ({ data }) => {
     if (submitting) return;
     confirm(tm.discardTitle, tm.discardBody, tm.discard, () => navigation.dispatch(data.action));
   });
@@ -171,6 +175,14 @@ export default function Feedback() {
   useEffect(() => {
     if (leaving) navigation.goBack();
   }, [leaving, navigation]);
+
+  // A help link (the FAQ, the guide): close, then open the page — asking first when a draft would be lost.
+  const leaveFor = (path: string) => {
+    if (submitting) return;
+    const go = () => (setLeaving(true), openPath(path));
+    if (dirty) confirm(tm.discardTitle, tm.discardBody, tm.discard, go);
+    else go();
+  };
 
   const send = async () => {
     setSubmitting(true);
@@ -215,6 +227,15 @@ export default function Feedback() {
           </Pressable>
         </View>
         <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          {/* The web's help line: a question is better answered by the FAQ, the guide or the
+              support desk. */}
+          <Text style={[styles.help, { color: t.muted }]}>
+            {tm.help(
+              <Text key="faq" accessibilityRole="link" style={{ color: t.link, textDecorationLine: "underline" }} onPress={() => leaveFor(FAQ_PATH)}>{tm.faqLink}</Text>,
+              <Text key="guide" accessibilityRole="link" style={{ color: t.link, textDecorationLine: "underline" }} onPress={() => leaveFor(USER_GUIDE_PATH)}>{tm.guideLink}</Text>,
+              <Text key="mail" accessibilityRole="link" style={{ color: t.link, textDecorationLine: "underline" }} onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}>{SUPPORT_EMAIL}</Text>,
+            )}
+          </Text>
           <Segmented
             fill
             options={[
@@ -330,6 +351,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 24, paddingRight: 12, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   title: { fontSize: 18, fontWeight: "600" },
   subtitle: { fontSize: 12, marginTop: 2 },
+  help: { fontSize: 14, lineHeight: 20 },
   close: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   body: { padding: 24, paddingTop: 20, gap: 16 },
   input: { minHeight: 110 },

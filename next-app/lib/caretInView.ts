@@ -55,7 +55,9 @@ type ScrollHost = HTMLElement | "page" | "nothing";
  * is right there instead of giving up in front of it.
  */
 function scrollHost(el: HTMLElement): ScrollHost {
-  for (let node = el.parentElement; node; node = node.parentElement) {
+  // `<html>` says `overflow-y: scroll` (globals.css, the scrollbar's room kept):
+  // it and `<body>` are the page, not a scroll box of their own.
+  for (let node = el.parentElement; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
     const { overflowY, position } = getComputedStyle(node);
     if (
       (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") &&

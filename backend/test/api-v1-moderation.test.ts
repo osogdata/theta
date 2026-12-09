@@ -939,6 +939,37 @@ describe("the three verdicts", () => {
     expect(rows[0]!.hidden_at).not.toBeNull();
   });
 
+  it("one verdict closes every open report on the same post, and no other", async () => {
+    const { g, postId, flagId } = await scenario();
+    const second = await seedFlag({ postId, groupId: g.id, flaggedById: member2.id });
+    const automatic = await seedFlag({ postId, groupId: g.id, flaggedById: null });
+    const settled = await seedFlag({ postId, groupId: g.id, flaggedById: author.id, status: "dismissed" });
+    const otherPost = await seedPost({ groupId: g.id, authorId: author.id, bodyRaw: "Andet opslag" });
+    const elsewhere = await seedFlag({ postId: otherPost, groupId: g.id, flaggedById: reporter.id });
+    // The badge counts what the queue shows: two posts, not four reports.
+    const badge = async () => (await get(`/api/v1/groups/${g.slug}`, moderator)).json().data.pendingCounts.flags;
+    expect(await badge()).toBe(2);
+
+    const res = await send("POST", `/api/v1/flags/${second}/hide-post`, moderator, { note: "Én afgørelse" });
+    expect(res.statusCode).toBe(200);
+
+    const rows = await admin<{ id: number; status: string; reviewed_by_id: string | null; review_note: string | null }[]>`
+      SELECT id, status, reviewed_by_id::text, review_note FROM moderation_flags
+       WHERE id IN ${admin([flagId, second, automatic, settled, elsewhere])}`;
+    const byId = new Map(rows.map((r) => [Number(r.id), r]));
+    for (const id of [flagId, second, automatic]) {
+      expect(byId.get(id)).toMatchObject({ status: "post_hidden", reviewed_by_id: String(moderator.id), review_note: "Én afgørelse" });
+    }
+    // A report already ruled on keeps its own ruling; another post's report stays open.
+    expect(byId.get(settled)!.status).toBe("dismissed");
+    expect(byId.get(elsewhere)!.status).toBe("pending");
+    // The queue is down to the other post, and a closed sibling is a 409.
+    const queue = (await get(`/api/v1/groups/${g.slug}/flags`, moderator)).json().data;
+    expect(queue.map((f: { id: number }) => f.id)).toEqual([elsewhere]);
+    expect(await badge()).toBe(1);
+    expect((await send("POST", `/api/v1/flags/${flagId}/dismiss`, moderator, {})).statusCode).toBe(409);
+  });
+
   it("hide-post hides the post and notifies its author first", async () => {
     const { flagId, postId } = await scenario();
 

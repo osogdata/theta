@@ -3,15 +3,15 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { reportError } from "../src/sentry.ts";
 import { resetConfig } from "../src/config.ts";
-import { searchPlaces } from "../src/modules/places/search.ts";
+import { fromUtm32, searchPlaces } from "../src/modules/places/search.ts";
 import { buildServer } from "../src/server.ts";
 import { closeFactories, createUser } from "./factories.ts";
 import { signIn } from "./groups-factories.ts";
 
 /**
- * OSO-1342: `GET /places/search`, a proxy for Dataforsyningen's GSearch
- * `husnummer`. fetch is always stubbed; the provider is never called from here.
- * The fixture is built from GSearch's documented model (see search.ts).
+ * OSO-1342: `GET /places/search`, a proxy for Klimadatastyrelsen's Bifrost
+ * `/resolve`. fetch is always stubbed; the provider is never called from here.
+ * The fixture is a real Bifrost answer for "Rådhuspladsen 1, 1550 København V".
  */
 
 vi.mock("../src/sentry.ts", async (importOriginal) => ({
@@ -19,7 +19,7 @@ vi.mock("../src/sentry.ts", async (importOriginal) => ({
   reportError: vi.fn(),
 }));
 
-const FIXTURE = readFileSync(new URL("./fixtures/gsearch-husnummer.json", import.meta.url), "utf8");
+const FIXTURE = readFileSync(new URL("./fixtures/bifrost-resolve.json", import.meta.url), "utf8");
 const CLIENT = { "x-theta-client": "theta-test/1.0" };
 
 const ok = (body: string = FIXTURE) =>
@@ -48,30 +48,29 @@ afterEach(() => {
 });
 
 describe("searchPlaces", () => {
-  it("maps hits to a label and a point inside Denmark", async () => {
+  it("maps matches to a label and a point in degrees", async () => {
     const fetchImpl = ok();
-    const hits = await searchPlaces("Rådhuspladsen 2", fetchImpl as unknown as typeof fetch);
-    expect(hits).toHaveLength(3);
-    expect(hits[0]).toEqual({
-      label: "Rådhuspladsen 2, 1550 København V",
-      point: { lat: 55.6761, lng: 12.5683 },
-    });
-    for (const h of hits) {
-      expect(h.point.lat).toBeGreaterThan(54.4);
-      expect(h.point.lat).toBeLessThan(57.9);
-    }
-    const url = new URL(String((fetchImpl.mock.calls[0] as unknown[])[0]));
-    expect(url.pathname.endsWith("/husnummer")).toBe(true);
-    expect(url.searchParams.get("q")).toBe("Rådhuspladsen 2");
-    expect(url.searchParams.get("srid")).toBe("4326");
-    expect(url.searchParams.get("limit")).toBe("8");
-    expect(url.searchParams.get("token")).toBe("test-token");
+    const hits = await searchPlaces("Rådhuspladsen 1", fetchImpl as unknown as typeof fetch);
+    expect(hits.map((h) => h.label)).toEqual([
+      "Rådhuspladsen 1, 1550 København V",
+      "Rådhuspladsen 11, 1550 København V",
+      "Rådhuspladsen 14, 1550 København V",
+    ]);
+    // Copenhagen's city hall, from EPSG:25832 (724434.93, 6175755.61).
+    expect(hits[0]!.point).toEqual({ lat: 55.675627, lng: 12.569578 });
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://bifrost.dataforsyningen.dk/resolve");
+    expect(init.method).toBe("POST");
+    expect(new Headers(init.headers).get("authorization")).toBe("Bearer test-token");
+    expect(JSON.parse(String(init.body))).toEqual({ input: "Rådhuspladsen 1", limit: 8 });
   });
 
-  it("rounds a hit's point to six decimals, as a stored pin is", async () => {
-    const body = FIXTURE.replace("[[12.5683, 55.6761]]", "[[12.56831234567, 55.67614321987]]");
-    const hits = await searchPlaces("Rådhuspladsen 2", ok(body) as unknown as typeof fetch);
-    expect(hits[0]!.point).toEqual({ lat: 55.676143, lng: 12.568312 });
+  it("converts UTM 32N to degrees across Denmark, and refuses what is outside it", () => {
+    expect(fromUtm32([456955.1, 6267360.55])).toMatchObject({ lat: expect.closeTo(56.54861, 5), lng: expect.closeTo(8.29986, 5) });
+    expect(fromUtm32([870000, 6125000])).toMatchObject({ lat: expect.closeTo(55.13303, 5), lng: expect.closeTo(14.80676, 5) });
+    expect(fromUtm32([0, 0])).toBeNull();
+    expect(fromUtm32(["724434.93", 6175755.61])).toBeNull();
+    expect(fromUtm32(null)).toBeNull();
   });
 
   it("returns [] for fewer than 2 characters after trimming, without a fetch", async () => {
@@ -81,20 +80,34 @@ describe("searchPlaces", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it("drops hits without a usable point instead of failing", async () => {
-    const body = JSON.stringify([
-      { visningstekst: "Ingen geometri 1" },
-      { visningstekst: "Udenfor 2", geometri: { type: "MultiPoint", coordinates: [[0, 0]] } },
-      ...JSON.parse(FIXTURE).slice(0, 1),
-    ]);
+  it("drops matches without a usable point or label instead of failing", async () => {
+    const [first] = JSON.parse(FIXTURE).matches;
+    const body = JSON.stringify({
+      matches: [{ result: "Ingen punkt 1", point: null }, { result: "Udenfor 2", point: { type: "Point", coordinates: [0, 0] } }, { ...first, result: "" }, first],
+    });
     const hits = await searchPlaces("Rådhus", ok(body) as unknown as typeof fetch);
-    expect(hits.map((h) => h.label)).toEqual(["Rådhuspladsen 2, 1550 København V"]);
+    expect(hits.map((h) => h.label)).toEqual(["Rådhuspladsen 1, 1550 København V"]);
+  });
+
+  it("keeps addresses and roads, not towns or areas", async () => {
+    const [first] = JSON.parse(FIXTURE).matches;
+    const as = (kind: string, result: string) => ({ ...first, ref: { kind, id: "x" }, refs: { [kind]: "x" }, result });
+    const body = JSON.stringify({
+      matches: [as("city", "Odense C"), as("kommune", "Odense"), as("postcode", "5000"), as("street", "Vestergade, 5000 Odense C"), as("unit", "Vestergade 1, 1. th, 5000 Odense C"), first],
+    });
+    const hits = await searchPlaces("Odense", ok(body) as unknown as typeof fetch);
+    expect(hits.map((h) => h.label)).toEqual(["Vestergade, 5000 Odense C", "Vestergade 1, 1. th, 5000 Odense C", "Rådhuspladsen 1, 1550 København V"]);
+  });
+
+  it("returns [] when nothing matches", async () => {
+    expect(await searchPlaces("Xyzzy", ok(JSON.stringify({ input: "Xyzzy", matches: [] })) as unknown as typeof fetch)).toEqual([]);
   });
 
   it("answers placesUnavailable on a provider 500", async () => {
     const fetchImpl = vi.fn(async () => new Response("boom", { status: 500 }));
     await expect(searchPlaces("Rådhus", fetchImpl as unknown as typeof fetch)).rejects.toMatchObject({
       code: "placesUnavailable",
+      cause: { message: "Bifrost 500" },
     });
   });
 
@@ -104,7 +117,23 @@ describe("searchPlaces", () => {
     });
     await expect(searchPlaces("Rådhus", fetchImpl as unknown as typeof fetch)).rejects.toMatchObject({
       code: "placesUnavailable",
+      cause: { message: "Bifrost unreachable: TimeoutError" },
     });
+  });
+
+  it("says why in the cause, without the token or the address", async () => {
+    const refused = Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET" } });
+    const cases: [() => Promise<Response>, string][] = [
+      [async () => new Response("slow down", { status: 429 }), "Bifrost 429"],
+      [async () => new Response("<html>", { status: 200 }), "Bifrost 200: body SyntaxError"],
+      [async () => new Response("[]", { status: 200 }), "Bifrost 200: no matches list"],
+      [async () => Promise.reject(refused), "Bifrost unreachable: TypeError ECONNRESET"],
+    ];
+    for (const [impl, why] of cases) {
+      const err = await searchPlaces("Vestergade 12", vi.fn(impl) as unknown as typeof fetch).catch((e: Error) => e);
+      expect(err).toMatchObject({ code: "placesUnavailable", cause: { message: why } });
+      expect(String((err as Error).cause)).not.toMatch(/test-token|Vestergade/);
+    }
   });
 
   it("answers placesUnavailable without a token, and does not fetch", async () => {
@@ -134,7 +163,7 @@ describe("GET /places/search", () => {
     });
     expect(res.statusCode).toBe(200);
     expect(res.json().data).toHaveLength(3);
-    expect(res.json().data[0].label).toBe("Rådhuspladsen 2, 1550 København V");
+    expect(res.json().data[0].label).toBe("Rådhuspladsen 1, 1550 København V");
   });
 
   it("is 503 placesUnavailable when no token is configured", async () => {

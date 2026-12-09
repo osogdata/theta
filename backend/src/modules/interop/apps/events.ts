@@ -3,7 +3,7 @@ import type { DataContext } from "../../../data/context.ts";
 import type { ConnectedAppRow } from "../../../data/interop.ts";
 import { afterCommit } from "../../../db/after-commit.ts";
 import { reportError } from "../../../sentry.ts";
-import { excerptFromHtml } from "../../content/excerpt.ts";
+import { excerptFromHtml, wholeEnd } from "../../content/excerpt.ts";
 import { postUrl } from "./posts.ts";
 import { groupPath } from "../../groups/path.ts";
 import { appUrl } from "../../mail/templates.ts";
@@ -210,7 +210,7 @@ export async function runAppWebhookJob(data: Record<string, unknown>): Promise<A
 /** Plain text, at most `max` characters, an ellipsis when cut. */
 export function clipText(text: string, max: number): string {
   const flat = text.replace(/\s+/g, " ").trim();
-  return flat.length <= max ? flat : `${flat.slice(0, max - 1).trimEnd()}…`;
+  return flat.length <= max ? flat : `${flat.slice(0, wholeEnd(flat, max - 1)).trimEnd()}…`;
 }
 
 /**

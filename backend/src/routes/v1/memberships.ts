@@ -216,8 +216,9 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
     description:
       "SIGNED-IN ONLY, public group or not (OSO-695): anonymous is `401` " +
       "before the group is resolved. " +
-      "Cursor-paged on `(joinedAt DESC NULLS LAST, id DESC)` — behind a " +
-      "leading has-no-picture flag under `?sort=avatarFirst`. `?status=` " +
+      "Admins first, then moderators, then members; inside each, " +
+      "cursor-paged on `(joinedAt DESC NULLS LAST, id DESC)`. Under " +
+      "`?sort=avatarFirst` a has-no-picture flag leads instead of the role. `?status=` " +
       "anything but `active` is MODERATOR-gated and answers `404` for " +
       "everyone below that — byte-identical to a group that does not exist " +
       "(D7). `applicationAnswers` is ADMIN-gated separately and is `null` for " +
@@ -247,8 +248,9 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
         query.status ?? "active",
         query.role ?? "",
         query.q ?? "",
-        // Only when set, so the default order's cursors stay valid across a deploy.
-        ...(query.sort === "avatarFirst" ? ["avatarFirst"] : []),
+        // `rank`: the cursor carries the leading rank since admins first, so
+        // one minted before that is refused rather than paging the new order.
+        query.sort === "avatarFirst" ? "avatarFirst:rank" : "rank",
         ...(bots !== "exclude" ? [`bots:${bots}`] : []),
       );
       const after = query.cursor ? decodeCursor(query.cursor, fingerprint) : null;

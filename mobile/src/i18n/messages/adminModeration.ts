@@ -1,5 +1,5 @@
 import type { DmReport, FlagStatus } from "../../admin/api";
-import { FLAGS_DA } from "../../admin/logic";
+import { FLAGS_DA, HIDDEN_DA } from "../../admin/logic";
 import type { Group } from "../../post/types";
 import { defineMessages, klCase } from "../core";
 
@@ -13,6 +13,7 @@ type Mode = Group["moderationMode"];
 export default defineMessages({
   da: {
     ...FLAGS_DA,
+    ...HIDDEN_DA,
     /** A removed post or comment with no text to show; whether it had pictures is not known (OSO-1204). */
     removedGone: "Indholdet kan ikke længere vises.",
     modeLabel: (mode: Mode): string => ({ flag_mode: "Markering", approval_mode: "Godkendelse" })[mode],
@@ -51,6 +52,8 @@ export default defineMessages({
     keepTitle: "Behold opslag?",
     keepConfirm: "Behold opslag",
     hide: "Skjul",
+    /** The ⋯ beside a flagged item's author: opens their member screen, where the group's sanctions are. */
+    authorActions: (name: string) => `Handlinger for ${name}`,
     /** A card's Behold / Skjul / Slet, said with what it acts on (WCAG 2.4.6): "Skjul opslaget fra Luke". */
     actOn: (action: string, kind: "post" | "comment" | null, name: string | null): string =>
       `${action} ${kind === "comment" ? "kommentaren" : kind === "post" ? "opslaget" : "indholdet"}${name ? ` fra ${name}` : ""}`,
@@ -102,6 +105,12 @@ export default defineMessages({
     comment: "Comment",
     deletedComment: "Deleted comment",
     deletedPost: "Deleted post",
+    hiddenBy: (name) => `Hidden by ${name}`,
+    hiddenByUnknown: "Hidden",
+    noHidden: "No hidden posts or comments",
+    hiddenLoadFailed: "The hidden posts could not be loaded.",
+    showAgain: "Show again",
+    showAgainOn: (isComment, name) => `Show again: the ${isComment ? "comment" : "post"} from ${name}`,
     removedGone: "The content can no longer be shown.",
     modeLabel: (mode) => ({ flag_mode: "Flagging", approval_mode: "Approval" })[mode],
     modeHelp: (mode) =>
@@ -137,6 +146,7 @@ export default defineMessages({
     keepTitle: "Keep post?",
     keepConfirm: "Keep post",
     hide: "Hide",
+    authorActions: (name) => `Actions for ${name}`,
     actOn: (action, kind, name) => `${action} ${kind === "comment" ? "the comment" : kind === "post" ? "the post" : "the content"}${name ? ` from ${name}` : ""}`,
     hideTitle: "Hide post?",
     hideBody: "The post will be hidden from everyone except the author and the group's moderators.",
@@ -184,6 +194,13 @@ export default defineMessages({
     comment: "Oqaaseqaat",
     deletedComment: "Oqaaseqaat peerneqartoq",
     deletedPost: "Allagarsiussaq peerneqartoq",
+    // Unreviewed Greenlandic (2026-12-07), the web's cModeration words; showAgain is post.ts's, reviewed.
+    hiddenBy: (name) => `${klCase(name, "-mit", "-imit")} isertorneqarpoq`,
+    hiddenByUnknown: "Isertorneqarpoq",
+    noHidden: "Isertugaqanngilaq",
+    hiddenLoadFailed: "Isertugaasut aaneqarsinnaanngillat.",
+    showAgain: "Takuteqqiguk",
+    showAgainOn: (_isComment, name) => `Takuteqqiguk: ${name}`,
     // Unreviewed Greenlandic (OSO-1204)
     removedGone: "Imai takutinneqarsinnaajunnaarput.",
     modeLabel: (mode) => ({ flag_mode: "Nalunaaqutsiineq", approval_mode: "Akuersineq" })[mode],
@@ -220,6 +237,7 @@ export default defineMessages({
     keepTitle: "Allagarsiussaq atatiinnarpiuk?",
     keepConfirm: "Ilanngussaq tigummiinnaruk",
     hide: "Takutinnagu",
+    authorActions: (name) => `Iliuutsit: ${name}`,
     // Unreviewed Greenlandic (OSO-1339): the button's own words first (WCAG 2.5.3), then the name.
     actOn: (action, _kind, name) => (name ? `${action}: ${name}` : action),
     hideTitle: "Allagarsiussaq takutinnagu?",
@@ -257,7 +275,8 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "actOn", "dismissReportOf", "flaggedHeading", "markHandledOf", "modeHelp", "noteOptional",
-    "removedGone", "showFlagged", "showReports",
+    "actOn", "authorActions", "dismissReportOf", "flaggedHeading", "hiddenBy", "hiddenByUnknown",
+    "hiddenLoadFailed", "markHandledOf", "modeHelp", "noHidden", "noteOptional", "removedGone",
+    "showAgainOn", "showFlagged", "showReports",
   ],
 });

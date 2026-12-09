@@ -49,29 +49,29 @@ export default defineMessages({
   },
   kl: {
     // Unreviewed Greenlandic: *Theta-mi sulisut* (Theta's staff).
-    team: "Theta-mi sulisut",
+    team: "Theta-p sulisui",
     // Unreviewed Greenlandic: *aallartigit* as in feed's noGroupsIntro.
     welcomeTitle: "Ajunngitsumik aallartigit",
     // Unreviewed Greenlandic: *tikilluarit* (welcome); the profile line is feed's editProfileHint's words.
     welcomeHello: (firstName) =>
       firstName
-        ? `Aluu ${firstName} - Theta-mut tikilluarit. Profilit immersoqqullugu kaammattuutigaarput, ilaasortat allat ilisarisinnaaqqullutit.`
-        : "Aluu, Theta-mut tikilluarit. Profilit immersoqqullugu kaammattuutigaarput, ilaasortat allat ilisarisinnaaqqullutit.",
+        ? `Aluu ${firstName} - Theta-mut tikilluarit. Profilit immersussagit kaammattorpatsigit, ilaasortanit allanit ajornannginnerusumik ilisarineqarsinnaaqqullutit.`
+        : "Aluu, Theta-mut tikilluarit. Profilit immersussagit kaammattorpatsigit, ilaasortanit allanit ajornannginnerusumik ilisarineqarsinnaaqqullutit.",
     // Unreviewed Greenlandic: *uppernarsaruk* as in the old MitID banner's title.
     welcomeMitid:
-      "Eqimattani peqataaniaruit MitID atorlugu kinaassutsit uppernarsartariaqarpat. Taamaalilluni profilit salloqittaatit ikinnerussapput, inummut ataatsimut kontu ataaseq, isumannaallisaanerlu, kinaanerit ilisimasaqarfiginagu.",
+      "Eqimattani peqataaniaruit MitID atorlugu uppernarsarneqartariaqarputit. Taamaaliornikkut profilit salloqittaatit ikinnerulissapput, konto ataaseq inummut ataatsimut, toqqissisimasinnaalissaatillu kinaanerit paasinngikkaluaripput.",
     // feed's editProfileHint, already in use, and its two halves (unreviewed as halves).
     profileAddBoth: "Asseq ilannguguk ilinnullu oqaluttuarilaarlutit",
     profileAddPhoto: "Asseq ilannguguk",
     profileAddBio: "Ilinnut oqaluttuarilaarit",
     // feed's editProfile, without "your".
-    editProfile: "Profil aaqqissoruk",
+    editProfile: "Profili aaqqissoruk",
     // the old MitID banner's title and body, as they were in use.
-    mitidTitle: "MitID atorlugu kinaanerit uppernarsaruk",
-    mitidBody: "Minutsi ataallugu sivisussuseqarpoq.",
+    mitidTitle: "Illiunerit MitID atorlugu uppernarsaruk",
+    mitidBody: "Minutsi ataaseq inorlugu sivisussuseqarpoq.",
     // Unreviewed Greenlandic: *innersuussutigineqartut* (recommended).
-    recommendedGroups: "Eqimattat innersuussutigineqartut",
-    allRecommended: "Eqimattat innersuussutigineqartut tamaasa takukkit",
+    recommendedGroups: "Eqimattat inassutigisat",
+    allRecommended: "Eqimattat inassutigisat tamaasa takukkit",
     and: "aamma",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).

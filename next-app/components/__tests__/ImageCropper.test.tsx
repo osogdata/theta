@@ -677,8 +677,10 @@ describe("croppedFile", () => {
 });
 
 describe("ImageCropper — keyboard", () => {
-  it("lets the picture be reached and the zoom be named (WCAG 2.1.1, 4.1.2)", () => {
-    render(<ImageCropper src="blob:x" aspect={16 / 9} onCrop={vi.fn()} onCancel={vi.fn()} />);
+  stubCanvas();
+
+  it("lets the picture be reached and the zoom be named (WCAG 2.1.1, 4.1.2)", async () => {
+    await renderLoaded(16 / 9);
     const picture = screen.getByRole("application", { name: "Billedet. Flyt det med piletasterne" });
     expect(picture).toHaveAttribute("tabindex", "0");
     expect(fireEvent.keyDown(picture, { key: "ArrowLeft" })).toBe(false);
@@ -700,5 +702,50 @@ describe("ImageCropper — clicks for what a drag does (WCAG 2.5.7)", () => {
     expect(Number(zoom.value)).toBeGreaterThan(before);
     fireEvent.click(screen.getByRole("button", { name: "Zoom ud" }));
     expect(Number(zoom.value)).toBe(before);
+  });
+});
+
+/**
+ * A PICTURE THE BROWSER CANNOT DECODE (OSO-1759) — an iPhone HEIC in Chrome
+ * used to leave an empty box and a Gem that did nothing.
+ */
+describe("ImageCropper — a picture that cannot be opened", () => {
+  let RealImage: typeof Image;
+  beforeEach(() => {
+    RealImage = globalThis.Image;
+    globalThis.Image = class {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_value: string) {
+        queueMicrotask(() => this.onerror?.());
+      }
+    } as unknown as typeof Image;
+  });
+  afterEach(() => {
+    globalThis.Image = RealImage;
+  });
+
+  it("says so, and Gem cannot be pressed", async () => {
+    const onCrop = vi.fn();
+    render(<ImageCropper src="blob:x" aspect={1} onCrop={onCrop} onCancel={vi.fn()} />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Billedet kan ikke åbnes. Prøv et andet billede, fx et JPG.",
+    );
+    expect(screen.getByRole("button", { name: "Gem" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Zoom ind" })).toBeNull();
+  });
+});
+
+/** A picked file: the window is there at once, saying it is loading (OSO-1759). */
+describe("ImageCropper — a picked file still being read", () => {
+  it("says Indlæser billede…, with only Gem (off) and ✕ below", async () => {
+    // The picture never finishes loading in jsdom: the window stays in its waiting state.
+    const file = new File(["x"], "foto.jpg", { type: "image/jpeg" });
+    render(<ImageCropper src={file} aspect={1} onCrop={vi.fn()} onCancel={vi.fn()} />);
+
+    expect(screen.getAllByText("Indlæser billede…").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Gem" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Zoom ind" })).toBeNull();
   });
 });

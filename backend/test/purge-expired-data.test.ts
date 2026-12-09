@@ -34,6 +34,7 @@ beforeEach(async () => {
   await admin`DELETE FROM idempotency_keys`;
   await admin`DELETE FROM moderation_flags`;
   await admin`DELETE FROM dm_reports`;
+  await admin`DELETE FROM content_reports`;
   await admin`DELETE FROM processed_events`;
 });
 
@@ -133,6 +134,7 @@ describe("expired data purge", () => {
       idempotencyKeys: 0,
       flagSnapshots: 0,
       dmReportSnapshots: 0,
+      contentReportSnapshots: 0,
       uploadsStamped: 0,
       uploadsReaped: 0,
       filesDeleted: 0,
@@ -294,6 +296,43 @@ describe("expired data purge", () => {
     const again = await runPurgeExpiredDataJob();
     expect(again.flagSnapshots).toBe(0);
     expect(again.dmReportSnapshots).toBe(0);
+  });
+
+  /**
+   * OSO-1595: a report to Theta keeps a copy of what it reported, past the
+   * author's delete and account erasure, and loses it on the same 90 days.
+   */
+  it("empties the copy on a report to Theta 90 days after it closed, or was filed", async () => {
+    const author = await createUser();
+    const group = await createGroup({ privacyLevel: "private_group" });
+    const report = async (status: string, handled: string | null, filed = "400 days") => {
+      const reporter = await createUser();
+      const postId = await createPost({ groupId: group.id, authorId: author.id, bodyRaw: "x" });
+      const rows = await admin<{ id: string }[]>`
+        INSERT INTO content_reports (post_id, root_post_id, kind, group_id, group_name, reported_by_id,
+                                     category, status, handled_at, snapshot_title, snapshot_body_html,
+                                     created_at, updated_at)
+        VALUES (${postId}, ${postId}, 'post', ${group.id}, 'G', ${reporter.id}, 'threats', ${status},
+                ${handled == null ? null : admin`now() - ${handled}::interval`}, 'T', '<p>Det anmeldte</p>',
+                now() - ${filed}::interval, now() - ${filed}::interval)
+        RETURNING id::text`;
+      return Number(rows[0]!.id);
+    };
+    const pendingLong = await report("pending", null);
+    const pendingRecent = await report("pending", null, "89 days");
+    const closedRecent = await report("handled", "89 days");
+    const closedLong = await report("dismissed", "91 days");
+
+    const result = await runPurgeExpiredDataJob();
+    expect(result.contentReportSnapshots).toBe(2);
+    const rows = await admin<{ id: string; body: string | null }[]>`
+      SELECT id::text, snapshot_body_html AS body FROM content_reports`;
+    const kept = new Map(rows.map((r) => [Number(r.id), r.body]));
+    expect(kept.get(pendingLong)).toBeNull();
+    expect(kept.get(closedLong)).toBeNull();
+    expect(kept.get(pendingRecent)).toBe("<p>Det anmeldte</p>");
+    expect(kept.get(closedRecent)).toBe("<p>Det anmeldte</p>");
+    expect((await runPurgeExpiredDataJob()).contentReportSnapshots).toBe(0);
   });
 
   it("is scheduled once a day", () => {

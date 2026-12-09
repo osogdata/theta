@@ -579,3 +579,133 @@ describe("opened at a found message (OSO-815)", () => {
     expect(result.current.hasNewer).toBe(false);
   });
 });
+
+describe("a message sent while a tick is in flight", () => {
+  /**
+   * Sending invalidates the thread, and react-query cancels the tick in flight
+   * and starts a new one. The cancelled one is only cancelled for react-query:
+   * its request carries on, and it writes into the same tiling. Landing after
+   * the fresh read, its page from before the send must not take the message
+   * out of the thread again, not even for one render. Landing before it, it
+   * must not change the tile the fresh read writes to, or that read is
+   * dropped and the message waits for the next tick.
+   */
+  it("never drops the sent message when the older read lands last", async () => {
+    const seen: number[][] = [];
+    getMessagesMock.mockResolvedValueOnce(fetched(page([40, 41, 42]), "s1"));
+    const { result } = renderHook(
+      () => {
+        const thread = useConversationThread(1);
+        seen.push(ids(thread.messages));
+        return thread;
+      },
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.messages.length).toBe(3));
+
+    // A tick sets off before the send is stored.
+    let releaseStale: (() => void) | null = null;
+    getMessagesMock.mockImplementationOnce(
+      () => new Promise((resolve) => (releaseStale = () => resolve(fetched(page([40, 41, 42]), "s2")))),
+    );
+    void queryClient.refetchQueries({ queryKey: conversationMessagesKey(1) });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    // The send lands, and its invalidation reads the message.
+    getMessagesMock.mockResolvedValueOnce(fetched(page([40, 41, 42, 43]), "s3"));
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: conversationMessagesKey(1) });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(ids(result.current.messages)).toEqual([40, 41, 42, 43]);
+
+    // The older read lands last.
+    await act(async () => {
+      releaseStale?.();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    // And the next tick.
+    getMessagesMock.mockImplementationOnce(async (_id: number, init: { ifChanged?: string } = {}) =>
+      init.ifChanged === "s3" ? unchanged("s3") : fetched(page([40, 41, 42, 43]), "s3"),
+    );
+    await tick();
+
+    const after = seen.slice(seen.findIndex((s) => s.includes(43)));
+    expect(after.every((s) => s.includes(43))).toBe(true);
+    expect(ids(result.current.messages)).toEqual([40, 41, 42, 43]);
+  });
+
+  it("shows the sent message from the read the send started when the older read lands first", async () => {
+    getMessagesMock.mockResolvedValueOnce(fetched(page([40, 41, 42]), "s1"));
+    const { result } = renderHook(() => useConversationThread(1), { wrapper });
+    await waitFor(() => expect(result.current.messages.length).toBe(3));
+
+    let releaseStale: (() => void) | null = null;
+    getMessagesMock.mockImplementationOnce(
+      () => new Promise((resolve) => (releaseStale = () => resolve(fetched(page([40, 41, 42]), "s2")))),
+    );
+    void queryClient.refetchQueries({ queryKey: conversationMessagesKey(1) });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    let releaseFresh: (() => void) | null = null;
+    getMessagesMock.mockImplementationOnce(
+      () => new Promise((resolve) => (releaseFresh = () => resolve(fetched(page([40, 41, 42, 43]), "s3")))),
+    );
+    let invalidating: Promise<void> = Promise.resolve();
+    await act(async () => {
+      invalidating = queryClient.invalidateQueries({ queryKey: conversationMessagesKey(1) });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => {
+      releaseStale?.();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await act(async () => {
+      releaseFresh?.();
+      await invalidating;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(ids(result.current.messages)).toEqual([40, 41, 42, 43]);
+  });
+});
+
+describe("a tick cancelled after it has written", () => {
+  /**
+   * Leaving the conversation cancels a tick in flight. If its live tile had
+   * already taken a new message and its token, the next tick reads
+   * `unchanged` on that token, and the message must still be drawn then.
+   */
+  it("draws what it wrote on the next tick, though that tick reads unchanged", async () => {
+    getMessagesMock.mockResolvedValueOnce(fetched(page([40, 41, 42]), "s1"));
+    const first = renderHook(() => useConversationThread(1), { wrapper });
+    await waitFor(() => expect(first.result.current.messages.length).toBe(3));
+
+    // The live tile reads 43 and that more follow; the catch-up read hangs.
+    getMessagesMock.mockResolvedValueOnce(fetched(page([40, 41, 42, 43], { hasMore: true }), "s2"));
+    let releaseCatchUp: (() => void) | null = null;
+    getMessagesMock.mockImplementationOnce(
+      () => new Promise((resolve) => (releaseCatchUp = () => resolve(fetched(page([]), "s3")))),
+    );
+    void queryClient.refetchQueries({ queryKey: conversationMessagesKey(1) });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(releaseCatchUp).not.toBeNull();
+
+    // The reader leaves, which cancels the tick, and it lands afterwards.
+    first.unmount();
+    await act(async () => {
+      releaseCatchUp?.();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    // Back in the conversation: the tick reads `unchanged` on the new token.
+    const second = renderHook(() => useConversationThread(1), { wrapper });
+    await tick();
+    expect(ids(second.result.current.messages)).toContain(43);
+  });
+});

@@ -40,7 +40,9 @@ export function ChannelHeader({ group }: { group: Group }) {
   const faces = flatMembers(
     useV1Members(
       slug,
-      { status: "active", limit: 3 },
+      // The pictured members first, as GroupHeader's faces: the list's own
+      // order leads with the admins, who may have no picture.
+      { status: "active", limit: 3, sort: "avatarFirst" },
       // The member list is login-only and refused to a non-reader (OSO-695).
       { enabled: group.can.readContent && me != null },
     ).data,

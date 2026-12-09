@@ -40,6 +40,7 @@ import {
   groupExists,
   postReadable,
   publishedRow,
+  EVENT_ROW,
 } from "../db/visibility.ts";
 import { packKey, timestampKey, type CursorPosition } from "../http/cursor.ts";
 import {
@@ -60,6 +61,7 @@ import { isSealed } from "../crypto/dm/cipher.ts";
 import { DmKeysUnavailableError } from "../crypto/dm/errors.ts";
 import { conversationKeys, ensureConversationKey } from "../crypto/dm/keys.ts";
 import { excerptRef, openText, sealText } from "../modules/dms/sealed.ts";
+import { goneConversations } from "./dm-keys.ts";
 import { EMAIL_PREFERENCE_FIELDS } from "../modules/notifications/policy.ts";
 import { holdLockId, type HoldKey } from "../modules/notifications/push-hold.ts";
 import type { Block } from "../lib/body-blocks.ts";
@@ -2194,6 +2196,11 @@ async function sealDmExcerpt(
  *
  * A row whose excerpt will not open (tamper, a shredded conversation) gets
  * `''`: no preview, never ciphertext in a push or a mail.
+ *
+ * A row whose CONVERSATION IS GONE (a deleted group chat, OSO-1983) gets `''`
+ * too, but is not an open failure: the key went with the row on purpose. Asked
+ * only about the conversations no key came back for, so a page of readable
+ * DMs costs no extra query.
  */
 export async function openDmExcerpts<T extends { notificationType: number; data: Record<string, unknown> }>(
   ctx: DataContext,
@@ -2223,9 +2230,13 @@ export async function openDmExcerpts<T extends { notificationType: number; data:
     });
   }
 
+  const keyless = [...sealed].map((r) => Number(r.data["conversation_id"])).filter((id) => !keys.has(id));
+  const gone = keyless.length === 0 ? new Set<number>() : await goneConversations(ctx, keyless);
+
   return rows.map((r) => {
     if (!sealed.has(r)) return r;
     const conversationId = Number(r.data["conversation_id"]);
+    if (gone.has(conversationId)) return { ...r, data: { ...r.data, excerpt: "" } };
     const excerpt = openText(
       keys.get(conversationId),
       excerptRef(idOf(r), conversationId),
@@ -2942,8 +2953,9 @@ export const EMAIL_BATCH_RETENTION_DAYS = 30;
  * TAKE one user's bundle to send, or say there is none (OSO-1616 #14).
  *
  * A NEW bundle is the user's whole queue, if and only if its OLDEST row has
- * waited `minAgeMinutes`; otherwise nothing is taken, that row's own job is
- * still coming. Everything queued is taken, young rows included: the email is
+ * waited `minAgeMinutes`; otherwise nothing is taken, and `nextDueInSeconds`
+ * says when it will be: the caller queues the run for then, because that
+ * row's own send may have been dropped for this run (`QUEUES.emailFlush`). Everything queued is taken, young rows included: the email is
  * about what is waiting NOW, and the next one can then only be triggered by a
  * row queued after this one, an hour later at the earliest.
  *
@@ -2961,8 +2973,8 @@ export const EMAIL_BATCH_RETENTION_DAYS = 30;
  *     (`attempts_exhausted`), so a bundle that cannot be built does not hold
  *     up the user's later mail;
  *   - otherwise it is taken again, AS IT WAS. What has been queued since
- *     stays queued, with its own job an hour after it: folded in, it would be
- *     lost with a bundle that fails.
+ *     stays queued (`leavesQueued`), and the caller queues a run for it an
+ *     hour on: folded in, it would be lost with a bundle that fails.
  *
  * The queue row no longer copies `notification_type`/`data` (quirk Q9): it is a
  * real foreign key now, so the copy could only ever disagree with the original.
@@ -2975,6 +2987,13 @@ export async function takeEmailBatchForJob(
   taken: EmailBatch | { busyForSeconds: number } | null;
   /** An earlier bundle this take closed unsent. Committed with it; the caller reports it. */
   gaveUp: { batchId: number; reason: "send_interrupted" | "attempts_exhausted" } | null;
+  /**
+   * Nothing taken but rows still queued, none of them due: the seconds until
+   * the oldest is. The caller queues the next run for then, because the job
+   * those rows' own sends would have made may have been dropped for this one
+   * (`QUEUES.emailFlush`). Absent when nothing is queued.
+   */
+  nextDueInSeconds?: number;
 }> {
   // One take per user at a time, and the lock the previous build's claim takes
   // too. Without it two runs racing on replicas both see the due row in their
@@ -3047,7 +3066,21 @@ export async function takeEmailBatchForJob(
       ),
     )
     .returning({ notificationId: pendingNotificationEmails.notificationId });
-  if (claimed.length === 0) return { taken: null, gaveUp };
+  if (claimed.length === 0) {
+    const [oldest] = await ctx.tx
+      .select({
+        // NULL when nothing is queued (min() of no rows); kept NULL here,
+        // where `greatest(0, …)` would make it 0 and a run that loops.
+        dueInSeconds: sql<number | null>`ceil(extract(epoch FROM
+          min(${pendingNotificationEmails.createdAt}) + make_interval(mins => ${minAgeMinutes}) - now()))::int`,
+      })
+      .from(pendingNotificationEmails)
+      .where(eq(pendingNotificationEmails.userId, userId));
+    const dueIn = oldest?.dueInSeconds;
+    return dueIn == null
+      ? { taken: null, gaveUp }
+      : { taken: null, gaveUp, nextDueInSeconds: Math.max(0, dueIn) };
+  }
 
   const [created] = await ctx.tx
     .insert(notificationEmailBatches)
@@ -3062,6 +3095,32 @@ export async function takeEmailBatchForJob(
       attempts: notificationEmailBatches.attempts,
     });
   return { taken: { ...created!, leavesQueued: false }, gaveUp };
+}
+
+/**
+ * THE MEMBERS A FLUSH MAY HAVE BEEN LOST FOR: a queued row past its hour and
+ * younger than `maxAgeHours`. `runEmailFlushSweepJob` queues a flush for each;
+ * a member who already has one waiting costs nothing, pg-boss drops the send.
+ * The upper bound keeps rows stranded before this sweep existed out of it: a
+ * mail about something from weeks ago would be news to nobody. No index on
+ * `created_at`: a scan of this table every ten minutes is cheaper than an
+ * index written on every notification.
+ */
+export async function overdueEmailMembersForJob(
+  ctx: DataContext,
+  minAgeMinutes: number,
+  maxAgeHours: number,
+): Promise<number[]> {
+  const rows = await ctx.tx
+    .selectDistinct({ userId: pendingNotificationEmails.userId })
+    .from(pendingNotificationEmails)
+    .where(
+      and(
+        sql`${pendingNotificationEmails.createdAt} <= now() - make_interval(mins => ${minAgeMinutes})`,
+        sql`${pendingNotificationEmails.createdAt} > now() - make_interval(hours => ${maxAgeHours})`,
+      ),
+    );
+  return rows.map((r) => Number(r.userId));
 }
 
 /** This run's hold on `batch`: the row as it took it, and still open. */
@@ -3799,7 +3858,7 @@ export async function digestEventsFor(
     isNull(events.deletedAt),
     isNull(events.cancelledAt),
     inMyGroups,
-    eventListed(events.id, events.isPrivate, viewerId),
+    eventListed(events.id, events.isPrivate, viewerId, EVENT_ROW),
     // OSO-1228: an event the member switched off is not listed to them either.
     sql`NOT EXISTS (SELECT 1 FROM event_mutes dmu
                      WHERE dmu.event_id = ${events.id} AND dmu.user_id = ${viewerId})`,
@@ -3863,7 +3922,7 @@ export async function deleteExpiredEventInviteesForJob(
         FROM event_invitees ei
         JOIN events e ON e.id = ei.event_id
        WHERE (e.deleted_at IS NOT NULL
-              -- OSO-1722: an event closed with its group (drizzle/0180, the
+              -- OSO-1722: an event closed with its group (drizzle/0198, the
               -- same timestamp) comes back when the group is reopened.
               AND NOT EXISTS (SELECT 1 FROM event_groups eg JOIN groups g ON g.id = eg.group_id
                                WHERE eg.event_id = e.id AND g.deleted_at = e.deleted_at))

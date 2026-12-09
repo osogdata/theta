@@ -16,10 +16,9 @@ import { config } from "../src/config.ts";
 import {
   buildActivationEmail,
   buildExistingUserInviteEmail,
-  buildFeedbackReceivedEmail,
+  buildOperatorDigestEmail,
   buildThetaVerifiedEmail,
   buildVerificationAnnouncementEmail,
-  buildVerificationRequestEmail,
   buildFeedbackReplyEmail,
   buildGroupLinkActivationEmail,
   buildGroupLinkExistingUserEmail,
@@ -159,26 +158,25 @@ const previews: { name: string; mail: ComposedEmail }[] = [
     }),
   },
   {
-    name: "07b-ny-feedback",
-    mail: buildFeedbackReceivedEmail({
+    name: "07b-morgenmail-drift",
+    mail: buildOperatorDigestEmail({
       to: "ops@example.org",
-      submitterName: "Ada Lovelace",
-      submitterEmail: "ada@example.dk",
-      // Multi-line on purpose: the breaks a member typed have to survive into
-      // the quote, the same way they do in the reply above.
-      message:
-        "Knappen i toppen virker ikke på min telefon.\nJeg har prøvet både Safari og Chrome.\n\nDet er en iPhone 12.",
-      hasVoice: true,
-      imageCount: 2,
-    }),
-  },
-  {
-    name: "07c-verificering-anmodning",
-    mail: buildVerificationRequestEmail({
-      to: "ops@example.org",
-      requesterName: "Ada Lovelace",
-      requesterEmail: "ada@example.dk",
-      reason: "Jeg bor i udlandet og har ikke MitID.",
+      feedback: [
+        {
+          submitterName: "Ada Lovelace",
+          submitterEmail: "ada@example.dk",
+          // Multi-line on purpose: the breaks a member typed have to survive
+          // into the quote, the same way they do in the reply above.
+          message:
+            "Knappen i toppen virker ikke på min telefon.\nJeg har prøvet både Safari og Chrome.\n\nDet er en iPhone 12.",
+          hasVoice: true,
+          imageCount: 2,
+        },
+        { submitterName: null, submitterEmail: null, message: null, hasVoice: true, imageCount: 0 },
+      ],
+      verificationRequests: [
+        { requesterName: "Bo Hansen", requesterEmail: "bo@example.dk", reason: "Jeg bor i udlandet og har ikke MitID." },
+      ],
     }),
   },
   {

@@ -22,7 +22,7 @@ import { installMailOutbox, restoreMailOutbox, type MailOutbox } from "./mail-he
  * LUK GRUPPEN — OSO-1722. Theta's staff close a reported group from the
  * queue: for everybody else it is a group that does not exist, its own
  * members and admins included, and nothing is deleted; reopening brings it
- * back as it was. drizzle/0180 says why one column does that.
+ * back as it was. drizzle/0198 says why one column does that.
  *
  * Every name and body here carries a `zq` canary, so "the closed group does
  * not show" is asserted as "no canary in the response", on every read.

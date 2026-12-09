@@ -38,23 +38,15 @@ export default defineMessages({
   kl: {
     private: "Matoqqasoq",
     inGroup: (group) => `${klCase(group, "-mi", "-imi")}`,
-    // Unreviewed Greenlandic: "opslag" is the glossary's allagarsiussaq.
     postInGroup: (group) => `Allagarsiussaq ${klCase(group, "-mi", "-imi")}`,
-    // Unreviewed Greenlandic (OSO-1583): "kommentar" is the glossary's oqaaseqaat.
     commentInGroup: (group) => `Oqaaseqaat ${klCase(group, "-mi", "-imi")}`,
-    commentOn: (post) => `Oqaaseqaat uunga: “${post}”`,
+    commentOn: (post) => `“${post}”${klCase(post, "-mut", "-imut").slice(post.length)} oqaaseqaat`,
     group: "Eqimattaq",
     event: "Pisussaq",
     anonymous: "Ateqanngitsoq",
-    // Unreviewed Greenlandic (OSO-1427): the glossary's "fælles grupper".
     people: "Inuit",
     person: "Inuk",
     sharedGroups: (n) => (n === 1 ? "Eqimattaq ataatsimoorfik 1" : `Eqimattat ataatsimoorfiit ${n}`),
-    // Unreviewed Greenlandic (OSO-1427).
     peopleMinLength: "Inunnik nassaarniarlutit naqinnerit minnerpaamik marluk allakkit",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "commentInGroup", "commentOn", "peopleMinLength", "person", "postInGroup", "sharedGroups",
-  ],
 });

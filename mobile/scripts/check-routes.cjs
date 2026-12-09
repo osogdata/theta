@@ -332,11 +332,13 @@ eq(r.nativeRouteFor("/begivenheder/4/rediger"), null);
 
 // The welcome screen (OSO-974) is native, at the web's path.
 assert.strictEqual(r.nativeRouteFor("/velkommen"), "/velkommen");
-// "Inviter til Theta" (OSO-975) is native only, at a path the web leaves free.
-assert.strictEqual(r.nativeRouteFor("/inviter"), "/inviter");
+// Ofte stillede spørgsmål (OSO-1989) is native; the rest of Om Theta stays web.
+assert.strictEqual(r.nativeRouteFor("/om/greatest-feedback"), "/om/greatest-feedback");
+assert.strictEqual(r.nativeRouteFor("/om"), null);
+// "Inviter til Theta" is the web's alone (2026-12-08): Native opens the web page.
+assert.strictEqual(r.nativeRouteFor("/inviter"), null);
+assert.strictEqual(r.nativeRouteFor("/inviter/nyt-link?grupper=4,7"), null);
 // The web's phone pages (OSO-1532) open Native's own screens.
-assert.strictEqual(r.nativeRouteFor("/inviter/nyt-link?grupper=4,7"), "/inviter-nyt?grupper=4,7");
-assert.strictEqual(r.nativeRouteFor("/inviter/nyt-link"), "/inviter-nyt");
 assert.strictEqual(r.nativeRouteFor("/beskeder/om/12"), "/beskeder/om/12");
 assert.strictEqual(r.nativeRouteFor("/anmeld?opslag=5&gruppe=71"), "/rapporter?kind=post&id=5&group=71");
 assert.strictEqual(r.nativeRouteFor("/anmeld?kommentar=9"), "/rapporter?kind=comment&id=9");
@@ -368,7 +370,7 @@ const samples = [
   "/grupper/haven/admin/bot", "/grupper/haven/admin/x", "/begivenheder", "/begivenheder/", "/indstillinger/konto",
   "/indstillinger/notifikationer", "/indstillinger/privatliv", "/indstillinger/udseende", "/indstillinger/verificering",
   "/indstillinger/eksperimentelt", "/profil", "/profil/x", "/grupper/opret/medlemmer", "/grupper/mine/admin",
-  "/velkommen", "/velkommen/", "/velkommen/x", "/inviter", "/inviter/", "/inviter/x",
+  "/velkommen", "/velkommen/", "/velkommen/x", "/om", "/om/greatest-feedback", "/om/greatest-feedback/", "/om/nyheder", "/inviter", "/inviter/", "/inviter/x", "/inviter/nyt-link",
   "/begivenheder/opret", "/begivenheder/opret/", "/begivenheder/opret/x", "/begivenheder/4/rediger",
   "/afgoerelser/12", "/afgoerelser/12/", "/begivenheder/4/opslag/9", "/begivenheder/4/opslag/9/", "/begivenheder/4/opslag", "/begivenheder/4/opslag/x", "/afgoerelser", "/afgoerelser/x",
 ];

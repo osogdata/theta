@@ -189,7 +189,7 @@ async function resetVictim(): Promise<void> {
 }
 
 describe("GET /api/v1/groups/{ref}/members", () => {
-  it("lists ACTIVE members by default, newest join first, with no total", async () => {
+  it("lists ACTIVE members by default, admins first, then newest join, with no total", async () => {
     const res = await get(`/api/v1/groups/${group.slug}/members`, "member");
     expect(res.statusCode).toBe(200);
     const body = res.json<{
@@ -295,22 +295,45 @@ describe("GET /api/v1/groups/{ref}/members", () => {
     expect(own.json<{ data: { banReason: string } }>().data.banReason).toBe("spam");
   });
 
-  it("pages on (joinedAt DESC NULLS LAST, id DESC) without repeating a row", async () => {
-    const seen: number[] = [];
-    let cursor: string | null = null;
-    for (let page = 0; page < 10; page += 1) {
-      const url: string = `/api/v1/groups/${group.slug}/members?limit=2${
-        cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""
-      }`;
-      const res = await get(url, "member");
-      expect(res.statusCode).toBe(200);
-      seen.push(...res.json<{ data: { user: { id: number } }[] }>().data.map((m) => m.user.id));
-      const info = res.json<{ page: { nextCursor: string | null; hasMore: boolean } }>().page;
-      if (!info.hasMore) break;
-      cursor = info.nextCursor;
+  /**
+   * Admins, then moderators, then members; inside each, newest join first.
+   * The admin and the moderator are given the OLDEST joins, so join order
+   * alone would put them last — only the role can move them forward — and
+   * paging one at a time crosses both seams.
+   */
+  it("lists admins, then moderators, then members, paging across the seams", async () => {
+    await admin`
+      UPDATE memberships
+         SET joined_at = CASE user_id WHEN ${owner.id} THEN now() - interval '3 days'
+                                      ELSE now() - interval '2 days' END
+       WHERE group_id = ${group.id} AND user_id IN (${owner.id}, ${moderator.id})`;
+    try {
+      const seen: number[] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < 10; page += 1) {
+        const url: string = `/api/v1/groups/${group.slug}/members?limit=1${
+          cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""
+        }`;
+        const res = await get(url, "member");
+        expect(res.statusCode).toBe(200);
+        seen.push(...res.json<{ data: { user: { id: number } }[] }>().data.map((m) => m.user.id));
+        const info = res.json<{ page: { nextCursor: string | null; hasMore: boolean } }>().page;
+        if (!info.hasMore) break;
+        cursor = info.nextCursor;
+      }
+      const membersDesc = (
+        await admin<{ user_id: number }[]>`
+          SELECT user_id FROM memberships
+           WHERE group_id = ${group.id} AND user_id IN ${admin([member.id, victim.id])}
+           ORDER BY COALESCE(joined_at, '-infinity'::timestamptz) DESC, id DESC`
+      ).map((r) => Number(r.user_id));
+      expect(seen).toEqual([owner.id, moderator.id, ...membersDesc]);
+    } finally {
+      // The file's other tests read the setup's one shared `joined_at`.
+      await admin`
+        UPDATE memberships SET joined_at = now() - interval '1 day'
+         WHERE group_id = ${group.id} AND user_id IN (${owner.id}, ${moderator.id})`;
     }
-    expect(new Set(seen).size).toBe(seen.length);
-    expect(seen).toEqual(expect.arrayContaining([owner.id, moderator.id, member.id, victim.id]));
   });
 
   it("refuses a cursor minted against another status filter (§1.3)", async () => {
@@ -364,10 +387,11 @@ describe("GET /api/v1/groups/{ref}/members", () => {
         ...(await byMembershipDesc([moderator.id, victim.id])),
       ]);
 
-      // The member list itself is untouched: no picture-first without the param.
+      // The member list itself is untouched: no picture-first without the
+      // param, the role leads (admin, moderator, then the members).
       const plain = await get(`/api/v1/groups/${group.slug}/members`, "member");
       expect(plain.json<{ data: { user: { id: number } }[] }>().data.map((m) => m.user.id))
-        .toEqual(await byMembershipDesc([owner.id, moderator.id, member.id, victim.id]));
+        .toEqual([owner.id, moderator.id, ...(await byMembershipDesc([member.id, victim.id]))]);
     } finally {
       await admin`UPDATE users SET avatar_upload_id = NULL
                    WHERE id IN (${owner.id}, ${member.id})`;

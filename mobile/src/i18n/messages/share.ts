@@ -1,4 +1,4 @@
-import { defineMessages } from "../core";
+import { defineMessages, klCase } from "../core";
 
 /** "Del i Theta" (OSO-1585, src/share): pictures and videos shared to Theta from another app. */
 export default defineMessages({
@@ -33,7 +33,6 @@ export default defineMessages({
     toConversation: (name) => `Send in the conversation with ${name}`,
     toGroup: (name) => `Write a post in ${name}`,
   },
-  // Unreviewed Greenlandic (OSO-1585)
   kl: {
     title: "Theta-mi siammaruk",
     where: "Sumi siammarniarpiuk?",
@@ -41,15 +40,10 @@ export default defineMessages({
     groups: "Eqimattat",
     sharedCount: (pictures, videos) => [pictures ? (pictures === 1 ? "asseq 1" : `assit ${pictures}`) : "", videos ? (videos === 1 ? "video 1" : `videot ${videos}`) : ""].filter(Boolean).join(" aamma "),
     video: "Video",
-    nowhere: "Suli oqaloqatigiinnernik eqimattanilluunniit siammarfissannik peqanngilatit.",
-    loading: "Oqaloqatigiinnitit eqimattatillu aaneqarput",
-    loadFailed: "Oqaloqatigiinnitit eqimattatillu aaneqarsinnaanngillat.",
-    toConversation: (name) => `${name} oqaloqatigalugu nassiuguk`,
-    toGroup: (name) => `${name}: allagarsiussamik allagit`,
+    nowhere: "Oqaloqateqarnernik eqimattanillu peqataaffigisannik siammartersinnaasannik suli peqanngilatit.",
+    loading: "Oqaloqateqarnitit eqimattallu peqataaffigisatit aaneqarput",
+    loadFailed: "Oqaloqateqarnitit eqimattallu peqataaffigisatit aaneqarsinnaanngillat.",
+    toConversation: (name) => `${klCase(name, "-mi", "-imi")} oqaloqatigiinneq nassiuguk`,
+    toGroup: (name) => `${klCase(name, "-mi", "-imi")} allagarsiussamik allagit`,
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "conversations", "loadFailed", "loading", "nowhere", "sharedCount", "title", "toConversation",
-    "toGroup", "where",
-  ],
 });

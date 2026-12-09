@@ -26,6 +26,7 @@ import { useAdoptAccountLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/auth";
 import type { Me } from "@theta/api-client";
 import { codeStillGood, loginCodeKey, type SentCode } from "@/lib/codeStillGood";
+import { useDraft } from "@/lib/hooks/useDraft";
 
 export type LoginStep = "start" | "askCode" | "sent";
 
@@ -92,7 +93,9 @@ export function LoginCard({
   const adopt = useAdoptAccountLocale();
   const queryClient = useQueryClient();
   const [step, setStep] = useState<LoginStep>("start");
-  const [email, setEmail] = useState("");
+  // Kept while they read the privacy policy, which opens in this tab (OSO-1923). Never the password.
+  const emailDraft = useDraft("login:email", { session: true });
+  const { value: email, setValue: setEmail } = emailDraft;
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -214,6 +217,7 @@ export function LoginCard({
    * rather than to seed it from here and have two sources.
    */
   async function signedIn(me: Me) {
+    emailDraft.forget();
     /**
      * THE ACCOUNT'S LANGUAGE, BEFORE `GET /me` HEARS IT. Once the re-read
      * brings it, `LocaleSync` reloads the page it is on — this one — and the

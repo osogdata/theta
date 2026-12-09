@@ -6,9 +6,9 @@ import { buildGroupClosedEmail, sendEmails, type MailLogger } from "../mail/inde
 /**
  * A CLOSED GROUP'S ADMINS ARE TOLD BY MAIL (OSO-1722), each in their own
  * language, with the staff's note and "reply if this is a mistake". Members
- * are told nothing. Queued after the commit, as the illegal-content alert
- * (`illegal-report-alert.ts`): a close that rolls back announces nothing, and
- * a mail that cannot be queued does not undo the close.
+ * are told nothing. Queued after the commit, as the staff DM report mail
+ * (`dms/staff-report.ts`): a close that rolls back announces nothing, and a
+ * mail that cannot be queued does not undo the close.
  */
 export async function mailGroupClosed(
   ctx: DataContext,

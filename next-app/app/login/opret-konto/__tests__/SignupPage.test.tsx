@@ -49,6 +49,7 @@ const server = setupServer(
 beforeAll(() => server.listen({ onUnhandledRequest: "bypass" }));
 afterEach(() => {
   server.resetHandlers();
+  sessionStorage.clear();
   currentMe = null;
   logout.mockClear();
 });
@@ -85,6 +86,19 @@ async function fillIn() {
 }
 
 describe("sign-up", () => {
+  it("keeps the names typed when the page is left for the terms and come back to, never the password (OSO-1923)", async () => {
+    const first = renderPage();
+    await fillIn();
+    fireEvent.change(screen.getByLabelText("Adgangskode (mindst 10 tegn)"), { target: { value: "hemmelig-kode" } });
+    first.unmount();
+    renderPage();
+    await waitFor(() => expect(screen.getByLabelText("Fornavn(e)")).toHaveValue("Ada"));
+    expect(screen.getByLabelText("Efternavn(e)")).toHaveValue("Lovelace");
+    expect(screen.getByLabelText("Adgangskode (mindst 10 tegn)")).toHaveValue("");
+    expect(JSON.stringify(sessionStorage)).not.toContain("hemmelig");
+    expect(localStorage.length).toBe(0);
+  });
+
   it("names every field by a visible label, the password's rule included", async () => {
     renderPage();
     expect(await screen.findByLabelText("Fornavn(e)")).toHaveAttribute("autocomplete", "given-name");
@@ -99,7 +113,8 @@ describe("sign-up", () => {
     // OSO-1390: how the information is handled, said where the account is made.
     const policy = screen.getByRole("link", { name: "privatlivspolitik" });
     expect(policy.getAttribute("href")).toBe("/privatlivspolitik");
-    expect(policy.parentElement!.textContent).toBe("Når du opretter en konto, behandler vi dine oplysninger som beskrevet i vores privatlivspolitik.");
+    expect(policy.parentElement!.textContent).toBe("Når du opretter en konto, accepterer du vores vilkår for brug, og vi behandler dine oplysninger som beskrevet i vores privatlivspolitik.");
+    expect(screen.getByRole("link", { name: "vilkår for brug" })).toHaveAttribute("href", "/vilkaar-for-brug");
   });
 
   it("says a too-short password under the password field", async () => {

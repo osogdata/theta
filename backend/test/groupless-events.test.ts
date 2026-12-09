@@ -154,12 +154,11 @@ describe("creating one", () => {
     }
   });
 
-  it("toggles listed by PATCH, and refuses groups or members-only", async () => {
+  it("toggles listed by PATCH, and refuses members-only", async () => {
     const id = await grouplessEvent();
     const on = await send("PATCH", `/api/v1/events/${id}`, author, { listed: true });
     expect(on.statusCode).toBe(200);
     expect(on.json().data.listed).toBe(true);
-    expect((await send("PATCH", `/api/v1/events/${id}`, author, { groupIds: [group.id] })).statusCode).toBe(422);
     expect((await send("PATCH", `/api/v1/events/${id}`, author, { isPrivate: true })).statusCode).toBe(422);
     // Fixed at creation: a server-owned field, refused by name.
     expect((await send("PATCH", `/api/v1/events/${id}`, author, { groupless: false })).statusCode).toBe(400);
@@ -481,6 +480,63 @@ describe("removing a person (D8)", () => {
   it("is a groupless event's alone", async () => {
     const res = await send("POST", "/api/v1/events", member, { title: uniq("g"), startsAt: inAWeek(), groupIds: [group.id] });
     expect((await send("PUT", `/api/v1/events/${res.json().data.id}/removals/${stranger.id}`, member)).statusCode).toBe(403);
+  });
+});
+
+describe("moving it into a group", () => {
+  let home: SeededGroup;
+  beforeAll(async () => {
+    home = await createGroup({ privacyLevel: "public_group", slug: uniq("hjem") });
+    await createMembership(author.id, home.id);
+  });
+
+  it("puts it in the group for good, with its people, discussion and open sign-up", async () => {
+    const { id, authorPost, attendeePost } = await busyEvent();
+    expect((await send("PATCH", `/api/v1/events/${id}`, author, { listed: true })).statusCode).toBe(200);
+
+    const moved = await send("PATCH", `/api/v1/events/${id}`, author, { groupIds: [home.id] });
+    expect(moved.statusCode, moved.body).toBe(200);
+    expect(moved.json().data).toMatchObject({
+      groupless: false,
+      listed: false,
+      isPublic: true,
+      openSignup: true,
+      groups: [expect.objectContaining({ id: home.id })],
+      discussionGroupId: home.id,
+    });
+
+    const filed = await admin<{ id: string; group_id: string }[]>`
+      SELECT id, group_id FROM posts WHERE container_type = 'event' AND container_id = ${id}`;
+    expect(filed.map((p) => Number(p.group_id))).toEqual([home.id, home.id]);
+    expect(filed.map((p) => Number(p.id)).sort()).toEqual([authorPost, attendeePost].sort());
+
+    // The attendee is no member, and keeps their answer and the discussion.
+    const theirs = (await get(`/api/v1/events/${id}`, attendee)).json().data;
+    expect(theirs.myRsvp).toBe("going");
+    expect(theirs.can).toMatchObject({ readDiscussion: true });
+    expect((await get(`/api/v1/events/${id}/posts?limit=50`, attendee)).statusCode).toBe(200);
+    expect(await ids(`/api/v1/events?group=${home.id}&limit=100`, stranger)).toContain(id);
+
+    // One way: a group event stays one.
+    expect((await send("PATCH", `/api/v1/events/${id}`, author, { listed: true })).statusCode).toBe(422);
+  });
+
+  it("drops its removals: the group decides who is in now", async () => {
+    const { id } = await busyEvent();
+    expect((await send("PUT", `/api/v1/events/${id}/removals/${attendee.id}`, author)).statusCode).toBe(204);
+    expect((await send("PATCH", `/api/v1/events/${id}`, author, { groupIds: [home.id] })).statusCode).toBe(200);
+    const left = await admin`SELECT 1 FROM event_removals WHERE event_id = ${id}`;
+    expect(left).toHaveLength(0);
+  });
+
+  it("is its organizer's, into a group they may post in, and not with listed on", async () => {
+    const { id } = await busyEvent();
+    expect((await send("PATCH", `/api/v1/events/${id}`, attendee, { groupIds: [home.id] })).statusCode).toBe(403);
+    expect((await send("PATCH", `/api/v1/events/${id}`, author, { groupIds: [group.id] })).statusCode).toBeGreaterThanOrEqual(403);
+    expect(
+      (await send("PATCH", `/api/v1/events/${id}`, author, { groupIds: [home.id], listed: true })).statusCode,
+    ).toBe(422);
+    expect((await get(`/api/v1/events/${id}`, author)).json().data.groupless).toBe(true);
   });
 });
 

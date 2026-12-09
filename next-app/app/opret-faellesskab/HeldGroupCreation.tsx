@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/verificationGate";
 import { openVerificationSheet } from "@/lib/verificationSheet";
+import { PAGE_TITLE } from "@/components/ui/PageHeader";
 
 /**
  * THE LAUNCH PAGE'S LAST STEP, ONCE VERIFICATION IS MANDATORY (OSO-1577).
@@ -23,7 +24,7 @@ export function HeldGroupCreation({ groupName }: { groupName: string }) {
   const focusOnArrival = useCallback((el: HTMLElement | null) => el?.focus(), []);
   return (
     <section className="flex flex-col gap-4 rounded-card border border-border bg-surface px-5 py-6">
-      <h1 ref={focusOnArrival} tabIndex={-1} className="text-2xl font-bold tracking-tight text-foreground outline-none">
+      <h1 ref={focusOnArrival} tabIndex={-1} className={`${PAGE_TITLE} outline-none`}>
         {t.launchTitle}
       </h1>
       <p className="text-foreground">{t.launchBody(groupName)}</p>

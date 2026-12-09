@@ -22,6 +22,13 @@ import m from "./i18n/messages/mitidHandoff";
  *
  * The app keeps an Android flow waiting for a late link after the browser
  * closes (mobile/src/settings/mitid.ts), so a link from this page completes it.
+ *
+ * IT JUMPS BY ITSELF ONCE (2026-12-08). The tab stays on this page after the
+ * jump, and Chrome loads it again when it brings the tab back, as it does when
+ * the member taps MitID once more. Every load jumped again with the old link,
+ * which ended the new attempt in two seconds with `stateMismatch`, on every
+ * tap (THETA-MOBILE-12). The tab's sessionStorage remembers the jump, so a
+ * load after the first leaves it to the button.
  */
 export function followsSchemeRedirect(userAgent: string | null): boolean {
   return !/Android/.test(userAgent ?? "");
@@ -48,7 +55,8 @@ export function handoffPage(search: string, userAgent: string | null, locale: Lo
     `<p style="margin:0 0 1.5rem">${escapeHtml(t.body)}</p>` +
     `<p style="margin:0 0 1.5rem"><a href="${escapeHtml(tap)}" style="display:inline-block;padding:14px 32px;background:#6e31ff;color:#fff;border-radius:12px;font-weight:600;text-decoration:none">${escapeHtml(t.open)}</a></p>` +
     `<p style="margin:0;font-size:.875rem;color:#374151">${escapeHtml(t.stuck)}</p>` +
-    `<script>location.href=${jump}</script>` +
+    // Storage refused (private tab, blocked): it jumps, as before.
+    `<script>var j=${jump},k="theta.mitidJump";try{if(sessionStorage.getItem(k)===j)j="";else sessionStorage.setItem(k,j)}catch(e){}if(j)location.href=j</script>` +
     `</body></html>`
   );
 }

@@ -26,6 +26,15 @@ export default defineMessages({
     windowFailed: "MitID-vinduet kunne ikke åbnes. Prøv igen.",
     mitidUnavailable: "MitID kunne ikke indlæses. Vent et øjeblik og prøv igen.",
     flowExpired: "MitID-forløbet er udløbet. Prøv igen.",
+    // Android: Theta came back in front with the MitID tab still open behind it (mitid.ts `promptStillOpen`).
+    stillOpenTitle: "MitID er ikke gjort færdig",
+    stillOpenBody:
+      "MitID-vinduet blev lukket, før du var færdig, så du må starte forfra. Når du har godkendt i MitID-appen, så vent, til du bliver sendt tilbage. Åbner du selv Theta, lukker MitID-vinduet.",
+    startOver: "Start forfra",
+    // Next to the MitID buttons until the Android fix is in the store build (MitidTrouble.tsx).
+    troubleTitle: "Driller MitID?",
+    troubleBody:
+      "Vi oplever desværre, at MitID ikke virker for visse brugere gennem appen. Vi er i gang med at fikse det, og i mellemtiden kan du verificere din bruger i en browser på din computer på https://app.theta.dk/",
   },
   en: {
     failed: "Verification failed",
@@ -47,19 +56,26 @@ export default defineMessages({
     windowFailed: "The MitID window couldn't be opened. Please try again.",
     mitidUnavailable: "MitID couldn't be loaded. Wait a moment and try again.",
     flowExpired: "Your MitID session has expired. Please try again.",
+    stillOpenTitle: "MitID isn't finished",
+    stillOpenBody:
+      "The MitID window closed before you were done, so you need to start over. After approving in the MitID app, wait until you are sent back. If you open Theta yourself, the MitID window closes.",
+    startOver: "Start over",
+    troubleTitle: "Trouble with MitID?",
+    troubleBody:
+      "Unfortunately, MitID doesn't work in the app for some members. We're fixing it; meanwhile you can verify your account in a browser on your computer at https://app.theta.dk/",
   },
   kl: {
     failed: "Uppernarsaaneq iluatsinngilaq",
     cprAlreadyBound: "MitID-kinaassuseq una konto alla uppernarsarniarlugu atorneqareerpoq.",
-    takeoverTitle: "Your MitID is already in use",
-    takeoverBody: (email) => `Your MitID already verifies another account: ${email}.`,
+    takeoverTitle: "MitID-it atorneqareerpoq",
+    takeoverBody: (email) => `MitID-kinaassuseq una konto alla uppernarsarniarlugu atorneqareerpoq: ${email}.`,
     takeoverConsequence:
-      "You can move the verification to the account you are signed in to now. The other account is then no longer verified, and we email it about that.",
+      "Uppernarsaaneq kontomut maanna isersimaffigisannut nuussinnaavat. Taava konto alla uppernarsagaajunnaassaaq, tamannalu pillugu e-mailimik nassinneqassaaq.",
     takeoverOtherAccount:
-      "Is the other account yours, and would you rather use it? Sign out, then sign in with its email address and we'll send you a code. That account is already verified.",
+      "Konto alla illit pigaajuk, taannalu atorusunneruiuk? Anigit, taavalu taassuma e-mailia atorlugu iserit, kodimillu nassissavatsigit. Konto taanna uppernarsarneqareerpoq.",
     takeoverOtherEmail:
-      "To give it this account's email address, first delete this account under Settings → Account. This can't be undone. Then sign in to the other account and change its email address in the same place.",
-    takeoverConfirm: "Move the verification here",
+      "Kontop uuma e-mailia pissappagu, konto una Inissiiffiit → Konto ataani peeqqaaruk. Tamanna utertinneqarsinnaanngilaq. Tamatuma kingorna kontomut allamut iserit, tassanilu e-mailia taarseruk.",
+    takeoverConfirm: "Uppernarsaaneq maanga nuuguk",
     notConfirmed: "MitID-imit akissut uppernarsarneqarsinnaanngilaq. Misileeqqigit.",
     signInFirst: "Kinaassutsit uppernarsarniarlugu isersimassaatit.",
     rateLimited: "Misileraanerit amerlavallaarput. Sivikitsumik utaqqigit misileeqqillutillu.",
@@ -68,9 +84,19 @@ export default defineMessages({
     windowFailed: "MitID-ip igalaasaa ammarneqarsinnaanngilaq. Misileeqqigit.",
     mitidUnavailable: "MitID ammarneqarsinnaanngilaq. Sivikitsumik utaqqigit misileeqqillutillu.",
     flowExpired: "Misileeqqigit.",
+    // Unreviewed Greenlandic drafts (round 4): Greenlandic readers see the Danish (`klPending`).
+    stillOpenTitle: "MitID naammassineqanngilaq",
+    stillOpenBody:
+      "MitID-appimi akuersereerpit? Taava MitID-ip igalaasaanut uterit: appit ammasut takussutissiaat ammaruk, browserillu igalaasaa MitID-talik toqqaruk. Taamaanngippat aallarteqqissinnaavutit.",
+    startOver: "Aallarteqqigit",
+    troubleTitle: "MitID iluatsinngila?",
+    troubleBody:
+      "Ajoraluartumik atuisut ilaannut MitID appikkut atorsinnaanngilaq. Aaqqinniarlugu suliaraarput, taamaalinerani computerinni browserimi kontot uppernarsarsinnaavat uani: https://app.theta.dk/",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "mitidUnavailable", "takeoverBody", "takeoverConfirm", "takeoverConsequence", "takeoverOtherAccount", "takeoverOtherEmail", "takeoverTitle",
+    "startOver", "stillOpenBody", "stillOpenTitle", "takeoverBody", "takeoverConfirm",
+    "takeoverConsequence", "takeoverOtherAccount", "takeoverOtherEmail", "takeoverTitle",
+    "troubleBody", "troubleTitle",
   ],
 });

@@ -28,13 +28,52 @@ export async function reportIllegalContent(
   );
 }
 
-/** A report in Theta's staff queue on `/admin/reports`. Site admins only; read-only until OSO-1595. */
+/** A verdict's answer: the report as it now stands. Site admins only. */
 export type AdminContentReport = Schemas["AdminContentReport"];
 
-export async function getStaffContentReports(cursor?: string | null): Promise<Page<AdminContentReport>> {
-  return pageOf<AdminContentReport>(
+/** A reported post or comment in Theta's staff queue on `/admin/reports`, with every report on it. */
+export type AdminReportedContent = Schemas["AdminReportedContent"];
+export type AdminContentReportEntry = Schemas["AdminContentReportEntry"];
+
+/** Where an item stands: open, or what closed it. The queue starts on `open`. */
+export type ReportedContentState = Schemas["ReportedContentState"];
+export type ReportedContentFilter = ReportedContentState | "all";
+export const REPORTED_CONTENT_FILTERS: readonly ReportedContentFilter[] = ["open", "hidden", "deleted", "dismissed", "all"];
+
+export async function getStaffReportedContent(
+  state: ReportedContentFilter,
+  cursor?: string | null,
+): Promise<Page<AdminReportedContent>> {
+  return pageOf<AdminReportedContent>(
     await thetaApi.http.GET("/admin/content-reports", {
-      params: { query: cursor ? { cursor } : {} },
+      params: { query: cursor ? { state, cursor } : { state } },
     }),
   );
+}
+
+/**
+ * THETA'S VERDICT on a reported post or comment (OSO-1595), site admins only.
+ * `hide` and `delete` remove it as Theta's and close every pending report it
+ * covers; `dismiss` closes the report and leaves the content; `unhide` undoes
+ * Theta's hide. The note goes to the author and the group's admins, never to
+ * the reporter. Each answers the report as it now stands, or `409` when it is
+ * already decided.
+ */
+export type StaffVerdictAction = "hide" | "delete" | "dismiss" | "unhide";
+
+export async function decideContentReport(
+  reportId: number,
+  action: StaffVerdictAction,
+  note?: string | null,
+): Promise<AdminContentReport> {
+  const init = { params: { path: { id: reportId } }, body: note ? { note } : {} };
+  const res =
+    action === "hide"
+      ? await thetaApi.http.POST("/admin/content-reports/{id}/hide", init)
+      : action === "delete"
+        ? await thetaApi.http.POST("/admin/content-reports/{id}/delete", init)
+        : action === "dismiss"
+          ? await thetaApi.http.POST("/admin/content-reports/{id}/dismiss", init)
+          : await thetaApi.http.POST("/admin/content-reports/{id}/unhide", init);
+  return dataOf<AdminContentReport>(res);
 }

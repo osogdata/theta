@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/react-native";
 import { useQueryClient } from "@tanstack/react-query";
+import { File, Paths } from "expo-file-system";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AppState, Platform } from "react-native";
@@ -8,7 +9,7 @@ import { useAuthMaybe, type Me } from "../auth/AuthProvider";
 import { errorCode } from "../auth/http";
 import { MITID_FLOW, readStored, writeStored } from "../cache";
 import { FEED_PROMPTS_KEY } from "../cachePolicy";
-import { FIXTURES } from "../config";
+import { FIXTURES, MITID_TAB_E2E, MITID_TAB_LEGACY, THETA_URL } from "../config";
 import { useApi } from "../dm/hooks";
 import { ApiError } from "../dm/transport";
 import { useT } from "../i18n";
@@ -21,7 +22,7 @@ import { profileKey } from "../profile/hooks";
 import { MITID_RETURN, mitidLink } from "../shell/routes";
 import { useToast } from "../ui/Toast";
 import common from "../i18n/messages/common";
-import { mitidFailure, mitidRefusal, mitidReturn, type MitidFlowRecord, type MitidMessage } from "./logic";
+import { mitidEarlier, mitidFailure, mitidLinkDetail, mitidOlderLink, mitidRefusal, mitidReturn, mitidStillOpen, type MitidFlowRecord, type MitidMessage } from "./logic";
 
 /**
  * MITID IN A NATIVE AUTH SESSION (OSO-846). MitID refuses to run in an
@@ -34,6 +35,14 @@ import { mitidFailure, mitidRefusal, mitidReturn, type MitidFlowRecord, type Mit
  *
  * ONE RECORD, ONE OUTCOME PER STATE. Starting replaces the flow record (in
  * memory, and on disk until a link is taken, so it survives a cold start).
+ * The new record still answers the member's earlier attempts that are live
+ * (`earlier`, logic.ts): on Android the first one's link can arrive during the
+ * second, and the server takes it as readily. Until the tab ran in Theta's own
+ * task (`TAB_IN_THETAS_TASK`), a tap while an older attempt's tab was still open
+ * only brought that tab back, so its link could come even from outside
+ * `earlier`: a code not used yet still goes to the server, and a spent one opens
+ * MitID once more (logic.ts `mitidOlderLink`). Kept for a tab an app from before
+ * the change left behind.
  * Every return link — the session's result, Android's Linking, the link that
  * launched the app — goes through `handleReturn`: the first link for the
  * record's state makes the outcome and keeps it on the record; any later one
@@ -50,10 +59,12 @@ import { mitidFailure, mitidRefusal, mitidReturn, type MitidFlowRecord, type Mit
  * moves the verification here (`move`); the outcome is shown as any other.
  */
 type Takeover = { maskedEmail: string; token: string };
-type Outcome = "verified" | "cancelled" | "unavailable" | { failed: MitidMessage } | { takeover: Takeover };
+/** `again`: the link came from an older attempt's tab and cannot answer; `start` opens MitID once more (logic.ts `mitidOlderLink`). */
+type Outcome = "verified" | "cancelled" | "unavailable" | "again" | { failed: MitidMessage } | { takeover: Takeover };
 /** A flow started by a page's MitID button: its path (the fallback), and its WebView's reload. */
 type WebStart = { path: string; reload: () => void };
-type Flow = MitidFlowRecord & { web?: WebStart; outcome?: Promise<Outcome> };
+/** `outcomeState`: the state whose link made `outcome` — the record's own, or an earlier attempt's. */
+type Flow = MitidFlowRecord & { web?: WebStart; outcome?: Promise<Outcome>; outcomeState?: string };
 
 type Completed = {
   joins: { group: { name: string }; status: "active" | "pending" }[];
@@ -78,11 +89,13 @@ function completedLine(done: Completed | null, tv: (typeof verificationMessages)
 }
 
 let record: Flow | null | undefined; // undefined: not read from disk yet
+/** The states whose code went to the server, newest last: their links again are spent (`mitidOlderLink`). */
+const taken: string[] = [];
 const getRecord = () => (record === undefined ? (record = readStored<Flow>(MITID_FLOW)) : record);
 /** On disk only while no link was taken: a taken flow's later links are memory's to answer. */
 const setRecord = (r: Flow | null) => {
   record = r;
-  writeStored(MITID_FLOW, r && !r.outcome ? { state: r.state, userId: r.userId, startedAt: r.startedAt } : null);
+  writeStored(MITID_FLOW, r && !r.outcome ? { state: r.state, userId: r.userId, startedAt: r.startedAt, earlier: r.earlier } : null);
 };
 
 export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, openPath: (path: string) => void): { busy: boolean; start: (web?: WebStart) => Promise<void> } {
@@ -115,11 +128,24 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
     (url: string, fromSession: boolean): { outcome: Promise<Outcome>; created: boolean; web?: WebStart } | null => {
       const back = mitidReturn(url);
       const rec = getRecord();
+      // Diagnostics only: a record it cannot read must not stop the link.
+      let seen: ReturnType<typeof mitidLinkDetail> | undefined;
+      try {
+        seen = mitidLinkDetail(rec, url, meId, Date.now());
+      } catch {
+        // `seen` stays undefined.
+      }
+      Sentry.addBreadcrumb({ category: "mitid", message: fromSession ? "session link" : "link", data: seen });
       // Idura's error without a state belongs to the live flow — running, or Android's kept one after `dismiss`.
       const state = back.state ?? ("reason" in back ? rec?.state : undefined);
-      if (rec?.outcome && rec.state === state) return { outcome: rec.outcome, created: false, web: rec.web };
+      if (rec?.outcome && (rec.outcomeState ?? rec.state) === state) return { outcome: rec.outcome, created: false, web: rec.web };
       const refused = mitidRefusal(rec, state, meId, Date.now());
-      if (refused) return fromSession ? { outcome: Promise.resolve(failed(refused)), created: true } : null;
+      // An older attempt's tab answered this session (THETA-MOBILE-12): see what it brought before refusing it.
+      const older = refused === "stateMismatch" && fromSession ? mitidOlderLink(rec!, back, taken, Date.now()) : null;
+      if (older === "again") return { outcome: Promise.resolve("again"), created: true };
+      if (refused && !older) return fromSession ? { outcome: Promise.resolve(failed(refused, undefined, undefined, seen)), created: true } : null;
+      // A code goes to the server once: its link again finds it spent.
+      if (!("reason" in back) && taken.push(back.state) > 10) taken.shift();
       const outcome =
         "reason" in back
           ? Promise.resolve(failed(back.reason, back.detail))
@@ -131,7 +157,7 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
               },
               (err) => takeoverOf(err) ?? apiFailed("complete", err),
             ).finally(reread);
-      setRecord({ ...rec!, outcome });
+      setRecord({ ...rec!, outcome, outcomeState: state });
       return { outcome, created: true, web: rec!.web };
     },
     [api, meId, reread],
@@ -180,7 +206,7 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
         // The backend is older than this app: the web's flow, for this tap (`web=1` is not taken over).
         const path = web?.path ?? `/verificer?return=${encodeURIComponent(`/profil/${meId}`)}`;
         openWeb(`${path}${path.includes("?") ? "&" : "?"}web=1`);
-      } else if (r === "cancelled") {
+      } else if (r === "cancelled" || r === "again") {
         // Their own choice: nothing is said.
       } else if ("takeover" in r) {
         const text = [tm.takeoverBody(r.takeover.maskedEmail), tm.takeoverConsequence, tm.takeoverOtherAccount, tm.takeoverOtherEmail];
@@ -196,8 +222,37 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
     showRef.current = show;
   }, [show]);
 
+  // `start` again from the prompt below, which `start` itself shows.
+  const startRef = useRef<(web?: WebStart) => Promise<void>>(async () => {});
+
+  /**
+   * ANDROID: THETA IS IN FRONT AGAIN, AND NO LINK CAME (`dismiss` with no link).
+   * The member closed the tab, or came back by Theta's icon, often after
+   * approving in the MitID app: the tab runs in Theta's task
+   * (`TAB_IN_THETAS_TASK`), and Theta's singleTask MainActivity coming back
+   * clears it, so the attempt is over and they saw nothing. A link on its way
+   * arrives within a moment (the tab's own redirect also brings Theta in
+   * front), so after a pause they are told, if this flow is still open and
+   * unanswered: start over, and next time wait to be sent back. Starting over
+   * keeps this attempt answerable (`earlier`), so a late link from it still counts.
+   */
+  const promptStillOpen = useCallback(
+    (state: string, web?: WebStart) => {
+      setTimeout(() => {
+        if (AppState.currentState !== "active" || running.current || !mitidStillOpen(getRecord(), state, Date.now())) return;
+        Alert.alert(tm.stillOpenTitle, tm.stillOpenBody, [
+          { text: tc.close, style: "cancel" },
+          { text: tm.startOver, onPress: () => void startRef.current(web) },
+        ]);
+      }, STILL_OPEN_AFTER_MS);
+    },
+    [tm, tc],
+  );
+
   const start = useCallback(
     async (web?: WebStart) => {
+      // The flow this tap began, for the prompt above.
+      let begun: string | undefined;
       // null: Android's `dismiss` with no link yet — the record waits for a late one, which `take` shows.
       const flow = async (): Promise<Outcome | null> => {
         let authorizeUrl: string, state: string;
@@ -206,15 +261,18 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
         } catch (err) {
           return err instanceof ApiError && err.status === 404 ? "unavailable" : apiFailed("start", err);
         }
-        setRecord({ state, userId: meId!, startedAt: Date.now(), web });
+        setRecord({ state, userId: meId!, startedAt: Date.now(), web, earlier });
+        Sentry.addBreadcrumb({ category: "mitid", message: "start", data: { earlier: earlier.length, prevAnswered } });
+        begun = state;
         // Fixture mode (Maestro on a simulator) cannot finish a real MitID login:
         // it skips the browser and pretends Idura answered with a code.
-        if (FIXTURES) return handleReturn(`${MITID_RETURN}?code=fixture&state=${encodeURIComponent(state)}`, true)!.outcome;
+        if (FIXTURES && !MITID_TAB_E2E) return handleReturn(`${MITID_RETURN}?code=fixture&state=${encodeURIComponent(state)}`, true)!.outcome;
+        if (MITID_TAB_E2E) authorizeUrl = tabTestUrl(state);
         let r: WebBrowser.WebBrowserAuthSessionResult;
         try {
           // While the session is open, the MitID app's resume link is a wake-up only (routes.ts `isMitidResume`).
           mitidLink.live = true;
-          r = await WebBrowser.openAuthSessionAsync(authorizeUrl, MITID_RETURN).finally(() => {
+          r = await WebBrowser.openAuthSessionAsync(authorizeUrl, MITID_RETURN, MITID_TAB_LEGACY ? {} : TAB_IN_THETAS_TASK).finally(() => {
             mitidLink.live = false;
           });
         } catch (err) {
@@ -232,19 +290,33 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
       if (running.current || meId === undefined) return;
       running.current = true;
       setBusy(true);
-      setRecord(null); // first: a late link of an earlier flow no longer matches
+      // The attempts this one replaces, still answered (logic.ts `mitidEarlier`) — not one that made its outcome.
+      const earlier = mitidEarlier(getRecord(), meId, Date.now());
+      // An answered attempt is not kept in `earlier`: its link arriving again would be refused (THETA-MOBILE-12).
+      const prevAnswered = !!getRecord()?.outcome;
+      setRecord(null); // first: a taken or expired flow no longer answers
       try {
-        const r = await flow();
+        let r = await flow();
+        // The older attempt's link closed its tab (expo-web-browser's `onNewIntent`): once more, in a new tab.
+        if (r === "again") {
+          Sentry.addBreadcrumb({ category: "mitid", message: "again" });
+          r = await flow();
+          if (r === "again") r = failed("stateMismatch");
+        }
         // A flow that ended without taking a link forgets it — an abandoned one must not complete later.
         if (r !== null && !record?.outcome) setRecord(null);
         if (r !== null) show(r, web);
+        else if (begun) promptStillOpen(begun, web);
       } finally {
         running.current = false;
         setBusy(false);
       }
     },
-    [api, meId, handleReturn, show],
+    [api, meId, handleReturn, show, promptStillOpen],
   );
+  useEffect(() => {
+    startRef.current = start;
+  }, [start]);
 
   // Every return link, and the one that cold-started the app (kept until now).
   useEffect(() => {
@@ -263,6 +335,49 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
   }, [meId, handleReturn, show]);
 
   return useMemo(() => ({ busy, start }), [busy, start]);
+}
+
+/** How long a link on its way may take after Theta is in front again, before the member is told the tab is still open. */
+const STILL_OPEN_AFTER_MS = 3000;
+
+/**
+ * ANDROID: THE MITID TAB RUNS IN THETA'S OWN TASK (THETA-MOBILE-12, OSO-1718).
+ * By default expo-web-browser opens the Custom Tab through a proxy activity
+ * in a task of its own (`.webContainer`), started with FLAG_ACTIVITY_NEW_TASK
+ * and the URL in an extra. While an older attempt's task is still there, a new
+ * start only brings that task back: Android compares the intents without their
+ * extras, so the new authorize URL is dropped and the member gets the OLD tab,
+ * whose page sends the old link again. Nothing removes that task once Theta's
+ * process has been restarted (the proxy is found through a static reference),
+ * so on a phone that kills Theta in the background every tap, and every retry,
+ * gets the same tab (a Samsung Galaxy A14, 2026-12-08). In Theta's own task
+ * there is no second task to come back: the link to MainActivity (singleTask)
+ * clears the tab above it. iOS ignores the option.
+ *
+ * The cost: Theta's icon (or any link into Theta) clears the tab too, so a
+ * member who approves in the MitID app and then opens Theta themselves has to
+ * start over (`promptStillOpen` says so). The MitID app closing by itself goes
+ * back to Theta's task with the tab on top, which finishes the attempt.
+ */
+const TAB_IN_THETAS_TASK: WebBrowser.AuthSessionOpenOptions = { createTask: false };
+
+/**
+ * The tab test (.maestro-mitid/): the first attempt opens a page the member
+ * leaves unfinished, every later one the website's real hand-off page, which
+ * sends the fixture code back. Counted on disk, because the test also kills
+ * Theta between attempts and fixture mode keeps nothing else (cache.ts).
+ */
+function tabTestUrl(state: string): string {
+  let attempt = 0;
+  try {
+    const f = new File(Paths.cache, "theta-mitid-tab-test");
+    if (f.exists) attempt = Number(f.textSync()) || 0;
+    else f.create();
+    f.write(String(attempt + 1));
+  } catch {
+    // Counted as a first attempt.
+  }
+  return attempt ? `${THETA_URL}/verificer?code=fixture&state=${encodeURIComponent(state)}` : `${THETA_URL}/om`;
 }
 
 /** `409 cprAlreadyBound` with an offer to move the verification here (OSO-1606), or null. */
@@ -313,7 +428,8 @@ function apiFailed(step: string, err: unknown): Outcome {
   return failed(errorCode(err.body) ?? `${step}_http${err.status}`, undefined, err);
 }
 
-function failed(reason: string, detail?: string, err?: unknown): Outcome {
+/** `link`: what the refused return link was (logic.ts `mitidLinkDetail`). */
+function failed(reason: string, detail?: string, err?: unknown, link?: ReturnType<typeof mitidLinkDetail>): Outcome {
   const f = mitidFailure(reason);
   if (!f) return "cancelled";
   if (f.report) {
@@ -321,7 +437,7 @@ function failed(reason: string, detail?: string, err?: unknown): Outcome {
       scope.setTag("mitid.reason", reason);
       scope.setFingerprint(["mitid", reason, Platform.OS]);
       scope.setLevel("warning");
-      scope.setExtras({ detail, platform: Platform.OS, error: err instanceof Error ? err.stack ?? err.message : err });
+      scope.setExtras({ detail, platform: Platform.OS, error: err instanceof Error ? err.stack ?? err.message : err, ...(link && { link }) });
       Sentry.captureMessage(`[mitid] ${reason}`);
     });
   }

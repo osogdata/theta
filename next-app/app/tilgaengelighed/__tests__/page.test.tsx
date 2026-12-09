@@ -37,8 +37,8 @@ describe("/tilgaengelighed", () => {
   it("has a mail to report a problem by when feedback is hidden", async () => {
     render(await Page());
     expect(
-      screen.getByRole("link", { name: "admin@theta.dk" }),
-    ).toHaveAttribute("href", "mailto:admin@theta.dk");
+      screen.getByRole("link", { name: "support@theta.dk" }),
+    ).toHaveAttribute("href", "mailto:support@theta.dk");
   });
 
   it("opens the feedback dialog from a button of its own, and has none where feedback is hidden", async () => {
@@ -51,7 +51,7 @@ describe("/tilgaengelighed", () => {
     fireEvent.click(screen.getByRole("button", { name: "Giv feedback" }));
     expect(feedback.openFeedback).toHaveBeenCalledOnce();
     expect(
-      screen.getByRole("link", { name: "admin@theta.dk" }),
+      screen.getByRole("link", { name: "support@theta.dk" }),
     ).toBeInTheDocument();
   });
 
@@ -180,7 +180,7 @@ describe("/tilgaengelighed", () => {
     render(await Page());
     expect(screen.queryByRole("button", { name: "Giv feedback" })).toBeNull();
     expect(
-      screen.getByRole("link", { name: "admin@theta.dk" }),
+      screen.getByRole("link", { name: "support@theta.dk" }),
     ).toBeInTheDocument();
   });
 

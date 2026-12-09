@@ -224,6 +224,7 @@ export function EventComposer({
 }) {
   const t = useT(m);
   const tc = useT(common);
+  const tGroupless = useT(grouplessMessages);
   const ta = useT(attendanceMessages);
   const locale = useLocale();
   const upload = useUpload();
@@ -248,6 +249,8 @@ export function EventComposer({
   // proposal, and nothing should be able to overwrite a live row's own values
   // with a link's query string.
   const initialStart = toLocalDatetime(editEvent?.startsAt ?? draft?.startsAt);
+  /** A groupless event's groups card: its organiser moving it into a group, for good (OSO-1643). */
+  const movingIntoGroup = editEvent?.groupless === true && section === "groups";
   const initial: FormValues = {
     title: editEvent?.title ?? draft?.title ?? "",
     description: editEvent?.description ?? draft?.description ?? "",
@@ -269,7 +272,7 @@ export function EventComposer({
     openSignup: editEvent?.openSignup ?? false,
     signupGroupId: editEvent?.signupGroup?.id ?? null,
     hostGroupId: editEvent?.hostGroup?.id ?? null,
-    groupless: editEvent?.groupless ?? defaultGroupless,
+    groupless: movingIntoGroup ? false : (editEvent?.groupless ?? defaultGroupless),
     listed: editEvent?.listed ?? false,
     coverUrl: editEvent?.coverUrl ?? "",
     inviteOnly: editEvent?.inviteOnly ?? false,
@@ -886,6 +889,12 @@ export function EventComposer({
       (before.length !== form.groupIds.length || before.some((id) => !form.groupIds.includes(id)))
     ) {
       patch.groupIds = form.groupIds;
+    }
+    // Moving it in names only the groups and, if chosen, the organizing group:
+    // the server keeps it public with open sign-up where the group allows it.
+    if (movingIntoGroup) {
+      patch.groupIds = form.groupIds;
+      if (form.hostGroupId != null) patch.hostGroupId = form.hostGroupId;
     }
 
     /**
@@ -1925,6 +1934,7 @@ export function EventComposer({
               {subHeading(t.coGroupsHeading)}
               {coGroupsField}
             </div>
+            {movingIntoGroup && <p className="text-sm text-muted-foreground">{tGroupless.moveNote}</p>}
           </>
         )}
         {footer}

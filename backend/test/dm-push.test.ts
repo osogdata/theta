@@ -209,8 +209,7 @@ describe("dmPushPayload", () => {
       sender: { id: 311, name: "Jonas Lund" },
     });
     expect(build(dm({ reaction: "😂" }), facts(HAVEHOLDET), "en").body).toBe("Jonas reacted 😂 to your message");
-    // Its Greenlandic is in klPending (OSO-1646): Danish until the translator has read it.
-    expect(build(dm({ reaction: "😂", excerpt: "Aap" }), facts(HAVEHOLDET), "kl").body).toBe("Jonas reagerede med 😂 på «Aap»");
+    expect(build(dm({ reaction: "😂", excerpt: "Aap" }), facts(HAVEHOLDET), "kl").body).toBe("«Aap»-imi 😂 atorlugu Jonas qisuariarpoq");
     // A nameless account has no first name to cut its label to.
     const nameless = build(dm({ reaction: "😂" }), facts(HAVEHOLDET, { id: 42, name: null, avatarUploadId: null }), "en");
     expect(nameless.body).toBe("User 42 reacted 😂 to your message");

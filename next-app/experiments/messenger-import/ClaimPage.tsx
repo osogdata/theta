@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/Input";
 import { useCurrentUser } from "@/lib/hooks/useCurrentUser";
 import { loginHref } from "@/lib/loginHref";
 import { SignupPrivacyNote } from "@/components/SignupPrivacyNote";
+import { useSignupDraft } from "@/lib/hooks/useSignupDraft";
 import { useT } from "@/lib/i18n/client";
 import auth from "@/lib/i18n/messages/auth";
 import invitations from "@/lib/i18n/messages/invitations";
@@ -138,9 +139,11 @@ function SignupForm({
   const t = useT(invitations);
   const a = useT(auth);
   const [guessFirst, guessLast] = splitName(authorName);
-  const [firstName, setFirstName] = useState(guessFirst);
-  const [lastName, setLastName] = useState(guessLast);
-  const [email, setEmail] = useState("");
+  // Kept while they read the terms or the policy, which open in this tab (OSO-1923).
+  const draft = useSignupDraft({ guess: { firstName: guessFirst, lastName: guessLast } });
+  const { value: firstName, setValue: setFirstName } = draft.firstName;
+  const { value: lastName, setValue: setLastName } = draft.lastName;
+  const { value: email, setValue: setEmail } = draft.email;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
@@ -178,7 +181,10 @@ function SignupForm({
             lastName: lastName.trim(),
             email: email.trim(),
           })
-            .then(() => setSent(true))
+            .then(() => {
+              draft.forget();
+              setSent(true);
+            })
             .catch((err: unknown) =>
               setError(
                 isThetaError(err, "notFound")

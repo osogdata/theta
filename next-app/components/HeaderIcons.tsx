@@ -78,6 +78,15 @@ export function ShareIcon({ strokeWidth = 2 }: { strokeWidth?: number }) {
  * already meant Redigér and Ny besked. Native draws the same paths
  * (`FeedbackIcon`, mobile/src/ui/icons.tsx).
  */
+/** Ofte stillede spørgsmål (`/om/greatest-feedback`): Lucide's circle-help, in the bulb's menu and on the page. */
+export const FAQ_GLYPH = (
+  <>
+    <circle cx="12" cy="12" r="10" />
+    <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+    <path d="M12 17h.01" />
+  </>
+);
+
 export const FEEDBACK_GLYPH = (
   <>
     <path d="M9 16c0-2.4-4.5-3.8-4.5-7a7.5 7.5 0 0 1 15 0c0 3.2-4.5 4.6-4.5 7" />

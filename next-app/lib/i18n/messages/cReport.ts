@@ -17,16 +17,9 @@ export default defineMessages({
     badLink: "This link doesn't point to anything that can be reported.",
   },
   kl: {
-    // Unreviewed Greenlandic (OSO-1532): the menu's own "Nalunaarutigiuk".
     reportPost: "Allagarsiussaq nalunaarutigiuk",
     reportComment: "Oqaaseqaat nalunaarutigiuk",
-    // Unreviewed Greenlandic (OSO-1532): "-sinnaanngilaq" as in the report errors.
     cannotReport: "Una nalunaarutigisinnaanngilat.",
-    // Unreviewed Greenlandic (OSO-1532)
     badLink: "Linki nalunaarutigineqarsinnaasumik tikkuussinngilaq.",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "badLink", "cannotReport", "reportComment", "reportPost",
-  ],
 });

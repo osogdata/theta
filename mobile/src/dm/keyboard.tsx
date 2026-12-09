@@ -6,6 +6,7 @@
 import { forwardRef, useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { Platform, ScrollView, TextInput, type ScrollViewProps } from "react-native";
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef, KeyboardChatScrollView, KeyboardController, KeyboardEvents, KeyboardProvider, useGenericKeyboardHandler, useKeyboardState, useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
+import { holdScroll } from "./heldScroll";
 import Animated, { Easing, makeMutable, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 
 export function KeyboardRoot({ children }: { children: ReactNode }) {
@@ -34,7 +35,8 @@ export const ChatScroll = forwardRef<unknown, ScrollViewProps & { bottomOffset: 
   const held = useRef<Parameters<NonNullable<ScrollViewProps["onScroll"]>>[0] | null>(null);
   const passScroll = useCallback<NonNullable<ScrollViewProps["onScroll"]>>((e) => {
     if (Platform.OS === "android" && isKeyboardSliding()) {
-      held.current = e;
+      // A copy: React Native clears the event before it would be passed on (heldScroll.ts).
+      held.current = holdScroll(e);
       return;
     }
     held.current = null;

@@ -7,6 +7,7 @@ import { thetaServerApi } from "@/lib/api/theta-server";
 import {
   ACCESSIBILITY_STATEMENT_PATH,
   PRIVACY_POLICY_PATH,
+  TERMS_PATH,
 } from "@/lib/privacy";
 import { INTL_TAG, type Locale } from "@/lib/i18n/core";
 import { getLocale } from "@/lib/i18n/server";
@@ -15,6 +16,7 @@ import faq, { FAQ_TOPICS } from "@/lib/i18n/messages/aboutFaq";
 import getTheApp from "@/lib/i18n/messages/getTheApp";
 import { GET_THE_APP_PATH } from "@/lib/getTheApp";
 import { CHANGELOG_PATH } from "@/lib/changelogCategories";
+import { SUPPORT_EMAIL, USER_GUIDE_PATH } from "@/lib/support";
 import { BulbIcon } from "@/components/HeaderIcons";
 import { Card } from "@/components/ui/Card";
 import { LoadGate } from "@/components/ui/Loading";
@@ -47,21 +49,19 @@ const WELCOME_GROUP_PATH = "/grupper/316305051440143";
 /** The group's own name, the same in every language. */
 const WELCOME_GROUP_NAME = "Velkommen til Theta"; // i18n-ignore: a group's name
 /** The user guide (OSO-1719), linked from the platform box and the help box. */
-const USER_GUIDE_PATH = "/om/brugervejledning";
-const SUPPORT_EMAIL = "admin@theta.dk";
 const PRESS_EMAIL = "tine@osogdata.dk";
 
 const LINK = "font-semibold text-primary hover:underline";
 const BODY = "text-[15px] leading-relaxed text-foreground";
 /**
- * The boxes' headings in Theta's display face, Neureal, as the login page's.
- * Beside its mark: `pt-1` centres one line on the 40px square, and a wrapped
- * heading keeps its first line there (the row is top-aligned).
+ * The boxes' headings: Figma's Heading/Section, Inter Semi Bold 20/28 (they
+ * were Neureal until 2026-12-08). Beside its mark: `pt-1.5` centres one line
+ * on the 40px square, and a wrapped heading keeps its first line there (the
+ * row is top-aligned).
  */
-const H2 =
-  "pt-1 font-display text-[26px] leading-tight tracking-[-0.02em] text-foreground";
-const SIDE_H2 =
-  "font-display text-[21px] leading-tight tracking-[-0.02em] text-foreground";
+const H2 = "pt-1.5 text-xl leading-7 font-semibold text-foreground";
+/** The side boxes' headings: Heading/Subsection, Inter Semi Bold 18/28. */
+const SIDE_H2 = "text-lg leading-7 font-semibold text-foreground";
 
 /**
  * `openGraph` is spelled out rather than left to the root layout, so a shared
@@ -169,13 +169,15 @@ export default async function OmPage() {
 }
 
 function Box({
+  id,
   className = "",
   children,
 }: {
+  id?: string;
   className?: string;
   children: ReactNode;
 }) {
-  return <Card className={`p-5 lg:p-6 ${className}`}>{children}</Card>;
+  return <Card id={id} className={`p-5 lg:p-6 ${className}`}>{children}</Card>;
 }
 
 function Platform({ t }: { t: T }) {
@@ -195,6 +197,7 @@ function Platform({ t }: { t: T }) {
         links={[
           [t.guideLink, USER_GUIDE_PATH],
           [t.privacyLink, PRIVACY_POLICY_PATH],
+          [t.termsLink, TERMS_PATH],
           [t.accessibilityLink, ACCESSIBILITY_STATEMENT_PATH],
           [t.linkInterop, `${PROJECT_SITE}/interoperabilitet/`],
         ]}
@@ -263,7 +266,8 @@ function Questions({ t, locale }: { t: T; locale: Locale }) {
     })),
   }));
   return (
-    <Box className="lg:col-start-1">
+    // `id="faq"` is FAQ_PATH's anchor (lib/support.ts): the feedback dialog links here.
+    <Box id="faq" className="lg:col-start-1 scroll-mt-20">
       <div className="flex items-start gap-3">
         <SectionIcon mark="book" />
         <h2 className={H2}>{t.faqHeading}</h2>

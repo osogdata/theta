@@ -41,8 +41,8 @@ export default defineMessages({
     newPasswordLabel: "Adgangskode (mindst 10 tegn)",
     passwordTooShort: "Adgangskoden skal være mindst 10 tegn.",
     creatingAccount: "Opretter konto...",
-    privacyNote: (policy: (text: string) => ReactNode): ReactNode => (
-      <>Når du opretter en konto, behandler vi dine oplysninger som beskrevet i vores {policy("privatlivspolitik")}.</>
+    privacyNote: (policy: (text: string) => ReactNode, terms: (text: string) => ReactNode): ReactNode => (
+      <>Når du opretter en konto, accepterer du vores {terms("vilkår for brug")}, og vi behandler dine oplysninger som beskrevet i vores {policy("privatlivspolitik")}.</>
     ),
     signupCodeSent: (email: ReactNode): ReactNode => (
       <>Vi har sendt en mail til {email} med en seks-cifret kode. Skriv den her for at gøre din konto færdig.</>
@@ -70,6 +70,12 @@ export default defineMessages({
     sendAgain: "Send igen",
     changeEmail: "Brug en anden e-mail",
     codeResent: "Vi har sendt en ny mail.",
+    // Open sign-up's "Send igen" (2026-12-08), the web's words.
+    signupCodeResent: "Ny kode sendt. Koderne fra de tidligere mails virker også, indtil de udløber.",
+    /** The seconds until "Send igen" can mail again. */
+    resendIn: (seconds: number) => `(${seconds} s)`,
+    signupCodeHelp: "Problemer med koden?",
+    writeTo: (address: string) => `Skriv til ${address}`,
     noConnection: "Ingen forbindelse",
     serverUnreachable: "Theta kunne ikke nå serveren. Tjek dit netværk.",
     offlineShowingKept: "Ingen forbindelse — viser det sidst hentede",
@@ -80,10 +86,14 @@ export default defineMessages({
     error: (e: LoginError): string =>
       ({
         invalidCredentials: "Login fejlede. Tjek e-mailadresse og adgangskode.",
-        invalidCode: "Koden er forkert eller udløbet. Prøv igen, bed om en ny kode, eller log ind med adgangskode.",
+        invalidCode: "Koden er forkert eller udløbet. Tjek koden og prøv igen. Har du fået flere mails, så brug koden fra den nyeste. Ellers bed om en ny kode, eller log ind med adgangskode.",
         rateLimited: "For mange forsøg. Vent et øjeblik og prøv igen.",
         offline: "Ingen forbindelse. Tjek dit netværk og prøv igen.",
         unknown: "Noget gik galt. Prøv igen.",
+        // Open sign-up's code, why it was refused (2026-12-08): the web's words.
+        signupCodeWrong: "Koden passer ikke. Tjek de 6 cifre, og prøv igen.",
+        signupCodeExpired: "Koden virker ikke længere. Tryk 'Send igen' for at få en ny.",
+        signupCodeTooManyTries: "For mange forkerte forsøg. Tryk 'Send igen' for at få en ny kode.",
       })[e],
     notice: (n: SignedOutNotice): string =>
       ({
@@ -123,7 +133,7 @@ export default defineMessages({
     newPasswordLabel: "Password (at least 10 characters)",
     passwordTooShort: "The password must be at least 10 characters.",
     creatingAccount: "Creating account…",
-    privacyNote: (policy) => <>When you create an account, we process your information as described in our {policy("privacy policy")}.</>,
+    privacyNote: (policy, terms) => <>When you create an account, you accept our {terms("terms of use")}, and we process your information as described in our {policy("privacy policy")}.</>,
     signupCodeSent: (email) => <>We've sent an email to {email} with a six-digit code. Enter it here to finish your account.</>,
     resetHeading: "Reset password",
     resetIntro: "Enter your email and we'll send you a link to reset your password.",
@@ -145,6 +155,10 @@ export default defineMessages({
     sendAgain: "Send again",
     changeEmail: "Use a different email",
     codeResent: "We've sent a new email.",
+    signupCodeResent: "New code sent. The codes from the earlier emails also work until they expire.",
+    resendIn: (seconds) => `(${seconds} s)`,
+    signupCodeHelp: "Trouble with the code?",
+    writeTo: (address) => `Write to ${address}`,
     noConnection: "No connection",
     serverUnreachable: "Theta couldn't reach the server. Check your network.",
     offlineShowingKept: "No connection — showing what was last loaded",
@@ -155,10 +169,13 @@ export default defineMessages({
     error: (e) =>
       ({
         invalidCredentials: "Sign-in failed. Check your email address and password.",
-        invalidCode: "The code is wrong or has expired. Try again, ask for a new code, or sign in with your password.",
+        invalidCode: "The code is wrong or has expired. Check the code and try again. If you got more than one email, use the code from the newest. Otherwise ask for a new code, or sign in with your password.",
         rateLimited: "Too many attempts. Wait a moment and try again.",
         offline: "No connection. Check your network and try again.",
         unknown: "Something went wrong. Try again.",
+        signupCodeWrong: "That code doesn't match. Check the 6 digits and try again.",
+        signupCodeExpired: "The code no longer works. Tap 'Send again' to get a new one.",
+        signupCodeTooManyTries: "Too many wrong tries. Tap 'Send again' to get a new code.",
       })[e],
     notice: (n) =>
       ({
@@ -175,37 +192,39 @@ export default defineMessages({
     signingIn: "Isertinneqarputit...",
     signIn: "Iserit",
     sending: "Nassiunneqarpoq...",
-    checkEmail: "E-mailit misissukkit",
+    checkEmail: "E-mailit takujuk",
     invitationHeld: "Qaaqqusaavutit. Iserit, taava kingorna ammassaaq.",
     invitationNewcomer: "Theta-mi nutaajuvit? Qaaqqusissut atorlugu kontomik pilersitsigit",
-    // Unreviewed Greenlandic (OSO-1257), logged in docs/i18n/glossary-kl.md.
     publicLinkHeld: (kind) =>
       ({
-        group: "Eqimattamut linki ammarpat. Iserit, taava kingorna ammassaaq.",
-        document: "Allakkiamut linki ammarpat. Iserit, taava kingorna ammassaaq.",
-        post: "Allagarsiussamut linki ammarpat. Iserit, taava kingorna ammassaaq.",
-        event: "Pisussamut linki ammarpat. Iserit, taava kingorna ammassaaq.",
+        group: "Eqimattamut linki ammarpat. Iseruit ammassaaq.",
+        document: "Allakkiamut linki ammarpat. Iseruit ammassaaq.",
+        post: "Allagarsiussamut linki ammarpat. Iseruit ammassaaq.",
+        event: "Pisussamut linki ammarpat. Iseruit ammassaaq.",
       })[kind],
     readInBrowser: "Browserimi atuaruk",
     sendAgain: "Nassiuteqqiguk",
     changeEmail: "E-mail alla atoruk",
     codeResent: "E-mailimik nutaamik nassiussaqarpugut.",
+    // Unreviewed Greenlandic drafts (2026-12-08): klPending, so readers get the Danish.
+    signupCodeResent: "Kodi nutaaq nassiunneqarpoq. Kodit e-mailini siusinnerusuni atorunnaarnissamik tungaanut atorsinnaapput.",
+    resendIn: (seconds) => `(${seconds} s)`,
+    signupCodeHelp: "Kodimut ajornartorsiorpit?",
+    writeTo: (address) => `${address}-mut allagit`,
     privacyPolicy: "Namminermut paasissutissat pillugit politikki",
-    // Unreviewed Greenlandic (2026-11-27, the app's front door): the web's lines, and the glossary's words.
-    pitchHeadline: "Inuiaqatigiinnit piginneqartoq,\niluanaarniutiginngitsoq, inunnut attaveqaatinut pioreersunut taarsiullugu",
-    pitchOwned:
-      "Theta kooperativimit Os & Data-mit sananeqarpoq. DTU Computerome-mi toqqorneqarpoq, Danmarkimi aningaasaateqarfinnit aningaasalersorneqarpoq aamma Danmarkimi innuttaasut peqatigiiffiinit piginneqarluni.",
+    pitchHeadline: "Tamat pigisaat, inuit attaveqatigiittarfiisa atuuttut saniatigut periarfissat iluanaarniutaanngitsut",
+    pitchOwned: "Theta piginneqatigiinnit Os & Data-mit sananeqarpoq. DTU-mi Computerome-miippoq toqqorneqartarluni, danskit aningaasaateqarfiinit aningaasalersugaavoq danskitullu innuttaassusillit kattuffiinit peqatigiillutik pigisaraat.",
     pitchFeatures:
       "Theta-mi eqimattanik pisussanillu pilersitsisinnaavugut allaqatigiissinnaallutalu, soorlu Facebook-imi, Messenger-imi, WhatsApp-imi Signal-imiluunniit.",
-    pitchFeedback: "Theta suli ineriartortipparput, suut atuuttut suullu atuutinngitsut oqaluttuarigukkit qujassaagut.",
+    pitchFeedback: "Theta suli ineriartortipparput qujanassaqaarlu oqaluttuarisinnaasuugukkit suut iluatsinnersut suullu iluatsissimannginnersut.",
     pitchPoint: (n, of) => `${n} / ${of}`,
     createAccount: "Kontomik pilersitsigit",
     signInHeading: "Theta-mut iserit",
-    sendCode: "Kodi e-mailikkut nassiutiguk",
-    askCodeIntro: "E-mailit allaguk, taava kodimik iserfissatut atugassannik nassitsissaagut.",
+    sendCode: "Kodimik ataasiartakkamik nassitigit",
+    askCodeIntro: "E-mailit allaguk, taava kodimik isernermut atorsinnaasannik nassitsissaagut.",
     continueLabel: "Nangiguk",
     enterCode: "Kodi allaguk",
-    loginCodeSent: (email) => <>Najugaq taanna kontoqarfiuppat {email}-mut kodimik kisitsisinik arfinilinnik imalimmik e-mailimik nassiussaqarpugut.</>,
+    loginCodeSent: (email) => <>Najugaq taanna kontoqarfiuppat e-mailimik kodimik kisitsisinik arfinilinnik imalimmik uunga nassiussaqarpugut: {email}.</>,
     noMail: "E-mail tigusimanngiliuk?",
     close: "Matujuk",
     back: "Uterit",
@@ -216,8 +235,8 @@ export default defineMessages({
     newPasswordLabel: "Isissutissaq (minnerpaamik naqinnerit 10)",
     passwordTooShort: "Isissutissaq minnerpaamik naqinnernik 10-inik imaqassaaq.",
     creatingAccount: "Kontomik pilersitsisoqarpoq…",
-    privacyNote: (policy) => <>Kontomik pilersitsiguit paasissutissatit {policy("namminermut paasissutissat pillugit politikkimi")} allaqqasutut suliarissavavut.</>,
-    signupCodeSent: (email) => <>{email}-mut kodimik kisitsisinik arfinilinnik imalimmik e-mailimik nassiussaqarpugut. Kontot naammassiniarlugu maani allaguk.</>,
+    privacyNote: (policy, terms) => <>Kontomik pilersitsiguit {terms("atuinermut piumasaqaatitsinnut")} akuersivutit, paasissutissatillu {policy("inummut tunngasunut politikkimi")} allaqqasutut suliarissavavut.</>,
+    signupCodeSent: (email) => <>E-mailimik kodimik kisitsisinik arfinilinnik imalimmik uunga nassiussaqarpugut: {email}. Kontot naammassiniarlugu kodi maani allaguk.</>,
     resetHeading: "Isissutissaq peeruk",
     resetIntro: "E-mailit allaguk, taava isissutissappit nutarternissaanut linkimik nassitsissaagut.",
     sendResetLink: "Isissutissap nutarternissaanut linki nassiuguk.",
@@ -228,33 +247,34 @@ export default defineMessages({
     // Only the first half of the Danish ("no connection"), until a reviewer words "showing what was last loaded".
     // OSO-1068, from the glossary's words (docs/i18n/glossary-kl.md), not yet read by the reviewer.
     offlineShowingKept: "Attaveqanngilaq — toqqorneqarsimasut takutinneqarput",
-    notSavedTitle: "Oqarasuaammi matumani toqqorneqanngilaq",
-    notSavedText: "Attaveqanngilaq, una suli aaneqanngilaq. Takutinneqassaaq attaveqaqqikkuit.",
-    offlineTitle: "Attaveqanngilaq",
-    offlineText: "Toqqorneqarsimasut takutinneqarput. Nutaat takutinneqassapput attaveqaqqikkuit.",
+    notSavedTitle: "Oqarasuaammi toqqorneqanngillat",
+    notSavedText: "Attaveqanngilatit app-illu siornatigut aasimanngilaa. Attavinikkuit saqqummeqqissapput.",
+    offlineTitle: "Attaveqanngilatit",
+    offlineText: "Kingullermik aasat app-imi takusinnaavatit. Attavineqqikkuit nutaanik saqqummertoqassaaq.",
     error: (e) =>
       ({
-        invalidCredentials: "Iserneq ajutoorpoq. E-mailip adressia isissutissarlu misissukkit.",
-        invalidCode: "Kodi kukkuvoq atorunnaarsimalluniluunniit. Misileeqqigit, kodimik nutaamik qinnuteqarit imaluunniit isissutissat atorlugu iserit.",
+        invalidCredentials: "Iserniarneq iluatsinngilaq. E-mailip allassimanera kodilu isissutissaq misissukkit.",
+        invalidCode: "Kodi kukkuvoq atuukkunnaarsimalluniluunniit. Kodi misissoruk misileeqqillutillu. E-mailinik arlalinnik tigusaqarsimaguit kodi e-mailimi nutaanerpaamiittoq atoruk. Taamaanngippat kodi nutaaq qinnutigiuk imaluunniit kodi isissutissaq atorlugu iserit.",
         rateLimited: "Misiliinerit amerlavallaarput. Utaqqilaarit misileeqqillutillu.",
-        offline: "Attaveqanngilaq. Internettimut attaveqarnerit misissoruk, taava misileeqqigit.",
+        offline: "Attaveqanngilaq. Attavitit misissukkit misileeqqillutillu.",
         unknown: "Ajutoorpoq. Misileeqqigit.",
+        signupCodeWrong: "Kodi naleqqutinngilaq. Kisitsisit 6-it misissukkit misileeqqillutillu.",
+        signupCodeExpired: "Kodi atorsinnaajunnaarpoq. Nutaamik pissarsiniaruit 'Nassiuteqqiguk' tooruk.",
+        signupCodeTooManyTries: "Kukkusumik misiliivallaarputit. Kodi nutaaq pissarsiarniarlugu 'Nassiuteqqiguk' tooruk.",
       })[e],
     notice: (n) =>
       ({
         loggedOut: "Anisinneqarputit. Iseqqigit.",
         loginBroken: "Iserniarneq iluatsinngilaq. Iseqqigit.",
         accountDeleted: "Kontot peerneqarpoq.",
-        // Unreviewed Greenlandic (the web's linkRetiredTitle + linkRetiredIntro); `notice` is on klPending.
-        linkRetired: "Linki atorsinnaajunnaarpoq. Taarsiullugu e-mailimit kodi atorlugu iserit.",
+        linkRetired: "Linki una atorsinnaajunnaarpoq. Taarsiullugu kodi e-mailikkut nassiunneqartoq atorlugu iserit.",
       })[n],
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "askCodeIntro", "checkEmail", "close", "codeResent", "creatingAccount",
-    "enterCode", "error", "invitationHeld", "invitationNewcomer", "loginCodeSent", "noMail",
-    "notSavedText", "notSavedTitle", "notice", "offlineShowingKept", "offlineText", "offlineTitle",
-    "pitchFeatures", "pitchFeedback", "pitchHeadline", "pitchOwned", "pitchPoint", "privacyNote",
-    "publicLinkHeld", "readInBrowser", "sendAgain", "sendCode", "signupCodeSent", "signupIntro",
+    "loginCodeSent", "notice", "privacyNote", "signupCodeSent",
+    "askCodeIntro",
+    "error",
+    "signupCodeResent", "signupCodeHelp", "writeTo",
   ],
 });

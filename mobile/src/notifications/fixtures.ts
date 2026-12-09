@@ -135,8 +135,21 @@ const all: Notification[] = [
   row({ type: "membership_suspension_ended", text: "Du kan skrive i Cykelværkstedet igen", href: "/grupper/cykelvaerkstedet", min: 60 * 76, group: CYKEL }),
   // OSO-1527: Theta's team closed your report of a group. No actor, no verdict.
   row({ type: "group_report_resolved", text: "Thetas team har set på din anmeldelse af Cykelværkstedet", href: "/grupper/cykelvaerkstedet", min: 60 * 77, group: CYKEL }),
+  // OSO-1595: Theta's team removed reported content. The author's opens the decision.
+  row({
+    type: "content_removed_by_theta",
+    text: "Theta har skjult dit opslag i Cykelværkstedet. Årsag: Hadtale",
+    href: "/afgoerelser/{id}",
+    min: 60 * 78,
+    group: CYKEL,
+    excerpt: "En vits, der ikke var sjov",
+    params: { isComment: false, removal: "hidden", category: "hate_speech", byTheta: true, reviewNote: "Racistisk indhold." },
+  }),
+  row({ type: "group_content_removed_by_theta", text: "Theta har skjult et opslag af Peter Vang i Cykelværkstedet. Årsag: Hadtale", href: "/grupper/cykelvaerkstedet", min: 60 * 79, group: CYKEL }),
+  row({ type: "content_report_resolved", text: "Theta har fjernet det opslag, du anmeldte i Cykelværkstedet", href: "/grupper/cykelvaerkstedet", min: 60 * 79, group: CYKEL }),
   row({ type: "media_failed", text: "Videoen i dit opslag kunne ikke behandles", href: "/grupper/cykelvaerkstedet", min: 60 * 80, group: CYKEL }),
   row({ type: "app_notification", text: "Kalenderen: Din kalender er synkroniseret", href: "/notifikationer", min: 60 * 85 }),
+  row({ type: "theta_message", text: "Theta: Der er nu en gruppe for administratorer på Theta", href: "/grupper/cykelvaerkstedet", min: 60 * 87 }),
   row({ type: "unknown", text: "Ny notifikation", href: "/notifikationer", min: 60 * 90 }),
   // A type from a newer server than this build: the server's sentence is all it takes.
   row({ type: "poll_closed", text: "Afstemningen «Hvornår holder vi høstfest?» er lukket", href: POST, min: 60 * 100, actor: ANNA, group: HAVE }),

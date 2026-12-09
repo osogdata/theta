@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState, useRef, useCallback } from "react";
 import { useCurrentUser } from "@/lib/hooks/useCurrentUser";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { thetaApi, dataOf } from "@/lib/api/theta";
 import type { components } from "@theta/api-client";
@@ -16,6 +17,7 @@ import { useT } from "@/lib/i18n/client";
 import common from "@/lib/i18n/messages/common";
 import feedbackMessages from "@/lib/i18n/messages/cFeedback";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
+import { FAQ_PATH, SUPPORT_EMAIL, USER_GUIDE_PATH } from "@/lib/support";
 
 type Mode = "text" | "voice";
 type RecordState = "idle" | "recording" | "recorded";
@@ -357,6 +359,17 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
                 </div>
               ) : (
                 <>
+                  {/* A question is better answered by the FAQ, the guide or the
+                      support desk than by feedback. Following a link closes the
+                      dialog, or asks first when there is a draft to lose. */}
+                  <p className="text-sm text-muted-foreground">
+                    {t.help(
+                      <Link key="faq" href={FAQ_PATH} onClick={requestClose} className="text-primary underline">{t.faqLink}</Link>,
+                      <Link key="guide" href={USER_GUIDE_PATH} onClick={requestClose} className="text-primary underline">{t.guideLink}</Link>,
+                      <a key="mail" href={`mailto:${SUPPORT_EMAIL}`} className="text-primary underline">{SUPPORT_EMAIL}</a>,
+                    )}
+                  </p>
+
                   {/* The site's one grey switch (`ui/Segmented`), full width. */}
                   <Segmented
                     fill

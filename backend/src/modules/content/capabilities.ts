@@ -434,10 +434,11 @@ export function commentCapabilities(
  * still admits is honoured rather than contradicted.
  */
 export function heldPostReadable(
-  post: { hiddenAt: Date | null; authorId: number | null },
+  post: { hiddenAt: Date | null; staffHiddenAt: Date | null; authorId: number | null },
   viewer: PostViewer,
 ): boolean {
   if (post.hiddenAt == null) return true;
-  if (viewer.canModerate) return true;
-  return viewer.id != null && post.authorId === viewer.id;
+  if (viewer.id != null && post.authorId === viewer.id) return true;
+  // OSO-1595: a hide by Theta's staff is not the group's to review.
+  return viewer.canModerate && post.staffHiddenAt == null;
 }

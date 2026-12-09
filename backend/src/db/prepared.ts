@@ -25,9 +25,10 @@ import type { Sql } from "postgres";
  *   · Memory: postgres.js keeps a connection's statements until the
  *     connection is replaced, after `max_lifetime` (30-60 min by default),
  *     so the cache cannot grow without bound.
- *   · Migrations: a statement whose plan a migration invalidated fails with
- *     `RevalidateCachedQuery`/`FetchPreparedStatement`, and postgres.js
- *     re-prepares and retries it by itself (connection.js `retryRoutines`).
+ *   · Migrations: a statement whose plan a migration invalidated fails once
+ *     (`cached plan must not change result type`). postgres.js 4.x marks it
+ *     stale and prepares it afresh on its next use, and retries at once when
+ *     no transaction is open (connection.js `failed`/`stale`).
  *   · Transaction pooling (PgBouncer) cannot carry named statements, so
  *     client.ts does not wrap when DATABASE_TRANSACTION_POOLING=1.
  *   · `DATABASE_PREPARE=0` switches it off without a deploy.

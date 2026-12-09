@@ -4,7 +4,7 @@ import type { Me } from "../auth/AuthProvider";
 import type { ApiRequest, ApiResponse } from "../dm/transport";
 import type { Group } from "../groups/api";
 import { handlePostRequest } from "../post/fixtures";
-import type { MyInviteLink, UserProfile } from "./api";
+import type { UserProfile } from "./api";
 import { STORE_SHOTS } from "../config";
 import { isHeldNotDone, isOpenToUnverified } from "../verification/openWrites";
 
@@ -189,19 +189,6 @@ function listGroups(query: ApiRequest["query"] = {}): ApiResponse {
   return ok(rows, { page: { hasMore: false, nextCursor: null } });
 }
 
-// --- personal invitation links (OSO-975) -----------------------------------------
-let inviteSeq = 900;
-function newInviteLink(label: string | null, groupIds: number[], signupCount: number, daysAgo: number, notifySignups = true): MyInviteLink {
-  const groups = allGroups().filter((g) => groupIds.includes(g.id)).map((g) => ({ id: g.id, slug: g.slug, name: g.name }));
-  return { id: eid<"personalInviteLink">(inviteSeq++), label, groups, signupCount, notifySignups, createdAt: new Date(Date.now() - 86_400_000 * daysAgo).toISOString() };
-}
-// One named, recommending a Skjult group too; one with a single group; one with none.
-const inviteLinks: MyInviteLink[] = [
-  newInviteLink("Naboerne i opgangen", [71, 74], 3, 2),
-  newInviteLink(null, [72], 1, 9),
-  newInviteLink(null, [], 0, 30),
-];
-
 // --- profiles ---------------------------------------------------------------------
 const ROLES: Record<number, [string, "member" | "moderator" | "admin"][]> = {
   1: [["faelleshaven", "admin"], ["cykelvaerkstedet", "member"], ["haveudvalget", "member"]],
@@ -322,33 +309,6 @@ export function handleProfileRequest({ method, path, query, body }: ApiRequest):
     });
   }
   if (method === "POST" && path === "/me/welcome/seen") return { status: 204, body: null };
-  // "Inviter til Theta" (OSO-975): Jakob's own links, as the server keeps them.
-  // A copy: the query cache must not hold the array a DELETE splices.
-  if (method === "GET" && path === "/me/invite-links") return ok([...inviteLinks]);
-  if (method === "POST" && path === "/me/invite-links") {
-    const ids = (b.groupIds as number[] | undefined) ?? [];
-    const mine = allGroups().filter((g) => g.viewerMembership?.status === "active");
-    if (ids.some((id) => !mine.some((g) => g.id === id))) {
-      return { status: 422, body: { error: { code: "validation_failed", message: "Du kan kun anbefale grupper, du selv er med i." } } };
-    }
-    const link = newInviteLink(typeof b.label === "string" && b.label.trim() ? b.label.trim() : null, ids, 0, 0, b.notifySignups !== false);
-    inviteLinks.unshift(link);
-    return { status: 201, body: { data: link, meta: {} } };
-  }
-  const one = path.match(/^\/me\/invite-links\/(\d+)(\/link)?$/);
-  if (one) {
-    const at = inviteLinks.findIndex((l) => l.id === +one[1]);
-    if (at < 0) return { status: 404, body: { error: { code: "not_found", message: "Ikke fundet" } } };
-    if (method === "POST" && one[2]) return ok({ url: `https://app.theta.dk/invitationer/personlig/fixture-${one[1]}` });
-    if (method === "PATCH" && !one[2]) {
-      inviteLinks[at] = { ...inviteLinks[at], notifySignups: b.notifySignups === true };
-      return ok(inviteLinks[at]);
-    }
-    if (method === "DELETE" && !one[2]) {
-      inviteLinks.splice(at, 1);
-      return { status: 204, body: null };
-    }
-  }
   // OSO-1577: how Jakob is verified, his request for the meeting, and what is kept for him.
   if (method === "GET" && path === "/me/verification") {
     const mitid = PEOPLE[FIXTURE_ME.id].verified;

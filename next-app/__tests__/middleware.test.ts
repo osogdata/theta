@@ -235,6 +235,13 @@ describe("middleware: the signed email-settings link (OSO-924)", () => {
   });
 });
 
+describe("middleware: the terms of use", () => {
+  it("lets a signed-out browser read them, before signing up", async () => {
+    const res = await middleware(request("/vilkaar-for-brug", "GET", BROWSER));
+    expect(res.status).toBe(200);
+  });
+});
+
 describe("middleware: the child safety standards (OSO-891)", () => {
   it("lets a signed-out browser read them — Google Play requires a public page", async () => {
     const res = await middleware(request("/boernesikkerhed", "GET", BROWSER));
@@ -377,9 +384,37 @@ describe("middleware: the MitID hand-off to the app", () => {
       expect(res.headers.get("referrer-policy")).toBe("no-referrer");
       const html = await res.text();
       expect(html).toContain(`href="intent://verificer${CODE.replace(/&/g, "&amp;")}#Intent;scheme=theta;end"`);
-      expect(html).toContain(`location.href="theta://verificer${CODE}"`);
+      expect(jumps(html, fakeStorage())).toBe(`theta://verificer${CODE}`);
       expect(html).toContain("Åbn Theta");
     }
+  });
+
+  /** Runs the page's script; returns where it sent the tab, or null. */
+  function jumps(html: string, sessionStorage: Pick<Storage, "getItem" | "setItem">): string | null {
+    const script = html.match(/<script>([\s\S]*)<\/script>/)![1];
+    const location = { href: null as string | null };
+    new Function("sessionStorage", "location", script)(sessionStorage, location);
+    return location.href;
+  }
+  function fakeStorage(): Pick<Storage, "getItem" | "setItem"> {
+    const m = new Map<string, string>();
+    return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) };
+  }
+
+  it("jumps by itself once per link: a reload leaves it to the button (THETA-MOBILE-12)", () => {
+    const tab = fakeStorage();
+    const first = handoffPage(CODE, CHROME_ANDROID, "da");
+    expect(jumps(first, tab)).toBe(`theta://verificer${CODE}`);
+    expect(jumps(first, tab)).toBeNull();
+    // A new attempt in the same tab has its own link, and jumps.
+    const next = "?code=def-456&state=app.t1x2y4.YmF6cXV4Zm9vYmFycXV1eA";
+    expect(jumps(handoffPage(next, CHROME_ANDROID, "da"), tab)).toBe(`theta://verificer${next}`);
+    // Storage refused, on reading or only on writing: it jumps every time, as before.
+    const refused = { getItem: () => { throw new Error("SecurityError"); }, setItem: () => {} };
+    expect(jumps(first, refused)).toBe(`theta://verificer${CODE}`);
+    const full = { getItem: () => null, setItem: () => { throw new Error("QuotaExceededError"); } };
+    expect(jumps(first, full)).toBe(`theta://verificer${CODE}`);
+    expect(jumps(first, full)).toBe(`theta://verificer${CODE}`);
   });
 
   it("cannot be made to close the script or the attribute by the query", () => {

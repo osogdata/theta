@@ -26,14 +26,10 @@ export default defineMessages({
     tipsAndChanges: "Siunnersuutit atuuffiillu nutaat",
     tipsChip: "Siunnersuutit",
     changesChip: "Atuuffiit nutaat",
-    nextTip: "Siunnersuut tulleq",
+    nextTip: "Siunnersuutip tullia",
     seeAllChanges: "Allannguutit tamaasa takukkit",
     feedbackHeading: "Theta qanoq isumaqarfigaajuk?",
     feedbackBody: "Iluatsinngitsoqarpa imaluunniit maqaasisaqarpit? Tamaasa atuartarpagut - allannguutillu kingulliit ilaat taamatut pinngorput.",
     sendFeedback: "Utertitsineq nassiuguk",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "changesChip", "feedbackBody", "nextTip", "tipsAndChanges", "tipsChip",
-  ],
 });

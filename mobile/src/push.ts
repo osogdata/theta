@@ -80,10 +80,9 @@ export async function getPushToken({ quiet = false } = {}): Promise<string | nul
     if (status !== "granted" && before.canAskAgain && !quiet) {
       ({ status } = await Notifications.requestPermissionsAsync());
     }
-    if (status !== "granted") {
-      if (!quiet) pushProblem("permission", `permission ${status}`, { before: before.status, canAskAgain: before.canAskAgain });
-      return null;
-    }
+    // A refusal is the member's own answer, not a fault: not reported
+    // (THETA-MOBILE-3/-4 were hundreds a night; OSO-1728 asks better).
+    if (status !== "granted") return null;
 
     step = "token";
     const projectId = Constants.expoConfig?.extra?.eas?.projectId as string | undefined;
@@ -100,15 +99,15 @@ export type PushStep = "permission" | "token" | "register";
 /**
  * WHY A DEVICE HAS NO PUSH (OSO-825). No Android phone had ever registered,
  * and every failure here used to end in a console.warn nobody could read in a
- * store build. Each step now reports once per sign-in, grouped per step: a
- * refusal is the member's choice (info), anything else is ours (warning).
- * No token, no user: the message and the permission state are enough.
+ * store build. Each step now reports once per sign-in, grouped per step,
+ * except a refusal, which is the member's choice (getPushToken). No token, no
+ * user: the message is enough.
  */
 export function pushProblem(step: PushStep, message: string, extra: Record<string, unknown> = {}, err?: unknown) {
   Sentry.withScope((scope) => {
     scope.setTag("push.step", step);
     scope.setFingerprint(["push", step, Platform.OS]);
-    scope.setLevel(step === "permission" ? "info" : "warning");
+    scope.setLevel("warning");
     scope.setExtras({ ...extra, platform: Platform.OS, error: err instanceof Error ? err.stack ?? err.message : err });
     Sentry.captureMessage(`[push] ${step}: ${message}`);
   });

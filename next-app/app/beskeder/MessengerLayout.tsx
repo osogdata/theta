@@ -131,7 +131,7 @@ export function MessengerLayout({
   return (
     // As wide as every other page's content, on the grey page beyond that (OSO-984).
     <div className="bg-ground">
-      {/* `h-[calc(100dvh-3.5rem)]`: the screen under the 56px header, as a
+      {/* `h-[calc(100dvh-3.5rem-1px)]`: the screen under the 57px header, as a
           starting height for the first paint — `useFillViewport` measures the
           exact one once the script runs. Without it the view was only as tall
           as its placeholders until then. */}

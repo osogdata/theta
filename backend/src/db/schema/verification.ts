@@ -95,6 +95,8 @@ export const verificationRequests = pgTable(
     closedAt: ts(),
     closedById: fk().references(() => users.id, { onDelete: "set null" }),
     closedReason: text(),
+    /** When the operator's morning mail covered it (drizzle/0181); NULL until then. */
+    operatorAlertedAt: ts(),
   },
   (t) => [
     uniqueIndex("verification_requests_open_user_key")
@@ -217,4 +219,36 @@ export const verificationAnnouncements = pgTable(
     recipientCount: integer().notNull(),
   },
   (t) => [uniqueIndex("verification_announcements_required_from_key").on(t.requiredFrom)],
+);
+
+/**
+ * A PERSON THETA'S STAFF SUSPENDED OR DELETED, BY IDENTITY ONLY (drizzle/0187).
+ *
+ * The hash a MitID verification keeps (`user_profiles.mitid_cpr_hash`, kind
+ * `mitid`) or a "Verificeret af Theta" grant keeps (`theta_verifications.cpr_hash`,
+ * kind `cpr`), so the person cannot come back with a new account. No user id,
+ * no name, no email: the row outlives the account on purpose, including a
+ * suspended person deleting their own account to start over.
+ *
+ * `until` NULL is for good (a staff deletion, or a suspension "until lifted");
+ * otherwise the suspension's end. Lifting a suspension removes its rows.
+ * Written and read only through the SECURITY DEFINER functions in 0187; RLS
+ * admits platform admins alone.
+ */
+export const bannedIdentities = pgTable(
+  "banned_identities",
+  {
+    id: pk(),
+    kind: text().notNull(),
+    hash: text().notNull(),
+    until: ts(),
+    action: text().notNull(),
+    createdById: fk().references(() => users.id, { onDelete: "set null" }),
+    ...createdAtOnly,
+  },
+  (t) => [
+    uniqueIndex("banned_identities_kind_hash_key").on(t.kind, t.hash),
+    check("banned_identities_kind_check", sql`${t.kind} IN ('mitid', 'cpr')`),
+    check("banned_identities_action_check", sql`${t.action} IN ('suspended', 'deleted')`),
+  ],
 );

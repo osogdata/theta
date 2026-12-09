@@ -500,6 +500,9 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
       "`null` clears. Server-owned fields answer `400 readOnlyField` BY NAME " +
       "rather than being silently ignored. `groupIds`, when present, replaces " +
       "the set wholesale and re-checks membership on every named group (E4). " +
+      "On a groupless event it moves the event into those groups for good " +
+      "(its organizer only): `groupless` and `listed` turn false, the " +
+      "discussion is re-filed under the group and its removals are dropped. " +
       "Only a title, location or time change wakes the attendees.",
     schema: { params: EventIdParams, querystring: SeriesScopeQuery, body: UpdateEventBodySchema },
     response: { data: EventSchema },
@@ -547,12 +550,18 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
           throw new Problem("readOnlyField", { fields: readOnly });
         }
 
-        // OSO-1643: groupless is fixed at creation, and so is its shape;
-        // "Vis på Theta" is the one thing about it an organizer switches.
-        if (before.groupless) {
-          if (body.groupIds !== undefined) {
-            throw fieldProblem("groupIds", t(eventMessages).grouplessStaysGroupless);
-          }
+        /**
+         * OSO-1643: a groupless event keeps its shape, and "Vis på Theta" is
+         * the one thing about it an organizer switches, until its organizer
+         * moves it into a group by naming groups. That is ONE WAY: it becomes
+         * a group event like any other (the group set below is checked as any
+         * change of groups is), its discussion is re-filed under the group,
+         * and nothing turns a group event back.
+         */
+        const movesIntoGroup = before.groupless && body.groupIds !== undefined;
+        if (movesIntoGroup) {
+          if (body.listed === true) throw fieldProblem("listed", t(eventMessages).listedNeedsGroupless);
+        } else if (before.groupless) {
           refuseGrouplessShape(body);
           if (body.listed === true && !before.listed) requireVerifiedAccount(request);
         } else if (body.listed === true) {
@@ -614,6 +623,12 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
         if (body.requestQuestion !== undefined) patch.requestQuestion = body.requestQuestion;
         // `listed: false` on a group event is the value it has: a no-op echo.
         if (body.listed !== undefined && before.groupless) patch.listed = body.listed;
+        // Written before the groups, which `posts_enforce_container` reads as
+        // they will be: a groupless event's posts must name the host group.
+        if (movesIntoGroup) {
+          patch.groupless = false;
+          patch.listed = false;
+        }
         // OSO-1228: the organizer, held to the groups the event will be in.
         if (body.hostGroupId !== undefined || groupIds) {
           const host = await settleHost(ctx, {
@@ -628,7 +643,7 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
             ctx,
             body.coverUploadId,
             groupIds ?? (await currentGroupIds(ctx, id)),
-            before.groupless,
+            before.groupless && !movesIntoGroup,
           );
         }
 
@@ -647,6 +662,7 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
          * longer appears in would leave the denormalisation lying.
          */
         if (groupIds) await eventsRepo.replaceEventGroups(ctx, id, groupIds);
+        if (movesIntoGroup) await eventsRepo.clearEventRemovals(ctx, id);
         await settleSignup(
           ctx,
           id,

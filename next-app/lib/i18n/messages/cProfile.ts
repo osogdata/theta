@@ -70,7 +70,6 @@ export default defineMessages({
     sendMessage: "Nalunaarummik nassiussigit",
 
     nudgeTitle: "Profilit naammassiuk",
-    // Unreviewed Greenlandic (OSO-1339): glossary *eqqaasitsissut* (reminder), *Isertoruk* (hide).
     hideNudge: "Profili pillugu eqqaasitsissut isertoruk",
     nudgeIntro: "Peqatigiinnermi allat ilisarisinnaanerulissavaatsit.",
     gapName: "Atit naggatillu",
@@ -81,8 +80,4 @@ export default defineMessages({
     gapBioHint: "Illit pillutit titarnerit marlussuit.",
     completeProfile: "Profilit immersoruk",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "hideNudge",
-  ],
 });

@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { useFeedback } from "@/components/FeedbackButton";
 import { useCurrentUser } from "@/lib/hooks/useCurrentUser";
 import { Button } from "@/components/ui";
-import { PRIVACY_CONTACT_EMAIL } from "@/lib/privacy";
+import { SUPPORT_EMAIL } from "@/lib/support";
 
 /**
  * The two ways to say something does not work, side by side: "Giv feedback"
@@ -58,10 +58,10 @@ export function FeedbackDoor({
   }, [feedbackAvailable, isPending, openFeedback]);
   const mail = (
     <a
-      href={`mailto:${PRIVACY_CONTACT_EMAIL}`}
+      href={`mailto:${SUPPORT_EMAIL}`}
       className="text-primary underline"
     >
-      {PRIVACY_CONTACT_EMAIL}
+      {SUPPORT_EMAIL}
     </a>
   );
   if (!feedbackAvailable && !(signedIn && isPending)) {

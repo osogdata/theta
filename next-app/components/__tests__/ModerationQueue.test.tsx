@@ -6,7 +6,7 @@ import { setupServer } from "msw/node";
 import type { ReactNode } from "react";
 
 import { ModerationQueue } from "../ModerationQueue";
-import type { Flag } from "@/lib/api/moderation";
+import type { Flag, HiddenPost } from "@/lib/api/moderation";
 
 /**
  * "VIS I KONTEKST" WENT NOWHERE, AND THE QUEUE'S ANCHOR HAD NO TARGET
@@ -196,6 +196,10 @@ function serveQueue(flags: Flag[]) {
         page: { nextCursor: null, prevCursor: null, hasMore: false, limit: 20 },
         meta: { requestId: "r" },
       }),
+    ),
+    // The author's membership, read for the sanction menu: not a member unless a test says so.
+    http.get("*/api/v1/groups/aarhus/members/:userId", () =>
+      HttpResponse.json({ error: { code: "notFound", message: "" } }, { status: 404 }),
     ),
   );
 }
@@ -449,6 +453,67 @@ describe("who reported the flagged content", () => {
   });
 });
 
+describe("several reports of the same content", () => {
+  it("are one card listing every reporter, and one verdict on the newest", async () => {
+    const ane = { id: 8, name: "Ane", avatar: AVATAR, isBot: false } as unknown as Flag["reportedBy"];
+    serveQueue([
+      flaggedPost(41, 8140),
+      { ...flaggedPost(40, 8141), reason: "Andet opslag" },
+      { ...flaggedPost(39, 8140), reportedBy: ane, reason: "Upassende" },
+    ]);
+    const dismissed: string[] = [];
+    server.use(
+      http.post("*/api/v1/flags/:id/dismiss", ({ params }) => {
+        dismissed.push(String(params.id));
+        return HttpResponse.json({ data: flaggedPost(Number(params.id), 8140), meta: { requestId: "r" } });
+      }),
+    );
+    const { container } = render(<ModerationQueue groupRef="aarhus" />, { wrapper });
+
+    expect(await screen.findByText("Anmeldt af Ane")).toBeInTheDocument();
+    expect(screen.getByText("Upassende")).toBeInTheDocument();
+    // Two cards for two posts, and every report keeps its anchor.
+    expect(screen.getAllByText("et anmeldt opslag")).toHaveLength(2);
+    for (const id of [39, 40, 41]) expect(container.querySelector(`#anmeldelse-${id}`)).not.toBeNull();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Behold opslaget fra Bo" })[0]!);
+    await waitFor(() => expect(dismissed).toEqual(["41"]));
+  });
+
+  it("keeps reports ruled on separately apart once closed", async () => {
+    const closed = (id: number, reviewedAt: string) =>
+      ({ ...flaggedPost(id, 8150), status: "dismissed", reviewedAt, can: { dismiss: false, hidePost: false, deletePost: false } }) as Flag;
+    serveQueue([closed(52, "2026-02-02T00:00:00.000Z"), closed(51, "2026-02-02T00:00:00.000Z"), closed(50, "2026-01-05T00:00:00.000Z")]);
+    render(<ModerationQueue groupRef="aarhus" />, { wrapper });
+
+    // 52 and 51 were closed by one verdict; 50 by an earlier one of its own.
+    expect(await screen.findAllByText("et anmeldt opslag")).toHaveLength(2);
+  });
+
+  it("keeps the moderator's note when a newer report on the same post arrives", async () => {
+    serveQueue([flaggedPost(61, 8160)]);
+    render(<ModerationQueue groupRef="aarhus" />, { wrapper });
+    fireEvent.click(await screen.findByRole("button", { name: "+ Note" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Note" }), { target: { value: "set" } });
+
+    serveQueue([flaggedPost(62, 8160), flaggedPost(61, 8160)]);
+    await queryClient.invalidateQueries();
+    await waitFor(() => expect(document.querySelector("#anmeldelse-62")).not.toBeNull());
+    expect(screen.getByRole("textbox", { name: "Note" })).toHaveValue("set");
+  });
+
+  it("shows a note kept for the case after a tab switch, rather than sending it unseen", async () => {
+    serveQueue([flaggedPost(71, 8170)]);
+    render(<ModerationQueue groupRef="aarhus" />, { wrapper });
+    fireEvent.click(await screen.findByRole("button", { name: "+ Note" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Note" }), { target: { value: "gemt" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Alle" }));
+    fireEvent.click(screen.getByRole("button", { name: "Afventer" }));
+    expect(await screen.findByRole("textbox", { name: "Note" })).toHaveValue("gemt");
+  });
+});
+
 /**
  * A FAILED READ IS NOT AN EMPTY QUEUE.
  *
@@ -611,5 +676,216 @@ describe("what was reported, pictures included", () => {
 
     expect(await screen.findByText("Indholdet kan ikke længere vises.")).toBeInTheDocument();
     expect(container.querySelector(".prose")).toBeNull();
+  });
+});
+
+/**
+ * THE AUTHOR'S SANCTIONS FROM THE FLAGGED ITEM: the members page's ⋮ menu,
+ * drawn from the author's own membership `can`.
+ */
+describe("sanctioning the author from the queue", () => {
+  const CAN_NONE = { approve: false, reject: false, ban: false, suspend: false, liftSuspension: false, expel: false, changeRole: false, readApplicationAnswers: false };
+  function serveAuthor(can: Partial<typeof CAN_NONE>) {
+    server.use(
+      http.get("*/api/v1/groups/aarhus/members/7", () =>
+        HttpResponse.json({
+          data: { id: 70, user: { ...AUTHOR, isBot: false }, role: "member", status: "active", can: { ...CAN_NONE, ...can } },
+          meta: { requestId: "r" },
+        }),
+      ),
+    );
+  }
+
+  it("suspends the author from the flagged post's menu", async () => {
+    serveQueue([flaggedPost(17, 8123)]);
+    serveAuthor({ suspend: true, expel: true, ban: true });
+    let sent: unknown = null;
+    server.use(
+      http.post("*/api/v1/groups/aarhus/members/7/ban", async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json({ data: {}, meta: { requestId: "r" } });
+      }),
+    );
+    render(<ModerationQueue groupRef="aarhus" />, { wrapper });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Handlinger for Bo" }));
+    expect(screen.getByRole("menuitem", { name: "Bortvis" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Suspender midlertidigt" }));
+    fireEvent.change(screen.getByLabelText(/Begrundelse/), { target: { value: "Spam igen" } });
+    fireEvent.click(screen.getByRole("button", { name: "Suspender" }));
+
+    await waitFor(() => expect(sent).toEqual({ reason: "Spam igen", untilDays: 14 }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("says why when the sanction is refused", async () => {
+    serveQueue([flaggedPost(17, 8123)]);
+    serveAuthor({ ban: true });
+    server.use(
+      http.post("*/api/v1/groups/aarhus/members/7/ban", () =>
+        HttpResponse.json({ error: { code: "forbidden", message: "Du kan ikke udelukke Bo." } }, { status: 403 }),
+      ),
+      http.get("*/api/v1/groups/aarhus/members/7/removal-preview", () =>
+        HttpResponse.json({ data: { alsoLeaves: [] }, meta: { requestId: "r" } }),
+      ),
+    );
+    render(<ModerationQueue groupRef="aarhus" />, { wrapper });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Handlinger for Bo" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Udeluk permanent" }));
+    fireEvent.change(screen.getByLabelText(/Begrundelse/), { target: { value: "Spam" } });
+    const confirm = screen.getByRole("button", { name: "Udeluk" });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Du kan ikke udelukke Bo.");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("draws no menu when the author is no longer a member", async () => {
+    serveQueue([flaggedPost(17, 8123)]);
+    render(<ModerationQueue groupRef="aarhus" />, { wrapper });
+
+    await screen.findByRole("link", { name: /Vis i kontekst/ });
+    await waitFor(() => expect(queryClient.getQueryState(["v1", "members", "aarhus", "one", 7])?.fetchStatus).toBe("idle"));
+    expect(screen.queryByRole("button", { name: /Handlinger for/ })).not.toBeInTheDocument();
+  });
+
+  it("takes the menu away when a re-read finds the author gone", async () => {
+    serveQueue([flaggedPost(17, 8123)]);
+    serveAuthor({ liftSuspension: true });
+    render(<ModerationQueue groupRef="aarhus" />, { wrapper });
+    await screen.findByRole("button", { name: "Handlinger for Bo" });
+
+    // Lifting the suspension of somebody who left deletes their row.
+    server.use(
+      http.get("*/api/v1/groups/aarhus/members/7", () =>
+        HttpResponse.json({ error: { code: "notFound", message: "" } }, { status: 404 }),
+      ),
+    );
+    await queryClient.invalidateQueries({ queryKey: ["v1", "members", "aarhus"] });
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Handlinger for/ })).not.toBeInTheDocument());
+  });
+
+  it("draws no menu when the viewer may do nothing to the author", async () => {
+    serveQueue([flaggedPost(17, 8123)]);
+    serveAuthor({});
+    render(<ModerationQueue groupRef="aarhus" />, { wrapper });
+
+    await screen.findByRole("link", { name: /Vis i kontekst/ });
+    await waitFor(() => expect(queryClient.getQueryState(["v1", "members", "aarhus", "one", 7])?.fetchStatus).toBe("idle"));
+    expect(screen.queryByRole("button", { name: /Handlinger for/ })).not.toBeInTheDocument();
+  });
+});
+
+/**
+ * THE SKJULT TAB LISTS WHAT IS HIDDEN, NOT THE REPORTS THAT HID IT. A post a
+ * moderator hid from its own ⋮ menu has no flag, so the `post_hidden` flags
+ * never showed it. The tab reads `GET /groups/{ref}/hidden-posts` instead.
+ */
+describe("the Skjult tab", () => {
+  const MODERATOR = { id: 9, name: "Mette", avatar: AVATAR };
+
+  function hiddenRow(
+    postId: number,
+    over: Partial<HiddenPost> = {},
+  ): HiddenPost {
+    const content = flaggedPost(0, postId).content;
+    if (content?.state !== "post") throw new Error("a post");
+    content.post.isHidden = true;
+    return {
+      id: postId,
+      group: GROUP,
+      hiddenAt: "2026-01-02T00:00:00.000Z",
+      reason: "Regel 1: Vær venlig",
+      hiddenBy: MODERATOR,
+      content,
+      can: { unhide: true },
+      ...over,
+    } as unknown as HiddenPost;
+  }
+
+  /** The flags the queue asked for, by `?status=`. */
+  let flagStatuses: string[];
+
+  function serveHidden(pages: HiddenPost[][]) {
+    let call = 0;
+    flagStatuses = [];
+    server.use(
+      http.get("*/api/v1/groups/aarhus/flags", ({ request }) => {
+        flagStatuses.push(new URL(request.url).searchParams.get("status") ?? "");
+        return HttpResponse.json({
+          data: [],
+          page: { nextCursor: null, prevCursor: null, hasMore: false, limit: 20 },
+          meta: { requestId: "r" },
+        });
+      }),
+      http.get("*/api/v1/groups/aarhus/hidden-posts", () =>
+        HttpResponse.json({
+          data: pages[Math.min(call++, pages.length - 1)],
+          page: { nextCursor: null, prevCursor: null, hasMore: false, limit: 20 },
+          meta: { requestId: "r" },
+        }),
+      ),
+    );
+  }
+
+  async function openSkjult() {
+    render(<ModerationQueue groupRef="aarhus" />, { wrapper });
+    await screen.findByText("Ingen indhold afventer gennemgang");
+    fireEvent.click(screen.getByRole("button", { name: "Skjult", pressed: false }));
+  }
+
+  it("lists the hidden posts, with who hid them, when and why", async () => {
+    serveHidden([[hiddenRow(8123)]]);
+    await openSkjult();
+
+    expect(await screen.findByText("Skjult af Mette")).toBeInTheDocument();
+    expect(screen.getByText("Regel 1: Vær venlig")).toBeInTheDocument();
+    expect(screen.getByText("et anmeldt opslag")).toBeInTheDocument();
+    // The target of the server's `?fane=post_hidden#skjult-{postId}` permalink.
+    expect(document.getElementById("skjult-8123")).not.toBeNull();
+    const link = screen.getByRole("link", { name: /Vis i kontekst/ });
+    expect(pathOf(link)).toBe("/grupper/aarhus/opslag/8123");
+    // The post_hidden FLAGS are not what this tab shows.
+    expect(flagStatuses).not.toContain("post_hidden");
+  });
+
+  it("says 'Skjult' alone for an old hide, and offers no 'Vis igen' without can.unhide", async () => {
+    serveHidden([[hiddenRow(8124, { hiddenBy: null, reason: null, can: { unhide: false } })]]);
+    await openSkjult();
+
+    await screen.findByText("et anmeldt opslag");
+    const row = document.getElementById("skjult-8124")!;
+    expect(row.textContent).toContain("Skjult");
+    expect(row.textContent).not.toContain("Skjult af");
+    expect(screen.queryByRole("button", { name: /Vis igen/ })).toBeNull();
+  });
+
+  it("'Vis igen' unhides the post, and the row leaves the list", async () => {
+    serveHidden([[hiddenRow(8125)], []]);
+    const unhidden: string[] = [];
+    server.use(
+      http.post("*/api/v1/posts/:id/unhide", ({ params }) => {
+        unhidden.push(String(params.id));
+        return HttpResponse.json({ data: { id: Number(params.id) }, meta: { requestId: "r" } });
+      }),
+    );
+    await openSkjult();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Vis igen: opslaget fra Bo" }));
+
+    await waitFor(() => expect(unhidden).toEqual(["8125"]));
+    expect(await screen.findByText("Ingen skjulte opslag eller kommentarer")).toBeInTheDocument();
+    expect(document.getElementById("skjult-8125")).toBeNull();
+  });
+
+  it("says nothing is hidden when nothing is", async () => {
+    serveHidden([[]]);
+    await openSkjult();
+
+    expect(await screen.findByText("Ingen skjulte opslag eller kommentarer")).toBeInTheDocument();
+    expect(screen.queryByText("Ingen resultater")).toBeNull();
   });
 });

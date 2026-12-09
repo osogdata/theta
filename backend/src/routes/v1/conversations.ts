@@ -55,7 +55,6 @@ import { publishMessage } from "../../modules/dms/publish.ts";
 import { SEARCH_HITS, oneSearchAtATime, searchMessages } from "../../modules/dms/search.ts";
 import { syncBadge } from "../../modules/notifications/badge-sync.ts";
 import { notifyStaffDmReport } from "../../modules/dms/staff-report.ts";
-import { notifyIllegalContentReported } from "../../modules/moderation/illegal-report-alert.ts";
 import { scopeAdmits } from "../../modules/uploads/scope.ts";
 import { loadRelationship, userSummary } from "../../modules/users/serialize.ts";
 import { displayName } from "../../modules/users/display-name.ts";
@@ -1692,8 +1691,8 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       "admin, without the message text. WITH A `category` IT IS REPORTED AS " +
       "ILLEGAL CONTENT (OSO-1594): Theta's staff whatever groups you share, " +
       "never a group's admins, no `groupId` (422), a `reason` required for " +
-      "`other` (422), and the operator is mailed the category without the " +
-      "text, or each site admin when no operator address is set. ONE REPORT " +
+      "`other` (422), and the operator's next morning mail lists the " +
+      "category without the text. ONE REPORT " +
       "PER ROUTE per `(conversation, reporter, reported)`: one without a " +
       "category and one with, each with its own snapshot taken when it is " +
       "filed; a second on the same route is `409 conflict`. " +
@@ -1837,15 +1836,6 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
               await notifyStaffDmReport(ctx, request.log, {
                 reporterId: user.id,
                 reportedUserId: target.id,
-              });
-            }
-            // Every illegal-content report mails the operator, an open case
-            // or not: the category is new each time. No names, no text.
-            if (category != null) {
-              await notifyIllegalContentReported(ctx, request.log, {
-                subject: "dm",
-                category,
-                involved: [user.id, target.id],
               });
             }
 

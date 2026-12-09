@@ -62,7 +62,13 @@ export type Me = {
 
 /** Why the login screen is showing, when it is not a plain launch: worded in src/i18n/messages/auth.ts. */
 export type SignedOutNotice = "loggedOut" | "loginBroken" | "accountDeleted" | "linkRetired";
-export type LoginError = "invalidCredentials" | "invalidCode" | "rateLimited" | "offline" | "unknown";
+export type LoginError = "invalidCredentials" | "invalidCode" | "rateLimited" | "offline" | "unknown" | SignupCodeRefusal;
+/**
+ * Why open sign-up's code was refused (2026-12-08): the 401's `fields[0].code`
+ * (backend signup-requests.ts). A server that gives none is `invalidCode`.
+ */
+export type SignupCodeRefusal = "signupCodeWrong" | "signupCodeExpired" | "signupCodeTooManyTries";
+const SIGNUP_REFUSALS: readonly SignupCodeRefusal[] = ["signupCodeWrong", "signupCodeExpired", "signupCodeTooManyTries"];
 /** What open sign-up's form can be refused for, beyond a login's: a field the server named (`422`). */
 export type SignupError = LoginError | { field: "firstName" | "lastName" | "email" | "password" | null; message: string };
 
@@ -93,8 +99,11 @@ type AuthApi = {
    * this phone's key for the request (the code is spent only with it), or what
    * went wrong. No account exists until `signupWithCode`.
    */
-  requestSignup: (input: { firstName: string; lastName: string; email: string; password: string }) => Promise<{ request: string } | { error: SignupError }>;
-  /** Open sign-up, step two: the code makes the account (or signs the address's account in). Every refusal is `invalidCode`. */
+  requestSignup: (input: { firstName: string; lastName: string; email: string; password: string; request?: string }) => Promise<{ request: string } | { error: SignupError }>;
+  /**
+   * Open sign-up, step two: the code makes the account (or signs the address's account in). A refusal is
+   * why, when the server says (`SignupCodeRefusal`), else `invalidCode`.
+   */
   signupWithCode: (email: string, code: string, request: string) => Promise<LoginError | null>;
   /**
    * "Jeg har glemt min adgangskode": a mail with a link to set a new one
@@ -455,17 +464,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // A password, a code and a link end the same way: an AuthenticatedSession whose
   // bearer token goes to SecureStore.
-  const signIn = useCallback(async (path: string, body: unknown): Promise<LoginError | null> => {
-    const res = await apiFetch(path, { method: "POST", body });
-    const data = (res.body as { data?: { token?: string; user?: Me } } | null)?.data;
-    if (res.status >= 200 && res.status < 300 && data?.token && data.user) {
-      await SecureStore.setItemAsync(TOKEN_KEY, data.token);
-      loggingOut.current = false;
-      setState({ status: "signedIn", token: data.token, me: data.user });
-      return null;
-    }
-    return loginError(res.status, res.body);
-  }, []);
+  /** `refusal`: what a refusal is, when the caller reads more of the answer than `loginError` does. */
+  const signIn = useCallback(
+    async (path: string, body: unknown, refusal: (status: number, body: unknown) => LoginError = loginError): Promise<LoginError | null> => {
+      const res = await apiFetch(path, { method: "POST", body });
+      const data = (res.body as { data?: { token?: string; user?: Me } } | null)?.data;
+      if (res.status >= 200 && res.status < 300 && data?.token && data.user) {
+        await SecureStore.setItemAsync(TOKEN_KEY, data.token);
+        loggingOut.current = false;
+        setState({ status: "signedIn", token: data.token, me: data.user });
+        return null;
+      }
+      return refusal(res.status, res.body);
+    },
+    [],
+  );
 
   const login = useCallback(
     (loginName: string, password: string) => signIn("/sessions", { login: loginName.trim(), password }),
@@ -491,10 +504,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const requestSignup = useCallback(
-    async (input: { firstName: string; lastName: string; email: string; password: string }): Promise<{ request: string } | { error: SignupError }> => {
+    async (input: { firstName: string; lastName: string; email: string; password: string; request?: string }): Promise<{ request: string } | { error: SignupError }> => {
       const res = await apiFetch("/signup-requests", {
         method: "POST",
-        body: { firstName: input.firstName.trim(), lastName: input.lastName.trim(), email: input.email.trim(), password: input.password },
+        body: {
+          firstName: input.firstName.trim(),
+          lastName: input.lastName.trim(),
+          email: input.email.trim(),
+          password: input.password,
+          // The key this phone already holds: its earlier codes keep working (backend signup-requests.ts).
+          ...(input.request ? { request: input.request } : {}),
+        },
       });
       const body = res.body as { data?: { request?: string }; error?: { code?: string; message?: string; fields?: { path?: string; message?: string }[] | null } } | null;
       if (res.status >= 200 && res.status < 300 && body?.data?.request) return { request: body.data.request };
@@ -512,8 +532,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signupWithCode = useCallback(
     async (email: string, code: string, request: string): Promise<LoginError | null> => {
-      const error = await signIn("/signup-requests/redeem-code", { email: email.trim(), code, request });
-      return error === "invalidCredentials" ? "invalidCode" : error;
+      return signIn("/signup-requests/redeem-code", { email: email.trim(), code, request }, (status, body) => {
+        const error = loginError(status, body);
+        if (error !== "invalidCredentials") return error;
+        const fields = (body as { error?: { fields?: { path?: string; code?: string }[] | null } } | null)?.error?.fields;
+        const reason = fields?.find((f) => f.path === "code")?.code;
+        return SIGNUP_REFUSALS.find((r) => r === reason) ?? "invalidCode";
+      });
     },
     [signIn],
   );

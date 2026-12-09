@@ -3,7 +3,7 @@
 import { opensElsewhere } from "@/lib/opensElsewhere";
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { arrivedByPop, markPopNavigation, recordRoute, takeKeepScroll } from "@/lib/routeHistory";
+import { arrivedByPop, markPopNavigation, recordRoute, rememberTitle, takeKeepScroll } from "@/lib/routeHistory";
 import { pauseScrollMemory, releaseScrollMemory, rememberScroll, restoreScroll } from "@/lib/scrollMemory";
 import { scrollBehavior } from "@/lib/scrollBehavior";
 
@@ -60,6 +60,21 @@ export function RouteHistory() {
     if (followedLink && !keep && !window.location.hash) window.scrollTo(0, 0);
     if (arrivedByPop()) return restoreScroll();
   }, [pathname]);
+
+  /**
+   * THE NAME OF THE PAGE A LINK LEAVES (`rememberTitle`), for the back chip
+   * on the next one. In the capture phase, before the link's own handler or
+   * the router can start drawing the next page and its title.
+   */
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      if (opensElsewhere(event)) return;
+      if (!(event.target instanceof Element) || !event.target.closest("a[href]")) return;
+      rememberTitle(window.location.pathname, document.title);
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, []);
 
   useEffect(() => {
     window.addEventListener("scroll", rememberScroll, { passive: true });

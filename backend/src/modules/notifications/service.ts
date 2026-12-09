@@ -3,7 +3,7 @@ import { eventOrganizersRepo, eventsRepo, notificationsRepo } from "../../data/i
 import type { DeliveryOverride } from "../../data/notifications.ts";
 import type { NotificationRow } from "../../data/notifications.ts";
 import { afterCommit } from "../../db/after-commit.ts";
-import { enqueue, enqueueMany, QUEUES } from "./queue.ts";
+import { enqueueMany, QUEUES } from "./queue.ts";
 import type { NotificationData } from "./payload.ts";
 import {
   EMAIL_DELAY_MINUTES,
@@ -188,29 +188,49 @@ export async function notify(
       notificationId: notification.id,
     });
 
-    /**
-     * THE BUNDLING WINDOW. Four replies in ten minutes must be one email,
-     * not four. Every queued notification schedules the send job for an hour
-     * after itself, with no dedupe, and the job decides: the run that finds
-     * the user's OLDEST queued row an hour old takes the whole queue and
-     * mails it; every other run finds nothing due and does nothing
-     * (`runEmailJob`, `takeEmailBatchForJob`).
-     *
-     * It USED to be a pg-boss singleton key, which is not a window: pg-boss
-     * buckets `singletonSeconds` on the epoch clock, not from the first
-     * send. A notification just after a bucket's job had run was refused a
-     * job of its own and waited for the member's NEXT notification — days,
-     * or for ever — and one arriving at the start of a new bucket could be
-     * mailed a minute after the previous email.
-     */
-    await enqueue(
-      QUEUES.email,
-      { userId: input.userId },
-      { startAfterSeconds: EMAIL_DELAY_MINUTES * 60 },
-    );
+    await scheduleEmailFlush(ctx, [input.userId]);
   }
 
   return notification;
+}
+
+/**
+ * THE BUNDLING WINDOW. Four replies in ten minutes must be one email, not
+ * four. A member's first queued notification schedules the send job for an
+ * hour after itself, and that run takes everything queued by then and mails
+ * it (`runEmailJob`, `takeEmailBatchForJob`).
+ *
+ * ONE WAITING JOB PER MEMBER (`QUEUES.emailFlush`, policy `short`). A send
+ * while the member already has a job waiting is dropped by pg-boss: the job
+ * waiting runs no later than this row comes due, and takes it. Until
+ * 2026-12-09 every row scheduled a job of its own, and a busy evening left a
+ * member dozens of runs of which one sent anything; the empty ones ran a
+ * serial queue half a day behind.
+ *
+ * AFTER THE COMMIT. Sent inside the transaction, the send could be dropped
+ * for a job that starts before this row is committed, and its take would not
+ * see the row. After the commit, a job still waiting will see it, and a job
+ * already running no longer holds the slot, so this send queues the next.
+ * Lost with a process that dies between the two, the row goes out after the
+ * member's next notification, which finds no job waiting.
+ *
+ * It USED to be a pg-boss singleton key with `singletonSeconds`, which is not
+ * a window: pg-boss buckets those on the epoch clock, not from the first
+ * send, so a notification just after a bucket's job had run waited for the
+ * member's next one. `short` has no buckets: it only says "one waiting".
+ */
+async function scheduleEmailFlush(ctx: DataContext, userIds: number[]): Promise<void> {
+  if (userIds.length === 0) return;
+  // In id order: two fan-outs to overlapping members insert their keys in
+  // the same order, and cannot deadlock on each other's uncommitted ones.
+  const sorted = [...userIds].sort((a, b) => a - b);
+  const send = () =>
+    enqueueMany(
+      QUEUES.emailFlush,
+      sorted.map((userId) => ({ userId })),
+      { startAfterSeconds: EMAIL_DELAY_MINUTES * 60 },
+    );
+  if (!afterCommit(ctx.tx, send)) await send();
 }
 
 /**
@@ -381,16 +401,10 @@ export async function notifyBatch(
 
   for (const [hold, list] of pushes) await enqueuePush(ctx, list, hold);
 
-  // One send job per USER, however many notifications they just got — their
-  // rows were queued together, so one job is due for all of them. The same
-  // job `notify()` schedules; see the window comment there. All of them in
-  // one statement (OSO-943): one send each was a round trip per recipient
-  // that the request waited on, ten thousand of them for an @alle.
-  await enqueueMany(
-    QUEUES.email,
-    [...new Set(emails.map((e) => e.userId))].map((userId) => ({ userId })),
-    { startAfterSeconds: EMAIL_DELAY_MINUTES * 60 },
-  );
+  // All of them in one statement (OSO-943): one send each was a round trip
+  // per recipient that the request waited on, ten thousand of them for an
+  // @alle. See `scheduleEmailFlush` for the window.
+  await scheduleEmailFlush(ctx, [...new Set(emails.map((e) => e.userId))]);
 
   return decided.length;
 }

@@ -35,12 +35,8 @@ export default defineMessages({
     cantPlay: "Video maanna isiginnaarneqarsinnaanngilaq",
     // Unreviewed Greenlandic (2026-11-18, OSO-1339): "nassuiaat" (description)
     // as in the picture field's *nassuiaruk*; show/hide as *takutiguk/toqqoruk*.
-    showDescription: "Videop nassuiaataa takutiguk",
-    hideDescription: "Videop nassuiaataa isertoruk",
-    descriptionHeading: "Videop nassuiaataa",
+    showDescription: "Videomi nassuiaat takutiguk",
+    hideDescription: "Videomi nassuiaat isertuuguk",
+    descriptionHeading: "Videomi nassuiaat",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "descriptionHeading", "hideDescription", "showDescription",
-  ],
 });

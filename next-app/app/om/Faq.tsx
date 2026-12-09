@@ -13,7 +13,7 @@ export type FaqTopic = {
 };
 
 /**
- * OFTE STILLEDE SPØRGSMÅL (OSO-1684): seven topics, each with its questions,
+ * OFTE STILLEDE SPØRGSMÅL (OSO-1684): topics, each with its questions,
  * one answer open at a time.
  *
  * TWO SHAPES FOR ONE CHOICE. On a computer the topics are a list on the left
@@ -30,16 +30,21 @@ export type FaqTopic = {
 export function Faq({
   topics,
   topicsLabel,
+  topLevel = false,
 }: {
   topics: FaqTopic[];
   topicsLabel: string;
+  /** Under the page's h1 (Spørgsmål og svar), not under a box's h2: topics are h2, questions h3. */
+  topLevel?: boolean;
 }) {
+  const TopicHeading = topLevel ? "h2" : "h3";
   const id = useId();
   /** -1 is no topic open, which only a phone can show; the page opens with
    *  everything folded (a computer shows the first topic, its questions shut). */
   const [topic, setTopic] = useState(-1);
   const [question, setQuestion] = useState<number | null>(null);
-  const shown = topic < 0 ? 0 : topic;
+  // A list that shrank under an open topic (the server's, refetched) falls back to the first.
+  const shown = topic < 0 || topic >= topics.length ? 0 : topic;
 
   const pick = (next: number) => {
     // An open answer stays open while its topic stays the one shown.
@@ -59,7 +64,7 @@ export function Faq({
           {topics.map((t, i) => {
             const chosen = i === shown;
             return (
-              <li key={t.name}>
+              <li key={`${i}-${t.name}`}>
                 <button
                   type="button"
                   aria-pressed={chosen}
@@ -78,9 +83,10 @@ export function Faq({
           })}
         </ul>
         <div>
-          <h3 className="sr-only">{topics[shown].name}</h3>
+          <TopicHeading className="sr-only">{topics[shown].name}</TopicHeading>
           <Questions
             idPrefix={`${id}-d${shown}`}
+            topLevel={topLevel}
             questions={topics[shown].questions}
             open={question}
             onToggle={toggle}
@@ -94,8 +100,8 @@ export function Faq({
           const open = i === topic;
           const panel = `${id}-p${i}`;
           return (
-            <div key={t.name} className="mt-2">
-              <h3>
+            <div key={`${i}-${t.name}`} className="mt-2">
+              <TopicHeading>
                 <button
                   type="button"
                   aria-expanded={open}
@@ -104,7 +110,7 @@ export function Faq({
                   className={`flex w-full min-h-[52px] items-center gap-2.5 rounded-[10px] bg-muted px-3.5 py-3 text-left text-foreground high-contrast:border high-contrast:border-foreground ${BUTTON_EDGE}`}
                 >
                   {/* A long word ("samarbejdspartnere") breaks inside the band rather than widening the page. */}
-                  <span className="min-w-0 flex-1 break-words hyphens-auto font-display text-[19px] leading-tight tracking-[-0.02em]">
+                  <span className="min-w-0 flex-1 break-words hyphens-auto text-lg leading-tight font-semibold">
                     {t.name}
                   </span>
                   <span className="shrink-0 text-[13px] text-subtle-foreground">
@@ -117,11 +123,12 @@ export function Faq({
                     )}
                   />
                 </button>
-              </h3>
+              </TopicHeading>
               <Fold open={open}>
                 <span id={panel} className="block pl-3.5">
                   <Questions
                     idPrefix={panel}
+                    topLevel={topLevel}
                     questions={t.questions}
                     open={open ? question : null}
                     onToggle={toggle}
@@ -141,20 +148,23 @@ function Questions({
   questions,
   open,
   onToggle,
+  topLevel,
 }: {
   idPrefix: string;
+  topLevel: boolean;
   questions: FaqTopic["questions"];
   open: number | null;
   onToggle: (q: number) => void;
 }) {
+  const QuestionHeading = topLevel ? "h3" : "h4";
   return (
     <div className="divide-y divide-border">
       {questions.map((q, i) => {
         const isOpen = open === i;
         const answer = `${idPrefix}-a${i}`;
         return (
-          <div key={q.question}>
-            <h4>
+          <div key={`${i}-${q.question}`}>
+            <QuestionHeading>
               <button
                 type="button"
                 aria-expanded={isOpen}
@@ -165,7 +175,7 @@ function Questions({
                 <span className="flex-1">{q.question}</span>
                 <Ring open={isOpen} />
               </button>
-            </h4>
+            </QuestionHeading>
             <Fold open={isOpen}>
               <span
                 id={answer}

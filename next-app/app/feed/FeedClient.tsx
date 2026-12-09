@@ -26,7 +26,7 @@ import { useExperiment } from "@/experiments/core";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/feed";
 import { Card } from "@/components/ui/Card";
-import { CREATE_PAGE_TITLE, PageHeader } from "@/components/ui/PageHeader";
+import { PageHeader, SECTION_PAGE_TITLE } from "@/components/ui/PageHeader";
 import { MenuColumnOutlet } from "@/components/NavigationPending";
 import { MENU_COLUMN, READING_COLUMN } from "@/components/pageColumns";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
@@ -250,7 +250,7 @@ export default function FeedClient({ recentDays }: { recentDays: DayCounts[] }) 
               and pages it was left with. */}
           <div hidden={newsExperiment && tab !== "groups"}>
           {/* The page's title and the feed's order, scrolling away with the posts. */}
-          <PageHeader title={t.title} titleClassName={CREATE_PAGE_TITLE}>
+          <PageHeader title={t.title} titleClassName={`${SECTION_PAGE_TITLE} native:sr-only`}>
             <FeedSortMenu sort={sort} onChange={chooseSort} />
           </PageHeader>
           {/* "Nye opslag": the frozen order's release valve (OSO-622). Sticky at

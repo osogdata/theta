@@ -17,6 +17,17 @@ export default defineMessages({
     queueLoadFailed: "Køen kunne ikke hentes.",
     nothingPending: "Ingen indhold afventer gennemgang",
     noResults: "Ingen resultater",
+    /** The Skjult tab: posts and comments the moderators hid, however they hid them. */
+    noHiddenPosts: "Ingen skjulte opslag eller kommentarer",
+    hiddenLoadFailed: "De skjulte opslag kunne ikke hentes.",
+    /** Who hid it; the time stands beside it, as on a report. */
+    hiddenBy: (name: string) => `Skjult af ${name}`,
+    /** An old hide, from before Theta noted who did it. */
+    hiddenByUnknown: "Skjult",
+    showAgain: "Vis igen",
+    /** "Vis igen: opslaget fra Ida", the button's name for a screen reader; it starts with the words on the button (WCAG 2.5.3). */
+    showAgainOn: (isComment: boolean, name: string) =>
+      `Vis igen: ${isComment ? "kommentaren" : "opslaget"} fra ${name}`,
 
     automatic: "Automatisk",
     reportedByDeletedUser: "Anmeldt af en slettet bruger",
@@ -93,6 +104,12 @@ export default defineMessages({
     queueLoadFailed: "Couldn't load the queue.",
     nothingPending: "Nothing is waiting for review",
     noResults: "No results",
+    noHiddenPosts: "No hidden posts or comments",
+    hiddenLoadFailed: "The hidden posts could not be loaded.",
+    hiddenBy: (name) => `Hidden by ${name}`,
+    hiddenByUnknown: "Hidden",
+    showAgain: "Show again",
+    showAgainOn: (isComment, name) => `Show again: the ${isComment ? "comment" : "post"} from ${name}`,
 
     automatic: "Automatic",
     reportedByDeletedUser: "Reported by a deleted user",
@@ -161,6 +178,13 @@ export default defineMessages({
     queueLoadFailed: "Suliassat aaneqarsinnaanngillat.",
     nothingPending: "Misissugassaqanngilaq",
     noResults: "Nassaartoqanngilaq",
+    // Unreviewed Greenlandic (2026-12-07), from statusHidden and verdictOn; showAgain is cPost's, reviewed.
+    noHiddenPosts: "Isertugaqanngilaq",
+    hiddenLoadFailed: "Isertugaasut aaneqarsinnaanngillat.",
+    hiddenBy: (name) => `${name}-mit isertorneqarpoq`,
+    hiddenByUnknown: "Isertorneqarpoq",
+    showAgain: "Takuteqqiguk",
+    showAgainOn: (_isComment, name) => `Takuteqqiguk: ${name}`,
 
     automatic: "Nammineq",
     reportedByDeletedUser: "Atuisumit peerneqarsimasumit nalunaarutigineqarpoq",
@@ -220,6 +244,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "noteLabel", "pictureDescription", "removedGone", "verdictOn", "videoDescription",
+    "hiddenBy", "hiddenByUnknown", "hiddenLoadFailed", "noHiddenPosts", "noteLabel",
+    "pictureDescription", "removedGone", "showAgainOn", "verdictOn", "videoDescription",
   ],
 });

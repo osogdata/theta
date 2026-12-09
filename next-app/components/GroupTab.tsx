@@ -13,6 +13,9 @@ import { HYPHENATE_CLASS, softHyphenate } from "@/lib/softHyphenate";
  * and `EventFeedCard` draw it in the home feed, whose order mixes every group
  * the viewer is in, so each card says its own.
  *
+ * The name is Figma's Caption/Strong, Inter Semi Bold 12/16 (2026-12-08): a
+ * label over the card, not a heading competing with the post's own.
+ *
  * It is the card's own white with a line under it, and the whole bar greys on
  * hover (and dims on a press), as a button does. In Windows high contrast a
  * fill does not show, so there the name is underlined on hover.
@@ -45,7 +48,7 @@ export function GroupTab({
       onClick={onClick}
       className="flex min-h-11 sm:min-h-9 items-center gap-2.5 px-gutter py-1.5 rounded-t-[calc(var(--radius-card)-1px)] border-b border-border max-sm:border-feed-edge text-foreground transition-colors hover:bg-muted forced-colors:hover:underline active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
     >
-      <span className={`flex-1 min-w-0 text-[0.9375rem] leading-tight ${HYPHENATE_CLASS}`}>
+      <span className={`flex-1 min-w-0 text-xs font-semibold ${HYPHENATE_CLASS}`}>
         {softHyphenate(group.name)}
       </span>
       {followed && (

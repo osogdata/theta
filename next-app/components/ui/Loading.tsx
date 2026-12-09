@@ -165,6 +165,12 @@ function useNoFadeAround(ref: RefObject<HTMLElement | null>, takingOver: boolean
  * window's lowest quarter keeps its own height. A room that ends above the
  * window's bottom (a conversation's messages, over the composer already
  * there) is the caller's: `fill={false}` and the room's own height.
+ *
+ * No further than the page still fits the window: what stands under the
+ * loader (the page's bottom padding) would otherwise make a loading page a
+ * little taller than the screen, and the page's scrollbar showed a handle
+ * almost its whole length until the content came (2026-12-08). So the
+ * overflow it caused is taken off again; the page's own height stays.
  */
 function useRestOfScreen(fill: boolean) {
   const ref = useRef<HTMLDivElement>(null);
@@ -173,7 +179,19 @@ function useRestOfScreen(fill: boolean) {
     if (!fill || !el) return;
     const measure = () => {
       const top = el.getBoundingClientRect().top;
-      el.style.minHeight = top < window.innerHeight * 0.75 ? `calc(100dvh - ${Math.round(top)}px)` : "";
+      if (top >= window.innerHeight * 0.75) {
+        el.style.minHeight = "";
+        return;
+      }
+      // Whole pixels, rounded towards fitting, and the overflow measured to
+      // the fraction (the page's box, not `scrollHeight`, which rounds it
+      // away): on a screen with two pixels to each one, a page 0.4px too tall
+      // still showed a scrollbar handle the whole screen long.
+      const root = document.documentElement;
+      const rest = window.innerHeight - Math.ceil(top);
+      el.style.minHeight = `${rest}px`;
+      const over = root.getBoundingClientRect().height - root.clientHeight;
+      if (over > 0) el.style.minHeight = `${Math.max(0, rest - Math.ceil(over))}px`;
     };
     measure();
     window.addEventListener("resize", measure);

@@ -122,7 +122,7 @@ export default defineMessages({
     ruleNotInGroup: "The rule doesn't exist in this group.",
   },
   kl: {
-    eventCardReadOnly: "Allagartaq pisussamik takutitsivoq. Pisussap nammineq oqallinnerani allagit.",
+    eventCardReadOnly: "Asseq pisussamik takutitsivoq. Pisussap oqallittarfiatigut allagit.",
     onlyAuthorEdits: "Allattup kisimi allagarsiussaq una aaqqissorsinnaavaa.",
     postEmpty: "Allagarsiussaq imaqanngilaq.",
     reactionLimit: "Qisuariarnernut assigiinngitsunut allanut inissaqanngilaq. Qisuariarnerit pioreersut suli toorsinnaavatit.",
@@ -174,16 +174,12 @@ export default defineMessages({
     cannotReportOwn: "Illit imarisannittut nalunaarutigisinnaanngilatit.",
     moderatorsActDirectly: "Nakkutilliisut nalunaarutiginninnatik toqqaannartumik iliuuseqartarput.",
     alreadyReported: "Imarisaq una nalunaarutigereerpat.",
-    // English until translated: no guessed Greenlandic.
-    illegalOtherNeedsText: "Inatsisinut unioqqutitsineq alla toqqarukku, suna inatsisinut unioqqutitsinersoq naatsumik allaguk.",
+    illegalOtherNeedsText: "Suna inatsisini unioqqutinneqarnersoq pillugu naatsumik allagit »Inerteqqutaasut allat« toqqarukku.",
     onlyModeratorsEditWords: "Oqaatsit allattorsimaffiat nakkutilliisut kisimik aaqqissorsinnaavaat.",
     wordAlreadyListed: "Oqaaseq allattorsimaffimmeereerpoq.",
     reportAlreadyResolved: "Nalunaarutiginninneq suliarineqareerpoq.",
     ruleNotInGroup: "Malittarisassaq eqimattami uani nassaassaanngilaq.",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "alreadyInChat", "eventCardReadOnly", "illegalOtherNeedsText", "notInGroupChat", "notSharable",
-    "reactionLimit",
-  ],
+  klPending: ["illegalOtherNeedsText"],
 });

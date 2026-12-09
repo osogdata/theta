@@ -176,19 +176,16 @@ export default defineMessages({
     // Unreviewed Greenlandic (2026-11-05, OSO-1430): "Anbefalet" from Ordbogen's
     // *anbefale* = innersuussivoq; "kun offentlige" as the glossary's
     // *tamanut ammasut* + *kisimi* ("Kun for medlemmer": Ilaasortanut kisimi).
-    sortGroupsByPublic: (order: string) => `Eqimattat tulleriiaakkit: ${order}, tamanut ammasut kisimik`,
+    sortGroupsByPublic: (order: string) => `Eqimattat tulleriiaakkit: ${order}, tamanut ammasut kisiisa`,
     sortRecommended: "Innersuussat",
     sortLargest: "Annerpaat",
     sortNewest: "Nutaanerpaat",
-    // Unreviewed Greenlandic (2026-11-04).
     sortNearest: "Qaninnerpaat",
-    // Unreviewed Greenlandic (2026-11-05, OSO-1430).
     publicOnly: "Eqimattat tamanut ammasut kisimik",
-    howRecommendedWorks: "Innersuussat pillugit",
-    // Unreviewed Greenlandic (2026-11-05, OSO-1430): *toqqarpaa*, chooses.
-    filterGroups: "Eqimattat immikkoortikkit",
-    filterGroupsPublic: "Eqimattat immikkoortikkit: tamanut ammasut kisimik",
-    nearYou: "Qanittumi",
+    howRecommendedWorks: "Innersuussat imatut atuuttarput",
+    filterGroups: "Eqimattat immikkoortitikkit",
+    filterGroupsPublic: "Eqimattat immikkoortitikkit: tamanut ammasut kisiisa",
+    nearYou: "Eqqanni",
     inYourArea: "Sumiiffinni",
     nearApproximate: "Sumiiffivit qeqqaniit",
     nearFailed: "Eqimattat aaneqarsinnaanngillat.",
@@ -201,18 +198,14 @@ export default defineMessages({
     loadingMap: "Nunap assinga aaneqarpoq…",
     mapFailed: "Nunap assinga aaneqarsinnaanngilaq.",
     noPlacesYet: "Suli eqimattat inissiiffimmik toqqaasimanngillat.",
-    // Unreviewed Greenlandic (2026-11-05, OSO-1430).
     noPublicPlacesYet: "Suli eqimattat tamanut ammasut inissiiffimmik toqqaasimanngillat.",
     groupWord: () => "eqimattat",
-    // Unreviewed Greenlandic (2026-10-26): "Gå til gruppen" is Eqimattamukarit (cPost).
-    openGroup: (name) => `${name} – eqimattamukarit`,
-    // Unreviewed Greenlandic (2026-10-26): "takutikkit" as in showOnMap.
+    openGroup: (name) => klCase(name, "-mukarit", "-imukarit"),
     showNearestResult: "Inerneq qaninneq takutiguk",
     // Unreviewed Greenlandic (2026-10-26): the old map line's "inissiiffeqanngitsut".
-    withoutLocation: (_n, count) => `Inissiiffeqanngitsut: ${count}`,
-    // Unreviewed Greenlandic (2026-10-27): "eqimattat ataaniittut" as in cSubGroups.
+    withoutLocation: (n, count) => (n === 1 ? `Eqimattaq ${count} inissiiffissaqanngilaq` : `Eqimattat ${count} inissiiffissaqanngillat`),
     subGroupWord: () => "eqimattat ataaniittut",
-    subGroupsWithoutLocation: (n, count) => (n === 1 ? `Eqimattap ataaniittoq ${count} inissiiffeqanngilaq` : `Eqimattat ataaniittut ${count} inissiiffeqanngillat`),
+    subGroupsWithoutLocation: (n, count) => (n === 1 ? `Eqimattap ataaniittoq ${count} inissiiffissaqanngilaq` : `Eqimattat ataaniittut ${count} inissiiffissaqanngillat`),
 
     welcomeGreetingFrom: (group) => `${group}: tikilluaqqusissut`,
     welcomeGreeting: "Tikilluaqqusissut",
@@ -233,18 +226,12 @@ export default defineMessages({
     about: "Nassuiaat",
     showMoreText: "Amerlanerit takukkit",
     rules: "Malittarisassat",
-    info: "Paasissutissat",
+    info: "Eqqortut",
     created: (monthYear) => `Pilersinneqarpoq ${monthYear}`,
     shareLink: "Linki eqimattanut siammaruk",
     shareGroup: "Eqimattaq siammaruk",
     hiddenLinkNote: "Eqimattat ujaasinermi siunnersuutinilu takussaanngillat - linkimik pigisallit kisiisa nassaarisinnaavatit",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "filterGroups", "filterGroupsPublic", "groupCardFor", "howRecommendedWorks", "inYourArea",
-    "info", "nearApproximate", "nearAreaPick", "nearAreaPrompt", "nearFailed", "nearYou",
-    "noPublicPlacesYet", "openGroup", "publicOnly", "showNearestResult", "sortGroupsBy",
-    "sortGroupsByPublic", "sortNearest", "sortRecommended", "subGroupOf",
-    "subGroupsWithoutLocation", "withoutLocation",
-  ],
+  klPending: ["withoutLocation"],
 });

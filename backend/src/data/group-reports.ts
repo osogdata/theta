@@ -152,7 +152,7 @@ export async function listReportsPage(
   };
 }
 
-/* Closing a group (OSO-1722, drizzle/0180) */
+/* Closing a group (OSO-1722, drizzle/0198) */
 
 const idArray = (ids: readonly number[]) => sql`${`{${ids.map((id) => Math.trunc(id)).join(",")}}`}::bigint[]`;
 

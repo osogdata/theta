@@ -5,6 +5,7 @@ type S = components["schemas"];
 export type Membership = S["Membership"];
 export type Flag = S["Flag"];
 export type FlagStatus = S["FlagStatus"];
+export type HiddenPost = S["HiddenPost"];
 export type DmReport = S["DmReport"];
 export type Invite = S["Invite"];
 export type BannedWord = S["BannedWord"];
@@ -39,6 +40,12 @@ export function adminCalls(call: Call) {
 
     flags: (ref: string, q: Cursor & { status: FlagStatus | "all" }) =>
       call<Flag[]>({ method: "GET", path: `/groups/${seg(ref)}/flags`, query: { limit: 20, ...q } }),
+    /**
+     * The Skjult tab: every post and comment a moderator hid, newest hide first,
+     * with who, when and why. "Vis igen" is `unhidePost` (postCalls), on `can.unhide`.
+     */
+    hiddenPosts: (ref: string, q: Cursor = {}) =>
+      call<HiddenPost[]>({ method: "GET", path: `/groups/${seg(ref)}/hidden-posts`, query: { limit: 20, ...q } }),
     /** Behold: the report is closed and the content stands — in approval mode, it is published. Never cites a rule. */
     dismissFlag: (id: number, note: string | null) => call<Flag>({ method: "POST", path: `/flags/${id}/dismiss`, body: { note } }),
     hideFlagged: (id: number, note: string | null, ruleId: number | null) =>

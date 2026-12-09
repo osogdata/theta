@@ -24,6 +24,7 @@ import { OverlayScrollArea, PANEL_INSET } from "./ui/OverlayScrollArea";
 import { DropdownHeader } from "./ui/DropdownHeader";
 import { Loader } from "./ui/Loading";
 import { Drawer, useDrawerChoice } from "./ui/Drawer";
+import { Dialog, DialogBody, DialogHeader, DialogTitle } from "./ui/Dialog";
 
 /** The panel's own width — `w-80`, as it was. */
 const PANEL_WIDTH = 320;
@@ -104,7 +105,6 @@ export function GroupNotificationBell({
   const t = useT(m);
   const locale = useLocale();
   const [open, setOpen] = useState(false);
-  const [pending, setPending] = useState<GroupOverrideDraft | null>(null);
   // On a phone the switches are in the one drawer from the bottom, as every
   // menu there is; from `sm` up, the popover by the bell.
   const { drawer, popover, drawerGone } = useDrawerChoice(open);
@@ -112,9 +112,7 @@ export function GroupNotificationBell({
   const bellRef = useRef<HTMLButtonElement>(null);
   const panelRef = useDismissable<HTMLDivElement>(popover, () => setOpen(false), { returnFocus: bellRef });
 
-  const { data: prefs } = useNotificationPreferences();
-  const setOverride = useSetGroupOverride();
-  const removeOverride = useDeleteGroupOverride();
+  const { prefs, draft, resolved, defaults, settings } = useGroupNotificationSettings(groupId, groupSlug);
 
   /**
    * WHERE THE POPOVER GOES — OSO-761.
@@ -176,14 +174,6 @@ export function GroupNotificationBell({
     return () => observer.disconnect();
   }, [popover]);
 
-  const stored = prefs?.groupOverrides.find((o) => o.groupId === groupId);
-  const defaults = accountDefaults(prefs);
-  // The optimistic copy wins until the write lands. The mutation writes the
-  // answer straight into the cached document, so by the time this clears the
-  // two agree and nothing flickers back.
-  const draft = pending ?? draftFrom(stored);
-  const resolved = resolveDraft(draft, defaults);
-
   /**
    * THE SETTING, IN WORDS — OSO-546. The glyph has three states and the
    * switches many combinations, so the button also SAYS which one it is
@@ -200,45 +190,6 @@ export function GroupNotificationBell({
   const bellLabel = summary
     ? t.fromTheGroupWithSummary(summaryLabel(summary, locale))
     : t.fromTheGroup;
-
-  /**
-   * NOTHING IS DISABLED WHILE A SAVE IS IN FLIGHT. It used to be, and every tap
-   * dimmed all five switches and brightened them again. The switch shows the
-   * new position at once (`pending`), the saves run one at a time in the order
-   * they were made (the mutation's `scope`), and `mutate`'s own `onSettled`
-   * fires for the newest call only — so a second tap is never undone by the
-   * first one's answer.
-   */
-  const save = (next: GroupOverrideDraft) => {
-    setPending(next);
-    // THE WHOLE ROW, EVERY TIME. The PUT is an upsert and an absent field is
-    // cleared, not kept — see `SetGroupOverrideBodySchema`.
-    setOverride.mutate(
-      { ref: groupSlug, input: next },
-      { onSettled: () => setPending(null) },
-    );
-  };
-
-  const reset = () => {
-    setPending(null);
-    removeOverride.mutate({ ref: groupSlug, groupId });
-  };
-
-  const settings = (
-    <div className="p-4">
-      {!prefs ? (
-        <Loader fill={false} label={t.loadingSettings} className="py-6" />
-      ) : (
-        <GroupNotificationSettings
-          draft={draft}
-          defaults={defaults}
-          onChange={save}
-          onReset={stored ? reset : undefined}
-          idPrefix={`gruppe-${groupId}`}
-        />
-      )}
-    </div>
-  );
 
   return (
     <div className="relative" ref={panelRef}>
@@ -326,5 +277,98 @@ function BellIcon({ muted, active }: { muted: boolean; active: boolean }) {
       <path d="M13.73 21a2 2 0 0 1-3.46 0" />
       {muted && <line x1="3" y1="3" x2="21" y2="21" />}
     </svg>
+  );
+}
+
+/**
+ * ONE GROUP'S NOTIFICATION SWITCHES, wherever they are drawn: the bell's
+ * popover (channel mode) and the membership menu's "Administrer
+ * notifikationer" dialog (OSO-1818). `settings` is the panel's body; the
+ * rest is what the bell draws its state from.
+ */
+export function useGroupNotificationSettings(groupId: number, groupSlug: string) {
+  const t = useT(m);
+  const [pending, setPending] = useState<GroupOverrideDraft | null>(null);
+  const { data: prefs } = useNotificationPreferences();
+  const setOverride = useSetGroupOverride();
+  const removeOverride = useDeleteGroupOverride();
+
+  const stored = prefs?.groupOverrides.find((o) => o.groupId === groupId);
+  const defaults = accountDefaults(prefs);
+  // The optimistic copy wins until the write lands. The mutation writes the
+  // answer straight into the cached document, so by the time this clears the
+  // two agree and nothing flickers back.
+  const draft = pending ?? draftFrom(stored);
+  const resolved = resolveDraft(draft, defaults);
+
+  /**
+   * NOTHING IS DISABLED WHILE A SAVE IS IN FLIGHT. It used to be, and every tap
+   * dimmed all five switches and brightened them again. The switch shows the
+   * new position at once (`pending`), the saves run one at a time in the order
+   * they were made (the mutation's `scope`), and `mutate`'s own `onSettled`
+   * fires for the newest call only — so a second tap is never undone by the
+   * first one's answer.
+   */
+  const save = (next: GroupOverrideDraft) => {
+    setPending(next);
+    // THE WHOLE ROW, EVERY TIME. The PUT is an upsert and an absent field is
+    // cleared, not kept — see `SetGroupOverrideBodySchema`.
+    setOverride.mutate(
+      { ref: groupSlug, input: next },
+      { onSettled: () => setPending(null) },
+    );
+  };
+
+  const reset = () => {
+    setPending(null);
+    removeOverride.mutate({ ref: groupSlug, groupId });
+  };
+
+  // The switches alone: the dialog gives them its own padding (`DialogBody`).
+  const body = (
+    <>
+      {!prefs ? (
+        <Loader fill={false} label={t.loadingSettings} className="py-6" />
+      ) : (
+        <GroupNotificationSettings
+          draft={draft}
+          defaults={defaults}
+          onChange={save}
+          onReset={stored ? reset : undefined}
+          idPrefix={`gruppe-${groupId}`}
+        />
+      )}
+    </>
+  );
+
+  const settings = <div className="p-4">{body}</div>;
+
+  return { prefs, draft, resolved, defaults, body, settings };
+}
+
+/**
+ * "ADMINISTRER NOTIFIKATIONER" (OSO-1818): the same switches as the bell's,
+ * in a dialog opened from the membership menu. The bell left the group card,
+ * where people did not find how to stop a group's notifications; the menu
+ * now holds everything about your membership.
+ */
+export function GroupNotificationsDialog({
+  groupId,
+  groupSlug,
+  onClose,
+}: {
+  groupId: number;
+  groupSlug: string;
+  onClose: () => void;
+}) {
+  const t = useT(m);
+  const { body } = useGroupNotificationSettings(groupId, groupSlug);
+  return (
+    <Dialog open onClose={onClose} align="top">
+      <DialogHeader onClose={onClose}>
+        <DialogTitle>{t.fromTheGroup}</DialogTitle>
+      </DialogHeader>
+      <DialogBody>{body}</DialogBody>
+    </Dialog>
   );
 }

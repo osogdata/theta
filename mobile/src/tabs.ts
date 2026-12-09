@@ -84,7 +84,7 @@ export const DOCK_HIDDEN_ROUTES = /^\/(beskeder\/[^/?]+|kort\/naal|login|invitat
  * for a dock they do not have.
  */
 export const DOCKLESS_SCREENS = new Set([
-  "[id]", "ny", "send-link", "tilfoej", "inviter-nyt", "grupper/[slug]/emojis-tilfoej", "grupper/[slug]/ansoeg", "grupper/[slug]/admin/afgoerelse", "begivenheder/[id]/anmod", "begivenheder/[id]/afvis", "opslag/[id]", "grupper/[slug]/opslag/[id]", "kort/naal",
+  "[id]", "ny", "send-link", "tilfoej", "grupper/[slug]/emojis-tilfoej", "grupper/[slug]/ansoeg", "grupper/[slug]/admin/afgoerelse", "begivenheder/[id]/anmod", "begivenheder/[id]/afvis", "opslag/[id]", "grupper/[slug]/opslag/[id]", "kort/naal",
   // The forms (OSO-1560).
   "grupper/opret", "begivenheder/opret", "begivenheder/[id]/rediger",
   "grupper/[slug]/admin/indstillinger-navn", "grupper/[slug]/admin/indstillinger-om", "grupper/[slug]/admin/indstillinger-kort-rediger", "grupper/[slug]/admin/indstillinger-spoergsmaal-rediger",

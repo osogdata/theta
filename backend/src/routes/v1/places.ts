@@ -20,8 +20,8 @@ export async function placesRoutes(app: FastifyInstance): Promise<void> {
     visibility: AUTHENTICATED,
     summary: "Søg efter en adresse til et kortpunkt.",
     description:
-      "Address search for the pin picker (OSO-1342): a proxy for Dataforsyningen's " +
-      "GSearch `husnummer`. At most 8 hits, each a display `label` and a `point`. " +
+      "Address search for the pin picker (OSO-1342): a proxy for Klimadatastyrelsen's " +
+      "Bifrost `/resolve`. At most 8 hits, each a display `label` and a `point`. " +
       "A `q` under 2 characters (trimmed) is `[]`. 503 `placesUnavailable` when no " +
       "token is configured or the provider fails or takes over 5 s. Signed in only.",
     schema: { querystring: SearchQuery },

@@ -692,6 +692,10 @@ export const UpdateEventBodySchema = z
      * OSO-1228: a CHANGED set needs `can.manageEditors` (`403`); the set the
      * caller was shown, sent back unchanged, is no change and is not
      * re-checked.
+     *
+     * On a GROUPLESS event it moves the event into these groups, one way:
+     * `groupless` and `listed` become false (`listed: true` alongside is a
+     * `422`), its discussion is filed under the group and its removals go.
      */
     groupIds: z.array(entityId("group")).min(1).max(20).optional(),
     /**
@@ -700,8 +704,8 @@ export const UpdateEventBodySchema = z
      * `true` is refused (422) and `false`, the value it has, is a no-op.
      *
      * A groupless event refuses (422) only the values that would break its
-     * shape: any `groupIds`, a non-null `hostGroupId` or `signupGroupId`,
-     * `isPrivate: true`, `isPublic: false` and `openSignup: false`. The
+     * shape (unless `groupIds` moves it into a group): a non-null
+     * `hostGroupId` or `signupGroupId`, `isPrivate: true`, `isPublic: false` and `openSignup: false`. The
      * values it has (`isPublic: true`, `openSignup: true`, `isPrivate: false`,
      * null ids) may be echoed back.
      */

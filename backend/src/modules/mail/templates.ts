@@ -1029,6 +1029,21 @@ export function buildLoginCodeEmail(args: { to: string; code: string }): Compose
   };
 }
 
+/** Where a member writes for help: the support desk's queue (next-app/lib/support.ts says the same). */
+export const SUPPORT_EMAIL = "support@theta.dk";
+
+/** The hour and minute of `at` in Danish time, both two digits: a subject's "kl. 14.32". */
+function copenhagenClock(at: Date): [string, string] {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Copenhagen",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(at);
+  const part = (type: "hour" | "minute") => parts.find((p) => p.type === type)?.value ?? "00";
+  return [part("hour"), part("minute")];
+}
+
 /**
  * OPEN SIGN-UP'S CODE (2026-11-27): six digits, typed back into
  * `/login/opret-konto`. The same mail whatever the address — a new one gets
@@ -1037,18 +1052,29 @@ export function buildLoginCodeEmail(args: { to: string; code: string }): Compose
  * the page that asked for it, and a link would be one more thing a mail
  * scanner follows. In the BODY only, never the subject (a lock screen shows
  * the subject).
+ *
+ * THE SUBJECT CARRIES THE SEND TIME (2026-12-08), Danish time: with one
+ * subject for every mail, a mail client threaded "Send igen"'s mails and
+ * people typed the first one's code. `sentAt` is for the tests. The mail also
+ * says what to do when the code does not work, and where to get help: people
+ * who were stuck answered the mail, which nobody reads.
  */
-export function buildSignupCodeEmail(args: { to: string; code: string }): ComposedEmail {
+export function buildSignupCodeEmail(args: { to: string; code: string; sentAt?: Date }): ComposedEmail {
   const m = t(mailMessages);
+  const [hour, minute] = copenhagenClock(args.sentAt ?? new Date());
+  const support = `<a href="mailto:${SUPPORT_EMAIL}" style="color:${BRAND.primary};">${escapeHtml(SUPPORT_EMAIL)}</a>`;
   return {
     kind: "signup_code",
     to: args.to,
-    subject: m.signupCodeSubject,
+    subject: m.signupCodeSubject(hour, minute),
     text: [
       m.signupCodeHeading,
       m.signupCodeBody,
       args.code,
       m.signupCodeLifetime(LOGIN_CODE_TTL_MINUTES),
+      m.signupCodeTrouble,
+      m.signupCodeHelp(SUPPORT_EMAIL),
+      m.signupCodeNoReply,
       m.signupCodeFine,
     ].join("\n\n"),
     html: layout(
@@ -1056,6 +1082,9 @@ export function buildSignupCodeEmail(args: { to: string; code: string }): Compos
         paragraph(m.signupCodeBody) +
         oneTimeCode(args.code) +
         paragraph(m.signupCodeLifetime(LOGIN_CODE_TTL_MINUTES)) +
+        paragraph(m.signupCodeTrouble) +
+        paragraphHtml(m.signupCodeHelp(support)) +
+        paragraph(m.signupCodeNoReply) +
         fineprint(m.signupCodeFine),
       { settingsFooter: false },
     ),
@@ -1278,9 +1307,9 @@ export function buildStaffDmReportEmail(args: { to: string }): ComposedEmail {
 export type IllegalReportSubject = "post" | "comment" | "dm";
 
 const ILLEGAL_SUBJECT_DA: Record<IllegalReportSubject, string> = {
-  post: "et opslag",
-  comment: "en kommentar",
-  dm: "beskeder i en samtale",
+  post: "Et opslag",
+  comment: "En kommentar",
+  dm: "Beskeder i en samtale",
 };
 
 /** The form's own Danish names for the six categories (OSO-1594). */
@@ -1294,33 +1323,54 @@ const ILLEGAL_CATEGORY_DA: Record<IllegalContentCategory, string> = {
 };
 
 /**
- * "Ulovligt indhold er anmeldt" — to the operator, for every report filed
- * under "Ulovligt indhold" (OSO-1594). What kind of content, the category and
- * the link to the queue. NEVER the content, the reporter's words or a name: a
- * mail leaves Theta and stays in an inbox, and a DM's text is sealed at rest.
+ * "Theta har fjernet dit opslag": to the author, when Theta's staff hid or
+ * deleted their post or comment after a report of illegal content (OSO-1595).
+ * A SERVICE MAIL, sent at once and whatever their settings say: it is the
+ * statement of reasons about their own content. Which removal, the category
+ * and the staff's note, and what was removed; NEVER who reported. Its
+ * Reply-To is the shared inbox (the transport's default), so "svar på denne
+ * mail" reaches the team.
  */
-// Operator mail, always rendered in Danish (see `notifyIllegalContentReported`).
-export function buildIllegalContentReportEmail(args: {
+export function buildContentRemovedEmail(args: {
   to: string;
-  subject: IllegalReportSubject;
-  category: IllegalContentCategory;
+  isComment: boolean;
+  removal: "hidden" | "deleted";
+  group: string | null;
+  category: string;
+  note: string | null;
+  excerpt: string | null;
+  /** The decision page (`/afgoerelser/{id}`), when the bell row exists. */
+  decisionPath: string | null;
 }): ComposedEmail {
-  const category = ILLEGAL_CATEGORY_DA[args.category];
-  const intro = `Et medlem har anmeldt ${ILLEGAL_SUBJECT_DA[args.subject]} som ulovligt indhold.`;
-  const kind = `Kategori: ${category}`;
-  const fine = "Indholdet står ikke i denne e-mail. Det læses i køen.";
-  const url = appUrl(ADMIN_DM_REPORTS_PATH);
+  const m = t(mailMessages);
+  const url = args.decisionPath ? appUrl(args.decisionPath) : null;
+  const heading_ = m.contentRemovedHeading(args.isComment, args.removal);
+  const body = m.contentRemovedBody(args.isComment, args.removal, args.group);
+  const category = m.contentRemovedCategory(args.category);
+  const note = args.note ? m.contentRemovedNote(args.note) : null;
   return {
-    kind: "illegal_content_report",
+    kind: "content_removed",
     to: args.to,
-    subject: `Ulovligt indhold anmeldt: ${category}`,
-    text: ["Ulovligt indhold er anmeldt", intro, kind, `Åbn anmeldelserne: ${url}`, fine].join("\n\n"),
+    subject: m.contentRemovedSubject(args.isComment),
+    text: [
+      heading_,
+      body,
+      category,
+      note ?? "",
+      args.excerpt ? `${m.contentRemovedExcerpt}\n${args.excerpt}` : "",
+      url ? `${m.contentRemovedCta}: ${url}` : "",
+      m.contentRemovedReply,
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
     html: layout(
-      heading("Ulovligt indhold er anmeldt") +
-        paragraph(intro) +
-        paragraph(kind) +
-        cta(url, "Åbn anmeldelserne") +
-        fineprint(fine),
+      heading(heading_) +
+        paragraph(body) +
+        paragraph(category) +
+        (note ? paragraph(note) : "") +
+        (args.excerpt ? paragraph(m.contentRemovedExcerpt) + quoteHtml(args.excerpt) : "") +
+        (url ? cta(url, m.contentRemovedCta) : "") +
+        fineprint(m.contentRemovedReply),
       { settingsFooter: false },
     ),
   };
@@ -1371,39 +1421,6 @@ export function buildGroupClosedEmail(args: {
 
 const ADMIN_VERIFICATION_PATH = "/admin/verificering";
 const VERIFICATION_SETTINGS_PATH = "/indstillinger/verificering";
-
-/**
- * "Nogen beder om et verificeringsmøde" — somebody without MitID asked for the
- * video meeting (OSO-1577). To the operator, who arranges the time by mail,
- * so the person's address is in the text; Reply-To stays ours, as on the
- * feedback alert, because the grant is recorded on the admin page.
- */
-// Operator mail, always rendered in Danish (see `notifyVerificationRequested`).
-export function buildVerificationRequestEmail(args: {
-  to: string;
-  requesterName: string;
-  requesterEmail: string;
-  reason: string;
-}): ComposedEmail {
-  const who = `${args.requesterName} (${args.requesterEmail})`;
-  const intro = `${who} har ikke MitID og beder om et videomøde for at blive verificeret af Theta.`;
-  const cut = excerpt(args.reason);
-  const url = appUrl(ADMIN_VERIFICATION_PATH);
-  return {
-    kind: "verification_request",
-    to: args.to,
-    subject: `Anmodning om verificering fra ${args.requesterName}`,
-    text: ["Anmodning om verificering", intro, "Begrundelse:", cut.text, `Åbn anmodningerne: ${url}`].join("\n\n"),
-    html: layout(
-      heading("Anmodning om verificering") +
-        paragraph(intro) +
-        paragraph("Begrundelse:") +
-        paragraphHtml(escapeHtml(cut.text).replace(/\n/g, "<br>")) +
-        cta(url, "Åbn anmodningerne", { last: true }),
-      { settingsFooter: false },
-    ),
-  };
-}
 
 /**
  * "Verificering bliver et krav" — the ONE announcement to everybody who is
@@ -1587,90 +1604,196 @@ function excerpt(message: string): { text: string; truncated: boolean } {
 }
 
 /**
- * "Somebody sent feedback." AN OPERATOR ALERT, NOT MEMBER MAIL — the only
- * template in this file whose recipient is us.
- *
- * IT IS SENT FOR NON-STAFF SUBMISSIONS ONLY, which is decided at the call site
- * in `POST /feedback` and stated here because it explains the wording: this
- * mail never says "you sent feedback", so it can name the submitter plainly
- * and quote what they wrote.
- *
- * NO `replyTo` OVERRIDE, deliberately. Reply-To stays the shared inbox, so
- * hitting reply in a mail client answers US, not the member — answering the
- * member goes through `POST /admin/feedbacks/{id}/reply`, which records that it
- * happened and quotes the original back. A Reply-To of the submitter's address
- * would make the recorded path the harder of the two, and the answer would then
- * be invisible to the next admin who opens the queue.
- *
- * ATTACHMENTS ARE COUNTED, NOT ATTACHED. A voice memo and screenshots live
- * behind `internal`-tier media URLs that only a signed-in admin may fetch;
- * pasting them into an email would move member-submitted media into an inbox
- * that has no such gate.
+ * Items quoted per section of the morning mail. The rest are counted, not
+ * quoted: every row is in Theta, and a weekend backlog must not push the mail
+ * past the size at which Gmail cuts it off.
  */
-// Operator mail, always rendered in Danish (see modules/feedback/alert.ts).
-export function buildFeedbackReceivedEmail(args: {
-  to: string;
-  /** The submitter, as the triage screen names them. */
+const DIGEST_ITEM_LIMIT = 10;
+
+function moreLine(total: number): string {
+  const rest = total - DIGEST_ITEM_LIMIT;
+  return rest > 0 ? `${rest} mere, som ikke er vist her. De står alle i Theta.` : "";
+}
+
+/** One feedback submission, as the morning mail lists it. */
+export interface OperatorDigestFeedback {
+  /** The submitter, as the triage screen names them; null for a deleted account. */
   submitterName: string | null;
-  submitterEmail: string;
+  submitterEmail: string | null;
   message: string | null;
   hasVoice: boolean;
   imageCount: number;
-}): ComposedEmail {
-  const name = args.submitterName?.trim();
-  const who = name ? `${name} (${args.submitterEmail})` : args.submitterEmail;
+}
 
-  const attachments = [
-    args.hasVoice ? "en stemmebesked" : "",
-    args.imageCount === 1
-      ? "1 skærmbillede"
-      : args.imageCount > 1
-        ? `${args.imageCount} skærmbilleder`
-        : "",
+/**
+ * One open report of illegal content (OSO-1594): what kind and the category.
+ * NEVER the content, the reporter's words or a name: a mail leaves Theta and
+ * stays in an inbox, and a DM's text is sealed at rest.
+ */
+export interface OperatorDigestIllegalReport {
+  subject: IllegalReportSubject;
+  category: IllegalContentCategory;
+}
+
+/** One open request for the verification meeting (OSO-1577). */
+export interface OperatorDigestVerificationRequest {
+  requesterName: string;
+  requesterEmail: string;
+  reason: string;
+}
+
+function who(name: string | null, email: string | null): string {
+  const trimmed = name?.trim();
+  if (trimmed && email) return `${trimmed} (${email})`;
+  return trimmed || email || "En slettet konto";
+}
+
+function attachmentsLine(hasVoice: boolean, imageCount: number): string {
+  const parts = [
+    hasVoice ? "en stemmebesked" : "",
+    imageCount === 1 ? "1 skærmbillede" : imageCount > 1 ? `${imageCount} skærmbilleder` : "",
   ].filter(Boolean);
+  return parts.length > 0 ? `Vedhæftet: ${parts.join(" og ")}.` : "";
+}
 
-  const intro = `${who} har sendt feedback til Theta.`;
-  const attachmentLine =
-    attachments.length > 0 ? `Vedhæftet: ${attachments.join(" og ")}.` : "";
-  const url = appUrl(ADMIN_FEEDBACK_PATH);
+/** What a member wrote, set off from our words. Line breaks survive. */
+function quoteHtml(text: string): string {
+  return (
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;">` +
+    `<tr><td style="border-left:3px solid ${BRAND.border};padding:2px 0 2px 14px;">` +
+    `<p style="margin:0;font-size:14px;line-height:1.6;color:${BRAND.textSecondary};">${escapeHtml(text).replace(/\n/g, "<br>")}</p>` +
+    "</td></tr></table>"
+  );
+}
 
-  const cut = args.message ? excerpt(args.message) : null;
-  const truncationNote = cut?.truncated
-    ? "Beskeden er forkortet her — hele teksten står i Theta."
-    : "";
+function sectionHeading(text: string): string {
+  return `<h3 class="x-text" style="margin:24px 0 12px;font-size:17px;font-weight:600;line-height:1.3;color:${BRAND.text};">${escapeHtml(text)}</h3>`;
+}
 
-  /**
-   * A submission with no text is a voice memo or a screenshot, and saying so
-   * is the whole content of the alert for it — an empty quote block would read
-   * as a rendering bug.
-   */
-  const quotedText = cut ? ["Beskeden:", cut.text] : ["Ingen skrevet besked."];
-  const quotedHtml = cut
-    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;">` +
-      `<tr><td style="border-left:3px solid ${BRAND.border};padding:2px 0 2px 14px;">` +
-      // Line breaks survive, the same way they do in the reply template: a
-      // multi-line report otherwise reads as one run-on block in the HTML while
-      // keeping its breaks in the text part.
-      `<p style="margin:0;font-size:14px;line-height:1.6;color:${BRAND.textSecondary};">${escapeHtml(cut.text).replace(/\n/g, "<br>")}</p>` +
-      "</td></tr></table>"
-    : paragraph("Ingen skrevet besked.");
+/**
+ * THE OPERATOR'S MORNING MAIL: every feedback submission and every request
+ * for the verification meeting since the last one, in one message, sent
+ * weekdays at 08:30 by `theta.operator-digest` (`notifications/operator-digest.ts`).
+ * It replaced one mail per submission, which interrupted whoever reads
+ * `THETA_FEEDBACK_NOTIFY_TO` all day for things that are triaged once a day.
+ *
+ * AN OPERATOR MAIL, NOT MEMBER MAIL: always Danish, no unsubscribe footer,
+ * and NO `replyTo` OVERRIDE. Reply-To stays the shared inbox, so answering a
+ * member goes through `POST /admin/feedbacks/{id}/reply`, which records that
+ * it happened; a Reply-To of the submitter would make the recorded path the
+ * harder one.
+ *
+ * ATTACHMENTS ARE COUNTED, NOT ATTACHED. A voice memo and screenshots live
+ * behind `internal`-tier media URLs that only a signed-in admin may fetch.
+ * Each message is cut at `ALERT_EXCERPT_LIMIT` and the cut is announced, so a
+ * pasted 40 kB rant is not a 40 kB mail and a cut is never mistaken for the
+ * whole.
+ */
+export function buildOperatorDigestEmail(args: {
+  to: string;
+  feedback: OperatorDigestFeedback[];
+  verificationRequests: OperatorDigestVerificationRequest[];
+  illegalReports?: OperatorDigestIllegalReport[];
+}): ComposedEmail {
+  const illegal = args.illegalReports ?? [];
+  const counts = [
+    illegal.length === 1
+      ? "1 anmeldelse af ulovligt indhold"
+      : illegal.length > 1
+        ? `${illegal.length} anmeldelser af ulovligt indhold`
+        : "",
+    args.verificationRequests.length === 1
+      ? "1 anmodning om verificering"
+      : args.verificationRequests.length > 1
+        ? `${args.verificationRequests.length} anmodninger om verificering`
+        : "",
+    args.feedback.length > 0 ? `${args.feedback.length} feedback` : "",
+  ].filter(Boolean);
+  const summary =
+    counts.length > 1 ? `${counts.slice(0, -1).join(", ")} og ${counts[counts.length - 1]}` : (counts[0] ?? "");
+  const sentence = `${summary.charAt(0).toUpperCase()}${summary.slice(1)}.`;
+
+  const text: string[] = ["Nyt siden sidst", sentence];
+  let html = heading("Nyt siden sidst") + paragraph(sentence);
+
+  // Illegal content goes first: it is the one thing here that may not wait
+  // for the queue's turn, and a mail cut short by Gmail (~102 kB) loses its end.
+  if (illegal.length > 0) {
+    const url = appUrl(ADMIN_DM_REPORTS_PATH);
+    text.push(`ULOVLIGT INDHOLD (${illegal.length})`);
+    html += sectionHeading(`Ulovligt indhold (${illegal.length})`);
+    const lines = illegal
+      .slice(0, DIGEST_ITEM_LIMIT)
+      .map((r) => `${ILLEGAL_SUBJECT_DA[r.subject]}, anmeldt som: ${ILLEGAL_CATEGORY_DA[r.category]}`);
+    text.push(lines.join("\n"));
+    html += lines.map((line) => paragraph(line)).join("");
+    const more = moreLine(illegal.length);
+    if (more) {
+      text.push(more);
+      html += paragraph(more);
+    }
+    const fine = "Indholdet står ikke i denne e-mail. Det læses i køen.";
+    text.push(`Åbn anmeldelserne: ${url}`, fine);
+    html +=
+      cta(url, "Åbn anmeldelserne", { last: args.verificationRequests.length === 0 && args.feedback.length === 0 }) +
+      fineprint(fine);
+  }
+
+  // Verification requests next: there are few of them and each one is a
+  // member waiting.
+  if (args.verificationRequests.length > 0) {
+    const url = appUrl(ADMIN_VERIFICATION_PATH);
+    text.push(`ANMODNINGER OM VERIFICERING (${args.verificationRequests.length})`);
+    html += sectionHeading(`Anmodninger om verificering (${args.verificationRequests.length})`);
+    for (const item of args.verificationRequests.slice(0, DIGEST_ITEM_LIMIT)) {
+      const intro = `${who(item.requesterName, item.requesterEmail)} har ikke MitID og beder om et videomøde. Begrundelse:`;
+      const cut = excerpt(item.reason);
+      text.push(`${intro}\n${cut.text}`);
+      html += paragraph(intro) + quoteHtml(cut.text);
+    }
+    const more = moreLine(args.verificationRequests.length);
+    if (more) {
+      text.push(more);
+      html += paragraph(more);
+    }
+    text.push(`Åbn anmodningerne: ${url}`);
+    html += cta(url, "Åbn anmodningerne", { last: args.feedback.length === 0 });
+  }
+
+  if (args.feedback.length > 0) {
+    const url = appUrl(ADMIN_FEEDBACK_PATH);
+    text.push(`FEEDBACK (${args.feedback.length})`);
+    html += sectionHeading(`Feedback (${args.feedback.length})`);
+    for (const item of args.feedback.slice(0, DIGEST_ITEM_LIMIT)) {
+      const intro = `${who(item.submitterName, item.submitterEmail)} skrev:`;
+      const cut = item.message ? excerpt(item.message) : null;
+      const attached = attachmentsLine(item.hasVoice, item.imageCount);
+      const truncated = cut?.truncated ? "Beskeden er forkortet her. Hele teksten står i Theta." : "";
+      // A submission with no text is a voice memo or a screenshot; an empty
+      // quote would read as a rendering bug.
+      const body = cut ? cut.text : "Ingen skrevet besked.";
+      text.push([intro, body, attached, truncated].filter(Boolean).join("\n"));
+      html +=
+        paragraph(intro) +
+        (cut ? quoteHtml(cut.text) : paragraph(body)) +
+        fineprint(attached) +
+        fineprint(truncated);
+    }
+    const more = moreLine(args.feedback.length);
+    if (more) {
+      text.push(more);
+      html += paragraph(more);
+    }
+    text.push(`Åbn feedback: ${url}`);
+    html += cta(url, "Åbn feedback", { last: true });
+  }
 
   return {
-    kind: "feedback_received",
+    kind: "operator_digest",
     to: args.to,
-    subject: `Ny feedback fra ${who}`,
-    text: ["Ny feedback", intro, ...quotedText, attachmentLine, truncationNote, `Åbn feedback: ${url}`]
-      .filter(Boolean)
-      .join("\n\n"),
-    html: layout(
-      heading("Ny feedback") +
-        paragraph(intro) +
-        quotedHtml +
-        fineprint(attachmentLine) +
-        fineprint(truncationNote) +
-        cta(url, "Åbn feedback", { last: true }),
-      { settingsFooter: false },
-    ),
+    subject: `Theta: ${summary}`,
+    text: text.join("\n\n"),
+    html: layout(html, { settingsFooter: false }),
   };
 }
 

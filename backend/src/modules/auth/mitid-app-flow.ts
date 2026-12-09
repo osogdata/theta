@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
+import { appPlatform, type AppPlatform } from "../../http/app-platform.ts";
 
 /**
  * MITID FOR THE APP — OSO-846
@@ -89,7 +90,7 @@ export function deriveAppSecret(
  * it the MitID app just closes after approval, Android goes back to the
  * Custom Tab, and the session finishes there.
  */
-export type AppSwitchPlatform = "ios" | "android";
+export type AppSwitchPlatform = AppPlatform;
 
 /**
  * Where MitID reopens the app. Kept in step with mobile/src/shell/routes.ts
@@ -98,8 +99,7 @@ export type AppSwitchPlatform = "ios" | "android";
 export const MITID_RESUME_PATH = "/indstillinger/verificering";
 
 export function appSwitchPlatform(userAgent: string | undefined): AppSwitchPlatform | null {
-  const m = /^Theta-app\/\S+ \((ios|android)\b/i.exec(userAgent ?? "");
-  return m ? (m[1]!.toLowerCase() as AppSwitchPlatform) : null;
+  return appPlatform(userAgent);
 }
 
 export function appAuthorizeUrl(opts: {

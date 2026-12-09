@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { StepBackChip } from "@/components/StepBackChip";
 import { cn } from "@/components/ui/cn";
 import { ABOUT_COLUMN_CLASS } from "@/app/om/aboutColumn";
 import { getLocale } from "@/lib/i18n/server";
 import { Item, Mail, Section } from "./parts";
 import { PolicyEn } from "./PolicyEn";
+import { PAGE_TITLE } from "@/components/ui/PageHeader";
 
 /**
  * THETA'S PRIVACY POLICY (OSO-698) — art. 13 GDPR, in plain Danish.
@@ -14,7 +16,7 @@ import { PolicyEn } from "./PolicyEn";
  * (OSO-695), an author's delete removes the text (OSO-696), ended login
  * sessions are purged after 30 days (OSO-697), a report's copy is purged 90
  * days after it is handled — and 90 days after it was filed if it never is
- * (OSO-699) — and Bunny's pull zone serves from EU edges only. A member
+ * (OSO-699). A member
  * deletes their own account (OSO-692), and the files nothing uses any more
  * are reaped 30 days on — the next night for a deleted account's (OSO-701).
  * Bot logs (`group_bot_traces`) are purged 90 days after they were written
@@ -30,12 +32,13 @@ import { PolicyEn } from "./PolicyEn";
  * the same PR, and moves UPDATED. The English text (PolicyEn.tsx, shown when
  * Theta is in English) is a translation of this one: change both together.
  *
- * The processor list is also the sub-processor register the Bunny rollout
- * runbook points at (theta-internal/port/bunny-rollout.md).
+ * The processor list is also our sub-processor register. Video has been
+ * self-hosted on our own storage since 2026-11-10 (OSO-1450), so Bunny is
+ * no longer a processor.
  */
-const UPDATED = "23. november 2026";
+const UPDATED = "7. december 2026";
 /** The same day, in the English text. */
-const UPDATED_EN = "23 November 2026";
+const UPDATED_EN = "7 December 2026";
 
 export async function generateMetadata(): Promise<Metadata> {
   return (await getLocale()) === "en"
@@ -61,11 +64,13 @@ export default async function PrivatlivspolitikPage() {
         lang="da"
         className={cn(ABOUT_COLUMN_CLASS, "max-w-3xl space-y-4")}
       >
+        {/* Back to the form they came from, filled in as they left it (OSO-1923). */}
+        <StepBackChip />
         {/* As the accessibility statement: the page's name heads its first card, and in
             the app it is the header's above (mobile WebScreen), so the card drops it there
             and starts with its date. */}
         <section className="bg-surface rounded-card border border-border p-6">
-          <h1 className="text-2xl font-bold text-foreground native:sr-only">
+          <h1 className={`${PAGE_TITLE} native:sr-only`}>
             Privatlivspolitik for Theta
           </h1>
           <p className="text-sm text-muted-foreground mt-2 native:mt-0">
@@ -225,7 +230,8 @@ export default async function PrivatlivspolitikPage() {
               <strong>Anmeldt indhold:</strong> anmelder nogen et opslag, en
               kommentar eller en besked, gemmer vi en kopi, som moderatorerne og
               Thetas administratorer kan se — også hvis det bagefter bliver
-              slettet.
+              slettet. Indhold, der er anmeldt til Theta som ulovligt, gemmes
+              for Thetas team, også hvis kontoen slettes.
             </li>
             <li>
               <strong>Anonyme opslag:</strong> dit navn vises ikke, men Theta
@@ -256,14 +262,12 @@ export default async function PrivatlivspolitikPage() {
               krypteres, før de sendes, så Hetzner ikke kan læse dem.
             </li>
             <li>
-              <strong>Video:</strong> BunnyWay d.o.o. (Slovenien). Videoer
-              gemmes i Frankfurt og leveres kun fra servere i EU.
-            </li>
-            <li>
               <strong>Fejlrapporter:</strong> Sentry, i Tyskland.
             </li>
             <li>
-              <strong>E-mail:</strong> Resend, i EU.
+              <strong>E-mail:</strong> Resend (USA). Mails sendes fra Irland,
+              men oplysninger om dem (modtager, emne, tidspunkt og om de blev
+              leveret) og Resends logs gemmes i USA.
             </li>
             <li>
               <strong>MitID:</strong> Idura, i Danmark.
@@ -283,7 +287,8 @@ export default async function PrivatlivspolitikPage() {
           </ul>
           <p>
             Nogle af dem er amerikanske virksomheder. De fleste opbevarer vores
-            data i EU; Expo behandler push-notifikationer i USA. Overførsler til
+            data i EU; Expo behandler push-notifikationer i USA, og Resend
+            gemmer oplysninger om de mails, vi sender, i USA. Overførsler til
             USA sker under EU-US Data Privacy Framework eller EU&apos;s
             standardkontraktbestemmelser.
           </p>

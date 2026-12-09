@@ -24,6 +24,7 @@ const item = {
   imageUrls: [],
   transcript: null,
   transcribedAt: null,
+  clientInfo: null,
   createdAt: "2026-08-01T10:00:00Z",
   status: "open",
   linearIssueIdentifier: null,

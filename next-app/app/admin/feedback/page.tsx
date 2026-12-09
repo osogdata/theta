@@ -311,6 +311,9 @@ function FeedbackCard({ item }: { item: AdminFeedback }) {
           <p className="text-xs text-subtle-foreground">
             {item.submittedBy ? `#${item.submittedBy.id} · ` : ""}{date}
           </p>
+          {item.clientInfo && (
+            <p className="text-xs text-subtle-foreground break-words">{t.device(item.clientInfo)}</p>
+          )}
         </div>
         <span className={`px-2 py-0.5 rounded-full text-xs font-medium shrink-0 ${badge.className}`}>
           {t[badge.label]}

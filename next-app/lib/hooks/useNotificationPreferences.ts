@@ -19,10 +19,11 @@ export const notificationPreferencesKey = ["v1", "notification-preferences"];
 
 /**
  * ONE document for the whole session, and both surfaces want it eagerly: the
- * settings page renders it, and the bell in every group header has to draw the
- * member's actual choice before anybody clicks it (OSO-540). The staleTime is
- * what makes the second of those affordable — walking between ten groups is
- * one request, not ten.
+ * settings page renders it, and a group card's Medlem button reads it before
+ * anybody clicks, so "Administrer notifikationer" opens with its switches
+ * instead of a loading circle that grows (OSO-1818). The staleTime is what
+ * makes the second of those affordable — walking between ten groups is one
+ * request, not ten.
  */
 export function useNotificationPreferences() {
   return useQuery({

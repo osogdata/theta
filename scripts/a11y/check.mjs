@@ -6,7 +6,7 @@
 //                                        colour tokens' contrast (web and Native)
 //                                        and the source scanners in aa-scan.mjs.
 //                                        Blocks merging, with jsx-a11y lint and the
-//                                        PR checklist (see wcag-map.mjs).
+//                                        accessibility tests (see wcag-map.mjs).
 //   node scripts/a11y/check.mjs house    Theta's stricter rules: 7:1 text, edges in
 //                                        Høj kontrast, colour tokens instead of raw
 //                                        colours, Windows high contrast. Red, but

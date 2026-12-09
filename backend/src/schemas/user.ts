@@ -647,7 +647,10 @@ export const AccountDeletionPreviewSchema = z
      * ones a group organizes (OSO-1228): those stay, without a creator.
      */
     events: z.number().int(),
-    /** Groups the account is the only admin of. Non-empty = `409`. */
+    /**
+     * Groups the account is the only admin of. `DELETE /me` deletes them with
+     * the account when its `deleteGroupIds` names them all; `409` otherwise.
+     */
     soleAdminGroups: z.array(
       z.object({
         id: entityId("group"),

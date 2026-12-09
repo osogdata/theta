@@ -26,7 +26,7 @@ export default defineMessages({
     // glossary's play (audio) *tusarnaaruk*, as a noun; *sukkassusia*, its speed.
     position: "Tusarnaarneqartoq",
     positionOf: (at: string, of: string) => `${at} / ${of}`,
-    speed: (x: string) => `Sukkassusia ${x}`,
+    speed: (x: string) => `Sukkassuseq ${x}`,
     // Unreviewed Greenlandic (OSO-1339). New wording.
     unplayable: "Tusarnaarneqarsinnaanngilaq",
   },

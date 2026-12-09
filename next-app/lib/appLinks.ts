@@ -14,7 +14,7 @@
  * BROWSER (and a WebView on /login logs the app out), an old login mail's
  * link (`/adgang`, retired 2026-12-01) lands on a page that says so, the signed
  * email-settings link works without a session, `/verificer` is MitID's return
- * to the web flow, and the public pages (`/om`, `/privatlivspolitik`,
+ * to the web flow, and the public pages (`/om`, `/privatlivspolitik`, `/vilkaar-for-brug`,
  * `/boernesikkerhed`) are read before there is an account: a signed-out app
  * would put them behind its login. Files (`/uploads/`) open in the browser too.
  *

@@ -61,8 +61,4 @@ export default defineMessages({
     days: (n) => `${n}u`,
     weeks: (n) => `${n}s`,
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "dayAndClock",
-  ],
 });

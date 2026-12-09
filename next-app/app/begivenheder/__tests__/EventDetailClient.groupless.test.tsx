@@ -5,8 +5,8 @@ import type { ThetaEvent } from "@/lib/hooks/useEvents";
 import EventDetailClient from "../[id]/EventDetailClient";
 
 /**
- * AN EVENT WITH NO GROUP ON ITS PAGE (OSO-1643): no groups card; its
- * organisers take a person off it from the attendee list and find them under
+ * AN EVENT WITH NO GROUP ON ITS PAGE (OSO-1643): no groups card but its
+ * organiser's, to move it into a group; its organisers take a person off it from the attendee list and find them under
  * "Fjernet"; and the person taken off reads why, where the RSVP button was.
  */
 
@@ -137,6 +137,17 @@ describe("EventDetailClient — an event with no group (OSO-1643)", () => {
     expect(screen.getByText("Arrangeret af")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Anna" })).toHaveAttribute("href", "/profil/21");
     expect(screen.getByTestId("rsvp")).toBeInTheDocument();
+  });
+
+  it("gives its organiser the groups card, to move it into a group", async () => {
+    event = makeEvent({ edit: true, manageEditors: true });
+    await renderPage();
+    expect(screen.getByRole("heading", { name: "Arrangeret af" })).toBeInTheDocument();
+    expect(screen.getByText("Ingen gruppe. Det er din personlige begivenhed.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Flyt til en gruppe" }));
+    // The composer's groups section takes its place (mocked here).
+    expect(screen.queryByRole("button", { name: "Flyt til en gruppe" })).toBeNull();
+    expect(screen.queryByText(/Ingen gruppe\./)).toBeNull();
   });
 
   it("tells somebody the organisers removed why they cannot answer, and offers no group to join", async () => {

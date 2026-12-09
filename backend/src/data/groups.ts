@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { refuseHeldBack } from "./identity-verification.ts";
 import { alias, type PgColumn } from "drizzle-orm/pg-core";
 import {
@@ -23,6 +23,7 @@ import {
   suspensionInForce,
   type ViewerId,
   ownPostExcluded,
+  eventRowSql,
 } from "../db/visibility.ts";
 import {
   type CursorPosition,
@@ -435,13 +436,27 @@ function columnsFor(ctx: DataContext) {
         AND ${groupListed(sql`sg.id`, viewerId)}
     )`.as("sub_group_count"),
     pendingFlagsCount: sql<number>`(
-      SELECT count(*)::int FROM moderation_flags f
+      -- Posts and comments, not reports: the queue shows one card for each.
+      SELECT count(DISTINCT f.post_id)::int FROM moderation_flags f
       WHERE ${flagInGroupQueue(sql`f.group_id`, sql`f.post_id`, sql`${groups.id}`)} AND f.status = 'pending'
     )`.as("pending_flags_count"),
-    pendingRequestsCount: sql<number>`(
-      SELECT count(*)::int FROM memberships m
-      WHERE m.group_id = ${groups.id} AND m.status = 'pending'
-    )`.as("pending_requests_count"),
+    // ONLY WHERE THE VIEWER MODERATES (2026-12-07). The count is shown to
+    // moderators alone (serialize.ts `pendingCounts`), but it was computed
+    // for every group of every list. And it was not one index probe: the
+    // memberships RLS filter must run before `status = 'pending'` (an enum
+    // comparison is not leakproof), so the count read EVERY membership of
+    // the group and ran `app_can_see_memberships` on each — 57 ms for a
+    // 2,800-member group, 1.2 s of a 1.5 s "Anbefalet" page on the launch
+    // evening. `app_is_group_moderator` reads `effective_memberships`, the
+    // same rule `canModerate` applies, and a CASE runs its subquery only on
+    // the branch taken.
+    pendingRequestsCount: (viewerId == null
+      ? sql<number>`0`
+      : sql<number>`(CASE WHEN app_is_group_moderator(${groups.id}) THEN (
+          SELECT count(*)::int FROM memberships m
+          WHERE m.group_id = ${groups.id} AND m.status = 'pending'
+        ) ELSE 0 END)`
+    ).as("pending_requests_count"),
     // Never counts a report ABOUT the viewer — same rule as the DM-reports
     // queue itself (Theta::DmReport.reviewable_by).
     pendingSpamReportsCount:
@@ -638,73 +653,27 @@ export async function groupActivityMarker(ctx: DataContext): Promise<string | nu
                   AND pcv.deleted_at IS NULL
                   AND (
                     CASE WHEN pcv.is_private
-                      THEN EXISTS (
-                        SELECT 1 FROM event_groups eg
-                         WHERE eg.event_id = pcv.id
-                           AND EXISTS (
-                             SELECT 1 FROM effective_memberships em
-                              WHERE em.group_id = eg.group_id
-                                AND em.user_id = ${viewerId}
-                                AND em.is_content_visible
-                           )
-                      )
-                      ELSE (EXISTS (
-                        SELECT 1 FROM event_groups eg
-                         WHERE eg.event_id = pcv.id
-                           AND (EXISTS (
-                             SELECT 1 FROM groups g
-                              WHERE g.id = eg.group_id
-                                AND g.deleted_at IS NULL
-                                AND g.privacy_level = 'public_group'
-                                AND ((g.parent_id IS NULL OR g.audience = 'open') OR app_user_in_group(g.parent_id, ${viewerId}::bigint))
-                           ) OR EXISTS (
-                             SELECT 1 FROM effective_memberships em
-                              WHERE em.group_id = eg.group_id
-                                AND em.user_id = ${viewerId}
-                                AND em.is_content_visible
-                           ))
-                      ) OR EXISTS (
+                      THEN app_user_sees_event_groups(pcv.id, ${viewerId}::bigint, true)
+                      ELSE (app_user_sees_event_groups(pcv.id, ${viewerId}::bigint, false) OR (EXISTS (
                         SELECT 1 FROM event_rsvps ear
-                          JOIN events eae ON eae.id = ear.event_id
                          WHERE ear.event_id = pcv.id
                            AND ear.user_id = ${viewerId}
                            AND ear.status IN ('going', 'interested')
-                           AND ((
-                             eae.is_public
-                             AND NOT eae.is_private
-                             AND EXISTS (
-                               SELECT 1 FROM event_groups epg
-                                 JOIN groups epgg ON epgg.id = epg.group_id
-                                WHERE epg.event_id = eae.id
-                                  AND epgg.deleted_at IS NULL
-                                  AND epgg.allow_public_posts
-                                  AND (epgg.parent_id IS NULL OR epgg.audience = 'open')
-                             )
-                           ) OR EXISTS (SELECT 1 FROM events evg WHERE evg.id = eae.id AND evg.groupless))
-                           AND NOT EXISTS (SELECT 1 FROM event_removals evr
-                                            WHERE evr.event_id = eae.id AND evr.user_id = ${viewerId})
-                      ))
+                      ) AND ((
+                        pcv.is_public
+                        AND NOT pcv.is_private
+                        AND app_event_is_public(pcv.id)
+                      ) OR pcv.groupless)
+                        AND NOT EXISTS (SELECT 1 FROM event_removals evr
+                                         WHERE evr.event_id = pcv.id AND evr.user_id = ${viewerId})))
                     END
-                    OR (EXISTS (
-                      SELECT 1 FROM event_invitees evi
-                        JOIN events evie ON evie.id = evi.event_id AND evie.invite_only
-                        JOIN users eviu ON eviu.id = ${viewerId}
-                       WHERE evi.event_id = pcv.id
-                         AND evi.email = lower(btrim(eviu.email))
-                         AND eviu.active
-                         AND NOT eviu.staged
-                         AND eviu.deleted_at IS NULL
-                    ) AND NOT EXISTS (SELECT 1 FROM events evg WHERE evg.id = pcv.id AND evg.groupless))
-                    OR EXISTS (
-                      SELECT 1 FROM events evo
-                       WHERE evo.id = pcv.id
-                         AND evo.groupless
-                         AND (evo.author_id = ${viewerId}
-                              OR (EXISTS (SELECT 1 FROM event_editors evoe
-                                           WHERE evoe.event_id = evo.id AND evoe.user_id = ${viewerId})
-                                  AND NOT EXISTS (SELECT 1 FROM event_removals evr
-                                                   WHERE evr.event_id = evo.id AND evr.user_id = ${viewerId})))
-                    )
+                    OR ((pcv.invite_only AND app_user_is_invited(pcv.id, ${viewerId}::bigint)) AND NOT pcv.groupless)
+                    OR COALESCE(pcv.groupless
+                       AND (pcv.author_id = ${viewerId}
+                            OR (EXISTS (SELECT 1 FROM event_editors evoe
+                                         WHERE evoe.event_id = pcv.id AND evoe.user_id = ${viewerId})
+                                AND NOT EXISTS (SELECT 1 FROM event_removals evr
+                                                 WHERE evr.event_id = pcv.id AND evr.user_id = ${viewerId}))), false)
                   )
              )
            )
@@ -950,6 +919,37 @@ export interface NewGroup {
   customEmojisWhoCanAdd?: "members" | "admins_only" | undefined;
   /** Absent = the column's default (on). */
   allowPublicPosts?: boolean | undefined;
+}
+
+/**
+ * How many groups `userId` created since `since`, split by whether the lists
+ * show them: `listed` (public and private, sub-groups too) and `hidden`
+ * (Skjult, `secret_group`). Groups keep no creator column; `createGroup`
+ * writes the creator's admin membership in the same transaction, so its
+ * `created_at` (`now()`, fixed per transaction) is exactly the group's.
+ * Feeds the per-day caps on `POST /groups`.
+ */
+export async function countGroupsCreatedSince(
+  ctx: DataContext,
+  userId: number,
+  since: Date,
+): Promise<{ listed: number; hidden: number }> {
+  const rows = await ctx.tx
+    .select({
+      listed: sql<number>`count(*) filter (where ${groups.privacyLevel} <> 'secret_group')::int`,
+      hidden: sql<number>`count(*) filter (where ${groups.privacyLevel} = 'secret_group')::int`,
+    })
+    .from(memberships)
+    .innerJoin(groups, eq(groups.id, memberships.groupId))
+    .where(
+      and(
+        eq(memberships.userId, userId),
+        eq(memberships.role, "admin"),
+        eq(memberships.createdAt, groups.createdAt),
+        gte(groups.createdAt, since),
+      ),
+    );
+  return { listed: rows[0]?.listed ?? 0, hidden: rows[0]?.hidden ?? 0 };
 }
 
 /**
@@ -1260,7 +1260,7 @@ const membershipColumns = (viewerId: ViewerId) => ({
     SELECT json_build_object('id', mve.id, 'title', mve.title) FROM events mve
      WHERE mve.id = "memberships"."via_event_id"
        AND mve.deleted_at IS NULL
-       AND ${eventVisible(sql`mve.id`, sql`mve.is_private`, sql`mve.is_public`, viewerId)})`,
+       AND ${eventVisible(sql`mve.id`, sql`mve.is_private`, sql`mve.is_public`, viewerId, eventRowSql("mve"))})`,
   joinedVia: sql<MembershipRow["joinedVia"]>`(
     SELECT json_build_object(
              'group', json_build_object('id', mvg.id, 'name', mvg.name),
@@ -2702,14 +2702,15 @@ export async function listGroupPointsPage(
 }
 
 /**
- * THE MEMBER LIST, cursor-paged on `(joined_at DESC NULLS LAST, id DESC)` —
- * the ordering `listMembers` already had, which is why the keyset is
- * expressible without changing what the screen shows.
+ * THE MEMBER LIST: admins, then moderators, then members (a role RANK,
+ * ascending), each cursor-paged on `(joined_at DESC NULLS LAST, id DESC)`.
  *
- * `NULLS LAST` is spelled `coalesce(joined_at, '-infinity')` so the whole
- * thing is ONE row-value comparison; drizzle/0017 carries the matching index.
- * `avatarFirst` (OSO-765) puts a has-no-picture flag in front of it, which
- * that index does not cover — see the note at the sort below.
+ * `NULLS LAST` is spelled `coalesce(joined_at, '-infinity')` so the tail of
+ * the keyset is ONE row-value comparison; drizzle/0186 carries the matching
+ * index, with the rank's CASE spelled exactly as below. `avatarFirst`
+ * (OSO-765) puts a has-no-picture flag in the rank's place, which no index
+ * covers — see the note at the sort below. The rank can change mid-scroll (a
+ * promotion), which skips or repeats that one person; harmless for a list.
  * A PENDING applicant has no `joined_at`, so the admin queue is exactly the
  * rows this expression pushes to the end.
  *
@@ -2753,19 +2754,21 @@ export async function listMembersPage(
   if (query.role) conditions.push(eq(memberships.role, query.role));
 
   const sortExpr = sql`COALESCE(${memberships.joinedAt}, '-infinity'::timestamptz)`;
-  // `avatarFirst` leads with "has no picture", ascending, in the cursor's
-  // `unpinned` slot — the group feed's pinned-first keyset, same shape. The
-  // default order leaves the slot a constant `true` and its SQL untouched.
-  // Kept simple: sorts the group's whole roster to take eight; fine at today's
-  // group sizes, an index on the flag if a group reaches thousands.
-  const flag = sql`(${users.avatarUploadId} IS NULL)`;
+  // A leading RANK, ascending, before the newest-joined-first order: the
+  // ROLE by default — admins, then moderators, then members, so the people
+  // who run the group head the list — or, under `avatarFirst`, "has no
+  // picture", for the group header's row of faces. The role's CASE is
+  // drizzle/0186's index expression: change both or neither. `avatarFirst`
+  // sorts the group's whole roster to take eight; fine at today's group
+  // sizes, an index on the flag if a group reaches thousands.
+  const rank = query.avatarFirst
+    ? sql<number>`(${users.avatarUploadId} IS NULL)::int`
+    : sql<number>`(CASE ${memberships.role} WHEN 'admin' THEN 0 WHEN 'moderator' THEN 1 ELSE 2 END)`;
   if (input.after) {
     const after = input.after;
-    const keyset = sql`(${sortExpr}, ${memberships.id}) < (${after.key}::timestamptz, ${after.id})`;
+    const afterRank = after.rank ?? 0;
     conditions.push(
-      query.avatarFirst
-        ? sql`((${flag} AND NOT ${after.unpinned}) OR (${flag} = ${after.unpinned} AND ${keyset}))`
-        : keyset,
+      sql`(${rank} > ${afterRank} OR (${rank} = ${afterRank} AND (${sortExpr}, ${memberships.id}) < (${after.key}::timestamptz, ${after.id})))`,
     );
   }
 
@@ -2773,13 +2776,13 @@ export async function listMembersPage(
     .select({
       ...membershipColumns(ctx.viewer.id),
       sortKey: sql<string>`${sortExpr}::text`,
-      unpinned: query.avatarFirst ? sql<boolean>`${flag}` : sql<boolean>`true`,
+      rank,
     })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
     .where(and(...conditions))
-    .orderBy(...(query.avatarFirst ? [flag] : []), sql`${sortExpr} DESC`, desc(memberships.id))
-    .limit(input.limit + 1)) as Array<MembershipRow & { sortKey: string; unpinned: boolean }>;
+    .orderBy(rank, sql`${sortExpr} DESC`, desc(memberships.id))
+    .limit(input.limit + 1)) as Array<MembershipRow & { sortKey: string; rank: number }>;
 
   const hasMore = rows.length > input.limit;
   const page = hasMore ? rows.slice(0, input.limit) : rows;
@@ -2789,7 +2792,7 @@ export async function listMembersPage(
     rows: page as MembershipRow[],
     hasMore,
     last: tail
-      ? { unpinned: tail.unpinned, key: timestampKey(tail.sortKey), id: tail.id }
+      ? { unpinned: true, rank: Number(tail.rank), key: timestampKey(tail.sortKey), id: tail.id }
       : null,
   };
 }

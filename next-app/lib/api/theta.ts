@@ -40,6 +40,9 @@ export const thetaApi = createThetaClient({
   baseUrl: `${SAME_ORIGIN}/api/v1`,
   auth: { mode: "cookie" },
   clientId: "theta-web/0.8.0",
+  // OSO-1924: in the browser only. On the server this module is shared by
+  // every request's rendering, and one person's position is no one else's.
+  trackPosition: typeof window !== "undefined",
   /**
    * Late-bound on purpose. `createThetaClient` captures `globalThis.fetch` once
    * at construction — module-import time here, before anything a test installs.

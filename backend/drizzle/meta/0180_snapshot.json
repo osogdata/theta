@@ -1,5 +1,5 @@
 {
-  "id": "e702a894-5eaa-4279-8cce-e8073ad40b14",
+  "id": "1738d976-d027-40e5-9dd8-a2ee8ab27a15",
   "prevId": "ae217c5a-8924-4389-a776-1ce82a73477b",
   "version": "7",
   "dialect": "postgresql",
@@ -7154,12 +7154,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "deleted_by_id": {
-          "name": "deleted_by_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -7328,19 +7322,6 @@
           "tableTo": "uploads",
           "columnsFrom": [
             "cover_image_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "groups_deleted_by_id_users_id_fk": {
-          "name": "groups_deleted_by_id_users_id_fk",
-          "tableFrom": "groups",
-          "tableTo": "users",
-          "columnsFrom": [
-            "deleted_by_id"
           ],
           "columnsTo": [
             "id"

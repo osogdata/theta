@@ -1,4 +1,6 @@
 import { isThetaError, type Upload, type UploadScope } from "@theta/api-client";
+import * as Sentry from "@sentry/nextjs";
+import { browserReadableImage, isHeicFile } from "../heic";
 import { thetaApi, dataOf } from "./theta";
 
 export type { Upload };
@@ -37,13 +39,18 @@ export async function uploadFile(
     squareAt?: number;
   }
 ): Promise<Upload> {
+  // An iPhone photo goes up as JPEG: the server cannot read HEIC (OSO-1759).
+  const sent = await browserReadableImage(file).catch(() => file);
+  // After the conversion: a slow phone decoding a photo is not a slow upload.
+  const started = Date.now();
+  const report = uploadReport({ picked: file, sent, scope: scope.type, started });
   const form = new FormData();
-  form.append("file", file);
+  form.append("file", sent);
   form.append("scope", JSON.stringify(scope));
   if (squareAt !== undefined) form.append("squareAt", String(squareAt));
 
   try {
-    return dataOf<Upload>(
+    const upload = dataOf<Upload>(
       await thetaApi.http.POST("/uploads", {
         /**
          * THE CAST IS THE CONTRACT'S GAP, not a shortcut past the client.
@@ -62,10 +69,13 @@ export async function uploadFile(
         bodySerializer: (b: unknown) => b as FormData,
       })
     );
+    report.ifSlow();
+    return upload;
   } catch (err) {
     // A 429 keeps its status and `retryAfter`: a caller sending many files
     // (the Messenger import) waits it out instead of losing the file.
     if (isThetaError(err) && err.status === 429) throw err;
+    report.failed(isThetaError(err) ? { status: err.status, code: err.code } : { status: 0, code: "network" });
     if (isThetaError(err) && err.message) throw new Error(err.message);
     throw new Error(fallbackMessage);
   }
@@ -120,4 +130,44 @@ export async function fetchFile(href: string, name: string, signal?: AbortSignal
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const blob = await res.blob();
   return new File([blob], name, { type: blob.type });
+}
+
+/** An upload that took longer than this is reported even when it worked. */
+const SLOW_UPLOAD_MS = 30_000;
+
+/**
+ * WHY AN UPLOAD FAILED, IN SENTRY (OSO-1759). Thirteen members could not set a
+ * picture on launch day and nothing anywhere said why: a refused file is a
+ * 4xx, which the server does not report, and this function turned every
+ * failure into a message on screen. Each failure, and each upload slower than
+ * `SLOW_UPLOAD_MS`, is now one Sentry event grouped by status and code, with
+ * the file's type and size but not its name.
+ */
+function uploadReport({ picked, sent, scope, started }: { picked: File; sent: File; scope: string; started: number }) {
+  const send = (message: string, level: "warning" | "error", tags: Record<string, string>) =>
+    Sentry.withScope((s) => {
+      s.setLevel(level);
+      s.setTags({ "upload.scope": scope, ...tags });
+      s.setFingerprint([message, ...Object.values(tags)]);
+      s.setExtras({
+        pickedType: picked.type || "(none)",
+        pickedExtension: /\.([^.]+)$/.exec(picked.name)?.[1]?.toLowerCase() ?? "",
+        heic: isHeicFile(picked),
+        sentType: sent.type || "(none)",
+        sizeKb: Math.round(sent.size / 1024),
+        ms: Date.now() - started,
+      });
+      Sentry.captureMessage(message);
+    });
+  return {
+    // A refusal the member can act on (too big, wrong type) is a warning; the server or the network failing is an error.
+    failed: ({ status, code }: { status: number; code: string }) =>
+      send("[upload] failed", status >= 400 && status < 500 ? "warning" : "error", {
+        "upload.status": String(status),
+        "upload.code": code,
+      }),
+    ifSlow: () => {
+      if (Date.now() - started > SLOW_UPLOAD_MS) send("[upload] slow", "warning", {});
+    },
+  };
 }

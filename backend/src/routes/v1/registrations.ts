@@ -7,7 +7,7 @@ import { chargeAuthAttempt } from "../../auth/rate-limit.ts";
 import { bodyToken, startSession } from "../../auth/session.ts";
 import { hashToken } from "../../auth/tokens.ts";
 import { expandInviteToken } from "../../modules/auth/tokens.ts";
-import { ANONYMOUS, authRepo, identityVerificationRepo, personalInvitesRepo, usersRepo, withData } from "../../data/index.ts";
+import { ANONYMOUS, authRepo, bannedIdentitiesRepo, identityVerificationRepo, personalInvitesRepo, usersRepo, withData, type DataContext } from "../../data/index.ts";
 import { activateOrHoldLinkJoins } from "../../modules/verification/held.ts";
 import {
   completeHeld,
@@ -851,6 +851,7 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
        * so the identity is never on two accounts or on none.
        */
       const moved = await withData(ANONYMOUS, async (ctx) => {
+        await refuseBannedIdentity(ctx, claim.cprHash);
         const owner = await authRepo.findUserIdByCprHash(ctx, claim.cprHash);
         let notice: ComposedEmail | null = null;
         if (owner != null && owner !== viewer.id) {
@@ -881,6 +882,18 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       return ok({ verifiedAt: moved.verifiedAt.toISOString(), completed: await afterVerified(request, viewer.id) });
     },
   });
+}
+
+/**
+ * A MitID identity Theta's staff suspended or deleted (`banned_identities`,
+ * drizzle/0187) binds to no account while the ban lasts: not a new one, not
+ * by a takeover. Asked before the holder is, so the refusal is the same
+ * whoever holds it, and it says nothing about why.
+ */
+async function refuseBannedIdentity(ctx: DataContext, cprHash: string): Promise<void> {
+  if (await bannedIdentitiesRepo.isIdentityBanned(ctx, "mitid", cprHash)) {
+    throw new Problem("forbidden", { message: t(authMessages).identityBanned });
+  }
 }
 
 /**
@@ -945,6 +958,7 @@ async function verifyAndBind(
    */
 
   const verifiedAt = await request.data(async (ctx) => {
+    await refuseBannedIdentity(ctx, cprHash);
     const owner = await authRepo.findUserIdByCprHash(ctx, cprHash);
     /**
      * SOMEBODY ELSE holds this identity. `409 cprAlreadyBound` is the code

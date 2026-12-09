@@ -1,5 +1,6 @@
 import * as Haptics from "../ui/haptics";
 import { useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { DrawerPressable } from "../ui/SheetRow";
 
@@ -285,12 +286,16 @@ export function ModerationSheet({
   const rules = useGroupRules(post.group.id, moderating && grouplessEventOf(post) === null);
   const [ruleId, setRuleId] = useState<number | null>(null);
   const [state, setState] = useState<"form" | "sending" | "error">("form");
+  const qc = useQueryClient();
 
   const confirm = async () => {
     setState("sending");
     try {
       if (mode === "delete") await api.deletePost(post.id, ruleId);
       else await api.hidePost(post.id, ruleId);
+      // The moderation lists (`adminKey`), the Skjult tab among them, gain or lose this row. Every
+      // group's: a post in an event is listed in the queue of each group the event is shared in.
+      qc.invalidateQueries({ queryKey: ["admin"] });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       onClose();
       onDone(mode);

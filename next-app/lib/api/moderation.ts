@@ -16,6 +16,7 @@ type Schemas = components["schemas"];
  *
  *   POST   …/moderation/flag             ->  POST   /posts/{id}/flags
  *   GET    …/moderation/queue            ->  GET    /groups/{ref}/flags
+ *   (new)                                ->  GET    /groups/{ref}/hidden-posts
  *   POST   …/flags/{id}/approve          ->  POST   /flags/{id}/dismiss
  *   POST   …/flags/{id}/reject           ->  POST   /flags/{id}/hide-post
  *   POST   …/flags/{id}/delete           ->  POST   /flags/{id}/delete-post
@@ -39,6 +40,8 @@ type Schemas = components["schemas"];
  */
 export type Flag = Schemas["Flag"];
 export type FlagStatus = Schemas["FlagStatus"];
+/** A post or comment the group's moderators hid, however they hid it. */
+export type HiddenPost = Schemas["HiddenPost"];
 type BannedWord = Schemas["BannedWord"];
 type GroupRef = string | number;
 
@@ -83,6 +86,24 @@ export function getModerationQueue(
       },
     })
     .then((r) => pageOf<Flag>(r));
+}
+
+/**
+ * WHAT THE GROUP'S MODERATORS HAVE HIDDEN, posts and comments, newest hide
+ * first: the "Skjult" tab. Not the `post_hidden` FLAGS: a post hidden
+ * straight from its own ⋮ menu has no flag, and that list never showed it.
+ * Each row says who hid it, when and why, and `can.unhide` says whether
+ * `unhidePost` will succeed. 404 for a non-moderator, as the queue (D7).
+ */
+export function getHiddenPosts(
+  ref: GroupRef,
+  cursor?: string | null,
+): Promise<Page<HiddenPost>> {
+  return thetaApi.http
+    .GET("/groups/{ref}/hidden-posts", {
+      params: { path: { ref: String(ref) }, query: cursor ? { cursor } : {} },
+    })
+    .then((r) => pageOf<HiddenPost>(r));
 }
 
 /**

@@ -100,8 +100,8 @@ const GALLERY_BLEED =
  *    until one of those pages changes, and it is invisible when it does —
  *    nothing in this file says what size a title is. `text-base` is what both
  *    render at today; pinning it is the whole point, not a new look.
- *  - **The display face on the detail page.** `h1 { font-family: "Neureal" }`
- *    in `globals.css` is a page-heading rule, and a post title is content, not
+ *  - **The display face on the detail page.** `h1 { font-family: … }`
+ *    in `globals.css` (Neureal until 2026-12-08) is a page-heading rule, and a post title is content, not
  *    chrome — hence the Inter override, which has been on the `<h1>` since May
  *    and did nothing: the rule was UNLAYERED, and an unlayered declaration
  *    beats one in `@layer utilities` whatever its specificity. Moving that rule

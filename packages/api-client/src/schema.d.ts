@@ -741,7 +741,7 @@ export interface paths {
         put?: never;
         /**
          * Send feedback: tekst, en stemmebesked og skærmbilleder.
-         * @description Requires an `Idempotency-Key` (D13 names `feedback` explicitly). Attachments are UPLOAD IDS, not URLs (§1.11): each must be owned by the submitter and scoped `feedback`, else `422 attachmentNotOwned` naming the field. A submission with no message and no attachments is `422 bodyEmpty`. A repeated `imageUploadIds` entry is DEDUPLICATED, not refused, and the receipt reports the stored list. NO `Location` header: there is deliberately no `GET /feedback/{id}` — reading a submission back is triage, and triage is `/admin/feedbacks`. A submission from a NON-STAFF member queues one alert to the operator address (`THETA_FEEDBACK_NOTIFY_TO`, empty to disable); a replay under the same key does not queue a second. The row is still the record and `GET /admin/feedbacks` is still how it is read. EXCEPT for the submitters in `THETA_FEEDBACK_DIRECT_TO_LINEAR_USER_IDS` (when Linear is configured): no row is written, the receipt's `id` is `null`, and the submission is filed as a Linear issue after the response — voice memo transcribed first — falling back to an ordinary row if Linear refuses.
+         * @description Requires an `Idempotency-Key` (D13 names `feedback` explicitly). Attachments are UPLOAD IDS, not URLs (§1.11): each must be owned by the submitter and scoped `feedback`, else `422 attachmentNotOwned` naming the field. A submission with no message and no attachments is `422 bodyEmpty`. A repeated `imageUploadIds` entry is DEDUPLICATED, not refused, and the receipt reports the stored list. NO `Location` header: there is deliberately no `GET /feedback/{id}` — reading a submission back is triage, and triage is `/admin/feedbacks`. A submission from a NON-STAFF member is listed in the operator's weekday morning mail (08:30, `THETA_FEEDBACK_NOTIFY_TO`, empty to disable), once, however often it is replayed. The row is still the record and `GET /admin/feedbacks` is still how it is read. EXCEPT for the submitters in `THETA_FEEDBACK_DIRECT_TO_LINEAR_USER_IDS` (when Linear is configured): no row is written, the receipt's `id` is `null`, and the submission is filed as a Linear issue after the response — voice memo transcribed first — falling back to an ordinary row if Linear refuses.
          */
         post: {
             parameters: {
@@ -3357,6 +3357,567 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/users/{id}/suspension": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Suspender en bruger i 7 dage, 30 dage eller til det ophæves.
+         * @description Site admins only. Sets `suspended_at` and `suspended_till` and revokes every session of the person, so web and app sign out at once; sign-in refuses them until the suspension ends. Their content stays. Their MitID and CPR hashes are kept as barred for as long (`banned_identities`), so a new account cannot take their place. Suspending again replaces the end. `409 conflict` for a platform admin or yourself; 404 for an unknown user. Answers with the person as `GET /admin/users/lookup` does.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description User id */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SuspendUserBodyInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AdminUserLookup"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /**
+         * Ophæv en brugers suspension.
+         * @description Site admins only. Clears `suspended_at` and `suspended_till` and the suspension's barred identities; the person can sign in again. Sessions the suspension ended stay ended. Lifting an account that is not suspended changes nothing. 404 for an unknown user. Answers with the person as `GET /admin/users/lookup` does.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description User id */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AdminUserLookup"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{id}/deletion-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Hvad en sletning af brugerens konto vil fjerne.
+         * @description Site admins only. `GET /me/deletion-preview` for the person: the counts are what THEY can see, read as them, because a platform admin's own view would leave out every group the admin is not in. `soleAdminGroups` non-empty means `DELETE /admin/users/{id}` will answer `409 lastAdmin`. 404 for an unknown user.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description User id */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AccountDeletionPreview"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Slet en brugers konto.
+         * @description Site admins only. IMMEDIATE AND FINAL, with exactly the effect of the person's own `DELETE /me`: their events and documents go, every post, comment and message becomes a "slettet" placeholder, and the account row goes with every session. Their MitID and CPR hashes are kept as barred for good (`banned_identities`), so they cannot register again. A receipt is mailed to their address. `409 lastAdmin` naming the groups they are the only admin of (see `GET /admin/users/{id}/deletion-preview`); `409 conflict` for a platform admin or yourself; 404 for an unknown user.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description User id */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -3496,7 +4057,7 @@ export interface paths {
         post?: never;
         /**
          * Slet min konto.
-         * @description IMMEDIATE AND FINAL — there is no grace period and no undo. Requires the current password, exactly as `POST /me/password` does: a wrong one is a field-level `422` on `currentPassword`, not a 401. An account with NO password (`Me.hasPassword` false, OSO-1081) sends `emailCode` instead, the code `POST /me/account-code` mailed it: a wrong, spent or expired one is a `422` on `emailCode`, and an account with a password cannot use one. `409 lastAdmin` naming the groups when the caller is the only admin of any (see `GET /me/deletion-preview`); `409 conflict` when they are the last site admin. Otherwise, in one transaction: the caller's events (not those a group organizes, which stay without a creator) and group documents are deleted, every post, comment and message becomes a "slettet" placeholder (others' replies survive), and the account row is deleted — every session with it. Their files are removed by the next nightly purge. The cookie is cleared, and a receipt is mailed to the old address.
+         * @description IMMEDIATE AND FINAL — there is no grace period and no undo. Requires the current password, exactly as `POST /me/password` does: a wrong one is a field-level `422` on `currentPassword`, not a 401. An account with NO password (`Me.hasPassword` false, OSO-1081) sends `emailCode` instead, the code `POST /me/account-code` mailed it: a wrong, spent or expired one is a `422` on `emailCode`, and an account with a password cannot use one. The groups the caller is the only admin of (`soleAdminGroups` in `GET /me/deletion-preview`) are DELETED WITH THE ACCOUNT, exactly as `DELETE /groups/{ref}` would — but only when `deleteGroupIds` names every one of them: one it leaves out is `409 lastAdmin` naming it, so a group that became the caller's alone after the dialog was drawn is never deleted unseen, and a client that does not know the field is refused as before. A named group that has since gained another admin is kept, and an id that is not a sole-admin group is ignored. `409 conflict` when such a group has a sub-group that would outlive it, and when the caller is the last site admin. Otherwise, in one transaction: those groups are deleted, the caller's events (not those a group organizes, which stay without a creator) and group documents are deleted, every post, comment and message becomes a "slettet" placeholder (others' replies survive), and the account row is deleted — every session with it. Their files are removed by the next nightly purge. The cookie is cleared, and a receipt is mailed to the old address.
          */
         delete: {
             parameters: {
@@ -7179,7 +7740,7 @@ export interface paths {
         put?: never;
         /**
          * Bed om et videomøde for at blive verificeret af Theta.
-         * @description OSO-1577: for somebody without MitID. `reason` says why; `consent` must be `true` (Theta sees the CPR number in the meeting and stores only a one-way code of it) and its time is recorded. The operator is mailed and arranges the meeting by e-mail. One open request per account: a second is `409 conflict`, as is asking when already verified.
+         * @description OSO-1577: for somebody without MitID. `reason` says why; `consent` must be `true` (Theta sees the CPR number in the meeting and stores only a one-way code of it) and its time is recorded. The operator is told in the weekday morning mail and arranges the meeting by e-mail. One open request per account: a second is `409 conflict`, as is asking when already verified.
          */
         post: {
             parameters: {
@@ -8569,7 +9130,7 @@ export interface paths {
         put?: never;
         /**
          * Lav et invitationslink til Theta.
-         * @description Every member may, as many as they like (spec §3.2), unless a Theta admin has switched their "Kan invitere" off — then `403`. `groupIds` are the groups it recommends, fixed for its life: each must be a group the viewer is an ACTIVE member of, Skjult ones included, or the whole request is `422` on `groupIds`. Recommending grants nothing. The URL is NOT in this response; ask `POST /me/invite-links/{id}/link`.
+         * @description Every member may, as many as they like (spec §3.2), unless a Theta admin has switched their "Kan invitere" off — then `403`. `groupIds` are the groups it recommends, changeable later with PATCH: each must be a group the viewer is an ACTIVE member of, Skjult ones included, or the whole request is `422` on `groupIds`. Recommending grants nothing. `message` is shown to whoever opens the link; `label` to nobody else. The URL is NOT in this response; ask `POST /me/invite-links/{id}/link`.
          */
         post: {
             parameters: {
@@ -8984,8 +9545,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Skift besked ved tilmelding for et link.
-         * @description Switches `notifySignups`: whether somebody who joins through this link tells the viewer. The only thing about a link that can change (group and label are fixed, so any other field is `422`). Answers the updated link. Allowed whatever "Kan invitere" says, like `DELETE`: turning notifications off on a link you already have is no use of the right to invite, and it must not be a reason to be stuck with them. A link that is not the viewer's, or is deactivated, is `404`.
+         * Ret et link.
+         * @description Changes the fields it is given and leaves the rest: `label`, `message` (blank removes either), `groupIds` (the same rule as on POST, or `422`) and `notifySignups`. Answers the updated link. Switching `notifySignups` alone is allowed whatever "Kan invitere" says, like `DELETE`: turning notifications off on a link you already have is no use of the right to invite, and it must not be a reason to be stuck with them. Any other change is `403` while the viewer may not invite. A link that is not the viewer's, or is deactivated, is `404`.
          */
         patch: {
             parameters: {
@@ -9126,7 +9687,7 @@ export interface paths {
         };
         /**
          * Se hvem der inviterer, og hvilke grupper de anbefaler.
-         * @description The inviter's name and avatar — no id, nothing else about them — and the recommended groups' shells: name, cover, privacy level. A group deleted since, or one the inviter has left, is left out. A deactivated link, one whose creator may no longer invite, and one that never existed are the SAME `404`.
+         * @description The inviter's name and avatar — no id, nothing else about them — their personal message, if any, and the recommended groups' shells: name, cover, privacy level. A group deleted since, or one the inviter has left, is left out. A deactivated link, one whose creator may no longer invite, and one that never existed are the SAME `404`.
          */
         get: {
             parameters: {
@@ -12661,7 +13222,7 @@ export interface paths {
         };
         /**
          * Gruppens medlemmer — og, for moderatorer, køerne.
-         * @description SIGNED-IN ONLY, public group or not (OSO-695): anonymous is `401` before the group is resolved. Cursor-paged on `(joinedAt DESC NULLS LAST, id DESC)` — behind a leading has-no-picture flag under `?sort=avatarFirst`. `?status=` anything but `active` is MODERATOR-gated and answers `404` for everyone below that — byte-identical to a group that does not exist (D7). `applicationAnswers` is ADMIN-gated separately and is `null` for everyone else: a queue you can act on and a form somebody filled in about themselves are different disclosures (SG1). `?includeInherited=true` prepends the parent group's admins on the FIRST page only. The group's bot is left out unless `?bots=include` or `?bots=only` asks for it, so the list is the set `memberCount` counts.
+         * @description SIGNED-IN ONLY, public group or not (OSO-695): anonymous is `401` before the group is resolved. Admins first, then moderators, then members; inside each, cursor-paged on `(joinedAt DESC NULLS LAST, id DESC)`. Under `?sort=avatarFirst` a has-no-picture flag leads instead of the role. `?status=` anything but `active` is MODERATOR-gated and answers `404` for everyone below that — byte-identical to a group that does not exist (D7). `applicationAnswers` is ADMIN-gated separately and is `null` for everyone else: a queue you can act on and a form somebody filled in about themselves are different disclosures (SG1). `?includeInherited=true` prepends the parent group's admins on the FIRST page only. The group's bot is left out unless `?bots=include` or `?bots=only` asks for it, so the list is the set `memberCount` counts.
          */
         get: {
             parameters: {
@@ -18901,6 +19462,276 @@ export interface paths {
         };
         trace?: never;
     };
+    "/feedback-faq": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ofte stillede spørgsmål: emner med spørgsmål og svar.
+         * @description The same list for every reader, topics and questions in order. `can.edit` is true for a site admin.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["FeedbackFaq"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        /**
+         * Gem hele listen med svar på feedback.
+         * @description Site admins only. The body is the whole list, in order: topics and questions left out are deleted. Answers with the list as `GET` does.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetFeedbackFaqInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["FeedbackFaq"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/posts/{id}/reaction": {
         parameters: {
             query?: never;
@@ -23554,7 +24385,7 @@ export interface paths {
         };
         /**
          * Søg efter en adresse til et kortpunkt.
-         * @description Address search for the pin picker (OSO-1342): a proxy for Dataforsyningen's GSearch `husnummer`. At most 8 hits, each a display `label` and a `point`. A `q` under 2 characters (trimmed) is `[]`. 503 `placesUnavailable` when no token is configured or the provider fails or takes over 5 s. Signed in only.
+         * @description Address search for the pin picker (OSO-1342): a proxy for Klimadatastyrelsen's Bifrost `/resolve`. At most 8 hits, each a display `label` and a `point`. A `q` under 2 characters (trimmed) is `[]`. 503 `placesUnavailable` when no token is configured or the provider fails or takes over 5 s. Signed in only.
          */
         get: {
             parameters: {
@@ -29089,7 +29920,7 @@ export interface paths {
         };
         /**
          * Hvad en sletning af min konto vil fjerne.
-         * @description The counts the confirmation dialog warns with, and the two things that make `DELETE /me` answer `409`: groups the caller is the ONLY admin of (another admin of the group, or of its parent group, keeps it administrable) and being the last site admin. The counts are what the caller can still see.
+         * @description The counts the confirmation dialog warns with, and the two things that need the member's attention: groups the caller is the ONLY admin of (another admin of the group, or of its parent group, keeps it administrable), which `DELETE /me` deletes with the account once it names them in `deleteGroupIds`, and being the last site admin, which refuses it. The counts are what the caller can still see.
          */
         get: {
             parameters: {
@@ -32219,7 +33050,7 @@ export interface paths {
         put?: never;
         /**
          * Anmeld en afsender til administratorerne i én fælles gruppe, eller til Theta.
-         * @description WITHOUT A `groupId` THE REPORT GOES TO THETA'S STAFF (OSO-1341), which is accepted only when you share no group with the person (`ReportTargets.toStaff`; with one it is 422) and emails every site admin, without the message text. WITH A `category` IT IS REPORTED AS ILLEGAL CONTENT (OSO-1594): Theta's staff whatever groups you share, never a group's admins, no `groupId` (422), a `reason` required for `other` (422), and the operator is mailed the category without the text, or each site admin when no operator address is set. ONE REPORT PER ROUTE per `(conversation, reporter, reported)`: one without a category and one with, each with its own snapshot taken when it is filed; a second on the same route is `409 conflict`. MERGES THE STANDALONE BLOCK VERB: `{block: true}` also blocks the person. Requires an `Idempotency-Key` (D13). RATE LIMITED at 10 a day (quirk D6) — the conversation is part of the dedupe key and opening one is free, so the cap is what stops a report flood. Five guards are preserved: the chosen group is RE-VALIDATED as shared (403 — without it a reporter routes a third party's private message text into an arbitrary group's admin area); a duplicate `(conversation, reporter, reported)` on the same route is refused; an evidence-free report from a conversation the reporter opened themselves is refused; an already-open case is recorded but not fanned out twice (quirk D8); and `messagesSnapshot` is FROZEN here — the reported user's own messages only, at most ten, each truncated to 1000 characters, with no message id ever written (quirk D7/Q11).
+         * @description WITHOUT A `groupId` THE REPORT GOES TO THETA'S STAFF (OSO-1341), which is accepted only when you share no group with the person (`ReportTargets.toStaff`; with one it is 422) and emails every site admin, without the message text. WITH A `category` IT IS REPORTED AS ILLEGAL CONTENT (OSO-1594): Theta's staff whatever groups you share, never a group's admins, no `groupId` (422), a `reason` required for `other` (422), and the operator's next morning mail lists the category without the text. ONE REPORT PER ROUTE per `(conversation, reporter, reported)`: one without a category and one with, each with its own snapshot taken when it is filed; a second on the same route is `409 conflict`. MERGES THE STANDALONE BLOCK VERB: `{block: true}` also blocks the person. Requires an `Idempotency-Key` (D13). RATE LIMITED at 10 a day (quirk D6) — the conversation is part of the dedupe key and opening one is free, so the cap is what stops a report flood. Five guards are preserved: the chosen group is RE-VALIDATED as shared (403 — without it a reporter routes a third party's private message text into an arbitrary group's admin area); a duplicate `(conversation, reporter, reported)` on the same route is refused; an evidence-free report from a conversation the reporter opened themselves is refused; an already-open case is recorded but not fanned out twice (quirk D8); and `messagesSnapshot` is FROZEN here — the reported user's own messages only, at most ten, each truncated to 1000 characters, with no message id ever written (quirk D7/Q11).
          */
         post: {
             parameters: {
@@ -34811,7 +35642,7 @@ export interface paths {
         put?: never;
         /**
          * Anmeld et opslag eller en kommentar til Theta som ulovligt indhold.
-         * @description OSO-1594. Goes to Theta's site admins (`GET /admin/content-reports`), never to the group's admins or moderators, who are told nothing, and mails the operator the category without the content. Anybody signed in who can READ the post or comment may file one, a member or not, a moderator too; an unreadable one is the 404 of a missing one, and your own is 403. `category: other` needs a `text` (422). One per person per post or comment: a second is `409 conflict`. It is separate from `POST /posts/{id}/flags`, so the same person may file both. Capped at 20 a day. Requires an `Idempotency-Key`, as a rule report: a retried request gets the stored receipt, not the 409.
+         * @description OSO-1594. Goes to Theta's site admins (`GET /admin/content-reports`), never to the group's admins or moderators, who are told nothing, and the operator's next morning mail lists the category without the content. Anybody signed in who can READ the post or comment may file one, a member or not, a moderator too; an unreadable one is the 404 of a missing one, and your own is 403. `category: other` needs a `text` (422). One per person per post or comment: a second is `409 conflict`. It is separate from `POST /posts/{id}/flags`, so the same person may file both. Capped at 20 a day. Requires an `Idempotency-Key`, as a rule report: a retried request gets the stored receipt, not the 409.
          */
         post: {
             parameters: {
@@ -34956,13 +35787,14 @@ export interface paths {
         };
         /**
          * Thetas kø af opslag og kommentarer anmeldt som ulovligt indhold.
-         * @description Site admins only (OSO-1594). Cursor-paged on `(createdAt DESC, id DESC)`. Read-only for now: who reported, the category, their words, which group and where the content is. Not the content, not its author, and no verdict yet (OSO-1595). A report about the reader's own content is never listed to them. A report stays listed after its group, its post or its reporter's account is deleted.
+         * @description Site admins only (OSO-1594). One item per reported post or comment, with every report on it newest first, filtered by `state` (`open` by default: any report pending; else what closed the last one; `all`), cursor-paged on `(lastReportedAt DESC, postId DESC)`. Each item has its author, the copy of what was reported, the content's state now and its pictures as they are now, signed (none once it is gone). A report about the reader's own content is never listed to them. A report stays listed after its group, its post or its reporter's account is deleted.
          */
         get: {
             parameters: {
                 query?: {
                     cursor?: string;
                     limit?: number;
+                    state?: components["schemas"]["ReportedContentStateInput"] | "all";
                 };
                 header?: never;
                 path?: never;
@@ -34977,7 +35809,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data: components["schemas"]["AdminContentReport"][];
+                            data: components["schemas"]["AdminReportedContent"][];
                             page: components["schemas"]["Page"];
                             meta: components["schemas"]["ResponseMeta"];
                         };
@@ -35086,6 +35918,594 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/content-reports/{id}/hide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Skjul anmeldt indhold som Theta.
+         * @description Site admins only (OSO-1595). `hide`/`delete`: the content is removed as Theta's (the group's moderators can neither read nor restore it), every pending report it covers is closed (a root's covers its thread), the group's own pending flags on it are closed, and the author, the group's admins and moderators and each reporter are told. The note goes to the author and the group, never to a reporter. `dismiss`: the reports of that content are closed and the reporters told. `unhide`: Theta's hide is undone, nobody is told. `409` when the content is already in that state.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StaffContentReportVerdictInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AdminContentReport"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/content-reports/{id}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Slet anmeldt indhold som Theta.
+         * @description Site admins only (OSO-1595). `hide`/`delete`: the content is removed as Theta's (the group's moderators can neither read nor restore it), every pending report it covers is closed (a root's covers its thread), the group's own pending flags on it are closed, and the author, the group's admins and moderators and each reporter are told. The note goes to the author and the group, never to a reporter. `dismiss`: the reports of that content are closed and the reporters told. `unhide`: Theta's hide is undone, nobody is told. `409` when the content is already in that state.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StaffContentReportVerdictInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AdminContentReport"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/content-reports/{id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Afvis en anmeldelse af ulovligt indhold.
+         * @description Site admins only (OSO-1595). `hide`/`delete`: the content is removed as Theta's (the group's moderators can neither read nor restore it), every pending report it covers is closed (a root's covers its thread), the group's own pending flags on it are closed, and the author, the group's admins and moderators and each reporter are told. The note goes to the author and the group, never to a reporter. `dismiss`: the reports of that content are closed and the reporters told. `unhide`: Theta's hide is undone, nobody is told. `409` when the content is already in that state.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StaffContentReportVerdictInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AdminContentReport"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/content-reports/{id}/unhide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vis indhold, Theta har skjult, igen.
+         * @description Site admins only (OSO-1595). `hide`/`delete`: the content is removed as Theta's (the group's moderators can neither read nor restore it), every pending report it covers is closed (a root's covers its thread), the group's own pending flags on it are closed, and the author, the group's admins and moderators and each reporter are told. The note goes to the author and the group, never to a reporter. `dismiss`: the reports of that content are closed and the reporters told. `unhide`: Theta's hide is undone, nobody is told. `409` when the content is already in that state.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StaffContentReportVerdictInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AdminContentReport"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -35643,7 +37063,7 @@ export interface paths {
         };
         /**
          * Gruppens modereringskø, med det anmeldte indhold indlejret.
-         * @description Cursor-paged on `(createdAt DESC, id DESC)`; `?status=` defaults to `pending` and accepts `all`. NO `total` (D4) — the count already has a home on `Group.pendingCounts.flags`. Each row embeds what was reported as a discriminated union: a live post, a live comment, or a removed row whose attachments and reactions are no longer readable. A non-moderator gets a 404 byte-identical to a group with no queue.
+         * @description Cursor-paged on `(createdAt DESC, id DESC)`; `?status=` defaults to `pending` and accepts `all`. NO `total` (D4) — the count already has a home on `Group.pendingCounts.flags`. Each row embeds what was reported as a discriminated union: a live post, a live comment, or a removed row whose attachments and reactions are no longer readable. Several flags can name the same post or comment; a verdict on any of them closes every pending one with the same ruling. A non-moderator gets a 404 byte-identical to a group with no queue.
          */
         get: {
             parameters: {
@@ -35669,6 +37089,154 @@ export interface paths {
                     content: {
                         "application/json": {
                             data: components["schemas"]["Flag"][];
+                            page: components["schemas"]["Page"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/groups/{ref}/hidden-posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Gruppens skjulte opslag og kommentarer.
+         * @description Everything the group's moderators have hidden, posts and comments, however it was hidden: a verdict in the queue or the post's own menu. Newest hide first, cursor-paged on `(hiddenAt DESC, id DESC)`, no `total` (D4). Each row says who hid it, when and why, embeds the content as the queue does, and carries `can.unhide` for `POST /posts/{id}/unhide`. A post held by approval mode, one hidden by Theta's staff and a deleted one are not listed. A non-moderator gets a 404 byte-identical to the queue's.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    /** @description Group id or slug */
+                    ref: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["HiddenPost"][];
                             page: components["schemas"]["Page"];
                             meta: components["schemas"]["ResponseMeta"];
                         };
@@ -37195,7 +38763,7 @@ export interface paths {
         head?: never;
         /**
          * Ret en begivenhed.
-         * @description PUT became PATCH (§1.7): an absent key is untouched, an explicit `null` clears. Server-owned fields answer `400 readOnlyField` BY NAME rather than being silently ignored. `groupIds`, when present, replaces the set wholesale and re-checks membership on every named group (E4). Only a title, location or time change wakes the attendees.
+         * @description PUT became PATCH (§1.7): an absent key is untouched, an explicit `null` clears. Server-owned fields answer `400 readOnlyField` BY NAME rather than being silently ignored. `groupIds`, when present, replaces the set wholesale and re-checks membership on every named group (E4). On a groupless event it moves the event into those groups for good (its organizer only): `groupless` and `listed` turn false, the discussion is re-filed under the group and its removals are dropped. Only a title, location or time change wakes the attendees.
          */
         patch: {
             parameters: {
@@ -40281,7 +41849,7 @@ export interface paths {
         put?: never;
         /**
          * Opret en konto uden invitation: send koden.
-         * @description Open sign-up (2026-11-27). Stores the name, the address and the password's hash, and mails the address a 6-digit code for `POST /signup-requests/redeem-code`. NO ACCOUNT IS CREATED HERE, and the answer is 202 for EVERY address, at the same floor, with the same mail: nothing says whether the address has an account. `data.request` is a random key for this browser: the code is spent only with it. Sending it again makes the address's earlier codes stop working. Rate limited per origin (60 an hour) and per address (5 an hour).
+         * @description Open sign-up (2026-11-27). Stores the name, the address and the password's hash, and mails the address a 6-digit code for `POST /signup-requests/redeem-code`. NO ACCOUNT IS CREATED HERE, and the answer is 202 for EVERY address, at the same floor, with the same mail: nothing says whether the address has an account. `data.request` is a random key for this browser: the code is spent only with it. Sending the form again stops the address's earlier codes — unless the body's `request` is the key of a live request for the address ("Send igen" from the same browser): then the answer is that same key, and its earlier codes keep working, the newest three at most. Rate limited per origin (60 an hour) and per address (5 an hour).
          */
         post: {
             parameters: {
@@ -40426,7 +41994,7 @@ export interface paths {
         put?: never;
         /**
          * Opret kontoen med koden fra mailen, og log ind.
-         * @description The open sign-up's code, typed back with the address it was sent to and the `request` key the form's 202 gave this browser, checked against that request, which must be the address's newest. A new address gets an ACTIVE account with the form's name and password; a never-activated one is activated and takes the password; an existing active one is signed in and its password is left alone. Answers the session. EVERY refusal is the same 401 `invalidCredentials`: no request, an expired or spent code, a wrong code, too many wrong codes today. Five wrong guesses spend a code; ten in 24 hours refuse codes for the address until the window rolls. No account is looked at before the code matches.
+         * @description The open sign-up's code, typed back with the address it was sent to and the `request` key the form's 202 gave this browser, checked against that key's live requests (up to three: "Send igen" keeps the earlier codes). A match spends all of them and uses the NEWEST one's name and password. A new address gets an ACTIVE account with them; a never-activated one is activated and takes the password; an existing active one is signed in and its password is left alone. Answers the session. EVERY refusal is the same 401 `invalidCredentials`, with `fields: [{path: "code", code}]` saying why: `signupCodeWrong`, `signupCodeExpired` (run out, spent, superseded by another key's request, or no request for the key) or `signupCodeTooManyTries`. Five wrong guesses on the key's newest request spend all its codes (each send starts the five again); ten in 24 hours refuse codes for the address until the window rolls. The reasons come from the key's own requests and the address's daily count: no account is looked at before the code matches. `personalLink`, the token of a personal invitation link the sign-up began from, makes its creator the NEW account's inviter (and tells them); a dead link is ignored.
          */
         post: {
             parameters: {
@@ -48411,6 +49979,11 @@ export interface components {
             category: components["schemas"]["IllegalContentCategoryInput"];
             text?: string | null;
         };
+        /** @enum {string} */
+        ReportedContentStateInput: "open" | "hidden" | "deleted" | "dismissed";
+        StaffContentReportVerdictInput: {
+            note?: string | null;
+        };
         CreateConversationInput: {
             recipientUserIds: EntityId<"user">[];
             bodyMarkdown?: string;
@@ -48749,11 +50322,15 @@ export interface components {
             /** @default [] */
             groupIds: EntityId<"group">[];
             label?: string;
+            message?: string;
             /** @default true */
             notifySignups: boolean;
         };
         UpdatePersonalInviteLinkBodyInput: {
-            notifySignups: boolean;
+            label?: string;
+            message?: string;
+            groupIds?: EntityId<"group">[];
+            notifySignups?: boolean;
         };
         CreateConversationInviteLinkInput: {
             replace?: boolean;
@@ -48787,6 +50364,15 @@ export interface components {
         UpdateMemberBodyInput: {
             /** @enum {string} */
             role: "member" | "moderator" | "admin";
+        };
+        SetFeedbackFaqInput: {
+            topics: {
+                name: string;
+                questions: {
+                    question: string;
+                    answer: string;
+                }[];
+            }[];
         };
         CreateFlagInput: {
             reason?: string | null;
@@ -48924,11 +50510,13 @@ export interface components {
             firstName: string;
             lastName: string;
             password: string;
+            request?: string;
         };
         SignupCodeBodyInput: {
             email: string;
             request: string;
             code: string;
+            personalLink?: string;
         };
         RegistrationBodyInput: {
             /** Format: email */
@@ -48957,6 +50545,7 @@ export interface components {
         DeleteAccountBodyInput: {
             currentPassword?: string;
             emailCode?: string;
+            deleteGroupIds?: EntityId<"group">[];
         };
         IdentityVerificationBodyInput: {
             idToken: string;
@@ -49029,6 +50618,10 @@ export interface components {
         SetDmStrangersRevokedBodyInput: {
             revoked: boolean;
         };
+        SuspendUserBodyInput: {
+            /** @enum {string} */
+            length: "7d" | "30d" | "untilLifted";
+        };
         SetMyExperimentBodyInput: {
             enabled: boolean;
         };
@@ -49072,7 +50665,7 @@ export interface components {
         ErrorField: {
             path: string;
             /** @enum {string} */
-            code: "badRequest" | "unknownParameter" | "cursorMismatch" | "scopeRequired" | "readOnlyField" | "unauthenticated" | "forbidden" | "membershipRequired" | "parentMembershipRequired" | "approvalRequired" | "verificationRequired" | "identityVerificationRequired" | "joinHeld" | "groupCreationHeld" | "userNotEligible" | "invalidCredentials" | "clientHeaderRequired" | "notFound" | "conflict" | "alreadyMember" | "lastAdmin" | "audienceChangeRemovesMembers" | "shortcodeTaken" | "eventAtCapacity" | "callInProgress" | "alreadyInCall" | "callAlreadyAnswered" | "callFull" | "idempotencyKeyReused" | "linearIssueInFlight" | "cprAlreadyBound" | "appRefused" | "gone" | "callEnded" | "versionMismatch" | "payloadTooLarge" | "unsupportedMediaType" | "validationFailed" | "groupTooDeep" | "groupCycle" | "bodyEmpty" | "attachmentNotOwned" | "anonymousNotAllowed" | "pinOutsideDenmark" | "notOwned" | "integrationNotConfigured" | "nothingToTranscribe" | "noRecipientAddress" | "emailDisabled" | "linearUnavailable" | "mediaUnreadable" | "audioTranscodeFailed" | "transcriptionUnavailable" | "videoHostUnavailable" | "appUnavailable" | "dmUnavailable" | "searchTimedOut" | "placesUnavailable" | "rateLimited" | "internalError" | "notImplemented";
+            code: "badRequest" | "unknownParameter" | "cursorMismatch" | "scopeRequired" | "readOnlyField" | "unauthenticated" | "forbidden" | "membershipRequired" | "parentMembershipRequired" | "approvalRequired" | "verificationRequired" | "identityVerificationRequired" | "joinHeld" | "groupCreationHeld" | "userNotEligible" | "invalidCredentials" | "signupCodeWrong" | "signupCodeExpired" | "signupCodeTooManyTries" | "clientHeaderRequired" | "notFound" | "conflict" | "alreadyMember" | "lastAdmin" | "audienceChangeRemovesMembers" | "shortcodeTaken" | "eventAtCapacity" | "callInProgress" | "alreadyInCall" | "callAlreadyAnswered" | "callFull" | "idempotencyKeyReused" | "linearIssueInFlight" | "cprAlreadyBound" | "appRefused" | "gone" | "callEnded" | "versionMismatch" | "payloadTooLarge" | "unsupportedMediaType" | "validationFailed" | "groupTooDeep" | "groupCycle" | "bodyEmpty" | "attachmentNotOwned" | "anonymousNotAllowed" | "pinOutsideDenmark" | "notOwned" | "integrationNotConfigured" | "nothingToTranscribe" | "noRecipientAddress" | "emailDisabled" | "linearUnavailable" | "mediaUnreadable" | "audioTranscodeFailed" | "transcriptionUnavailable" | "videoHostUnavailable" | "appUnavailable" | "dmUnavailable" | "searchTimedOut" | "placesUnavailable" | "rateLimited" | "internalError" | "notImplemented";
             message: string;
         };
         ErrorProvider: {
@@ -49087,7 +50680,7 @@ export interface components {
         };
         ErrorDetail: {
             /** @enum {string} */
-            code: "badRequest" | "unknownParameter" | "cursorMismatch" | "scopeRequired" | "readOnlyField" | "unauthenticated" | "forbidden" | "membershipRequired" | "parentMembershipRequired" | "approvalRequired" | "verificationRequired" | "identityVerificationRequired" | "joinHeld" | "groupCreationHeld" | "userNotEligible" | "invalidCredentials" | "clientHeaderRequired" | "notFound" | "conflict" | "alreadyMember" | "lastAdmin" | "audienceChangeRemovesMembers" | "shortcodeTaken" | "eventAtCapacity" | "callInProgress" | "alreadyInCall" | "callAlreadyAnswered" | "callFull" | "idempotencyKeyReused" | "linearIssueInFlight" | "cprAlreadyBound" | "appRefused" | "gone" | "callEnded" | "versionMismatch" | "payloadTooLarge" | "unsupportedMediaType" | "validationFailed" | "groupTooDeep" | "groupCycle" | "bodyEmpty" | "attachmentNotOwned" | "anonymousNotAllowed" | "pinOutsideDenmark" | "notOwned" | "integrationNotConfigured" | "nothingToTranscribe" | "noRecipientAddress" | "emailDisabled" | "linearUnavailable" | "mediaUnreadable" | "audioTranscodeFailed" | "transcriptionUnavailable" | "videoHostUnavailable" | "appUnavailable" | "dmUnavailable" | "searchTimedOut" | "placesUnavailable" | "rateLimited" | "internalError" | "notImplemented";
+            code: "badRequest" | "unknownParameter" | "cursorMismatch" | "scopeRequired" | "readOnlyField" | "unauthenticated" | "forbidden" | "membershipRequired" | "parentMembershipRequired" | "approvalRequired" | "verificationRequired" | "identityVerificationRequired" | "joinHeld" | "groupCreationHeld" | "userNotEligible" | "invalidCredentials" | "signupCodeWrong" | "signupCodeExpired" | "signupCodeTooManyTries" | "clientHeaderRequired" | "notFound" | "conflict" | "alreadyMember" | "lastAdmin" | "audienceChangeRemovesMembers" | "shortcodeTaken" | "eventAtCapacity" | "callInProgress" | "alreadyInCall" | "callAlreadyAnswered" | "callFull" | "idempotencyKeyReused" | "linearIssueInFlight" | "cprAlreadyBound" | "appRefused" | "gone" | "callEnded" | "versionMismatch" | "payloadTooLarge" | "unsupportedMediaType" | "validationFailed" | "groupTooDeep" | "groupCycle" | "bodyEmpty" | "attachmentNotOwned" | "anonymousNotAllowed" | "pinOutsideDenmark" | "notOwned" | "integrationNotConfigured" | "nothingToTranscribe" | "noRecipientAddress" | "emailDisabled" | "linearUnavailable" | "mediaUnreadable" | "audioTranscodeFailed" | "transcriptionUnavailable" | "videoHostUnavailable" | "appUnavailable" | "dmUnavailable" | "searchTimedOut" | "placesUnavailable" | "rateLimited" | "internalError" | "notImplemented";
             message: string;
             fields: components["schemas"]["ErrorField"][] | null;
             retryAfter: number | null;
@@ -50022,6 +51615,55 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             reportedBy: components["schemas"]["UserSummary"] | null;
+            /** @enum {string} */
+            status: "pending" | "handled" | "dismissed";
+            outcome: ("hidden" | "deleted") | null;
+            note: string | null;
+            handledAt: string | null;
+            /** @enum {string} */
+            contentState: "visible" | "hidden" | "staffHidden" | "deleted" | "gone";
+            snapshot: {
+                title: string | null;
+                bodyHtml: string;
+            } | null;
+            author: components["schemas"]["UserSummary"] | null;
+        };
+        /** @enum {string} */
+        ReportedContentState: "open" | "hidden" | "deleted" | "dismissed";
+        AdminContentReportEntry: {
+            id: EntityId<"contentReport">;
+            category: components["schemas"]["IllegalContentCategory"];
+            text: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            reportedBy: components["schemas"]["UserSummary"] | null;
+            /** @enum {string} */
+            status: "pending" | "handled" | "dismissed";
+            outcome: ("hidden" | "deleted") | null;
+            note: string | null;
+            handledAt: string | null;
+        };
+        AdminReportedContent: {
+            postId: EntityId<"post">;
+            /** @enum {string} */
+            kind: "post" | "comment";
+            permalink: string;
+            group: {
+                id: EntityId<"group">;
+                name: string;
+            };
+            author: components["schemas"]["UserSummary"] | null;
+            /** @enum {string} */
+            contentState: "visible" | "hidden" | "staffHidden" | "deleted" | "gone";
+            snapshot: {
+                title: string | null;
+                bodyHtml: string;
+            } | null;
+            attachments: components["schemas"]["Attachment"][];
+            state: components["schemas"]["ReportedContentState"];
+            /** Format: date-time */
+            lastReportedAt: string;
+            reports: components["schemas"]["AdminContentReportEntry"][];
         };
         ConversationCapabilities: {
             reply: boolean;
@@ -50345,7 +51987,7 @@ export interface components {
             documentCount: number;
         };
         /** @enum {string} */
-        NotificationType: "unknown" | "reaction" | "membership_approved" | "membership_request" | "group_mention" | "reply" | "invite_accepted" | "event_created" | "event_reminder" | "event_updated" | "event_cancelled" | "event_rsvp" | "event_full" | "content_flagged" | "post_rejected" | "co_comment" | "direct_message" | "dm_report" | "post_created" | "group_comment" | "invite_received" | "media_failed" | "pending_approval" | "event_mention" | "invitee_joined" | "membership_suspended" | "membership_suspension_ended" | "app_notification" | "event_editor_added" | "event_attendance_requested" | "event_attendance_approved" | "event_attendance_declined" | "joined_via_sub_group" | "group_report_resolved" | "event_post";
+        NotificationType: "unknown" | "reaction" | "membership_approved" | "membership_request" | "group_mention" | "reply" | "invite_accepted" | "event_created" | "event_reminder" | "event_updated" | "event_cancelled" | "event_rsvp" | "event_full" | "content_flagged" | "post_rejected" | "co_comment" | "direct_message" | "dm_report" | "post_created" | "group_comment" | "invite_received" | "media_failed" | "pending_approval" | "event_mention" | "invitee_joined" | "membership_suspended" | "membership_suspension_ended" | "app_notification" | "event_editor_added" | "event_attendance_requested" | "event_attendance_approved" | "event_attendance_declined" | "joined_via_sub_group" | "group_report_resolved" | "event_post" | "content_removed_by_theta" | "group_content_removed_by_theta" | "content_report_resolved" | "theta_message";
         NotificationTemplate: {
             key: string;
             params: {
@@ -50903,6 +52545,7 @@ export interface components {
         PersonalInviteLink: {
             id: EntityId<"personalInviteLink">;
             label: string | null;
+            message: string | null;
             groups: components["schemas"]["GroupSummary"][];
             signupCount: number;
             notifySignups: boolean;
@@ -50911,6 +52554,7 @@ export interface components {
         };
         PublicPersonalInviteLink: {
             inviter: components["schemas"]["Inviter"];
+            message: string | null;
             groups: components["schemas"]["RecommendedGroup"][];
         };
         Welcome: {
@@ -50990,6 +52634,20 @@ export interface components {
             descendantRemovedCount: number;
             withdrawnInviteCount: number;
             actorRemoved: boolean;
+        };
+        FeedbackFaqQuestion: {
+            question: string;
+            answer: string;
+        };
+        FeedbackFaqTopic: {
+            name: string;
+            questions: components["schemas"]["FeedbackFaqQuestion"][];
+        };
+        FeedbackFaq: {
+            topics: components["schemas"]["FeedbackFaqTopic"][];
+            can: {
+                edit: boolean;
+            };
         };
         LegacyIdResolution: {
             id: number;
@@ -51169,6 +52827,19 @@ export interface components {
             rule: components["schemas"]["GroupRuleRef"] | null;
             reportedRule: components["schemas"]["GroupRuleRef"] | null;
             can: components["schemas"]["FlagCapabilities"];
+        };
+        HiddenPostCapabilities: {
+            unhide: boolean;
+        };
+        HiddenPost: {
+            id: EntityId<"post">;
+            group: components["schemas"]["GroupSummary"];
+            /** Format: date-time */
+            hiddenAt: string;
+            reason: string | null;
+            hiddenBy: components["schemas"]["UserSummary"] | null;
+            content: components["schemas"]["FlaggedContent"] | null;
+            can: components["schemas"]["HiddenPostCapabilities"];
         };
         BannedWordCapabilities: {
             delete: boolean;
@@ -51621,6 +53292,7 @@ export interface components {
                 commentCount: number;
                 eventCount: number;
                 membershipCount: number;
+                dmMessageCount: number;
             };
             activityDays: number;
             topDays: number;
@@ -51671,6 +53343,7 @@ export interface components {
             imageUrls: string[];
             transcript: string | null;
             transcribedAt: string | null;
+            clientInfo: string | null;
             /** @enum {string} */
             status: "open" | "solved" | "ignored";
             linearIssueIdentifier: string | null;
@@ -51891,6 +53564,10 @@ export interface components {
             reviewAccount: boolean;
             dmStrangersRevoked: boolean;
             verification: components["schemas"]["AdminUserVerification"];
+            siteAdmin: boolean;
+            suspension: {
+                until: string | null;
+            } | null;
         };
         AdminDmReportCounts: {
             pending: number;

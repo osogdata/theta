@@ -32,8 +32,4 @@ export default defineMessages({
     connectedApps: "App-it atassusikkat",
     experimental: "Misiliutit",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "connectedApps",
-  ],
 });

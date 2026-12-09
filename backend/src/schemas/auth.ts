@@ -313,6 +313,14 @@ export const SignupRequestBodySchema = z
     firstName: z.string().trim().min(1, { error: () => t(authMessages).enterFirstName }).max(255),
     lastName: z.string().trim().min(1, { error: () => t(authMessages).enterLastName }).max(255),
     password: passwordField(),
+    /**
+     * "Send igen" from the same browser (2026-12-08): the key an earlier 202
+     * gave it. While that key has a live request for the address, the answer
+     * is the SAME key and its earlier codes keep working (at most three);
+     * otherwise it is ignored and a new key is minted. Optional: a client
+     * that never sends it gets today's behaviour.
+     */
+    request: z.string().min(1).max(256).optional(),
   })
   .meta({ id: "SignupRequestBody" });
 
@@ -324,6 +332,13 @@ export const SignupCodeBodySchema = z
     request: z.string().min(1).max(256),
     /** As on `POST /login-codes/redeem`: spaces are dropped, anything else is a wrong code. */
     code: z.string().min(1).max(32),
+    /**
+     * "Inviter en ven" (2026-12-04): the personal invitation link the sign-up
+     * started from. A NEW account records its creator as the inviter, who is
+     * told as the link's own sign-up would tell them. A dead or unknown link
+     * is ignored: the account is made all the same.
+     */
+    personalLink: z.string().min(1).max(256).optional(),
   })
   .meta({ id: "SignupCodeBody" });
 
@@ -437,6 +452,12 @@ export const ChangePasswordBodySchema = z
 export const DeleteAccountBodySchema = z
   .strictObject({
     ...accountProof,
+    /**
+     * The `soleAdminGroups` of `GET /me/deletion-preview` the member agreed
+     * to delete with the account. Every one of them must be named, or the
+     * deletion is `409 lastAdmin`; the ids decide nothing else.
+     */
+    deleteGroupIds: z.array(entityId("group")).max(1000).optional(),
   })
   .meta({ id: "DeleteAccountBody" });
 

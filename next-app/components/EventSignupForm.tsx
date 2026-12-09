@@ -8,6 +8,7 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
 import { useEventSignup } from "@/lib/hooks/useEvents";
 import { SignupPrivacyNote } from "@/components/SignupPrivacyNote";
+import { useSignupDraft } from "@/lib/hooks/useSignupDraft";
 import { useT } from "@/lib/i18n/client";
 import auth from "@/lib/i18n/messages/auth";
 import events from "@/lib/i18n/messages/events";
@@ -66,9 +67,11 @@ export function EventSignupForm({
   const te = useT(events);
   const ta = useT(attendance);
   const signup = useEventSignup(eventId);
-  const [firstName, setFirstName] = useState(account?.firstName ?? "");
-  const [lastName, setLastName] = useState(account?.lastName ?? "");
-  const [email, setEmail] = useState(account?.email ?? "");
+  // A stranger's are kept while they read the terms or the policy (OSO-1923); an account's are its own.
+  const draft = useSignupDraft({ account });
+  const { value: firstName, setValue: setFirstName } = draft.firstName;
+  const { value: lastName, setValue: setLastName } = draft.lastName;
+  const { value: email, setValue: setEmail } = draft.email;
   const [joinGroup, setJoinGroup] = useState(true);
   const [sent, setSent] = useState(false);
   const [resent, setResent] = useState(false);
@@ -86,6 +89,7 @@ export function EventSignupForm({
       },
       {
         onSuccess: () => {
+          draft.forget();
           setSent(true);
           setResent(again);
         },

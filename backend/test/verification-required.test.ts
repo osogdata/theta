@@ -6,6 +6,7 @@ import { config, resetConfig } from "../src/config.ts";
 import { clearJwksCache } from "../src/modules/auth/jwt.ts";
 import { runCompleteHeldJob } from "../src/modules/notifications/held-sweep.ts";
 import { runVerificationAnnouncementJob } from "../src/modules/notifications/verification-announcement.ts";
+import { runOperatorDigestJob } from "../src/modules/notifications/operator-digest.ts";
 import { verificationPolicy } from "../src/modules/verification/policy.ts";
 import { QUEUES } from "../src/modules/notifications/queue.ts";
 import { completeHeld } from "../src/routes/v1/verification-completion.ts";
@@ -819,8 +820,13 @@ describe("Verificeret af Theta", () => {
 describe("the request for a meeting", () => {
   const ask = (cookie: string, body: Record<string, unknown>) => call("POST", "/me/verification-request", cookie, body);
 
-  it("needs a reason and the consent, records when it was given, and mails the operator", async () => {
+  it("needs a reason and the consent, records when it was given, and tells the operator next morning", async () => {
     requiredFrom(PAST);
+    // One database for every file: earlier requests are not this test's.
+    await admin`UPDATE verification_requests SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
+    await admin`UPDATE feedbacks SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
+    await admin`UPDATE content_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL`;
+    await admin`UPDATE dm_reports SET operator_alerted_at = now() WHERE operator_alerted_at IS NULL AND category IS NOT NULL`;
     const lurker = await person({ name: "Ingen MitID" });
     expect((await ask(lurker.cookie, { reason: "Jeg bor i udlandet." })).statusCode).toBe(422);
     expect((await ask(lurker.cookie, { reason: "Jeg bor i udlandet.", consent: false })).statusCode).toBe(422);
@@ -834,9 +840,13 @@ describe("the request for a meeting", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.consent_at).toBeInstanceOf(Date);
 
-    const alert = outbox.ofKind("verification_request");
+    // Nothing on arrival: the weekday morning mail carries it.
+    expect(outbox.all).toHaveLength(0);
+    expect(await runOperatorDigestJob()).toEqual({ feedback: 0, verificationRequests: 1, illegalReports: 0, sent: true });
+    const alert = outbox.ofKind("operator_digest");
     expect(alert).toHaveLength(1);
     expect(alert[0]!.to).toBe("drift@theta.test");
+    expect(alert[0]!.subject).toBe("Theta: 1 anmodning om verificering");
     expect(alert[0]!.text).toContain("Ingen MitID");
     expect(alert[0]!.text).toContain(lurker.email);
     expect(alert[0]!.text).toContain("Jeg bor i udlandet.");
@@ -844,7 +854,7 @@ describe("the request for a meeting", () => {
 
     // One open request per account.
     expect((await ask(lurker.cookie, { reason: "Igen", consent: true })).statusCode).toBe(409);
-    expect(outbox.ofKind("verification_request")).toHaveLength(1);
+    expect((await runOperatorDigestJob()).verificationRequests).toBe(0);
 
     const mine = await call("GET", "/me/verification", lurker.cookie);
     expect(mine.json<{ data: { request: { reason: string } | null; isVerified: boolean } }>().data).toMatchObject({
@@ -865,7 +875,7 @@ describe("the request for a meeting", () => {
       expect(res.body).not.toContain("1234");
     }
     expect(await admin`SELECT 1 FROM verification_requests WHERE user_id = ${lurker.id}`).toHaveLength(0);
-    expect(outbox.ofKind("verification_request")).toHaveLength(0);
+    expect(outbox.all).toHaveLength(0);
     expect((await ask(lurker.cookie, { reason: "Jeg har ikke MitID.", consent: true })).statusCode).toBe(201);
   });
 

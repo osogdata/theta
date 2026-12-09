@@ -26,10 +26,10 @@ export default defineMessages({
     couldNotSave: "Could not save the picture.",
   },
   kl: {
-    open: "QR-kode",
-    title: "Linkimut QR-kode",
+    open: "QR-kodi",
+    title: "Linkimut QR-kodi",
     help: "Kode allagarsiissummut imaluunniit allakkamut ikkuguk. Oqarasuaammik scannerisoq linkinnut pissaaq.",
-    alt: (name) => (name ? `QR-kode: ${name}` : "Qaaqqusissummut linkimut QR-kode"),
+    alt: (name) => (name ? `QR-kodi: ${name}` : "Qaaqqusissummut linkimut QR-kodi"),
     downloadPng: "PNG aajuk",
     downloadSvg: "SVG aajuk",
     formats: "PNG oqarasuaammut qarasaasiamullu. SVG naqitassanut.",

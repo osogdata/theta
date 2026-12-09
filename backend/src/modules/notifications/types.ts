@@ -210,7 +210,44 @@ export const NOTIFICATION_TYPES = {
    * the generic post arm with `data.event_id`). Group events keep NP7.
    */
   eventPost: 1034,
+  /**
+   * THETA'S STAFF REMOVED YOUR POST OR COMMENT (OSO-1595). It was reported to
+   * Theta as illegal content and the staff hid or deleted it. To the author:
+   * which removal, the category and the staff's note, never who reported.
+   * Bell only here; the author's own email is sent beside it, at once
+   * (`modules/moderation/staff-removal.ts`). Links to `/afgoerelser/{id}`,
+   * like `postRejected`. No actor.
+   */
+  contentRemovedByTheta: 1035,
+  /**
+   * THETA'S STAFF REMOVED SOMETHING IN YOUR GROUP (OSO-1595). To the group's
+   * admins and moderators (parent-group admins too), so they know a decision
+   * was made in their group that they cannot undo. The author's name, the
+   * category and the staff's note; NEVER the content and never who reported.
+   * Bell only. No actor.
+   */
+  groupContentRemovedByTheta: 1036,
+  /**
+   * THETA'S STAFF CLOSED YOUR REPORT OF A POST OR COMMENT (OSO-1595). Removed
+   * or not; never the staff's note. Bell only, like `groupReportResolved`.
+   */
+  contentReportResolved: 1037,
+  /**
+   * A MESSAGE FROM THETA: a sentence Theta's staff wrote (at most 200
+   * characters) and a path on Theta to open, sent to a list of people from a
+   * one-off tool (`tools/theta-message.ts`, `modules/notifications/
+   * theta-message.ts`). Shown under Theta's name and logo, as a connected app's
+   * message is under the app's. No actor, no group. Bell and push, never
+   * mailed, and behind the `activity` switch like `appNotification`.
+   */
+  thetaMessage: 1038,
 } as const satisfies Record<string, number>;
+
+/** The name a `thetaMessage` is shown under, in every language. */
+export const THETA_NAME = "Theta";
+
+/** The logo it is shown with: the app icon, a path the web app serves. */
+export const THETA_LOGO_PATH = "/icon-192.png";
 
 export type NotificationTypeName = keyof typeof NOTIFICATION_TYPES;
 export type NotificationTypeId =
@@ -308,6 +345,10 @@ export const WIRE_NAMES: Record<NotificationTypeName, string> = {
   joinedViaSubGroup: "joined_via_sub_group",
   groupReportResolved: "group_report_resolved",
   eventPost: "event_post",
+  contentRemovedByTheta: "content_removed_by_theta",
+  groupContentRemovedByTheta: "group_content_removed_by_theta",
+  contentReportResolved: "content_report_resolved",
+  thetaMessage: "theta_message",
 };
 
 /**
@@ -416,6 +457,8 @@ export const BELL_TYPES: readonly NotificationTypeName[] = [
   "membershipSuspensionEnded",
   // Contracts §4: a connected app's own sentence. The bell is where it lives.
   "appNotification",
+  // Theta's own message, like a connected app's.
+  "thetaMessage",
   // OSO-1228: a grant to you, like `membershipApproved`.
   "eventEditorAdded",
   // Invite-only events: a request is something an editor has to act on, and
@@ -429,6 +472,10 @@ export const BELL_TYPES: readonly NotificationTypeName[] = [
   "groupReportResolved",
   // OSO-1643: the news of a groupless event's discussion.
   "eventPost",
+  // OSO-1595: Theta's decisions about reported content, bell only.
+  "contentRemovedByTheta",
+  "groupContentRemovedByTheta",
+  "contentReportResolved",
   // OSO-991: pushed, so findable again. Sign-ups collapse by event
   // (GROUPABLE_BY_EVENT_TYPES).
   ...RSVP_FOLLOWING_EVENT_TYPES,
@@ -582,7 +629,12 @@ export const EVENT_TYPES: readonly NotificationTypeName[] = [
  * promised receipt must still reach. Only `notify()` (and `notifyMany`, which calls it) honours it:
  * `notifyBatch` and `pushAllowedNow` do not (the one exempt type uses neither).
  */
-export const GROUP_OVERRIDE_EXEMPT_TYPES: readonly NotificationTypeName[] = ["groupReportResolved"];
+export const GROUP_OVERRIDE_EXEMPT_TYPES: readonly NotificationTypeName[] = [
+  "groupReportResolved",
+  // OSO-1595: Theta's decision about your content, and its answer to your report.
+  "contentRemovedByTheta",
+  "contentReportResolved",
+];
 
 export const BELL_TYPE_IDS = idsOf(BELL_TYPES);
 export const GROUP_OVERRIDE_EXEMPT_TYPE_IDS = new Set(idsOf(GROUP_OVERRIDE_EXEMPT_TYPES));
@@ -674,6 +726,9 @@ export const PREFERENCE_GROUP: Partial<
   membershipSuspended: "moderation",
   membershipSuspensionEnded: "moderation",
   groupReportResolved: "moderation",
+  contentRemovedByTheta: "moderation",
+  groupContentRemovedByTheta: "moderation",
+  contentReportResolved: "moderation",
   directMessage: "messages",
   // ONE category for BOTH new types, account-wide. The posts-versus-comments
   // split is a per-group distinction (see GROUP_OVERRIDE_FIELD) and nobody
@@ -699,6 +754,7 @@ export const PREFERENCE_GROUP: Partial<
   mediaFailed: "activity",
   inviteeJoined: "invites",
   appNotification: "activity",
+  thetaMessage: "activity",
 };
 
 /**

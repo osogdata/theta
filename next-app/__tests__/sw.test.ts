@@ -411,7 +411,7 @@ describe("sw.js — pages that are never cached (OSO-1616)", () => {
   const CACHED = [
     "afgoerelser", "anmeld", "begivenheder", "beskeder", "boernesikkerhed", "feed", "feedback",
     "gruppe-kanal", "grupper", "hent-appen", "inviter", "kort", "notifikationer", "om", "opslag",
-    "privatlivspolitik", "profil", "soeg", "tilgaengelighed", "velkommen",
+    "privatlivspolitik", "profil", "soeg", "tilgaengelighed", "velkommen", "vilkaar-for-brug",
   ];
   const NOT_CACHED = [
     // A one-time credential in the address.

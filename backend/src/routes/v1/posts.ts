@@ -1355,6 +1355,7 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
                       ? `Regel ${rule.position}: ${rule.title}`
                       : "Skjult af en moderator"))
                 : null,
+              hide ? user.id : null,
             );
             if (subject.parentId != null) {
               await contentRepo.refreshThreadCounters(ctx, subject.rootId, {

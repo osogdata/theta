@@ -1,4 +1,4 @@
-import { defineMessages } from "../core";
+import { defineMessages, klCase } from "../core";
 
 /**
  * GROUPLESS EVENTS (OSO-1643), the app's words: the form's Begivenhedstype
@@ -60,28 +60,28 @@ export default defineMessages({
   },
   // Drafts after docs/i18n/glossary-kl.md (pisussaq, peeruk, aaqqissuussisoq), not reviewed.
   kl: {
-    // OSO-1714: the Danish, shown until reviewed (klPending).
-    eventType: "Begivenhedstype",
-    personal: "Personlig",
-    groupEvent: "Gruppebegivenhed",
-    eventTypeInfo: "Hvad er forskellen?",
-    personalExplained: "Personlig: Du er selv arrangør, og begivenheden hører ikke til en gruppe. Alle med linket kan se den og tilmelde sig, og du vælger, om den også vises på Theta.",
-    groupEventExplained: "Gruppebegivenhed: Begivenheden hører til en af dine grupper, og gruppens medlemmer kan se den og tilmelde sig.",
-    groupSearch: "Søg efter en gruppe",
+    // OSO-1714: unreviewed Greenlandic drafts (round 4); Danish is shown until reviewed (klPending).
+    eventType: "Pisussap suussusaa",
+    personal: "Namminerisaq",
+    groupEvent: "Eqimattami pisussaq",
+    eventTypeInfo: "Assigiinngissutaat sunaava?",
+    personalExplained: "Namminerisaq: Illit nammineq aaqqissuussisuuvutit, pisussarlu eqimattamut atanngilaq. Linkeqartut tamarmik takusinnaavaat nalunaarsinnaallutillu, Theta-milu aamma takutinneqassanersoq illit aalajangissavat.",
+    groupEventExplained: "Eqimattami pisussaq: Pisussaq eqimattat ilaasortaaffigisavit arlaannut atavoq, eqimattallu ilaasortaasa takusinnaavaat nalunaarsinnaallutillu.",
+    groupSearch: "Eqimattamik ujarlerit",
     visibility: "Kikkut nassaarisinnaavaat?",
-    linkOnly: "Linkimik pigisallit kisimik",
+    linkOnly: "Linkeqartut kisimik",
     listed: "Theta-mi takutiguk",
-    linkOnlyNote: "Linkimik pigisallit kisimik pisussaq nassaarisinnaavaat, Theta-mi takutinngikkukku.",
-    listedNote: "Pisussaq Theta-mi pisussat tamanut ammasut allat peqatigalugit takutinneqassaaq. Linkimik pigisallit tamarmik suli ammarsinnaavaat.",
+    linkOnlyNote: "Linkeqartut kisimik pisussaq nassaarisinnaavaat, Theta-mi takutinngikkukku.",
+    listedNote: "Pisussaq Theta-mi pisussat tamanut ammasut allat ilagalugit takutinneqassaaq. Linkeqartut tamarmik suli ammarsinnaavaat.",
     removedFromEvent: "Aaqqissuussisup pisussamit peerpaatit.",
     removeFromEvent: "Pisussamit peeruk",
     removeFromEventOf: (name) => `${name} pisussamit peeruk`,
-    removeConfirm: (name) => `${name} pisussamit peerniarpiuk? Utertinngikkukku nalunaarsinnaajunnaassaaq oqallinnerlu atuarsinnaajunnaassallugu.`,
+    removeConfirm: (name) => `${name} pisussamit peerniarpiuk? Peqqissiminngikkuit ${name} nalunaaqqissinnaanngilaq oqallinnerlu atuarsinnaanagu.`,
     removed: "Peerneqartut",
-    undo: "Utertiguk",
-    undoOf: (name) => `${name} utertiguk`,
-    removeFailed: "Peerneqarsinnaanngilaq. Misileeqqigit.",
-    undoFailed: "Utertinneqarsinnaanngilaq. Misileeqqigit.",
+    undo: "Peqqissimigit",
+    undoOf: (name) => `Peqqissimigit: ${klCase(name, "-p", "-ip")} peerneqarnera`,
+    removeFailed: "Inuk peerneqarsinnaanngilaq. Misileeqqigit.",
+    undoFailed: "Peqqissimissutigineqarsinnaanngilaq. Misileeqqigit.",
     searchAttendees: "Peqataasumik ujarlerit",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).

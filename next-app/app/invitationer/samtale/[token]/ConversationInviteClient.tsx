@@ -108,7 +108,7 @@ export default function ConversationInviteClient() {
   return (
     <InvitationShell>
       <InvitationChatHero chatName={conversationName ? t.theGroupChat(conversationName) : t.aGroupChat} inviter={inviter}>
-        <p className="text-sm font-light text-foreground text-center">{t.peopleIn(participantCount)}</p>
+        <p className="text-sm font-normal text-foreground text-center">{t.peopleIn(participantCount)}</p>
       </InvitationChatHero>
 
       {!me ? (

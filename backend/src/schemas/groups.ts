@@ -218,6 +218,7 @@ export const PendingCountsSchema = z
   .object({
     /** Applications awaiting approval. */
     requests: z.number().int().nonnegative(),
+    /** Posts and comments with an open report: several reports of one count once, as the queue shows them. */
     flags: z.number().int().nonnegative(),
     spamReports: z.number().int().nonnegative(),
   })

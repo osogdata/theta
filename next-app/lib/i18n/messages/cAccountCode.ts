@@ -26,8 +26,4 @@ export default defineMessages({
     sendAgain: "Nassiuteqqiguk",
     sendFailed: "Kodi nassiunneqarsinnaanngilaq. Misileeqqigit.",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "code", "sendAgain", "sendFailed",
-  ],
 });

@@ -26,6 +26,7 @@ import cm from "@/lib/i18n/messages/cGroup";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import { scrollBehavior } from "@/lib/scrollBehavior";
 import { useVerificationGate } from "@/lib/hooks/useVerification";
+import { SECTION_PAGE_TITLE } from "@/components/ui/PageHeader";
 
 const DEFAULT_STATE: GrupperUrlState = { view: "grid", q: "", sort: DEFAULT_SORT, publicOnly: false, at: null, open: null };
 
@@ -269,7 +270,7 @@ function GrupperHead({
     <>
       <div className="flex items-start justify-between gap-3 mb-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-foreground">{t.exploreGroups}</h1>
+          <h1 className={SECTION_PAGE_TITLE}>{t.exploreGroups}</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
             {t.exploreIntro}
           </p>

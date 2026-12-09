@@ -9,6 +9,7 @@ import m from "@/lib/i18n/messages/cGroup";
 import { GroupInitial } from "@/components/GroupInitial";
 import { cookedToPlainText } from "@/lib/processCooked";
 import { cn } from "@/components/ui/cn";
+import { RetryImg } from "@/components/ui/RetryImg";
 import { NEAREST_WHOLE, PATH_SEPARATOR, spokenPath } from "@/lib/groupAncestry";
 
 /** Exhaustive by TYPE: a fourth privacy level stops this file compiling. */
@@ -97,6 +98,7 @@ export function GroupCard({
   const description = group.descriptionHtml ? cookedToPlainText(group.descriptionHtml) : null;
   const Heading = headingLevel === 2 ? "h2" : "h3";
 
+  const initials = <GroupInitial id={group.id} name={group.name} cover className={`w-full ${COVER_ASPECT_CLASS} text-4xl font-bold`} />;
   return (
     <Link
       href={`/grupper/${group.slug}`}
@@ -115,13 +117,10 @@ export function GroupCard({
         bug as the create-group preview, one screen over.
       */}
       {group.coverImageUrl ? (
-        <img
-          src={group.coverImageUrl}
-          alt=""
-          className={`w-full ${COVER_ASPECT_CLASS} object-cover`}
-        />
+        // A cover that fails twice is the initials, as a group with none.
+        <RetryImg src={group.coverImageUrl} alt="" className={`w-full ${COVER_ASPECT_CLASS} object-cover`} fallback={initials} />
       ) : (
-        <GroupInitial id={group.id} name={group.name} cover className={`w-full ${COVER_ASPECT_CLASS} text-4xl font-bold`} />
+        initials
       )}
       <div className="p-3">
         <ParentGroupChip ancestors={group.ancestors} wrap={wrapName} className="py-0.5 mb-1" />

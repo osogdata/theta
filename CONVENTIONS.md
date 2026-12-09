@@ -341,15 +341,10 @@ again when the PR's description is edited. Two checks:
     rules. jsdom draws nothing, so contrast, target size and landmarks are
     left to the other checks. A new main part gets a file there too.
 
-  What no machine can check is the **checklist** in the PR description
-  (`.github/pull_request_template.md`): one line each for keyboard, screen
-  reader, colour, zoom, hover pop-ups, predictability, forms, time and motion,
-  and text. The author tests their change and ticks every line, or ticks only
-  "This PR changes nothing anyone sees or hears". (A bot's PR, such as a
-  dependency update, skips the checklist; every automatic check still
-  blocks it.) A PR opened without the
-  template fails, and the log prints the section to paste in. Editing the
-  description re-runs the check.
+  Only machines judge: there is no checklist for the PR's author to tick.
+  A criterion no machine checks yet stands in the job summary's table as
+  ⚪ "No machine checks this yet" (`open` in `scripts/a11y/wcag-map.mjs`);
+  a new scan or test that guards it replaces that mark.
 
   **To fix a failure**, read the message: it names the rule, the WCAG
   criterion, the file and line, why it matters and the fix. For a lint error,
@@ -621,7 +616,7 @@ bill and removes no coverage.
 | **CI Frontend** | `next-app/**`, `packages/api-client/**`, the root lockfile and `pnpm-workspace.yaml` | typecheck, lint, `test:coverage` (coverage-gated, not a bare `test`), ratchets, build — ~5 billed min |
 | **CI Backend** | `backend/**` | typecheck + the full vitest suite against real Postgres — ~6 billed min |
 | **CI Contract** | `backend/**`, `packages/api-client/**`, `scripts/ci/**` | the four contract gates, then `scripts/ci/semgrep-raw-sql.sh` (no built text in `sql.raw()`, `.execute()` or `.unsafe()`; rules in `backend/semgrep/raw-sql.yaml`) — ~1 billed min |
-| **CI Accessibility** | every PR, no path filter | `Accessibility AA` (blocking: every WCAG 2.1 A/AA criterion, by scans, jsx-a11y lint, axe on rendered parts, two source tests and the PR checklist) and `Theta accessibility rules` (red, not blocking) — see [Accessibility rules CI enforces](#accessibility-rules-ci-enforces); ~3 billed min |
+| **CI Accessibility** | every PR, no path filter | `Accessibility AA` (blocking: every WCAG 2.1 A/AA criterion, by scans, jsx-a11y lint, axe on rendered parts and two source tests) and `Theta accessibility rules` (red, not blocking) — see [Accessibility rules CI enforces](#accessibility-rules-ci-enforces); ~3 billed min |
 | **CI User guide** | `next-app/**`, `mobile/**`, `scripts/check-user-guide*` | red, not required, when a PR renames a label the user guide names and neither updates the guide nor says `user-guide: unaffected`; a notice on screens it shows; see [The user guide](#the-user-guide); ~1 billed min |
 
 Lint gates on **errors only**; warnings print but do not fail.

@@ -33,13 +33,13 @@ export default defineMessages({
   kl: {
     postAuthor: "Allagarsiussap allattua",
     writingAnonymously: "Ateqanngitsutut allapputit, allagarsiussaq ateqanngimmat.",
-    nameTitle: "Ateqarlutit oqaaseqassaviit?",
-    nameBody: "Taava allat takusinnaavaat allagarsiussaq allagigit.",
+    nameTitle: "Atit atorlugu oqaaseqassavit?",
+    nameBody: "Taava allat takusinnaavaat allagarsiussaq illit allakkit.",
     nameConfirm: "Atera atoruk",
-    reactTitle: "Ateqarlutit qisuariassaviit?",
+    reactTitle: "Atit atorlugu qisuariassavit?",
     reactBody: "Qisuariarnerit ateqanngitsuunngillat. Allat takusinnaavaat qisuariartutit.",
     reactConfirm: "Qisuariarit",
-    anonymousRefused: "Eqimattap oqaaseqaatit ateqanngitsut akuerijunnaarpai. Oqaaseqaatit atinnik takutinneqassaaq.",
+    anonymousRefused: "Eqimattap oqaaseqaatit ateqanngitsut akuerijunnaarpai. Oqaaseqaatit atit atorlugu takutinneqassaaq.",
   },
   // Greenlandic not yet reviewed: shown in Danish.
   klPending: [

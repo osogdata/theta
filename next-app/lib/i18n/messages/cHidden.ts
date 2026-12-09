@@ -27,14 +27,10 @@ export default defineMessages({
   },
   kl: {
     hidden: "Isertorneqarpoq",
-    whyTitle: "Sooq isertorneqarpa?",
+    whyTitle: "Sooq isertuunneqarpa?",
     whoSees: "Allattup eqimattallu aqutsisuisa nakkutilliisuisalu kisimik takusinnaavaat.",
-    why: "Akuerineqarnissamik utaqqivoq, eqimattap ilaasortat allagarsiussaat oqaaseqaataallu saqqummertinnagit akuerisarmagit, imaluunniit aqutsisumit nakkutilliisumilluunniit isertorneqarpoq.",
+    why: "Akuerineqarnissamik utaqqivoq, eqimattami ilaasortat allagarsiussat oqaaseqaatillu saqqummertinnagit akuereqqaartarmatigit imaluunniit aqutsisumit nakkutilliisumilluunniit isertuunneqarallarpoq.",
     approvalGroup: "Allagarsiussat saqqummertinnagit akuerineqartarput",
     approvalGroupHelp: "Ilaasortat allagarsiussaat oqaaseqaataallu aqutsisumit nakkutilliisumilluunniit akuerineqarnissaasa tungaanut allanit takuneqarsinnaanngillat.",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "approvalGroup", "approvalGroupHelp", "whoSees", "why", "whyTitle",
-  ],
 });

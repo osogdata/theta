@@ -44,6 +44,7 @@ export async function requireReadableThread(
     parentId: number | null;
     rootId: number;
     hiddenAt: Date | null;
+    staffHiddenAt: Date | null;
     authorId: number | null;
   },
   viewer: PostViewer,

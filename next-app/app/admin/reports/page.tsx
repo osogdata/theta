@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { getStaffDmReports, resolveStaffDmReport, type AdminDmReport } from "@/lib/api/dmReports";
 import { useSetDmStrangersRevoked } from "@/lib/hooks/useAdminUserInvites";
@@ -11,8 +13,15 @@ import {
   useStaffDmReportCount,
   useStaffGroupReportCount,
 } from "@/lib/hooks/useStaffDmReports";
-import { getStaffContentReports, type AdminContentReport } from "@/lib/api/contentReports";
+import {
+  getStaffReportedContent,
+  REPORTED_CONTENT_FILTERS,
+  type ReportedContentFilter,
+} from "@/lib/api/contentReports";
 import illegalMessages from "@/lib/i18n/messages/illegalReport";
+import staffVerdictMessages from "@/lib/i18n/messages/staffVerdicts";
+import { CHOSEN_FILL } from "@/components/ui/forcedColors";
+import { ReportedContentCard } from "./ReportedContentCard";
 import { getStaffGroupReports, resolveStaffGroupReport, type AdminGroupReport } from "@/lib/api/groupReports";
 import { GroupCloseControls } from "./GroupCloseControls";
 import { TimeAgo } from "@/components/TimeAgo";
@@ -43,11 +52,11 @@ import { PHONE_HIDDEN_TITLE } from "@/components/SectionPageTitle";
  * and the same "Markér som behandlet" / "Afvis" with a note, and "Luk gruppen"
  * / "Genåbn gruppen" (OSO-1722, `GroupCloseControls`).
  *
- * First, the posts and comments reported as illegal content (OSO-1594): who
- * reported, the category, their words, the group and a link to the content.
- * A plain list for now, with nothing to close and so no tabs and no count in
- * the menu (the verdicts are OSO-1595). A message reported as illegal is in
- * the list under it, with its category.
+ * First, the posts and comments reported as illegal content (OSO-1594): one
+ * card per post or comment with every report on it, its pictures and Theta's
+ * verdict (OSO-1595), filtered by state and starting on the open ones. No
+ * count in the menu. A message reported as illegal is in the list under it,
+ * with its category.
  */
 export default function AdminReportsPage() {
   const t = useT(m);
@@ -130,58 +139,88 @@ export default function AdminReportsPage() {
   );
 }
 
-/** The reports of illegal content, newest first: read, not closed (OSO-1595 brings the verdicts). */
+/** `?fane=` to a filter; anything else is the open ones. */
+function contentFilter(fane: string | null | undefined): ReportedContentFilter {
+  return REPORTED_CONTENT_FILTERS.find((f) => f === fane) ?? "open";
+}
+
+/**
+ * The posts and comments reported as illegal, one card each, newest report
+ * first, with Theta's verdict (OSO-1595). THE FILTER LIVES IN THE ADDRESS
+ * (`?fane=`, none for the open ones), as on a group's moderation queue.
+ */
 function ContentReports() {
-  const ti = useT(illegalMessages);
+  const t = useT(staffVerdictMessages);
   const td = useT(dmQueueMessages);
+  const initial = useSearchParams()?.get("fane");
+  const [filter, setFilterState] = useState<ReportedContentFilter>(() => contentFilter(initial));
+  const setFilter = (next: ReportedContentFilter) => {
+    setFilterState(next);
+    const url = new URL(window.location.href);
+    if (next === "open") url.searchParams.delete("fane");
+    else url.searchParams.set("fane", next);
+    window.history.replaceState(window.history.state, "", url);
+  };
   const { data, isLoading, isError, hasNextPage, fetchNextPage, isFetchingNextPage } = useInfiniteQuery({
-    queryKey: [...STAFF_CONTENT_REPORTS_KEY, "list"],
+    queryKey: [...STAFF_CONTENT_REPORTS_KEY, "list", filter],
     initialPageParam: null as string | null,
-    queryFn: ({ pageParam }) => getStaffContentReports(pageParam),
+    queryFn: ({ pageParam }) => getStaffReportedContent(filter, pageParam),
     getNextPageParam: (last) => (last.hasMore ? last.nextCursor : undefined),
   });
   const gate = useLoadGate(!isLoading);
-  const reports = data?.pages.flatMap((page) => page.items) ?? [];
-  if (!gate.show) return <Loader fill={false} className="px-4" />;
-  if (isError) return <p role="alert" className="text-center text-destructive text-sm py-12">{td.loadFailed}</p>;
-  if (reports.length === 0) return <p className="text-center text-subtle-foreground text-sm py-12">{ti.noContentReports}</p>;
+  const items = data?.pages.flatMap((page) => page.items) ?? [];
   return (
     <>
-      <ul className="divide-y divide-muted">
-        {reports.map((report) => (
-          <li key={report.id} className="p-4">
-            <ContentReportHead report={report} />
-          </li>
-        ))}
-      </ul>
-      {hasNextPage && (
-        <div className="p-4 text-center">
-          <Button variant="secondary" onClick={() => void fetchNextPage()} disabled={isFetchingNextPage}>
-            {isFetchingNextPage ? td.loading : td.loadMore}
-          </Button>
+      <div className="p-4 pb-0">
+        {/* Grounds are thrown away in Windows high contrast: there the row gets
+            an edge and the chosen filter the system's selection colours. Wraps
+            rather than running past the card (WCAG 1.4.12). */}
+        <div
+          role="group"
+          aria-label={t.filterLabel}
+          className="flex flex-wrap gap-1 bg-muted rounded-lg p-1 forced-colors:border forced-colors:border-[color:CanvasText]"
+        >
+          {REPORTED_CONTENT_FILTERS.map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setFilter(f)}
+              aria-pressed={filter === f}
+              className={`flex-1 text-xs font-medium px-3 py-1.5 rounded-md transition-colors ${
+                filter === f
+                  ? `bg-surface text-foreground shadow-sm ${CHOSEN_FILL}`
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {t.filter(f)}
+            </button>
+          ))}
         </div>
+      </div>
+      {!gate.show ? (
+        <Loader fill={false} className="px-4" />
+      ) : isError ? (
+        <p role="alert" className="text-center text-destructive text-sm py-12">{td.loadFailed}</p>
+      ) : items.length === 0 ? (
+        <p className="text-center text-subtle-foreground text-sm py-12">{t.empty(filter)}</p>
+      ) : (
+        <>
+          <ul className="divide-y divide-muted">
+            {items.map((item) => (
+              <li key={item.postId} className="p-4">
+                <ReportedContentCard item={item} />
+              </li>
+            ))}
+          </ul>
+          {hasNextPage && (
+            <div className="p-4 text-center">
+              <Button variant="secondary" onClick={() => void fetchNextPage()} disabled={isFetchingNextPage}>
+                {isFetchingNextPage ? td.loading : td.loadMore}
+              </Button>
+            </div>
+          )}
+        </>
       )}
-    </>
-  );
-}
-
-/** Who reported a post or a comment as illegal, when, where, the category, their words, and the way to it. */
-function ContentReportHead({ report }: { report: AdminContentReport }) {
-  const ti = useT(illegalMessages);
-  const td = useT(dmQueueMessages);
-  const reporter = personNameIn(useLocale())(report.reportedBy);
-  const comment = report.kind === "comment";
-  return (
-    <>
-      <p className="font-semibold text-sm text-foreground">
-        {comment ? ti.reportedComment(reporter, report.group.name) : ti.reportedPost(reporter, report.group.name)}
-      </p>
-      <p className="text-xs text-subtle-foreground mt-1">{td.reportedAt(<TimeAgo date={report.createdAt} />)}</p>
-      <p className="text-sm text-foreground mt-2">{ti.category(report.category)}</p>
-      {report.text && <p className="text-sm italic text-muted-foreground mt-1 whitespace-pre-wrap break-words">{report.text}</p>}
-      <Link href={report.permalink} className="inline-block mt-2 text-xs font-medium text-primary hover:underline">
-        {comment ? ti.openComment : ti.openPost}
-      </Link>
     </>
   );
 }

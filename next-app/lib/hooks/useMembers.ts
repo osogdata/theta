@@ -260,6 +260,24 @@ export function useRemovalPreview(ref: string, userId: number, options: { enable
 }
 
 /**
+ * One person's membership, with its `can`: the moderation queue reads the
+ * author of a flagged item to know which sanctions to offer. Under the members
+ * prefix, so a sanction made anywhere refreshes it. A 404 (they left, or were
+ * never a member) is an answer, not a failure to retry.
+ */
+export function useV1Member(ref: string, userId: number | null) {
+  return useQuery({
+    queryKey: ["v1", "members", ref, "one", userId],
+    queryFn: () =>
+      thetaApi.http
+        .GET("/groups/{ref}/members/{userId}", { params: { path: { ref, userId: userId! } } })
+        .then(dataOf<Membership>),
+    enabled: userId !== null,
+    retry: retryUnlessRefused,
+  });
+}
+
+/**
  * The viewer's own settings for a group: favourite, flag notifications, and
  * `hasVisited`.
  *

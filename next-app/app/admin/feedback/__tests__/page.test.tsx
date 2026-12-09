@@ -36,6 +36,7 @@ function feedback(over: Record<string, unknown>) {
     imageUrls: [] as string[],
     transcript: null,
     transcribedAt: null,
+    clientInfo: null as string | null,
     createdAt: "2026-08-01T10:00:00Z",
     status: "open",
     linearIssueIdentifier: null,
@@ -53,7 +54,7 @@ function feedback(over: Record<string, unknown>) {
   };
 }
 
-const OPEN = feedback({ id: 1, message: "Knappen virker ikke" });
+const OPEN = feedback({ id: 1, message: "Knappen virker ikke", clientInfo: "Safari 18 · iOS" });
 const SOLVED = feedback({ id: 2, message: "Det er fikset nu", status: "solved" });
 const IGNORED = feedback({ id: 3, message: "Ikke relevant", status: "ignored" });
 
@@ -160,6 +161,13 @@ describe("AdminFeedbackPage", () => {
     await screen.findByText("Knappen virker ikke");
     expect(requestedStatuses).toEqual(["open"]);
     expect(screen.queryByRole("button", { name: /Det er fikset nu/ })).not.toBeInTheDocument();
+  });
+
+  it("shows the device the member sent along, and nothing for one who did not", async () => {
+    renderPage();
+    await screen.findByText("Knappen virker ikke");
+    expect(screen.getByText("Enhed: Safari 18 · iOS")).toBeInTheDocument();
+    expect(screen.getAllByText(/^Enhed:/)).toHaveLength(1);
   });
 
   it("requests the chosen status from the server when filtering", async () => {

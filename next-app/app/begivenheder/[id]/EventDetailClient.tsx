@@ -661,8 +661,9 @@ export default function EventDetailClient({
         </Card>
       )}
 
-      {/* An event with no group (OSO-1643) is in none: no card for them. */}
-      {!event.groupless && (
+      {/* An event with no group (OSO-1643) is in none: the card is for its
+          organiser alone, to move it into one, for good. */}
+      {(!event.groupless || event.can.manageEditors) && (
       <Card className="p-4 sm:p-6">
         <div className="flex items-center justify-between gap-3 mb-3 min-h-9">
           <h2 className="font-bold text-foreground">{t.groups}</h2>
@@ -670,11 +671,19 @@ export default function EventDetailClient({
               co-editor's: the server takes `groupIds` only with
               `can.manageEditors` (OSO-1228). */}
           {event.can.manageEditors && editing === null && (
-            <EditButton label={t.editGroups} onClick={() => setEditing("groups")} />
+            event.groupless ? (
+              <Button size="md" variant="outline" onClick={() => setEditing("groups")}>
+                {tGroupless.moveToGroup}
+              </Button>
+            ) : (
+              <EditButton label={t.editGroups} onClick={() => setEditing("groups")} />
+            )
           )}
         </div>
         {editing === "groups" ? (
           <EventComposer open section="groups" editEvent={event} onClose={stopEditing} />
+        ) : event.groupless ? (
+          <p className="text-sm text-muted-foreground">{tGroupless.noGroup}</p>
         ) : (
         <div className="flex flex-wrap gap-2">
           {event.groups.map((g) => (

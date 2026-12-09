@@ -40,6 +40,7 @@ export default defineMessages({
     summaryImages: (who: string, n: number) => `${who}: ${n} ${n === 1 ? "billede" : "billeder"}`,
     collapse: "Fold sammen",
     voiceMessage: "Stemmebesked",
+    device: (info: string) => `Enhed: ${info}`,
     transcribing: "Transskriberer…",
     transcribeAgain: "Transskribér igen",
     transcribe: "Transskribér",
@@ -137,6 +138,7 @@ export default defineMessages({
     summaryImages: (who, n) => `${who}: ${n} ${plural(n, "image", "images")}`,
     collapse: "Collapse",
     voiceMessage: "Voice message",
+    device: (info) => `Device: ${info}`,
     transcribing: "Transcribing…",
     transcribeAgain: "Transcribe again",
     transcribe: "Transcribe",
@@ -295,5 +297,8 @@ export default defineMessages({
     linkNotFound: "Linear has no issue with that number.",
     linkAlreadyLinked: "This feedback is already linked to another issue.",
     linkFailed: "Couldn't link the feedback to the issue.",
+    device: (info) => `Device: ${info}`,
   },
+  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
+  klPending: ["device"],
 });

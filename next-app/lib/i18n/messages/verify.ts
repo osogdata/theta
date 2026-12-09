@@ -62,16 +62,16 @@ export default defineMessages({
     verifiedIntro: "Kinaassutsit maanna MitID atorlugu uppernarsarneqarpoq.",
     continue: "Nangiguk",
     cprAlreadyBound: "MitID-kinaassuseq una konto alla uppernarsarniarlugu atorneqareerpoq.",
-    takeoverTitle: "Your MitID is already in use",
-    takeoverBody: (email) => `Your MitID already verifies another account: ${email}.`,
+    takeoverTitle: "MitID-kinaassutsit atorneqareerpoq",
+    takeoverBody: (email) => `MitID-kinaassuseq una konto alla uppernarsarniarlugu atorneqareerpoq: ${email}.`,
     takeoverConsequence:
-      "You can move the verification to the account you are signed in to now. The other account is then no longer verified, and we email it about that.",
+      "Uppernarsaaneq kontomut maanna isersimaffigisannut nuussinnaavat. Taava konto alla uppernarsagaajunnaassaaq, tamannalu pillugu e-mailimik nassissavarput.",
     takeoverOtherAccount:
-      "Is the other account yours, and would you rather use it? Sign out, then sign in with its email address and we'll send you a code. That account is already verified.",
+      "Konto alla illit pigaajuk, taannalu atorusunneruiuk? Anigit, taassumalu e-mail adressia atorlugu iserit, taava kodimik nassissavatsigit. Konto taanna uppernarsagaareerpoq.",
     takeoverOtherEmail:
-      "To give it this account's email address, first delete this account under Settings → Account. This can't be undone. Then sign in to the other account and change its email address in the same place.",
-    takeoverConfirm: "Move the verification here",
-    takeoverMoving: "Moving…",
+      "Kontop matuma e-mail adressia taassuma pissappagu, konto una siullermik peeruk Inissiiffiit → Konto ataani. Peqqissimisoqarsinnaanngilaq. Tamatuma kingorna kontomut allamut iserit, tassanilu e-mail adressia taarseruk.",
+    takeoverConfirm: "Uppernarsaaneq maanga nuuguk",
+    takeoverMoving: "Nuunneqarpoq…",
     notConfirmed: "MitID-imit akissut uppernarsarneqarsinnaanngilaq. Misileeqqigit.",
     signInFirst: "Kinaassutsit uppernarsarniarlugu isersimassaatit.",
     rateLimited: "Misileraanerit amerlavallaarput. Sivikitsumik utaqqigit misileeqqillutillu.",
@@ -85,7 +85,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "mitidUnavailable", "takeoverBody", "takeoverConfirm", "takeoverConsequence", "takeoverOtherAccount", "takeoverOtherEmail", "takeoverMoving",
-    "takeoverTitle",
+    "takeoverBody", "takeoverConfirm", "takeoverConsequence", "takeoverOtherAccount",
+    "takeoverOtherEmail", "takeoverMoving", "takeoverTitle",
   ],
 });

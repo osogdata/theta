@@ -316,9 +316,9 @@ export default defineMessages({
     link: "Linki",
     linkText: "allagaq",
     linkTextLabel: "Allagaq",
-    linkUrl: "Najugaq",
-    insertLink: "Linki ilanngutiguk",
-    linkInvalid: "Najugaq linkitut isikkoqanngilaq.",
+    linkUrl: "Allassimanera",
+    insertLink: "Linki ilannguguk",
+    linkInvalid: "Allassimanera linkitut isikkoqanngilaq.",
     anonymous: "Ateqanngitsoq",
     inGroup: (group) => `${klCase(group, "-mi", "-imi")}`,
     postAnonymously: "Ateqanngitsoq – ateqanngitsutut saqqummiuguk", // Unreviewed Greenlandic (OSO-1339): the two existing lines joined
@@ -384,7 +384,7 @@ export default defineMessages({
     // Judgement calls for the next review (docs/i18n/glossary-kl.md, OSO-1481).
     pickFailed: (iCloud) =>
       iCloud
-        ? "Toqqakkatit ilaat iCloudimiipput aaneqarsinnaanngillallu. Fotos-imi ammakkit aaneqqullugit, toqqaqqikkillu."
+        ? "Toqqakkappit ilai iCloudimiipput aaneqarsinnaanatillu. Fotosimi ammakkit aaneqarniassammata toqqaqqillugillu."
         : "Toqqakkatit aaneqarsinnaanngillat. Misileeqqigit.",
     picking: "Toqqakkatit aaneqarput…",
     stopPicking: "Assip aaneqarnera unitsiguk", // TODO kl
@@ -395,10 +395,4 @@ export default defineMessages({
     tapToRetry: "Misileeqqinnissaq tooruk",
     removeImage: (n) => `Asseq ${n} peeruk`,
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "bulletList", "heading", "heldAfterEdit", "insertLink", "link", "linkInvalid", "linkText",
-    "linkUrl", "numberedList", "percent", "pickFailed", "picking", "postAnonymously",
-    "saveTextAsDraft", "stopPicking", "uploadPhase", "uploadingA11y",
-  ],
 });

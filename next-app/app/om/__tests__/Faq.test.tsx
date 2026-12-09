@@ -78,4 +78,9 @@ describe("FaqText", () => {
     expect(screen.getByRole("link", { name: "gruppen" })).toHaveAttribute("href", "/grupper/1");
     expect(screen.getByRole("link", { name: "GitHub" })).toHaveAttribute("rel", "noopener noreferrer");
   });
+
+  it("draws -> as an arrow, inside bold too", () => {
+    const { container } = render(<FaqText text={"Gå til **Profil**->Indstillinger -> **Sprog -> Dansk**."} />);
+    expect(container.querySelector("p")).toHaveTextContent("Gå til Profil → Indstillinger → Sprog → Dansk.");
+  });
 });

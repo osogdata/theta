@@ -24,6 +24,7 @@ import { escapeLike } from "../modules/discovery/tsquery.ts";
 import { displayName } from "../modules/users/display-name.ts";
 import type { UserSummary } from "../schemas/user.ts";
 import type { DataContext } from "./context.ts";
+import { revokeAllSessions } from "./sessions.ts";
 import type { Locale } from "../lib/i18n.ts";
 import type { Appearance } from "../lib/theme.ts";
 
@@ -166,6 +167,38 @@ export async function dmStrangersRevokedAmong(ctx: DataContext, ids: number[]): 
 
 export async function setDmStrangersRevoked(ctx: DataContext, id: number, revoked: boolean): Promise<void> {
   await ctx.tx.update(users).set({ dmStrangersRevoked: revoked }).where(eq(users.id, id));
+}
+
+/* suspension by Theta's staff: /admin/brugere */
+
+/**
+ * "UNTIL LIFTED" IS A DATE, NOT `'infinity'`. Every reader of `suspended_till`
+ * asks `IS NULL OR < now()`, which a far-future date answers as `'infinity'`
+ * would, but `UserRecord.suspendedTill` is a JS `Date`, and `'infinity'` would
+ * arrive as an Invalid Date that throws the moment anything serializes it.
+ */
+export const SUSPENDED_UNTIL_LIFTED = new Date("9999-12-31T00:00:00Z");
+
+/**
+ * Suspend the account until `till`, and sign it out everywhere at once: the
+ * sessions are revoked in this transaction and this pod's session cache
+ * forgets them on commit. Sign-in already refuses a suspended account.
+ */
+export async function suspendAccount(ctx: DataContext, userId: number, till: Date): Promise<void> {
+  await ctx.tx
+    .update(users)
+    .set({ suspendedAt: sql`now()`, suspendedTill: till })
+    .where(eq(users.id, userId));
+  await revokeAllSessions(ctx, userId);
+}
+
+/** Lift a suspension. The sessions it ended stay ended; the person signs in again. */
+export async function liftSuspension(ctx: DataContext, userId: number): Promise<void> {
+  await ctx.tx
+    .update(users)
+    .set({ suspendedAt: null, suspendedTill: null })
+    .where(eq(users.id, userId));
+  forgetSessionsOf(ctx.tx, userId);
 }
 
 /**
@@ -1155,7 +1188,10 @@ export interface AccountDeletionPreview {
   messages: number;
   documents: number;
   events: number;
-  /** Groups the account is the only admin of — each one blocks the deletion. */
+  /**
+   * Groups the account is the only admin of. `DELETE /me` deletes them with
+   * the account once the member has confirmed them; unconfirmed, they refuse it.
+   */
   soleAdminGroups: { id: number; name: string }[];
   /** The account is the platform's last `users.admin` — also blocks it. */
   lastSiteAdmin: boolean;
@@ -1174,9 +1210,11 @@ export interface AccountDeletionPreview {
  * would bypass that guard, so the route asks it here first. Another active
  * admin of the group keeps it administrable, and so does an admin of its
  * parent group — the `parentAdmin` arm of the same guard, asked about somebody
- * OTHER than this account, since it is leaving the parent too. A parent whose
- * members this account cannot see reads as having no other admin, which
- * refuses rather than strands.
+ * OTHER than this account, since it is leaving the parent too. The admins
+ * are read past RLS (`app_group_admin_ids`), because a sole-admin group is
+ * DELETED with the account: a private parent whose members this account
+ * cannot see must not read as having no other admin. Only the yes/no leaves
+ * the query; no admin is ever named.
  */
 export async function accountDeletionPreview(
   ctx: DataContext,
@@ -1226,11 +1264,14 @@ export async function accountDeletionPreview(
        AND m.role = 'admin' AND m.status = 'active'
        AND g.deleted_at IS NULL
        AND NOT EXISTS (
-         SELECT 1 FROM memberships o
-          -- OSO-1375 (D6): another admin of the group or of ANY ancestor.
-          WHERE (o.group_id = g.id OR o.group_id IN ${ancestorIds(sql`g.id`)})
-            AND o.user_id <> ${userId}
-            AND o.role = 'admin' AND o.status = 'active')
+         -- OSO-1375 (D6): another admin of the group or of ANY ancestor, asked
+         -- REGARDLESS OF THE VIEWER (app_group_admin_ids, drizzle/0013): the
+         -- answer decides which groups are deleted, and memberships_select
+         -- hides a private parent's admins from somebody who is not in it.
+         SELECT 1
+           FROM (SELECT g.id AS id UNION ALL SELECT a.id FROM ${ancestorIds(sql`g.id`)} a(id)) chain,
+                LATERAL app_group_admin_ids(chain.id) AS admin_id
+          WHERE admin_id <> ${userId})
      ORDER BY lower(g.name), g.id`);
 
   return {
@@ -1241,6 +1282,32 @@ export async function accountDeletionPreview(
     soleAdminGroups: [...groupRows].map((g) => ({ id: Number(g.id), name: g.name })),
     lastSiteAdmin: row.last_site_admin,
   };
+}
+
+/**
+ * Of the groups `DELETE /me` is about to delete with the account, those with
+ * a live sub-group that is NOT itself going. Each one refuses the deletion:
+ * `groups.parent_id` is `ON DELETE SET NULL`, so deleting the parent would
+ * turn its sub-groups into top-level groups — another admin's group, or a
+ * `members_only` one, suddenly open to everybody. `DELETE /groups/{ref}`
+ * refuses a group with sub-groups for the same reason.
+ */
+export async function groupsWithSurvivingSubGroups(
+  ctx: DataContext,
+  groupIds: readonly number[],
+): Promise<{ id: number; name: string }[]> {
+  if (groupIds.length === 0) return [];
+  const ids = sql.join(groupIds.map((id) => sql`${id}`), sql`, `);
+  const rows = await ctx.tx.execute<{ id: number; name: string }>(sql`
+    SELECT p.id, p.name
+      FROM groups p
+     WHERE p.id IN (${ids})
+       AND EXISTS (
+         SELECT 1 FROM groups c
+          WHERE c.parent_id = p.id AND c.deleted_at IS NULL
+            AND c.id NOT IN (${ids}))
+     ORDER BY lower(p.name), p.id`);
+  return [...rows].map((g) => ({ id: Number(g.id), name: g.name }));
 }
 
 /**
@@ -1257,9 +1324,10 @@ export async function lockAccountDeletions(ctx: DataContext): Promise<void> {
 }
 
 /**
- * Delete the viewer's account, in this transaction — `app_delete_account`
- * (drizzle/0060; crypto-shredding since 0093) says everything it does, and refuses any id but the
- * transaction's own viewer.
+ * Delete an account, in this transaction. `app_delete_account` (drizzle/0060;
+ * crypto-shredding since 0093) says everything it does, and refuses any id but
+ * the transaction's own viewer, unless that viewer is a platform admin and the
+ * account is not one (drizzle/0187, `DELETE /admin/users/{id}`).
  */
 export async function deleteAccount(ctx: DataContext, userId: number): Promise<void> {
   await ctx.tx.execute(sql`SELECT app_delete_account(${userId})`);

@@ -6,9 +6,11 @@
 #                              guards each of the 50: a scan of the files
 #                              (contrast of the colour tokens, web and Native,
 #                              and the scanners in scripts/a11y/aa-scan.mjs),
-#                              jsx-a11y lint, vitest (axe on rendered parts), or a line of the
-#                              PR checklist the author ticks. The job summary
-#                              prints that table with each result.
+#                              jsx-a11y lint or vitest (axe on rendered parts).
+#                              Only machines judge: no box for the author to
+#                              tick. The job summary prints that table with
+#                              each result, and which criteria no machine
+#                              checks yet.
 #   Theta accessibility rules  Theta's stricter rules: 7:1 text everywhere,
 #                              edges you can see in Høj kontrast, colour tokens
 #                              instead of raw colours, Windows high contrast,
@@ -17,8 +19,7 @@
 #                              NOT required, so it does not block.
 #
 # NO PATH FILTER, on purpose: a required check whose workflow a `paths:` filter
-# skipped never reports, and GitHub blocks the PR forever. `edited` is among the
-# PR events so that ticking the checklist in the description re-runs the gate.
+# skipped never reports, and GitHub blocks the PR forever.
 
 name: CI Accessibility
 
@@ -26,7 +27,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 concurrency:
@@ -54,7 +55,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
 
-      # The contrast maths, the scanners, the map and the checklist, tested before they judge.
+      # The contrast maths, the scanners and the map, tested before they judge.
       - name: The checks' own tests
         run: node --test scripts/a11y/*.test.mjs
 
@@ -96,24 +97,12 @@ jobs:
         working-directory: next-app
         run: pnpm exec vitest run $(node ../scripts/a11y/wcag-map.mjs --test-files)
 
-      # What no machine can check: the PR checklist (.github/pull_request_template.md).
-      # Not on a push to main; the PR it came from was checked. Not on a bot's PR
-      # (dependency updates): no person writes its description; every automatic
-      # check above still runs and blocks.
-      - name: PR accessibility checklist
-        id: checklist
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.user.type != 'Bot' }}
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: node scripts/a11y/checklist.mjs --results "$RUNNER_TEMP/checklist.json"
-
       - name: WCAG table
         if: ${{ always() }}
         env:
           LINT: ${{ steps.lint.outcome }}
           TESTS: ${{ steps.tests.outcome }}
-          CHECKLIST: ${{ steps.checklist.outcome != 'skipped' && format('{0}/checklist.json', runner.temp) || 'push' }}
-        run: node scripts/a11y/wcag-map.mjs --aa "$RUNNER_TEMP/aa.json" --lint "$LINT" --tests "$TESTS" --checklist "$CHECKLIST"
+        run: node scripts/a11y/wcag-map.mjs --aa "$RUNNER_TEMP/aa.json" --lint "$LINT" --tests "$TESTS"
 
   house:
     name: Theta accessibility rules

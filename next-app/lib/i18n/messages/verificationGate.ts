@@ -1,4 +1,4 @@
-import { defineMessages } from "../core";
+import { defineMessages, klCase } from "../core";
 
 /**
  * Mandatory verification (OSO-1577): the sheet an unverified person meets, the
@@ -164,37 +164,37 @@ export default defineMessages({
     dmReadOnly: "You need to be verified before you can reply.",
     dmVerify: "Get verified",
   },
-  // A first draft (2026-11-30) for the translator. Every key is in klPending,
-  // so readers see the Danish until she has approved it: a wrong sentence
-  // about CPR numbers and consent must not reach anyone.
+  // Reviewed by the translator in round 3 (2026-12). A text about CPR numbers
+  // or consent that she has not approved stays in klPending: a wrong sentence
+  // about them must not reach anyone.
   kl: {
     // The sheet
-    sheetTitle: "Illit tassaanerit uppernarsaruk",
+    sheetTitle: "Illiunerit uppernarsaruk",
     sheetWhy:
       "Theta-mi inuit piviusut naapittarpatit. Taamaattumik allagarsiussanik allanniaruit, oqaaseqarniaruit, qisuariarniaruit, eqimattanut ilaasortanngorniaruit oqariartuutinilluunniit nassiussiniaruit uppernarsarneqarsimasariaqarputit. Suli atuarsinnaavutit.",
     sheetWhyAnnounced: (date) =>
       `Theta-mi inuit piviusut naapittarpatit. Ulloq ${date} aallarnerfigalugu allagarsiussanik allanniaruit, oqaaseqarniaruit, qisuariarniaruit, eqimattanut ilaasortanngorniaruit oqariartuutinilluunniit nassiussiniaruit uppernarsarneqarsimasariaqarputit.`,
-    sheetMitidHint: "MitID atorlugu minutsi ataaseq inorlugu sivisussuseqarpoq.",
+    sheetMitidHint: "MitID atorlugu minutti ataallugu sivisussuseqarpoq.",
     noMitid: "MitID-mik peqanngilatit?",
     whyLink: "Sooq kinaassusera uppernarsartariaqarpara?",
     mitidPromise:
       "MitID taamaallaat atorparput inuk ataaseq kontonik arlalinnik pilersitsinnginnersoq misissorniarlugu. CPR-normut toqqorneq ajorparput, paasissutissallu allat inuttut ilisarineqarnissannut atorneqarsinnaasut toqqorneq ajorpavut.",
     heldTitle: "Ilaasortanngorusunnerit toqqorneqarpoq",
     heldBody:
-      "Eqqaamassavarput. Uppernarsarneqariaruit ilaasortanngussaatit, imaluunniit qinnuteqaatit eqimattap aqutsisuinut nassiunneqassaaq.",
+      "Sinnerlutit eqqaamassavarput. Uppernarsarneqarniariaruit ilaasortanngussaatit imaluunniit qinnuteqaatit eqimattami aqutsisunut nassiunneqassaaq.",
     // The meeting request
     requestTitle: "Theta-mit uppernarsartigit",
     requestIntro:
-      "MitID atorsinnaanngikkukku, videokkut ataatsimiinnermi naatsumi uppernarsarsinnaavatsigit. Passi ingerlatitsisinnaanermulluunniit allagartaq CPR-normunnik allassimaffiusoq assiliissummut takutissavat. Sumilluunniit uatsinnut nassiussissanngilatit. Akinissatsinnut ullut 7 tikillugit ingerlasinnaapput, kisianni qinnuteqaatit sapinngisamik piaartumik suliariniartarpavut.",
+      "MitID atorsinnaanngikkukku videokkut sivikitsumik uppernarsaatissavatsigit. Passinni biilernermulluunniit allagartanni inuttut normut allassimasoq assiliissummut takutissavat. Nassissanngilatsigut. Ullut 7-it tikillugit ingerlasinnaapput utertigineqarnissannut, qinnuteqaatilli piaartumik suliariniartarpagut.",
     reasonLabel: "Sooq MitID atorsinnaanngiliuk?",
     consentLabel:
-      "Akuersivunga Theta-p ataatsimiinnermi CPR-normora takussagaa, taassumalu kodi utertinneqarsinnaanngitsoq kisiat toqqussagaa, normu ataaseq kontonik marlunnik uppernarsaaqqunagu.",
+      "Akueraara Thetap naapinnermi inuup normora takussagaa taamaallaallu taassuma kodia utertinneqarsinnaanngitsoq toqqussagaa, normu taanna kontonut marlunnut uppernarsaataannginniassammat.",
     send: "Qinnuteqaat nassiuguk",
     sending: "Nassiunneqarpoq…",
     back: "MitID-mut uterit",
     requestFailed: "Qinnuteqaat nassiunneqanngilaq. Misileeqqigit.",
     sentTitle: "Qinnuteqaat nassiunneqarpoq",
-    sentBody: "Videokkut ataatsimiinnissamut piffissaq isumaqatigiissutiginiarlugu allaffigissavatsigit. Ullut 7 tikillugit ingerlasinnaapput, kisianni sapinngisamik piaartumik akissavugut.",
+    sentBody: "Videokkut ataatsimiinnissaq qaqugu pissanersoq isumaqatigiissutiginiarlugu allaffigaatsigit. Ullut 7-it tikillugit ingerlasinnaapput sapinngisamilli piaartumik akissuteqassaagut.",
     sentOn: (date) => `Nassiunneqarpoq ${date}`,
     // The nudge, once a date is set
     announcedTitle: (date) => `Kinaassutsit ${date} sioqqullugu uppernarsaruk`,
@@ -213,28 +213,28 @@ export default defineMessages({
     heldGroupsIntro: "Peqatigiinnerit makku uppernarsarneqariaruit pilersinneqassapput:",
     meetingHeading: "MitID atornagu uppernarsaaneq",
     withdraw: "Peqqissimigit",
-    withdrawJoin: (group) => `Peqqissimigit: ${group}, ilaasortanngorusunnerit`,
-    withdrawGroup: (name) => `Peqqissimigit: ${name} pilersinneqassanngilaq`,
-    withdrawFailed: "Utertinneqarsinnaanngilaq. Misileeqqigit.",
+    withdrawJoin: (group) => `Peqqissimigit: ${klCase(group, "-mut", "-imut")} ilaasortanngorniarnerit`,
+    withdrawGroup: (name) => `Peqqissimigit: ${klCase(name, "-mik", "-imik")} pilersitsiniarneq`,
+    withdrawFailed: "Peqqissimissutigineqarsinnaanngilaq. Misileeqqigit.",
     // After MitID
     joinedGroups: "Maanna uani ilaasortaavutit:",
     requestedGroups: "Qinnuteqaatit uunga nassiunneqarpoq:",
     createdGroups: "Peqatigiinnerit pilersinneqarpoq:",
     // Signup and the welcome screen
-    signupTitle: "Illit tassaanerit uppernarsaruk",
-    lookAroundFirst: "Siullermik misissuigallarit",
-    signupKept: (groups) => `${groups}: utaqqineqarputit. Uppernarsarneqariaruit ilaasortanngussaatit, imaluunniit qinnuteqaatit nassiunneqassaaq.`,
+    signupTitle: "Illiunerit uppernarsaruk",
+    lookAroundFirst: "Misissueqqaarit",
+    signupKept: (groups) => `${klCase(groups, "-p", "-ip")} utaqqivaatit. Uppernarsarneqariaruit ilaasortanngussaatit imaluunniit qinnuteqaatit nassiunneqassaaq.`,
     // The launch page
     recipientReadOnly: (name: string) => `${name} suli uppernarsarneqanngilaq, uppernarsarneqareeruni aatsaat akisinnaassaaq.`,
-    launchTitle: "Alloriarneq ataaseq amigaataavoq: illit tassaanerit uppernarsaruk",
+    launchTitle: "Ataatsimik alloriarnissat amigaataavoq. Illiunerit uppernarsaruk",
     launchBody: (name) =>
       `${name} toqqorparput. Uppernarsarneqariaruit peqatigiinneq pilersinneqassaaq. MitID atorlugu minutsi ataaseq inorlugu sivisussuseqarpoq.`,
     launchMeeting:
-      "MitID atorsinnaanngikkukku, videokkut ataatsimiinnermi naatsumi uppernarsarsinnaavatsigit. Theta-p uppernarsariarpatit peqatigiinnerit pilersinneqassaaq.",
-    launchHint: "Peqatigiinneq pilersinneqartinnagu MitID atorlugu illit tassaanerit uppernarsassavat.",
+      "MitID atorsinnaanngikkukku videokkut sivikitsumik kinaanerit uppernarsartissinnaavarput. Peqatigiinnerit pilersinneqassaaq Thetamit uppernarsarneqareeruit.",
+    launchHint: "Peqatigiinneq pilersinneqartinnagu MitID atorlugu illiunerit uppernarsassavat.",
     launchCreated: (name) => `Uppernarsarneqarputit, aamma ${name} pilersinneqareerpoq.`,
     launchCreating: (name) => `Uppernarsarneqarputit. ${name} pilersinneqarpoq…`,
-    launchSeeGroups: "Eqimattatit takukkit",
+    launchSeeGroups: "Eqimattat peqataaffigisatit takukkit",
     // Events
     guestSignupHint: "Suli uppernarsarneqanngilatit, taamaattumik pulaartutut nalunaarsorneqassaatit.",
     // DMs
@@ -242,15 +242,5 @@ export default defineMessages({
     dmVerify: "Uppernarsartigit",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "announcedBody", "announcedTitle", "back", "byThetaExplained", "confirmedByTheta",
-    "consentLabel", "createdGroups", "dmReadOnly", "dmVerify", "enforcedBody", "enforcedTitle",
-    "guestSignupHint", "heldBody", "heldGroupsIntro", "heldHeading", "heldJoinsIntro", "heldTitle",
-    "joinedGroups", "launchBody", "launchCreated", "launchCreating", "launchHint", "launchMeeting",
-    "launchSeeGroups", "launchTitle", "lookAroundFirst", "meetingHeading", "mitidPromise",
-    "noMitid", "reasonLabel", "recipientReadOnly", "requestFailed", "requestIntro", "requestTitle",
-    "requestedGroups", "send", "sending", "sentBody", "sentOn", "sentTitle", "sheetMitidHint",
-    "sheetTitle", "sheetWhy", "sheetWhyAnnounced", "signupKept", "signupTitle", "verifiedByTheta",
-    "whyLink", "withdraw", "withdrawFailed", "withdrawGroup", "withdrawJoin",
-  ],
+  klPending: ["consentLabel"],
 });

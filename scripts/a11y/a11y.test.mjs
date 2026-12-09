@@ -8,7 +8,6 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join, dirname } from "node:path";
 import { WCAG_MAP } from "./wcag-map.mjs";
-import { CHECKLIST, NOTHING_VISIBLE, judge, templateSection } from "./checklist.mjs";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { AA_RULES } from "./aa-scan.mjs";
@@ -68,8 +67,7 @@ test("forced colours: a chosen state shown by fill alone is found; CHOSEN_FILL i
   assert.deepEqual(forcedColourHits(`<button aria-pressed={on} className={on ? \`bg-primary \${CHOSEN_FILL}\` : ""}>A</button>`), []);
 });
 
-// --- The AA gate: the WCAG map, the PR checklist ------------------------------------------
-
+// --- The AA gate: the WCAG map ------------------------------------------------------
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -79,36 +77,10 @@ test("the map has every level A and AA criterion the accessibility page lists, o
   const crits = (name) => [...section(name).matchAll(/crit: "([\d.]+)"/g)].map((m) => m[1]);
   assert.deepEqual(WCAG_MAP.filter((r) => r.level === "A").map((r) => r.crit), crits("LEVEL_A"));
   assert.deepEqual(WCAG_MAP.filter((r) => r.level === "AA").map((r) => r.crit), crits("LEVEL_AA"));
-  for (const r of WCAG_MAP) assert.ok(r.na || r.guards?.length, `${r.crit} has no guard and no reason`);
-});
-
-test("each checklist line names exactly the criteria the map sends to it", () => {
-  for (const line of CHECKLIST) {
-    const fromMap = WCAG_MAP.filter((r) => r.guards?.some((g) => g.checklist === line.id)).map((r) => r.crit).sort();
-    assert.deepEqual([...line.crit].sort(), fromMap, line.id);
-  }
-});
-
-test("the PR template holds the checklist as checklist.mjs writes it", () => {
-  const template = readFileSync(join(ROOT, ".github/pull_request_template.md"), "utf8");
-  assert.ok(template.includes(templateSection()), "regenerate the section from templateSection()");
-});
-
-test("the checklist: all ticked, some unticked, nothing-visible, no template", () => {
-  const body = (tickedIds) => templateSection().replace(/- \[ \] (.*?<!-- a11y:([\w-]+) -->)/g, (all, rest, id) => (tickedIds.includes(id) ? `- [x] ${rest}` : all));
-  const all = judge(body(CHECKLIST.map((l) => l.id)));
-  assert.ok(all.found && Object.values(all.lines).every((v) => v === "ticked"));
-  const some = judge(body(["keyboard"]));
-  assert.equal(some.lines.keyboard, "ticked");
-  assert.equal(some.lines.forms, "unticked");
-  const none = judge(body([NOTHING_VISIBLE.id]));
-  assert.ok(Object.values(none.lines).every((v) => v === "covered"));
-  assert.equal(judge("Fixes the thing.").found, false);
-  assert.equal(judge(body(["keyboard"]).replace("[x]", "[X]")).lines.keyboard, "ticked");
+  for (const r of WCAG_MAP) assert.ok(r.na || r.open || r.guards?.length, `${r.crit} has no guard, no reason and is not marked open`);
 });
 
 // --- The AA scanners ------------------------------------------------------------------------
-
 
 /** A throwaway repo with the given files, for one scanner. */
 function fixture(files) {

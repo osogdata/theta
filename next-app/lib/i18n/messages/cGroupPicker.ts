@@ -21,8 +21,4 @@ export default defineMessages({
     noneFound: "Eqimattat nassaarineqanngillat",
     maxReached: (max) => `Eqimattat annerpaamik ${max} toqqarsinnaavatit.`,
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "maxReached",
-  ],
 });

@@ -29,6 +29,7 @@
     "app/privatlivspolitik/page.tsx",
     "app/privatlivspolitik/PolicyEn.tsx",
     "app/boernesikkerhed/page.tsx",
+    "app/vilkaar-for-brug/page.tsx",
     "app/tilgaengelighed/page.tsx",
     "app/tilgaengelighed/FeedbackDoor.tsx",
     "app/tilgaengelighed/wcagStatus.ts",

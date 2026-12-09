@@ -88,24 +88,22 @@ export default defineMessages({
     themeDark: "Taartoq",
     themeSystem: "Aaqqissuussaaneq",
     textSizeHeading: "Allakkat angissusaat",
-    textSizeIntro: "Allakkat millisikkit allisikkilluunniit. Attataasat akunnerillu aamma allissapput.",
+    textSizeIntro: "Allatat millisikkit allisillugilluunniit. Attatit akunnerillu alleqataasarput.",
     textSizeSmall: "Mikisoq",
     textSizeNormal: "Nalinginnaasoq",
-    textSizeLarge: "Angisoq",
+    textSizeLarge: "Angisooq",
     textSizeLarger: "Anginerusoq",
-    boldTextHeading: "Allakkat erseqqinnerusut",
-    boldTextIntro: "Allakkat tamarmik erseqqinnerulissapput, atuarnissaat oqinnerulersillugu.",
-    highContrastHeading: "Kontrasti annertooq",
-    // Unreviewed Greenlandic (OSO-1300).
+    boldTextHeading: "Allassimaneri immikkut erseqqissakkat",
+    boldTextIntro: "Allassimasut tamarmik erseqqissagaapput atuaruminarnerussammata.",
+    highContrastHeading: "Assigiinngissut annertooq",
     highContrastIntro:
-      "Allakkat qasertut qernertunngussapput (tema taartumi qaqortunngussapput) allakkallu ersinnerulissapput. Killingit erseqqissarneqassapput linkillu ataatigut titarneqassapput. Tema qaamasoq taartorlu tamarmik atuupput.",
-    highContrastFromDevice: "Ikeqqavoq, attaveqaatit kontrastimut annertunerusumut inissinneqarsimammat.",
-    // Unreviewed Greenlandic (OSO-1339): *allagaq* (text), *qalipaat* (colour, cImage).
-    sampleHeading: "Assersuut: allagaq qalipaatillu",
+      "Allatat qasertumik qalipaatillit qernertunngussapput (qaamasoq taarnerulersinneqaraangat) allatat naqinneri erseqqinnerulersarput. Sinai erseqqinnerulersarput aamma linkit naqinneri malunniunnerulersarput. Qaamasumi taartumilu atuuttarput.",
+    highContrastFromDevice: "Ikeqqavoq attaviit allaanerusumik inissisimaniassammat.",
+    sampleHeading: "Allatanut qalipaatinullu assersuut",
     sampleName: "Karen Holm",
-    sampleTime: "minutsit 5 matuma siorna",
+    sampleTime: "minuttit tallimat matuma siorna",
     sampleText:
-      "Arfininngornermi nal. 10 naatsiivimmi ataatsimoorussatsinni naapissaagut naasunillu ikkussuissalluta. Aaqqatinik nassarniaritsi, uagut kaffimik nassassaagut.",
+      "Arfininngorpat nal. 10 tamatta naatsivitsinni naapissaagut naasussanillu ikkussuissalluta. Aaqqatinik nassarniarisi uagut kaffimik nassarumaarpugut.",
     sampleLink: "Pilersaarut tamaat takuuk",
 
     experimentalTitle: "Misiliut - Inissiiffiit",
@@ -114,16 +112,8 @@ export default defineMessages({
       "Atuuffiit suli ineriartortinneqarput. Allanngorsinnaapput peersinnaallutilluunniit, immaqalu suli tamakkiisumik ingerlanngillat.",
     experimentalNone: "Maannakkut misiliuteqanngilaq.",
     newsExperimentHeading: "Nutaarsiassat",
-    newsExperimentIntro:
-      "Saqqaap qulaani nutaarsiassanut immikkoortoq: najugarisanni nutaarsiassat (politiit, DR aamma TV 2) aamma Danmarkimi tusagassiuutit tamanut atuuttut. Eqimattami allaaserisaq siammarsinnaavat.",
+    newsExperimentIntro: "Saqqaata qulaatungaani nutaarsiassanut allaffissiaq: Politiinit, DR-mit TV 2-miillu najukkami nutaarsiassat, najugaqarfinneersut aamma nuna tamakkerlugu tusagassiorfinneersut. Allaaserisaq eqimattanut peqataaffigisannut siammarsinnaavat.",
     newsExperimentScope: "Nittartakkami app-imilu atuuppoq, atortutinni tamani.",
     newsExperimentToggle: "Nutaarsiassat ikikkit",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "boldTextHeading", "boldTextIntro", "highContrastFromDevice", "highContrastHeading",
-    "highContrastIntro", "newsExperimentIntro", "newsExperimentScope", "newsExperimentToggle",
-    "sampleHeading", "sampleLink", "sampleName", "sampleText", "sampleTime", "textSizeIntro",
-    "textSizeLarge", "textSizeLarger", "textSizeNormal", "textSizeSmall",
-  ],
 });

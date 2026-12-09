@@ -93,6 +93,9 @@ export function useContentModeration({
     for (const queryKey of invalidateOnRemove) {
       queryClient.invalidateQueries({ queryKey });
     }
+    // The moderation page's lists, the Skjult tab among them: a hide from
+    // this menu adds a row there, Vis igen takes one away.
+    queryClient.invalidateQueries({ queryKey: ["v1", "moderation-queue"] });
   };
 
   const startEdit = async () => {

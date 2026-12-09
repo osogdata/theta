@@ -208,8 +208,4 @@ export default defineMessages({
     chosen: "Toqqagaq",
     clear: "Peeruk",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "accessibility", "admin", "bio", "changeCover", "editProfile",
-  ],
 });

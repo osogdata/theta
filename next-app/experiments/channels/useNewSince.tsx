@@ -132,7 +132,8 @@ export function NewSinceDivider({ day = null }: { day?: string | null }) {
 }
 
 function scrollBox(el: HTMLElement): HTMLElement | null {
-  for (let p = el.parentElement; p; p = p.parentElement) {
+  // Short of the page: `<html>` says `overflow-y: scroll` to keep the scrollbar's room.
+  for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
     if (/auto|scroll/.test(getComputedStyle(p).overflowY)) return p;
   }
   return null;
