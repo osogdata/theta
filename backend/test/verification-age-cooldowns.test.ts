@@ -215,6 +215,22 @@ describe("a MitID moves once in 30 days", () => {
     expect(await holderOf(sub)).toBe(c.id);
   });
 
+  it("is kept by the database too: a bind that skips the routes' check is refused", async () => {
+    const [a, b, c] = [await createUser(), await createUser(), await createUser()];
+    const sub = `raw-${randomUUID()}`;
+    expect((await verify(a.id, sub)).statusCode).toBe(201);
+    expect((await takeOver(b.id, sub)).statusCode).toBe(201);
+    await admin`UPDATE user_profiles SET mitid_cpr_hash = NULL WHERE user_id = ${b.id}`;
+    await expect(
+      admin`INSERT INTO user_profiles (user_id, mitid_cpr_hash, verified_at)
+            VALUES (${c.id}, ${mitidHash(sub)}, now())
+            ON CONFLICT (user_id) DO UPDATE SET mitid_cpr_hash = EXCLUDED.mitid_cpr_hash`,
+    ).rejects.toMatchObject({ code: "23514", constraint_name: "mitid_move_cooldown" });
+    // Back to the account it moved to is not a move.
+    await admin`UPDATE user_profiles SET mitid_cpr_hash = ${mitidHash(sub)} WHERE user_id = ${b.id}`;
+    expect(await holderOf(sub)).toBe(b.id);
+  });
+
   it("refuses a takeover token redeemed after a move elsewhere started the wait", async () => {
     const [a, b, c] = [await createUser(), await createUser(), await createUser()];
     const sub = `race-${randomUUID()}`;
@@ -252,6 +268,12 @@ describe("a name changes once in 30 days", () => {
     expect((await call("PATCH", "/me", user.id, { firstName: "Ny", lastName: "Person" })).statusCode).toBe(200);
     // The same name again is not a change.
     expect((await call("PATCH", "/me", user.id, { firstName: "Ny" })).statusCode).toBe(200);
+    // Nor is the same name stored with a stray space.
+    await admin`UPDATE users SET last_name = ${"Person "} WHERE id = ${user.id}`;
+    expect((await call("PATCH", "/me", user.id, { firstName: "Ny", lastName: "Person" })).statusCode).toBe(200);
+    const [unspent] = await admin<{ name_changed_at: Date | null }[]>`
+      SELECT name_changed_at FROM users WHERE id = ${user.id}`;
+    expect(unspent!.name_changed_at).toBeNull();
 
     const changed = await call("PATCH", "/me", user.id, { firstName: "Anden" });
     expect(changed.statusCode, changed.body).toBe(200);
@@ -306,5 +328,14 @@ describe("a platform admin lifts a wait", () => {
 
     const empty = await call("POST", `/admin/users/${b.id}/cooldown-resets`, staff.id, { kind: "name", note: " " });
     expect(empty.statusCode).toBe(422);
+
+    // Nothing to lift (C never changed its name; C holds the MitID, so A has no wait): refused, and not recorded.
+    const again = await call("POST", `/admin/users/${c.id}/cooldown-resets`, staff.id, { kind: "name", note: "Igen" });
+    expect(again.statusCode).toBe(422);
+    const onA = await call("POST", `/admin/users/${a.id}/cooldown-resets`, staff.id, { kind: "mitid_move", note: "Forkert konto" });
+    expect(onA.statusCode).toBe(422);
+    const [{ n }] = await admin<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM cooldown_resets WHERE user_id IN (${a.id}, ${b.id}, ${c.id})`;
+    expect(n).toBe(2);
   });
 });

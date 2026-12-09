@@ -1,6 +1,6 @@
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { refuseHeldBack } from "./identity-verification.ts";
-import { isUniqueViolation } from "../lib/pg-errors.ts";
+import { checkViolationConstraint, isUniqueViolation } from "../lib/pg-errors.ts";
 import { forgetSessionsOf } from "../auth/session-cache.ts";
 import {
   emailTokens,
@@ -194,8 +194,11 @@ export async function setUserName(
     .for("update");
   if (!current) return { changed: false };
   const patch: { firstName?: string | null; lastName?: string | null } = {};
-  if (parts.firstName !== undefined && parts.firstName !== current.firstName) patch.firstName = parts.firstName;
-  if (parts.lastName !== undefined && parts.lastName !== current.lastName) patch.lastName = parts.lastName;
+  // Compared as a reader sees them: a stored half with a stray space, or "",
+  // is the same name, and re-saving it must not spend the month's change.
+  const same = (a: string | null | undefined, b: string | null) => (a?.trim() || null) === (b?.trim() || null);
+  if (parts.firstName !== undefined && !same(parts.firstName, current.firstName)) patch.firstName = parts.firstName;
+  if (parts.lastName !== undefined && !same(parts.lastName, current.lastName)) patch.lastName = parts.lastName;
   if (Object.keys(patch).length === 0) return { changed: false };
 
   const hadName = current.firstName != null || current.lastName != null;
@@ -1487,6 +1490,19 @@ export class CprAlreadyBoundError extends Error {
 const CPR_HASH_INDEX = "user_profiles_mitid_cpr_hash_key";
 
 /**
+ * The identity moved to another account less than 30 days ago, and the
+ * trigger on `user_profiles` (drizzle/0192) refused the bind. The routes'
+ * pre-check gives the same refusal in the ordinary case; this is the race it
+ * cannot see, where the other move committed between the check and the write.
+ */
+export class MitidMoveCooldownError extends Error {
+  constructor() {
+    super("mitid moved to another account less than 30 days ago");
+    this.name = "MitidMoveCooldownError";
+  }
+}
+
+/**
  * THE CHAIN IS WALKED, not just the top error, because who wraps a driver
  * error is a fact about a dependency version rather than about this code:
  * drizzle re-throws the `postgres.js` error verbatim today and wraps it in a
@@ -1526,6 +1542,7 @@ export async function setMitidVerification(
     // Thrown from INSIDE the caller's transaction, which therefore rolls back
     // — the losing writer leaves nothing behind.
     if (isCprHashConflict(error)) throw new CprAlreadyBoundError();
+    if (checkViolationConstraint(error) === "mitid_move_cooldown") throw new MitidMoveCooldownError();
     throw error;
   }
   forgetSessionsOf(ctx.tx, userId);

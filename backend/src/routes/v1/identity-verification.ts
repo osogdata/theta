@@ -534,12 +534,18 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
       const result = await request.data(async (ctx) => {
         const user = await usersRepo.findUserById(ctx, userId);
         if (!user) throw new Problem("notFound");
-        await cooldownsRepo.resetCooldown(ctx, {
+        const lifted = await cooldownsRepo.resetCooldown(ctx, {
           userId,
           kind: request.body.kind,
           note: request.body.note,
           resetById: admin.id,
         });
+        if (!lifted) {
+          throw new Problem("validationFailed", {
+            message: t(adminMessages).cooldownNothingToLift,
+            expected: true,
+          });
+        }
         return adminUserVerification(ctx, userId);
       });
       return ok(result);

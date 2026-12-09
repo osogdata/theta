@@ -54,7 +54,7 @@ import { resendActivation } from "./invite-links.ts";
 import { landingPath } from "./login-codes.ts";
 import { authenticatedSession } from "./sessions.ts";
 import { announceAfterSignup, joinParentChain } from "../../modules/groups/parent-chain.ts";
-import { currentLocale, formatDay, t, withLocale } from "../../lib/i18n.ts";
+import { currentLocale, formatWhen, t, withLocale } from "../../lib/i18n.ts";
 import authMessages from "../../messages/auth.ts";
 
 type MitidConfig = ReturnType<typeof requireMitidConfig>;
@@ -870,6 +870,7 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
           return { verifiedAt, notice };
         } catch (error) {
           if (error instanceof authRepo.CprAlreadyBoundError) throw new Problem("cprAlreadyBound");
+          if (error instanceof authRepo.MitidMoveCooldownError) throw mitidMoveCooldownProblem();
           throw error;
         }
       });
@@ -906,12 +907,21 @@ async function refuseBannedIdentity(ctx: DataContext, cprHash: string): Promise<
  */
 async function refuseMitidMoveCooldown(ctx: DataContext, cprHash: string, userId: number): Promise<void> {
   const availableAt = await cooldownsRepo.mitidMoveAvailableAt(ctx, cprHash, userId);
-  if (availableAt) {
-    throw new Problem("conflict", {
-      message: t(authMessages).mitidMoveCooldown(formatDay(availableAt)),
-      expected: true,
-    });
-  }
+  if (availableAt) throw mitidMoveCooldownProblem(availableAt);
+}
+
+/**
+ * The 409 for a MitID moved too recently. With no `availableAt` it is the
+ * trigger's refusal of a move that committed a moment ago: the transaction is
+ * aborted and cannot be asked, and 30 days from now is right to the minute.
+ */
+function mitidMoveCooldownProblem(
+  availableAt: Date = new Date(Date.now() + cooldownsRepo.MITID_MOVE_COOLDOWN_DAYS * 86_400_000),
+): Problem {
+  return new Problem("conflict", {
+    message: t(authMessages).mitidMoveCooldown(formatWhen(availableAt)),
+    expected: true,
+  });
 }
 
 /**
@@ -1045,6 +1055,7 @@ async function verifyAndBind(
       if (error instanceof authRepo.CprAlreadyBoundError) {
         throw new Problem("cprAlreadyBound");
       }
+      if (error instanceof authRepo.MitidMoveCooldownError) throw mitidMoveCooldownProblem();
       throw error;
     }
   });

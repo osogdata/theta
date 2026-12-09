@@ -1345,6 +1345,13 @@
       "when": 1796800958042,
       "tag": "0191_mitid_move_and_name_cooldowns",
       "breakpoints": true
+    },
+    {
+      "idx": 192,
+      "version": "7",
+      "when": 1796808870652,
+      "tag": "0192_mitid_move_cooldown_enforced",
+      "breakpoints": true
     }
   ]
 }

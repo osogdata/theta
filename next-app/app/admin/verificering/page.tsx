@@ -430,7 +430,15 @@ function Cooldowns({ userId, cooldowns }: { userId: number; cooldowns: AdminUser
         <div key={row.kind} className="flex flex-wrap items-center gap-2">
           <span>{row.text(row.until ? dateTime(row.until, locale) : null)}</span>
           {row.until && lifting !== row.kind && (
-            <Button type="button" size="sm" variant="outline" onClick={() => setLifting(row.kind)}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                reset.reset();
+                setLifting(row.kind);
+              }}
+            >
               {t.cooldownLift}
             </Button>
           )}
@@ -462,7 +470,15 @@ function Cooldowns({ userId, cooldowns }: { userId: number; cooldowns: AdminUser
             <Button type="submit" disabled={reset.isPending}>
               {reset.isPending ? t.cooldownLifting : t.cooldownLift}
             </Button>
-            <Button type="button" variant="ghost" disabled={reset.isPending} onClick={() => setLifting(null)}>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={reset.isPending}
+              onClick={() => {
+                reset.reset();
+                setLifting(null);
+              }}
+            >
               {t.cancel}
             </Button>
           </div>

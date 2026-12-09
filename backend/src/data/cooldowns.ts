@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray, isNotNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { cooldownResets, mitidBindings, users } from "../db/schema/index.ts";
 import { forgetSessionsOf } from "../auth/session-cache.ts";
 import { nameChangeAvailableAt } from "./auth.ts";
@@ -73,24 +73,34 @@ export async function cooldownsOf(
 }
 
 /**
- * Lift a wait now, and record who did and why. The MitID one is lifted on the
- * identity the person holds or last held (`mitid_bindings.user_id`). Platform
- * admins only (RLS on both tables; `users` is written as the admin's ctx allows).
+ * Lift a wait now, and record who did and why; `false`, and nothing recorded,
+ * when this account has no such wait running. The MitID one is lifted on the
+ * identity the person holds or last held (`mitid_bindings.user_id`), so a
+ * reset on some other account of theirs lifts nothing and must not be logged
+ * as if it had. Platform admins only (RLS on both tables).
  */
 export async function resetCooldown(
   ctx: DataContext,
   input: { userId: number; kind: CooldownKind; note: string; resetById: number },
-): Promise<void> {
-  if (input.kind === "name") {
-    await ctx.tx.update(users).set({ nameChangedAt: null }).where(eq(users.id, input.userId));
-    forgetSessionsOf(ctx.tx, input.userId);
-  } else {
-    await ctx.tx
-      .update(mitidBindings)
-      .set({ movedAt: null })
-      .where(and(eq(mitidBindings.userId, input.userId), isNotNull(mitidBindings.movedAt)));
-  }
+  now: Date = new Date(),
+): Promise<boolean> {
+  const since = new Date(now.getTime() - MITID_MOVE_COOLDOWN_DAYS * DAY_MS);
+  const lifted =
+    input.kind === "name"
+      ? await ctx.tx
+          .update(users)
+          .set({ nameChangedAt: null })
+          .where(and(eq(users.id, input.userId), gt(users.nameChangedAt, since)))
+          .returning({ id: users.id })
+      : await ctx.tx
+          .update(mitidBindings)
+          .set({ movedAt: null })
+          .where(and(eq(mitidBindings.userId, input.userId), gt(mitidBindings.movedAt, since)))
+          .returning({ id: mitidBindings.userId });
+  if (lifted.length === 0) return false;
+  if (input.kind === "name") forgetSessionsOf(ctx.tx, input.userId);
   await ctx.tx.insert(cooldownResets).values(input);
+  return true;
 }
 
 /**

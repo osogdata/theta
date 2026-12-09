@@ -630,7 +630,7 @@ function InlineEditor({ profile, t, onDone }: { profile: UserProfile; t: Theme; 
   const me = auth?.state.status === "signedIn" ? auth.state.me : null;
   const nameLockedUntil = me?.nameChangeAvailableAt && Date.parse(me.nameChangeAvailableAt) > Date.now() ? me.nameChangeAvailableAt : null;
   const nameLine = nameLockedUntil
-    ? tm.nameChangeAvailable(new Intl.DateTimeFormat(intlTag, { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Copenhagen" }).format(new Date(nameLockedUntil)))
+    ? tm.nameChangeAvailable(new Intl.DateTimeFormat(intlTag, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Copenhagen" }).format(new Date(nameLockedUntil)))
     : tm.nameChangeOncePerMonth;
   /** The server's refusal of the name (409: changed too recently), under the fields till the next save. */
   const [nameRefused, setNameRefused] = useState<string | null>(null);

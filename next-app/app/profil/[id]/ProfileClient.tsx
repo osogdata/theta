@@ -6,7 +6,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { useLogout } from "@/lib/hooks/useLogout";
-import { useMe } from "@/lib/hooks/useCurrentUser";
+import { meKey, useMe } from "@/lib/hooks/useCurrentUser";
 import { isThetaError, type UserProfile } from "@theta/api-client";
 import { thetaApi } from "@/lib/api/theta";
 import { useUpdateMe } from "@/lib/hooks/useProfile";
@@ -29,7 +29,7 @@ import { PROFILE_COVER_ASPECT, PROFILE_COVER_ASPECT_CLASS } from "@/lib/coverAsp
 import { ProfileLoading, useKnownPerson } from "@/components/ProfileLoading";
 import { useLoadGate } from "@/components/ui/Loading";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { formatFullDate } from "@/lib/dates";
+import { formatShortDateTime } from "@/lib/dates";
 import m from "@/lib/i18n/messages/profile";
 import common from "@/lib/i18n/messages/common";
 import strangerMessages from "@/lib/i18n/messages/strangerDms";
@@ -318,11 +318,14 @@ export default function ProfileClient({
       setShowLinkErrors(false);
     },
     onError: (err) => {
+      const waiting = isThetaError(err, "conflict");
       setToast({
         type: "error",
         // The name's 30-day wait says when it ends.
-        message: isThetaError(err, "conflict") ? err.message : t.saveFailed,
+        message: waiting ? err.message : t.saveFailed,
       });
+      // The wait began elsewhere (another tab, the app): fetch it, so the fields lock.
+      if (waiting) void queryClient.invalidateQueries({ queryKey: meKey });
     },
   });
 
@@ -675,7 +678,7 @@ export default function ProfileClient({
                 </div>
                 <p id="profil-navn-hint" className="mt-1 text-xs text-subtle-foreground">
                   {nameLocked
-                    ? t.nameLockedUntil(formatFullDate(nameChangeAvailableAt!, locale))
+                    ? t.nameLockedUntil(formatShortDateTime(nameChangeAvailableAt!, locale, "Europe/Copenhagen"))
                     : `${t.realNameHint}. ${t.nameOncePerMonth}`}
                 </p>
               </div>
