@@ -8,6 +8,7 @@ import { describable } from "@/lib/altText";
 import { ImageLightbox, LightboxThumb } from "@/components/ImageLightbox";
 import { AttachedFiles } from "@/components/AttachedFiles";
 import { unlinkHashtags } from "@/components/PostHtml";
+import { foreignImagesAsLinks } from "@/lib/ownImage";
 import { TimeAgo } from "@/components/TimeAgo";
 import { personNameIn } from "@/app/beskeder/participants";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -114,7 +115,7 @@ function Preview({ item }: { item: AdminReportedContent }) {
             className={`prose prose-sm dark:prose-invert prose-p:my-1 prose-headings:my-2 theta-emoji-scale break-words ${
               expanded ? "" : "line-clamp-6"
             }`}
-            dangerouslySetInnerHTML={{ __html: unlinkHashtags(item.snapshot.bodyHtml) }}
+            dangerouslySetInnerHTML={{ __html: unlinkHashtags(foreignImagesAsLinks(item.snapshot.bodyHtml)) }}
           />
           {(overflows || expanded) && (
             <button

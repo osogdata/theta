@@ -405,7 +405,7 @@ describe("MessageBubble", () => {
       <MessageBubble
         message={makeMessage({
           bodyHtml:
-            '<p>Kig</p><div class="lightbox-wrapper"><a class="lightbox" href="https://cdn.example.com/full.jpg"><img src="https://cdn.example.com/thumb.jpg"></a></div>',
+            '<p>Kig</p><div class="lightbox-wrapper"><a class="lightbox" href="/uploads/full.jpg"><img src="/uploads/thumb.jpg"></a></div>',
           attachments: [makeImage(1, "https://cdn.example.com/full.jpg")],
         })}
         showAuthor
@@ -562,7 +562,7 @@ describe("MessageBubble", () => {
     renderBubble(
       <MessageBubble
         message={makeMessage({
-          bodyHtml: '<p>Hej</p><img src="https://cdn.example.com/inline.jpg">',
+          bodyHtml: '<p>Hej</p><img src="/uploads/inline.jpg">',
           attachments: [],
         })}
         showAuthor

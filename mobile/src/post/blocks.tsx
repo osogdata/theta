@@ -10,6 +10,7 @@ import { interFace, Text } from "../ui/Text";
 import { getLook } from "../settings/appearance";
 import { sameLinkTarget } from "../../../next-app/lib/linkDetect";
 import { isBareLink, shortLinkText, stripTrackers } from "../../../next-app/lib/linkText";
+import { isOwnImageSrc } from "../../../next-app/lib/ownImage";
 import { externalUrl, ownPath } from "./links";
 import type { Block, Inline } from "./types";
 import { useT } from "../i18n";
@@ -175,6 +176,12 @@ function block(b: Block, ctx: Ctx, base: TextStyle): ReactNode {
     case "rule":
       return <View style={[styles.rule, { backgroundColor: t.surface2 }]} />;
     case "image":
+      // A picture on another host is never loaded (OSO-2213): it is a link to
+      // it, as on the web (next-app/lib/ownImage.ts) and as the server writes it.
+      if (!isOwnImageSrc(b.src ?? "", THETA_URL)) {
+        const words: Inline = { type: "text", text: b.alt || b.src };
+        return block({ type: "paragraph", content: [{ type: "link", href: b.href ?? b.src, content: [words] }] }, ctx, base);
+      }
       return <BodyImage block={b} ctx={ctx} />;
     default: {
       const u = b as { content?: Inline[]; blocks?: Block[] };

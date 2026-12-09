@@ -4,7 +4,8 @@ import type StateInline from "markdown-it/lib/rules_inline/state_inline.mjs";
 import type Token from "markdown-it/lib/token.mjs";
 import sanitizeHtml from "sanitize-html";
 
-import { blocksToMarkup, toBlocks, type Block } from "./body-blocks.ts";
+import { altText, blocksToMarkup, toBlocks, type Block } from "./body-blocks.ts";
+import { config } from "../config.ts";
 import { displayName } from "../modules/users/display-name.ts";
 
 /**
@@ -486,6 +487,68 @@ function stripUploadTokens(children: Token[]): Token[] {
 }
 
 /**
+ * IMAGES ONLY FROM THETA'S OWN HOST (OSO-2213).
+ *
+ * A body is read by everyone who opens it, and every `<img>` in it is fetched
+ * by the reader's browser or app the moment it is drawn. So a picture in a
+ * body is shown only when it lives on Theta itself: a site-relative path, or
+ * an absolute URL on `FRONTEND_URL`'s origin. Uploads are not in this
+ * question at all — an attachment is a ROW (see above), drawn from the
+ * attachments array, never from the body — and the one image this renderer
+ * writes itself, a custom emoji, is `/theta/media/<id>` from `customEmojiMap`.
+ * Any other image becomes a plain link to the same address, its alt text as
+ * the words (the address when there is none), so nothing the author wrote is
+ * lost; one inside a link is just its words, as an anchor cannot hold one.
+ *
+ * A TOKEN REWRITE, so `body_html` and `body_blocks` get it from the same
+ * parse. The web (`next-app/lib/ownImage.ts`) and the app apply the same rule
+ * when drawing a body stored before this existed.
+ */
+export function isOwnImageSrc(src: string, frontendUrl: string): boolean {
+  // As the app's `ownPath`: a URL parser drops tabs and newlines and reads
+  // `\` as `/`, so the verdict is never left to which parser runs it.
+  if (/[\u0000-\u001f\u007f\\]/.test(src)) return false;
+  try {
+    return new URL(src, frontendUrl).origin === new URL(frontendUrl).origin;
+  } catch {
+    return false;
+  }
+}
+
+const ownImagesOnlyPlugin: PluginSimple = (md) => {
+  md.core.ruler.push("theta_own_images_only", (state) => {
+    const frontendUrl = config().frontendUrl;
+    for (const block of state.tokens) {
+      if (block.type !== "inline" || !block.children) continue;
+      const out: Token[] = [];
+      let linkDepth = 0;
+      for (const token of block.children) {
+        if (token.type === "link_open") linkDepth++;
+        if (token.type === "link_close") linkDepth--;
+        const src = token.attrGet("src") ?? "";
+        // An emoji's `src` is `customEmojiMap`'s, never the author's.
+        if (token.type !== "image" || token.attrGet("class") === "theta-emoji" || isOwnImageSrc(src, frontendUrl)) {
+          out.push(token);
+          continue;
+        }
+        const web = /^https?:\/\//i.test(src);
+        const text = new state.Token("text", "", 0);
+        text.content = altText(token.children) || (web ? src : "");
+        if (!web || linkDepth > 0) {
+          if (text.content) out.push(text);
+          continue;
+        }
+        const open = new state.Token("link_open", "a", 1);
+        open.attrSet("href", src);
+        out.push(open, text, new state.Token("link_close", "a", -1));
+      }
+      block.children = out;
+    }
+    return true;
+  });
+};
+
+/**
  * The top-level domains a BARE domain or email is auto-linked for.
  *
  * linkify-it needs an allowlist here or it turns "etc." and "report.pdf" into
@@ -529,7 +592,8 @@ const md = new MarkdownIt("default", {
   .use(insPlugin)
   .use(customEmojiPlugin)
   .use(botAddressPlugin)
-  .use(dropUploadRefsPlugin);
+  .use(dropUploadRefsPlugin)
+  .use(ownImagesOnlyPlugin);
 
 md.linkify.tlds(LINKIFY_TLDS, false);
 

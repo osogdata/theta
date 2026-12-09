@@ -668,7 +668,7 @@ describe("RichContent", () => {
         <RichContent
           className={PROSE}
           html={
-            '<p>Kig</p><div class="lightbox-wrapper"><a class="lightbox" href="https://cdn.example.com/full.jpg"><img src="https://cdn.example.com/thumb.jpg"></a></div>'
+            '<p>Kig</p><div class="lightbox-wrapper"><a class="lightbox" href="/uploads/full.jpg"><img src="/uploads/thumb.jpg"></a></div>'
           }
         />
       );
@@ -679,7 +679,7 @@ describe("RichContent", () => {
       const imgs = gallery().querySelectorAll("img");
       expect(imgs).toHaveLength(1);
       // The lightbox href (full size) wins over the thumbnail src.
-      expect(imgs[0].getAttribute("src")).toBe("https://cdn.example.com/full.jpg");
+      expect(imgs[0].getAttribute("src")).toBe("/uploads/full.jpg");
     });
 
     it("keeps emoji images inline rather than moving them to the gallery", () => {
@@ -814,13 +814,13 @@ describe("RichContent", () => {
     it("ignores gridImages when the gallery falls back to stripped images", () => {
       render(
         <RichContent
-          html='<img src="https://cdn.example.com/inline.jpg">'
+          html='<img src="/uploads/inline.jpg">'
           gridImages={["https://cdn.example.com/stale.jpg"]}
         />
       );
 
       expect(gallery().querySelector("img")!.getAttribute("src")).toBe(
-        "https://cdn.example.com/inline.jpg"
+        "/uploads/inline.jpg"
       );
     });
 
@@ -954,7 +954,7 @@ describe("RichContent", () => {
 
     it("renders no empty prose container when the body is only an image", () => {
       const { container } = render(
-        <RichContent className={PROSE} html='<p><img src="https://cdn.example.com/a.jpg"></p>' />
+        <RichContent className={PROSE} html='<p><img src="/uploads/a.jpg"></p>' />
       );
 
       expect(body(container)).toBeNull();
@@ -1081,7 +1081,7 @@ describe("RichContent", () => {
      * that is one big picture and four words is not a long post.
      */
     it("does not count stripped-out markup as body text", () => {
-      const oneBigImage = '<p><img src="https://cdn.example.com/a.jpg"></p><p>Fire ord her.</p>';
+      const oneBigImage = '<p><img src="/uploads/a.jpg"></p><p>Fire ord her.</p>';
       const { container } = render(
         <RichContent className={PROSE} html={oneBigImage} collapsible />
       );

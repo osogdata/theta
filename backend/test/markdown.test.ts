@@ -4,8 +4,10 @@ import {
   extractMentions,
   extractMentionUserIds,
   htmlMentionsEveryone,
+  isOwnImageSrc,
   renderMarkdown,
 } from "../src/lib/markdown.ts";
+import { config } from "../src/config.ts";
 import {
   applyMentionLabels,
   mentionIdsInText,
@@ -116,6 +118,46 @@ describe("markdown rendering", () => {
     expect(html).not.toContain("<img");
     expect(html).not.toContain("<a ");
     expect(html).toContain("se her");
+  });
+});
+
+describe("images only from Theta's own host (OSO-2213)", () => {
+  const own = config().frontendUrl;
+
+  it("keeps an image on Theta's own host, relative or absolute", () => {
+    expect(renderMarkdown("![kort](/uploads/kort.png)")).toContain('<img src="/uploads/kort.png" alt="kort"');
+    expect(renderMarkdown(`![kort](${own}/uploads/kort.png)`)).toContain(`<img src="${own}/uploads/kort.png"`);
+  });
+
+  it("turns an image from anywhere else into a link with its alt text, or its address", () => {
+    const html = renderMarkdown("se ![kortet](https://andet.example/k.png) og ![](https://andet.example/l.png)");
+    expect(html).not.toContain("<img");
+    expect(html).toContain('<a href="https://andet.example/k.png" rel="nofollow ugc noopener" target="_blank">kortet</a>');
+    expect(html).toContain(">https://andet.example/l.png</a>");
+  });
+
+  it("does not take a lookalike host, a protocol-relative one or a data: image for its own", () => {
+    for (const src of [
+      `${own}.andet.example/k.png`,
+      "//andet.example/k.png",
+      `https://x@andet.example/k.png`,
+      "data:image/png;base64,AAAA",
+    ]) {
+      expect(renderMarkdown(`![k](${src})`), src).not.toContain("<img");
+    }
+    expect(isOwnImageSrc("/\\andet.example/k.png", own)).toBe(false);
+    expect(isOwnImageSrc("/uploads/k.png", own)).toBe(true);
+  });
+
+  it("an image inside a link is its words, inside that link", () => {
+    expect(renderMarkdown("[![kortet](https://andet.example/k.png)](https://theta.dk)")).toBe(
+      '<p><a href="https://theta.dk" rel="nofollow ugc noopener" target="_blank">kortet</a></p>',
+    );
+  });
+
+  it("keeps a custom emoji", () => {
+    const html = renderMarkdown("god :sol:", { customEmoji: new Map([["sol", "/theta/media/9"]]) });
+    expect(html).toContain('<img src="/theta/media/9" class="theta-emoji"');
   });
 });
 

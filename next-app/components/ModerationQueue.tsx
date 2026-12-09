@@ -48,6 +48,7 @@ import mi from "@/lib/i18n/messages/cImage";
 import people from "@/lib/i18n/messages/dms";
 import { hasBody, stripCopyImages } from "@/lib/reportedBody";
 import { unlinkHashtags } from "./PostHtml";
+import { foreignImagesAsLinks } from "@/lib/ownImage";
 import { describable } from "@/lib/altText";
 import { Notice } from "./ui/Notice";
 import { useV1Member } from "@/lib/hooks/useMembers";
@@ -885,7 +886,7 @@ function EmbeddedContent({
         <div
           /* The other body injected without RichContent — see ImageLightbox. */
           className="text-sm text-foreground bg-surface rounded-lg p-3 border border-border max-h-40 overflow-y-auto prose prose-sm dark:prose-invert prose-p:my-1 prose-headings:my-2 theta-emoji-scale"
-          dangerouslySetInnerHTML={{ __html: unlinkHashtags(content.bodyHtml) }}
+          dangerouslySetInnerHTML={{ __html: unlinkHashtags(foreignImagesAsLinks(content.bodyHtml)) }}
         />
       ) : (
         content.removed &&

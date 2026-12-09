@@ -1,3 +1,5 @@
+import { foreignImagesAsLinks, htmlLink, isOwnImageAttr } from "./ownImage";
+
 const YOUTUBE_RE =
   /https?:\/\/(?:www\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/)[a-zA-Z0-9_-]{11}/i;
 
@@ -395,16 +397,19 @@ export function extractAndStripImages(html: string): {
     (match) => `<!--theta-onebox-${oneboxes.push(match) - 1}-->`
   );
 
+  // 0b. A picture on any other host than ours is never loaded (OSO-2213):
+  //     it becomes a link, so the gallery only ever holds our own.
+  const ours = foreignImagesAsLinks(hidden);
+
   // 1. Discourse lightbox wrappers: <div class="lightbox-wrapper"><a class="lightbox" href="FULL">...<img src="THUMB" ...></a>...</div>
-  let result = hidden.replace(
+  let result = ours.replace(
     /<div[^>]*class="[^"]*lightbox-wrapper[^"]*"[^>]*>[\s\S]*?<\/div>/gi,
     (match) => {
       const hrefMatch = match.match(/<a[^>]*class="[^"]*lightbox[^"]*"[^>]*href="([^"]+)"/i)
         || match.match(/<a[^>]*href="([^"]+)"[^>]*class="[^"]*lightbox[^"]*"/i);
       const imgMatch = match.match(/<img[^>]*src="([^"]+)"/i);
       const url = hrefMatch?.[1] ?? imgMatch?.[1];
-      if (url) images.push(url);
-      return "";
+      return keepLightbox(url, images);
     }
   );
 
@@ -415,8 +420,7 @@ export function extractAndStripImages(html: string): {
       const hrefMatch = match.match(/href="([^"]+)"/i);
       const imgMatch = match.match(/<img[^>]*src="([^"]+)"/i);
       const url = hrefMatch?.[1] ?? imgMatch?.[1];
-      if (url) images.push(url);
-      return "";
+      return keepLightbox(url, images);
     }
   );
 
@@ -440,6 +444,14 @@ export function extractAndStripImages(html: string): {
   }
 
   return { html: result, images };
+}
+
+/** A lightbox's full-size picture into the gallery, or, on another host, a link to it. */
+function keepLightbox(url: string | undefined, images: string[]): string {
+  if (!url) return "";
+  if (!isOwnImageAttr(url)) return htmlLink(url, url);
+  images.push(url);
+  return "";
 }
 
 /**
