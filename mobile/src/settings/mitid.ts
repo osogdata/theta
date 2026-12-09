@@ -20,6 +20,7 @@ import { closeVerificationSheet } from "../verification/gate";
 import { profileKey } from "../profile/hooks";
 import { MITID_RETURN, mitidLink } from "../shell/routes";
 import { useToast } from "../ui/Toast";
+import { serverMessage } from "../comments/hooks";
 import common from "../i18n/messages/common";
 import { mitidEarlier, mitidFailure, mitidLinkDetail, mitidOlderLink, mitidRefusal, mitidReturn, mitidStillOpen, type MitidFlowRecord, type MitidMessage } from "./logic";
 
@@ -57,7 +58,8 @@ import { mitidEarlier, mitidFailure, mitidLinkDetail, mitidOlderLink, mitidRefus
  */
 type Takeover = { maskedEmail: string; token: string };
 /** `again`: the link came from an older attempt's tab and cannot answer; `start` opens MitID once more (logic.ts `mitidOlderLink`). */
-type Outcome = "verified" | "cancelled" | "unavailable" | "again" | { failed: MitidMessage } | { takeover: Takeover };
+/** `text`: the server's own words for a refusal it explains (under 18, a MitID moved too recently), shown instead of `failed`'s. */
+type Outcome = "verified" | "cancelled" | "unavailable" | "again" | { failed: MitidMessage; text?: string } | { takeover: Takeover };
 /** A flow started by a page's MitID button: its path (the fallback), and its WebView's reload. */
 type WebStart = { path: string; reload: () => void };
 /** `outcomeState`: the state whose link made `outcome` — the record's own, or an earlier attempt's. */
@@ -211,7 +213,7 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
           { text: tc.cancel, style: "cancel" },
           { text: tm.takeoverConfirm, onPress: () => void move(r.takeover.token, web) },
         ]);
-      } else Alert.alert(tm.failed, tm[r.failed]);
+      } else Alert.alert(tm.failed, r.text ?? tm[r.failed]);
     },
     [toast, openWeb, openPath, meId, tm, tp, tv, tdm, tc, qc, move],
   );
@@ -380,7 +382,13 @@ function apiFailed(step: string, err: unknown): Outcome {
   // The exchange's own: reported with the error text, which nothing else records.
   if (err.status === 0 && step === "complete") return failed("complete_offline", String(err.body), err);
   if (err.status === 0) return failed("offline");
-  return failed(errorCode(err.body) ?? `${step}_http${err.status}`, undefined, err);
+  const code = errorCode(err.body);
+  // Refusals the server words itself: 403 under 18, 409 a MitID moved to another account within 30 days
+  // (the member's own circumstances, not reported), 422 no birthdate in MitID's answer (reported).
+  const said = serverMessage(err, "");
+  if (said && (code === "forbidden" || code === "conflict")) return { failed: "unexpected", text: said };
+  const f = failed(code ?? `${step}_http${err.status}`, undefined, err);
+  return said && code === "validationFailed" && typeof f === "object" && "failed" in f ? { ...f, text: said } : f;
 }
 
 /** `link`: what the refused return link was (logic.ts `mitidLinkDetail`). */

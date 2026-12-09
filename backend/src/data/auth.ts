@@ -164,6 +164,10 @@ export async function findUserByEmail(
   return rows[0] ?? null;
 }
 
+/** How long `PATCH /me` makes a person wait between two name changes. */
+export const NAME_CHANGE_COOLDOWN_DAYS = 30;
+const DAY_MS = 86_400_000;
+
 /**
  * The halves are NULLABLE and `null` is a real value: it means "not given",
  * the generated `users.name` collapses to NULL when both are, and
@@ -171,18 +175,57 @@ export async function findUserByEmail(
  * fall back to (O-22). `PATCH /me {firstName: null, lastName: null}` is how a
  * person removes theirs (§1.7 — `null` clears). Each half is written only
  * when the caller sent it, so the two stay independently patchable.
+ *
+ * ONE CHANGE IN 30 DAYS (drizzle/0191). Changing a name the account already
+ * had stamps `name_changed_at`, and another change before the wait is over
+ * writes nothing and answers when it may: `{ availableAt }`. Naming an
+ * unnamed account, or sending the name it already has, is not a change.
  */
 export async function setUserName(
   ctx: DataContext,
   userId: number,
   parts: { firstName?: string | null | undefined; lastName?: string | null | undefined },
-): Promise<void> {
+  now: Date = new Date(),
+): Promise<{ changed: boolean } | { availableAt: Date }> {
+  const [current] = await ctx.tx
+    .select({ firstName: users.firstName, lastName: users.lastName, nameChangedAt: users.nameChangedAt })
+    .from(users)
+    .where(eq(users.id, userId))
+    .for("update");
+  if (!current) return { changed: false };
   const patch: { firstName?: string | null; lastName?: string | null } = {};
-  if (parts.firstName !== undefined) patch.firstName = parts.firstName;
-  if (parts.lastName !== undefined) patch.lastName = parts.lastName;
-  if (Object.keys(patch).length === 0) return;
-  await ctx.tx.update(users).set(patch).where(eq(users.id, userId));
+  if (parts.firstName !== undefined && parts.firstName !== current.firstName) patch.firstName = parts.firstName;
+  if (parts.lastName !== undefined && parts.lastName !== current.lastName) patch.lastName = parts.lastName;
+  if (Object.keys(patch).length === 0) return { changed: false };
+
+  const hadName = current.firstName != null || current.lastName != null;
+  if (hadName) {
+    const availableAt = nameChangeAvailableAt(current.nameChangedAt, now);
+    if (availableAt) return { availableAt };
+  }
+  await ctx.tx
+    .update(users)
+    .set({ ...patch, ...(hadName ? { nameChangedAt: now } : {}) })
+    .where(eq(users.id, userId));
   forgetSessionsOf(ctx.tx, userId);
+  return { changed: true };
+}
+
+/** `nameChangeAvailableAt` for this account, read from its row. */
+export async function nameChangeAvailableAtOf(ctx: DataContext, userId: number): Promise<Date | null> {
+  const [row] = await ctx.tx
+    .select({ at: users.nameChangedAt })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return nameChangeAvailableAt(row?.at ?? null);
+}
+
+/** When the next name change is allowed, or `null` when it is now. */
+export function nameChangeAvailableAt(changedAt: Date | null, now: Date = new Date()): Date | null {
+  if (!changedAt) return null;
+  const availableAt = new Date(changedAt.getTime() + NAME_CHANGE_COOLDOWN_DAYS * DAY_MS);
+  return availableAt > now ? availableAt : null;
 }
 
 /**

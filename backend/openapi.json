@@ -2901,6 +2901,10 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 255
+          },
+          "confirmedAdult": {
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [
@@ -3746,8 +3750,36 @@
           "note": {
             "type": "string",
             "maxLength": 1000
+          },
+          "confirmedAdult": {
+            "type": "boolean"
           }
         },
+        "additionalProperties": false
+      },
+      "CooldownKindInput": {
+        "type": "string",
+        "enum": [
+          "name",
+          "mitid_move"
+        ]
+      },
+      "ResetCooldownBodyInput": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/CooldownKindInput"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "kind",
+          "note"
+        ],
         "additionalProperties": false
       },
       "LoginBodyInput": {
@@ -3938,6 +3970,10 @@
             "type": "string",
             "minLength": 10,
             "maxLength": 200
+          },
+          "confirmedAdult": {
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [
@@ -4008,6 +4044,10 @@
                 "type": "null"
               }
             ]
+          },
+          "confirmedAdult": {
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [
@@ -4202,6 +4242,10 @@
               "private_group",
               "public_group"
             ]
+          },
+          "confirmedAdult": {
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [
@@ -4377,6 +4421,10 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 255
+          },
+          "confirmedAdult": {
+            "type": "boolean",
+            "const": true
           },
           "joinGroup": {
             "type": "boolean"
@@ -7823,6 +7871,18 @@
               }
             ]
           },
+          "nameChangeAvailableAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "email": {
             "type": "string"
           },
@@ -7925,6 +7985,7 @@
           "name",
           "firstName",
           "lastName",
+          "nameChangeAvailableAt",
           "email",
           "hasPassword",
           "avatar",
@@ -19594,6 +19655,100 @@
         ],
         "additionalProperties": false
       },
+      "CooldownKind": {
+        "type": "string",
+        "enum": [
+          "name",
+          "mitid_move"
+        ]
+      },
+      "AdminUserCooldowns": {
+        "type": "object",
+        "properties": {
+          "nameAvailableAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mitidMoveAvailableAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "$ref": "#/components/schemas/CooldownKind"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "resetBy": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "x-theta-entity": "user"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                }
+              },
+              "required": [
+                "kind",
+                "note",
+                "resetBy",
+                "createdAt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "nameAvailableAt",
+          "mitidMoveAvailableAt",
+          "resets"
+        ],
+        "additionalProperties": false
+      },
       "AdminUserVerification": {
         "type": "object",
         "properties": {
@@ -19681,12 +19836,16 @@
                 "type": "null"
               }
             ]
+          },
+          "cooldowns": {
+            "$ref": "#/components/schemas/AdminUserCooldowns"
           }
         },
         "required": [
           "mitIdVerifiedAt",
           "theta",
-          "request"
+          "request",
+          "cooldowns"
         ],
         "additionalProperties": false
       },
@@ -31120,7 +31279,7 @@
     "/admin/users/{id}/theta-verification": {
       "put": {
         "summary": "Giv en bruger \"Verificeret af Theta\".",
-        "description": "Site admins only (OSO-1577). `cpr`: the CPR number read off the person's photo ID in the meeting; an HMAC of it is stored, never the number, and a number that already verifies ANOTHER account is `409 cprAlreadyBound`, naming that account. Without `cpr`, a `note` is required and says why (a test account, an App Store review account, somebody with no Danish CPR). Either way the grant records who gave it and when, never expires, and closes the person's open request. What was kept for them (joins, launch-page groups) is run at once. `409 conflict` when they already hold a grant; `422 integrationNotConfigured` for a `cpr` on a deployment without `THETA_VERIFICATION_CPR_HMAC_SECRET`. Answers the person's verification as `GET /admin/users/lookup` shows it.",
+        "description": "Site admins only (OSO-1577). `cpr`: the CPR number read off the person's photo ID in the meeting; an HMAC of it is stored, never the number, and a number that already verifies ANOTHER account is `409 cprAlreadyBound`, naming that account. Without `cpr`, a `note` is required and says why (a test account, an App Store review account, somebody with no Danish CPR). Theta is 18+: an under-18 CPR is `422`, and without a CPR that holds a birthdate `confirmedAdult` must be true. Either way the grant records who gave it and when, never expires, and closes the person's open request. What was kept for them (joins, launch-page groups) is run at once. `409 conflict` when they already hold a grant; `422 integrationNotConfigured` for a `cpr` on a deployment without `THETA_VERIFICATION_CPR_HMAC_SECRET`. Answers the person's verification as `GET /admin/users/lookup` shows it.",
         "requestBody": {
           "required": true,
           "content": {
@@ -31304,6 +31463,172 @@
         "x-theta-unverified": "allowed",
         "responses": {
           "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AdminUserVerification"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/users/{id}/cooldown-resets": {
+      "post": {
+        "summary": "Ophæv en brugers ventetid på at skifte navn eller flytte MitID.",
+        "description": "Site admins only (drizzle/0191). A person may change their name, and move their MitID to another account, once in 30 days. `kind` `name` lifts the first now, `mitid_move` the second (on the identity the person holds or last held). `note` says why and is kept with who did it, in the person card's `cooldowns.resets`. Lifting a wait that is not running is harmless and still recorded. Answers the person's verification as `GET /admin/users/lookup` shows it.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetCooldownBodyInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "User id"
+          }
+        ],
+        "x-theta-visibility": "staff",
+        "x-theta-tier": "internal",
+        "responses": {
+          "201": {
             "description": "Default Response",
             "content": {
               "application/json": {

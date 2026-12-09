@@ -52,7 +52,9 @@ export function PolicyEn({ updated }: { updated: string }) {
             >
               Name, email, password (stored as a hash we cannot read), profile
               and cover picture, description, and the area you live in, if you
-              fill it in yourself. So you can log in and take part.
+              fill it in yourself. So you can log in and take part. We also
+              store when you last changed your name, as you can change it once
+              a month.
             </Item>
             <Item basisLabel={basis} title="What you share" basis="contract">
               Posts, comments, messages, reactions, polls, event sign-ups,
@@ -70,8 +72,11 @@ export function PolicyEn({ updated }: { updated: string }) {
               along without it. We do not receive your CPR number. We store the
               id the MitID service gives you, a one-way code (hash) of it, so
               the same person cannot verify several accounts, and when you were
-              verified. You can remove it yourself under Settings →
-              Verification.
+              verified. We read your date of birth from MitID to check that you
+              are 18 or older, but we do not store it. A MitID can move to
+              another account once a month, so we also store which account the
+              code was last on and when it last moved. You can remove the
+              verification yourself under Settings → Verification.
             </Item>
             <Item
               basisLabel={basis}
@@ -84,7 +89,9 @@ export function PolicyEn({ updated }: { updated: string }) {
               CPR number. We do not record the meeting and do not store a
               picture of your ID. We do not store your CPR number, only a
               one-way code (hash) of it, so the same CPR number cannot verify
-              several accounts, and who verified you and when. You give your
+              several accounts, and who verified you and when. We use the date
+              of birth in your CPR number to check that you are 18 or older.
+              You give your
               consent when you send the request, and can withdraw it by writing
               to <Mail />. We then remove the verification.
             </Item>
@@ -315,7 +322,9 @@ export function PolicyEn({ updated }: { updated: string }) {
             </li>
             <li>
               <strong>MitID information:</strong> until you remove the
-              verification.
+              verification. The code and when your MitID last moved, for 30
+              days after that, so the wait before it can move again holds. If
+              you delete your account, we delete them at once.
             </li>
             <li>
               <strong>Verification without MitID:</strong> the request, until it

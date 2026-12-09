@@ -17,6 +17,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { SignupPrivacyNote } from "@/components/SignupPrivacyNote";
+import { AdultCheckbox } from "@/components/AdultCheckbox";
 import { useSignupDraft } from "@/lib/hooks/useSignupDraft";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/invitations";
@@ -69,6 +70,7 @@ function PersonalInviteContent() {
   const { value: email, setValue: setEmail } = draft.email;
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [adult, setAdult] = useState(false);
 
   if (link.isPending || mePending) return <CenteredCard title={t.title}>{a.loading}</CenteredCard>;
 
@@ -146,7 +148,7 @@ function PersonalInviteContent() {
           e.preventDefault();
           setError(null);
           register.mutate(
-            { firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim() },
+            { firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim(), confirmedAdult: true },
             {
               onSuccess: () => {
                 draft.forget();
@@ -194,6 +196,7 @@ function PersonalInviteContent() {
           onChange={(e) => setEmail(e.target.value)}
           required
         />
+        <AdultCheckbox checked={adult} onChange={setAdult} />
         <Button type="submit" className="w-full" disabled={register.isPending}>
           {register.isPending ? a.sending : a.continue}
         </Button>

@@ -41,6 +41,8 @@ export default defineMessages({
     newPasswordLabel: "Adgangskode (mindst 10 tegn)",
     passwordTooShort: "Adgangskoden skal være mindst 10 tegn.",
     creatingAccount: "Opretter konto...",
+    /** The sign-up's required tick (the web's wording): Theta is for adults. */
+    confirmedAdult: "Jeg er fyldt 18 år",
     privacyNote: (policy: (text: string) => ReactNode, terms: (text: string) => ReactNode): ReactNode => (
       <>Når du opretter en konto, accepterer du vores {terms("vilkår for brug")}, og vi behandler dine oplysninger som beskrevet i vores {policy("privatlivspolitik")}.</>
     ),
@@ -123,6 +125,7 @@ export default defineMessages({
     newPasswordLabel: "Password (at least 10 characters)",
     passwordTooShort: "The password must be at least 10 characters.",
     creatingAccount: "Creating account…",
+    confirmedAdult: "I am 18 or older",
     privacyNote: (policy, terms) => <>When you create an account, you accept our {terms("terms of use")}, and we process your information as described in our {policy("privacy policy")}.</>,
     signupCodeSent: (email) => <>We've sent an email to {email} with a six-digit code. Enter it here to finish your account.</>,
     resetHeading: "Reset password",
@@ -213,6 +216,8 @@ export default defineMessages({
     newPasswordLabel: "Isissutissaq (minnerpaamik naqinnerit 10)",
     passwordTooShort: "Isissutissaq minnerpaamik naqinnernik 10-inik imaqassaaq.",
     creatingAccount: "Kontomik pilersitsisoqarpoq…",
+    // A draft, not yet reviewed (klPending): readers see the Danish.
+    confirmedAdult: "18-inik ukioqalereerpunga",
     privacyNote: (policy, terms) => <>Kontomik pilersitsiguit {terms("atuinermut piumasaqaatitsinnut")} akuersivutit, paasissutissatillu {policy("inummut tunngasunut politikkimi")} allaqqasutut suliarissavavut.</>,
     signupCodeSent: (email) => <>E-mailimik kodimik kisitsisinik arfinilinnik imalimmik uunga nassiussaqarpugut: {email}. Kontot naammassiniarlugu kodi maani allaguk.</>,
     resetHeading: "Isissutissaq peeruk",
@@ -250,5 +255,6 @@ export default defineMessages({
     "loginCodeSent", "notice", "privacyNote", "signupCodeSent",
     "askCodeIntro",
     "error",
+    "confirmedAdult",
   ],
 });

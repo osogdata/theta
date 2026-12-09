@@ -8587,7 +8587,7 @@ export interface paths {
         get?: never;
         /**
          * Giv en bruger "Verificeret af Theta".
-         * @description Site admins only (OSO-1577). `cpr`: the CPR number read off the person's photo ID in the meeting; an HMAC of it is stored, never the number, and a number that already verifies ANOTHER account is `409 cprAlreadyBound`, naming that account. Without `cpr`, a `note` is required and says why (a test account, an App Store review account, somebody with no Danish CPR). Either way the grant records who gave it and when, never expires, and closes the person's open request. What was kept for them (joins, launch-page groups) is run at once. `409 conflict` when they already hold a grant; `422 integrationNotConfigured` for a `cpr` on a deployment without `THETA_VERIFICATION_CPR_HMAC_SECRET`. Answers the person's verification as `GET /admin/users/lookup` shows it.
+         * @description Site admins only (OSO-1577). `cpr`: the CPR number read off the person's photo ID in the meeting; an HMAC of it is stored, never the number, and a number that already verifies ANOTHER account is `409 cprAlreadyBound`, naming that account. Without `cpr`, a `note` is required and says why (a test account, an App Store review account, somebody with no Danish CPR). Theta is 18+: an under-18 CPR is `422`, and without a CPR that holds a birthdate `confirmedAdult` must be true. Either way the grant records who gave it and when, never expires, and closes the person's open request. What was kept for them (joins, launch-page groups) is run at once. `409 conflict` when they already hold a grant; `422 integrationNotConfigured` for a `cpr` on a deployment without `THETA_VERIFICATION_CPR_HMAC_SECRET`. Answers the person's verification as `GET /admin/users/lookup` shows it.
          */
         put: {
             parameters: {
@@ -8848,6 +8848,154 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{id}/cooldown-resets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ophæv en brugers ventetid på at skifte navn eller flytte MitID.
+         * @description Site admins only (drizzle/0191). A person may change their name, and move their MitID to another account, once in 30 days. `kind` `name` lifts the first now, `mitid_move` the second (on the identity the person holds or last held). `note` says why and is kept with who did it, in the person card's `cooldowns.resets`. Lifting a wait that is not running is harmless and still recorded. Answers the person's verification as `GET /admin/users/lookup` shows it.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description User id */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ResetCooldownBodyInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AdminUserVerification"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -50024,6 +50172,8 @@ export interface components {
             email: string;
             firstName: string;
             lastName: string;
+            /** @constant */
+            confirmedAdult?: true;
         };
         CreatePersonalInviteLinkBodyInput: {
             /** @default [] */
@@ -50174,6 +50324,13 @@ export interface components {
         GrantThetaVerificationBodyInput: {
             cpr?: string;
             note?: string;
+            confirmedAdult?: boolean;
+        };
+        /** @enum {string} */
+        CooldownKindInput: "name" | "mitid_move";
+        ResetCooldownBodyInput: {
+            kind: components["schemas"]["CooldownKindInput"];
+            note: string;
         };
         LoginBodyInput: {
             login: string;
@@ -50213,6 +50370,8 @@ export interface components {
             firstName: string;
             lastName: string;
             password: string;
+            /** @constant */
+            confirmedAdult?: true;
         };
         SignupCodeBodyInput: {
             email: string;
@@ -50226,6 +50385,8 @@ export interface components {
             lastName: string;
             password: string;
             inviteToken?: string | null;
+            /** @constant */
+            confirmedAdult?: true;
         };
         ActivationBodyInput: {
             token: string;
@@ -50268,6 +50429,8 @@ export interface components {
              * @enum {string}
              */
             privacyLevel: "secret_group" | "private_group" | "public_group";
+            /** @constant */
+            confirmedAdult?: true;
         };
         GroupCreationCodeBodyInput: {
             email: string;
@@ -50300,6 +50463,8 @@ export interface components {
             email: string;
             firstName: string;
             lastName: string;
+            /** @constant */
+            confirmedAdult?: true;
             joinGroup?: boolean;
             note?: string | null;
         };
@@ -50922,6 +51087,7 @@ export interface components {
             name: string | null;
             firstName: string | null;
             lastName: string | null;
+            nameChangeAvailableAt: string | null;
             email: string;
             hasPassword: boolean;
             avatar: components["schemas"]["Avatar"];
@@ -52872,6 +53038,22 @@ export interface components {
                 recipientCount: number;
             } | null;
         };
+        /** @enum {string} */
+        CooldownKind: "name" | "mitid_move";
+        AdminUserCooldowns: {
+            nameAvailableAt: string | null;
+            mitidMoveAvailableAt: string | null;
+            resets: {
+                kind: components["schemas"]["CooldownKind"];
+                note: string;
+                resetBy: {
+                    id: EntityId<"user">;
+                    name: string;
+                } | null;
+                /** Format: date-time */
+                createdAt: string;
+            }[];
+        };
         AdminUserVerification: {
             mitIdVerifiedAt: string | null;
             theta: {
@@ -52885,6 +53067,7 @@ export interface components {
                 hasCpr: boolean;
             } | null;
             request: components["schemas"]["VerificationRequest"] | null;
+            cooldowns: components["schemas"]["AdminUserCooldowns"];
         };
         VerificationAnnouncement: {
             requiredFrom: string;

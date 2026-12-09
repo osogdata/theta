@@ -49,11 +49,13 @@ const REQUEST = {
   consentAt: "2027-01-02T09:00:00Z",
   createdAt: "2027-01-02T09:00:00Z",
 };
-const NO_VERIFICATION = { mitIdVerifiedAt: null, theta: null, request: null };
+const NO_COOLDOWNS = { nameAvailableAt: null, mitidMoveAvailableAt: null, resets: [] };
+const NO_VERIFICATION = { mitIdVerifiedAt: null, theta: null, request: null, cooldowns: NO_COOLDOWNS };
 const GRANTED = {
   mitIdVerifiedAt: null,
   theta: { grantedAt: "2027-01-03T10:00:00Z", grantedBy: { id: 1, name: "Niels" }, note: "App Store review", hasCpr: false },
   request: null,
+  cooldowns: NO_COOLDOWNS,
 };
 
 let status: typeof STATUS | (Omit<typeof STATUS, "announcement"> & { announcement: unknown });
@@ -194,11 +196,13 @@ describe("/admin/verificering", () => {
 
     const form = screen.getByRole("form", { name: "Verificér Review Konto" });
     fireEvent.change(within(form).getByLabelText("Note"), { target: { value: "App Store review" } });
+    // No CPR to read the age from: the admin vouches for 18+.
+    fireEvent.click(within(form).getByLabelText(/fyldt 18 år/));
     fireEvent.click(within(form).getByRole("button", { name: "Verificér" }));
     await waitFor(() =>
       expect(PUT).toHaveBeenCalledWith("/admin/users/{id}/theta-verification", {
         params: { path: { id: 77 } },
-        body: { note: "App Store review" },
+        body: { note: "App Store review", confirmedAdult: true },
       }),
     );
   });

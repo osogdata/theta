@@ -58,6 +58,8 @@ export type Me = {
    * (src/verification/gate.ts). Optional: older servers omit it.
    */
   verification?: { isVerified: boolean; method: "mitid" | "theta" | null; requiredFrom: string | null; enforced: boolean };
+  /** A name already set may change once in 30 days: when the next change is allowed, null when it is now (optional: older servers omit it). */
+  nameChangeAvailableAt?: string | null;
 };
 
 /** Why the login screen is showing, when it is not a plain launch: worded in src/i18n/messages/auth.ts. */
@@ -93,7 +95,7 @@ type AuthApi = {
    * this phone's key for the request (the code is spent only with it), or what
    * went wrong. No account exists until `signupWithCode`.
    */
-  requestSignup: (input: { firstName: string; lastName: string; email: string; password: string }) => Promise<{ request: string } | { error: SignupError }>;
+  requestSignup: (input: { firstName: string; lastName: string; email: string; password: string; confirmedAdult: true }) => Promise<{ request: string } | { error: SignupError }>;
   /** Open sign-up, step two: the code makes the account (or signs the address's account in). Every refusal is `invalidCode`. */
   signupWithCode: (email: string, code: string, request: string) => Promise<LoginError | null>;
   /**
@@ -491,10 +493,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const requestSignup = useCallback(
-    async (input: { firstName: string; lastName: string; email: string; password: string }): Promise<{ request: string } | { error: SignupError }> => {
+    async (input: { firstName: string; lastName: string; email: string; password: string; confirmedAdult: true }): Promise<{ request: string } | { error: SignupError }> => {
       const res = await apiFetch("/signup-requests", {
         method: "POST",
-        body: { firstName: input.firstName.trim(), lastName: input.lastName.trim(), email: input.email.trim(), password: input.password },
+        body: { firstName: input.firstName.trim(), lastName: input.lastName.trim(), email: input.email.trim(), password: input.password, confirmedAdult: input.confirmedAdult },
       });
       const body = res.body as { data?: { request?: string }; error?: { code?: string; message?: string; fields?: { path?: string; message?: string }[] | null } } | null;
       if (res.status >= 200 && res.status < 300 && body?.data?.request) return { request: body.data.request };

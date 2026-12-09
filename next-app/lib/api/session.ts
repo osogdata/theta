@@ -358,6 +358,8 @@ export async function requestSignup(input: {
   lastName: string;
   email: string;
   password: string;
+  /** "Jeg er fyldt 18 år", ticked: the form refuses to submit without it. */
+  confirmedAdult: true;
 }): Promise<string> {
   return dataOf<{ request: string }>(await thetaApi.http.POST("/signup-requests", { body: input })).request;
 }

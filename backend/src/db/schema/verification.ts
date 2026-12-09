@@ -252,3 +252,48 @@ export const bannedIdentities = pgTable(
     check("banned_identities_action_check", sql`${t.action} IN ('suspended', 'deleted')`),
   ],
 );
+
+/**
+ * WHERE EACH MITID IDENTITY WAS LAST BOUND, AND WHEN IT LAST MOVED (drizzle/0191).
+ *
+ * A MitID may move to another account once in 30 days, by the takeover or by
+ * unbinding and verifying elsewhere. `user_profiles.mitid_cpr_hash` forgets an
+ * identity on unbind, so this row outlives it: written only by the trigger on
+ * `user_profiles` (every path that binds goes through it), read only through
+ * `app_mitid_move_available_at`. `moved_at` is set when the identity lands on a
+ * DIFFERENT account than the row names; a first binding leaves it NULL.
+ * Gone with the account (`ON DELETE CASCADE`: self-deletion keeps nothing),
+ * and 30 days after an unbind (`unbound_at`, the nightly purge). RLS admits
+ * platform admins alone.
+ */
+export const mitidBindings = pgTable("mitid_bindings", {
+  cprHash: text().primaryKey(),
+  userId: fk()
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  movedAt: ts(),
+  unboundAt: ts(),
+});
+
+/**
+ * A STAFF MEMBER LIFTED A PERSON'S 30-DAY WAIT EARLY (drizzle/0191): the name
+ * change (`users.name_changed_at`) or the MitID move (`mitid_bindings.moved_at`).
+ * The audit row, with the reason. Platform admins only.
+ */
+export const cooldownResets = pgTable(
+  "cooldown_resets",
+  {
+    id: pk(),
+    userId: fk()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text().notNull(),
+    note: text().notNull(),
+    resetById: fk().references(() => users.id, { onDelete: "set null" }),
+    ...createdAtOnly,
+  },
+  (t) => [
+    index("cooldown_resets_user_id_idx").on(t.userId),
+    check("cooldown_resets_kind_check", sql`${t.kind} IN ('name', 'mitid_move')`),
+  ],
+);

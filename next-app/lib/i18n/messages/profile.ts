@@ -33,6 +33,8 @@ export default defineMessages({
     firstNames: "Fornavn(e)",
     lastNames: "Efternavn(e)",
     realNameHint: "Vi anbefaler at du bruger dit rigtige navn",
+    nameOncePerMonth: "Du kan ændre dit navn én gang om måneden.",
+    nameLockedUntil: (day: string) => `Du har ændret dit navn for nylig. Du kan ændre det igen fra ${day}.`,
     bio: "Om dig",
     bioPlaceholder: "Fortæl lidt om dig selv...",
     location: "Placering",
@@ -77,6 +79,8 @@ export default defineMessages({
     firstNames: "First name(s)",
     lastNames: "Last name(s)",
     realNameHint: "We recommend using your real name",
+    nameOncePerMonth: "You can change your name once a month.",
+    nameLockedUntil: (day) => `You changed your name recently. You can change it again from ${day}.`,
     bio: "About you",
     bioPlaceholder: "Tell us a little about yourself…",
     location: "Location",
@@ -120,6 +124,8 @@ export default defineMessages({
     firstNames: "Ateq (atit)",
     lastNames: "Naggat (naggatit)",
     realNameHint: "Atit ilumoortoq atoqqullugu kajumissaarpatsigit",
+    nameOncePerMonth: "Du kan ændre dit navn én gang om måneden.",
+    nameLockedUntil: (day) => `Du har ændret dit navn for nylig. Du kan ændre det igen fra ${day}.`,
     bio: "Illit pillutit",
     bioPlaceholder: "Ilinnut oqaluttuarilaarit...",
     location: "Inissiiffik",
@@ -133,4 +139,6 @@ export default defineMessages({
     sharedGroups: "Eqimattat ataatsimoorfigisat",
     moreGroups: (n) => `+${n} allat`,
   },
+  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
+  klPending: ["nameOncePerMonth", "nameLockedUntil"],
 });

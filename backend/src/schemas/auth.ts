@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { VerificationCompletedSchema } from "./identity-verification.ts";
 import {
+  confirmedAdultField,
   entityId,
   MAX_PASSWORD,
   MIN_PASSWORD,
@@ -313,6 +314,7 @@ export const SignupRequestBodySchema = z
     firstName: z.string().trim().min(1, { error: () => t(authMessages).enterFirstName }).max(255),
     lastName: z.string().trim().min(1, { error: () => t(authMessages).enterLastName }).max(255),
     password: passwordField(),
+    confirmedAdult: confirmedAdultField(),
   })
   .meta({ id: "SignupRequestBody" });
 
@@ -357,6 +359,7 @@ export const RegistrationBodySchema = z
      * registration is a policy change in the handler, not a new operation.
      */
     inviteToken: emailTokenField().nullable().optional(),
+    confirmedAdult: confirmedAdultField(),
   })
   .meta({ id: "RegistrationBody" });
 

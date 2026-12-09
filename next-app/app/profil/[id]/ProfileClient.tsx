@@ -29,6 +29,7 @@ import { PROFILE_COVER_ASPECT, PROFILE_COVER_ASPECT_CLASS } from "@/lib/coverAsp
 import { ProfileLoading, useKnownPerson } from "@/components/ProfileLoading";
 import { useLoadGate } from "@/components/ui/Loading";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { formatFullDate } from "@/lib/dates";
 import m from "@/lib/i18n/messages/profile";
 import common from "@/lib/i18n/messages/common";
 import strangerMessages from "@/lib/i18n/messages/strangerDms";
@@ -286,6 +287,11 @@ export default function ProfileClient({
   }, [mitidParam]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateMe = useUpdateMe();
+  /** A name already given changes once in 30 days (`Me.nameChangeAvailableAt`); until then the fields are locked. */
+  const nameChangeAvailableAt = me?.nameChangeAvailableAt ?? null;
+  // The page's own clock, read once: a wait ending while the page is open shows on the next visit.
+  const [openedAt] = useState(Date.now);
+  const nameLocked = nameChangeAvailableAt != null && Date.parse(nameChangeAvailableAt) > openedAt;
 
   // Save profile mutation. §1.7: an absent key is untouched, `null` clears.
   const saveProfile = useMutation({
@@ -293,8 +299,13 @@ export default function ProfileClient({
       const linkList = linksBody(links);
       return updateMe.mutateAsync({
         // §1.7: null clears — an emptied field really removes that half.
-        firstName: firstName.trim() === "" ? null : firstName.trim(),
-        lastName: lastName.trim() === "" ? null : lastName.trim(),
+        // Locked: not sent at all, so the rest still saves.
+        ...(nameLocked
+          ? {}
+          : {
+              firstName: firstName.trim() === "" ? null : firstName.trim(),
+              lastName: lastName.trim() === "" ? null : lastName.trim(),
+            }),
         bioText: bio,
         baseLocation,
         // Only when edited (`linksDiffer` says why).
@@ -306,10 +317,11 @@ export default function ProfileClient({
       setEditing(false);
       setShowLinkErrors(false);
     },
-    onError: () => {
+    onError: (err) => {
       setToast({
         type: "error",
-        message: t.saveFailed,
+        // The name's 30-day wait says when it ends.
+        message: isThetaError(err, "conflict") ? err.message : t.saveFailed,
       });
     },
   });
@@ -638,6 +650,8 @@ export default function ProfileClient({
                       type="text"
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
+                      readOnly={nameLocked}
+                      aria-describedby="profil-navn-hint"
                       className="w-full px-3 py-2 text-sm border border-border rounded-xl bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:border-transparent"
                     />
                   </div>
@@ -653,12 +667,16 @@ export default function ProfileClient({
                       type="text"
                       value={lastName}
                       onChange={(e) => setLastName(e.target.value)}
+                      readOnly={nameLocked}
+                      aria-describedby="profil-navn-hint"
                       className="w-full px-3 py-2 text-sm border border-border rounded-xl bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:border-transparent"
                     />
                   </div>
                 </div>
-                <p className="mt-1 text-xs text-subtle-foreground">
-                  {t.realNameHint}
+                <p id="profil-navn-hint" className="mt-1 text-xs text-subtle-foreground">
+                  {nameLocked
+                    ? t.nameLockedUntil(formatFullDate(nameChangeAvailableAt!, locale))
+                    : `${t.realNameHint}. ${t.nameOncePerMonth}`}
                 </p>
               </div>
               <div>

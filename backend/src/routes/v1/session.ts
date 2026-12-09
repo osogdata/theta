@@ -155,7 +155,7 @@ export async function buildMe(
    */
   verification?: VerificationMethod | null,
 ): Promise<Me> {
-  const [unreadNotifications, dm, grants, invitation, groupActivity, hasPassword, dmSharedGroupsOnly, verified] =
+  const [unreadNotifications, dm, grants, invitation, groupActivity, hasPassword, dmSharedGroupsOnly, verified, nameAvailableAt] =
     await Promise.all([
       notificationsRepo.unreadNotificationCount(ctx, user.id),
       dmsRepo.unreadSummary(ctx),
@@ -165,6 +165,7 @@ export async function buildMe(
       authRepo.hasPassword(ctx, user.id),
       usersRepo.findDmSharedGroupsOnly(ctx, user.id),
       verification === undefined ? identityVerificationRepo.methodOf(ctx, user.id) : verification,
+      authRepo.nameChangeAvailableAtOf(ctx, user.id),
     ]);
 
   return {
@@ -177,6 +178,7 @@ export async function buildMe(
     // person who never gave a name must see empty fields, not "Bruger {id}".
     firstName: user.firstName,
     lastName: user.lastName,
+    nameChangeAvailableAt: nameAvailableAt?.toISOString() ?? null,
     email: user.email,
     hasPassword,
     avatar: avatarObject({

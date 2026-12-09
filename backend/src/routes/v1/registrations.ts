@@ -7,7 +7,7 @@ import { chargeAuthAttempt } from "../../auth/rate-limit.ts";
 import { bodyToken, startSession } from "../../auth/session.ts";
 import { hashToken } from "../../auth/tokens.ts";
 import { expandInviteToken } from "../../modules/auth/tokens.ts";
-import { ANONYMOUS, authRepo, bannedIdentitiesRepo, identityVerificationRepo, personalInvitesRepo, usersRepo, withData, type DataContext } from "../../data/index.ts";
+import { ANONYMOUS, authRepo, bannedIdentitiesRepo, cooldownsRepo, identityVerificationRepo, personalInvitesRepo, usersRepo, withData, type DataContext } from "../../data/index.ts";
 import { activateOrHoldLinkJoins } from "../../modules/verification/held.ts";
 import {
   completeHeld,
@@ -32,6 +32,7 @@ import {
 } from "../../modules/auth/mitid-app-flow.ts";
 import { buildGroupLinkActivationEmail, buildMitidMovedEmail, mailedInTx, sendEmail, type ComposedEmail } from "../../modules/mail/index.ts";
 import { maskEmail, openTakeover, sealTakeover } from "../../modules/auth/mitid-takeover.ts";
+import { isAdultByBirthdate } from "../../modules/auth/age.ts";
 import { appUrl } from "../../modules/mail/templates.ts";
 import { userSummary } from "../../modules/users/serialize.ts";
 import {
@@ -53,7 +54,7 @@ import { resendActivation } from "./invite-links.ts";
 import { landingPath } from "./login-codes.ts";
 import { authenticatedSession } from "./sessions.ts";
 import { announceAfterSignup, joinParentChain } from "../../modules/groups/parent-chain.ts";
-import { currentLocale, t, withLocale } from "../../lib/i18n.ts";
+import { currentLocale, formatDay, t, withLocale } from "../../lib/i18n.ts";
 import authMessages from "../../messages/auth.ts";
 
 type MitidConfig = ReturnType<typeof requireMitidConfig>;
@@ -852,6 +853,8 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
        */
       const moved = await withData(ANONYMOUS, async (ctx) => {
         await refuseBannedIdentity(ctx, claim.cprHash);
+        // The offer was made before a move elsewhere could have started the wait.
+        await refuseMitidMoveCooldown(ctx, claim.cprHash, viewer.id);
         const owner = await authRepo.findUserIdByCprHash(ctx, claim.cprHash);
         let notice: ComposedEmail | null = null;
         if (owner != null && owner !== viewer.id) {
@@ -893,6 +896,21 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
 async function refuseBannedIdentity(ctx: DataContext, cprHash: string): Promise<void> {
   if (await bannedIdentitiesRepo.isIdentityBanned(ctx, "mitid", cprHash)) {
     throw new Problem("forbidden", { message: t(authMessages).identityBanned });
+  }
+}
+
+/**
+ * A MitID moves to another account at most once in 30 days (drizzle/0191),
+ * by the takeover or by unbinding and verifying elsewhere alike. Binding it
+ * again to the account that holds it is never a move.
+ */
+async function refuseMitidMoveCooldown(ctx: DataContext, cprHash: string, userId: number): Promise<void> {
+  const availableAt = await cooldownsRepo.mitidMoveAvailableAt(ctx, cprHash, userId);
+  if (availableAt) {
+    throw new Problem("conflict", {
+      message: t(authMessages).mitidMoveCooldown(formatDay(availableAt)),
+      expected: true,
+    });
   }
 }
 
@@ -947,6 +965,25 @@ async function verifyAndBind(
     });
   }
 
+  /**
+   * 18 OR OLDER, from the token's `birthdate` (Idura sends it with `openid`).
+   * Checked before anything is looked up or bound, so a refused person leaves
+   * no hash behind and is offered no takeover. Compared and forgotten: the
+   * date is never stored or logged. A token without one is refused, not let
+   * through: the rule is the point.
+   */
+  const adult = isAdultByBirthdate(claims.birthdate);
+  if (adult === null) {
+    reportError(new Error("MitID token without a usable birthdate"), {
+      requestId: request.id,
+      where: "mitid-birthdate",
+    });
+    throw new Problem("validationFailed", { message: t(authMessages).mitidNoBirthdate });
+  }
+  if (!adult) {
+    throw new Problem("forbidden", { message: t(authMessages).mitidUnderage, expected: true });
+  }
+
   const cprHash = createHmac("sha256", cfg.cprHmacSecret)
     .update(subject)
     .digest("hex");
@@ -959,6 +996,8 @@ async function verifyAndBind(
 
   const verifiedAt = await request.data(async (ctx) => {
     await refuseBannedIdentity(ctx, cprHash);
+    // Before the owner lookup: an identity in its wait is offered no takeover.
+    await refuseMitidMoveCooldown(ctx, cprHash, viewerId);
     const owner = await authRepo.findUserIdByCprHash(ctx, cprHash);
     /**
      * SOMEBODY ELSE holds this identity. `409 cprAlreadyBound` is the code

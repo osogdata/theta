@@ -89,6 +89,12 @@ export const users = pgTable(
     /** Legacy Discourse only: PBKDF2 iteration count. Nulled on rehash. */
     legacyPasswordIterations: integer(),
     passwordChangedAt: ts(),
+    /**
+     * When the person last changed a name they already had (drizzle/0191):
+     * `PATCH /me` refuses another change for 30 days after it. A first name
+     * given to an unnamed account does not stamp it.
+     */
+    nameChangedAt: ts(),
 
     avatarUploadId: fk().references((): AnyPgColumn => uploads.id, {
       onDelete: "set null",

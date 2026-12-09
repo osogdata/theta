@@ -16,6 +16,7 @@ import { useLogout } from "@/lib/hooks/useLogout";
 import { Button } from "@/components/ui/Button";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { SignupPrivacyNote } from "@/components/SignupPrivacyNote";
+import { AdultCheckbox } from "@/components/AdultCheckbox";
 import { useSignupDraft } from "@/lib/hooks/useSignupDraft";
 import { MitidButton } from "@/components/MitidButton";
 import { Input } from "@/components/ui/Input";
@@ -97,6 +98,7 @@ function SignupForm() {
   const { value: lastName, setValue: setLastName } = draft.lastName;
   const { value: email, setValue: setEmail } = draft.email;
   const [password, setPassword] = useState("");
+  const [adult, setAdult] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** The field the server's refusal is about ("email" when the address is taken): the error goes under it. */
   const [errorPath, setErrorPath] = useState<string | null>(null);
@@ -184,7 +186,7 @@ function SignupForm() {
     setLoading(true);
     setResending(again);
     try {
-      setRequestKey(await requestSignup({ firstName, lastName, email, password }));
+      setRequestKey(await requestSignup({ firstName, lastName, email, password, confirmedAdult: true }));
       lastCode.current = { key, at: Date.now() };
       setCode("");
       setSentAgain(again);
@@ -282,6 +284,7 @@ function SignupForm() {
         lastName,
         email: effectiveEmail,
         password,
+        confirmedAdult: true,
         ...(inviteToken ? { inviteToken } : {}),
       });
 
@@ -533,6 +536,7 @@ function SignupForm() {
                 />
               )}
             </Field>
+            <AdultCheckbox checked={adult} onChange={setAdult} />
 
             {error && !onAField && (
               <p role="alert" className={errorClass}>

@@ -273,6 +273,12 @@ export const MeSchema = z
      */
     firstName: z.string().nullable(),
     lastName: z.string().nullable(),
+    /**
+     * When the name may be changed again: a person changes a name they
+     * already have at most once in 30 days (`PATCH /me` answers `409
+     * conflict` before then). `null`: it may be changed now.
+     */
+    nameChangeAvailableAt: timestamp().nullable(),
     email: z.string(),
     /**
      * Whether the account has a password (OSO-1081). An event sign-up makes

@@ -1338,6 +1338,13 @@
       "when": 1796796416566,
       "tag": "0190_illegal_reports_in_operator_digest",
       "breakpoints": true
+    },
+    {
+      "idx": 191,
+      "version": "7",
+      "when": 1796800958042,
+      "tag": "0191_mitid_move_and_name_cooldowns",
+      "breakpoints": true
     }
   ]
 }

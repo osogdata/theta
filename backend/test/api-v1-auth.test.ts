@@ -109,6 +109,7 @@ function signIdToken(claims: Record<string, unknown> = {}): string {
     iss: ISSUER,
     aud: CLIENT_ID,
     sub: "mitid-subject-default",
+    birthdate: "1980-01-01",
     exp: Math.floor(Date.now() / 1000) + 300,
     iat: Math.floor(Date.now() / 1000),
     ...claims,

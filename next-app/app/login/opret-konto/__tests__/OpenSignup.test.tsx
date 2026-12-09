@@ -76,6 +76,7 @@ async function fillAndSend() {
   fireEvent.change(screen.getByLabelText("Efternavn(e)"), { target: { value: "Lund" } });
   fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "ada@example.dk" } });
   fireEvent.change(screen.getByLabelText(/Adgangskode/, { selector: "input" }), { target: { value: "en-lang-kode-1" } });
+  fireEvent.click(screen.getByLabelText("Jeg er fyldt 18 år"));
   fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
   await screen.findByRole("heading", { name: "Tjek din mail" });
 }
@@ -91,7 +92,7 @@ describe("open sign-up", () => {
 
   it("sends the form and asks for the code from the mail", async () => {
     await fillAndSend();
-    expect(sent).toEqual([{ firstName: "Ada", lastName: "Lund", email: "ada@example.dk", password: "en-lang-kode-1" }]);
+    expect(sent).toEqual([{ firstName: "Ada", lastName: "Lund", email: "ada@example.dk", password: "en-lang-kode-1", confirmedAdult: true }]);
     expect(screen.getByText("ada@example.dk")).toBeInTheDocument();
     expect(screen.getByLabelText("Indtast kode")).toHaveAttribute("autocomplete", "one-time-code");
   });
@@ -188,6 +189,7 @@ describe("open sign-up in a translated page (THETA-APP-3J)", () => {
     fireEvent.change(screen.getByLabelText("Efternavn(e)"), { target: { value: "Lund" } });
     fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "ada@example.dk" } });
     fireEvent.change(screen.getByLabelText(/Adgangskode/, { selector: "input" }), { target: { value: "en-lang-kode-1" } });
+    fireEvent.click(screen.getByLabelText("Jeg er fyldt 18 år"));
     fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
     await screen.findByRole("heading", { name: "Tjek din mail" });
 

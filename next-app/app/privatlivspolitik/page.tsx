@@ -35,9 +35,9 @@ import { PolicyEn } from "./PolicyEn";
  * self-hosted on our own storage since 2026-11-10 (OSO-1450), so Bunny is
  * no longer a processor.
  */
-const UPDATED = "7. december 2026";
+const UPDATED = "9. december 2026";
 /** The same day, in the English text. */
-const UPDATED_EN = "7 December 2026";
+const UPDATED_EN = "9 December 2026";
 
 export async function generateMetadata(): Promise<Metadata> {
   return (await getLocale()) === "en"
@@ -97,7 +97,9 @@ export default async function PrivatlivspolitikPage() {
             >
               Navn, e-mail, adgangskode (gemt som et hash, vi ikke kan læse),
               profil- og coverbillede, beskrivelse, og det område du bor i, hvis
-              du selv udfylder det. Så du kan logge ind og være med.
+              du selv udfylder det. Så du kan logge ind og være med. Vi gemmer
+              også, hvornår du sidst skiftede navn, for du kan kun skifte navn
+              én gang om måneden.
             </Item>
             <Item basisLabel="Grundlag" title="Det du deler" basis="aftale">
               Opslag, kommentarer, beskeder, reaktioner, afstemninger,
@@ -115,8 +117,12 @@ export default async function PrivatlivspolitikPage() {
               sende beskeder. Du kan altid læse med uden. Vi får ikke dit
               CPR-nummer. Vi gemmer det id, MitID-tjenesten giver dig, en
               envejs-kode (hash) af det, så samme person ikke kan verificere
-              flere konti, og hvornår du blev verificeret. Du kan selv fjerne
-              det under Indstillinger → Verificering.
+              flere konti, og hvornår du blev verificeret. Vi læser din
+              fødselsdato fra MitID for at se, at du er fyldt 18 år, men vi
+              gemmer den ikke. En MitID kan kun flyttes til en anden konto én
+              gang om måneden, så vi gemmer også, hvilken konto koden sidst var
+              på, og hvornår den sidst blev flyttet. Du kan selv fjerne
+              verificeringen under Indstillinger → Verificering.
             </Item>
             <Item
               basisLabel="Grundlag"
@@ -129,7 +135,8 @@ export default async function PrivatlivspolitikPage() {
               optager ikke mødet og gemmer ikke et billede af dit ID. Vi gemmer
               ikke dit CPR-nummer, kun en envejs-kode (hash) af det, så samme
               CPR-nummer ikke kan verificere flere konti, og hvem der
-              verificerede dig og hvornår. Du giver samtykket, når du sender
+              verificerede dig og hvornår. Vi bruger fødselsdatoen i dit
+              CPR-nummer til at se, at du er fyldt 18 år. Du giver samtykket, når du sender
               anmodningen, og kan trække det tilbage ved at skrive til <Mail />.
               Så fjerner vi verificeringen.
             </Item>
@@ -356,7 +363,9 @@ export default async function PrivatlivspolitikPage() {
             </li>
             <li>
               <strong>MitID-oplysninger:</strong> indtil du fjerner
-              verificeringen.
+              verificeringen. Koden og hvornår din MitID sidst blev flyttet, i
+              30 dage efter, så ventetiden på at flytte den gælder. Sletter du
+              din konto, sletter vi dem med det samme.
             </li>
             <li>
               <strong>Verificering uden MitID:</strong> anmodningen, til den er

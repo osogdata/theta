@@ -312,7 +312,7 @@ export function useJoinViaInviteLink(token: string) {
  */
 export function useRegisterViaInviteLink(token: string) {
   return useMutation({
-    mutationFn: (body: { firstName: string; lastName: string; email: string }) =>
+    mutationFn: (body: { firstName: string; lastName: string; email: string; confirmedAdult?: true }) =>
       thetaApi.http
         .POST("/invite-links/token/{token}/registrations", {
           params: { path: { token } },
@@ -344,7 +344,7 @@ export function usePublicPersonalInviteLink(token: string | null) {
 /** `useRegisterViaInviteLink` through a personal link: the same empty `202`, whatever happened. */
 export function useRegisterViaPersonalInviteLink(token: string) {
   return useMutation({
-    mutationFn: (body: { firstName: string; lastName: string; email: string }) =>
+    mutationFn: (body: { firstName: string; lastName: string; email: string; confirmedAdult?: true }) =>
       thetaApi.http
         .POST("/personal-invite-links/token/{token}/registrations", {
           params: { path: { token } },

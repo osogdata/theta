@@ -93,6 +93,7 @@ function fillAnonymous() {
   type("Efternavn", "Hansen");
   type("Din e-mail", "Mette@Example.dk");
   type("Gruppens navn", "Spejderne i Brønshøj");
+  fireEvent.click(screen.getByLabelText("Jeg er fyldt 18 år"));
 }
 
 /** Filled, sent, and answered: the page now asks for the code. */
@@ -183,6 +184,7 @@ describe("/opret-faellesskab, signed out", () => {
       firstName: "Mette",
       lastName: "Hansen",
       email: "mette@example.dk",
+      confirmedAdult: true,
       groupName: "Spejderne i Brønshøj",
       groupDescription: null,
       privacyLevel: "public_group",

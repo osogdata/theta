@@ -111,10 +111,11 @@ describe("a personal invitation link", () => {
     fireEvent.change(screen.getByLabelText("Fornavn(e)"), { target: { value: "Ny" } });
     fireEvent.change(screen.getByLabelText("Efternavn(e)"), { target: { value: "Person" } });
     fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "ny@example.com" } });
+    fireEvent.click(screen.getByLabelText("Jeg er fyldt 18 år"));
     fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
 
     expect(await screen.findByText("Tjek din mail")).toBeTruthy();
-    expect(registered).toEqual({ firstName: "Ny", lastName: "Person", email: "ny@example.com" });
+    expect(registered).toEqual({ firstName: "Ny", lastName: "Person", email: "ny@example.com", confirmedAdult: true });
   });
 
   it("offers a signed-in member each group's own door, and keeps the list after a tap", async () => {
@@ -150,6 +151,7 @@ describe("a personal invitation link", () => {
     fireEvent.change(await screen.findByLabelText("Fornavn(e)"), { target: { value: "Bo" } });
     fireEvent.change(screen.getByLabelText("Efternavn(e)"), { target: { value: "Bendtsen" } });
     fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "bo@example.org" } });
+    fireEvent.click(screen.getByLabelText("Jeg er fyldt 18 år"));
     fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe("Linket virker ikke længere.");

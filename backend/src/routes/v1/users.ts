@@ -49,7 +49,7 @@ import {
   UserSearchResultSchema,
 } from "../../schemas/user.ts";
 import { cookieLocale } from "../../http/locale.ts";
-import { DEFAULT_LOCALE, t, withLocale } from "../../lib/i18n.ts";
+import { DEFAULT_LOCALE, formatDay, t, withLocale } from "../../lib/i18n.ts";
 import { syncBadge } from "../../modules/notifications/badge-sync.ts";
 import userMessages from "../../messages/users.ts";
 import sharedMessages from "../../messages/shared.ts";
@@ -553,10 +553,17 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           }
 
           if (body.firstName !== undefined || body.lastName !== undefined) {
-            await authRepo.setUserName(ctx, user.id, {
+            const named = await authRepo.setUserName(ctx, user.id, {
               firstName: body.firstName,
               lastName: body.lastName,
             });
+            // Once in 30 days (`Me.nameChangeAvailableAt`); the whole patch is refused.
+            if ("availableAt" in named) {
+              throw new Problem("conflict", {
+                message: t(userMessages).nameChangeCooldown(formatDay(named.availableAt)),
+                expected: true,
+              });
+            }
           }
 
           if (body.locale !== undefined) {

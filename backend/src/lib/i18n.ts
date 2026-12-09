@@ -40,6 +40,16 @@ export function isLocale(value: unknown): value is Locale {
  */
 export const INTL_TAG: Record<Locale, string> = { da: "da-DK", en: "en-GB", kl: "da-DK" };
 
+/** A day, in the current locale, as Denmark's calendar has it: "8. januar 2027". */
+export function formatDay(at: Date): string {
+  return new Intl.DateTimeFormat(INTL_TAG[currentLocale()], {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Europe/Copenhagen",
+  }).format(at);
+}
+
 /**
  * A Greenlandic case ending on a name, hyphenated, with the vowel class
  * decided once (a copy of the web's `klCase`; y, æ, ø, å count as vowels):

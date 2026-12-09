@@ -61,6 +61,9 @@ export default defineMessages({
     saveFailed: "Kunne ikke gemme profilen. Prøv igen.",
     name: "Navn",
     realNameHint: "Vi anbefaler at du bruger dit rigtige navn",
+    /** A name already set changes once in 30 days (the server's rule, `PATCH /me`). */
+    nameChangeOncePerMonth: "Du kan kun ændre dit navn én gang om måneden.",
+    nameChangeAvailable: (date: string) => `Du kan ændre dit navn igen den ${date}.`,
     firstNames: "Fornavn(e)",
     lastNames: "Efternavn(e)",
     bio: "Om dig",
@@ -128,6 +131,8 @@ export default defineMessages({
     saveFailed: "Couldn't save your profile. Please try again.",
     name: "Name",
     realNameHint: "We recommend using your real name",
+    nameChangeOncePerMonth: "You can only change your name once a month.",
+    nameChangeAvailable: (date) => `You can change your name again on ${date}.`,
     firstNames: "First name(s)",
     lastNames: "Last name(s)",
     bio: "About you",
@@ -196,6 +201,9 @@ export default defineMessages({
     saveFailed: "Profili toqqorneqarsinnaanngilaq. Misileeqqigit.",
     name: "Ateq",
     realNameHint: "Atit ilumoortoq atoqqullugu kajumissaarpatsigit",
+    // Drafts, not yet reviewed (klPending): readers see the Danish.
+    nameChangeOncePerMonth: "Atit qaammammut ataasiarlutit kisiat allanngortissinnaavat.",
+    nameChangeAvailable: (date) => `Atit ${date}-mit allanngorteqqissinnaavat.`,
     firstNames: "Ateq(atit)",
     lastNames: "Naggat(it)",
     bio: "Imminut ilisaritinneq",
@@ -208,4 +216,6 @@ export default defineMessages({
     chosen: "Toqqagaq",
     clear: "Peeruk",
   },
+  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
+  klPending: ["nameChangeOncePerMonth", "nameChangeAvailable"],
 });

@@ -58,6 +58,13 @@ function VerificationFlow() {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<Status>("loading");
   const [errorReason, setErrorReason] = useState<string | null>(null);
+  /** The server's own sentence, for the refusals only it can word (under 18, a banned MitID, a move too soon). */
+  const [serverMessage, setServerMessage] = useState<string | null>(null);
+  const fail = (err: unknown) => {
+    setErrorReason(isThetaError(err) ? err.code : "internalError");
+    setServerMessage(isThetaError(err) && SERVER_WORDED.has(err.code) ? err.message : null);
+    setStatus("error");
+  };
   const [completed, setCompleted] = useState<VerificationCompleted | null>(null);
   const [takeover, setTakeover] = useState<Takeover | null>(null);
   const [moving, setMoving] = useState(false);
@@ -161,8 +168,7 @@ function VerificationFlow() {
             setStatus("takeover");
             return;
           }
-          setErrorReason(isThetaError(err) ? err.code : "internalError");
-          setStatus("error");
+          fail(err);
         });
     }
   }, [result]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -174,8 +180,7 @@ function VerificationFlow() {
       .then(onVerified)
       .catch((err: unknown) => {
         // An offer that ran out (ten minutes) is "try again": MitID once more makes a new one.
-        setErrorReason(isThetaError(err) ? err.code : "internalError");
-        setStatus("error");
+        fail(err);
       })
       .finally(() => setMoving(false));
   };
@@ -184,7 +189,7 @@ function VerificationFlow() {
     return <TakeoverState maskedEmail={takeover.maskedEmail} moving={moving} onMove={move} returnTo={returnTo} />;
   }
   if (status === "success") return <SuccessState returnTo={returnTo} completed={completed} />;
-  if (status === "error") return <ErrorState reason={errorReason} returnTo={returnTo} />;
+  if (status === "error") return <ErrorState reason={errorReason} serverMessage={serverMessage} returnTo={returnTo} />;
   return <LoadingState />;
 }
 
@@ -320,7 +325,14 @@ const VERIFY_MESSAGES: Partial<Record<ProblemCode | BrokerReason, Exclude<keyof 
   temporarily_unavailable: "mitidUnavailable",
 };
 
-const MEMBER_REASONS = new Set(["user_aborted", "cprAlreadyBound", "rateLimited"]);
+/**
+ * Refusals the server words itself, because the sentence carries what only it
+ * knows: under 18, a MitID Theta has shut out (`forbidden`), a MitID moved to
+ * another account less than 30 days ago, with the date it may move again
+ * (`conflict`). The member's own situation, so not reported.
+ */
+const SERVER_WORDED = new Set(["forbidden", "conflict"]);
+const MEMBER_REASONS = new Set(["user_aborted", "cprAlreadyBound", "rateLimited", ...SERVER_WORDED]);
 const KNOWN_REASONS = new Set([
   // Ours: problem codes this flow can meet, and the SDK's non-OAuth failure.
   "validationFailed", "badRequest", "unauthenticated", "integrationNotConfigured", "internalError", "auth_failed",
@@ -329,10 +341,18 @@ const KNOWN_REASONS = new Set([
   "invalid_scope", "server_error", "temporarily_unavailable",
 ]);
 
-function ErrorState({ reason, returnTo }: { reason: string | null; returnTo: string }) {
+function ErrorState({
+  reason,
+  serverMessage,
+  returnTo,
+}: {
+  reason: string | null;
+  serverMessage: string | null;
+  returnTo: string;
+}) {
   const t = useT(m);
   const key = VERIFY_MESSAGES[(reason ?? "") as ProblemCode | BrokerReason];
-  const message = key ? t[key] : t.unexpected;
+  const message = serverMessage ?? (key ? t[key] : t.unexpected);
 
   // Every unexpected failure reaches Sentry, tagged with why — not the
   // member's own situations (an abort, an identity on another account, too
