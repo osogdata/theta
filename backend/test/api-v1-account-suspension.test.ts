@@ -146,3 +146,21 @@ describe("a reported group's admins on /admin/reports", () => {
     expect(row?.admins.every((a) => typeof a.name === "string")).toBe(true);
   });
 });
+
+describe("sign-in mails while suspended", () => {
+  it("sends no login code and no password reset, and answers 202 as for any address", async () => {
+    const target = await person();
+    expect((await suspend(target, "7d")).statusCode).toBe(200);
+    outbox.clear();
+
+    const code = await req("POST", "/login-codes", "", { email: target.email });
+    const reset = await req("POST", "/password-resets", "", { login: target.email });
+    expect(code.statusCode).toBe(202);
+    expect(reset.statusCode).toBe(202);
+    expect(outbox.to(target.email)).toHaveLength(0);
+
+    expect((await lift(target)).statusCode).toBe(200);
+    expect((await req("POST", "/login-codes", "", { email: target.email })).statusCode).toBe(202);
+    expect(outbox.to(target.email).length).toBeGreaterThan(0);
+  });
+});

@@ -182,7 +182,9 @@ export async function loginCodesRoutes(app: FastifyInstance): Promise<void> {
       let known = false;
       await request.data((ctx) => mailedInTx(ctx, request.log, async () => {
         const candidate = await usersRepo.findLoginCandidate(ctx, email);
-        if (!candidate || !candidate.active) return null;
+        // A suspended account could not redeem the code (createSession
+        // refuses it), so it is not sent one. Still 202, like any address.
+        if (!candidate || !candidate.active || usersRepo.isSuspended(candidate)) return null;
         known = true;
 
         // The mail on top of the inbox is the one that works.
