@@ -19,7 +19,7 @@ export function securityTxt(now: Date = new Date()): string {
   return [
     "Contact: mailto:security@theta.dk",
     `Contact: ${GITHUB_REPORT}`,
-    `Expires: ${expires.toISOString()}`,
+    `Expires: ${expires.toISOString().replace(".000Z", "Z")}`,
     "Preferred-Languages: da, en",
     `Policy: ${POLICY}`,
     "",

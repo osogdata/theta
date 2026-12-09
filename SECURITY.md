@@ -33,10 +33,11 @@ We are a small team and do not run a bug bounty.
 
 ## Disclosure
 
-We follow coordinated disclosure. Please keep the details private until the
-issue is fixed, or for 90 days after your report, whichever comes first. If you
-plan to publish, tell us, and we will agree a date with you. If we need longer
-for a particular issue, we will say why.
+We follow coordinated disclosure. Please keep the details private until a fix
+is live on app.theta.dk and in the apps, or for 90 days after your report,
+whichever comes first. If you plan to publish, tell us, and we will agree a date
+with you. If a fix needs longer, we will tell you why and ask to agree a later
+date.
 
 The same contact details are published at
 [app.theta.dk/.well-known/security.txt](https://app.theta.dk/.well-known/security.txt).
