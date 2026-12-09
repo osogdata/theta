@@ -1,5 +1,7 @@
 package dk.theta.credentials
 
+import android.content.Context
+import android.os.Build
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
@@ -34,6 +36,24 @@ class ThetaCredentialsModule : Module() {
   private var pending: CancellationSignal? = null
 
   private fun failure(kind: String, message: String?): Map<String, String> = mapOf("error" to kind, "message" to (message ?: ""))
+
+  /**
+   * Google Play services is there and working, which passkeys need before
+   * Android 14 (Credential Manager's provider). Read by reflection: the class
+   * comes with the credentials library's own dependencies, not ours to name,
+   * and a phone where it cannot be read is let try (true).
+   */
+  private fun playServicesReady(context: Context?): Boolean {
+    if (context == null) return true
+    return try {
+      val availability = Class.forName("com.google.android.gms.common.GoogleApiAvailability")
+      val instance = availability.getMethod("getInstance").invoke(null)
+      val status = availability.getMethod("isGooglePlayServicesAvailable", Context::class.java).invoke(instance, context) as Int
+      status == 0
+    } catch (e: Throwable) {
+      true
+    }
+  }
 
   /**
    * The login screen's sheet: the saved passwords, and with `passkeyRequest`
@@ -77,6 +97,15 @@ class ThetaCredentialsModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("ThetaCredentials")
+
+    // Passkeys need Android 9 (API 28) and, before Android 14, Google Play services (OSO-2226).
+    Function("passkeysSupported") {
+      when {
+        Build.VERSION.SDK_INT < 28 -> false
+        Build.VERSION.SDK_INT >= 34 -> true
+        else -> playServicesReady(appContext.reactContext)
+      }
+    }
 
     // Resolves { id, password } for the login picked, or null: none saved,
     // the sheet dismissed, or the phone without Credential Manager. On the

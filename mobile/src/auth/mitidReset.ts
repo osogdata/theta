@@ -21,11 +21,12 @@ import { serverSentence } from "./twoStep";
 export type MitidResetOutcome = "done" | "cancelled" | { message: string | null };
 
 const LATE_LINK_MS = 3000;
+const ok = (status: number) => status >= 200 && status < 300;
 
 export async function resetTwoStepWithMitid(token: string): Promise<MitidResetOutcome> {
   const start = await apiFetch("/two-step/mitid-reset/app-flow", { method: "POST", token, body: {} });
   const flow = (start.body as { data?: { authorizeUrl?: string; state?: string } } | null)?.data;
-  if (start.status >= 300 || !flow?.authorizeUrl || !flow.state) return { message: serverSentence(start.body) };
+  if (!ok(start.status) || !flow?.authorizeUrl || !flow.state) return { message: serverSentence(start.body) };
   let late: (url: string | null) => void = () => {};
   const viaLink = new Promise<string | null>((resolve) => (late = resolve));
   mitidLink.take = (url) => late(url);
@@ -43,7 +44,7 @@ export async function resetTwoStepWithMitid(token: string): Promise<MitidResetOu
     if (!("code" in back)) return back.reason === "user_aborted" ? "cancelled" : { message: null };
     if (back.state !== flow.state) return { message: null };
     const done = await apiFetch("/two-step/mitid-reset/app-flow/complete", { method: "POST", token, body: { code: back.code, state: back.state } });
-    return done.status === 200 ? "done" : { message: serverSentence(done.body) };
+    return ok(done.status) ? "done" : { message: serverSentence(done.body) };
   } catch {
     return { message: null };
   } finally {

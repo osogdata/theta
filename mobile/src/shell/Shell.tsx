@@ -19,6 +19,8 @@ import { gateBlocks } from "../verification/gate";
 import "../verification/quietAlerts";
 import { VerificationSheet } from "../verification/VerificationSheet";
 import { StepUpSheet } from "../auth/StepUpSheet";
+import { apiFetch } from "../auth/http";
+import { isTwoStepRequired } from "../auth/twoStep";
 import type { TabWebViewHandle } from "../TabWebView";
 import { useIncomingShares } from "../share/incoming";
 import { CallFeedbackSheet } from "../experiments/calls/CallFeedbackSheet";
@@ -399,18 +401,12 @@ export function ShellProvider({ me, token, children }: { me: Me | null; token: s
       if (msg.type !== "route") return;
       const path = msg.path;
 
-      // The web's two-step page (OSO-2225): the session is pending, the
-      // owner turned two-step on elsewhere. The app's own card asks for it
-      // (OSO-2226), on the same session, so the cookie passes with it.
-      if (path.startsWith("/login/totrin") && tokenRef.current) {
-        authRef.current?.twoStepRequired();
-        return;
-      }
       // A WebView on /login while the app HAS a session means the session
       // cookie did not reach it. Hand it over once (a script-set cookie: the
       // server reads `_t` regardless of HttpOnly) and reload; if that does not
       // take either, start over from the native login.
-      if (path.startsWith("/login") && tokenRef.current && !loggingOut.current) {
+      const rescue = () => {
+        if (!tokenRef.current || loggingOut.current) return;
         if (!cookieRescued.current.has(host.id)) {
           cookieRescued.current.add(host.id);
           const secure = THETA_URL.startsWith("https:") ? "; secure" : "";
@@ -421,6 +417,21 @@ export function ShellProvider({ me, token, children }: { me: Me | null; token: s
           loggingOut.current = true;
           authRef.current?.logout("loginBroken");
         }
+      };
+      // The web's two-step page (OSO-2225): the session MAY be pending (the
+      // owner turned two-step on elsewhere), or the page lost its cookie and
+      // landed there. The server says which: pending, the app's own card asks
+      // for the factor (OSO-2226), on the same session, so the cookie passes with it.
+      if (path.startsWith("/login/totrin") && tokenRef.current && !loggingOut.current) {
+        const token = tokenRef.current;
+        void apiFetch("/me", { token }).then(
+          (res) => (isTwoStepRequired(res.status, res.body) ? authRef.current?.twoStepRequired() : rescue()),
+          () => {},
+        );
+        return;
+      }
+      if (path.startsWith("/login") && tokenRef.current && !loggingOut.current) {
+        rescue();
         return;
       }
 

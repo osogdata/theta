@@ -617,8 +617,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (late) void Promise.race([pending, wait(PUSH_LATE_MS, null)]).then(revoke);
         else await revoke();
       } else if (s.status === "pending") {
-        // A pending session may always sign out (D4); nothing else of it answers.
-        await apiFetch("/sessions/current", { method: "DELETE", token: s.token });
+        // As signed in: this phone's push and VoIP rows go BEFORE the session
+        // (a signed-in app the server made pending still has them). A server
+        // from before the pending session could remove them answers 403: the
+        // rows then go with the session's end on the server, as before.
+        loggingOut.current = true;
+        pushSession.current++;
+        const pushId = (await savedPush())?.id;
+        if (pushId) await apiFetch(`/me/push-subscriptions/${encodeURIComponent(pushId)}`, { method: "DELETE", token: s.token }).catch(() => {});
+        await forgetVoipSubscription(s.token, { wait: true });
+        // A pending session may always sign out (D4).
+        await apiFetch("/sessions/current", { method: "DELETE", token: s.token }).catch(() => {});
       }
       await signOutLocally(notice);
     },
@@ -648,16 +657,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return false;
   }, [signOutLocally]);
 
+  /**
+   * The pending session whose factor has passed: a code is spent once it has,
+   * so the next Bekræft after a `/me` that did not answer only reads `/me` again.
+   */
+  const passedToken = useRef<string | null>(null);
+
   const passTwoStep = useCallback(
     async (method: TwoStepMethod, code?: string): Promise<VerifyRefusal | null> => {
       const s = stateRef.current;
       if (s.status !== "pending") return null;
-      const refused = await verifyTwoStep(s.token, method, code);
-      if (refused) return refused;
-      // Passed: the `/me` the shell opens with. Not read (the line went): the card stays, and Bekræft again reads it.
-      return (await twoStepDone()) ? null : { kind: "offline", message: null };
+      if (passedToken.current !== s.token) {
+        const refused = await verifyTwoStep(s.token, method, code);
+        // Two-step was taken off meanwhile (a reset): nothing is asked any more.
+        if (refused?.kind === "notOn") return (await twoStepDone()) ? null : { kind: "offline", message: null };
+        if (refused?.kind === "signedOut") {
+          await signOutLocally("loggedOut");
+          return null;
+        }
+        if (refused) return refused;
+        passedToken.current = s.token;
+      }
+      // Passed: the `/me` the shell opens with, a few times over a bad line.
+      for (const pause of [0, 800, 2000]) {
+        if (pause) await wait(pause, null);
+        if (await twoStepDone()) return null;
+        if (stateRef.current.status !== "pending") return null;
+      }
+      return { kind: "offline", message: null };
     },
-    [twoStepDone],
+    [twoStepDone, signOutLocally],
   );
 
   const loginWithPasskey = useCallback(

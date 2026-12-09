@@ -53,7 +53,8 @@ export function TwoStepForm({
     try {
       const refused = await verify(method, method === "passkey" ? undefined : code);
       if (!refused || refused.kind === "cancelled") return;
-      if (method !== "passkey") setCode("");
+      // Not the code's fault (the line, or the passed check's `/me`): kept for Bekræft again.
+      if (method !== "passkey" && refused.kind !== "offline") setCode("");
       setError(
         refused.message ??
           (refused.kind === "noPasskey" ? tm.noPasskey : refused.kind === "offline" ? ta.error("offline") : method === "passkey" ? tm.passkeyFailed : tm.failed),

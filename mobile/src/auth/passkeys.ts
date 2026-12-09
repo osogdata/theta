@@ -11,7 +11,8 @@ export type PasskeyResult = { credential: Record<string, unknown> } | { error: "
 
 /** This build can make and use passkeys (both functions are in its native module). */
 export function passkeysAvailable(): boolean {
-  return typeof ThetaCredentials?.createPasskey === "function" && typeof ThetaCredentials?.getPasskey === "function";
+  if (typeof ThetaCredentials?.createPasskey !== "function" || typeof ThetaCredentials?.getPasskey !== "function") return false;
+  return ThetaCredentials.passkeysSupported?.() ?? true;
 }
 
 /** The credential's JSON as the server reads it, or null when it is not one. */

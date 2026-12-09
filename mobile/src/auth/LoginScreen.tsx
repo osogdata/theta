@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { AccessibilityInfo, Alert, Keyboard, Linking, Platform, ScrollView, StyleSheet, View, useColorScheme } from "react-native";
+import { AccessibilityInfo, Alert, AppState, Keyboard, Linking, Platform, ScrollView, StyleSheet, View, useColorScheme } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { THETA_URL } from "../config";
@@ -27,8 +27,8 @@ import { CODE_LENGTH, CodeBoxes } from "./CodeBoxes";
 import { PitchSlider } from "./PitchSlider";
 import ThetaCredentials from "../../modules/theta-credentials";
 import { noSavedLoginsSheet, savedLoginsSheetDue } from "./savedLogins";
-import { credentialOf } from "./passkeys";
-import { passkeySignInOptions, readTwoStep, type TwoStep } from "./twoStep";
+import { credentialOf, passkeysAvailable } from "./passkeys";
+import { passkeySignInOptions, readTwoStep, type TwoStep, type TwoStepMethod } from "./twoStep";
 import { TwoStepForm } from "./TwoStepForm";
 import { resetTwoStepWithMitid } from "./mitidReset";
 import twoStepMessages from "../i18n/messages/twoStep";
@@ -112,6 +112,10 @@ type Card = "login" | "askCode" | "loginSent" | "reset" | "resetSent" | "signup"
  * one recovery code, and "Kan du ikke …?" (a recovery code, MitID, Kontakt os).
  */
 type TwoStepCard = "twoStep" | "twoStepRecovery" | "twoStepHelp";
+/** How long Android's sheet of saved logins waits for the passkey options before it opens with passwords alone. */
+const OPTIONS_WAIT_MS = 1500;
+/** iOS's passkey autofill asks for fresh options this often (their challenge lives five minutes). */
+const AUTOFILL_REFRESH_MS = 4 * 60 * 1000;
 const TWO_STEP_CARDS: readonly Card[] = ["twoStep", "twoStepRecovery", "twoStepHelp"];
 /** How far in each step is: on Android a step further in slides in from the right, one back from the left (AuthSheet). */
 const STEP_DEPTH: Record<NonNullable<Card>, number> = { login: 0, signup: 0, askCode: 1, reset: 1, signupSent: 1, loginSent: 2, resetSent: 2, twoStep: 3, twoStepHelp: 4, twoStepRecovery: 5 };
@@ -203,6 +207,8 @@ export function LoginScreen() {
   /** Where the recovery code's step goes back to: the factor, or "Kan du ikke …?". */
   const [recoveryFrom, setRecoveryFrom] = useState<"twoStep" | "twoStepHelp">("twoStep");
   const [resetting, setResetting] = useState(false);
+  const twoStepRead = useRef(false);
+  twoStepRead.current = twoStep !== null;
   useEffect(() => {
     if (!pendingToken) {
       if (TWO_STEP_CARDS.includes(openCard.current)) show("login");
@@ -211,13 +217,25 @@ export function LoginScreen() {
     if (state.status === "pending" && state.email && !email) setEmail(state.email);
     if (!TWO_STEP_CARDS.includes(openCard.current)) show("twoStep");
     let gone = false;
-    void readTwoStep(pendingToken).then((doc) => !gone && setTwoStep(doc));
+    const read = () => void readTwoStep(pendingToken).then((doc) => !gone && doc && setTwoStep(doc));
+    read();
+    // Not read (no line when the card opened): again when the app comes back to the front.
+    const sub = AppState.addEventListener("change", (now) => now === "active" && !twoStepRead.current && read());
     return () => {
       gone = true;
+      sub.remove();
     };
     // Once per pending session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingToken]);
+  /** The check, and the methods read again when they were not: a refusal may have been the line. */
+  const checkTwoStep = async (method: TwoStepMethod, code?: string) => {
+    const refused = await passTwoStep(method, code);
+    const token = pendingToken;
+    if (refused && !twoStep && token) void readTwoStep(token).then((doc) => doc && setTwoStep(doc));
+    return refused;
+  };
+  const resettingNow = useRef(false);
 
   // A link that opened the app signed out opens after the login (OSO-1011).
   // An invitation is also the way in for someone with no account yet: they
@@ -287,7 +305,8 @@ export function LoginScreen() {
     noSavedLoginsSheet();
     let gone = false;
     (async () => {
-      const options = creds.pickSavedLoginOrPasskey ? await passkeySignInOptions() : null;
+      // Not waited for long: a slow server leaves the sheet to the saved passwords.
+      const options = creds.pickSavedLoginOrPasskey && passkeysAvailable() ? await Promise.race([passkeySignInOptions(), new Promise<null>((r) => setTimeout(() => r(null), OPTIONS_WAIT_MS))]) : null;
       if (gone) return;
       const saved = options && creds.pickSavedLoginOrPasskey ? await creds.pickSavedLoginOrPasskey(JSON.stringify(options)) : await creds.pickSavedLogin!();
       if (gone || !saved) return;
@@ -314,10 +333,13 @@ export function LoginScreen() {
   // iOS: while the login card's address field is there, its keyboard offers the
   // account's passkeys (AutoFill-assisted requests); one picked signs in.
   const addressUp = card === "login" || card === "askCode";
+  // Bumped to ask afresh: the options' challenge lives five minutes, and is spent by a sign-in that was refused.
+  const [autofillRound, setAutofillRound] = useState(0);
   useEffect(() => {
     const creds = ThetaCredentials;
-    if (!addressUp || !creds?.startPasskeyAutofill || state.status !== "signedOut") return;
+    if (!addressUp || !creds?.startPasskeyAutofill || !passkeysAvailable() || state.status !== "signedOut") return;
     let gone = false;
+    const stale = setTimeout(() => setAutofillRound((n) => n + 1), AUTOFILL_REFRESH_MS);
     (async () => {
       const options = await passkeySignInOptions();
       if (gone || !options) return;
@@ -326,16 +348,18 @@ export function LoginScreen() {
       const credential = credentialOf(answer.json);
       if (credential) {
         Keyboard.dismiss();
-        void run(() => loginWithPasskey(credential));
+        const signedIn = await run(() => loginWithPasskey(credential));
+        if (!signedIn) setAutofillRound((n) => n + 1);
       }
     })().catch(() => {});
     return () => {
       gone = true;
+      clearTimeout(stale);
       creds.cancelPasskeyAutofill?.();
     };
     // The request lives while the field does; the rest is read when it answers.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [addressUp]);
+  }, [addressUp, autofillRound]);
 
   // A FILLED-IN LOGIN SIGNS IN BY ITSELF, as the phone's browser does (Thea,
   // 2026-11-06): the password arrives more than a character at once, with
@@ -489,7 +513,9 @@ export function LoginScreen() {
   };
 
   const resetWithMitid = async () => {
-    if (!pendingToken || resetting) return;
+    // A ref, not `resetting`: a second tap before the next render opens no second flow.
+    if (!pendingToken || resettingNow.current) return;
+    resettingNow.current = true;
     setResetting(true);
     setError(null);
     try {
@@ -503,6 +529,7 @@ export function LoginScreen() {
       if (outcome.message) Alert.alert(tt.mitidReset, outcome.message);
       else fail("unknown");
     } finally {
+      resettingNow.current = false;
       setResetting(false);
     }
   };
@@ -793,14 +820,16 @@ export function LoginScreen() {
   } else if (card === "signupSent") {
     content = codeStep(tr.signupCodeSent(bold(email.trim())), submitSignupCode, () => sendSignup(true), true);
   } else if (card === "twoStep") {
+    // Only passkeys on the account: this build either uses them, or says it cannot.
     const passkeyOnly = !!twoStep && !twoStep.methods.totp && twoStep.methods.passkey;
+    const said = !passkeyOnly ? tt.codeIntro : passkeysAvailable() ? tt.passkeyIntro : tt.noMethodHere;
     content = (
       <>
         <View style={styles.titled}>
           {heading(tt.heading)}
-          {intro(passkeyOnly ? tt.passkeyIntro : tt.codeIntro)}
+          {intro(said)}
         </View>
-        <TwoStepForm kind="factor" methods={twoStep?.methods ?? null} verify={passTwoStep} />
+        <TwoStepForm kind="factor" methods={twoStep?.methods ?? null} verify={checkTwoStep} />
         {errorLine}
         <View style={styles.links}>
           {twoStep?.methods.recoveryCode !== false && (
@@ -818,7 +847,7 @@ export function LoginScreen() {
           {heading(tt.recoveryHeading)}
           {intro(tt.recoveryIntro)}
         </View>
-        <TwoStepForm kind="recovery" methods={twoStep?.methods ?? null} verify={passTwoStep} />
+        <TwoStepForm kind="recovery" methods={twoStep?.methods ?? null} verify={checkTwoStep} />
         <View style={styles.links}>
           <TextButton label={tt.signOut} onPress={leaveTwoStep} hitSlop={12} style={styles.link} />
         </View>
@@ -831,7 +860,9 @@ export function LoginScreen() {
           {heading(tt.helpHeading)}
           {intro(tt.helpIntro)}
         </View>
-        <Button label={tt.useRecoveryCode} variant="secondary" onPress={() => toRecovery("twoStepHelp")} disabled={resetting} />
+        {twoStep?.methods.recoveryCode !== false && (
+          <Button label={tt.useRecoveryCode} variant="secondary" onPress={() => toRecovery("twoStepHelp")} disabled={resetting} />
+        )}
         {twoStep?.methods.mitid && (
           <View style={styles.titled}>
             <Text accessibilityRole="header" style={[styles.subheading, { color: t.text }]}>{tt.mitidHeading}</Text>
@@ -925,8 +956,9 @@ export function LoginScreen() {
 
       <AuthSheet
         open={card !== null}
-        // Out of the two-step card is out of the pending session (OSO-2226).
-        onClose={TWO_STEP_CARDS.includes(card) ? leaveTwoStep : () => setCard(null)}
+        // Out of the two-step card is out of the pending session (OSO-2226): only its "Log ud" does that.
+        onClose={TWO_STEP_CARDS.includes(card) ? () => {} : () => setCard(null)}
+        closable={!TWO_STEP_CARDS.includes(card)}
         onBack={back}
         step={card ?? undefined}
         depth={card ? STEP_DEPTH[card] : 0}

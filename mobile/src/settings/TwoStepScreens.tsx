@@ -343,7 +343,7 @@ export function SessionsScreen() {
             <ValueRow
               label={device}
               value={s.isCurrent ? tm.thisDevice : undefined}
-              hint={[s.lastSeenAt ? tm.lastSeen(when(s.lastSeenAt)) : null, tm.signedInAt(when(s.createdAt))].filter(Boolean).join(" · ")}
+              hint={[s.lastSeenAt ? tm.lastSeen(when(s.lastSeenAt)) : null, tm.signedInAt(when(s.createdAt)), s.ipAddress ? tm.ipAddress(s.ipAddress) : null].filter(Boolean).join(" · ")}
             />
             {!s.isCurrent && s.can.revoke && (
               <ButtonRow

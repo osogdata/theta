@@ -32,7 +32,7 @@ public class ThetaCredentialsModule: Module {
       self.autofill?.cancel()
       self.autofill = nil
       self.current?.cancel()
-      self.current = PasskeyRequest.assertion(requestJson, promise: promise)
+      self.current = PasskeyRequest.assertion(requestJson, promise: promise, securityKeys: true)
       self.current?.start(autoFill: false)
     }.runOnQueue(.main)
 
@@ -41,7 +41,8 @@ public class ThetaCredentialsModule: Module {
     // picked; `cancelPasskeyAutofill` ends it (resolves { error: "cancelled" }).
     AsyncFunction("startPasskeyAutofill") { (requestJson: String, promise: Promise) in
       self.autofill?.cancel()
-      self.autofill = PasskeyRequest.assertion(requestJson, promise: promise)
+      // AutoFill takes the phone's own passkeys only.
+      self.autofill = PasskeyRequest.assertion(requestJson, promise: promise, securityKeys: false)
       self.autofill?.start(autoFill: true)
     }.runOnQueue(.main)
 
@@ -56,15 +57,15 @@ public class ThetaCredentialsModule: Module {
 
 /** One request to AuthenticationServices, kept alive until it answers. */
 final class PasskeyRequest: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
-  private let request: ASAuthorizationRequest?
+  private let requests: [ASAuthorizationRequest]
   private let promise: Promise
   private var controller: ASAuthorizationController?
   private var done = false
   /** Itself, while the controller (which holds its delegate weakly) runs. */
   private var keep: PasskeyRequest?
 
-  private init(request: ASAuthorizationRequest?, promise: Promise) {
-    self.request = request
+  private init(requests: [ASAuthorizationRequest], promise: Promise) {
+    self.requests = requests
     self.promise = promise
   }
 
@@ -77,32 +78,52 @@ final class PasskeyRequest: NSObject, ASAuthorizationControllerDelegate, ASAutho
       let user = options["user"] as? [String: Any],
       let userId = b64url(user["id"] as? String),
       let name = user["name"] as? String
-    else { return PasskeyRequest(request: nil, promise: promise) }
+    else { return PasskeyRequest(requests: [], promise: promise) }
     let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: rpId)
     let request = provider.createCredentialRegistrationRequest(challenge: challenge, name: name, userID: userId)
     request.userVerificationPreference = .required
-    return PasskeyRequest(request: request, promise: promise)
+    // The account's passkeys already made: not one more on the same keychain.
+    if #available(iOS 17.4, *) {
+      let excluded = (options["excludeCredentials"] as? [[String: Any]]) ?? []
+      request.excludedCredentials = excluded.compactMap { b64url($0["id"] as? String) }.map {
+        ASAuthorizationPlatformPublicKeyCredentialDescriptor(credentialID: $0)
+      }
+    }
+    return PasskeyRequest(requests: [request], promise: promise)
   }
 
-  static func assertion(_ json: String, promise: Promise) -> PasskeyRequest {
+  /**
+   * `securityKeys`: a passkey on a security key (YubiKey) is offered too, as
+   * the browser does: the server's options name no attachment. Not with
+   * AutoFill, which takes the phone's own only.
+   */
+  static func assertion(_ json: String, promise: Promise, securityKeys: Bool) -> PasskeyRequest {
     guard
       let options = parse(json),
       let challenge = b64url(options["challenge"] as? String),
       let rpId = options["rpId"] as? String
-    else { return PasskeyRequest(request: nil, promise: promise) }
+    else { return PasskeyRequest(requests: [], promise: promise) }
+    let allowed = ((options["allowCredentials"] as? [[String: Any]]) ?? []).compactMap { b64url($0["id"] as? String) }
     let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: rpId)
     let request = provider.createCredentialAssertionRequest(challenge: challenge)
     request.userVerificationPreference = .required
-    let allowed = (options["allowCredentials"] as? [[String: Any]]) ?? []
-    request.allowedCredentials = allowed.compactMap { b64url($0["id"] as? String) }.map {
-      ASAuthorizationPlatformPublicKeyCredentialDescriptor(credentialID: $0)
+    request.allowedCredentials = allowed.map { ASAuthorizationPlatformPublicKeyCredentialDescriptor(credentialID: $0) }
+    guard securityKeys else { return PasskeyRequest(requests: [request], promise: promise) }
+    let keys = ASAuthorizationSecurityKeyPublicKeyCredentialProvider(relyingPartyIdentifier: rpId)
+    let keyRequest = keys.createCredentialAssertionRequest(challenge: challenge)
+    keyRequest.userVerificationPreference = .required
+    keyRequest.allowedCredentials = allowed.map {
+      ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor(
+        credentialID: $0,
+        transports: ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor.Transport.allSupported
+      )
     }
-    return PasskeyRequest(request: request, promise: promise)
+    return PasskeyRequest(requests: [request, keyRequest], promise: promise)
   }
 
   func start(autoFill: Bool) {
-    guard let request else { return finish(["error": "failed", "message": "options"]) }
-    let controller = ASAuthorizationController(authorizationRequests: [request])
+    guard !requests.isEmpty else { return finish(["error": "failed", "message": "options"]) }
+    let controller = ASAuthorizationController(authorizationRequests: requests)
     controller.delegate = self
     controller.presentationContextProvider = self
     self.controller = controller
@@ -140,16 +161,19 @@ final class PasskeyRequest: NSObject, ASAuthorizationControllerDelegate, ASAutho
         "transports": ["internal", "hybrid"],
       ]
       if let attestation = made.rawAttestationObject { response["attestationObject"] = b64urlString(attestation) }
-      return finish(["json": encode(credential(id: made.credentialID, response: response))])
+      return finish(["json": encode(credential(id: made.credentialID, response: response, attachment: "platform"))])
     }
-    if let used = authorization.credential as? ASAuthorizationPlatformPublicKeyCredentialAssertion {
+    // The phone's passkey or a security key's: the same fields either way.
+    if let used = authorization.credential as? ASAuthorizationPublicKeyCredentialAssertion {
       var response: [String: Any] = [
         "clientDataJSON": b64urlString(used.rawClientDataJSON),
-        "authenticatorData": b64urlString(used.rawAuthenticatorData),
-        "signature": b64urlString(used.signature),
+        "authenticatorData": b64urlString(used.rawAuthenticatorData ?? Data()),
+        "signature": b64urlString(used.signature ?? Data()),
       ]
-      if !used.userID.isEmpty { response["userHandle"] = b64urlString(used.userID) }
-      return finish(["json": encode(credential(id: used.credentialID, response: response))])
+      // Implicitly unwrapped in the SDK, and nil from some keys: read, never forced.
+      if let handle = used.userID as Data?, !handle.isEmpty { response["userHandle"] = b64urlString(handle) }
+      let attachment = used is ASAuthorizationSecurityKeyPublicKeyCredentialAssertion ? "cross-platform" : "platform"
+      return finish(["json": encode(credential(id: used.credentialID, response: response, attachment: attachment))])
     }
     finish(["error": "failed", "message": "credential"])
   }
@@ -161,13 +185,13 @@ final class PasskeyRequest: NSObject, ASAuthorizationControllerDelegate, ASAutho
   }
 }
 
-private func credential(id: Data, response: [String: Any]) -> [String: Any] {
+private func credential(id: Data, response: [String: Any], attachment: String) -> [String: Any] {
   [
     "id": b64urlString(id),
     "rawId": b64urlString(id),
     "type": "public-key",
     "response": response,
-    "authenticatorAttachment": "platform",
+    "authenticatorAttachment": attachment,
     "clientExtensionResults": [String: Any](),
   ]
 }

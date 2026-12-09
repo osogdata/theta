@@ -32,6 +32,8 @@ type ThetaCredentials = {
   pickSavedLoginOrPasskey?(passkeyRequestJson: string): Promise<{ id: string; password: string } | { passkey: string } | null>;
   /** Closes the sheet if it is up (the login screen is gone); its promise resolves null. */
   cancelPick?(): void;
+  /** Android: this phone can use passkeys (API 28+, and Google Play services before Android 14). Absent: assume so. */
+  passkeysSupported?(): boolean;
   createPasskey?(creationOptionsJson: string): Promise<PasskeyAnswer>;
   getPasskey?(requestOptionsJson: string): Promise<PasskeyAnswer>;
   /** iOS: offered in the keyboard over a `username` field until picked or cancelled. */

@@ -28,6 +28,8 @@ export type TwoStep = {
   recoveryCodesLeft: number | null;
   verifiedAt: string | null;
   mayEnrol: boolean;
+  /** `THETA_TWO_STEP_FROM` has passed: offered to members, not only staff. */
+  live?: boolean;
 };
 
 export type TwoStepMethod = "totp" | "recoveryCode" | "passkey";
@@ -40,7 +42,11 @@ export const TWO_STEP_KEY = ["me", "twoStep"] as const;
  * wrong code, ten wrong in a day, a passkey that did not verify), else what
  * kind of failure. `cancelled`: the member closed the passkey sheet; nothing is said.
  */
-export type VerifyRefusal = { kind: "refused" | "offline" | "unknown" | "cancelled" | "noPasskey"; message: string | null };
+export type VerifyRefusal = {
+  /** `notOn`: two-step is no longer on (`409`, reset elsewhere); `signedOut`: the session is gone (`401`). */
+  kind: "refused" | "offline" | "unknown" | "cancelled" | "noPasskey" | "notOn" | "signedOut";
+  message: string | null;
+};
 
 /** The server's sentence for a refused field (`422`), or its problem's. */
 export function serverSentence(body: unknown): string | null {
@@ -64,6 +70,8 @@ export async function verifyTwoStep(token: string, method: TwoStepMethod, code =
   let body: Record<string, unknown> = { method, code: code.trim() };
   if (method === "passkey") {
     const options = await apiFetch("/two-step/passkey-options", { method: "POST", token, body: {} });
+    // Its 409 is "no passkey on the account", not "two-step is off".
+    if (options.status === 409) return { kind: "noPasskey", message: serverSentence(options.body) };
     if (options.status !== 200) return refusal(options.status, options.body);
     const answer = await answerWithPasskey((options.body as { data?: unknown } | null)?.data);
     if ("error" in answer) {
@@ -78,7 +86,9 @@ export async function verifyTwoStep(token: string, method: TwoStepMethod, code =
 
 function refusal(status: number, body: unknown): VerifyRefusal {
   if (status === 0) return { kind: "offline", message: null };
-  if (status === 422 || status === 409 || status === 429) return { kind: "refused", message: serverSentence(body) };
+  if (status === 401) return { kind: "signedOut", message: null };
+  if (status === 409) return { kind: "notOn", message: null };
+  if (status === 422 || status === 429) return { kind: "refused", message: serverSentence(body) };
   return { kind: "unknown", message: null };
 }
 

@@ -11,6 +11,7 @@ import { TextButton } from "../ui/TextButton";
 import { useTheme } from "../ui/theme";
 import { useAuthMaybe } from "./AuthProvider";
 import { TwoStepForm } from "./TwoStepForm";
+import { passkeysAvailable } from "./passkeys";
 import { hostStepUp, readTwoStep, settleStepUp, useStepUpAsked, verifyTwoStep, type TwoStep, type TwoStepMethod } from "./twoStep";
 
 /**
@@ -41,27 +42,33 @@ function Content({ token }: { token: string }) {
   const tm = useT(m);
   const [doc, setDoc] = useState<TwoStep | null>(null);
   const [recovery, setRecovery] = useState(false);
+  const [read, setRead] = useState(0);
   useEffect(() => {
     let gone = false;
-    void readTwoStep(token).then((d) => !gone && setDoc(d));
+    void readTwoStep(token).then((d) => !gone && d && setDoc(d));
     return () => {
       gone = true;
     };
-  }, [token]);
+  }, [token, read]);
   const verify = async (method: TwoStepMethod, code?: string) => {
     const refused = await verifyTwoStep(token, method, code);
-    if (!refused) settleStepUp(true);
+    // Passed, or two-step was taken off meanwhile: the act goes again either way.
+    if (!refused || refused.kind === "notOn") settleStepUp(true);
+    // The session is gone: the act's own 401 signs the app out.
+    else if (refused.kind === "signedOut") settleStepUp(false);
+    else if (!doc) setRead((n) => n + 1);
     return refused;
   };
+  const backLabel = doc?.methods.totp !== false ? tm.codeLabel : doc.methods.passkey && passkeysAvailable() ? tm.usePasskey : null;
   return (
     <View style={styles.wrap}>
       <SheetTitle>{recovery ? tm.recoveryHeading : tm.stepUpTitle}</SheetTitle>
       <View style={styles.body}>
         <Text style={[styles.text, { color: t.muted }]}>{recovery ? tm.recoveryIntro : tm.stepUpIntro}</Text>
         <TwoStepForm key={recovery ? "recovery" : "factor"} kind={recovery ? "recovery" : "factor"} methods={doc?.methods ?? null} verify={verify} />
-        {doc?.methods.recoveryCode !== false && (
+        {doc?.methods.recoveryCode !== false && (recovery ? backLabel : true) && (
           <TextButton
-            label={recovery ? (doc?.methods.totp === false ? tm.usePasskey : tm.codeLabel) : tm.useRecoveryCode}
+            label={recovery ? backLabel! : tm.useRecoveryCode}
             onPress={() => setRecovery(!recovery)}
             hitSlop={12}
             style={styles.link}
