@@ -1,5 +1,5 @@
 import type { DataContext } from "../../data/context.ts";
-import { eventOrganizersRepo, eventsRepo, notificationsRepo } from "../../data/index.ts";
+import { dmsRepo, eventOrganizersRepo, eventsRepo, notificationsRepo } from "../../data/index.ts";
 import type { DeliveryOverride } from "../../data/notifications.ts";
 import type { NotificationRow } from "../../data/notifications.ts";
 import { afterCommit } from "../../db/after-commit.ts";
@@ -87,7 +87,7 @@ export async function notify(
   input: NotifyInput,
 ): Promise<NotificationRow | null> {
   if (input.actorId != null && input.actorId === input.userId) return null;
-  const [unmuted] = await withoutMuted(ctx, await withEventIds(ctx, [input]));
+  const [unmuted] = await withoutMuted(ctx, await withEventIds(ctx, await withoutBlocked(ctx, [input])));
   if (!unmuted) return null;
   input = unmuted;
 
@@ -303,7 +303,10 @@ export async function notifyBatch(
     ctx,
     await withEventIds(
       ctx,
-      items.filter((item) => item.actorId == null || item.actorId !== item.userId),
+      await withoutBlocked(
+        ctx,
+        items.filter((item) => item.actorId == null || item.actorId !== item.userId),
+      ),
     ),
   );
   if (wanted.length === 0) return 0;
@@ -503,6 +506,57 @@ async function withEventIds<T extends Omit<NotifyInput, "userId"> & { userId: nu
     const eventId = i.rootPostId == null ? undefined : eventIds.get(i.rootPostId);
     return eventId === undefined ? i : { ...i, data: { ...i.data, event_id: eventId } };
   });
+}
+
+/**
+ * A BLOCK SILENCES THE BLOCKED, EVERYWHERE — OSO-2231.
+ *
+ * Blocking somebody started as a DM rule (a conversation from them lands
+ * nowhere), but whoever blocks a person expects to stop hearing from them, and
+ * a group they share still let that person reach them: a mention, a reply, a
+ * reaction, an invitation. So a row whose actor the recipient has blocked is
+ * not written. Here, like the mute below, so every producer and the next one
+ * obeys it; rows, not channels: no bell, no push, no mail. What the blocked
+ * person posts stays visible in the group; only the telling stops. The
+ * blocked person is told nothing either way.
+ *
+ * ANONYMOUS CONTENT carries no actor (`actorFacts`), so it is never asked:
+ * leaving out whoever blocked an anonymous author would say who wrote it.
+ *
+ * EXEMPT: the moderation notices (a moderator's duty to the group, and
+ * decisions about you), and the answer to something the recipient asked for
+ * or is going to: a membership approved, attendance approved or declined, an
+ * event called off. None is a thing the blocked person can send at will.
+ *
+ * Asked from the actor's side (`blockersOf`): one bind parameter for any
+ * audience, and a fan-out has one actor.
+ */
+const BLOCK_EXEMPT_TYPE_IDS: ReadonlySet<number> = new Set([
+  NOTIFICATION_TYPES.membershipApproved,
+  NOTIFICATION_TYPES.eventAttendanceApproved,
+  NOTIFICATION_TYPES.eventAttendanceDeclined,
+  NOTIFICATION_TYPES.eventCancelled,
+  ...MODERATION_TYPE_IDS,
+]);
+
+async function withoutBlocked<T extends Pick<NotifyInput, "userId" | "actorId" | "notificationType">>(
+  ctx: DataContext,
+  items: T[],
+): Promise<T[]> {
+  const actors = new Set(
+    items
+      .filter((i) => i.actorId != null && !BLOCK_EXEMPT_TYPE_IDS.has(i.notificationType))
+      .map((i) => i.actorId!),
+  );
+  if (actors.size === 0) return items;
+  const blocked = new Set<string>();
+  for (const actorId of actors) {
+    for (const userId of await dmsRepo.blockersOf(ctx, actorId)) blocked.add(`${userId}:${actorId}`);
+  }
+  if (blocked.size === 0) return items;
+  return items.filter(
+    (i) => BLOCK_EXEMPT_TYPE_IDS.has(i.notificationType) || !blocked.has(`${i.userId}:${i.actorId}`),
+  );
 }
 
 /**

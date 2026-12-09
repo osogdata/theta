@@ -1778,6 +1778,19 @@ export async function blockedByIds(
   return rows.map((r) => r.userId);
 }
 
+/**
+ * Everyone who has blocked `userId`. Asked from the blocked side, so it is one
+ * bind parameter whatever the audience (`dm_blocks_blocked_user_id_idx`): the
+ * notification chokepoint asks it for fan-outs of thousands (OSO-2231).
+ */
+export async function blockersOf(ctx: DataContext, userId: number): Promise<number[]> {
+  const rows = await ctx.tx
+    .select({ userId: dmBlocks.userId })
+    .from(dmBlocks)
+    .where(eq(dmBlocks.blockedUserId, userId));
+  return rows.map((r) => r.userId);
+}
+
 // People
 
 /**
