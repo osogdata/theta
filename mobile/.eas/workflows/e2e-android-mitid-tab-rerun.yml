@@ -1,0 +1,34 @@
+# Re-run .maestro-mitid/ against EXISTING builds of e2e-android-mitid-tab.yml,
+# for iterating on the flows without two rebuilds. Take the build ids from its
+# build_fixed and build_legacy jobs.
+#
+#   npx eas-cli workflow:run .eas/workflows/e2e-android-mitid-tab-rerun.yml \
+#     --ref <pushed commit> -F fixed_build_id=<id> -F legacy_build_id=<id>
+name: E2E Android MitID tab rerun (existing builds)
+
+on:
+  workflow_dispatch:
+    inputs:
+      fixed_build_id:
+        type: string
+        required: true
+        description: A finished e2e-mitid-tab Android build
+      legacy_build_id:
+        type: string
+        required: true
+        description: A finished e2e-mitid-tab-legacy Android build
+
+jobs:
+  maestro_fixed:
+    type: maestro
+    params:
+      build_id: ${{ inputs.fixed_build_id }}
+      flow_path: [".maestro-mitid"]
+      record_screen: true
+
+  maestro_legacy:
+    type: maestro
+    params:
+      build_id: ${{ inputs.legacy_build_id }}
+      flow_path: [".maestro-mitid"]
+      record_screen: true
