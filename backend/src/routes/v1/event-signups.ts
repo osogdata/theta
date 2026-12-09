@@ -288,7 +288,7 @@ export async function eventSignupRoutes(app: FastifyInstance): Promise<void> {
         await usersRepo.touchLastSeen(ctx, user.id);
         // Throws — and rolls the activation back — for an account that may
         // not hold a session, as every sign-in does.
-        const started = await startSession(ctx, reply, request, user.id);
+        const started = await startSession(ctx, reply, request, user.id, { carryTwoStep: true });
         /**
          * A TWO-STEP ACCOUNT, SIGNED IN AS PENDING (OSO-2223): the mail proved
          * one factor, so the sign-up is not applied. The token is given back

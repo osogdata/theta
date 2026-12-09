@@ -180,14 +180,25 @@ export const PasskeyAssertionSchema = z
   })
   .meta({ id: "PasskeyAssertion" });
 
+/**
+ * Asking for creation options. Turning two-step ON proves the account HERE,
+ * before the device makes a passkey (as `TotpConfirmBody` does at its end):
+ * the password, or for an account with none the code `POST /me/account-code`
+ * mailed. While two-step is on a step-up is asked instead, and these are
+ * ignored, and the body is `{}`.
+ */
+export const PasskeyOptionsBodySchema = z
+  .strictObject({
+    currentPassword: z.string().max(200).optional(),
+    emailCode: z.string().max(32).optional(),
+  })
+  .meta({ id: "PasskeyOptionsBody" });
+
 export const PasskeyRegisterBodySchema = z
   .strictObject({
     credential: PasskeyRegistrationSchema,
     /** "iPhone", "YubiKey". "Adgangsnøgle" when left out. */
     name: z.string().trim().min(1).max(64).optional(),
-    /** As `TotpConfirmBody`: the account's proof when this turns two-step on. */
-    currentPassword: z.string().max(200).optional(),
-    emailCode: z.string().max(32).optional(),
   })
   .meta({ id: "PasskeyRegisterBody" });
 
@@ -198,6 +209,9 @@ export const TwoStepFactorAddedSchema = z
     recoveryCodes: z.array(z.string()).nullable(),
   })
   .meta({ id: "TwoStepFactorAdded" });
+
+/** `POST /two-step/mitid-reset/start`: the nonce the website passes to Idura (Criipto SDK `nonce`). */
+export const MitidResetStartSchema = z.object({ nonce: z.string() }).meta({ id: "MitidResetStart" });
 
 export const PasskeySignInBodySchema = z
   .strictObject({ credential: PasskeyAssertionSchema })
