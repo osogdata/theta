@@ -54,7 +54,7 @@ const SURFACE: Record<InviteSurface, string> = {
 };
 
 const SECTION_TITLE = "text-base font-semibold text-foreground";
-const SECTION_HELP = "text-sm font-light text-subtle-foreground";
+const SECTION_HELP = "text-sm font-normal text-subtle-foreground";
 
 /**
  * ÅBENT INVITATIONSLINK. "Opret link" makes the group's link AND copies it in
@@ -272,7 +272,7 @@ export function InvitePerson({
             onSelect: (email) => send({ email }),
           }}
         />
-        <p className="text-xs font-light text-subtle-foreground">{t.inviteHelp}</p>
+        <p className="text-xs font-normal text-subtle-foreground">{t.inviteHelp}</p>
         {/* The answer eases in, so the dialog grows instead of jumping; read
             out as it changes. While the next invitation is on its way the
             last answer is dimmed, so it does not read as this one's. */}

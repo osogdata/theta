@@ -624,8 +624,8 @@ describe("push job", () => {
     const second = browserSubscription();
     await admin`
       INSERT INTO push_subscriptions (user_id, endpoint, p256dh_key, auth_key)
-      VALUES (${alice.id}, 'https://push.test/a', ${first.p256dh}, ${first.auth}),
-             (${alice.id}, 'https://push.test/b', ${second.p256dh}, ${second.auth})`;
+      VALUES (${alice.id}, 'https://fcm.googleapis.com/fcm/send/a', ${first.p256dh}, ${first.auth}),
+             (${alice.id}, 'https://fcm.googleapis.com/fcm/send/b', ${second.p256dh}, ${second.auth})`;
 
     const result = await runPushJob({
       notificationId: await seedNotification(),
@@ -634,8 +634,8 @@ describe("push job", () => {
 
     expect(result.webSent).toBe(2);
     expect(calls.map((c) => c.url).sort()).toEqual([
-      "https://push.test/a",
-      "https://push.test/b",
+      "https://fcm.googleapis.com/fcm/send/a",
+      "https://fcm.googleapis.com/fcm/send/b",
     ]);
     // The body is the encrypted RFC 8188 record, not the JSON payload.
     expect(calls[0]!.body).toBeInstanceOf(Uint8Array);
@@ -656,7 +656,7 @@ describe("push job", () => {
     const sub = browserSubscription();
     await admin`
       INSERT INTO push_subscriptions (user_id, endpoint, p256dh_key, auth_key)
-      VALUES (${alice.id}, 'https://push.test/c', ${sub.p256dh}, ${sub.auth})`;
+      VALUES (${alice.id}, 'https://fcm.googleapis.com/fcm/send/c', ${sub.p256dh}, ${sub.auth})`;
 
     const result = await runPushJob({ notificationId: 999_999, userId: alice.id });
 
@@ -668,7 +668,7 @@ describe("push job", () => {
     const sub = browserSubscription();
     await admin`
       INSERT INTO push_subscriptions (user_id, endpoint, p256dh_key, auth_key)
-      VALUES (${alice.id}, 'https://push.test/read', ${sub.p256dh}, ${sub.auth})`;
+      VALUES (${alice.id}, 'https://fcm.googleapis.com/fcm/send/read', ${sub.p256dh}, ${sub.auth})`;
     const notificationId = await seedNotification();
     await admin`UPDATE notifications SET read = true WHERE id = ${notificationId}`;
 
@@ -682,7 +682,7 @@ describe("push job", () => {
     const sub = browserSubscription();
     await admin`
       INSERT INTO push_subscriptions (user_id, endpoint, p256dh_key, auth_key)
-      VALUES (${alice.id}, 'https://push.test/d', ${sub.p256dh}, ${sub.auth})`;
+      VALUES (${alice.id}, 'https://fcm.googleapis.com/fcm/send/d', ${sub.p256dh}, ${sub.auth})`;
     webPushStatus = 410;
 
     const result = await runPushJob({
@@ -699,7 +699,7 @@ describe("push job", () => {
     const sub = browserSubscription();
     await admin`
       INSERT INTO push_subscriptions (user_id, endpoint, p256dh_key, auth_key, error_count, first_error_at)
-      VALUES (${alice.id}, 'https://push.test/e', ${sub.p256dh}, ${sub.auth}, 1, now())`;
+      VALUES (${alice.id}, 'https://fcm.googleapis.com/fcm/send/e', ${sub.p256dh}, ${sub.auth}, 1, now())`;
     webPushStatus = 500;
 
     const transient = await runPushJob({
@@ -709,19 +709,39 @@ describe("push job", () => {
     expect(transient.webFailed).toBe(1);
     expect(transient.webPruned).toBe(0);
     const [row] = await admin<{ error_count: number }[]>`
-      SELECT error_count FROM push_subscriptions WHERE endpoint = 'https://push.test/e'`;
+      SELECT error_count FROM push_subscriptions WHERE endpoint = 'https://fcm.googleapis.com/fcm/send/e'`;
     expect(Number(row!.error_count)).toBe(2);
 
     // Ten consecutive failures spanning more than a day: it is not coming back.
     await admin`
       UPDATE push_subscriptions
       SET error_count = 9, first_error_at = now() - interval '3 days'
-      WHERE endpoint = 'https://push.test/e'`;
+      WHERE endpoint = 'https://fcm.googleapis.com/fcm/send/e'`;
     const dead = await runPushJob({
       notificationId: await seedNotification(),
       userId: alice.id,
     });
     expect(dead.webPruned).toBe(1);
+  });
+
+  it("never sends to a stored endpoint off the push service list, and counts it as a failure", async () => {
+    const sub = browserSubscription();
+    await admin`
+      INSERT INTO push_subscriptions (user_id, endpoint, p256dh_key, auth_key)
+      VALUES (${alice.id}, 'http://10.0.0.1:9093/api/v2/alerts', ${sub.p256dh}, ${sub.auth})`;
+
+    const result = await runPushJob({
+      notificationId: await seedNotification(),
+      userId: alice.id,
+    });
+
+    expect(calls.filter((c) => c.url.includes("10.0.0.1"))).toHaveLength(0);
+    expect(result.webFailed).toBe(1);
+    expect(result.webSent).toBe(0);
+    // The same path as any dead subscription, so it is pruned in time.
+    const [row] = await admin<{ error_count: number }[]>`
+      SELECT error_count FROM push_subscriptions WHERE user_id = ${alice.id}`;
+    expect(Number(row!.error_count)).toBe(1);
   });
 
   it("badges the Expo message with the real unread count and prunes dead installs", async () => {

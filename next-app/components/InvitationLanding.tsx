@@ -79,7 +79,7 @@ export function InvitationHero({
       <div className="w-full flex flex-col gap-4">
         <InvitedTo name={groupName} inviter={inviter} />
         {descriptionHtml && (
-          <GroupDescription name={groupName} html={descriptionHtml} className="text-sm font-light text-foreground" />
+          <GroupDescription name={groupName} html={descriptionHtml} className="text-sm font-normal text-foreground" />
         )}
         {children}
       </div>
@@ -156,7 +156,7 @@ export function InvitationMitidAsk({ title }: { /** In place of "Gruppen kræver
     <div className="flex items-center gap-3 rounded-xl bg-highlight-muted pt-4 pr-3 pb-4 pl-4">
       <div className="flex-1 min-w-0">
         <p className="text-sm font-semibold text-foreground">{title ?? t.mitidRequiredTitle}</p>
-        <p className="text-sm font-light text-muted-foreground">{t.mitidRequiredBody}</p>
+        <p className="text-sm font-normal text-muted-foreground">{t.mitidRequiredBody}</p>
       </div>
       <Link
         href={`/verificer?return=${encodeURIComponent(here)}`}

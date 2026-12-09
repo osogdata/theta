@@ -1928,7 +1928,7 @@ describe("/api/v1/me/push-subscriptions", () => {
           method: "POST",
           url: "/api/v1/me/push-subscriptions",
           headers: { ...CLIENT, "content-type": "application/json" },
-          payload: web("https://push.example/anon"),
+          payload: web("https://fcm.googleapis.com/fcm/send/anon"),
         })
       ).statusCode,
     ).toBe(401);
@@ -1944,11 +1944,11 @@ describe("/api/v1/me/push-subscriptions", () => {
   });
 
   it("registers a web device: 201, Location, and the row read back", async () => {
-    const created = await subscribe(ada, web("https://push.example/ada-1"));
+    const created = await subscribe(ada, web("https://fcm.googleapis.com/fcm/send/ada-1"));
     expect(created.status).toBe(201);
     expect(created.body.data).toMatchObject({
       kind: "web",
-      endpoint: "https://push.example/ada-1",
+      endpoint: "https://fcm.googleapis.com/fcm/send/ada-1",
       deviceToken: null,
       userAgent: "Other / Other", // summarised on write (auth/user-agent.ts)
       platform: null,
@@ -2014,7 +2014,7 @@ describe("/api/v1/me/push-subscriptions", () => {
   });
 
   it("serves both transports as ONE collection, and filters by kind", async () => {
-    await subscribe(ada, web("https://push.example/ada-2"));
+    await subscribe(ada, web("https://fcm.googleapis.com/fcm/send/ada-2"));
     await subscribe(ada, { kind: "expo", deviceToken: "ExponentPushToken[xyz]", platform: "ios" });
 
     expect((await list(ada)).body.data).toHaveLength(2);
@@ -2025,14 +2025,14 @@ describe("/api/v1/me/push-subscriptions", () => {
   });
 
   it("replaces `…/check` with a filter that returns the row, not a boolean", async () => {
-    await subscribe(ada, web("https://push.example/ada-3"));
+    await subscribe(ada, web("https://fcm.googleapis.com/fcm/send/ada-3"));
     await subscribe(ada, { kind: "expo", deviceToken: "ExponentPushToken[dev]" });
 
-    const hit = await list(ada, "?endpoint=https%3A%2F%2Fpush.example%2Fada-3");
+    const hit = await list(ada, "?endpoint=https%3A%2F%2Ffcm.googleapis.com%2Ffcm%2Fsend%2Fada-3");
     expect(hit.body.data).toHaveLength(1);
-    expect(hit.body.data[0].endpoint).toBe("https://push.example/ada-3");
+    expect(hit.body.data[0].endpoint).toBe("https://fcm.googleapis.com/fcm/send/ada-3");
 
-    const miss = await list(ada, "?endpoint=https%3A%2F%2Fpush.example%2Fnope");
+    const miss = await list(ada, "?endpoint=https%3A%2F%2Ffcm.googleapis.com%2Ffcm%2Fsend%2Fnope");
     expect(miss.body.data).toHaveLength(0);
 
     const token = await list(ada, "?deviceToken=ExponentPushToken%5Bdev%5D");
@@ -2041,9 +2041,9 @@ describe("/api/v1/me/push-subscriptions", () => {
   });
 
   it("pages the union across both tables", async () => {
-    await subscribe(ada, web("https://push.example/p1"));
+    await subscribe(ada, web("https://fcm.googleapis.com/fcm/send/p1"));
     await subscribe(ada, { kind: "expo", deviceToken: "ExponentPushToken[p2]" });
-    await subscribe(ada, web("https://push.example/p3"));
+    await subscribe(ada, web("https://fcm.googleapis.com/fcm/send/p3"));
 
     const first = await list(ada, "?limit=2");
     expect(first.body.data).toHaveLength(2);
@@ -2067,21 +2067,21 @@ describe("/api/v1/me/push-subscriptions", () => {
    * and this is the test that would catch its removal.
    */
   it("does not tell one user about another user's device", async () => {
-    const created = await subscribe(bo, web("https://push.example/bos-phone"));
+    const created = await subscribe(bo, web("https://fcm.googleapis.com/fcm/send/bos-phone"));
     expect(created.status).toBe(201);
 
     expect((await list(ada)).body.data).toHaveLength(0);
     // Not even by asking for it exactly.
     expect(
-      (await list(ada, "?endpoint=https%3A%2F%2Fpush.example%2Fbos-phone")).body.data,
+      (await list(ada, "?endpoint=https%3A%2F%2Ffcm.googleapis.com%2Ffcm%2Fsend%2Fbos-phone")).body.data,
     ).toHaveLength(0);
   });
 
   it("moves a device to whoever signs in on it, and resets the counters", async () => {
-    const first = await subscribe(bo, web("https://push.example/shared"));
-    await admin`UPDATE push_subscriptions SET error_count = 4 WHERE endpoint = 'https://push.example/shared'`;
+    const first = await subscribe(bo, web("https://fcm.googleapis.com/fcm/send/shared"));
+    await admin`UPDATE push_subscriptions SET error_count = 4 WHERE endpoint = 'https://fcm.googleapis.com/fcm/send/shared'`;
 
-    const second = await subscribe(ada, web("https://push.example/shared"));
+    const second = await subscribe(ada, web("https://fcm.googleapis.com/fcm/send/shared"));
     expect(second.status).toBe(201);
     // The same physical row, claimed.
     expect(second.body.data.id).toBe(first.body.data.id);
@@ -2093,34 +2093,47 @@ describe("/api/v1/me/push-subscriptions", () => {
 
   it("honours an Idempotency-Key when one is sent, and does not require one", async () => {
     const key = "notif-push-key-0001";
-    const first = await subscribe(ada, web("https://push.example/idem"), key);
+    const first = await subscribe(ada, web("https://fcm.googleapis.com/fcm/send/idem"), key);
     expect(first.status).toBe(201);
     expect(first.body.meta.idempotentReplay).toBeUndefined();
 
-    const replay = await subscribe(ada, web("https://push.example/idem"), key);
+    const replay = await subscribe(ada, web("https://fcm.googleapis.com/fcm/send/idem"), key);
     expect(replay.status).toBe(201);
     expect(replay.body.meta.idempotentReplay).toBe(true);
     expect(replay.body.data.id).toBe(first.body.data.id);
 
     // The same key for a DIFFERENT body is a 409, not the first answer again.
-    const reused = await subscribe(ada, web("https://push.example/other"), key);
+    const reused = await subscribe(ada, web("https://fcm.googleapis.com/fcm/send/other"), key);
     expect(reused.status).toBe(409);
     expect(reused.body.error.code).toBe("idempotencyKeyReused");
+  });
+
+  it("refuses a web endpoint that is not a known push service", async () => {
+    const refused = [
+      "http://169.254.169.254/latest/meta-data",
+      "http://theta-backend.theta.svc/health/live",
+      "https://fcm.googleapis.com.example.org/fcm/send/x",
+    ];
+    for (const endpoint of refused) {
+      expect((await subscribe(ada, web(endpoint))).status).toBe(422);
+    }
+    const stored = (await list(ada)).body.data.map((s: { endpoint: string | null }) => s.endpoint);
+    for (const endpoint of refused) expect(stored).not.toContain(endpoint);
   });
 
   it("refuses a body that is not one of the two shapes", async () => {
     // The legacy contract told the transports apart by which field happened to
     // be present; here the shape IS the discriminator.
-    expect((await subscribe(ada, { endpoint: "https://push.example/x" })).status).toBe(422);
-    expect((await subscribe(ada, { kind: "web", endpoint: "https://push.example/x" })).status).toBe(422);
+    expect((await subscribe(ada, { endpoint: "https://fcm.googleapis.com/fcm/send/x" })).status).toBe(422);
+    expect((await subscribe(ada, { kind: "web", endpoint: "https://fcm.googleapis.com/fcm/send/x" })).status).toBe(422);
     expect(
       (await subscribe(ada, { kind: "expo", deviceToken: "t", endpoint: "e" })).status,
     ).toBe(422);
   });
 
   it("deletes by id, and answers 204 for a device that is not the caller's", async () => {
-    const mine = await subscribe(ada, web("https://push.example/mine"));
-    const theirs = await subscribe(bo, web("https://push.example/theirs"));
+    const mine = await subscribe(ada, web("https://fcm.googleapis.com/fcm/send/mine"));
+    const theirs = await subscribe(bo, web("https://fcm.googleapis.com/fcm/send/theirs"));
 
     const removed = await app.inject({
       method: "DELETE",
@@ -2730,7 +2743,7 @@ describe("the optional Idempotency-Key uses the shared bounds", () => {
 
     const body = {
       kind: "web",
-      endpoint: "https://push.example/bounds",
+      endpoint: "https://fcm.googleapis.com/fcm/send/bounds",
       keys: { p256dh: "p256dh-value", auth: "auth-value" },
     };
 

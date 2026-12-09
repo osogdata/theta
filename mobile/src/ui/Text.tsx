@@ -15,7 +15,7 @@ import Constants from "expo-constants";
 
 /**
  * The web's type (next-app/app/globals.css): Inter, running text at weight
- * 300, emphasis at 500/600 (700 renders as 600, below). The weights — and the italics below — are
+ * 400, emphasis at 500/600 (700 renders as 600, below). The weights — and the italics below — are
  * separate font files embedded at build time (app.json → expo-font;
  * assets/fonts; fonts.web.ts for the web preview), named by PostScript name
  * so iOS and Android agree — which is why a weight becomes a file here
@@ -84,20 +84,20 @@ const ITALIC: Record<InterFile, string> = {
 };
 
 /**
- * The web's body weight (`body { font-weight: 300 }`): text that names no
- * weight is Inter Light, as on the web. It was ExtraLight (200) until the app
+ * The web's body weight (`body { font-weight: 400 }`): text that names no
+ * weight is Inter Regular, as on the web. It was ExtraLight (200) until the app
  * caught up with the web's 2026-09-28 step to 300; 200 read thin and tiring,
- * the chat above all (OSO-1241).
+ * the chat above all (OSO-1241). Light (300) gave way to Regular on 2026-12-08.
  */
-export const BODY_WEIGHT = "300";
+export const BODY_WEIGHT = "400";
 
 /**
- * Høj kontrast lifts the body to 400, as the web's `.high-contrast body`
- * (OSO-1300). Ekstra tydelig tekst already draws a 300 body as Regular, so
- * with both on it stays Regular, as on the web.
+ * Høj kontrast lifts the body to 500, as the web's `.high-contrast body`
+ * (OSO-1300). Ekstra tydelig tekst already draws a 400 body as Medium, so
+ * with both on it stays Medium, as on the web.
  */
 function bodyWeight(bolder: boolean, contrast: boolean): string {
-  return contrast && !bolder ? "400" : BODY_WEIGHT;
+  return contrast && !bolder ? "500" : BODY_WEIGHT;
 }
 
 export function interFamily(weight: TextStyle["fontWeight"] = BODY_WEIGHT, bolder = getLook().bold): string {

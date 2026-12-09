@@ -27,7 +27,7 @@ import { Avatar } from "./ui/Avatar";
 import { OverlayScrollArea, PANEL_INSET } from "./ui/OverlayScrollArea";
 import { DropdownHeader } from "./ui/DropdownHeader";
 import { HEADER_ICON_BUTTON, HEADER_ICON_NOT_READY_CLASS, HEADER_ICON_PLACEHOLDER, headerAvatarButtonClass, headerAvatarRingClass, headerIconClass } from "./ui/headerIcon";
-import { ADMIN_PATH, BellIcon, BulbIcon, CROWN_GLYPH, INVITE_PATHS, MenuIcon, SearchIcon, MessagesIcon } from "./HeaderIcons";
+import { ADMIN_PATH, BellIcon, BulbIcon, FAQ_GLYPH, INVITE_PATHS, MenuIcon, SearchIcon, MessagesIcon } from "./HeaderIcons";
 import { useShownPathname } from "./NavigationPendingContext";
 import { NOT_READY_CLASS, READY_IN_CLASS, READY_TRANSITION_CLASS } from "./ui/notReady";
 import { NotificationFace } from "./NotificationFace";
@@ -65,17 +65,19 @@ import { ThetaMark } from "./ThetaMark";
  * The bar's "Log ind" is no loss either: `InviteLinkClient` already handles
  * the signed-in and the has-an-account reader inside the card.
  *
- * EXCEPT A GROUP INVITATION (2026-12-02): with open sign-up, a personal group
- * invitation and an open group link stand under the bar, which says who you
+ * EXCEPT AN INVITATION (2026-12-02): with open sign-up, a personal group
+ * invitation, an open group link and a member's personal link stand under the bar, which says who you
  * are signed in as, or offers "Opret konto" and "Log ind" (`InvitationLanding`).
  */
 const HIDDEN_PATHS = ["/login", "/adgang", "/tilmelding", "/invitationer", "/u/activate-account", "/u/password-reset"];
 
 /**
- * `/invitationer/{token}` and `/invitationer/link/{token}`: a group's invitation, with the bar.
- * And `/invitationer/samtale/{token}`, a group conversation's (OSO-1713).
+ * `/invitationer/{token}`, `/invitationer/link/{token}`, a group conversation's
+ * `/invitationer/samtale/{token}` (OSO-1713) and, since "Inviter en ven"
+ * (2026-12-04), a member's personal link `/invitationer/personlig/{token}`:
+ * an invitation, with the bar.
  */
-const GROUP_INVITATION = /^\/invitationer\/(?:link\/|samtale\/)?(?!personlig\/|messenger\/|link\/?$|samtale\/?$)[^/]+\/?$/;
+const GROUP_INVITATION = /^\/invitationer\/(?:link\/|samtale\/|personlig\/)?(?!personlig\/|messenger\/|link\/?$|samtale\/?$)[^/]+\/?$/;
 
 /** A guest's "Opret konto" and "Log ind": back to this page, and an invitation's own sign-up on one (`lib/loginHref`). */
 function guestHrefs(pathname: string): { signIn: string; signUp: string } {
@@ -103,8 +105,8 @@ const FEEDBACK_PILL_FLOATING =
   "flex items-center justify-center gap-1 h-10 px-3 rounded-full text-sm font-medium [&>svg]:size-4 shadow-[0_2px_3px_rgb(0_0_0/0.3),0_6px_10px_4px_rgb(0_0_0/0.15)] forced-colors:border forced-colors:border-[color:ButtonText]";
 
 /**
- * FEEDBACK'S MENU OF TWO: Greatest Hits, the answers to what is written most
- * often, first, so they are seen before Tilføj (the feedback dialog) writes
+ * FEEDBACK'S MENU OF TWO: Ofte stillede spørgsmål, the answers to what is
+ * written most often, first, so they are seen before Giv feedback (the dialog) writes
  * the same once more. In the header on a computer; `floating` on a phone,
  * where it opens upwards from the bottom of the screen.
  */
@@ -142,19 +144,20 @@ function FeedbackMenu({
       {open && (
         <div
           id={menuId}
+          role="group"
+          aria-label={tff.menu}
           className={cn(
-            "absolute right-0 w-56 bg-surface rounded-xl border border-border shadow-lg overflow-hidden z-50",
+            "absolute right-0 w-max max-w-[min(20rem,calc(100vw-6rem))] bg-surface rounded-xl border border-border shadow-lg overflow-hidden z-50",
             floating ? "bottom-full mb-2" : "top-full mt-1",
           )}
         >
-          <DropdownHeader title={tff.menu} />
           <Link
             href={FEEDBACK_FAQ_PATH}
             onClick={() => setOpen(false)}
             aria-current={pathname === FEEDBACK_FAQ_PATH ? "page" : undefined}
             className={MENU_ROW}
           >
-            <MenuRowIcon>{CROWN_GLYPH}</MenuRowIcon>
+            <MenuRowIcon>{FAQ_GLYPH}</MenuRowIcon>
             {tff.title}
           </Link>
           <button

@@ -332,6 +332,13 @@ export const SignupCodeBodySchema = z
     request: z.string().min(1).max(256),
     /** As on `POST /login-codes/redeem`: spaces are dropped, anything else is a wrong code. */
     code: z.string().min(1).max(32),
+    /**
+     * "Inviter en ven" (2026-12-04): the personal invitation link the sign-up
+     * started from. A NEW account records its creator as the inviter, who is
+     * told as the link's own sign-up would tell them. A dead or unknown link
+     * is ignored: the account is made all the same.
+     */
+    personalLink: z.string().min(1).max(256).optional(),
   })
   .meta({ id: "SignupCodeBody" });
 

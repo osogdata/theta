@@ -21,10 +21,14 @@ export function useSettingsPush(): (route: string) => void {
 export const groupNotificationsRoute = (g: { id: number; slug: string; name: string }) =>
   `/indstillinger/gruppe/${encodeURIComponent(g.slug)}?id=${g.id}&navn=${encodeURIComponent(g.name)}`;
 
-/** The whole notification document, on the key the group header's bell shares. */
-export function useNotificationPrefs() {
+/**
+ * The whole notification document, on the key the group card's Medlem sheet
+ * shares. The card reads it early (GroupHeader) and keeps it 5 minutes, as
+ * the web does: the card mounts again on every tab, and each write re-reads it.
+ */
+export function useNotificationPrefs(opts: { enabled?: boolean; staleTime?: number } = {}) {
   const api = useApi();
-  return useQuery({ queryKey: notificationPrefsKey, queryFn: async () => (await api.notificationPreferences()).data });
+  return useQuery({ queryKey: notificationPrefsKey, queryFn: async () => (await api.notificationPreferences()).data, ...opts });
 }
 
 /**

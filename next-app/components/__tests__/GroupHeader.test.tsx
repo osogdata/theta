@@ -173,9 +173,9 @@ function makeGroup(overrides: Partial<Group> = {}): Group {
 
 
 /**
- * THE CARD, FOR A MEMBER: no membership pill — the way out is on your own row
- * in the member list (`MemberGridOwnRow.test.tsx`) — the bell level with the
- * group's name, and the faces as the way into the member list.
+ * THE CARD, FOR A MEMBER: Medlem level with the group's name, its menu the
+ * way out (OSO-1818; also on your own row in the member list,
+ * `MemberGridOwnRow.test.tsx`), and the faces as the way into the member list.
  */
 describe("GroupHeader — a member's card", () => {
   beforeEach(() => {
@@ -183,11 +183,11 @@ describe("GroupHeader — a member's card", () => {
     joinMutate.mockReset();
   });
 
-  it("leaves from the membership button beside the bell, after asking", async () => {
+  it("leaves from the Medlem button, after asking", async () => {
     leaveMutateAsync.mockResolvedValue(null);
     render(<GroupHeader group={makeGroup()} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Medlemskab" }));
+    fireEvent.click(screen.getByRole("button", { name: "Medlem" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Forlad gruppen" }));
     expect(leaveMutateAsync).not.toHaveBeenCalled();
 
@@ -207,7 +207,7 @@ describe("GroupHeader — a member's card", () => {
     });
     render(<GroupHeader group={makeGroup()} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Medlemskab" }));
+    fireEvent.click(screen.getByRole("button", { name: "Medlem" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Forlad gruppen" }));
 
     expect(await screen.findByText(/Du forlader også Udvalg og Kassen\./)).toBeTruthy();
@@ -220,7 +220,7 @@ describe("GroupHeader — a member's card", () => {
     useLeavePreview.mockImplementation(() => ({ data: { alsoLeaves: [] } }));
     render(<GroupHeader group={makeGroup()} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Medlemskab" }));
+    fireEvent.click(screen.getByRole("button", { name: "Medlem" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Forlad gruppen" }));
 
     expect(await screen.findByText("Forlad gruppen?")).toBeTruthy();
@@ -232,7 +232,7 @@ describe("GroupHeader — a member's card", () => {
     useLeavePreview.mockImplementation(() => ({ data: undefined, isLoading: true }));
     render(<GroupHeader group={makeGroup()} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Medlemskab" }));
+    fireEvent.click(screen.getByRole("button", { name: "Medlem" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Forlad gruppen" }));
 
     expect(await screen.findByText("Forlad gruppen?")).toBeTruthy();
@@ -251,7 +251,7 @@ describe("GroupHeader — a member's card", () => {
     useLeavePreview.mockImplementation(() => preview);
     const { rerender } = render(<GroupHeader group={makeGroup()} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Medlemskab" }));
+    fireEvent.click(screen.getByRole("button", { name: "Medlem" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Forlad gruppen" }));
 
     // The live region is in place, empty, before its text arrives.
@@ -269,7 +269,7 @@ describe("GroupHeader — a member's card", () => {
     useLeavePreview.mockImplementation(() => ({ data: undefined, isError: true }));
     render(<GroupHeader group={makeGroup()} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Medlemskab" }));
+    fireEvent.click(screen.getByRole("button", { name: "Medlem" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Forlad gruppen" }));
 
     expect(await screen.findByText(/Vi kunne ikke se, om du også forlader undergrupper\./)).toBeTruthy();
@@ -284,7 +284,7 @@ describe("GroupHeader — a member's card", () => {
     );
     render(<GroupHeader group={makeGroup()} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Medlemskab" }));
+    fireEvent.click(screen.getByRole("button", { name: "Medlem" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Forlad gruppen" }));
     fireEvent.click(await screen.findByRole("button", { name: "Forlad gruppen" }));
 
@@ -293,7 +293,7 @@ describe("GroupHeader — a member's card", () => {
 
   it("offers a member who may not leave the membership menu without Forlad gruppen", async () => {
     render(<GroupHeader group={makeGroup({ can: { ...makeGroup().can, leave: false } })} />);
-    fireEvent.click(screen.getByRole("button", { name: "Medlemskab" }));
+    fireEvent.click(screen.getByRole("button", { name: "Medlem" }));
     expect(await screen.findByRole("menuitem", { name: "Anmeld gruppe" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "Forlad gruppen" })).toBeNull();
   });
@@ -301,7 +301,7 @@ describe("GroupHeader — a member's card", () => {
   // OSO-1527: a member reports the group from the membership menu, beside Forlad gruppen.
   it("offers Anmeld gruppe in the membership menu, opening the report form", async () => {
     render(<GroupHeader group={makeGroup()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Medlemskab" }));
+    fireEvent.click(screen.getByRole("button", { name: "Medlem" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Anmeld gruppe" }));
     expect(await screen.findByRole("dialog", { name: "Anmeld gruppe" })).toBeTruthy();
   });
@@ -367,11 +367,20 @@ describe("GroupHeader — a member's card", () => {
     expect(screen.queryByRole("button", { name: "Flere muligheder for Test Group" })).toBeNull();
   });
 
-  it("puts the bell in the row with the group's name", () => {
+  it("puts Medlem in the row with the group's name", () => {
     render(<GroupHeader group={makeGroup()} />);
     const name = screen.getByRole("heading", { level: 1 });
     const row = name.parentElement!.parentElement!;
-    expect(row.querySelector('[aria-haspopup="dialog"]')).not.toBeNull();
+    expect(row.contains(screen.getByRole("button", { name: "Medlem" }))).toBe(true);
+  });
+
+  // OSO-1818: under a line, after what you do while you stay.
+  it("lists Administrer notifikationer and Anmeld gruppen before Forlad gruppen", async () => {
+    render(<GroupHeader group={makeGroup()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Medlem" }));
+    const rows = (await screen.findAllByRole("menuitem")).map((row) => row.textContent);
+    expect(rows).toEqual(["Administrer notifikationer", "Anmeld gruppe", "Forlad gruppen"]);
+    expect(screen.getByRole("separator")).toBeInTheDocument();
   });
 
   it("offers Bliv medlem to somebody who is not a member", () => {
@@ -594,12 +603,16 @@ describe("GroupHeader — withdrawing a pending application", () => {
  * /me/notification-preferences/groups/{ref}` refuses anyone who is not active
  * — so drawing it for them would be a button whose only outcome is an error.
  */
-describe("GroupHeader — the notification bell", () => {
+describe("GroupHeader — the group's notifications", () => {
   const BELL = /^Notifikationer fra gruppen/;
 
-  it("offers it to an active member", () => {
+  // OSO-1818: no bell on the card; Medlem's menu opens the switches in a dialog.
+  it("offers them to an active member from the Medlem menu, in a dialog", async () => {
     render(<GroupHeader group={makeGroup()} />);
-    expect(screen.getByRole("button", { name: BELL })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: BELL })).toBe(null);
+    fireEvent.click(screen.getByRole("button", { name: "Medlem" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Administrer notifikationer" }));
+    expect(await screen.findByRole("dialog", { name: "Notifikationer fra gruppen" })).toBeInTheDocument();
   });
 
   it("withholds it from a pending applicant", () => {
@@ -685,9 +698,9 @@ describe("GroupHeader — the chat tab and Del gruppen", () => {
   it("is one item in the card's row — its notice inside it, taking no gap of its own", () => {
     render(<GroupHeader group={makeGroup()} />);
     const share = screen.getByRole("button", { name: SHARE });
-    const bell = screen.getByRole("button", { name: /notifikation/i });
+    const member = screen.getByRole("button", { name: "Medlem" });
     const row = Array.from(document.querySelectorAll("div")).find(
-      (d) => d.contains(share) && d.contains(bell) && Array.from(d.children).some((c) => c.contains(bell) && !c.contains(share)),
+      (d) => d.contains(share) && d.contains(member) && Array.from(d.children).some((c) => c.contains(member) && !c.contains(share)),
     )!;
     const item = Array.from(row.children).find((c) => c.contains(share))!;
     expect(item).toBe(row.lastElementChild);

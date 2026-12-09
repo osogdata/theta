@@ -24,9 +24,13 @@ describe("signUpHref", () => {
     expect(signUpHref("/invitationer/samtale")).toBe("/login/opret-konto");
   });
 
-  it("is the ordinary sign-up anywhere else, a member's personal link and Messenger's included", () => {
-    for (const path of ["/udforsk", "", "/invitationer/personlig/k1.abc", "/invitationer/messenger/k1.abc", "/invitationer/link"]) {
+  it("is the ordinary sign-up anywhere else, Messenger's invitation included", () => {
+    for (const path of ["/udforsk", "", "/invitationer/messenger/k1.abc", "/invitationer/link"]) {
       expect(signUpHref(path)).toBe("/login/opret-konto");
     }
+  });
+
+  it("is the open sign-up with a member's personal link along (2026-12-04)", () => {
+    expect(signUpHref("/invitationer/personlig/k1.abc")).toBe("/login/opret-konto?personlig=k1.abc");
   });
 });

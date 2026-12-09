@@ -92,8 +92,9 @@ export function useIntroPending() {
 }
 
 /**
- * The Feedback drawer: Greatest hits (src/faq) first, so the answers are seen
- * before Tilføj (the feedback window), as the web's bulb menu. Opened by the
+ * The Feedback drawer: Ofte stillede spørgsmål (src/faq) first, so the answers are seen
+ * before Giv feedback (the feedback window), as the web's bulb menu, and
+ * with no heading over them. Opened by the
  * bulb and by Feedback on your own profile.
  */
 export function useFeedbackMenu() {
@@ -101,10 +102,10 @@ export function useFeedbackMenu() {
   const sheet = useActionSheet();
   const { openPath } = useShell();
   return () =>
-    sheet(tq.menu, [
-      { text: tq.title, icon: "crown", onPress: () => openPath(FEEDBACK_FAQ_PATH) },
+    sheet(undefined, [
+      { text: tq.title, icon: "faq", onPress: () => openPath(FEEDBACK_FAQ_PATH) },
       { text: tq.add, icon: "add", onPress: () => router.push(FEEDBACK) },
-    ], { heading: true });
+    ]);
 }
 
 /**

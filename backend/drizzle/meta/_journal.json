@@ -1345,6 +1345,13 @@
       "when": 1796796476566,
       "tag": "0191_daily_digest_opt_in",
       "breakpoints": true
+    },
+    {
+      "idx": 192,
+      "version": "7",
+      "when": 1796796536566,
+      "tag": "0192_invite_message",
+      "breakpoints": true
     }
   ]
 }

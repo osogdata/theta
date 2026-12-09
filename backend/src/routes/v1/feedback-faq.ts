@@ -19,7 +19,7 @@ export async function feedbackFaqRoutes(app: FastifyInstance): Promise<void> {
     method: "GET",
     url: "/feedback-faq",
     visibility: PUBLIC,
-    summary: "Greatest hits: emner med spørgsmål og svar.",
+    summary: "Ofte stillede spørgsmål: emner med spørgsmål og svar.",
     description:
       "The same list for every reader, topics and questions in order. " +
       "`can.edit` is true for a site admin.",

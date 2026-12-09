@@ -137,6 +137,9 @@ export async function createUserIfEmailFree(
       passwordChangedAt: input.passwordHash == null ? null : new Date(),
       active: input.active,
       isBot: input.isBot ?? false,
+      // The open sign-up begun from a personal link (2026-12-04).
+      invitedById: input.invitedById ?? null,
+      inviteLinkId: input.inviteLinkId ?? null,
     })
     .onConflictDoNothing()
     .returning({ id: users.id });

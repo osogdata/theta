@@ -27,6 +27,7 @@ import {
   PublicPersonalInviteLinkSchema,
   UpdatePersonalInviteLinkBodySchema,
 } from "../../schemas/invites.ts";
+import documentMessages from "../../messages/documents.ts";
 import groupMessages from "../../messages/groups.ts";
 import { signUpThroughLink } from "./invite-links.ts";
 
@@ -96,9 +97,10 @@ export async function personalInviteLinkRoutes(app: FastifyInstance): Promise<vo
     description:
       "Every member may, as many as they like (spec §3.2), unless a Theta " +
       "admin has switched their \"Kan invitere\" off — then `403`. `groupIds` " +
-      "are the groups it recommends, fixed for its life: each must be a group " +
+      "are the groups it recommends, changeable later with PATCH: each must be a group " +
       "the viewer is an ACTIVE member of, Skjult ones included, or the whole " +
-      "request is `422` on `groupIds`. Recommending grants nothing. The URL " +
+      "request is `422` on `groupIds`. Recommending grants nothing. `message` " +
+      "is shown to whoever opens the link; `label` to nobody else. The URL " +
       "is NOT in this response; ask `POST /me/invite-links/{id}/link`.",
     schema: { body: CreatePersonalInviteLinkBodySchema },
     response: { data: PersonalInviteLinkSchema },
@@ -107,38 +109,16 @@ export async function personalInviteLinkRoutes(app: FastifyInstance): Promise<vo
       if (!viewer) throw new Problem("unauthenticated");
       const groupIds = [...new Set(request.body.groupIds)];
       const label = request.body.label || null;
+      const message = request.body.message || null;
 
       const link = await request.data(async (ctx) => {
         await requireCanInvite(ctx, viewer.id);
-        const mine = new Set(await personalInvitesRepo.activeGroupIdsOf(ctx, viewer.id, groupIds));
-        if (groupIds.some((id) => !mine.has(id))) {
-          throw new Problem("validationFailed", {
-            fields: [
-              {
-                path: "groupIds",
-                code: "validationFailed",
-                message: t(groupMessages).recommendOwnGroupsOnly,
-              },
-            ],
-          });
-        }
-        // OSO-1452 (D9): the newcomer could never join a members-only
-        // sub-group, so it is not recommended to them.
-        if ((await personalInvitesRepo.membersOnlyGroupIds(ctx, groupIds)).length > 0) {
-          throw new Problem("validationFailed", {
-            fields: [
-              {
-                path: "groupIds",
-                code: "validationFailed",
-                message: t(groupMessages).personalLinkMembersOnly,
-              },
-            ],
-          });
-        }
+        await requireRecommendable(ctx, viewer.id, groupIds);
 
         const created = await personalInvitesRepo.createLink(ctx, {
           createdById: viewer.id,
           label,
+          message,
           groupIds,
           notifySignups: request.body.notifySignups,
           placeholderHash: placeholderInviteLinkHash(),
@@ -190,27 +170,42 @@ export async function personalInviteLinkRoutes(app: FastifyInstance): Promise<vo
     method: "PATCH",
     url: "/me/invite-links/:id",
     visibility: AUTHENTICATED,
-    summary: "Skift besked ved tilmelding for et link.",
+    summary: "Ret et link.",
     description:
-      "Switches `notifySignups`: whether somebody who joins through this link " +
-      "tells the viewer. The only thing about a link that can change (group " +
-      "and label are fixed, so any other field is `422`). Answers the updated " +
-      "link. Allowed whatever \"Kan invitere\" says, like `DELETE`: turning " +
-      "notifications off on a link you already have is no use of the right to " +
-      "invite, and it must not be a reason to be stuck with them. A link that " +
-      "is not the viewer's, or is deactivated, is `404`.",
+      "Changes the fields it is given and leaves the rest: `label`, `message` " +
+      "(blank removes either), `groupIds` (the same rule as on POST, or `422`) " +
+      "and `notifySignups`. Answers the updated link. Switching " +
+      "`notifySignups` alone is allowed whatever \"Kan invitere\" says, like " +
+      "`DELETE`: turning notifications off on a link you already have is no " +
+      "use of the right to invite, and it must not be a reason to be stuck " +
+      "with them. Any other change is `403` while the viewer may not invite. " +
+      "A link that is not the viewer's, or is deactivated, is `404`.",
     schema: { params: LinkParams, body: UpdatePersonalInviteLinkBodySchema },
     response: { data: PersonalInviteLinkSchema },
     handler: async (request) => {
       const viewer = request.optionalUser();
       if (!viewer) throw new Problem("unauthenticated");
+      const { label, message, groupIds, notifySignups } = request.body;
+      const changes: personalInvitesRepo.LinkChanges = {
+        ...(label !== undefined && { label: label || null }),
+        ...(message !== undefined && { message: message || null }),
+        ...(groupIds !== undefined && { groupIds: [...new Set(groupIds)] }),
+        ...(notifySignups !== undefined && { notifySignups }),
+      };
+      // Nothing to change is a mistake, not a no-op the database would refuse.
+      if (Object.keys(changes).length === 0) {
+        throw new Problem("validationFailed", { message: t(documentMessages).nothingToChange });
+      }
       const link = await request.data(async (ctx) => {
-        const changed = await personalInvitesRepo.setNotifySignups(
-          ctx,
-          viewer.id,
-          request.params.id,
-          request.body.notifySignups,
-        );
+        // The 404 before the 403 and the 422: a link that is not yours says nothing more.
+        if (!(await personalInvitesRepo.findOwnLiveLink(ctx, viewer.id, request.params.id))) {
+          throw new Problem("notFound");
+        }
+        if (label !== undefined || message !== undefined || changes.groupIds) {
+          await requireCanInvite(ctx, viewer.id);
+        }
+        if (changes.groupIds) await requireRecommendable(ctx, viewer.id, changes.groupIds);
+        const changed = await personalInvitesRepo.updateLink(ctx, viewer.id, request.params.id, changes);
         if (!changed) throw new Problem("notFound");
         const row = (await personalInvitesRepo.listMyLinks(ctx, viewer.id)).find(
           (r) => r.id === changed.id,
@@ -258,8 +253,8 @@ export async function personalInviteLinkRoutes(app: FastifyInstance): Promise<vo
     visibility: PUBLIC,
     summary: "Se hvem der inviterer, og hvilke grupper de anbefaler.",
     description:
-      "The inviter's name and avatar — no id, nothing else about them — and " +
-      "the recommended groups' shells: name, cover, privacy level. A group " +
+      "The inviter's name and avatar — no id, nothing else about them — their " +
+      "personal message, if any, and the recommended groups' shells: name, cover, privacy level. A group " +
       "deleted since, or one the inviter has left, is left out. A " +
       "deactivated link, one whose creator may no longer invite, and one " +
       "that never existed are the SAME `404`.",
@@ -267,14 +262,17 @@ export async function personalInviteLinkRoutes(app: FastifyInstance): Promise<vo
     response: { data: PublicPersonalInviteLinkSchema },
     handler: async (request) => {
       const preview = await request.data(async (ctx) => {
-        const target = await personalInvitesRepo.findLiveLinkByTokenHash(
-          ctx,
-          hashToken(expandInviteToken("personal-invite-link", request.params.token)),
-        );
-        return target ? linkPreview(ctx, target.linkId, target.creatorId) : null;
+        const hash = hashToken(expandInviteToken("personal-invite-link", request.params.token));
+        const target = await personalInvitesRepo.findLiveLinkByTokenHash(ctx, hash);
+        if (!target) return null;
+        const [shown, message] = await Promise.all([
+          linkPreview(ctx, target.linkId, target.creatorId),
+          personalInvitesRepo.messageByTokenHash(ctx, hash),
+        ]);
+        return { ...shown, message };
       });
       if (!preview?.inviter) throw new Problem("notFound");
-      return ok({ inviter: preview.inviter, groups: preview.groups });
+      return ok({ inviter: preview.inviter, message: preview.message, groups: preview.groups });
     },
   });
 
@@ -356,11 +354,32 @@ function serializeLink(row: personalInvitesRepo.MyInviteLinkRow) {
   return {
     id: row.id,
     label: row.label,
+    message: row.message,
     groups: row.groups.map(groupSummary),
     signupCount: row.signupCount,
     notifySignups: row.notifySignups,
     createdAt: row.createdAt.toISOString(),
   };
+}
+
+/**
+ * The groups a link may recommend: the creator's own ACTIVE ones, Skjult
+ * included, never a members-only sub-group. Otherwise `422` on `groupIds`.
+ */
+async function requireRecommendable(ctx: DataContext, userId: number, groupIds: number[]): Promise<void> {
+  const mine = new Set(await personalInvitesRepo.activeGroupIdsOf(ctx, userId, groupIds));
+  if (groupIds.some((id) => !mine.has(id))) {
+    throw new Problem("validationFailed", {
+      fields: [{ path: "groupIds", code: "validationFailed", message: t(groupMessages).recommendOwnGroupsOnly }],
+    });
+  }
+  // OSO-1452 (D9): the newcomer could never join a members-only
+  // sub-group, so it is not recommended to them.
+  if ((await personalInvitesRepo.membersOnlyGroupIds(ctx, groupIds)).length > 0) {
+    throw new Problem("validationFailed", {
+      fields: [{ path: "groupIds", code: "validationFailed", message: t(groupMessages).personalLinkMembersOnly }],
+    });
+  }
 }
 
 /** The kill switch, as a refusal the client can show. */

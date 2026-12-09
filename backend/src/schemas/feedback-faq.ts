@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** Greatest hits on the wire: topics in order, each with its questions in order. */
+/** Ofte stillede spørgsmål on the wire: topics in order, each with its questions in order. */
 export const MAX_FEEDBACK_FAQ_TOPICS = 30;
 export const MAX_FEEDBACK_FAQ_QUESTIONS = 50;
 

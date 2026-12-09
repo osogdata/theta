@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, type ReactNode } from "react";
 import { memberCountLabel } from "@/lib/counts";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -11,16 +11,17 @@ import { useUpload } from "@/lib/hooks/useUpload";
 import { useCurrentUser } from "@/lib/hooks/useCurrentUser";
 import { loginHref } from "@/lib/loginHref";
 import { Facepile } from "./Facepile";
-import { GROUP_ICON_BUTTON, GroupNotificationBell } from "./GroupNotificationBell";
+import { GROUP_ICON_BUTTON, GroupNotificationsDialog } from "./GroupNotificationBell";
 import { GroupParentLink, GroupTopRow } from "./GroupTopRow";
 import { CARD_ACTIONS_ROW } from "./groupCardLayout";
 import { MessagesIcon, ShareIcon } from "./HeaderIcons";
 import { Notice, useNotice } from "./Notice";
 import { GroupInviteDialog } from "./GroupInvite";
 import { Button } from "./ui/Button";
-import { ActionMenu, ActionMenuItem, ActionMenuNote } from "./ui/ActionMenu";
+import { ActionMenu, ActionMenuItem, ActionMenuNote, ActionMenuSeparator } from "./ui/ActionMenu";
 import { SendPostDialog } from "./SendPostDialog";
 import { usePageOrDialog } from "@/lib/hooks/usePageOrDialog";
+import { useNotificationPreferences } from "@/lib/hooks/useNotificationPreferences";
 import { sendAsMessageHref } from "@/lib/shareMessage";
 import { cn } from "./ui/cn";
 import { useLeaveGroupFlow } from "./LeaveGroupFlow";
@@ -41,6 +42,7 @@ import shareMessages from "@/lib/i18n/messages/cShare";
 import postMessages from "@/lib/i18n/messages/cPost";
 import groupMessages from "@/lib/i18n/messages/cGroup";
 import groupsAdmin2Messages from "@/lib/i18n/messages/groupsAdmin2";
+import commonMessages from "@/lib/i18n/messages/common";
 import { useGroupChatLink } from "@/lib/hooks/useGroupChat";
 import { useGroupReport } from "./GroupReport";
 import groupReportMessages from "@/lib/i18n/messages/groupReport";
@@ -357,11 +359,10 @@ export function GroupHeader({ group }: { group: Group }) {
         )}
       </div>
 
-      {/* THE CARD'S BUTTONS — your membership, the bell, Del gruppen and Opret
-          gruppechat (or, not yet a member, the way in) — in ONE row at the
-          right, pictures only: on a phone under the faces, on a computer
-          level with the group's name. One row in the markup, placed by
-          `CARD_ACTIONS_ROW`, so there is one of each button. */}
+      {/* THE CARD'S BUTTONS — Inviter, Medlem and Del gruppen (or, not yet a
+          member, the way in) — in ONE row at the right: on a phone under the
+          faces, on a computer level with the group's name. One row in the
+          markup, placed by `CARD_ACTIONS_ROW`, so there is one of each button. */}
       <div className="px-4 sm:px-6 py-4 flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-x-6">
         <div className="min-w-0">
           <h1 className="font-bold text-foreground text-2xl">{group.name}</h1>
@@ -375,12 +376,12 @@ export function GroupHeader({ group }: { group: Group }) {
 
         {isMember && (
           // With Inviter, the row is the card's width on a phone and Inviter takes what is left.
-          <div className={cn(CARD_ACTIONS_ROW, group.can.invite && "self-stretch lg:self-start")}>
+          // Wraps: at the largest text size on a narrow phone, Del goes under the others rather than off the card.
+          <div className={cn(CARD_ACTIONS_ROW, "flex-wrap gap-1", group.can.invite && "self-stretch lg:self-start")}>
             {group.can.invite && <InviteButton group={group} />}
+            {/* OSO-1818: the bell went into this button's menu, as
+                "Administrer notifikationer", beside Forlad gruppen. */}
             <MembershipButton group={group} />
-            {/* OSO-395: what you hear from THIS group. Members only — the
-                endpoint refuses anybody who is not active. */}
-            <GroupNotificationBell groupId={group.id} groupSlug={group.slug} />
             <ShareGroupButton group={group} />
           </div>
         )}
@@ -610,7 +611,7 @@ function InviteButton({ group }: { group: Group }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button type="button" className="h-9 flex-1 lg:flex-none" onClick={() => setOpen(true)}>
+      <Button type="button" className="h-11 flex-1 lg:flex-none" onClick={() => setOpen(true)}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <path d="M5 12h14M12 5v14" />
         </svg>
@@ -622,13 +623,33 @@ function InviteButton({ group }: { group: Group }) {
 }
 
 /**
- * YOUR MEMBERSHIP, BESIDE THE BELL — the way out of the group where people
- * look for it: on the group itself (NN/g, information scent), in the shape
- * other group platforms use for it — a "member" button whose menu
- * holds "Leave" (Jakob's law). A person with a tick says you are in; the
- * menu, not the button, does the leaving, and asks first (`LeaveGroupFlow`).
- * The same size and frame as the bell; the same menu as your own row under
- * Medlemmer.
+ * A MEMBER'S BUTTONS, 44px tall as Figma's Button/Medium (OSO-1818): the
+ * framed white button with its picture and its word.
+ */
+const MEMBER_ROW_BUTTON = `${GROUP_ICON_BUTTON} h-11 gap-1 bg-surface text-foreground border-border hover:bg-muted`;
+
+/** A menu row's picture and words, as Figma's "Member options" (OSO-1818). */
+function MenuRowLabel({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <span className="flex items-center gap-3">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+        {icon}
+      </svg>
+      {children}
+    </span>
+  );
+}
+
+/**
+ * MEDLEM — THE WAY OUT OF THE GROUP, AND WHAT YOU HEAR FROM IT (OSO-1818).
+ *
+ * Five people in one day could not find how to leave a group, or how to stop
+ * its notifications: the button was a picture of a person with a tick, and
+ * the notifications a bell beside it. Now it says "Medlem" with a chevron,
+ * as other group platforms do (Jakob's law), and its menu holds all of it:
+ * Administrer notifikationer (the bell's switches, in a dialog), Anmeld
+ * gruppen, and — under a line — Forlad gruppen, which asks first
+ * (`LeaveGroupFlow`).
  */
 function MembershipButton({ group }: { group: Group }) {
   const t = useT(m);
@@ -636,31 +657,80 @@ function MembershipButton({ group }: { group: Group }) {
   const flow = useLeaveGroupFlow(group);
   // OSO-1527: a member reports the group from here, so members get no extra button.
   const report = useGroupReport(group.id);
+  const [notifications, setNotifications] = useState(false);
+  // The switches are read with the button, as the bell read them: read on
+  // the click, the dialog opened with a loading circle and grew when they came.
+  useNotificationPreferences();
   return (
-    <div className="relative">
+    // With Inviter, it shares the phone's row with it (`flex-1`); at `lg` it is its own width.
+    <div className="relative flex-1 lg:flex-none">
       <ActionMenu
-        label={t.membership}
-        triggerTitle={t.membership}
-        panelClassName="top-full mt-1 w-48"
-        triggerClassName={`${GROUP_ICON_BUTTON} bg-surface text-foreground border-border hover:bg-muted`}
+        label={t.memberButton}
+        className="w-full"
+        panelClassName="top-full mt-1 w-64"
+        triggerClassName={cn(MEMBER_ROW_BUTTON, "w-full justify-center pl-3 pr-2")}
         triggerContent={
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-            <circle cx="9" cy="7" r="4" />
-            <polyline points="16 11 18 13 22 9" />
-          </svg>
+          <>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              {/* Lucide's user-round-check */}
+              <path d="M2 21a8 8 0 0 1 13.292-6" />
+              <circle cx="10" cy="8" r="5" />
+              <path d="m16 19 2 2 4-4" />
+            </svg>
+            <span>{t.memberButton}</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="ml-1">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </>
         }
       >
+        {/* OSO-395: what you hear from THIS group. Members only — the
+            endpoint refuses anybody who is not active, and this button is a member's. */}
+        <ActionMenuItem onSelect={() => setNotifications(true)}>
+          <MenuRowLabel
+            icon={
+              <>
+                <path d="M10.268 21a2 2 0 0 0 3.464 0" />
+                <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />
+              </>
+            }
+          >
+            {t.manageNotifications}
+          </MenuRowLabel>
+        </ActionMenuItem>
+        <ActionMenuItem onSelect={report.start}>
+          <MenuRowLabel
+            icon={<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528" />}
+          >
+            {tr.reportGroup}
+          </MenuRowLabel>
+        </ActionMenuItem>
         {group.can.leave && (
-          <ActionMenuItem destructive onSelect={flow.ask}>
-            {t.leaveGroup}
-          </ActionMenuItem>
+          <>
+            <ActionMenuSeparator />
+            <ActionMenuItem onSelect={flow.ask}>
+              <MenuRowLabel
+                icon={
+                  <>
+                    {/* Lucide's square-arrow-left-exit */}
+                    <path d="M13 21h6a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-6" />
+                    <path d="m9 16-4-4 4-4" />
+                    <path d="M5 12h12" />
+                  </>
+                }
+              >
+                {t.leaveGroup}
+              </MenuRowLabel>
+            </ActionMenuItem>
+          </>
         )}
-        <ActionMenuItem onSelect={report.start}>{tr.reportGroup}</ActionMenuItem>
       </ActionMenu>
       {flow.error}
       {flow.dialog}
       {report.dialog}
+      {notifications && (
+        <GroupNotificationsDialog groupId={group.id} groupSlug={group.slug} onClose={() => setNotifications(false)} />
+      )}
     </div>
   );
 }
@@ -743,6 +813,7 @@ function ShareGroupButton({ group }: { group: Group }) {
   const tg = useT(groupMessages);
   const tp = useT(postMessages);
   const ts = useT(shareMessages);
+  const tc = useT(commonMessages);
   const { status, copy } = useCopyToClipboard();
   // On a phone, writing is Ny besked's own page (OSO-1532); a dialog from `sm` up.
   const sending = usePageOrDialog(() => sendAsMessageHref(`/grupper/${group.slug}`));
@@ -759,8 +830,14 @@ function ShareGroupButton({ group }: { group: Group }) {
         triggerTitle={tg.shareGroup}
         header={tg.shareGroup}
         panelClassName="top-full mt-1 w-56"
-        triggerClassName={`${GROUP_ICON_BUTTON} bg-surface text-foreground border-border hover:bg-muted`}
-        triggerContent={<ShareIcon />}
+        triggerClassName={cn(MEMBER_ROW_BUTTON, "lg:pr-4")}
+        // "Del" beside the picture where there is room for it, a computer (OSO-1818).
+        triggerContent={
+          <>
+            <ShareIcon />
+            <span className="max-lg:hidden">{tc.share}</span>
+          </>
+        }
       >
         {/* `keepOpen`: the row is its own receipt ("Link kopieret!"), as on a post. */}
         <ActionMenuItem keepOpen onSelect={() => void copy(url())}>

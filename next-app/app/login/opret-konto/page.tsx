@@ -116,6 +116,14 @@ function SignupForm() {
   const linkToken = inviteToken ? null : searchParams.get("link");
   /** The same from a group conversation's link (OSO-1713): the chat joined once the account exists. */
   const chatToken = inviteToken || linkToken ? null : searchParams.get("samtale");
+  /**
+   * A FRIEND'S PERSONAL LINK'S "OPRET KONTO" (2026-12-04): the ordinary open
+   * sign-up, with the link sent along with the code so that the new account
+   * records who invited it, and they are told. Back to the link afterwards,
+   * where the groups it recommends are.
+   */
+  const personalToken = inviteToken || linkToken || chatToken ? null : searchParams.get("personlig");
+  const personalPage = personalToken ? `/invitationer/personlig/${encodeURIComponent(personalToken)}` : null;
   // Back to the invitation the sign-up came from, or to the login.
   const back = {
     href: inviteToken
@@ -124,7 +132,7 @@ function SignupForm() {
         ? `/invitationer/link/${encodeURIComponent(linkToken)}`
         : chatToken
           ? `/invitationer/samtale/${encodeURIComponent(chatToken)}`
-          : "/login",
+          : (personalPage ?? "/login"),
     onClick: stepBack,
   };
   // OSO-1504: a browser can still be signed in as somebody else (the launch
@@ -353,7 +361,7 @@ function SignupForm() {
     setSentAgain(false);
     setLoading(true);
     try {
-      const me = await redeemSignupCode(email, code, requestKey);
+      const me = await redeemSignupCode(email, code, requestKey, personalToken ?? undefined);
       // The account is made: what was typed is not kept for the next person in this tab.
       draft.forget();
       writePending(null);
@@ -364,7 +372,7 @@ function SignupForm() {
         ? await joinThroughLink(linkToken)
         : chatToken
           ? await joinThroughChatLink(chatToken)
-          : "/feed";
+          : (personalPage ?? "/feed");
       // The account's language before `GET /me` hears it, as the login does (OSO-1166).
       if (adopt(me.locale)) {
         window.location.replace(next);
@@ -660,7 +668,7 @@ function SignupForm() {
                 )}
               </Field>
             </div>
-            <p className="text-xs font-light text-foreground">
+            <p className="text-xs font-normal text-foreground">
               {t.realNameHint}
             </p>
             <Field label={t.email} error={fieldError("email")}>

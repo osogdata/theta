@@ -9130,7 +9130,7 @@ export interface paths {
         put?: never;
         /**
          * Lav et invitationslink til Theta.
-         * @description Every member may, as many as they like (spec §3.2), unless a Theta admin has switched their "Kan invitere" off — then `403`. `groupIds` are the groups it recommends, fixed for its life: each must be a group the viewer is an ACTIVE member of, Skjult ones included, or the whole request is `422` on `groupIds`. Recommending grants nothing. The URL is NOT in this response; ask `POST /me/invite-links/{id}/link`.
+         * @description Every member may, as many as they like (spec §3.2), unless a Theta admin has switched their "Kan invitere" off — then `403`. `groupIds` are the groups it recommends, changeable later with PATCH: each must be a group the viewer is an ACTIVE member of, Skjult ones included, or the whole request is `422` on `groupIds`. Recommending grants nothing. `message` is shown to whoever opens the link; `label` to nobody else. The URL is NOT in this response; ask `POST /me/invite-links/{id}/link`.
          */
         post: {
             parameters: {
@@ -9545,8 +9545,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Skift besked ved tilmelding for et link.
-         * @description Switches `notifySignups`: whether somebody who joins through this link tells the viewer. The only thing about a link that can change (group and label are fixed, so any other field is `422`). Answers the updated link. Allowed whatever "Kan invitere" says, like `DELETE`: turning notifications off on a link you already have is no use of the right to invite, and it must not be a reason to be stuck with them. A link that is not the viewer's, or is deactivated, is `404`.
+         * Ret et link.
+         * @description Changes the fields it is given and leaves the rest: `label`, `message` (blank removes either), `groupIds` (the same rule as on POST, or `422`) and `notifySignups`. Answers the updated link. Switching `notifySignups` alone is allowed whatever "Kan invitere" says, like `DELETE`: turning notifications off on a link you already have is no use of the right to invite, and it must not be a reason to be stuck with them. Any other change is `403` while the viewer may not invite. A link that is not the viewer's, or is deactivated, is `404`.
          */
         patch: {
             parameters: {
@@ -9687,7 +9687,7 @@ export interface paths {
         };
         /**
          * Se hvem der inviterer, og hvilke grupper de anbefaler.
-         * @description The inviter's name and avatar — no id, nothing else about them — and the recommended groups' shells: name, cover, privacy level. A group deleted since, or one the inviter has left, is left out. A deactivated link, one whose creator may no longer invite, and one that never existed are the SAME `404`.
+         * @description The inviter's name and avatar — no id, nothing else about them — their personal message, if any, and the recommended groups' shells: name, cover, privacy level. A group deleted since, or one the inviter has left, is left out. A deactivated link, one whose creator may no longer invite, and one that never existed are the SAME `404`.
          */
         get: {
             parameters: {
@@ -19470,7 +19470,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Greatest hits: emner med spørgsmål og svar.
+         * Ofte stillede spørgsmål: emner med spørgsmål og svar.
          * @description The same list for every reader, topics and questions in order. `can.edit` is true for a site admin.
          */
         get: {
@@ -41704,7 +41704,7 @@ export interface paths {
         put?: never;
         /**
          * Opret kontoen med koden fra mailen, og log ind.
-         * @description The open sign-up's code, typed back with the address it was sent to and the `request` key the form's 202 gave this browser, checked against that key's live requests (up to three: "Send igen" keeps the earlier codes). A match spends all of them and uses the NEWEST one's name and password. A new address gets an ACTIVE account with them; a never-activated one is activated and takes the password; an existing active one is signed in and its password is left alone. Answers the session. EVERY refusal is the same 401 `invalidCredentials`, with `fields: [{path: "code", code}]` saying why: `signupCodeWrong`, `signupCodeExpired` (run out, spent, superseded by another key's request, or no request for the key) or `signupCodeTooManyTries`. Five wrong guesses on the key's newest request spend all its codes (each send starts the five again); ten in 24 hours refuse codes for the address until the window rolls. The reasons come from the key's own requests and the address's daily count: no account is looked at before the code matches.
+         * @description The open sign-up's code, typed back with the address it was sent to and the `request` key the form's 202 gave this browser, checked against that key's live requests (up to three: "Send igen" keeps the earlier codes). A match spends all of them and uses the NEWEST one's name and password. A new address gets an ACTIVE account with them; a never-activated one is activated and takes the password; an existing active one is signed in and its password is left alone. Answers the session. EVERY refusal is the same 401 `invalidCredentials`, with `fields: [{path: "code", code}]` saying why: `signupCodeWrong`, `signupCodeExpired` (run out, spent, superseded by another key's request, or no request for the key) or `signupCodeTooManyTries`. Five wrong guesses on the key's newest request spend all its codes (each send starts the five again); ten in 24 hours refuse codes for the address until the window rolls. The reasons come from the key's own requests and the address's daily count: no account is looked at before the code matches. `personalLink`, the token of a personal invitation link the sign-up began from, makes its creator the NEW account's inviter (and tells them); a dead link is ignored.
          */
         post: {
             parameters: {
@@ -50029,11 +50029,15 @@ export interface components {
             /** @default [] */
             groupIds: EntityId<"group">[];
             label?: string;
+            message?: string;
             /** @default true */
             notifySignups: boolean;
         };
         UpdatePersonalInviteLinkBodyInput: {
-            notifySignups: boolean;
+            label?: string;
+            message?: string;
+            groupIds?: EntityId<"group">[];
+            notifySignups?: boolean;
         };
         CreateConversationInviteLinkInput: {
             replace?: boolean;
@@ -50219,6 +50223,7 @@ export interface components {
             email: string;
             request: string;
             code: string;
+            personalLink?: string;
         };
         RegistrationBodyInput: {
             /** Format: email */
@@ -52244,6 +52249,7 @@ export interface components {
         PersonalInviteLink: {
             id: EntityId<"personalInviteLink">;
             label: string | null;
+            message: string | null;
             groups: components["schemas"]["GroupSummary"][];
             signupCount: number;
             notifySignups: boolean;
@@ -52252,6 +52258,7 @@ export interface components {
         };
         PublicPersonalInviteLink: {
             inviter: components["schemas"]["Inviter"];
+            message: string | null;
             groups: components["schemas"]["RecommendedGroup"][];
         };
         Welcome: {
