@@ -20,19 +20,29 @@
 --
 -- 4. THE STAFF MASK, IN SQL TOO (spec D5). A staff session without recent
 --    two-step is resolved with admin = moderator = false, and `withViewer`
---    (src/db/rls.ts) now writes that verdict to `app.viewer_staff`: 'on' or
---    'off'. `app_is_staff()` and `app_is_platform_admin()` answer false when
+--    (src/db/rls.ts) writes 'off' to `app.viewer_staff` for exactly that
+--    viewer. `app_is_staff()` and `app_is_platform_admin()` answer false when
 --    it is 'off', and the two definer functions that spelled the staff test
 --    out inline (`app_can_see_memberships`, `app_members_only_shell_visible`,
 --    bodies from 0136 otherwise unchanged, same signatures and RETURNS) call
---    `app_is_staff()` instead. UNSET reads as before: the previous build,
---    serving during the rolling deploy, never sets it, and its staff keep
---    their rows until the new pods take over.
+--    `app_is_staff()` instead. UNSET reads as before: every other viewer (a
+--    job, the system, a staff session that passed), and the previous build,
+--    serving during the rolling deploy, which never sets it.
 --
--- Expand-only: new tables and a nullable column the previous build never
--- reads.
+-- 5. `sessions.app_session`: the session was minted for the app (its token
+--    went out in the body, no `Origin`), so the staff gate gives it the app's
+--    30 days whichever carrier later sends it. Rows from before are web
+--    sessions: the shorter window.
+--
+-- Expand-only: new tables and columns the previous build never reads
+-- (`app_session` has a default, so its inserts still work).
+
+-- As 0168 does: queue behind a long transaction for 5 s at most, not for ever
+-- with every session lookup queued behind this ALTER.
+SET LOCAL lock_timeout = '5s';--> statement-breakpoint
 
 ALTER TABLE "sessions" ADD COLUMN IF NOT EXISTS "two_step_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "sessions" ADD COLUMN IF NOT EXISTS "app_session" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 
 CREATE TABLE IF NOT EXISTS "two_step_factors" (
 	"id" bigint PRIMARY KEY DEFAULT gen_public_id('two_step_factors'::regclass) NOT NULL,
@@ -169,6 +179,7 @@ AS $$
   SELECT EXISTS (SELECT 1 FROM two_step_factors f WHERE f.user_id = p_user_id)
 $$;--> statement-breakpoint
 
+REVOKE ALL ON FUNCTION app_has_two_step(bigint) FROM PUBLIC;--> statement-breakpoint
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'theta_app') THEN

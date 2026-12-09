@@ -238,7 +238,10 @@ export async function eventSignupRoutes(app: FastifyInstance): Promise<void> {
       "where to land. The token is in the BODY, and the page submits it only " +
       "on a press — never on load, or a mail scanner would spend it. An " +
       "unknown, spent or expired token — or one no event sign-up minted — is " +
-      "the same `410`.",
+      "the same `410`. An account with two-step is signed in as PENDING and " +
+      "answered `403 twoStepRequired` (the cookie is on the reply): nothing is " +
+      "signed up and the token is not spent; send it again once " +
+      "`POST /two-step/verify` has passed.",
     schema: { body: LoginLinkRedeemBodySchema },
     response: { data: EventSignupSessionSchema },
     handler: async (request, reply) => {
@@ -285,8 +288,17 @@ export async function eventSignupRoutes(app: FastifyInstance): Promise<void> {
         await usersRepo.touchLastSeen(ctx, user.id);
         // Throws — and rolls the activation back — for an account that may
         // not hold a session, as every sign-in does.
+        const started = await startSession(ctx, reply, request, user.id);
+        /**
+         * A TWO-STEP ACCOUNT, SIGNED IN AS PENDING (OSO-2223): the mail proved
+         * one factor, so the sign-up is not applied. The token is given back
+         * in this transaction; the page sends it again once the session has
+         * passed the second factor, and that full session's stamp carries
+         * over to the new one (`startSession`), which then signs up.
+         */
+        if (started.twoStepRequired) await authRepo.unconfirmEmailToken(ctx, found.id);
         return {
-          started: await startSession(ctx, reply, request, user.id),
+          started,
           user,
           firstActivation,
           intent: { eventId: found.eventId, joinGroupId: found.joinGroupId, note: found.eventNote },
@@ -296,6 +308,8 @@ export async function eventSignupRoutes(app: FastifyInstance): Promise<void> {
 
       if (!minted) throw new Problem("gone", { message: t(authMessages).activationLinkInvalid });
       attempt.succeeded();
+      // The cookie on this reply is the pending session (see above).
+      if (minted.started.twoStepRequired) throw new Problem("twoStepRequired");
 
       const session = await authenticatedSession(request, minted.started, minted.user);
       if (minted.firstActivation) await tellInviterOfActivation(request, minted.user.id);
