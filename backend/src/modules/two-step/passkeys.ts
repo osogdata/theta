@@ -9,6 +9,7 @@ import {
 import type { z } from "zod";
 import { decodeClientDataJSON } from "@simplewebauthn/server/helpers";
 import { config } from "../../config.ts";
+import { appUrl } from "../mail/templates.ts";
 import type { PasskeyCreationOptionsSchema, PasskeyRequestOptionsSchema } from "../../schemas/two-step.ts";
 
 /**
@@ -37,9 +38,9 @@ export type { AuthenticationResponseJSON, RegistrationResponseJSON };
 export const CHALLENGE_TTL_MS = 5 * 60_000;
 
 export function relyingParty(): { rpId: string; origins: string[] } {
-  const cfg = config();
-  const site = new URL(cfg.frontendUrl);
-  return { rpId: site.hostname, origins: [site.origin, ...cfg.THETA_PASSKEY_ANDROID_ORIGINS] };
+  // The site is the one every link is built on (`appUrl`, the single frontend-origin accessor).
+  const site = new URL(appUrl());
+  return { rpId: site.hostname, origins: [site.origin, ...config().THETA_PASSKEY_ANDROID_ORIGINS] };
 }
 
 export function userHandleOf(userId: number): Uint8Array<ArrayBuffer> {
@@ -51,7 +52,7 @@ export function passkeyHolder(response: AuthenticationResponseJSON): number | nu
   const handle = response.response.userHandle;
   if (!handle) return null;
   const text = Buffer.from(handle, "base64url").toString("utf8");
-  if (!/^[1-9]\d{0,17}$/.test(text)) return null;
+  if (!/^[1-9]\d{0,14}$/.test(text)) return null;
   return Number(text);
 }
 

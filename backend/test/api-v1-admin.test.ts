@@ -3668,6 +3668,8 @@ describe("admin — per-user experiment grants", () => {
       verification: { mitIdVerifiedAt: null, theta: null, request: null },
       siteAdmin: false,
       suspension: null,
+      // OSO-2224: whether the account has two-step, for the admin reset.
+      twoStep: false,
     });
 
     const byId = await get(`/api/v1/admin/users/lookup?q=${member.id}`, siteAdmin);

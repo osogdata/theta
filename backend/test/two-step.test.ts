@@ -283,6 +283,7 @@ describe("the pending gate", () => {
       "POST /api/v1/two-step/mitid-reset",
       "POST /api/v1/two-step/mitid-reset/app-flow",
       "POST /api/v1/two-step/mitid-reset/app-flow/complete",
+      "POST /api/v1/two-step/mitid-reset/start",
       "POST /api/v1/two-step/passkey-options",
       "POST /api/v1/two-step/verify",
     ]);

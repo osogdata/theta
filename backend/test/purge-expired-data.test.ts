@@ -440,10 +440,16 @@ describe("expired data purge", () => {
       INSERT INTO two_step_challenges (challenge, purpose, expires_at)
       VALUES (${"old-" + Date.now()}, 'sign-in', now() - interval '1 minute'),
              (${"live-" + Date.now()}, 'sign-in', now() + interval '4 minutes')`;
+    // One bound to an account (and its session), which RLS hides from anyone else.
+    const user = await createUser();
+    const sessionId = await session(user.id, { expires: "30 days" });
+    await admin`
+      INSERT INTO two_step_challenges (challenge, purpose, user_id, session_id, expires_at)
+      VALUES (${"old-bound-" + Date.now()}, 'register-proven', ${user.id}, ${sessionId}, now() - interval '1 minute')`;
 
     const result = await runPurgeExpiredDataJob(new Date(), 1);
 
-    expect(result.twoStepChallenges).toBe(1);
+    expect(result.twoStepChallenges).toBe(2);
     const left = await admin<{ challenge: string }[]>`SELECT challenge FROM two_step_challenges`;
     expect(left.map((r) => r.challenge.split("-")[0])).toEqual(["live"]);
   });
