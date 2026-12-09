@@ -7,7 +7,6 @@ import { announceAfterSignup } from "../../modules/groups/parent-chain.ts";
 import { groupSummary } from "../../modules/groups/serialize.ts";
 import { isInteropEnabled } from "../../modules/interop/flag.ts";
 import { applyVerificationRules } from "../../modules/interop/verification/rules.ts";
-import { isHeldBack } from "../../modules/verification/policy.ts";
 import { reportError } from "../../sentry.ts";
 import { makeLaunchGroup } from "./group-creation-requests.ts";
 import { joinThroughConversationLink } from "./conversation-invite-links.ts";
@@ -161,25 +160,6 @@ export async function completeHeld(
     reportError(err, { where: "held-complete" });
   }
   return done;
-}
-
-/**
- * THE ADDRESS HAS JUST BEEN PROVEN, and the account turned on: an activation,
- * an invitation mail's signup finishing an account a link left waiting, a
- * reset that activated it. What its signup form kept (a group conversation's
- * link, OSO-1713; an invitation followed through a copied link, OSO-2228)
- * runs now, unless verification still holds the person back, in which case
- * it waits for that (`completeHeld` then). Called after the proving
- * transaction committed; it never throws, and a row left behind is the
- * sweep's.
- */
-export async function completeHeldOnceProven(userId: number, log: FastifyBaseLogger): Promise<void> {
-  try {
-    const held = await withData({ id: userId, isStaff: false }, (ctx) => isHeldBack(ctx, userId));
-    if (!held) await completeHeld(userId, log);
-  } catch (err) {
-    reportError(err, { where: "proven-held-joins" });
-  }
 }
 
 /**

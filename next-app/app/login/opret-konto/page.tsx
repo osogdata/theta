@@ -17,19 +17,15 @@ import { Button } from "@/components/ui/Button";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { SignupPrivacyNote } from "@/components/SignupPrivacyNote";
 import { useSignupDraft } from "@/lib/hooks/useSignupDraft";
-import { MitidButton } from "@/components/MitidButton";
 import { Input } from "@/components/ui/Input";
 import { Field } from "@/components/ui/Field";
 import { PasswordInput } from "@/components/ui/PasswordInput";
-import { useAdoptAccountLocale, useLocale, useT } from "@/lib/i18n/client";
+import { useAdoptAccountLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/auth";
 import tree from "@/lib/i18n/messages/cSubGroupTree";
 import { AUTH_HEADING, AUTH_INTRO, AuthCard, buttonClass, errorClass, linkClass } from "@/app/login/AuthCard";
 import { CodeBoxes } from "@/app/login/CodeBoxes";
 import { Loader } from "@/components/ui/Loading";
-import { formatRuleDate } from "@/components/VerificationSheet";
-import { usePlatformMeta } from "@/lib/hooks/usePlatformMeta";
-import gate from "@/lib/i18n/messages/verificationGate";
 import { codeStillGood, loginCodeKey, type SentCode } from "@/lib/codeStillGood";
 import { SUPPORT_EMAIL } from "@/lib/support";
 
@@ -140,10 +136,6 @@ function SignupForm() {
   // the invited address may accept, so that session cannot take this
   // invitation: say so, and offer to sign out here.
   const { data: me, isPending: mePending } = useMe();
-  // The rule as a signed-out page can read it (`GET /meta`).
-  const rule = usePlatformMeta().data?.verification;
-  const tg = useT(gate);
-  const locale = useLocale();
   const logOut = useLogout(null);
 
   // Two halves, stored as such (OSO-430) — no client ever splits a name again.
@@ -158,8 +150,7 @@ function SignupForm() {
   /** The field the server's refusal is about ("email" when the address is taken): the error goes under it. */
   const [errorPath, setErrorPath] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  /** "Tjek din mail": the account waits for its activation mail. `signedIn`: a session came with it. */
-  const [success, setSuccess] = useState<{ signedIn: boolean } | null>(null);
+  const [success, setSuccess] = useState(false);
   /**
    * OPEN SIGN-UP (no invitation, 2026-11-27): the code from the mail, a step
    * of its own after the form. A history entry, as the login's steps are, so
@@ -443,7 +434,7 @@ function SignupForm() {
 
       draft.forget();
       if (registration.requiresActivation) {
-        setSuccess({ signedIn: registration.session != null });
+        setSuccess(true);
         return;
       }
 
@@ -589,6 +580,8 @@ function SignupForm() {
     );
   }
 
+  // Signed out until the mail is answered (a copied invitation link, OSO-2228):
+  // MitID and the feed need a session, so they come after the activation.
   if (success) {
     return (
       <AuthCard key="sent" back={back}>
@@ -598,31 +591,6 @@ function SignupForm() {
             <p className={`${AUTH_INTRO} mb-6`}>
               {t.confirmationSent(<strong>{effectiveEmail}</strong>)}
             </p>
-            {/* Not signed in until the mail is answered (a copied invitation
-                link, OSO-2228): MitID and the feed both need a session, so
-                they come after the activation, not here. */}
-            {success.signedIn && (
-            <div className="border-t border-border pt-4 sm:pt-6 mb-4 sm:mb-6">
-              {/* OSO-1577: once verification has a date, this is a step of signing
-                  up and says what it is for. Still theirs to skip. */}
-              <p className={rule?.requiredFrom ? "text-base font-semibold text-foreground mb-1" : "text-sm font-medium text-foreground mb-1"}>
-                {rule?.requiredFrom ? tg.signupTitle : t.verifyIdentity}
-              </p>
-              <p className={rule?.requiredFrom ? "text-sm text-muted-foreground mb-4" : "text-xs text-muted-foreground mb-4"}>
-                {rule?.requiredFrom
-                  ? rule.enforced
-                    ? tg.enforcedBody
-                    : tg.announcedBody(formatRuleDate(rule.requiredFrom, locale))
-                  : t.verifyIdentityIntro}
-              </p>
-              <MitidButton returnTo="/feed" />
-              {rule?.requiredFrom && (
-                <Button asChild variant="ghost" className="mt-2 w-full">
-                  <Link href="/feed">{tg.lookAroundFirst}</Link>
-                </Button>
-              )}
-            </div>
-            )}
           </AuthCard>
     );
   }

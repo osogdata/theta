@@ -213,52 +213,28 @@ describe("signing up through an invitation while signed in", () => {
 });
 
 /**
- * OSO-1577: once verification has a date, the MitID step after signing up says
- * what it is for and is plainly skippable. With no date it is the old line.
+ * OSO-2228: a signup through a copied invitation link signs nobody in until the
+ * mail at the address is answered, so the page says so and offers nothing that
+ * needs a session (MitID, the feed).
  */
-describe("sign-up, the MitID step after it", () => {
-  const session = { sessionId: "s1", token: "t", expiresAt: "2027-01-01T00:00:00.000Z" };
-  const registered = (signedIn = true) =>
-    http.post("/api/v1/registrations", () =>
-      HttpResponse.json(
-        { data: { user: { id: 9, name: "Ada" }, session: signedIn ? session : null, requiresActivation: true }, meta },
-        { status: 201 },
+describe("sign-up that waits for its mail", () => {
+  it("offers neither MitID nor the feed while the mail is still to be answered", async () => {
+    server.use(
+      http.post("/api/v1/registrations", () =>
+        HttpResponse.json({ data: { user: { id: 9, name: "Ada" }, session: null, requiresActivation: true }, meta }, { status: 201 }),
       ),
+      http.get("/api/v1/meta", () => HttpResponse.json({ data: { verification: { requiredFrom: "2027-01-15", enforced: false } }, meta })),
     );
-  const metaWith = (verification: { requiredFrom: string | null; enforced: boolean }) =>
-    http.get("/api/v1/meta", () => HttpResponse.json({ data: { verification }, meta }));
-
-  async function signUp() {
     renderPage();
     await fillIn();
     const password = screen.getByLabelText("Adgangskode (mindst 10 tegn)");
     fireEvent.change(password, { target: { value: "en lang adgangskode" } });
     fireEvent.submit(password.closest("form")!);
     await screen.findByText("Tjek din mail");
-  }
-
-  it("names the date and offers to look around first", async () => {
-    server.use(registered(), metaWith({ requiredFrom: "2027-01-15", enforced: false }));
-    await signUp();
-    expect(await screen.findByText("Bekræft, at du er dig")).toBeInTheDocument();
-    expect(screen.getByText(/Fra den 15\. januar 2027 skal du være verificeret/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Kig dig omkring først" })).toHaveAttribute("href", "/feed");
-  });
-
-  it("is the voluntary line while there is no date", async () => {
-    server.use(registered(), metaWith({ requiredFrom: null, enforced: false }));
-    await signUp();
-    expect(screen.queryByText("Bekræft, at du er dig")).toBeNull();
-    expect(screen.queryByRole("link", { name: "Kig dig omkring først" })).toBeNull();
-  });
-
-  // OSO-2228: a copied invitation link signs nobody in until the mail is answered.
-  it("offers neither MitID nor the feed while the mail is still to be answered", async () => {
-    server.use(registered(false), metaWith({ requiredFrom: "2027-01-15", enforced: false }));
-    await signUp();
     expect(screen.getByText(/Klik på linket for at aktivere din konto/)).toBeInTheDocument();
     expect(screen.queryByText("Bekræft, at du er dig")).toBeNull();
     expect(screen.queryByRole("link", { name: /Verificér/ })).toBeNull();
     expect(screen.queryByRole("link", { name: "Kig dig omkring først" })).toBeNull();
   });
 });
+

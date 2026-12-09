@@ -53,7 +53,6 @@ import authMessages from "../../messages/auth.ts";
 // A cycle (login-codes.ts imports `authenticatedSession` from here), safe
 // because both sides only call each other inside handlers.
 import { spendAccountCode, wrongAccountCode } from "./login-codes.ts";
-import { completeHeldOnceProven } from "./verification-completion.ts";
 
 /**
  * SESSIONS AND CREDENTIALS — spec §2.1 #3, #4, #5, #6, #9, and the two
@@ -646,7 +645,7 @@ export async function sessionsRoutes(app: FastifyInstance): Promise<void> {
          * Confirming the address is also proof of ownership, so an account
          * that never finished activation is activated by a completed reset.
          */
-        const activated = await authRepo.activateUser(ctx, found.userId);
+        await authRepo.activateUser(ctx, found.userId);
         await authRepo.claimEmailInvites(ctx, found.userId);
         // Every mailed credential, not only the reset links (OSO-1616).
         await authRepo.expireAllEmailTokens(ctx, found.userId);
@@ -671,15 +670,11 @@ export async function sessionsRoutes(app: FastifyInstance): Promise<void> {
         // Throws (and rolls all of the above back) for an account that may not
         // hold a session — so a suspended member's reset link is not spent on
         // a credential that authenticates nothing.
-        return { started: await startSession(ctx, reply, request, user.id), user, activated };
+        return { started: await startSession(ctx, reply, request, user.id), user };
       });
 
       if (!minted) throw invalid();
-      const session = await authenticatedSession(request, minted.started, minted.user);
-      // A reset that activated the account proved its address: what its
-      // signup form kept runs now, as after an activation (OSO-2228).
-      if (minted.activated) await completeHeldOnceProven(minted.user.id, request.log);
-      return ok(session);
+      return ok(await authenticatedSession(request, minted.started, minted.user));
     },
   });
 
