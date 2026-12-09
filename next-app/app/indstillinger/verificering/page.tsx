@@ -7,7 +7,7 @@ import { thetaApi } from "@/lib/api/theta";
 import { removeIdentityVerification } from "@/lib/api/session";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { useMe } from "@/lib/hooks/useCurrentUser";
-import { MitidButton } from "@/components/MitidButton";
+import { MitidChoice } from "@/components/MitidChoice";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { retryUnlessRefused } from "@/lib/hooks/queryRetry";
@@ -209,7 +209,7 @@ export default function VerificeringPage() {
             <p className="text-sm text-muted-foreground">{tg.byThetaExplained}</p>
             {me && (
               <div className="max-w-xs">
-                <MitidButton returnTo={`/profil/${me.id}?mitid=verified`} />
+                <MitidChoice returnTo={`/profil/${me.id}?mitid=verified`} />
               </div>
             )}
           </div>
@@ -244,7 +244,7 @@ export default function VerificeringPage() {
 
               {me && (
                 <div className="pt-2 max-w-xs">
-                  <MitidButton returnTo={`/profil/${me.id}?mitid=verified`} />
+                  <MitidChoice returnTo={`/profil/${me.id}?mitid=verified`} />
                 </div>
               )}
             </div>

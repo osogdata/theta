@@ -216,6 +216,7 @@ export function NamePicker({
   error,
   onSave,
   onCancel,
+  cancelLabel,
 }: {
   words: string[];
   start: number[];
@@ -223,6 +224,8 @@ export function NamePicker({
   error: string | null;
   onSave: (keep: number[]) => void;
   onCancel: () => void;
+  /** "Spring over" straight after MitID, where leaving stores nothing. */
+  cancelLabel?: string;
 }) {
   const t = useT(m);
   const hintId = useId();
@@ -303,7 +306,7 @@ export function NamePicker({
           {pending ? t.saving : t.save}
         </Button>
         <Button type="button" variant="ghost" disabled={pending} onClick={onCancel}>
-          {t.cancel}
+          {cancelLabel ?? t.cancel}
         </Button>
       </div>
     </form>

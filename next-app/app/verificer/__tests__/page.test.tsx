@@ -23,16 +23,18 @@ vi.mock("@criipto/verify-react", () => ({
 const verifyIdentity = vi.fn();
 const takeOverIdentityVerification = vi.fn();
 vi.mock("@/lib/api/session", () => ({
-  verifyIdentity: (t: string) => verifyIdentity(t),
+  verifyIdentity: (...args: unknown[]) => verifyIdentity(...args),
   takeOverIdentityVerification: (t: string) => takeOverIdentityVerification(t),
 }));
 
 const fetchNameOffer = vi.fn();
 const goToNamePicker = vi.fn();
+const pickName = vi.fn();
 vi.mock("@/lib/hooks/useVerifiedName", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/hooks/useVerifiedName")>()),
   fetchNameOffer: (t: string) => fetchNameOffer(t),
   goToNamePicker: () => goToNamePicker(),
+  usePickVerifiedName: () => ({ mutate: pickName, isPending: false, isError: false, error: null }),
 }));
 
 import VerificerPage from "../page";
@@ -52,6 +54,7 @@ beforeEach(() => {
   captureMessage.mockClear();
   verifyIdentity.mockReset();
   takeOverIdentityVerification.mockReset();
+  pickName.mockReset();
   window.history.replaceState(null, "", "/verificer?code=c&state=s");
 });
 
@@ -297,5 +300,55 @@ describe("/verificer, for the confirmed name", () => {
     renderPage();
     await waitFor(() => expect(verifyIdentity).toHaveBeenCalledWith("tok"));
     expect(fetchNameOffer).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * "Verificér med navn" (`?navn=ja`, carried through the redirect): one MitID
+ * verifies and offers the name; the picker comes straight after, and may be
+ * skipped.
+ */
+describe("/verificer, verifying with the name", () => {
+  const offer = { token: "sealed", words: ["Anna", "Marie", "Larsen"] };
+
+  it("asks for the name with the verification, then shows the picker; skipping goes on", async () => {
+    sessionStorage.setItem("mitid_with_name", "ja");
+    result = { id_token: "tok" };
+    verifyIdentity.mockResolvedValue({ verifiedAt: "2027-01-16T10:00:00Z", completed: null, nameOffer: offer });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Spring over" }));
+    expect(verifyIdentity).toHaveBeenCalledWith("tok", true);
+    expect(await screen.findByRole("link", { name: "Fortsæt" })).toBeDefined();
+    expect(pickName).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem("mitid_with_name")).toBeNull();
+  });
+
+  it("saves the picked words with the sealed token, then goes on", async () => {
+    sessionStorage.setItem("mitid_with_name", "ja");
+    result = { id_token: "tok" };
+    verifyIdentity.mockResolvedValue({ verifiedAt: "2027-01-16T10:00:00Z", completed: null, nameOffer: offer });
+    pickName.mockImplementation((_body: unknown, opts: { onSuccess: () => void }) => opts.onSuccess());
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Gem" }));
+    expect(pickName.mock.calls[0]![0]).toEqual({ token: "sealed", keep: [0, 1, 2] });
+    expect(await screen.findByRole("link", { name: "Fortsæt" })).toBeDefined();
+  });
+
+  it("says so when MitID gave no name, and the verification stands", async () => {
+    sessionStorage.setItem("mitid_with_name", "ja");
+    result = { id_token: "tok" };
+    verifyIdentity.mockResolvedValue({ verifiedAt: "2027-01-16T10:00:00Z", completed: null, nameOffer: null });
+    renderPage();
+    expect(await screen.findByText(/vi kunne ikke hente dit navn fra MitID/)).toBeDefined();
+    expect(screen.getByRole("link", { name: "Fortsæt" })).toBeDefined();
+  });
+
+  it("without the choice, asks for no name", async () => {
+    result = { id_token: "tok" };
+    verifyIdentity.mockResolvedValue({ verifiedAt: "2027-01-16T10:00:00Z", completed: null, nameOffer: null });
+    renderPage();
+    await screen.findByRole("link", { name: "Fortsæt" });
+    expect(verifyIdentity).toHaveBeenCalledWith("tok", false);
+    expect(screen.queryByText(/vi kunne ikke hente dit navn/)).toBeNull();
   });
 });

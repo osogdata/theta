@@ -66,6 +66,9 @@ export default defineMessages({
     // The profile editor, while the name is confirmed
     nameLockedVerified: "Dit navn er bekræftet, så du skifter det under",
     nameLockedVerifiedLink: "Bekræftet navn",
+    skip: "Spring over",
+    pickAfterVerify: "Vælg nu, hvilke dele af dit navn fra MitID der skal vises. Du kan også springe over; så gemmer vi ikke dit navn.",
+    noNameOffer: "Du er verificeret, men vi kunne ikke hente dit navn fra MitID. Du kan prøve igen under Indstillinger.",
   },
   en: {
     verifiedPerson: "Confirmed person",
@@ -116,6 +119,9 @@ export default defineMessages({
 
     nameLockedVerified: "Your name is confirmed, so you change it under",
     nameLockedVerifiedLink: "Confirmed name",
+    skip: "Skip",
+    pickAfterVerify: "Now choose which parts of your name from MitID to show. You can also skip; then we don't keep your name.",
+    noNameOffer: "You're verified, but we couldn't get your name from MitID. You can try again under Settings.",
   },
   kl: {
     verifiedPerson: "Bekræftet person",
@@ -167,6 +173,9 @@ export default defineMessages({
 
     nameLockedVerified: "Dit navn er bekræftet, så du skifter det under",
     nameLockedVerifiedLink: "Bekræftet navn",
+    skip: "Spring over",
+    pickAfterVerify: "Vælg nu, hvilke dele af dit navn fra MitID der skal vises. Du kan også springe over; så gemmer vi ikke dit navn.",
+    noNameOffer: "Du er verificeret, men vi kunne ikke hente dit navn fra MitID. Du kan prøve igen under Indstillinger.",
   },
   klPending: [
     "verifiedPerson", "verifiedWithMitid", "verifiedByTheta", "personPromise", "nameConfirmed", "nameConfirmedSpoken", "namePromise",
@@ -174,6 +183,6 @@ export default defineMessages({
     "heading", "offIntro", "turnOn", "thetaOff", "pickerIntro", "pickerWords", "pickerRemove", "pickerAdd", "pickerMinimum", "pickerLastName", "pickerPreview",
     "save", "saving", "cancel", "onIntro", "legalName", "shownName", "change", "turnOff", "turningOff",
     "turnOffTitle", "turnOffBody", "failed", "saved", "fetching", "backToSettings", "nameLockedVerified",
-    "nameLockedVerifiedLink",
+    "nameLockedVerifiedLink", "skip", "pickAfterVerify", "noNameOffer",
   ],
 });

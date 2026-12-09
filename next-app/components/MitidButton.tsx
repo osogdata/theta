@@ -11,16 +11,28 @@ import m from "@/lib/i18n/messages/cMitid";
 
 interface MitidButtonProps {
   returnTo?: string;
+  /**
+   * "Verificér med navn" (true) or "uden navn" (false): the button says which,
+   * and `/verificer` asks MitID's name for the pick only with it. Left out, it
+   * is the plain "Verificér".
+   */
+  withName?: boolean;
+  /** The id of the text explaining this choice. */
+  describedBy?: string;
 }
 
-export function MitidButton({ returnTo }: MitidButtonProps) {
+export function MitidButton({ returnTo, withName, describedBy }: MitidButtonProps) {
   const pathname = usePathname();
   const t = useT(m);
-  const href = `/verificer?return=${encodeURIComponent(returnTo ?? pathname)}`;
+  const href =
+    `/verificer?return=${encodeURIComponent(returnTo ?? pathname)}` +
+    (withName === undefined ? "" : `&navn=${withName ? "ja" : "nej"}`);
+  const label = withName === undefined ? t.verify : withName ? t.verifyWithName : t.verifyWithoutName;
 
   return (
     <Link
       href={href}
+      aria-describedby={describedBy}
       // Windows high contrast drops the blue: a ButtonText edge and text keep
       // it a button rather than a stray link. The white is a class, not in
       // `style`, or it would outrank the high-contrast one.
@@ -52,7 +64,7 @@ export function MitidButton({ returnTo }: MitidButtonProps) {
         aria-label="MitID" // i18n-ignore: a name
         className="block h-6 aspect-[606/159] shrink-0 bg-white [mask:url(/mitid-logo.png)_center/contain_no-repeat] forced-colors:forced-color-adjust-none forced-colors:bg-[color:ButtonText]"
       />
-      {t.verify}
+      {label}
     </Link>
   );
 }

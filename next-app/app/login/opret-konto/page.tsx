@@ -18,7 +18,7 @@ import { useTitle } from "@/lib/hooks/useTitle";
 import { SignupPrivacyNote } from "@/components/SignupPrivacyNote";
 import { AdultCheckbox } from "@/components/AdultCheckbox";
 import { useSignupDraft } from "@/lib/hooks/useSignupDraft";
-import { MitidButton } from "@/components/MitidButton";
+import { MitidChoice } from "@/components/MitidChoice";
 import { Input } from "@/components/ui/Input";
 import { Field } from "@/components/ui/Field";
 import { PasswordInput } from "@/components/ui/PasswordInput";
@@ -616,7 +616,7 @@ function SignupForm() {
                     : tg.announcedBody(formatRuleDate(rule.requiredFrom, locale))
                   : t.verifyIdentityIntro}
               </p>
-              <MitidButton returnTo="/feed" />
+              <MitidChoice returnTo="/feed" />
               {rule?.requiredFrom && (
                 <Button asChild variant="ghost" className="mt-2 w-full">
                   <Link href="/feed">{tg.lookAroundFirst}</Link>
