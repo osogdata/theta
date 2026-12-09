@@ -319,6 +319,7 @@ export class PgBossQueue implements JobQueue {
  *
  *   theta.mail    n=39   wait avg 1.28 s  max 4.35 s   run avg 0.006 s
  *   theta.email   n=17   wait avg 1.17 s  max 2.43 s   run avg 0.024 s
+ *   (theta.email: the per-notification mail queue, retired 2026-12-09)
  *   (every other queue, the same ~0.95–1.0 s avg / ~2.0 s max)
  *
  * The wait is ENTIRELY the poll — the run is three orders of magnitude
@@ -334,15 +335,14 @@ export class PgBossQueue implements JobQueue {
  * per message. (It used to be `batchSize: 5`, which pg-boss settled as a
  * unit: one failed mail re-sent the ones before it.)
  *
- * `theta.mail` RUNS THREE AT ONCE, `theta.email` ONE. Prod sends over
- * Resend's HTTP API at ~0.7 s a message, so a serial `theta.mail` drained a
- * 500-job fan-out in about six minutes — with every login code behind it.
- * Urgent kinds now jump the queue (`URGENT_MAIL_KINDS`, mail/outbox.ts) and
- * three in flight cut the drain to about two. Resend documents 10 requests a
- * second per team (2026-11): three here (~4/s), one bundled-notification
- * flush and the digest sweep stay under it on the single worker replica, and
- * `ResendApiTransport` waits out a 429 rather than failing the job if the
- * team's limit turns out lower.
+ * HOW MANY RUN AT ONCE is each pool's own comment: `theta.mail` a Resend
+ * batch (TRANSACTIONAL_MAIL_POOL), the notification mail eight (EMAIL_POOL).
+ * It was three and one when a serial `theta.mail` at ~0.7 s a message drained
+ * a 500-job fan-out in six minutes, with every login code behind it; urgent
+ * kinds jump the queue since (`URGENT_MAIL_KINDS`, mail/outbox.ts). Resend's
+ * limit, 10 requests a second per team (2026-11), no longer depends on these
+ * numbers: `ResendBatchTransport` posts from one paced loop per process, and
+ * `ResendApiTransport` waits out a 429 rather than failing the job.
  * Over SMTP (not prod) `maxConnections: 5` gives each of the five possible
  * senders a connection of its own. Five minutes is far past nodemailer's own
  * timeouts (OSO-574): a backstop, not a budget.

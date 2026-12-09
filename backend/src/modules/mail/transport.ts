@@ -177,11 +177,13 @@ export function smtpTransportOptions(s: SmtpSettings) {
       ? { auth: { user: s.user, pass: s.password ?? "" } }
       : {}),
     /**
-     * ONE CONNECTION PER CONCURRENT SENDER, not speculative headroom: up to
-     * three `theta.mail` jobs at once, `theta.email`, and the digest sweep,
-     * whose single job sends every member's digest inline and held the
-     * transport for ~37 s on stage. Fewer, and a send waits inside nodemailer
-     * on its job's timeout.
+     * SIZED FOR THE SENDERS OF 2026-11, three `theta.mail` jobs at once, the
+     * per-notification mail queue and the digest sweep (whose single job
+     * sends every member's digest inline and held the transport for ~37 s on
+     * stage). The pools run more now (`theta.mail` a Resend batch,
+     * `theta.email-flush` eight), so over SMTP a send can wait inside
+     * nodemailer for a connection. SMTP is stage and dev only; prod sends
+     * through Resend's HTTP API.
      */
     pool: true,
     maxConnections: 5,

@@ -702,7 +702,7 @@ describe("what bounds the mail path's latency", () => {
     expect(options.connectionTimeout).toBe(10_000);
     expect(options.greetingTimeout).toBe(10_000);
     expect(options.socketTimeout).toBe(30_000);
-    // One connection per queue that sends: theta.mail, theta.email, digest.
+    // Sized for the senders of 2026-11; see the comment on the option.
     expect(options).toMatchObject({ pool: true, maxConnections: 5 });
     expect(options.requireTLS).toBe(true);
     expect(options.auth).toEqual({ user: "resend", pass: "key" });

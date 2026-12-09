@@ -66,7 +66,7 @@ export const QUEUES = {
   /**
    * Deliver ONE already-composed message — see src/modules/mail/outbox.ts.
    *
-   * Distinct from `theta.email`, which decides WHETHER there is anything to
+   * Distinct from `theta.email-flush`, which decides WHETHER there is anything to
    * say to one member and composes it; this one only sends what it is given,
    * and it is the queue every transactional mail (invitation, activation,
    * password reset) rides. It lives in this enum rather than in the mail
