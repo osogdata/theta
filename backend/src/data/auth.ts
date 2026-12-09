@@ -1383,6 +1383,20 @@ export async function findUserIdByCprHash(
 }
 
 /**
+ * The MitID identity hash on the account itself, or null when it has none.
+ * The two-step reset (OSO-2224) compares a fresh MitID with THIS and nothing
+ * else: no other account is looked up.
+ */
+export async function ownCprHash(ctx: DataContext, userId: number): Promise<string | null> {
+  const rows = await ctx.tx
+    .select({ cprHash: userProfiles.mitidCprHash })
+    .from(userProfiles)
+    .where(eq(userProfiles.userId, userId))
+    .limit(1);
+  return rows[0]?.cprHash ?? null;
+}
+
+/**
  * The account a MitID identity verifies, as the takeover reads it (OSO-1606):
  * where to write to it, and whether its verification may be moved at all.
  * NOT MOVABLE from a suspended account: "one person, one account" means a

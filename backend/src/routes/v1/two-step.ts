@@ -1,19 +1,40 @@
+import { timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { isPending, type AuthUser } from "../../auth/session.ts";
-import { sessionsRepo, twoStepRepo, usersRepo, type DataContext } from "../../data/index.ts";
-import type { FactorRow } from "../../data/two-step.ts";
+import { chargeAuthAttempt } from "../../auth/rate-limit.ts";
+import { isPending, startSession, type AuthUser } from "../../auth/session.ts";
+import { authRepo, sessionsRepo, twoStepRepo, usersRepo, withData, type DataContext } from "../../data/index.ts";
+import type { ChallengePurpose, FactorRow } from "../../data/two-step.ts";
 import { cursorFingerprint, decodeCursor, limitOf, pageInfo, paginationFields } from "../../http/cursor.ts";
-import { AUTHENTICATED, defineRoute, STAFF } from "../../http/define-route.ts";
+import { AUTHENTICATED, defineRoute, PUBLIC, STAFF } from "../../http/define-route.ts";
 import { ok, okPage } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
 import { requireSiteAdmin } from "../../http/site-admin.ts";
-import { t } from "../../lib/i18n.ts";
+import { t, withLocale } from "../../lib/i18n.ts";
 import twoStepMessages from "../../messages/two-step.ts";
+import { requireMitidConfig } from "../../modules/auth/env.ts";
+import { appFlowIdToken, startAppFlow } from "../../modules/auth/mitid-app-flow.ts";
+import { mitidSubjectHash } from "../../modules/auth/mitid-subject.ts";
+import { buildTwoStepEmail, sendEmailInTx } from "../../modules/mail/index.ts";
+import { displayName } from "../../modules/users/display-name.ts";
+import {
+  authenticationOptions,
+  CHALLENGE_TTL_MS,
+  passkeyHolder,
+  registrationOptions,
+  signedChallenge,
+  verifyAssertion,
+  verifyRegistration,
+  type AuthenticationResponseJSON,
+  type RegistrationResponseJSON,
+} from "../../modules/two-step/passkeys.ts";
 import { twoStepLive } from "../../modules/two-step/policy.ts";
 import { mintRecoveryCodes, recoveryCodeHashes } from "../../modules/two-step/recovery-codes.ts";
 import {
+  afterFactorAdded,
+  mailAdminsOfStaffReset,
   openEnrolment,
+  recordStaffAction,
   recordTwoStepChange,
   requireFreshTwoStep,
   signEnrolment,
@@ -21,8 +42,14 @@ import {
   TWO_STEP_FAILURE_WINDOW_MS,
 } from "../../modules/two-step/service.ts";
 import { matchTotp, newTotpSecret, openTotpSecret, otpauthUri, base32 } from "../../modules/two-step/totp.ts";
+import { AuthenticatedSessionSchema, IdentityVerificationBodySchema, MitidAppFlowCompleteBodySchema, MitidAppFlowSchema } from "../../schemas/auth.ts";
 import {
+  PasskeyCreationOptionsSchema,
+  PasskeyRegisterBodySchema,
+  PasskeyRequestOptionsSchema,
+  PasskeySignInBodySchema,
   RecoveryCodesSchema,
+  TwoStepFactorAddedSchema,
   TwoStepFactorSchema,
   RenameFactorBodySchema,
   SecurityEventSchema,
@@ -32,19 +59,20 @@ import {
   TwoStepSchema,
   TwoStepVerifyBodySchema,
 } from "../../schemas/two-step.ts";
-import { requireAccountProof } from "./sessions.ts";
+import { authenticatedSession, requireAccountProof } from "./sessions.ts";
 import { spendAccountCode, wrongAccountCode } from "./login-codes.ts";
 
 /**
  * TOTRINSBEKRÆFTELSE, THE MEMBER'S SIDE AND THE CHECK ITSELF (OSO-2223; spec
  * theta-internal/plans/superpowers/specs/2026-12-09-totrinsbekraeftelse-design.md).
  *
- * Passkeys (OSO-2224) come later: their columns exist and `passkey` is a
- * method name, answered `501` until then.
+ * Passkeys, the passkey sign-in from the email field and the two resets
+ * (MitID, admin) are OSO-2224.
  *
  * Every write here is the person's own account, so open to an unverified one
- * (`unverified: "allowed"`). Only `GET /me/two-step` and `POST /two-step/verify`
- * answer a PENDING session (`twoStepPending`).
+ * (`unverified: "allowed"`). Only the routes a two-step screen needs answer a
+ * PENDING session (`twoStepPending`): `GET /me/two-step`, the verify and its
+ * passkey options, and the MitID reset.
  */
 
 const FactorIdParams = z.object({ id: z.coerce.number().int().positive() });
@@ -69,14 +97,51 @@ function fieldFailure(path: string, message: string): Problem {
   return new Problem("validationFailed", { message, fields: [{ path, code: "validationFailed", message }] });
 }
 
+function sessionIdOf(request: FastifyRequest): number {
+  const id = request.authSession?.id;
+  if (id === undefined) throw new Problem("unauthenticated");
+  return id;
+}
+
+const challengeExpiry = (): Date => new Date(Date.now() + CHALLENGE_TTL_MS);
+
+type AsViewer = <T>(fn: (ctx: DataContext) => Promise<T>) => Promise<T>;
+
+/**
+ * A PASSKEY ASSERTION, CHECKED (OSO-2224): the challenge it signed is spent
+ * (bound to `binding`, and committed before the signature is looked at, so a
+ * failed try burns it), the passkey is read as `holder` through `asHolder`,
+ * and the signature, origin, RP, user verification and counter are checked.
+ * The factor and its new counter, or null for every kind of failure. The
+ * caller spends the counter (`spendPasskey`) in its own write.
+ */
+async function checkAssertion(
+  credential: AuthenticationResponseJSON,
+  binding: { purpose: ChallengePurpose; userId: number | null; sessionId: number | null },
+  holder: number,
+  asHolder: AsViewer,
+): Promise<{ factorId: number; counter: number } | null> {
+  const challenge = signedChallenge(credential);
+  if (challenge === null) return null;
+  const stored = await asHolder(async (ctx) =>
+    (await twoStepRepo.takeChallenge(ctx, { challenge, ...binding }, new Date()))
+      ? twoStepRepo.findPasskey(ctx, holder, Buffer.from(credential.id, "base64url"))
+      : null,
+  );
+  if (!stored) return null;
+  const counter = await verifyAssertion(credential, challenge, stored);
+  return counter === null ? null : { factorId: stored.id, counter };
+}
+
 async function twoStepDocument(
   ctx: DataContext,
   request: FastifyRequest,
   user: AuthUser,
 ): Promise<z.infer<typeof TwoStepSchema>> {
-  const [factors, left] = await Promise.all([
+  const [factors, left, cprHash] = await Promise.all([
     twoStepRepo.listFactors(ctx, user.id),
     twoStepRepo.recoveryCodesLeft(ctx, user.id),
+    authRepo.ownCprHash(ctx, user.id),
   ]);
   const twoStep = request.authSession?.twoStep ?? { enrolled: factors.length > 0, at: null };
   const enabled = factors.length > 0;
@@ -88,6 +153,7 @@ async function twoStepDocument(
       totp: factors.some((f) => f.kind === "totp"),
       passkey: factors.some((f) => f.kind === "passkey"),
       recoveryCode: enabled && left > 0,
+      mitid: enabled && cprHash !== null,
     },
     factors: pending ? [] : factors.map(serializeFactor),
     recoveryCodesLeft: pending ? null : left,
@@ -182,7 +248,6 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       const step = matchTotp(secret, body.code, Date.now(), null);
       if (step === null) throw fieldFailure("code", t(twoStepMessages).wrongCode);
 
-      const sessionId = request.authSession?.id ?? null;
       const name = body.name ?? t(twoStepMessages).totpName;
       const done = await request.data(async (ctx) => {
         // RETURNED, NOT THROWN: a wrong code's count has to commit.
@@ -197,27 +262,144 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
           usedStep: step,
         });
         if (!factor) throw new Problem("conflict", { message: t(twoStepMessages).totpExists });
-        let recoveryCodes: string[] | null = null;
-        if (sessionId !== null) await sessionsRepo.stampTwoStep(ctx, user.id, sessionId);
-        if (first) {
-          const minted = mintRecoveryCodes();
-          await twoStepRepo.replaceRecoveryCodes(ctx, user.id, minted.hashes);
-          recoveryCodes = minted.codes;
-          if (sessionId !== null) await sessionsRepo.clearOtherTwoStep(ctx, user.id, sessionId);
-          await recordTwoStepChange(ctx, request, user, "two_step_enabled", {
-            detail: { factor: "totp" },
-            mail: { kind: "enabled" },
-          });
-        } else {
-          await recordTwoStepChange(ctx, request, user, "factor_added", {
-            detail: { factor: "totp", factorId: factor.id },
-            mail: { kind: "factorAdded", name: factor.name },
-          });
-        }
+        const recoveryCodes = await afterFactorAdded(ctx, request, user, factor, first);
         return { factor: serializeFactor(factor), recoveryCodes };
       });
       if (done === "wrongProof") throw wrongAccountCode("emailCode");
       return ok(done);
+    },
+  });
+
+  /* passkeys as a factor (OSO-2224) */
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/me/two-step/passkeys/options",
+    unverified: "allowed",
+    visibility: AUTHENTICATED,
+    summary: "Start oprettelse af en adgangsnøgle.",
+    description:
+      "The WebAuthn creation options for `navigator.credentials.create()`: a " +
+      "discoverable credential with user verification, the account's own " +
+      "passkeys excluded. The challenge is good once, for five minutes, from " +
+      "this session. Then `POST /me/two-step/passkeys`. " +
+      "`403 twoStepStepUpRequired` when two-step is on and this session has " +
+      "not passed it in 15 minutes; `403 forbidden` before " +
+      "`THETA_TWO_STEP_FROM` for anyone but staff.",
+    response: { data: PasskeyCreationOptionsSchema },
+    handler: async (request) => {
+      const user = request.requireUser();
+      if (!mayEnrol(user)) throw new Problem("forbidden", { message: t(twoStepMessages).enrolNotOpen });
+      requireFreshTwoStep(request);
+      const sessionId = sessionIdOf(request);
+      return ok(
+        await request.data(async (ctx) => {
+          const existing = await twoStepRepo.listPasskeys(ctx, user.id);
+          const options = await registrationOptions(
+            { id: user.id, email: user.email, name: displayName(user) },
+            existing,
+          );
+          await twoStepRepo.insertChallenge(ctx, {
+            challenge: options.challenge,
+            purpose: "register",
+            userId: user.id,
+            sessionId,
+            expiresAt: challengeExpiry(),
+          });
+          return options;
+        }),
+      );
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/me/two-step/passkeys",
+    unverified: "allowed",
+    visibility: AUTHENTICATED,
+    summary: "Gem en adgangsnøgle.",
+    description:
+      "Verifies the new credential against the challenge from " +
+      "`POST /me/two-step/passkeys/options` (spent either way) and stores it " +
+      "with `name`. As `POST /me/two-step/totp/confirm`: the FIRST factor " +
+      "turns two-step on, needs the account's proof (`currentPassword`, or " +
+      "`emailCode` for an account with no password), answers the ten recovery " +
+      "codes and makes every other session pending; a factor added while " +
+      "two-step is on needs a step-up. This session counts as verified. A " +
+      "credential that does not verify is a `422` on `credential`; one already " +
+      "registered is `409 conflict`. Mails the account.",
+    status: 201,
+    schema: { body: PasskeyRegisterBodySchema },
+    response: { data: TwoStepFactorAddedSchema },
+    handler: async (request) => {
+      const user = request.requireUser();
+      if (!mayEnrol(user)) throw new Problem("forbidden", { message: t(twoStepMessages).enrolNotOpen });
+      const sessionId = sessionIdOf(request);
+      const body = request.body;
+      const enrolled = await request.data((ctx) => sessionsRepo.hasTwoStep(ctx, user.id));
+      const code = enrolled ? null : await requireAccountProof(request, user, body);
+      if (enrolled) requireFreshTwoStep(request);
+
+      const credential = body.credential as unknown as RegistrationResponseJSON;
+      const challenge = signedChallenge(credential);
+      const taken =
+        challenge !== null &&
+        (await request.data((ctx) =>
+          twoStepRepo.takeChallenge(ctx, { challenge, purpose: "register", userId: user.id, sessionId }, new Date()),
+        ));
+      const passkey = taken ? await verifyRegistration(credential, challenge) : null;
+      if (!passkey) throw fieldFailure("credential", t(twoStepMessages).passkeyFailed);
+
+      const name = body.name ?? t(twoStepMessages).passkeyName;
+      const done = await request.data(async (ctx) => {
+        // RETURNED, NOT THROWN: a wrong code's count has to commit.
+        if (code !== null && !(await spendAccountCode(ctx, user.id, "account_proof", code))) {
+          return "wrongProof" as const;
+        }
+        const first = !(await sessionsRepo.hasTwoStep(ctx, user.id));
+        const factor = await twoStepRepo.insertPasskey(ctx, { userId: user.id, name, ...passkey });
+        if (!factor) throw new Problem("conflict", { message: t(twoStepMessages).passkeyExists });
+        const recoveryCodes = await afterFactorAdded(ctx, request, user, factor, first);
+        return { factor: serializeFactor(factor), recoveryCodes };
+      });
+      if (done === "wrongProof") throw wrongAccountCode("emailCode");
+      return ok(done);
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/two-step/passkey-options",
+    unverified: "allowed",
+    visibility: AUTHENTICATED,
+    twoStepPending: "allowed",
+    summary: "Start bekræftelse med en adgangsnøgle.",
+    description:
+      "The WebAuthn request options for `navigator.credentials.get()`, for " +
+      "the two-step screen or a step-up: the account's passkeys only, user " +
+      "verification required. The challenge is good once, for five minutes, " +
+      "from this session; answer it with `POST /two-step/verify` method " +
+      "`passkey`. Answers a pending session. `409 conflict` when the account " +
+      "has no passkey.",
+    response: { data: PasskeyRequestOptionsSchema },
+    handler: async (request) => {
+      const user = request.requireUser();
+      const sessionId = sessionIdOf(request);
+      const options = await request.data(async (ctx) => {
+        const passkeys = await twoStepRepo.listPasskeys(ctx, user.id);
+        if (passkeys.length === 0) return null;
+        const created = await authenticationOptions(passkeys);
+        await twoStepRepo.insertChallenge(ctx, {
+          challenge: created.challenge,
+          purpose: "two-step",
+          userId: user.id,
+          sessionId,
+          expiresAt: challengeExpiry(),
+        });
+        return created;
+      });
+      if (!options) throw new Problem("conflict", { message: t(twoStepMessages).noPasskey });
+      return ok(options);
     },
   });
 
@@ -335,8 +517,10 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       "full one, and a full one is fresh for a step-up (15 minutes) and for " +
       "staff powers (7 days on the web, 30 in the app). `totp`: the six " +
       "digits; a code that was already accepted is refused. `recoveryCode`: " +
-      "one of the ten, spent, and the account is mailed. `passkey`: `501` " +
-      "until passkeys arrive. A wrong code is a field-level `422` on `code`; " +
+      "one of the ten, spent, and the account is mailed. `passkey`: " +
+      "`credential` answering `POST /two-step/passkey-options`; one that " +
+      "does not verify is a `422` on `credential`, and is not counted. " +
+      "A wrong code is a field-level `422` on `code`; " +
       "ten wrong codes in 24 hours refuse codes for the rest of the window " +
       "(a passkey still works). `409 conflict` when two-step is not on. " +
       "Answers `GET /me/two-step`.",
@@ -344,11 +528,28 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
     response: { data: TwoStepSchema },
     handler: async (request) => {
       const user = request.requireUser();
-      const sessionId = request.authSession?.id;
-      if (sessionId === undefined) throw new Problem("unauthenticated");
+      const sessionId = sessionIdOf(request);
       const { method, code = "" } = request.body;
+      // The session the document describes is the one just stamped.
+      const verified = async () => {
+        request.authSession = { ...request.authSession!, twoStep: { enrolled: true, at: new Date() } };
+        return ok(await request.data((ctx) => twoStepDocument(ctx, request, user)));
+      };
+
       if (method === "passkey") {
-        throw new Problem("notImplemented", { message: t(twoStepMessages).passkeyNotYet });
+        // Not counted against D8's cap: a signature cannot be guessed.
+        const credential = request.body.credential as AuthenticationResponseJSON | undefined;
+        const binding = { purpose: "two-step" as const, userId: user.id, sessionId };
+        const passed = credential ? await checkAssertion(credential, binding, user.id, (fn) => request.data(fn)) : null;
+        const spent =
+          passed !== null &&
+          (await request.data(async (ctx) => {
+            if (!(await twoStepRepo.spendPasskey(ctx, passed.factorId, passed.counter))) return false;
+            await sessionsRepo.stampTwoStep(ctx, user.id, sessionId);
+            return true;
+          }));
+        if (!spent) throw fieldFailure("credential", t(twoStepMessages).passkeyFailed);
+        return verified();
       }
 
       // The key provider is asked before the transaction (and its row lock).
@@ -390,11 +591,7 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       });
       if (outcome === "capped") throw fieldFailure("code", t(twoStepMessages).tooManyTries);
       if (outcome === "wrong") throw fieldFailure("code", t(twoStepMessages).wrongCode);
-
-      // The session the document describes is the one just stamped.
-      const at = new Date();
-      request.authSession = { ...request.authSession!, twoStep: { enrolled: true, at } };
-      return ok(await request.data((ctx) => twoStepDocument(ctx, request, user)));
+      return verified();
     },
   });
 
@@ -429,6 +626,269 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
         })),
         pageInfo({ limit, hasMore: page.hasMore, fingerprint, last: page.last }),
       );
+    },
+  });
+
+  /* the passkey sign-in from the email field (OSO-2224, D3) */
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/sessions/passkey/options",
+    unverified: "allowed",
+    visibility: PUBLIC,
+    twoStepPending: "allowed",
+    summary: "Start log ind med en adgangsnøgle.",
+    description:
+      "The WebAuthn request options for the email field's autofill " +
+      "(`navigator.credentials.get({ mediation: \"conditional\" })`): no " +
+      "`allowCredentials`, so the device offers any passkey it holds for this " +
+      "site; user verification required. The challenge is good once, for five " +
+      "minutes. Answer it with `POST /sessions/passkey`. No account is named, " +
+      "so nothing here says whether one exists. Rate limited per origin.",
+    response: { data: PasskeyRequestOptionsSchema },
+    handler: async (request) => {
+      chargeAuthAttempt(request, "passkeyOptions", null);
+      return ok(
+        await request.data(async (ctx) => {
+          const options = await authenticationOptions([]);
+          await twoStepRepo.insertChallenge(ctx, {
+            challenge: options.challenge,
+            purpose: "sign-in",
+            userId: null,
+            sessionId: null,
+            expiresAt: challengeExpiry(),
+          });
+          return options;
+        }),
+      );
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/sessions/passkey",
+    unverified: "allowed",
+    visibility: PUBLIC,
+    twoStepPending: "allowed",
+    status: 201,
+    summary: "Log ind med en adgangsnøgle.",
+    description:
+      "Signs in with the passkey that answered `POST /sessions/passkey/options`. " +
+      "A passkey is both factors (D3): the session has passed two-step at once " +
+      "(`twoStepRequired: false`). Otherwise exactly `POST /sessions`: both " +
+      "carriers, the full `Me`, a suspended or deleted account refused, an app " +
+      "too old for two-step refused with `403 appUpdateRequired`. Every " +
+      "failure (spent or unknown challenge, unknown passkey, a signature that " +
+      "does not verify) is the same `401 invalidCredentials`. Rate limited per " +
+      "origin and per credential.",
+    schema: { body: PasskeySignInBodySchema },
+    response: { data: AuthenticatedSessionSchema },
+    handler: async (request, reply) => {
+      const credential = request.body.credential as unknown as AuthenticationResponseJSON;
+      const attempt = chargeAuthAttempt(request, "passkeySignIn", credential.id);
+      const refused = () => new Problem("invalidCredentials", { message: t(twoStepMessages).passkeyFailed });
+      const holder = passkeyHolder(credential);
+      if (holder === null) throw refused();
+      /**
+       * AS THE ACCOUNT THE PASSKEY NAMES (its user handle), under RLS, the
+       * way `email-preferences.ts` acts as its token's member: the passkey's
+       * signature over our single-use challenge is what authorises it, and a
+       * handle that is not its account finds no passkey to verify against.
+       */
+      const asHolder: AsViewer = (fn) => withData({ id: holder, isStaff: false }, fn);
+      const passed = await checkAssertion(
+        credential,
+        { purpose: "sign-in", userId: null, sessionId: null },
+        holder,
+        asHolder,
+      );
+      if (!passed) throw refused();
+      const signedIn = await asHolder(async (ctx) => {
+        if (!(await twoStepRepo.spendPasskey(ctx, passed.factorId, passed.counter))) return null;
+        const user = await usersRepo.findUserById(ctx, holder);
+        if (!user) return null;
+        await usersRepo.touchLastSeen(ctx, holder);
+        // Refuses a suspended or deleted account and an old app, and rolls the use back.
+        const started = await startSession(ctx, reply, request, holder, { twoStepPassed: true });
+        return { user, started };
+      });
+      if (!signedIn) throw refused();
+      attempt.succeeded();
+      const session = await authenticatedSession(request, signedIn.started, signedIn.user);
+      void reply.header("Location", `/api/v1/sessions/${session.sessionId}`);
+      return ok(session);
+    },
+  });
+
+  /* recovery: MitID (D7.2) */
+
+  /** No MitID on the account: there is nothing to compare with (the screen says "Kontakt os"). */
+  async function requireOwnMitid(request: FastifyRequest, user: AuthUser): Promise<void> {
+    if ((await request.data((ctx) => authRepo.ownCprHash(ctx, user.id))) === null) {
+      throw new Problem("conflict", { message: t(twoStepMessages).mitidNotOnAccount });
+    }
+  }
+
+  /**
+   * THE RESET ITSELF, once a MitID has been verified to `cprHash`. Compared
+   * with THIS account's stored hash and nothing else: a mismatch says only
+   * that it is not this account's, and nothing about any other. A match
+   * takes every factor and recovery code, signs out every other session, and
+   * leaves this one a full session of an account without two-step. MitID
+   * verification itself is not touched.
+   */
+  async function resetWithMitid(request: FastifyRequest, user: AuthUser, cprHash: string) {
+    const sessionId = sessionIdOf(request);
+    const outcome = await request.data(async (ctx) => {
+      const own = await authRepo.ownCprHash(ctx, user.id);
+      if (own === null) return "noMitid" as const;
+      if (own.length !== cprHash.length || !timingSafeEqual(Buffer.from(own), Buffer.from(cprHash))) {
+        return "mismatch" as const;
+      }
+      const removed = await twoStepRepo.deleteAllFactors(ctx, user.id);
+      if (removed === 0) return "notEnabled" as const;
+      await sessionsRepo.revokeOtherSessions(ctx, user.id, sessionId);
+      await recordTwoStepChange(ctx, request, user, "two_step_reset_mitid", {
+        detail: { factors: removed },
+        mail: { kind: "resetByMitid" },
+      });
+      // The raw flags: a pending staff session's are masked.
+      const row = await usersRepo.findUserById(ctx, user.id);
+      if (row) await mailAdminsOfStaffReset(ctx, request, row, false);
+      return "reset" as const;
+    });
+    if (outcome === "noMitid") throw new Problem("conflict", { message: t(twoStepMessages).mitidNotOnAccount });
+    if (outcome === "notEnabled") throw new Problem("conflict", { message: t(twoStepMessages).notEnabled });
+    if (outcome === "mismatch") throw new Problem("validationFailed", { message: t(twoStepMessages).mitidMismatch });
+    request.authSession = { ...request.authSession!, twoStep: { enrolled: false, at: null } };
+    return ok(await request.data((ctx) => twoStepDocument(ctx, request, user)));
+  }
+
+  const RESET_EFFECT =
+    "If it is the MitID the account is verified with: every passkey, the " +
+    "authenticator app and the recovery codes are removed, every OTHER session " +
+    "is signed out, this one becomes a full session, and the account is mailed " +
+    "(a staff account's reset also mails every site admin). Another MitID is " +
+    "`422 validationFailed` and changes nothing. `409 conflict` when the " +
+    "account has no MitID verification (`methods.mitid` false: \"Kontakt os\") " +
+    "or no two-step. Answers a pending session, and answers `GET /me/two-step`.";
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/two-step/mitid-reset",
+    unverified: "allowed",
+    visibility: AUTHENTICATED,
+    twoStepPending: "allowed",
+    summary: "Nulstil totrinsbekræftelse med MitID.",
+    description:
+      "The website's flow: `idToken` is the MitID id token the page got from " +
+      "Idura, verified as `POST /me/identity-verification` verifies it. " +
+      RESET_EFFECT,
+    schema: { body: IdentityVerificationBodySchema },
+    response: { data: TwoStepSchema },
+    handler: async (request) => {
+      const user = request.requireUser();
+      const cfg = requireMitidConfig(request.id);
+      await requireOwnMitid(request, user);
+      const attempt = chargeAuthAttempt(request, "mitidAppFlow", String(user.id));
+      const answer = await resetWithMitid(request, user, await mitidSubjectHash(request, cfg, request.body.idToken));
+      attempt.succeeded();
+      return answer;
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/two-step/mitid-reset/app-flow",
+    unverified: "allowed",
+    visibility: AUTHENTICATED,
+    twoStepPending: "allowed",
+    status: 201,
+    summary: "Start nulstilling af totrinsbekræftelse med MitID fra appen.",
+    description:
+      "As `POST /me/identity-verification/app-flow`, for the reset: open " +
+      "`authorizeUrl` in the platform's auth session and send the code and " +
+      "`state` to `/two-step/mitid-reset/app-flow/complete`. Its verifier and " +
+      "nonce are derived for this purpose, so a verification flow's code " +
+      "cannot finish a reset. `409 conflict` when the account has no MitID " +
+      "verification. Answers a pending session.",
+    response: { data: MitidAppFlowSchema },
+    handler: async (request) => {
+      const user = request.requireUser();
+      const cfg = requireMitidConfig(request.id);
+      await requireOwnMitid(request, user);
+      return ok(startAppFlow(cfg, user.id, request.headers["user-agent"], "two-step-reset"));
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/two-step/mitid-reset/app-flow/complete",
+    unverified: "allowed",
+    visibility: AUTHENTICATED,
+    twoStepPending: "allowed",
+    summary: "Afslut nulstilling af totrinsbekræftelse med MitID fra appen.",
+    description:
+      "Exchanges the code as `/me/identity-verification/app-flow/complete` " +
+      "does (an expired or foreign state, a refused exchange or a wrong nonce " +
+      "is `422 validationFailed`). " +
+      RESET_EFFECT,
+    schema: { body: MitidAppFlowCompleteBodySchema },
+    response: { data: TwoStepSchema },
+    handler: async (request) => {
+      const user = request.requireUser();
+      const cfg = requireMitidConfig(request.id);
+      await requireOwnMitid(request, user);
+      const attempt = chargeAuthAttempt(request, "mitidAppFlow", String(user.id));
+      const { idToken, nonce } = await appFlowIdToken(request, cfg, user.id, request.body, "two-step-reset");
+      const answer = await resetWithMitid(request, user, await mitidSubjectHash(request, cfg, idToken, nonce));
+      attempt.succeeded();
+      return answer;
+    },
+  });
+
+  /* recovery: an admin, after a video meeting with photo ID (D7.3) */
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/admin/users/:id/two-step-reset",
+    visibility: STAFF,
+    tier: "internal",
+    summary: "Nulstil en brugers totrinsbekræftelse.",
+    description:
+      "Site admins only, with a step-up (`403 twoStepStepUpRequired`). Removes " +
+      "the member's passkeys, authenticator app and recovery codes and signs " +
+      "out every session of theirs; logged with the admin as actor and mailed " +
+      "to the member (and, for a staff account, to every site admin). " +
+      "`409 conflict` when the member has no two-step, or it is the admin's " +
+      "own account (their settings do that). 404 for an unknown user.",
+    schema: { params: UserIdParams },
+    response: { noContent: true },
+    handler: async (request) => {
+      requireSiteAdmin(request);
+      requireFreshTwoStep(request);
+      const targetId = request.params.id;
+      if (request.optionalUser()?.id === targetId) {
+        throw new Problem("conflict", { message: t(twoStepMessages).resetSelf });
+      }
+      const reset = await request.data(async (ctx) => {
+        const target = await usersRepo.findUserById(ctx, targetId);
+        if (!target) throw new Problem("notFound");
+        const removed = await twoStepRepo.adminResetTwoStep(ctx, targetId);
+        if (removed === 0) return false;
+        await sessionsRepo.revokeAllSessions(ctx, targetId);
+        await recordStaffAction(ctx, request, targetId, "two_step_reset_by_admin", { factors: removed });
+        await sendEmailInTx(
+          ctx,
+          withLocale(target.locale, () =>
+            buildTwoStepEmail({ to: target.email, change: { kind: "resetByAdmin" } }),
+          ),
+          request.log,
+        );
+        await mailAdminsOfStaffReset(ctx, request, target, true);
+        return true;
+      });
+      if (!reset) throw new Problem("conflict", { message: t(twoStepMessages).notEnabled });
     },
   });
 }

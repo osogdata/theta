@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNull, lt, sql, type SQL } from "drizzle-
 import { type CursorPosition, timestampKey } from "../http/cursor.ts";
 import {
   securityEvents,
+  twoStepChallenges,
   twoStepFactors,
   twoStepFailures,
   twoStepRecoveryCodes,
@@ -154,6 +155,176 @@ export async function countFactors(ctx: DataContext, userId: number): Promise<nu
   return rows[0]?.n ?? 0;
 }
 
+/* passkeys (OSO-2224) */
+
+export interface PasskeyRow {
+  id: number;
+  credentialId: Buffer;
+  publicKey: Buffer;
+  signCount: number | null;
+  transports: string[] | null;
+}
+
+const PASSKEY_COLUMNS = {
+  id: twoStepFactors.id,
+  credentialId: sql<Buffer>`${twoStepFactors.credentialId}`,
+  publicKey: sql<Buffer>`${twoStepFactors.publicKey}`,
+  signCount: twoStepFactors.signCount,
+  transports: twoStepFactors.transports,
+};
+
+/** The account's passkeys, with their keys (for the options and the check). */
+export async function listPasskeys(ctx: DataContext, userId: number): Promise<PasskeyRow[]> {
+  return ctx.tx
+    .select(PASSKEY_COLUMNS)
+    .from(twoStepFactors)
+    .where(and(eq(twoStepFactors.userId, userId), eq(twoStepFactors.kind, "passkey")))
+    .orderBy(asc(twoStepFactors.id));
+}
+
+/** One of the account's passkeys by its credential id, or null. */
+export async function findPasskey(
+  ctx: DataContext,
+  userId: number,
+  credentialId: Buffer,
+): Promise<PasskeyRow | null> {
+  const rows = await ctx.tx
+    .select(PASSKEY_COLUMNS)
+    .from(twoStepFactors)
+    .where(
+      and(
+        eq(twoStepFactors.userId, userId),
+        eq(twoStepFactors.kind, "passkey"),
+        eq(twoStepFactors.credentialId, credentialId),
+      ),
+    )
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/** Add a passkey. Null when the credential is already registered (to anyone). */
+export async function insertPasskey(
+  ctx: DataContext,
+  input: {
+    userId: number;
+    name: string;
+    credentialId: Buffer;
+    publicKey: Buffer;
+    signCount: number;
+    transports: string[];
+  },
+): Promise<FactorRow | null> {
+  const rows = await ctx.tx
+    .insert(twoStepFactors)
+    .values({
+      userId: input.userId,
+      kind: "passkey",
+      name: input.name,
+      credentialId: input.credentialId,
+      publicKey: input.publicKey,
+      signCount: input.signCount,
+      transports: input.transports,
+      lastUsedAt: new Date(),
+    })
+    .onConflictDoNothing()
+    .returning(FACTOR_COLUMNS);
+  forgetSessionsOf(ctx.tx, input.userId);
+  return rows[0] ?? null;
+}
+
+/**
+ * Record a use: the new counter, only if it is NEWER than the stored one (or
+ * both are 0, a synced passkey's constant), in the one UPDATE, so two
+ * assertions racing with the same counter are accepted once.
+ */
+export async function spendPasskey(ctx: DataContext, factorId: number, counter: number): Promise<boolean> {
+  const rows = await ctx.tx
+    .update(twoStepFactors)
+    .set({ signCount: counter, lastUsedAt: new Date() })
+    .where(
+      and(
+        eq(twoStepFactors.id, factorId),
+        sql`(coalesce(${twoStepFactors.signCount}, 0) < ${counter}::bigint
+             OR (${counter}::bigint = 0 AND coalesce(${twoStepFactors.signCount}, 0) = 0))`,
+      ),
+    )
+    .returning({ id: twoStepFactors.id });
+  return rows.length > 0;
+}
+
+/* WebAuthn challenges: single use, 5 minutes (D8) */
+
+export type ChallengePurpose = "register" | "two-step" | "sign-in";
+
+export async function insertChallenge(
+  ctx: DataContext,
+  input: {
+    challenge: string;
+    purpose: ChallengePurpose;
+    userId: number | null;
+    sessionId: number | null;
+    expiresAt: Date;
+  },
+): Promise<void> {
+  await ctx.tx.insert(twoStepChallenges).values(input);
+}
+
+/**
+ * SPEND a challenge: delete the row with this value, purpose, account and
+ * session, and answer whether it was there and still in date. Deleted either
+ * way, so a challenge is tried once.
+ */
+export async function takeChallenge(
+  ctx: DataContext,
+  input: { challenge: string; purpose: ChallengePurpose; userId: number | null; sessionId: number | null },
+  now: Date,
+): Promise<boolean> {
+  const rows = await ctx.tx
+    .delete(twoStepChallenges)
+    .where(
+      and(
+        eq(twoStepChallenges.challenge, input.challenge),
+        eq(twoStepChallenges.purpose, input.purpose),
+        input.userId === null ? isNull(twoStepChallenges.userId) : eq(twoStepChallenges.userId, input.userId),
+        input.sessionId === null
+          ? isNull(twoStepChallenges.sessionId)
+          : eq(twoStepChallenges.sessionId, input.sessionId),
+      ),
+    )
+    .returning({ expiresAt: twoStepChallenges.expiresAt });
+  const row = rows[0];
+  return row !== undefined && row.expiresAt.getTime() > now.getTime();
+}
+
+/** The purge job: challenges past their five minutes, never answered. */
+export async function deleteExpiredChallengesForJob(ctx: DataContext, now: Date, limit: number): Promise<number> {
+  const batch = ctx.tx
+    .select({ id: twoStepChallenges.id })
+    .from(twoStepChallenges)
+    .where(lt(twoStepChallenges.expiresAt, now))
+    .limit(limit);
+  const rows = await ctx.tx
+    .delete(twoStepChallenges)
+    .where(inArray(twoStepChallenges.id, batch))
+    .returning({ id: twoStepChallenges.id });
+  return rows.length;
+}
+
+/**
+ * A SITE ADMIN TAKES SOMEBODY'S TWO-STEP AWAY (D7.3): every factor and
+ * recovery code, through the definer `app_admin_reset_two_step`
+ * (drizzle/0201), which refuses anyone but a site admin with unmasked staff
+ * powers: the rows' own policy lets only their account delete them.
+ * Answers how many factors went.
+ */
+export async function adminResetTwoStep(ctx: DataContext, userId: number): Promise<number> {
+  const rows = await ctx.tx.execute<{ n: number }>(
+    sql`SELECT app_admin_reset_two_step(${userId}::bigint) AS n`,
+  );
+  forgetSessionsOf(ctx.tx, userId);
+  return Number((rows as unknown as { n: number }[])[0]?.n ?? 0);
+}
+
 /* recovery codes */
 
 /** Regenerate: the old ten go, the new ten come, in one transaction. */
@@ -253,7 +424,9 @@ export type SecurityEventKind =
   | "user_unsuspended"
   | "user_deleted"
   | "theta_verification_granted"
-  | "theta_verification_revoked";
+  | "theta_verification_revoked"
+  | "two_step_reset_mitid"
+  | "two_step_reset_by_admin";
 
 export interface SecurityEventRow {
   id: number;

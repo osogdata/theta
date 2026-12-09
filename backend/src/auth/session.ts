@@ -165,6 +165,8 @@ export interface StartedSession {
    * may call only the two-step routes until it passes a factor.
    */
   twoStepRequired: boolean;
+  /** When it passed two-step: now for a passkey sign-in (`twoStepPassed`), else null. */
+  twoStepAt: Date | null;
 }
 
 /**
@@ -191,12 +193,16 @@ export function bodyToken(request: FastifyRequest, started: StartedSession): { t
  * `POST /session`, `POST /api/v1/sessions`, and by anything else that signs a
  * user in (signup with `active: true`, invite acceptance, an activation link,
  * a redeemed password reset).
+ *
+ * `twoStepPassed`: the credential that signed in WAS the second factor (a
+ * passkey, OSO-2224, D3), so the session starts verified, not pending.
  */
 export async function startSession(
   ctx: DataContext,
   reply: FastifyReply,
   request: FastifyRequest,
   userId: number,
+  opts: { twoStepPassed?: true } = {},
 ): Promise<StartedSession> {
   const cfg = config();
   const token = mintToken();
@@ -272,17 +278,18 @@ export async function startSession(
    * session at all: a refusal it can show, thrown here so the caller's
    * transaction rolls back and nothing (a reset link, a code) is spent.
    */
-  const twoStepRequired = await sessionsRepo.hasTwoStep(ctx, userId);
-  if (twoStepRequired && isAppWithoutTwoStep(request)) {
+  const enrolled = await sessionsRepo.hasTwoStep(ctx, userId);
+  if (enrolled && isAppWithoutTwoStep(request)) {
     throw new Problem("appUpdateRequired", { message: t(twoStepMessages).appUpdateRequired });
   }
+  const twoStepAt = enrolled && opts.twoStepPassed ? await sessionsRepo.stampTwoStep(ctx, userId, sessionId) : null;
 
   reply.setCookie(SESSION_COOKIE, token, {
     ...cookieOptions(),
     expires: expiresAt,
   });
 
-  return { token, expiresAt, sessionId, twoStepRequired };
+  return { token, expiresAt, sessionId, twoStepRequired: enrolled && twoStepAt === null, twoStepAt };
 }
 
 /**
@@ -581,8 +588,11 @@ export function adoptSession(
   started: StartedSession,
   user: UserRecord,
 ): AuthUser {
-  // A session minted a moment ago has passed no second factor.
-  const twoStep: TwoStepFacts = { enrolled: started.twoStepRequired, at: null };
+  // A session minted a moment ago has passed no second factor, unless a passkey minted it.
+  const twoStep: TwoStepFacts = {
+    enrolled: started.twoStepRequired || started.twoStepAt !== null,
+    at: started.twoStepAt,
+  };
   const authUser = toAuthUser(user, twoStep, "cookie");
   freezeLocale(request);
   request.authUser = authUser;

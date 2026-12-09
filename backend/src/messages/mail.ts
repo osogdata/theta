@@ -171,6 +171,19 @@ export default defineMessages({
     twoStepRecoveryCodeUsedBody: (left) =>
       `Der er lige brugt en af dine reservekoder til at logge ind på Theta. Du har ${left} tilbage.`,
     twoStepNotYou: "Var det ikke dig, så skriv til support@theta.dk.",
+    twoStepResetMitidSubject: "Totrinsbekræftelse er nulstillet med MitID på din Theta-konto",
+    twoStepResetMitidBody:
+      "Dine adgangsnøgler, din godkendelsesapp og dine reservekoder er fjernet, og du er logget ud alle andre steder. " +
+      "Du kan slå totrinsbekræftelse til igen under Indstillinger.",
+    twoStepResetAdminSubject: "Theta har nulstillet totrinsbekræftelse på din Theta-konto",
+    twoStepResetAdminBody:
+      "Dine adgangsnøgler, din godkendelsesapp og dine reservekoder er fjernet, og du er logget ud alle steder. " +
+      "Log ind igen, og slå totrinsbekræftelse til igen under Indstillinger.",
+    twoStepStaffResetSubject: (name: string) => `Totrinsbekræftelse er nulstillet for ${name}`,
+    twoStepStaffResetBody: (name: string, byAdmin: boolean) =>
+      `${name} er personale på Theta. Totrinsbekræftelse på kontoen er lige nulstillet ${byAdmin ? "af en administrator" : "med MitID"}. ` +
+      "Kontoen kan ikke bruge personaleværktøjerne, før den er slået til igen.",
+    twoStepStaffResetFine: "Ser det forkert ud, så se kontoens sikkerhedslog under Administration.",
     contentRemovedSubject: (isComment: boolean): string =>
       isComment ? "Theta har fjernet din kommentar" : "Theta har fjernet dit opslag",
     contentRemovedHeading: (isComment: boolean, removal: string) =>
@@ -424,6 +437,19 @@ export default defineMessages({
     twoStepRecoveryCodeUsedBody: (left) =>
       `One of your recovery codes was just used to sign in to Theta. You have ${left} left.`,
     twoStepNotYou: "If this wasn't you, write to support@theta.dk.",
+    twoStepResetMitidSubject: "Two-step verification was reset with MitID on your Theta account",
+    twoStepResetMitidBody:
+      "Your passkeys, your authenticator app and your recovery codes have been removed, and you have been signed out everywhere else. " +
+      "You can turn two-step verification on again in Settings.",
+    twoStepResetAdminSubject: "Theta has reset two-step verification on your Theta account",
+    twoStepResetAdminBody:
+      "Your passkeys, your authenticator app and your recovery codes have been removed, and you have been signed out everywhere. " +
+      "Sign in again, and turn two-step verification on again in Settings.",
+    twoStepStaffResetSubject: (name) => `Two-step verification was reset for ${name}`,
+    twoStepStaffResetBody: (name, byAdmin) =>
+      `${name} is Theta staff. Two-step verification on the account was just reset ${byAdmin ? "by an admin" : "with MitID"}. ` +
+      "The account cannot use the staff tools until it is turned on again.",
+    twoStepStaffResetFine: "If this looks wrong, see the account's security log under Administration.",
     contentRemovedSubject: (isComment) => (isComment ? "Theta has removed your comment" : "Theta has removed your post"),
     contentRemovedHeading: (isComment, removal) =>
       `${isComment ? "Your comment" : "Your post"} has been ${removal === "deleted" ? "deleted" : "hidden"}`,
@@ -704,6 +730,19 @@ export default defineMessages({
     twoStepRecoveryCodeUsedBody: (left) =>
       `One of your recovery codes was just used to sign in to Theta. You have ${left} left.`,
     twoStepNotYou: "If this wasn't you, write to support@theta.dk.",
+    twoStepResetMitidSubject: "Two-step verification was reset with MitID on your Theta account",
+    twoStepResetMitidBody:
+      "Your passkeys, your authenticator app and your recovery codes have been removed, and you have been signed out everywhere else. " +
+      "You can turn two-step verification on again in Settings.",
+    twoStepResetAdminSubject: "Theta has reset two-step verification on your Theta account",
+    twoStepResetAdminBody:
+      "Your passkeys, your authenticator app and your recovery codes have been removed, and you have been signed out everywhere. " +
+      "Sign in again, and turn two-step verification on again in Settings.",
+    twoStepStaffResetSubject: (name) => `Two-step verification was reset for ${name}`,
+    twoStepStaffResetBody: (name, byAdmin) =>
+      `${name} is Theta staff. Two-step verification on the account was just reset ${byAdmin ? "by an admin" : "with MitID"}. ` +
+      "The account cannot use the staff tools until it is turned on again.",
+    twoStepStaffResetFine: "If this looks wrong, see the account's security log under Administration.",
     contentRemovedSubject: (isComment) => (isComment ? "Theta-p oqaaseqaatit peerpaa" : "Theta-p allagarsiussat peerpaa"),
     contentRemovedHeading: (isComment, removal) =>
       `${isComment ? "Oqaaseqaatit" : "Allagarsiussat"} ${removal === "deleted" ? "peerneqarpoq" : "isertorneqarpoq"}`,
@@ -804,7 +843,9 @@ export default defineMessages({
     "twoStepDisabledBody", "twoStepDisabledSubject", "twoStepEnabledBody", "twoStepEnabledSubject",
     "twoStepFactorAddedBody", "twoStepFactorAddedSubject", "twoStepFactorRemovedBody",
     "twoStepFactorRemovedSubject", "twoStepNotYou", "twoStepRecoveryCodeUsedBody",
-    "twoStepRecoveryCodeUsedSubject",
+    "twoStepRecoveryCodeUsedSubject", "twoStepResetAdminBody", "twoStepResetAdminSubject",
+    "twoStepResetMitidBody", "twoStepResetMitidSubject", "twoStepStaffResetBody", "twoStepStaffResetFine",
+    "twoStepStaffResetSubject",
     "verificationAnnouncementPassedAdmins", "verificationAnnouncementPassedBody",
     "verificationAnnouncementPassedHeading", "verificationAnnouncementPassedSubject",
     "staffDmReportBody",

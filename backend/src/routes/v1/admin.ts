@@ -8,6 +8,7 @@ import {
   discoveryRepo,
   groupFeaturesRepo,
   groupsRepo,
+  sessionsRepo,
   uploadsRepo,
   userFeaturesRepo,
   usersRepo,
@@ -1943,6 +1944,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       verification: AdminUserVerificationSchema,
       /** A platform admin (`users.admin`): /admin/brugere offers neither suspending nor deleting one. */
       siteAdmin: z.boolean(),
+      /** Has Totrinsbekræftelse (a passkey or an authenticator app): /admin offers "Nulstil totrinsbekræftelse" (OSO-2224). */
+      twoStep: z.boolean(),
       /**
        * Suspended right now by Theta's staff: signed out and refused at sign-in
        * until `until`, or until lifted when `until` is `null`. `null` when not suspended.
@@ -1964,12 +1967,13 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     user: { id: number; email: string; admin: boolean; suspendedTill: Date | null } &
       Parameters<typeof displayName>[0],
   ): Promise<z.infer<typeof AdminUserLookupSchema>> {
-    const [invitation, invitedCount, reviewAccount, dmStrangersRevoked, verification] = await Promise.all([
+    const [invitation, invitedCount, reviewAccount, dmStrangersRevoked, verification, twoStep] = await Promise.all([
       personalInvitesRepo.invitationOf(ctx, user.id),
       personalInvitesRepo.invitedCount(ctx, user.id),
       usersRepo.isReviewAccount(ctx, user.id),
       usersRepo.isDmStrangersRevoked(ctx, user.id),
       adminUserVerification(ctx, user.id),
+      sessionsRepo.hasTwoStep(ctx, user.id),
     ]);
     const inviterId = invitation?.invitedById ?? null;
     const inviter =
@@ -1985,6 +1989,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       dmStrangersRevoked,
       verification,
       siteAdmin: user.admin,
+      twoStep,
       suspension: suspensionOf(user.suspendedTill),
     };
   }
