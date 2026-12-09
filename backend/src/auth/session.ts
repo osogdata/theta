@@ -211,22 +211,34 @@ export async function startSession(
   reply: FastifyReply,
   request: FastifyRequest,
   userId: number,
+  opts: { carryTwoStep?: boolean } = {},
 ): Promise<StartedSession> {
   const cfg = config();
   const token = mintToken();
   const expiresAt = new Date(Date.now() + cfg.SESSION_TTL_DAYS * 86_400_000);
 
   /**
-   * SIGNING IN AGAIN FROM A FULL SESSION OF THE SAME ACCOUNT (OSO-2223): the
-   * new session takes that session's two-step stamp, as a redeem repeated
-   * after the second factor does (`/group-creation-requests/redeem*`,
-   * `/event-signups/redeem`). The request already proved both factors for
-   * this account; asking again would loop.
+   * THE STAMP CARRIED OVER, ONLY WHERE A CALLER ASKS (`carryTwoStep`,
+   * OSO-2223): the redeems that act (`/group-creation-requests/redeem*`,
+   * `/event-signups/redeem`) are repeated on the full session once it has
+   * passed the second factor, and asking again there would loop. Every other
+   * sign-in (password, login code, reset, activation, signup confirm) never
+   * carries it: signing in is where the second factor is asked.
+   *
+   * Only from a full session of the SAME account and of the same kind (web or
+   * app, `sessions.app_session`), so a copy never stretches the staff window
+   * from the web's 7 days to the app's 30.
    */
+  const appSession = isAppSession(request);
   const current = request.authSession;
   const inherited =
-    current && request.authUser?.id === userId && current.twoStep.at !== null ? current.twoStep.at : null;
-  const appSession = isAppSession(request);
+    opts.carryTwoStep === true &&
+    current &&
+    request.authUser?.id === userId &&
+    current.twoStep.at !== null &&
+    current.twoStep.app === appSession
+      ? current.twoStep.at
+      : null;
 
   const sessionId = await sessionsRepo.createSession(ctx, {
     userId,
