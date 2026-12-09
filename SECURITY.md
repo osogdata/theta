@@ -30,3 +30,13 @@ while we fix it, and tell you when it is fixed. We are happy to credit you once
 the issue is resolved, if you want that.
 
 We are a small team and do not run a bug bounty.
+
+## Disclosure
+
+We follow coordinated disclosure. Please keep the details private until the
+issue is fixed, or for 90 days after your report, whichever comes first. If you
+plan to publish, tell us, and we will agree a date with you. If we need longer
+for a particular issue, we will say why.
+
+The same contact details are published at
+[app.theta.dk/.well-known/security.txt](https://app.theta.dk/.well-known/security.txt).
