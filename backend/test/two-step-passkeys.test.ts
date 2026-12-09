@@ -169,9 +169,11 @@ type Res = Awaited<ReturnType<FastifyInstance["inject"]>>;
 function call(
   method: "GET" | "POST" | "PUT" | "DELETE",
   url: string,
-  opts: { cookie?: string; bearer?: string; payload?: unknown; client?: string; origin?: string } = {},
+  opts: { cookie?: string; bearer?: string; payload?: unknown; client?: string; origin?: string; from?: string } = {},
 ): Promise<Res> {
   const headers: Record<string, string> = { "x-theta-client": opts.client ?? "theta-test/1.0" };
+  // The address our edge saw (a claimed one: header-derived, as in production).
+  if (opts.from) headers["x-forwarded-for"] = opts.from;
   if (opts.cookie) headers.cookie = opts.cookie;
   if (opts.bearer) headers.authorization = `Bearer ${opts.bearer}`;
   if (opts.origin) {
@@ -206,6 +208,29 @@ async function account(opts: { admin?: boolean; sub?: string } = {}): Promise<Se
       ON CONFLICT (user_id) DO UPDATE SET mitid_cpr_hash = EXCLUDED.mitid_cpr_hash, verified_at = now()`;
   }
   return { ...user, cookie: await signIn(user.id) };
+}
+
+/** The limiter is off in the suite; read per call by `chargeAuthAttempt`. */
+async function withRateLimits(fn: () => Promise<void>): Promise<void> {
+  process.env.RATE_LIMIT_ENABLED = "1";
+  resetConfig();
+  resetAuthRateLimits();
+  try {
+    await fn();
+  } finally {
+    delete process.env.RATE_LIMIT_ENABLED;
+    resetConfig();
+    resetAuthRateLimits();
+  }
+}
+
+/** Calls until the first refusal: how many were answered, and the refusal's status. */
+async function untilRefused(ask: () => Promise<Res>, most: number): Promise<{ answered: number; status: number }> {
+  for (let i = 0; i < most; i += 1) {
+    const res = await ask();
+    if (res.statusCode !== 200) return { answered: i, status: res.statusCode };
+  }
+  return { answered: most, status: 200 };
 }
 
 /** Creation options; the proof is the password, which only a FIRST factor asks for. */
@@ -497,6 +522,22 @@ describe("a passkey as the second step", () => {
     expect(await admin`SELECT 1 FROM two_step_failures WHERE user_id = ${user.id} AND failures > 0`).toHaveLength(0);
   });
 
+  it("limits how many passkey challenges one account asks for", async () => {
+    const user = await account();
+    await addPasskey(user);
+    const pending = await pendingCookie(user);
+    // A second passkey is asked for on a full session, with no proof to charge (`{}`).
+    const other = await account();
+    await addPasskey(other);
+    await withRateLimits(async () => {
+      const verifyOptions = () => call("POST", "/two-step/passkey-options", { cookie: pending });
+      expect(await untilRefused(verifyOptions, 601)).toEqual({ answered: 600, status: 429 });
+
+      const createOptions = () => askCreate(other.cookie, {});
+      expect(await untilRefused(createOptions, 601)).toEqual({ answered: 600, status: 429 });
+    });
+  });
+
   it("answers 409 for an account without a passkey", async () => {
     const user = await account();
     expect((await call("POST", "/two-step/passkey-options", { cookie: user.cookie })).statusCode).toBe(409);
@@ -542,21 +583,13 @@ describe("signing in with a passkey from the email field (D3)", () => {
     expect((await call("POST", "/sessions/passkey/options", {})).statusCode).toBe(200);
     expect(await admin`SELECT 1 FROM two_step_challenges WHERE challenge = ${stale}`).toHaveLength(0);
 
-    // Off in the suite; read per call by `chargeAuthAttempt`.
-    process.env.RATE_LIMIT_ENABLED = "1";
-    resetConfig();
-    resetAuthRateLimits();
-    try {
-      const codes: number[] = [];
-      for (let i = 0; i < 121; i += 1) codes.push((await call("POST", "/sessions/passkey/options", {})).statusCode);
-      // 120 honest /login loads in 15 minutes from one address all get options; the next is refused.
-      expect(codes.slice(0, 120).every((c) => c === 200)).toBe(true);
-      expect(codes[120]).toBe(429);
-    } finally {
-      delete process.env.RATE_LIMIT_ENABLED;
-      resetConfig();
-      resetAuthRateLimits();
-    }
+    await withRateLimits(async () => {
+      const ask = (from: string) => () => call("POST", "/sessions/passkey/options", { from });
+      // 600 loads in 15 minutes from one address all get options; the 601st is refused.
+      expect(await untilRefused(ask("203.0.113.40"), 601)).toEqual({ answered: 600, status: 429 });
+      // No roof shared by every claimed address: the next address is unaffected.
+      expect((await ask("203.0.113.41")()).statusCode).toBe(200);
+    });
   });
 
   it("refuses a suspended account, a forged user handle and a spent challenge, all the same way", async () => {

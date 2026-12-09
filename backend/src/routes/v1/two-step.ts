@@ -295,13 +295,16 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       "for an account with no password, spent here), each a field-level `422` " +
       "when wrong. While two-step is on: `403 twoStepStepUpRequired` when this " +
       "session has not passed it in 15 minutes, and the body is `{}`. " +
-      "`403 forbidden` before `THETA_TWO_STEP_FROM` for anyone but staff.",
+      "`403 forbidden` before `THETA_TWO_STEP_FROM` for anyone but staff. " +
+      "Rate limited per account (`429`).",
     schema: { body: PasskeyOptionsBodySchema },
     response: { data: PasskeyCreationOptionsSchema },
     handler: async (request) => {
       const user = request.requireUser();
       if (!mayEnrol(user)) throw new Problem("forbidden", { message: t(twoStepMessages).enrolNotOpen });
       const sessionId = sessionIdOf(request);
+      // Each call stores a challenge row: charged to the account, never refunded.
+      chargeAuthAttempt(request, "passkeyOptions", null);
       const enrolled = await request.data((ctx) => sessionsRepo.hasTwoStep(ctx, user.id));
       if (enrolled) requireFreshTwoStep(request);
       const code = enrolled ? null : await requireAccountProof(request, user, request.body);
