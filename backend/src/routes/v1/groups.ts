@@ -182,9 +182,10 @@ function groupTooDeep(path: string): Problem {
  * Ownership alone is not enough (§1.11): a cover is shown with the group, a
  * public group's to anyone, so a file uploaded for a conversation or a
  * private group must not become one just because the same person made it.
- * Admitted: `cover` for THIS group (the settings screens), and `avatar`,
- * which both create forms declare because the group has no id yet. `legacy`
- * rows pass (`scopeAdmits`), so every migrated file stays usable.
+ * Admitted on an update (`groupId` given): `cover` for THIS group, what the
+ * settings screens declare. On a create (`groupId` null): `avatar`, what both
+ * create forms declare because the group has no id yet. `legacy` rows pass
+ * (`scopeAdmits`), so every migrated file stays usable.
  *
  * One answer for every failure, as the event cover's (`resolveCover`):
  * telling "not yours" from "wrong scope" would be an oracle over upload ids.
@@ -199,8 +200,9 @@ async function requireGroupCover(
   const admitted =
     upload != null &&
     upload.userId === userId &&
-    (scopeAdmits(upload, { scope: "avatar", target: null }) ||
-      (groupId != null && scopeAdmits(upload, { scope: "cover", target: groupId })));
+    (groupId == null
+      ? scopeAdmits(upload, { scope: "avatar", target: null })
+      : scopeAdmits(upload, { scope: "cover", target: groupId }));
   if (!admitted) {
     throw new Problem("attachmentNotOwned", {
       fields: [

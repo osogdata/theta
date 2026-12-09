@@ -450,11 +450,10 @@ describe("reference forgery", () => {
   });
 
   /**
-   * ATTACK A4 — GROUP COVER and EVENT COVER. Both validate with an
-   * existence-only helper:
-   *
-   *   src/data/groups.ts:1491-1501  `uploadsExist`  — `WHERE id IN (…)`
-   *   src/data/events.ts:393-403    `uploadExists`  — `WHERE id = …`
+   * ATTACK A4 — GROUP COVER and EVENT COVER. Both once validated with an
+   * existence-only helper. They now check ownership AND the upload's declared
+   * scope: `requireGroupCover` in src/routes/v1/groups.ts and `resolveCover`
+   * in src/routes/v1/events.ts.
    *
    * The attacker creates their own public group (anyone may) and points its
    * cover at the victim's upload. `groupExists()` then admits the anonymous

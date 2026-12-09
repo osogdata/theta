@@ -2181,10 +2181,10 @@ describe("PATCH /api/v1/groups/{ref} — every accepted field is applied", () =>
 
 /**
  * OSO-2229: a group's cover is shown with the group, a public group's to
- * anyone, so the upload must have been made FOR a cover: `cover` in this
- * group, or `avatar` (what the create forms declare, the group having no id
- * yet). `legacy` rows pass (the test above). Anything else is refused with the
- * same answer as an upload that is not the caller's.
+ * anyone, so the upload must have been made FOR a cover: on an update,
+ * `cover` in this group; on a create, `avatar` (what the create forms declare,
+ * the group having no id yet). `legacy` rows pass (the test above). Anything
+ * else is refused with the same answer as an upload that is not the caller's.
  */
 describe("a group cover must have been uploaded as one (OSO-2229)", () => {
   let coverMaker: SeededUser;
@@ -2207,14 +2207,15 @@ describe("a group cover must have been uploaded as one (OSO-2229)", () => {
     expect(error.fields.map((f) => f.path)).toEqual(["coverImageUploadId"]);
   };
 
-  it("POST refuses a conversation's file as the cover, and takes one uploaded as `avatar`", async () => {
-    const dmFile = await ownUpload("conversation", 1);
-    refused(
-      await write("POST", "/api/v1/groups", "coverMaker", {
-        name: uniq("Forside"),
-        coverImageUploadId: dmFile,
-      }),
-    );
+  it("POST refuses a conversation's file and a `cover` upload, and takes one uploaded as `avatar`", async () => {
+    for (const wrong of [await ownUpload("conversation", 1), await ownUpload("cover", publicG.id)]) {
+      refused(
+        await write("POST", "/api/v1/groups", "coverMaker", {
+          name: uniq("Forside"),
+          coverImageUploadId: wrong,
+        }),
+      );
+    }
 
     const cover = await ownUpload("avatar", null);
     const res = await write("POST", "/api/v1/groups", "coverMaker", {
@@ -2225,7 +2226,7 @@ describe("a group cover must have been uploaded as one (OSO-2229)", () => {
     expect(res.json<{ data: { coverImageUrl: string | null } }>().data.coverImageUrl).not.toBeNull();
   });
 
-  it("PATCH refuses a conversation's file and another group's cover, and takes this group's", async () => {
+  it("PATCH refuses a conversation's file, an `avatar` upload and another group's cover, and takes this group's", async () => {
     const g = await createGroup({ privacyLevel: "public_group", slug: uniq("forside") });
     await createMembership(coverMaker.id, g.id, { role: "admin" });
     const patch = (coverImageUploadId: number) =>
@@ -2235,6 +2236,7 @@ describe("a group cover must have been uploaded as one (OSO-2229)", () => {
         SELECT cover_image_id FROM groups WHERE id = ${g.id}`)[0]!.cover_image_id;
 
     refused(await patch(await ownUpload("conversation", 1)));
+    refused(await patch(await ownUpload("avatar", null)));
     refused(await patch(await ownUpload("cover", publicG.id)));
     expect(await storedCover()).toBeNull();
 
