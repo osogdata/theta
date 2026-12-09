@@ -21,11 +21,8 @@ export default defineMessages({
     removeConfirmBody:
       "Dit verificerede badge forsvinder fra din profil. Du kan altid verificere dig igen med MitID.",
     removing: "Fjerner…",
+    canTakePart: "Du kan skrive opslag, kommentere, reagere, blive medlem af grupper og sende beskeder.",
     notVerified: "Ikke verificeret endnu",
-    notVerifiedHint: "Verificer din identitet for at få et badge på din profil",
-    intro:
-      "Bekræft med MitID, at du er et rigtigt menneske. Det giver færre falske profiler, én konto per person og tryghed uden overvågning, uden at vi får at vide, hvem du er.",
-    introMore: "Læs hvorfor, og hvad vi gør med dine oplysninger",
   },
   en: {
     metaTitle: "Verification",
@@ -46,11 +43,8 @@ export default defineMessages({
     removeConfirmBody:
       "Your verified badge disappears from your profile. You can always verify again with MitID.",
     removing: "Removing…",
+    canTakePart: "You can post, comment, react, join groups and send messages.",
     notVerified: "Not verified yet",
-    notVerifiedHint: "Verify your identity to get a badge on your profile",
-    intro:
-      "Confirm with MitID that you are a real person. It means fewer fake profiles, one account per person and safety without surveillance, without us learning who you are.",
-    introMore: "Read why, and what we do with your information",
   },
   kl: {
     metaTitle: "Uppernarsaaneq",
@@ -71,9 +65,8 @@ export default defineMessages({
     removeConfirmBody:
       "Ilisarnaatit uppernarsagaq profilinnit peerneqassaaq. MitID atorlugu qaqugukkulluunniit uppernarsaaqqissinnaavutit.",
     removing: "Peerneqarpoq…",
+    canTakePart: "Allagarsiussanik allassinnaavutit, oqaaseqarsinnaavutit, qisuariarsinnaavutit, eqimattanut ilaasortanngorsinnaavutit oqariartuutinillu nassiussisinnaavutit.",
     notVerified: "Suli uppernarsarneqanngilaq",
-    notVerifiedHint: "Profilinni ilisarnaammik piniarlutit kinaassutsit uppernarsaruk",
-    intro: "Illiunerit MitID atorlugu uppernarsaruk. Taamaaliornikkut profilini salloqittaatit ikinnerulissapput, konto ataaseq inummut ataatsimut aamma nakkutigineqarnak toqqissisimasinnaalissaatit, kinaanerit paasitinngikkaluarlugu.",
-    introMore: "Sooq taamaannersoq paasissutissallu ilinnut tunngasut qanoq pisarnerigut atuakkit",
   },
+  klPending: ["canTakePart"],
 });

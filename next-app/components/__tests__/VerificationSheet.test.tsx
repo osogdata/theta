@@ -187,7 +187,7 @@ describe("VerificationSheetHost", () => {
     GET.mockResolvedValue(status());
     wrap(<VerificationSheetHost />);
     act(() => openVerificationSheet());
-    const dialog = await screen.findByRole("dialog", { name: "Bekræft, at du er dig" });
+    const dialog = await screen.findByRole("dialog", { name: "Bekræft med MitID, at du er et rigtigt menneske" });
     expect(dialog).toHaveTextContent("Du kan stadig læse med.");
     expect(screen.getByRole("link", { name: /Verificér/ })).toHaveAttribute(
       "href",
@@ -252,9 +252,9 @@ describe("VerificationSheetHost", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send anmodning" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Anmodningen blev ikke sendt. Prøv igen.");
     fireEvent.click(screen.getByRole("button", { name: "Tilbage til MitID" }));
-    expect(screen.getByRole("dialog", { name: "Bekræft, at du er dig" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Bekræft med MitID, at du er et rigtigt menneske" })).toBeInTheDocument();
     // The step changed under the reader: focus is on its heading, not on a button that is gone.
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Bekræft, at du er dig" })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Bekræft med MitID, at du er et rigtigt menneske" })).toHaveFocus());
   });
 });
 

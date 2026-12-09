@@ -74,14 +74,16 @@ describe("/indstillinger/verificering", () => {
     setVerificationRule(undefined);
     renderPage();
     expect((await screen.findAllByRole("link", { name: /Verificér/ })).length).toBeGreaterThan(0);
-    expect(screen.queryByText("Verificering uden MitID")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Har du ikke MitID?" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Send anmodning" })).toBeNull();
     expect(GET).not.toHaveBeenCalled();
   });
 
   it("offers MitID and, without it, the request for a meeting with Theta", async () => {
     renderPage();
-    expect(await screen.findByText("Verificering uden MitID")).toBeInTheDocument();
+    // Folded away until asked for (OSO-1821).
+    fireEvent.click(await screen.findByRole("button", { name: "Har du ikke MitID?" }));
+    expect(await screen.findByRole("button", { name: "Har du ikke MitID?", expanded: true })).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /Verificér/ }).length).toBeGreaterThan(0);
     expect(screen.getByLabelText("Hvorfor kan du ikke bruge MitID?")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send anmodning" })).toBeDisabled();
@@ -102,7 +104,7 @@ describe("/indstillinger/verificering", () => {
 
     setVerificationRule({ isVerified: false, method: null, requiredFrom: "2027-01-15", enforced: true });
     renderPage();
-    expect(await screen.findByText("Du skal være verificeret for at skrive opslag, kommentere, reagere, blive medlem af grupper og sende beskeder. Det tager under et minut med MitID.")).toBeInTheDocument();
+    expect(await screen.findByText(/Derfor skal du være verificeret, før du kan skrive opslag.* Du kan stadig læse med\./)).toBeInTheDocument();
   });
 
   it("lists the joins and communities kept until the person is verified", async () => {
@@ -152,7 +154,7 @@ describe("/indstillinger/verificering", () => {
     renderPage();
     expect(await screen.findByText("Verificeret af Theta")).toBeInTheDocument();
     expect(screen.getByText(/Bekræftet af Theta den 10\. januar 2027/)).toBeInTheDocument();
-    expect(screen.queryByText("Verificering uden MitID")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Har du ikke MitID?" })).toBeNull();
     expect(screen.getByRole("link", { name: /Verificér/ })).toBeInTheDocument();
   });
 
@@ -162,7 +164,7 @@ describe("/indstillinger/verificering", () => {
     renderPage();
     expect(await screen.findByRole("button", { name: "Fjern verificering" })).toBeInTheDocument();
     expect(screen.queryByText("Verificeret af Theta")).toBeNull();
-    expect(screen.queryByText("Verificering uden MitID")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Har du ikke MitID?" })).toBeNull();
   });
 
   it("runs what is still kept for somebody already verified, once", async () => {
@@ -179,6 +181,7 @@ describe("/indstillinger/verificering", () => {
   it("sends the request with the reason and the consent", async () => {
     POST.mockResolvedValue({ data: { id: 3, reason: "Ingen MitID", createdAt: "2027-01-16T10:00:00Z" } });
     renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Har du ikke MitID?" }));
     fireEvent.change(await screen.findByLabelText("Hvorfor kan du ikke bruge MitID?"), { target: { value: "Ingen MitID" } });
     fireEvent.click(screen.getByLabelText(/Jeg giver samtykke/));
     fireEvent.click(screen.getByRole("button", { name: "Send anmodning" }));

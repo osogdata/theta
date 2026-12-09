@@ -16,12 +16,12 @@ import { defineMessages, klCase } from "../core";
 export default defineMessages({
   da: {
     // The sheet
-    sheetTitle: "Bekræft, at du er dig",
+    sheetTitle: "Bekræft med MitID, at du er et rigtigt menneske",
     sheetWhy:
       "På Theta møder du rigtige mennesker. Derfor skal du være verificeret, før du kan skrive opslag, kommentere, reagere, blive medlem af grupper og sende beskeder. Du kan stadig læse med.",
     sheetWhyAnnounced: (date: string) =>
       `På Theta møder du rigtige mennesker. Fra den ${date} skal du være verificeret for at skrive opslag, kommentere, reagere, blive medlem af grupper og sende beskeder.`,
-    sheetMitidHint: "Det tager under et minut med MitID.",
+    sheetMitidHint: "Det tager under et minut med MitID og skal kun gøres én gang.",
     noMitid: "Har du ikke MitID?",
     whyLink: "Hvorfor skal jeg verificere mig?",
     mitidPromise:
@@ -59,7 +59,6 @@ export default defineMessages({
     heldHeading: "Venter på, at du bliver verificeret",
     heldJoinsIntro: "Du bliver medlem af disse grupper, eller din anmodning bliver sendt, så snart du er verificeret:",
     heldGroupsIntro: "Disse fællesskaber bliver oprettet, så snart du er verificeret:",
-    meetingHeading: "Verificering uden MitID",
     withdraw: "Fortryd",
     withdrawJoin: (group: string) => `Fortryd dit ønske om at blive medlem af ${group}`,
     withdrawGroup: (name: string) => `Fortryd oprettelsen af ${name}`,
@@ -89,15 +88,17 @@ export default defineMessages({
     // DMs
     dmReadOnly: "Du skal være verificeret, før du kan svare.",
     dmVerify: "Bliv verificeret",
+    confirmWithMitid: "Bekræft, at du er dig, med MitID",
+    heldNext: "Så snart du er verificeret, bliver du medlem, eller din anmodning bliver sendt til gruppens administratorer.",
   },
   en: {
     // The sheet
-    sheetTitle: "Confirm it's really you",
+    sheetTitle: "Confirm with MitID that you're a real person",
     sheetWhy:
       "On Theta you meet real people. That's why you need to be verified before you can post, comment, react, join groups and send messages. You can still read along.",
     sheetWhyAnnounced: (date) =>
       `On Theta you meet real people. From ${date} you need to be verified to post, comment, react, join groups and send messages.`,
-    sheetMitidHint: "It takes less than a minute with MitID.",
+    sheetMitidHint: "It takes less than a minute with MitID, and you only do it once.",
     noMitid: "Don't have MitID?",
     whyLink: "Why do I have to verify?",
     mitidPromise:
@@ -134,7 +135,6 @@ export default defineMessages({
     heldHeading: "Waiting for you to be verified",
     heldJoinsIntro: "You become a member of these groups, or your request is sent, as soon as you're verified:",
     heldGroupsIntro: "These communities are created as soon as you're verified:",
-    meetingHeading: "Verification without MitID",
     withdraw: "Undo",
     withdrawJoin: (group) => `Undo your wish to join ${group}`,
     withdrawGroup: (name) => `Undo creating ${name}`,
@@ -163,18 +163,20 @@ export default defineMessages({
     // DMs
     dmReadOnly: "You need to be verified before you can reply.",
     dmVerify: "Get verified",
+    confirmWithMitid: "Confirm it's really you with MitID",
+    heldNext: "As soon as you're verified you become a member, or your request is sent to the group's admins.",
   },
   // Reviewed by the translator in round 3 (2026-12). A text about CPR numbers
   // or consent that she has not approved stays in klPending: a wrong sentence
   // about them must not reach anyone.
   kl: {
     // The sheet
-    sheetTitle: "Illiunerit uppernarsaruk",
+    sheetTitle: "Illiunerit MitID atorlugu uppernarsaruk",
     sheetWhy:
       "Theta-mi inuit piviusut naapittarpatit. Taamaattumik allagarsiussanik allanniaruit, oqaaseqarniaruit, qisuariarniaruit, eqimattanut ilaasortanngorniaruit oqariartuutinilluunniit nassiussiniaruit uppernarsarneqarsimasariaqarputit. Suli atuarsinnaavutit.",
     sheetWhyAnnounced: (date) =>
       `Theta-mi inuit piviusut naapittarpatit. Ulloq ${date} aallarnerfigalugu allagarsiussanik allanniaruit, oqaaseqarniaruit, qisuariarniaruit, eqimattanut ilaasortanngorniaruit oqariartuutinilluunniit nassiussiniaruit uppernarsarneqarsimasariaqarputit.`,
-    sheetMitidHint: "MitID atorlugu minutti ataallugu sivisussuseqarpoq.",
+    sheetMitidHint: "MitID atorlugu minutsi ataaseq inorlugu sivisussuseqarpoq, ataasiarlunilu taamaallaat pisariaqarpoq.",
     noMitid: "MitID-mik peqanngilatit?",
     whyLink: "Sooq kinaassusera uppernarsartariaqarpara?",
     mitidPromise:
@@ -211,7 +213,6 @@ export default defineMessages({
     heldHeading: "Uppernarsarneqarnissat utaqqineqarpoq",
     heldJoinsIntro: "Uppernarsarneqariaruit eqimattanut makkununnga ilaasortanngussaatit, imaluunniit qinnuteqaatit nassiunneqassaaq:",
     heldGroupsIntro: "Peqatigiinnerit makku uppernarsarneqariaruit pilersinneqassapput:",
-    meetingHeading: "MitID atornagu uppernarsaaneq",
     withdraw: "Peqqissimigit",
     withdrawJoin: (group) => `Peqqissimigit: ${klCase(group, "-mut", "-imut")} ilaasortanngorniarnerit`,
     withdrawGroup: (name) => `Peqqissimigit: ${klCase(name, "-mik", "-imik")} pilersitsiniarneq`,
@@ -240,7 +241,9 @@ export default defineMessages({
     // DMs
     dmReadOnly: "Akissuteqarniaruit uppernarsarneqaqqaartariaqarputit.",
     dmVerify: "Uppernarsartigit",
+    confirmWithMitid: "Illiunerit MitID atorlugu uppernarsaruk",
+    heldNext: "Uppernarsarneqarniariaruit ilaasortanngussaatit imaluunniit qinnuteqaatit eqimattami aqutsisunut nassiunneqassaaq.",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: ["consentLabel"],
+  klPending: ["consentLabel", "sheetTitle", "sheetMitidHint", "confirmWithMitid", "heldNext"],
 });

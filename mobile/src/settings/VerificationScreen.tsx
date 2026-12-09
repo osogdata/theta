@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack } from "expo-router";
-import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Ionicons } from "../ui/icons";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { Button } from "../ui/Button";
 
@@ -14,7 +15,11 @@ import { profileKey, useProfile } from "../profile/hooks";
 import { useShell } from "../shell/Shell";
 import { SettingsTabs } from "./SettingsTabs";
 import { useConfirm } from "../ui/confirm";
-import { MitidTroubleSection } from "./MitidTrouble";
+import { MitidTroubleText } from "./MitidTrouble";
+import { MitidStartButton } from "../screens/FeedPrompts";
+import { Text } from "../ui/Text";
+import { useTheme } from "../ui/theme";
+import { EDGE } from "../ui/layout";
 import { ButtonRow, FieldRow, ListScreen, Section, SwitchRow, ValueRow } from "../ui/List";
 import v from "../i18n/messages/verification";
 import dm from "../i18n/messages/dm";
@@ -49,7 +54,9 @@ export function VerificationScreen() {
   const ts = useT(settings);
   const intlTag = useIntlTag();
   const { confirm } = useConfirm();
+  const t = useTheme();
   const [removing, setRemoving] = useState(false);
+  const [open, setOpen] = useState<Folded | null>(null);
   const profile = useProfile(me?.id ?? 0);
   const tv = useT(v);
   const tdm = useT(dm);
@@ -139,77 +146,67 @@ export function VerificationScreen() {
       },
     );
 
+  // The sheet's own sentences (VerificationSheet.tsx, OSO-1821), so the page and the sheet say the same thing.
+  const why = rule && !rule.enforced ? tv.sheetBodyAnnounced(ruleDate(rule.requiredFrom!, intlTag)) : tv.sheetBody;
+  const toggle = (fold: Folded) => setOpen((now) => (now === fold ? null : fold));
+  const held = mine.data && !mine.data.isVerified && mine.data.heldJoins.length + mine.data.heldGroupCreations.length + heldChats.length > 0;
+
   return (
     <ListScreen dockSpace={dockSpace}>
       <Stack.Screen options={{ title: ts.title }} />
       <SettingsTabs active="verificering" />
-      {rule ? <Section footer={rule.enforced ? tv.ruleReadOnly : tv.ruleAnnounced(ruleDate(rule.requiredFrom!, intlTag))} /> : null}
       {!profile.data ? (
         profile.isError ? <Section footer={ts.loadFailed} /> : <Loader label={ts.loading} />
-      ) : verifiedAt ? (
-        <>
-          <Section title={tm.mitidHeading} footer={tm.badgeExplained}>
-            <ValueRow
-              icon="shield-checkmark"
-              label={tm.verified}
-              hint={tm.confirmedWithMitid(day(verifiedAt))}
-            />
-          </Section>
-          <Section footer={tm.removeExplained}>
-            <ButtonRow label={removing ? tm.removing : tm.remove} destructive busy={removing} onPress={remove} />
-          </Section>
-        </>
       ) : (
-        <>
-          {thetaAt ? (
-            <Section title={tv.thetaHeading} footer={tv.thetaExplained}>
-              <ValueRow icon="shield-checkmark" label={tv.thetaVerified} hint={tv.thetaVerifiedHint(day(thetaAt))} />
-            </Section>
+        <View style={styles.page}>
+          <Text accessibilityRole="header" style={[styles.eyebrow, { color: t.muted }]}>{tm.mitidHeading}</Text>
+          {verifiedAt || thetaAt ? (
+            <>
+              <View style={styles.status}>
+                <View style={[styles.mark, { backgroundColor: t.green, borderColor: t.green }]}>
+                  <Ionicons name="checkmark" size={20} color={t.card} />
+                </View>
+                <View style={styles.grow}>
+                  <Text style={[styles.statusLabel, { color: t.green }]}>{verifiedAt ? tm.verified : tv.thetaVerified}</Text>
+                  <Text style={[styles.statusHint, { color: t.green }]}>
+                    {verifiedAt ? tm.confirmedWithMitid(day(verifiedAt)) : tv.thetaVerifiedHint(day(thetaAt!))}
+                  </Text>
+                </View>
+              </View>
+              <Text style={[styles.body, { color: t.muted }]}>{verifiedAt ? tm.badgeExplained : tv.thetaExplained}</Text>
+              <Text style={[styles.body, { color: t.muted }]}>{tm.canTakePart}</Text>
+              {verifiedAt ? (
+                <View style={[styles.removal, { borderTopColor: t.border }]}>
+                  <Text style={[styles.body, { color: t.muted }]}>{tm.removeExplained}</Text>
+                  <View style={styles.start}>
+                    <Button label={removing ? tm.removing : tm.remove} variant="outline" busy={removing} onPress={remove} />
+                  </View>
+                </View>
+              ) : (
+                // Verified by Theta: MitID may still be added, and then the badge says MitID.
+                <MitidStartButton />
+              )}
+            </>
           ) : (
-            <Section
-              title={tm.mitidHeading}
-              footer={`${tm.intro} ${tm.introMore}`}
-            >
-              <ValueRow icon="shield-outline" label={tm.notVerified} hint={tm.notVerifiedHint} />
-            </Section>
+            <>
+              <View style={styles.status}>
+                <View style={[styles.mark, { backgroundColor: t.warnBg, borderColor: t.warn }]}>
+                  <Ionicons name="shield-outline" size={18} color={t.warn} />
+                </View>
+                <Text style={[styles.statusLabel, styles.grow, { color: t.warn }]}>{tm.notVerified}</Text>
+              </View>
+              <Text accessibilityRole="header" style={[styles.heading, { color: t.text }]}>{tv.sheetTitle}</Text>
+              <Text style={[styles.body, { color: t.muted }]}>{why}</Text>
+              <Text style={[styles.body, { color: t.muted }]}>{tv.sheetMitidHint}</Text>
+              <Text style={[styles.body, { color: t.muted }]}>{tv.mitidPromise}</Text>
+              <MitidStartButton />
+            </>
           )}
-          <Section>
-            <ButtonRow
-              label={tm.verifyWithMitid}
-              icon="finger-print-outline"
-              busy={mitid.busy}
-              onPress={() => void mitid.start()}
-            />
-          </Section>
-          <MitidTroubleSection />
-          {/* The meeting, for somebody who cannot use MitID: only once the rule is announced, and not for the verified. */}
-          {rule && !thetaAt && statusFailed ? (
-            <Section footer={tv.statusFailed}>
-              <ButtonRow label={tv.retry} busy={mine.isFetching} onPress={() => void mine.refetch()} />
-            </Section>
-          ) : null}
-          {rule && !thetaAt && mine.data ? (
-            mine.data.request ? (
-              <Section title={tv.requestTitle} footer={me.email ? tv.sentBody(me.email) : tv.sentBodyNoEmail}>
-                <ValueRow icon="checkmark-circle-outline" label={tv.requestSentRow} hint={tv.requestSentHint(day(mine.data.request.createdAt))} />
-              </Section>
-            ) : (
-              <>
-                <Section title={tv.requestTitle} footer={tv.requestBody}>
-                  <FieldRow label={tv.reasonLabel} value={reason} onChangeText={setReason} placeholder={tv.reasonPlaceholder} multiline maxLength={1000} editable={!sending} />
-                  <SwitchRow label={tv.consentShort} hint={tv.consentLabel} accessibilityHint={tv.consentLabel} value={consent} onChange={setConsent} disabled={sending} />
-                </Section>
-                <Section>
-                  <ButtonRow label={sending ? tv.sending : tv.send} busy={sending} disabled={!reason.trim() || !consent} onPress={() => void sendRequest()} />
-                </Section>
-              </>
-            )
-          ) : null}
-        </>
+        </View>
       )}
-      {mine.data && !mine.data.isVerified && mine.data.heldJoins.length + mine.data.heldGroupCreations.length + heldChats.length > 0 ? (
+      {held ? (
         <Section title={tv.heldHeading} footer={tv.heldFooter}>
-          {mine.data.heldJoins.map((h) => (
+          {mine.data!.heldJoins.map((h) => (
             <HeldRow
               key={`g${h.group.id}`}
               icon="people-outline"
@@ -240,7 +237,7 @@ export function VerificationScreen() {
               />
             );
           })}
-          {mine.data.heldGroupCreations.map((h) => (
+          {mine.data!.heldGroupCreations.map((h) => (
             <HeldRow
               key={`c${h.id}`}
               icon="add-circle-outline"
@@ -254,28 +251,89 @@ export function VerificationScreen() {
         </Section>
       ) : null}
       {/* Why we ask, and what we keep: the web's own sentences (verificationExplained.ts). */}
-      <Section
-        title={te.whyHeading}
-        footer={[
-          te.whyIntro,
-          `${te.why1Title}\n${te.why1Body}`,
-          `${te.why2Title}\n${te.why2Body}`,
-          `${te.why3Title}\n${te.why3Body}`,
-          `${te.why4Title}\n${te.why4Body}`,
-        ].join("\n\n")}
-      />
-      <Section
-        title={te.dataHeading}
-        footer={[
-          `${te.data1Title}\n${te.data1Body}`,
-          `${te.data2Title}\n${te.data2Body}`,
-          `${te.data3Title}\n${te.data3Body}`,
-          `${te.data4Title}\n${te.data4Body}`,
-          `${te.data5Title}\n${te.data5Body}`,
-          `${te.data6Title}\n${te.data6Body}`,
-        ].join("\n\n")}
-      />
+      <View style={[styles.page, styles.folds]}>
+        {profile.data && !verifiedAt && !thetaAt ? (
+          <FoldRow label={tm.noMitidOrTrouble} open={open === "trouble"} onToggle={() => toggle("trouble")}>
+            <MitidTroubleText />
+            {rule && !thetaAt && statusFailed ? <Text style={[styles.body, { color: t.muted }]}>{tv.statusFailed}</Text> : null}
+            {rule && !thetaAt && mine.data && mine.data.request ? (
+              <Text style={[styles.body, { color: t.muted }]}>
+                {`${tv.requestSentRow} · ${tv.requestSentHint(day(mine.data.request.createdAt))}\n${me.email ? tv.sentBody(me.email) : tv.sentBodyNoEmail}`}
+              </Text>
+            ) : rule && !thetaAt && mine.data ? (
+              <Text style={[styles.body, { color: t.muted }]}>
+                <Text style={{ fontWeight: "600", color: t.text }}>{tv.requestTitle}</Text> {tv.requestBody}
+              </Text>
+            ) : null}
+            {/* The meeting, for somebody who cannot use MitID: once the rule is announced. Its rows at the fold's text edge. */}
+            {rule && !thetaAt && statusFailed ? (
+              <View style={styles.inFold}>
+                <Section>
+                  <ButtonRow label={tv.retry} busy={mine.isFetching} onPress={() => void mine.refetch()} />
+                </Section>
+              </View>
+            ) : rule && !thetaAt && mine.data && !mine.data.request ? (
+              <View style={styles.inFold}>
+                <Section>
+                  <FieldRow label={tv.reasonLabel} value={reason} onChangeText={setReason} placeholder={tv.reasonPlaceholder} multiline maxLength={1000} editable={!sending} />
+                  <SwitchRow label={tv.consentShort} hint={tv.consentLabel} accessibilityHint={tv.consentLabel} value={consent} onChange={setConsent} disabled={sending} />
+                </Section>
+                <Section>
+                  <ButtonRow label={sending ? tv.sending : tv.send} busy={sending} disabled={!reason.trim() || !consent} onPress={() => void sendRequest()} />
+                </Section>
+              </View>
+            ) : null}
+          </FoldRow>
+        ) : null}
+        <FoldRow label={tv.whyLink} open={open === "why"} onToggle={() => toggle("why")}>
+          <Text style={[styles.body, { color: t.muted }]}>
+            {[
+              te.whyIntro,
+              `${te.why1Title}\n${te.why1Body}`,
+              `${te.why2Title}\n${te.why2Body}`,
+              `${te.why3Title}\n${te.why3Body}`,
+              `${te.why4Title}\n${te.why4Body}`,
+            ].join("\n\n")}
+          </Text>
+        </FoldRow>
+        <FoldRow label={te.dataHeading} open={open === "data"} onToggle={() => toggle("data")}>
+          <Text style={[styles.body, { color: t.muted }]}>
+            {[
+              `${te.data1Title}\n${te.data1Body}`,
+              `${te.data2Title}\n${te.data2Body}`,
+              `${te.data3Title}\n${te.data3Body}`,
+              `${te.data4Title}\n${te.data4Body}`,
+              `${te.data5Title}\n${te.data5Body}`,
+              `${te.data6Title}\n${te.data6Body}`,
+            ].join("\n\n")}
+          </Text>
+        </FoldRow>
+      </View>
     </ListScreen>
+  );
+}
+
+type Folded = "trouble" | "why" | "data";
+
+/**
+ * A ROW THAT FOLDS OUT (OSO-1821, as the web's FoldCard): the question is the
+ * button, and its answer is drawn under it, in the same grey box, while open.
+ */
+function FoldRow({ label, open, onToggle, children }: { label: string; open: boolean; onToggle: () => void; children: ReactNode }) {
+  const t = useTheme();
+  return (
+    <View style={[styles.fold, { backgroundColor: t.surface }]}>
+      <Pressable
+        onPress={onToggle}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        style={({ pressed }) => [styles.foldHead, pressed && { opacity: 0.6 }]}
+      >
+        <Text style={[styles.foldLabel, { color: t.muted }]}>{label}</Text>
+        <Ionicons name={open ? "chevron-up" : "chevron-down"} size={22} color={t.text} />
+      </Pressable>
+      {open ? <View style={styles.foldBody}>{children}</View> : null}
+    </View>
   );
 }
 
@@ -296,6 +354,25 @@ function HeldRow({ icon, label, undoLabel, busy, disabled, onUndo }: { icon: "pe
 }
 
 const styles = StyleSheet.create({
+  // The design's section: the list's inset, then 16 inside it, with 16 between its parts.
+  page: { marginHorizontal: EDGE, paddingHorizontal: 16, marginBottom: 24, gap: 16 },
+  eyebrow: { fontSize: 12, lineHeight: 16, fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.4 },
+  status: { flexDirection: "row", alignItems: "center", gap: 10 },
+  mark: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  grow: { flex: 1, minWidth: 0 },
+  statusLabel: { fontSize: 15, lineHeight: 20, fontWeight: "600" },
+  statusHint: { fontSize: 13, lineHeight: 18 },
+  heading: { fontSize: 20, lineHeight: 26, fontWeight: "600" },
+  body: { fontSize: 15, lineHeight: 21 },
+  removal: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 16, gap: 12 },
+  start: { alignSelf: "flex-start" },
+  // The fold-outs stand closer together than the page's parts (Figma: 8).
+  folds: { gap: 8 },
+  inFold: { marginHorizontal: -EDGE, marginBottom: -24 },
+  fold: { borderRadius: 16, overflow: "hidden" },
+  foldHead: { flexDirection: "row", alignItems: "center", gap: 16, padding: 16, minHeight: 56 },
+  foldLabel: { flex: 1, fontSize: 15, lineHeight: 20, fontWeight: "500" },
+  foldBody: { paddingHorizontal: 16, paddingBottom: 16, gap: 12 },
   held: { flexDirection: "row", alignItems: "center", paddingRight: 12 },
   heldLabel: { flex: 1, minWidth: 0 },
 });

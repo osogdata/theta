@@ -54,7 +54,8 @@ import { VerificationRequirementBanner } from "./interop/VerificationRequirement
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import { CoverChip } from "./CoverButton";
 import { isJoinHeld, useIsJoinKept } from "@/lib/hooks/useVerification";
-import { HeldJoinStatus } from "./VerificationSheet";
+import { HeldJoinStatus, MitidPrompt } from "./VerificationSheet";
+import verificationGate from "@/lib/i18n/messages/verificationGate";
 
 /** A tab's label is a key into `cGroupHeader`. */
 export type Tab = { label: keyof (typeof m)["da"] & `tab${string}`; path: string };
@@ -253,6 +254,7 @@ export function GroupHeader({ group }: { group: Group }) {
   const privacyLabel =
     t.privacy(group.privacyLevel) || group.privacyLevel;
   const tf = useT(groupFollowMessages);
+  const tg = useT(verificationGate);
 
   const joinMutation = useJoinGroup(group.slug);
   // OSO-1577: the join is kept until the person is verified: by this press
@@ -501,6 +503,12 @@ export function GroupHeader({ group }: { group: Group }) {
           </div>
         )}
         {withdrawFlow.error}
+        {/* A join kept until MitID (OSO-1821): what happens then, and the way there. */}
+        {group.can.join && (joinHeld || joinKept) && !isPending && (
+          <div className="mt-4 lg:col-span-2">
+            <MitidPrompt title={tg.confirmWithMitid} body={tg.heldNext} view="held" beside />
+          </div>
+        )}
         {needsVerification && (
           <div className="lg:col-span-2">
             <VerificationRequirementBanner requirement={requirement} returnTo={basePath} />

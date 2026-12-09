@@ -15,7 +15,8 @@ import { defineMessages, klCase } from "../core";
  */
 export default defineMessages({
   da: {
-    sheetTitle: "Bekræft, at du er dig",
+    sheetTitle: "Bekræft med MitID, at du er et rigtigt menneske",
+    sheetMitidHint: "Det tager under et minut med MitID og skal kun gøres én gang.",
     sheetBody: "På Theta møder du rigtige mennesker. Derfor skal du være verificeret, før du kan skrive opslag, kommentere, reagere, blive medlem af grupper og sende beskeder. Du kan stadig læse med.",
     sheetBodyAnnounced: (date: string) =>
       `På Theta møder du rigtige mennesker. Fra den ${date} skal du være verificeret for at skrive opslag, kommentere, reagere, blive medlem af grupper og sende beskeder.`,
@@ -47,12 +48,10 @@ export default defineMessages({
     recipientReadOnly: (name: string) => `${name} er ikke verificeret endnu og kan først svare, når det er sket.`,
     dmReadOnly: "Du skal være verificeret, før du kan svare.",
     dmReadOnlyCta: "Bliv verificeret",
-    thetaHeading: "Verificeret af Theta",
+    confirmWithMitid: "Bekræft, at du er dig, med MitID",
     thetaVerified: "Verificeret af Theta",
     thetaVerifiedHint: (date: string) => `Bekræftet i et møde med Theta den ${date}`,
     thetaExplained: "Theta har bekræftet din identitet. Du kan også tilføje MitID; så står der MitID på dit mærke.",
-    ruleAnnounced: (date: string) => `Fra den ${date} skal du være verificeret for at skrive opslag, kommentere, reagere, blive medlem af grupper og sende beskeder.`,
-    ruleReadOnly: "Du skal være verificeret for at skrive opslag, kommentere, reagere, blive medlem af grupper og sende beskeder. Indtil da kan du læse med.",
     statusFailed: "Vi kunne ikke hente din verificeringsstatus.",
     retry: "Prøv igen",
     requestSentRow: "Anmodning om videomøde sendt",
@@ -78,7 +77,8 @@ export default defineMessages({
     joinedConversationToast: (name: string) => `Du er nu med i ${name}.`,
   },
   en: {
-    sheetTitle: "Confirm it's really you",
+    sheetTitle: "Confirm with MitID that you're a real person",
+    sheetMitidHint: "It takes less than a minute with MitID, and you only do it once.",
     sheetBody: "On Theta you meet real people. That's why you need to be verified before you can post, comment, react, join groups and send messages. You can still read along.",
     sheetBodyAnnounced: (date: string) =>
       `On Theta you meet real people. From ${date} you need to be verified to post, comment, react, join groups and send messages.`,
@@ -111,13 +111,11 @@ export default defineMessages({
     recipientReadOnly: (name: string) => `${name} isn't verified yet and can't reply until they are.`,
     dmReadOnly: "You need to be verified before you can reply.",
     dmReadOnlyCta: "Get verified",
+    confirmWithMitid: "Confirm it's really you with MitID",
     // Indstillinger → Verificering.
-    thetaHeading: "Verified by Theta",
     thetaVerified: "Verified by Theta",
     thetaVerifiedHint: (date: string) => `Confirmed in a meeting with Theta on ${date}`,
     thetaExplained: "Theta has confirmed your identity. You can add MitID as well; your badge then says MitID.",
-    ruleAnnounced: (date: string) => `From ${date} you need to be verified to post, comment, react, join groups and send messages.`,
-    ruleReadOnly: "You need to be verified to post, comment, react, join groups and send messages. Until then you can read along.",
     statusFailed: "We couldn't read your verification status.",
     retry: "Try again",
     requestSentRow: "Request for a video meeting sent",
@@ -145,7 +143,8 @@ export default defineMessages({
   // takes these). A wrong sentence about CPR numbers and consent is worse
   // than an English one.
   kl: {
-    sheetTitle: "Illiunerit uppernarsaruk",
+    sheetTitle: "Illiunerit MitID atorlugu uppernarsaruk",
+    sheetMitidHint: "MitID atorlugu minutsi ataaseq inorlugu sivisussuseqarpoq, ataasiarlunilu taamaallaat pisariaqarpoq.",
     sheetBody: "Theta-mi inuit piviusut naapittarpatit. Taamaattumik allagarsiussanik allannissamut, oqaaseqarnissamut, qisuariarnissamut, eqimattanut ilaasortanngornissamut oqariartuutinillu nassiussinissamut uppernarsarneqarsimasariaqarputit. Suli atuarsinnaavutit.",
     sheetBodyAnnounced: (date: string) =>
       `Theta-mi inuit piviusut naapittarpatit. Ulloq ${date} aallarnerfigalugu allagarsiussanik allannissamut, oqaaseqarnissamut, qisuariarnissamut, eqimattanut ilaasortanngornissamut oqariartuutinillu nassiussinissamut uppernarsarneqarsimasariaqarputit.`,
@@ -178,13 +177,11 @@ export default defineMessages({
     recipientReadOnly: (name: string) => `${name} suli uppernarsarneqanngilaq, uppernarsarneqareeruni aatsaat akisinnaassaaq.`,
     dmReadOnly: "Akisinnaajumallutit uppernarsarneqaqqaartariaqarputit.",
     dmReadOnlyCta: "Kinaassutsit uppernarsaruk",
+    confirmWithMitid: "Illiunerit MitID atorlugu uppernarsaruk",
     // Indstillinger → Verificering.
-    thetaHeading: "Theta-mit uppernarsagaq",
     thetaVerified: "Theta-mit uppernarsagaq",
     thetaVerifiedHint: (date: string) => `Theta peqatigalugu ataatsimiinnermi uppernarsarneqarpoq ${date}`,
     thetaExplained: "Theta-p kinaassutsit uppernarsarpaa. MitID aamma ilanngussinnaavat; taava ilisarnaatinni MitID allassimassaaq.",
-    ruleAnnounced: (date: string) => `Ulloq ${date} aallarnerfigalugu allagarsiussanik allannissamut, oqaaseqarnissamut, qisuariarnissamut, eqimattanut ilaasortanngornissamut oqariartuutinillu nassiussinissamut uppernarsarneqarsimasariaqarputit.`,
-    ruleReadOnly: "Allagarsiussanik allannissamut, oqaaseqarnissamut, qisuariarnissamut, eqimattanut ilaasortanngornissamut oqariartuutinillu nassiussinissamut uppernarsarneqarsimasariaqarputit. Tamatuma tungaanut atuarsinnaavutit.",
     statusFailed: "Uppernarsaanermut killiffiit aaneqarsinnaanngilaq.",
     retry: "Misileeqqigit",
     requestSentRow: "Videokkut ataatsimiinnissamut qinnuteqaat nassiunneqarpoq",
@@ -210,6 +207,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
+    "sheetTitle", "sheetMitidHint", "confirmWithMitid",
     "heldConversationJoin", "heldConversation", "joinedConversationToast", "undoConversationJoin",
     "heldCreation",
     "consentLabel",
