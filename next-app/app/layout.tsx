@@ -152,9 +152,10 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <head>
-        {/* The heading face (every h1, the logo's wordmark). Fetched with the
-            page instead of when the first h1 is laid out, so it is there for
-            the first paint — see `font-display: optional` in globals.css. */}
+        {/* The wordmark's face (the header's "Theta", the login pitch); page
+            headings left it for Inter on 2026-12-08. Fetched with the page
+            instead of when the wordmark is laid out, so it is there for the
+            first paint — see `font-display: optional` in globals.css. */}
         <link
           rel="preload"
           href="/fonts/neureal-regular.woff2"

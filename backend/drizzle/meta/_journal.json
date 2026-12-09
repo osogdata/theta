@@ -1349,22 +1349,29 @@
     {
       "idx": 192,
       "version": "7",
-      "when": 1796800958042,
-      "tag": "0192_mitid_move_and_name_cooldowns",
+      "when": 1796796536566,
+      "tag": "0192_invite_message",
       "breakpoints": true
     },
     {
       "idx": 193,
       "version": "7",
-      "when": 1796808870652,
-      "tag": "0193_mitid_move_cooldown_enforced",
+      "when": 1796800958042,
+      "tag": "0193_mitid_move_and_name_cooldowns",
       "breakpoints": true
     },
     {
       "idx": 194,
       "version": "7",
+      "when": 1796808870652,
+      "tag": "0194_mitid_move_cooldown_enforced",
+      "breakpoints": true
+    },
+    {
+      "idx": 195,
+      "version": "7",
       "when": 1796811657099,
-      "tag": "0194_mitid_binding_survives_deletion",
+      "tag": "0195_mitid_binding_survives_deletion",
       "breakpoints": true
     }
   ]

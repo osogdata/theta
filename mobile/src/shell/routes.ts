@@ -109,7 +109,7 @@ export function nativeRouteFor(webPath: string): string | null {
   if (/^\/grupper\/?$/.test(path)) return withQuery("/udforsk");
   const profile = path.match(/^\/profil\/(\d+)\/?$/);
   if (profile) return withQuery(`/profil/${profile[1]}`);
-  // Greatest hits, from the bulb's drawer (OSO-1989); the rest of /om stays web.
+  // Ofte stillede spørgsmål, from the bulb's drawer (OSO-1989); the rest of /om stays web.
   if (/^\/om\/greatest-feedback\/?$/.test(path)) return "/om/greatest-feedback";
   // The newcomer's welcome screen (OSO-974).
   if (/^\/velkommen\/?$/.test(path)) return "/velkommen";

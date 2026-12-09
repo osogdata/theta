@@ -58,6 +58,7 @@ beforeAll(async () => {
   await boss.createQueue(queue);
   await boss.createQueue(QUEUES.mail);
   await boss.createQueue(QUEUES.email);
+  await boss.createQueue(QUEUES.emailFlush, QUEUE_OPTIONS[QUEUES.emailFlush]);
   await boss.createQueue(QUEUES.transcode);
   await boss.createQueue(QUEUES.bunnyMigration, QUEUE_OPTIONS[QUEUES.bunnyMigration]);
 }, 60_000);
@@ -146,6 +147,80 @@ describe("sendMany", () => {
     expect(jobs.map((j) => j.data.i).sort()).toEqual([0, 1, 2]);
     const one = await boss.getJobById(queue, jobs[0]!.id);
     expect(one?.retryLimit).toBe(3);
+  });
+});
+
+/**
+ * ONE WAITING FLUSH PER MEMBER (service.ts `scheduleEmailFlush`). Against the
+ * real pg-boss, because the guarantee is its `short` policy's unique index,
+ * keyed by `PgBossQueue` from the job's data.
+ */
+describe("the email-flush queue", () => {
+  const flush = QUEUES.emailFlush;
+  const waiting = async () =>
+    (
+      await admin.unsafe<{ key: string }[]>(
+        `SELECT singleton_key AS key FROM ${schema}.job WHERE name = $1 AND state = 'created' ORDER BY 1`,
+        [flush],
+      )
+    ).map((r) => r.key);
+
+  it("keeps one waiting job per member, whichever way it is sent", async () => {
+    const q = new PgBossQueue(boss);
+    expect(await q.send(flush, { userId: 7 }, { startAfterSeconds: 3600 })).toBe(true);
+    expect(await q.send(flush, { userId: 7 }, { startAfterSeconds: 3600 })).toBe(false);
+    // A fan-out: member 7 already waits, member 8 twice in one statement.
+    await q.sendMany(flush, [{ userId: 7 }, { userId: 8 }, { userId: 8 }], { startAfterSeconds: 3600 });
+    expect(await waiting()).toEqual(["7", "8"]);
+  });
+
+  it("queues the next one while a member's flush is running", async () => {
+    const q = new PgBossQueue(boss);
+    await q.send(flush, { userId: 7 });
+    const [running] = await boss.fetch(flush);
+    expect(running).toBeDefined();
+    expect(await waiting()).toEqual([]);
+    // The come-back from inside the run, or a notification after its take.
+    expect(await q.send(flush, { userId: 7 }, { startAfterSeconds: 65 })).toBe(true);
+    expect(await waiting()).toEqual(["7"]);
+  });
+
+  it("moves a later waiting job up for a come-back, and never back", async () => {
+    const q = new PgBossQueue(boss, { schema });
+    const startsIn = async () =>
+      Number(
+        (
+          await admin.unsafe<{ s: number }[]>(
+            `SELECT extract(epoch FROM start_after - now())::int AS s FROM ${schema}.job WHERE name = $1 AND state = 'created'`,
+            [flush],
+          )
+        )[0]!.s,
+      );
+    // A notification after the run's take: an hour out.
+    await q.send(flush, { userId: 7 }, { startAfterSeconds: 3600 });
+    // The run's one-minute retry is dropped, but pulls that job up.
+    expect(await q.send(flush, { userId: 7 }, { startAfterSeconds: 65, pullEarlier: true })).toBe(true);
+    expect(await waiting()).toEqual(["7"]);
+    expect(await startsIn()).toBeLessThanOrEqual(65);
+    // A later come-back does not push it back out.
+    await q.send(flush, { userId: 7 }, { startAfterSeconds: 900, pullEarlier: true });
+    expect(await startsIn()).toBeLessThanOrEqual(65);
+    // Without the option, a dropped send leaves it alone.
+    expect(await q.send(flush, { userId: 7 }, { startAfterSeconds: 0 })).toBe(false);
+    expect(await startsIn()).toBeGreaterThan(30);
+  });
+
+  it("moves waiting jobs up from a sweep's one statement, and queues the rest", async () => {
+    const q = new PgBossQueue(boss, { schema });
+    await q.send(flush, { userId: 7 }, { startAfterSeconds: 3600 });
+    await q.sendMany(flush, [{ userId: 7 }, { userId: 8 }], { pullEarlier: true });
+    const rows = await admin.unsafe<{ key: string; s: number }[]>(
+      `SELECT singleton_key AS key, extract(epoch FROM start_after - now())::int AS s
+         FROM ${schema}.job WHERE name = $1 AND state = 'created' ORDER BY 1`,
+      [flush],
+    );
+    expect(rows.map((r) => r.key)).toEqual(["7", "8"]);
+    for (const r of rows) expect(Number(r.s)).toBeLessThanOrEqual(1);
   });
 });
 
@@ -343,7 +418,7 @@ describe("the push pool", () => {
       await new Promise((r) => setTimeout(r, 100));
       events.push(`end ${data.n}`);
       running -= 1;
-    }, POOLS[QUEUES.email]!);
+    }, POOLS[QUEUES.emailFlush]!);
 
     const deadline = Date.now() + 10_000;
     while (Date.now() < deadline && events.filter((e) => e.startsWith("end")).length < 5) {

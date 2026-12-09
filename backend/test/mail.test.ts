@@ -657,7 +657,8 @@ describe("what bounds the mail path's latency", () => {
    * `theta.mail` avg 1.28 s / max 4.35 s of WAIT against 0.006 s of run.
    * Activation mail is sent while a person watches a signup form, so both
    * queues are worked in a pool (OSO-948), polled every second when empty.
-   * `theta.email` runs ten at a time, one member's runs in order;
+   * the notification mail eight at a time per queue, one member's runs
+   * in order;
    * `theta.mail` a Resend batch, with one recipient's mails kept in order
    * (`serializeBy`) and the urgent kinds fetched first (`URGENT_MAIL_KINDS`).
    */
@@ -669,8 +670,12 @@ describe("what bounds the mail path's latency", () => {
     // A full Resend batch in flight: the transport, not the pool, keeps the
     // request rate under Resend's 10/s (ResendBatchTransport).
     expect(POOLS[QUEUES.mail]!.concurrency).toBe(ResendBatchTransport.MAX_BATCH);
-    expect(POOLS[QUEUES.email]).toMatchObject({ concurrency: 10 });
-    expect(POOLS[QUEUES.email]!.serializeBy?.({ userId: 7 })).toBe("7");
+    // Eight per queue; the old one only while it drains.
+    expect(POOLS[QUEUES.emailFlush]).toMatchObject({ concurrency: 8, idleMs: 1_000 });
+    expect(POOLS[QUEUES.email]).toMatchObject({ concurrency: 8 });
+    for (const queue of [QUEUES.emailFlush, QUEUES.email]) {
+      expect(POOLS[queue]!.serializeBy?.({ userId: 7 })).toBe("7");
+    }
   });
 
   /**

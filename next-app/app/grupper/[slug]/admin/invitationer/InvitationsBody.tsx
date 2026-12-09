@@ -222,7 +222,7 @@ function SentInvitations({ slug, query }: { slug: string; query: ReturnType<type
                   )}
                 </div>
               </div>
-              <p className="text-right text-xs font-light text-subtle-foreground">
+              <p className="text-right text-xs font-normal text-subtle-foreground">
                 {t.sentOn(new Date(invite.createdAt).toLocaleDateString(INTL_TAG[locale]))}
               </p>
               <div className="flex shrink-0 items-center gap-2">
@@ -334,7 +334,7 @@ function WhoCanInvite({ group }: { group: Group }) {
       <legend className="sr-only">{t.whoCanInvite}</legend>
       <div aria-hidden className="flex flex-col gap-1">
         <p className="text-base font-semibold text-foreground">{t.whoCanInvite}</p>
-        <p className="text-sm font-light text-subtle-foreground">{t.whoCanInviteHelp}</p>
+        <p className="text-sm font-normal text-subtle-foreground">{t.whoCanInviteHelp}</p>
       </div>
       {/* The cards Synlighed is chosen on (Opret gruppe), so a group's choices look alike. */}
       <div className="space-y-2">

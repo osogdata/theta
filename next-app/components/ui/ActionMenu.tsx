@@ -917,6 +917,20 @@ export function ActionMenuNote({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * A LINE BETWEEN ROWS — the membership menu's, above "Forlad gruppen"
+ * (OSO-1818): the way out set apart from what you do while you stay.
+ * A `separator`, so a screen reader hears the break too; no `data-menu-item`,
+ * so the arrow keys pass over it.
+ */
+export function ActionMenuSeparator() {
+  const ctx = useContext(ActionMenuContext);
+  if (!ctx) {
+    throw new Error("ActionMenuSeparator must be rendered inside an ActionMenu");
+  }
+  return <div role="separator" className="my-1 border-t border-border forced-colors:border-[color:CanvasText]" />;
+}
+
 export interface ActionMenuItemProps {
   onSelect: () => void;
   /** Red text and a red hover — deleting, leaving, blocking. */
@@ -942,6 +956,8 @@ export interface ActionMenuItemProps {
   checked?: boolean;
   /** Where focus lands when the menu comes back to this row's step (`view`). */
   landing?: boolean;
+  /** Extra classes for a row drawn apart from the rest, e.g. a setting under the actions. */
+  className?: string;
   children: ReactNode;
 }
 
@@ -952,6 +968,7 @@ export function ActionMenuItem({
   keepOpen,
   checked,
   landing,
+  className,
   children,
 }: ActionMenuItemProps) {
   const ctx = useContext(ActionMenuContext);
@@ -1006,6 +1023,7 @@ export function ActionMenuItem({
           // gray-100 under the pointer in light mode: gray-50 (`surface-2`)
           // on a white panel all but vanished. The same in every dropdown.
           : "text-foreground hover:bg-muted",
+        className,
       )}
     >
       {children}

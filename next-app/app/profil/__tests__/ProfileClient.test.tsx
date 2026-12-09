@@ -496,12 +496,12 @@ describe("ProfileClient", () => {
     expect(signOut.parentElement!.className).toContain("lg:hidden");
   });
 
-  it("puts Inviter til Theta above Indstillinger on a phone, for a member who may invite (OSO-1015)", async () => {
+  it("puts Inviter en ven above Indstillinger on a phone, for a member who may invite (OSO-1015)", async () => {
     meCan.invite = true;
     user.mockResolvedValue(makeProfile({ can: { edit: true, message: false, block: false, unblock: false } }));
     renderProfile(179);
 
-    const invite = await screen.findByRole("link", { name: "Inviter til Theta" });
+    const invite = await screen.findByRole("link", { name: "Inviter en ven" });
     expect(invite.getAttribute("href")).toBe("/inviter");
     expect(invite.nextElementSibling).toBe(screen.getByRole("link", { name: "Indstillinger" }));
   });

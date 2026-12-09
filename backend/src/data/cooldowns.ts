@@ -5,7 +5,7 @@ import { nameChangeAvailableAt } from "../modules/auth/name-cooldown.ts";
 import type { DataContext } from "./context.ts";
 
 /**
- * THE TWO 30-DAY WAITS (drizzle/0192): moving a MitID to another account, and
+ * THE TWO 30-DAY WAITS (drizzle/0193): moving a MitID to another account, and
  * changing one's name. The name's is enforced in `authRepo.setUserName`; the
  * MitID's by `app_mitid_move_available_at`, whose bookkeeping is a trigger on
  * `user_profiles`, so nothing here writes a binding.

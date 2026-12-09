@@ -90,7 +90,7 @@ export const users = pgTable(
     legacyPasswordIterations: integer(),
     passwordChangedAt: ts(),
     /**
-     * When the person last changed a name they already had (drizzle/0192):
+     * When the person last changed a name they already had (drizzle/0193):
      * `PATCH /me` refuses another change for 30 days after it. A first name
      * given to an unnamed account does not stamp it.
      */
@@ -224,7 +224,7 @@ export const users = pgTable(
 /**
  * A MEMBER'S OWN INVITATION LINK ONTO THETA — OSO-454, drizzle/0087 says why
  * it is not a `group_invite_links` row. It brings a person onto the platform
- * and RECOMMENDS `groupIds` (fixed at creation, groups the creator was in);
+ * and RECOMMENDS `groupIds` (groups the creator is in; changeable since 0176);
  * it grants no membership. The token is derived from the id
  * (`personalInviteLinkTokenFor`), so deactivating is `revokedAt`, not a delete.
  * Who came in through it is `users.inviteLinkId`.
@@ -238,6 +238,12 @@ export const personalInviteLinks = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     /** The creator's own note ("til mor"); never shown to anybody else. */
     label: text(),
+    /**
+     * What the person opening the link reads (drizzle/0176), unlike `label`.
+     * Null for none; the holder reads it through
+     * `app_personal_invite_link_message_by_token_hash`, never the table.
+     */
+    message: text(),
     groupIds: bigint({ mode: "number" }).array().notNull().default(sql`'{}'`),
     /**
      * Whether an activation through this link tells its creator (drizzle/0127,

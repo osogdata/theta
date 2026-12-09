@@ -3,16 +3,15 @@ import { StyleSheet } from "react-native";
 
 import { Sheet } from "./Sheet";
 import { useTheme } from "./theme";
-import { SheetRow, SheetRows, SheetTitle, type SheetIcon } from "./SheetRow";
+import { SheetRow, SheetRows, type SheetIcon } from "./SheetRow";
 import { Text } from "./Text";
 
 export type SheetAction = { text: string; icon: SheetIcon; destructive?: boolean; onPress: () => void };
 
-type Open = { title?: string; actions: SheetAction[]; dropsCaret?: boolean; heading?: boolean };
+type Open = { title?: string; actions: SheetAction[]; dropsCaret?: boolean };
 
 /** `dropsCaret`: a form's choice, it takes the focus from the page's field (Sheet's, OSO-1549). */
-/** `heading`: the title is the drawer's name, set as SheetTitle (Del gruppen), not a small grey caption over its rows. */
-type Show = (title: string | undefined, actions: SheetAction[], options?: { dropsCaret?: boolean; heading?: boolean }) => void;
+type Show = (title: string | undefined, actions: SheetAction[], options?: { dropsCaret?: boolean }) => void;
 const ShowSheet = createContext<Show>(() => {});
 
 /**
@@ -27,20 +26,14 @@ export function ActionSheetProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState<Open | null>(null);
   const [shown, setShown] = useState(false);
   const show = useCallback<Show>((title, actions, options) => {
-    setOpen({ title, actions, dropsCaret: options?.dropsCaret, heading: options?.heading });
+    setOpen({ title, actions, dropsCaret: options?.dropsCaret });
     setShown(true);
   }, []);
   return (
     <ShowSheet.Provider value={show}>
       {children}
       <Sheet open={shown} onClose={() => setShown(false)} dropsCaret={!!open?.dropsCaret}>
-        {open?.title ? (
-          open.heading ? (
-            <SheetTitle>{open.title}</SheetTitle>
-          ) : (
-            <Text accessibilityRole="header" style={[styles.title, { color: t.muted }]}>{open.title}</Text>
-          )
-        ) : null}
+        {open?.title ? <Text accessibilityRole="header" style={[styles.title, { color: t.muted }]}>{open.title}</Text> : null}
         <SheetRows>
           {open?.actions.map((a) => (
             <SheetRow

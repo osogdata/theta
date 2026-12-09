@@ -48,8 +48,28 @@ export const QUEUES = {
    * (OSO-1442, `badge-sync.ts`). Debounced per user, so a run of reads is one push.
    */
   badgeSync: "theta.badge-sync",
-  /** Flush one user's bundled notification email. */
+  /**
+   * Flush one user's bundled notification email: AT MOST ONE WAITING JOB PER
+   * MEMBER. The queue's pg-boss policy is `short` with the member as the
+   * singleton key (`QUEUE_OPTIONS` and `SINGLETON_KEYS`, worker.ts), so a send
+   * while the member already has a job waiting is dropped in the INSERT
+   * itself. The window comment in service.ts says why one job is enough.
+   */
+  emailFlush: "theta.email-flush",
+  /**
+   * The same job, ONE PER NOTIFICATION: what `emailFlush` replaced
+   * (2026-12-09). Nothing sends to it any more; it is still worked, by the
+   * same handler, so the jobs queued before the switch run. Delete it once
+   * it is empty in production.
+   */
   email: "theta.email",
+  /**
+   * Every ten minutes: a flush for every member with a queued row past its
+   * hour (`runEmailFlushSweepJob`). The backstop for a flush that was never
+   * queued: a send after the commit that failed, or a process that died
+   * before it. Ones already waiting are dropped by pg-boss.
+   */
+  emailFlushSweep: "theta.email-flush-sweep",
   /**
    * Deliver ONE already-composed message — see src/modules/mail/outbox.ts.
    *
@@ -206,6 +226,13 @@ export interface EnqueueOptions {
   startAfterSeconds?: number;
   /** pg-boss's per-key dedupe; the data export uses it against a double submit. */
   singletonKey?: string;
+  /**
+   * On a queue with a singleton key (`SINGLETON_KEYS`, worker.ts): when the
+   * send is dropped because the key already has a job waiting, move that
+   * job's start up to this send's, if it is later. A come-back that must run
+   * in a minute is not then held for an hour by a job queued for later.
+   */
+  pullEarlier?: boolean;
   retryLimit?: number;
   /**
    * pg-boss's debounce with `singletonKey`: at most one job per key per this
@@ -248,7 +275,7 @@ export interface JobQueue {
   sendMany(
     queue: QueueName,
     items: Record<string, unknown>[],
-    options?: Pick<EnqueueOptions, "startAfterSeconds">,
+    options?: Pick<EnqueueOptions, "startAfterSeconds" | "pullEarlier">,
   ): Promise<void>;
 }
 
@@ -305,7 +332,7 @@ export class RecordingQueue implements JobQueue {
   async sendMany(
     queue: QueueName,
     items: Record<string, unknown>[],
-    options?: Pick<EnqueueOptions, "startAfterSeconds">,
+    options?: Pick<EnqueueOptions, "startAfterSeconds" | "pullEarlier">,
   ): Promise<void> {
     for (const data of items) this.jobs.push({ queue, data, options });
   }
@@ -333,7 +360,7 @@ export function jobQueue(): JobQueue {
 export function enqueueMany(
   queue: QueueName,
   items: Record<string, unknown>[],
-  options?: Pick<EnqueueOptions, "startAfterSeconds">,
+  options?: Pick<EnqueueOptions, "startAfterSeconds" | "pullEarlier">,
 ): Promise<void> {
   if (items.length === 0) return Promise.resolve();
   return current.sendMany(queue, items, options);

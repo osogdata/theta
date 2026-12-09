@@ -207,7 +207,7 @@ describe("the moderation-notify toggle is one statement", () => {
 describe("push subscription upserts are atomic, not a read-then-write", () => {
   it("survives the same device registering twice at once", async () => {
     const user = await createUser();
-    const endpoint = `https://push.test/${uniq("ep")}`;
+    const endpoint = `https://fcm.googleapis.com/fcm/send/${uniq("ep")}`;
     const payload = {
       kind: "web" as const,
       endpoint,

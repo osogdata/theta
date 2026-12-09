@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, View, type ColorValue } from "react-native";
 
 import { useTheme } from "./theme";
-import { DISPLAY, HEADER_TITLE, Text } from "./Text";
+import { HEADER_TITLE, PAGE_TITLE, Text } from "./Text";
 import { BAR_MID, GLYPH_INSET } from "./HeaderButtons";
 import { HidingHeader, usePopIn, useToTop, type Scroll } from "./HidingHeader";
 import { useT } from "../i18n";
@@ -15,7 +15,7 @@ import { useContentWidth } from "../shell/sides";
 
 /**
  * A tab's page title — the web's PageHeader (components/ui/PageHeader.tsx):
- * the page's name in the display face at 24px, its actions on the right, clear
+ * the page's name (`PAGE_TITLE`: Inter Semi Bold 20/28), its actions on the right, clear
  * of the phone's clock. One for Grupper, Begivenheder, Beskeder and
  * Notifikationer, so alike pages look alike (no system header on them).
  *
@@ -99,7 +99,7 @@ export function BarHeader({ title }: { title: string }) {
           accessibilityActions={toTop ? [{ name: "activate" }] : undefined}
           onAccessibilityAction={toTop ? (e) => e.nativeEvent.actionName === "activate" && toTop() : undefined}
           numberOfLines={1}
-          style={[HEADER_TITLE, { color: t.text }]}
+          style={[styles.barTitleText, { color: t.text }]}
         >
           {title}
         </Text>
@@ -152,7 +152,9 @@ const styles = StyleSheet.create({
   bar: { height: BAR_MID * 2, flexDirection: "row", alignItems: "center", paddingHorizontal: 16 },
   barTitle: { position: "absolute", left: 64, right: 64, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: EDGE, paddingTop: BAR_MID - 18, paddingBottom: 8 },
-  title: { flex: 1, fontSize: 24, ...DISPLAY },
+  title: { flex: 1, ...PAGE_TITLE },
+  // The native header's title (`HEADER_TITLE`), through `Text`, so Ekstra tydelig tekst reaches it.
+  barTitleText: { fontSize: 20, fontWeight: "600", letterSpacing: -0.4 },
   titleButton: { flex: 1, flexDirection: "row" },
   actions: { flexDirection: "row", alignItems: "center", gap: 4, height: 36, marginRight: -GLYPH_INSET },
 });

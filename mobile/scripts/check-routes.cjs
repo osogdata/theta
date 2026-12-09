@@ -332,7 +332,7 @@ eq(r.nativeRouteFor("/begivenheder/4/rediger"), null);
 
 // The welcome screen (OSO-974) is native, at the web's path.
 assert.strictEqual(r.nativeRouteFor("/velkommen"), "/velkommen");
-// Greatest hits (OSO-1989) is native; the rest of Om Theta stays web.
+// Ofte stillede spørgsmål (OSO-1989) is native; the rest of Om Theta stays web.
 assert.strictEqual(r.nativeRouteFor("/om/greatest-feedback"), "/om/greatest-feedback");
 assert.strictEqual(r.nativeRouteFor("/om"), null);
 // "Inviter til Theta" is the web's alone (2026-12-08): Native opens the web page.

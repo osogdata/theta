@@ -1,7 +1,7 @@
 import type { components } from "@theta/api-client";
 import { thetaApi, dataOf } from "./theta";
 
-/** Greatest hits (`/feedback-faq`): read by anybody, saved whole by a site admin. */
+/** Ofte stillede spørgsmål (`/feedback-faq`): read by anybody, saved whole by a site admin. */
 export type FeedbackFaq = components["schemas"]["FeedbackFaq"];
 export type FeedbackFaqTopic = components["schemas"]["FeedbackFaqTopic"];
 

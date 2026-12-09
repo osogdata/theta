@@ -33,6 +33,7 @@ import { usePlatformMeta } from "@/lib/hooks/usePlatformMeta";
 import { useCompleteHeld, useMyVerification, useVerificationGate } from "@/lib/hooks/useVerification";
 import gate from "@/lib/i18n/messages/verificationGate";
 import { HeldGroupCreation } from "./HeldGroupCreation";
+import { PAGE_TITLE } from "@/components/ui/PageHeader";
 
 type Privacy = "secret_group" | "private_group" | "public_group";
 /** The fields that can be wrong, in the order the form shows them: the first one wrong gets the focus. */
@@ -334,7 +335,7 @@ export function LaunchCreatePage() {
               </svg>
             </div>
             {/* Focused when it comes, so a screen reader hears that the form is gone. */}
-            <h1 ref={focusOnArrival} tabIndex={-1} className="text-2xl font-bold tracking-tight text-foreground outline-none">
+            <h1 ref={focusOnArrival} tabIndex={-1} className={`${PAGE_TITLE} outline-none`}>
               {a.checkEmail}
             </h1>
             <p className="break-words text-foreground">{t.codeSentTo(<strong>{to}</strong>)}</p>

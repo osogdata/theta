@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PRIVACY_CONTACT_EMAIL } from "@/lib/privacy";
+import { PAGE_TITLE } from "@/components/ui/PageHeader";
 
 /**
  * THETA'S STANDARDS AGAINST CHILD SEXUAL ABUSE AND EXPLOITATION (OSO-891).
@@ -29,7 +30,7 @@ export default function BoernesikkerhedPage() {
       {/* Danish only, whatever language Theta is shown in (WCAG 3.1.1). */}
       <article lang="da" className="max-w-3xl mx-auto px-4 py-8 space-y-6">
         <header>
-          <h1 className="text-2xl font-bold text-foreground">
+          <h1 className={PAGE_TITLE}>
             Thetas standarder mod seksuelt misbrug og udnyttelse af børn
           </h1>
           <p className="text-sm text-muted-foreground mt-1">Senest opdateret {UPDATED}</p>

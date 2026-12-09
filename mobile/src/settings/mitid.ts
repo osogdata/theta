@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/react-native";
 import { useQueryClient } from "@tanstack/react-query";
+import { File, Paths } from "expo-file-system";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AppState, Platform } from "react-native";
@@ -8,7 +9,7 @@ import { useAuthMaybe, type Me } from "../auth/AuthProvider";
 import { errorCode } from "../auth/http";
 import { MITID_FLOW, readStored, writeStored } from "../cache";
 import { FEED_PROMPTS_KEY } from "../cachePolicy";
-import { FIXTURES } from "../config";
+import { FIXTURES, MITID_TAB_E2E, MITID_TAB_LEGACY, THETA_URL } from "../config";
 import { useApi } from "../dm/hooks";
 import { ApiError } from "../dm/transport";
 import { useT } from "../i18n";
@@ -37,10 +38,12 @@ import { mitidEarlier, mitidFailure, mitidLinkDetail, mitidOlderLink, mitidRefus
  * memory, and on disk until a link is taken, so it survives a cold start).
  * The new record still answers the member's earlier attempts that are live
  * (`earlier`, logic.ts): on Android the first one's link can arrive during the
- * second, and the server takes it as readily. A tap while an older attempt's
- * tab is still open only brings that tab back, so its link can come even from
- * outside `earlier`: a code not used yet still goes to the server, and a spent
- * one opens MitID once more, in a new tab (logic.ts `mitidOlderLink`).
+ * second, and the server takes it as readily. Until the tab ran in Theta's own
+ * task (`TAB_IN_THETAS_TASK`), a tap while an older attempt's tab was still open
+ * only brought that tab back, so its link could come even from outside
+ * `earlier`: a code not used yet still goes to the server, and a spent one opens
+ * MitID once more (logic.ts `mitidOlderLink`). Kept for a tab an app from before
+ * the change left behind.
  * Every return link — the session's result, Android's Linking, the link that
  * launched the app — goes through `handleReturn`: the first link for the
  * record's state makes the outcome and keeps it on the record; any later one
@@ -226,13 +229,14 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
 
   /**
    * ANDROID: THETA IS IN FRONT AGAIN, AND NO LINK CAME (`dismiss` with no link).
-   * The MitID tab runs in a task of its own, so it is still open behind Theta:
-   * the member came back by the icon or the app list, often after approving in
-   * the MitID app, and saw nothing, so they gave up. A link on its way arrives
-   * within a moment (the tab's own redirect also brings Theta in front), so
-   * after a pause they are told, if this flow is still open and unanswered:
-   * how to get back to the tab, or start over. Starting over keeps this
-   * attempt answerable (`earlier`), so a link from the old tab still counts.
+   * The member closed the tab, or came back by Theta's icon, often after
+   * approving in the MitID app: the tab runs in Theta's task
+   * (`TAB_IN_THETAS_TASK`), and Theta's singleTask MainActivity coming back
+   * clears it, so the attempt is over and they saw nothing. A link on its way
+   * arrives within a moment (the tab's own redirect also brings Theta in
+   * front), so after a pause they are told, if this flow is still open and
+   * unanswered: start over, and next time wait to be sent back. Starting over
+   * keeps this attempt answerable (`earlier`), so a late link from it still counts.
    */
   const promptStillOpen = useCallback(
     (state: string, web?: WebStart) => {
@@ -264,12 +268,13 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
         begun = state;
         // Fixture mode (Maestro on a simulator) cannot finish a real MitID login:
         // it skips the browser and pretends Idura answered with a code.
-        if (FIXTURES) return handleReturn(`${MITID_RETURN}?code=fixture&state=${encodeURIComponent(state)}`, true)!.outcome;
+        if (FIXTURES && !MITID_TAB_E2E) return handleReturn(`${MITID_RETURN}?code=fixture&state=${encodeURIComponent(state)}`, true)!.outcome;
+        if (MITID_TAB_E2E) authorizeUrl = tabTestUrl(state);
         let r: WebBrowser.WebBrowserAuthSessionResult;
         try {
           // While the session is open, the MitID app's resume link is a wake-up only (routes.ts `isMitidResume`).
           mitidLink.live = true;
-          r = await WebBrowser.openAuthSessionAsync(authorizeUrl, MITID_RETURN).finally(() => {
+          r = await WebBrowser.openAuthSessionAsync(authorizeUrl, MITID_RETURN, MITID_TAB_LEGACY ? {} : TAB_IN_THETAS_TASK).finally(() => {
             mitidLink.live = false;
           });
         } catch (err) {
@@ -336,6 +341,46 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
 
 /** How long a link on its way may take after Theta is in front again, before the member is told the tab is still open. */
 const STILL_OPEN_AFTER_MS = 3000;
+
+/**
+ * ANDROID: THE MITID TAB RUNS IN THETA'S OWN TASK (THETA-MOBILE-12, OSO-1718).
+ * By default expo-web-browser opens the Custom Tab through a proxy activity
+ * in a task of its own (`.webContainer`), started with FLAG_ACTIVITY_NEW_TASK
+ * and the URL in an extra. While an older attempt's task is still there, a new
+ * start only brings that task back: Android compares the intents without their
+ * extras, so the new authorize URL is dropped and the member gets the OLD tab,
+ * whose page sends the old link again. Nothing removes that task once Theta's
+ * process has been restarted (the proxy is found through a static reference),
+ * so on a phone that kills Theta in the background every tap, and every retry,
+ * gets the same tab (a Samsung Galaxy A14, 2026-12-08). In Theta's own task
+ * there is no second task to come back: the link to MainActivity (singleTask)
+ * clears the tab above it. iOS ignores the option.
+ *
+ * The cost: Theta's icon (or any link into Theta) clears the tab too, so a
+ * member who approves in the MitID app and then opens Theta themselves has to
+ * start over (`promptStillOpen` says so). The MitID app closing by itself goes
+ * back to Theta's task with the tab on top, which finishes the attempt.
+ */
+const TAB_IN_THETAS_TASK: WebBrowser.AuthSessionOpenOptions = { createTask: false };
+
+/**
+ * The tab test (.maestro-mitid/): the first attempt opens a page the member
+ * leaves unfinished, every later one the website's real hand-off page, which
+ * sends the fixture code back. Counted on disk, because the test also kills
+ * Theta between attempts and fixture mode keeps nothing else (cache.ts).
+ */
+function tabTestUrl(state: string): string {
+  let attempt = 0;
+  try {
+    const f = new File(Paths.cache, "theta-mitid-tab-test");
+    if (f.exists) attempt = Number(f.textSync()) || 0;
+    else f.create();
+    f.write(String(attempt + 1));
+  } catch {
+    // Counted as a first attempt.
+  }
+  return attempt ? `${THETA_URL}/verificer?code=fixture&state=${encodeURIComponent(state)}` : `${THETA_URL}/om`;
+}
 
 /** `409 cprAlreadyBound` with an offer to move the verification here (OSO-1606), or null. */
 function takeoverOf(err: unknown): Outcome | null {

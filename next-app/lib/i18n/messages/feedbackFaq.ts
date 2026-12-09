@@ -1,10 +1,10 @@
 import { defineMessages } from "../core";
 
-/** Feedback: Greatest Hits (`/om/greatest-feedback`) and the bulb's menu that leads there. */
+/** Feedback: Ofte stillede spørgsmål (`/om/greatest-feedback`) and the bulb's menu that leads there. */
 export default defineMessages({
   da: {
-    title: "Greatest Hits",
-    pageTitle: "Feedback: Greatest Hits",
+    title: "Ofte stillede spørgsmål",
+    pageTitle: "Ofte stillede spørgsmål",
     description: "Her har vi samlet de spørgsmål, med deres svar, som vi oftest finder gennem de feedback og emails der lander hos Theta-teamet.",
     intro: "Her har vi samlet de spørgsmål, med deres svar, som vi oftest finder gennem de feedback og emails der lander hos Theta-teamet.",
     topics: "Emner",
@@ -12,7 +12,7 @@ export default defineMessages({
     empty: "Der er ingen svar endnu.",
     loadFailed: "Svarene kunne ikke hentes.",
     menu: "Feedback",
-    add: "Tilføj",
+    add: "Giv feedback",
     edit: "Redigér",
     topicName: "Emne",
     question: "Spørgsmål",
@@ -30,8 +30,8 @@ export default defineMessages({
     sureTopic: "Er du sikker på, at du vil slette emnet og alle dets spørgsmål?",
   },
   en: {
-    title: "Greatest Hits",
-    pageTitle: "Feedback: Greatest Hits",
+    title: "Frequently asked questions",
+    pageTitle: "Frequently asked questions",
     description: "Here we have gathered the questions, with their answers, that we most often find in the feedback and emails that reach the Theta team.",
     intro: "Here we have gathered the questions, with their answers, that we most often find in the feedback and emails that reach the Theta team.",
     topics: "Topics",
@@ -39,7 +39,7 @@ export default defineMessages({
     empty: "There are no answers yet.",
     loadFailed: "The answers couldn't be loaded.",
     menu: "Feedback",
-    add: "Add",
+    add: "Give feedback",
     edit: "Edit",
     topicName: "Topic",
     question: "Question",
@@ -57,8 +57,8 @@ export default defineMessages({
     sureTopic: "Are you sure you want to delete the topic and all its questions?",
   },
   kl: {
-    title: "Greatest Hits",
-    pageTitle: "Feedback: Greatest Hits",
+    title: "Apeqqutit akulikitsumik apeqqutigineqartartut",
+    pageTitle: "Apeqqutit akulikitsumik apeqqutigineqartartut",
     description: "Utertitsinerit akulikinnerpaamik pisartagut, akissutivullu.",
     intro: "Utertitsinerit akulikinnerpaamik pisartagut, akissutivullu.",
     topics: "Sammisat",
@@ -66,7 +66,7 @@ export default defineMessages({
     empty: "Suli akissuteqanngilaq.",
     loadFailed: "Akissutit aaneqarsinnaanngillat.",
     menu: "Utertitsineq",
-    add: "Ilanngussigit",
+    add: "Utertitsigit",
     edit: "Aaqqissuguk",
     topicName: "Sammisaq",
     question: "Apeqqut",

@@ -846,7 +846,7 @@ describe("PostCard", () => {
      */
     it("keeps the global h1 face in a layer, so a heading can override it", () => {
       const css = readFileSync(resolve(process.cwd(), "app/globals.css"), "utf8");
-      const rule = /@layer base \{\s*h1 \{\s*font-family:\s*"Neureal"/;
+      const rule = /@layer base \{\s*h1 \{\s*font-family:/;
       expect(rule.test(css)).toBe(true);
     });
   });

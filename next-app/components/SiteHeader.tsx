@@ -27,7 +27,7 @@ import { Avatar } from "./ui/Avatar";
 import { OverlayScrollArea, PANEL_INSET } from "./ui/OverlayScrollArea";
 import { DropdownHeader } from "./ui/DropdownHeader";
 import { HEADER_ICON_NOT_READY_CLASS, headerAvatarButtonClass, headerAvatarRingClass, headerIconClass } from "./ui/headerIcon";
-import { ADMIN_PATH, BellIcon, BulbIcon, CROWN_GLYPH, INVITE_PATHS, MenuIcon, SearchIcon, MessagesIcon } from "./HeaderIcons";
+import { ADMIN_PATH, BellIcon, BulbIcon, FAQ_GLYPH, INVITE_PATHS, MenuIcon, SearchIcon, MessagesIcon } from "./HeaderIcons";
 import { useShownPathname } from "./NavigationPendingContext";
 import { NOT_READY_CLASS, READY_IN_CLASS, READY_TRANSITION_CLASS } from "./ui/notReady";
 import { NotificationFace } from "./NotificationFace";
@@ -65,17 +65,19 @@ import { ThetaMark } from "./ThetaMark";
  * The bar's "Log ind" is no loss either: `InviteLinkClient` already handles
  * the signed-in and the has-an-account reader inside the card.
  *
- * EXCEPT A GROUP INVITATION (2026-12-02): with open sign-up, a personal group
- * invitation and an open group link stand under the bar, which says who you
+ * EXCEPT AN INVITATION (2026-12-02): with open sign-up, a personal group
+ * invitation, an open group link and a member's personal link stand under the bar, which says who you
  * are signed in as, or offers "Opret konto" and "Log ind" (`InvitationLanding`).
  */
 const HIDDEN_PATHS = ["/login", "/adgang", "/tilmelding", "/invitationer", "/u/activate-account", "/u/password-reset"];
 
 /**
- * `/invitationer/{token}` and `/invitationer/link/{token}`: a group's invitation, with the bar.
- * And `/invitationer/samtale/{token}`, a group conversation's (OSO-1713).
+ * `/invitationer/{token}`, `/invitationer/link/{token}`, a group conversation's
+ * `/invitationer/samtale/{token}` (OSO-1713) and, since "Inviter en ven"
+ * (2026-12-04), a member's personal link `/invitationer/personlig/{token}`:
+ * an invitation, with the bar.
  */
-const GROUP_INVITATION = /^\/invitationer\/(?:link\/|samtale\/)?(?!personlig\/|messenger\/|link\/?$|samtale\/?$)[^/]+\/?$/;
+const GROUP_INVITATION = /^\/invitationer\/(?:link\/|samtale\/|personlig\/)?(?!personlig\/|messenger\/|link\/?$|samtale\/?$)[^/]+\/?$/;
 
 /** A guest's "Opret konto" and "Log ind": back to this page, and an invitation's own sign-up on one (`lib/loginHref`). */
 function guestHrefs(pathname: string): { signIn: string; signUp: string } {
@@ -800,8 +802,8 @@ export function SiteHeader() {
             </div>
 
             {/* FEEDBACK: the bulb beside the bell, on every page and at every
-                width. A menu of two: Greatest hits, the answers to what is
-                written most often, first, so they are seen before Tilføj
+                width. A menu of two: Ofte stillede spørgsmål, the answers to what is
+                written most often, first, so they are seen before Giv feedback
                 (the feedback dialog) writes the same once more. */}
             {feedbackAvailable && (
               <div className="relative native:hidden" ref={bulbRef}>
@@ -819,15 +821,14 @@ export function SiteHeader() {
                   <BulbIcon />
                 </button>
                 {bulbOpen && (
-                  <div id="feedbackmenu" className="absolute right-0 top-full mt-1 w-56 bg-surface rounded-xl border border-border shadow-lg overflow-hidden z-50">
-                    <DropdownHeader title={tff.menu} />
+                  <div id="feedbackmenu" role="group" aria-label={tff.menu} className="absolute right-0 top-full mt-1 w-max max-w-[min(20rem,calc(100vw-6rem))] bg-surface rounded-xl border border-border shadow-lg overflow-hidden z-50">
                     <Link
                       href={FEEDBACK_FAQ_PATH}
                       onClick={() => setBulbOpen(false)}
                       aria-current={pathname === FEEDBACK_FAQ_PATH ? "page" : undefined}
                       className={MENU_ROW}
                     >
-                      <MenuRowIcon>{CROWN_GLYPH}</MenuRowIcon>
+                      <MenuRowIcon>{FAQ_GLYPH}</MenuRowIcon>
                       {tff.title}
                     </Link>
                     <button

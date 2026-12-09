@@ -27,12 +27,11 @@ import { Loader } from "../ui/Loading";
 import type { GroupOverride, NotificationPreferences } from "./api";
 import { useT } from "../i18n";
 import m from "../i18n/messages/group";
-import { Feather } from "../ui/icons";
 
 /**
  * What this reader hears from one group — the web's bell panel
  * (GroupNotificationBell) and the settings page's per-group dialog, as one
- * body in two places: the group header's bell (its drawer, below) and
+ * body in two places: the group card's Medlem sheet (its drawer, below) and
  * Indstillinger → Notifikationer → a group (src/settings/, which adds the
  * dialog's "Kanaler" — the finer per-channel choice the bell leaves out, as
  * on the web). Each change is saved at once (a whole-row PUT);
@@ -135,20 +134,7 @@ function Question({ children }: { children: string }) {
   );
 }
 
-/**
- * The group header's bell: struck through when the group is lydløs (all four
- * switches off), as on the web — the line says it in every colour mode. Plain
- * until the document has loaded, rather than guessing.
- */
-export function GroupBellIcon({ group }: { group: { id: number; slug: string } }) {
-  const t = useTheme();
-  const prefs = useNotificationPrefs();
-  const stored = prefs.data?.groupOverrides.find((o) => o.groupId === group.id || o.group?.slug === group.slug);
-  const muted = !!prefs.data && summaryOf(draftFrom(stored), accountDefaults(prefs.data)) === "lydloes";
-  return <Feather name={muted ? "bell-off" : "bell"} size={18} color={t.text} />;
-}
-
-/** The group header's bell: the group's switches in the drawer. */
+/** Medlem → Administrer notifikationer: the group's switches in the drawer. */
 export function GroupNotificationsSheet({ group, open, onClose }: { group: { id: number; slug: string }; open: boolean; onClose: () => void }) {
   const tm = useT(m);
   return (

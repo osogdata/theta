@@ -2,7 +2,7 @@ import { useState, type ReactNode, type RefAttributes } from "react";
 import { Pressable, StyleSheet, View, type PressableProps } from "react-native";
 
 import { useTheme } from "./theme";
-import { CrownIcon, Ionicons, MessagesIcon } from "./icons";
+import { FaqIcon, Ionicons, MessagesIcon } from "./icons";
 import { Text } from "./Text";
 
 /**
@@ -58,19 +58,25 @@ export function SheetTitle({ children }: { children: string }) {
 /**
  * One action in a bottom drawer: an outline icon and its words, red when it
  * cannot be undone. `"messages"` is Beskeder's own picture (`MessagesIcon`),
- * `"crown"` Greatest hits' (`CrownIcon`).
+ * `"faq"` Ofte stillede spørgsmål (`FaqIcon`).
  */
-export type SheetIcon = keyof typeof Ionicons.glyphMap | "messages" | "crown";
+export type SheetIcon = keyof typeof Ionicons.glyphMap | "messages" | "faq";
 
 export function SheetRow({ icon, label, destructive, onPress }: { icon: SheetIcon; label: string; destructive?: boolean; onPress: () => void }) {
   const t = useTheme();
   const c = destructive ? t.danger : t.text;
   return (
     <DrawerPressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.row, pressed && { backgroundColor: t.surface }]}>
-      {icon === "messages" ? <MessagesIcon size={22} color={c} /> : icon === "crown" ? <CrownIcon size={22} color={c} /> : <Ionicons name={icon} size={22} color={c} />}
+      {icon === "messages" ? <MessagesIcon size={22} color={c} /> : icon === "faq" ? <FaqIcon size={22} color={c} /> : <Ionicons name={icon} size={22} color={c} />}
       <Text style={{ color: c, fontSize: 16, fontWeight: "400" }}>{label}</Text>
     </DrawerPressable>
   );
+}
+
+/** A line between a drawer's rows: the way out (Forlad gruppen) set apart from the rest (OSO-1818). */
+export function SheetDivider() {
+  const t = useTheme();
+  return <View accessible={false} style={{ height: StyleSheet.hairlineWidth, backgroundColor: t.border, marginVertical: 4, marginHorizontal: 12 }} />;
 }
 
 const styles = StyleSheet.create({
