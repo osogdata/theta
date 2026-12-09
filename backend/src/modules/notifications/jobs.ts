@@ -2254,6 +2254,7 @@ export async function runPurgeExpiredDataJob(
   botTraces: number;
   emailBatches: number;
   securityEvents: number;
+  twoStepChallenges: number;
 }> {
   const inviteeCutoff = new Date(now.getTime() - EVENT_INVITEE_RETENTION_DAYS * 86_400_000);
   const cutoff = new Date(now.getTime() - LOGIN_DATA_RETENTION_DAYS * 86_400_000);
@@ -2334,6 +2335,10 @@ export async function runPurgeExpiredDataJob(
         new Date(now.getTime() - SECURITY_EVENT_RETENTION_DAYS * 86_400_000),
         batchSize,
       ),
+    ),
+    // OSO-2224: WebAuthn challenges nobody answered within their 5 minutes.
+    twoStepChallenges: await drain((ctx) =>
+      twoStepRepo.deleteExpiredChallengesForJob(ctx, now, batchSize),
     ),
   };
 

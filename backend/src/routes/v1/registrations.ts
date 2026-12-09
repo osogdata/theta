@@ -1,4 +1,3 @@
-import { createHmac } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { hashPassword } from "../../auth/password.ts";
@@ -20,19 +19,10 @@ import { AUTHENTICATED, defineRoute, PUBLIC } from "../../http/define-route.ts";
 import { ok } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
 import { requireMitidConfig } from "../../modules/auth/env.ts";
-import { fetchJwks, verifyIdToken } from "../../modules/auth/jwt.ts";
-import {
-  appAuthorizeUrl,
-  appSwitchPlatform,
-  checkAppState,
-  deriveAppSecret,
-  exchangeAppCode,
-  MITID_RESUME_PATH,
-  newAppState,
-} from "../../modules/auth/mitid-app-flow.ts";
+import { mitidSubjectHash } from "../../modules/auth/mitid-subject.ts";
+import { appFlowIdToken, startAppFlow } from "../../modules/auth/mitid-app-flow.ts";
 import { buildGroupLinkActivationEmail, buildMitidMovedEmail, mailedInTx, sendEmail, type ComposedEmail } from "../../modules/mail/index.ts";
 import { maskEmail, openTakeover, sealTakeover } from "../../modules/auth/mitid-takeover.ts";
-import { appUrl } from "../../modules/mail/templates.ts";
 import { userSummary } from "../../modules/users/serialize.ts";
 import {
   ActivationBodySchema,
@@ -695,24 +685,7 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       if (!viewer) throw new Problem("unauthenticated");
       const cfg = requireMitidConfig(request.id);
 
-      const state = newAppState();
-      const platform = appSwitchPlatform(request.headers["user-agent"]);
-      const derive = (kind: "verifier" | "nonce") =>
-        deriveAppSecret(cfg.cprHmacSecret, kind, viewer.id, state);
-      const authorizeUrl = appAuthorizeUrl({
-        domain: cfg.domain,
-        clientId: cfg.clientId,
-        redirectUri: appUrl("/verificer"),
-        state,
-        nonce: derive("nonce"),
-        verifier: derive("verifier"),
-        // iOS only: on Android the resume link brings Theta to the front, and
-        // expo-web-browser then closes the Custom Tab before Idura has sent the
-        // code back (see `appSwitchPlatform`). The resume path is an app link the
-        // app already owns (mobile/app.json); older apps just show that screen.
-        appSwitch: platform === "ios" ? { platform, resumeUrl: appUrl(MITID_RESUME_PATH) } : null,
-      });
-      return ok({ authorizeUrl, state });
+      return ok(startAppFlow(cfg, viewer.id, request.headers["user-agent"], "verify"));
     },
   });
 
@@ -738,47 +711,8 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       if (!viewer) throw new Problem("unauthenticated");
       const cfg = requireMitidConfig(request.id);
       const attempt = chargeAuthAttempt(request, "mitidAppFlow", String(viewer.id));
-      const { code, state } = request.body;
-      const freshness = checkAppState(state);
-      if (freshness === "expired") {
-        throw new Problem("validationFailed", {
-          message: t(authMessages).mitidFlowExpired,
-        });
-      }
-      if (freshness === "unrecognised") {
-        // We never mint a state like this: an app or contract bug.
-        reportError(new Error("MitID app flow: unrecognised state"), {
-          requestId: request.id,
-          where: "mitid-app-state",
-        });
-        throw new Problem("validationFailed", {
-          message: t(authMessages).mitidFlowUnrecognised,
-        });
-      }
-
-      const derive = (kind: "verifier" | "nonce") =>
-        deriveAppSecret(cfg.cprHmacSecret, kind, viewer.id, state);
-      let idToken: string | null = null;
-      try {
-        idToken = await exchangeAppCode({
-          domain: cfg.domain,
-          clientId: cfg.clientId,
-          redirectUri: appUrl("/verificer"),
-          code,
-          verifier: derive("verifier"),
-        });
-      } catch (error) {
-        // Idura unreachable or broken, not the member's doing: reported, and
-        // still the member's "try again" rather than a 500.
-        reportError(error, { requestId: request.id, where: "mitid-token-exchange" });
-      }
-      if (!idToken) {
-        throw new Problem("validationFailed", {
-          message: t(authMessages).mitidUnverifiable,
-        });
-      }
-
-      const verifiedAt = await verifyAndBind(request, viewer.id, cfg, idToken, derive("nonce"));
+      const { idToken, nonce } = await appFlowIdToken(request, cfg, viewer.id, request.body, "verify");
+      const verifiedAt = await verifyAndBind(request, viewer.id, cfg, idToken, nonce);
       attempt.succeeded();
       return ok({ verifiedAt, completed: await afterVerified(request, viewer.id) });
     },
@@ -911,45 +845,7 @@ async function verifyAndBind(
   idToken: string,
   nonce?: string,
 ): Promise<string> {
-  const jwks = await fetchJwks(cfg.domain);
-  // Idura's keys unreachable is an upstream fault, not the member's token.
-  if (!jwks) {
-    reportError(new Error("MitID JWKS could not be fetched"), {
-      requestId: request.id,
-      where: "mitid-jwks",
-    });
-  }
-  const claims = jwks
-    ? await verifyIdToken(idToken, {
-        jwks,
-        issuer: `https://${cfg.domain}`,
-        audience: cfg.clientId,
-      })
-    : null;
-  /**
-   * ONE refusal for every way a token can fail — bad signature, wrong
-   * issuer, wrong audience, expired, malformed, and a JWKS we could not
-   * fetch. `verifyIdToken` returns `null` rather than a reason for exactly
-   * this: telling a caller WHICH check failed is telling an attacker how
-   * to iterate. A `nonce` that is not the one this flow asked for is the same
-   * refusal: the app flow's nonce is what ties the token to THIS request.
-   */
-  if (!claims || (nonce !== undefined && claims.nonce !== nonce)) {
-    throw new Problem("validationFailed", {
-      message: t(authMessages).mitidUnverifiable,
-    });
-  }
-
-  const subject = typeof claims.sub === "string" ? claims.sub.trim() : "";
-  if (subject === "") {
-    throw new Problem("validationFailed", {
-      message: t(authMessages).mitidNoIdentity,
-    });
-  }
-
-  const cprHash = createHmac("sha256", cfg.cprHmacSecret)
-    .update(subject)
-    .digest("hex");
+  const cprHash = await mitidSubjectHash(request, cfg, idToken, nonce);
   /**
    * ONLY THE HMAC IS KEPT (OSO-1577). A token may also carry `uuid`, the MitID
    * number in the clear; it was stored beside the hash, read by nothing. The
