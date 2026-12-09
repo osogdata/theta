@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, inArray, lt, sql } from "drizzle-orm";
 import { cooldownResets, mitidBindings, users } from "../db/schema/index.ts";
 import { forgetSessionsOf } from "../auth/session-cache.ts";
-import { nameChangeAvailableAt } from "./auth.ts";
+import { nameChangeAvailableAt } from "../modules/auth/name-cooldown.ts";
 import type { DataContext } from "./context.ts";
 
 /**
