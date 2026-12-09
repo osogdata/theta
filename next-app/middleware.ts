@@ -5,6 +5,7 @@ import { applyLegacyPlan, planLegacyRedirect } from "./lib/legacyPaths";
 import { resolveLegacyId } from "./lib/api/legacy-ids";
 import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, isLocale } from "./lib/i18n/core";
 import { followsSchemeRedirect, handoffPage } from "./lib/mitidHandoff";
+import { PAGE_HEADER } from "./lib/twoStep";
 
 /** Routes that don't require authentication. */
 const PUBLIC_PATHS = [
@@ -347,7 +348,12 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     return NextResponse.redirect(loginUrl);
   }
 
-  return NextResponse.next();
+  // A signed-in page load: its server reads send a session that has not passed
+  // two-step to the two-step screen, and this is where it comes back to
+  // (OSO-2225, `lib/api/theta-server.ts`).
+  const headers = new Headers(request.headers);
+  headers.set(PAGE_HEADER, `${pathname}${request.nextUrl.search}`);
+  return NextResponse.next({ request: { headers } });
 }
 
 export const config = {

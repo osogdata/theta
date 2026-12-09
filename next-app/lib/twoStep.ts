@@ -1,0 +1,138 @@
+/**
+ * TOTRINSBEKRÆFTELSE ON THE WEB, THE PARTS OUTSIDE REACT (OSO-2225; spec
+ * theta-internal/plans/superpowers/specs/2026-12-09-totrinsbekraeftelse-design.md).
+ *
+ * Two things the API can answer from any screen, so `thetaApi`'s transport
+ * (`lib/api/theta.ts`) acts on them, as it does on a refused verification
+ * (`lib/verificationSheet.ts`):
+ *
+ *  - `403 twoStepRequired`: this session has passed one factor of two (D4).
+ *    The page goes to the two-step screen, and comes back after.
+ *  - `403 twoStepStepUpRequired`: the act needs a fresh check (D6). The
+ *    step-up sheet (`TwoStepStepUpHost`, root layout) asks for one, and the
+ *    transport sends the request once more.
+ */
+
+export const TWO_STEP_PATH = "/login/totrin";
+
+/**
+ * Set by `middleware.ts` on a signed-in page load: the page, so a server read
+ * refused with `twoStepRequired` can send the reader to the two-step screen
+ * and back here after (`lib/api/theta-server.ts`).
+ */
+export const PAGE_HEADER = "x-theta-page";
+
+/** Where the two-step screen sends the reader once passed (checked again there by `safeRedirect`). */
+export function twoStepPath(next: string): string {
+  return next && next !== "/" ? `${TWO_STEP_PATH}?redirect=${encodeURIComponent(next)}` : TWO_STEP_PATH;
+}
+
+/**
+ * Where the reader was going: the page they are on, or, on a sign-in page,
+ * the page that one was going to send them to.
+ */
+function destination(): string {
+  const { pathname, search } = window.location;
+  if (!pathname.startsWith("/login")) return `${pathname}${search}`;
+  return new URLSearchParams(search).get("redirect") ?? "/";
+}
+
+let leaving = false;
+
+/**
+ * To the two-step screen, as a full load: everything read so far was read as
+ * nobody, and the screen after it should start clean. Once per page.
+ */
+export function goToTwoStep(next?: string): void {
+  if (typeof window === "undefined" || leaving) return;
+  if (window.location.pathname === TWO_STEP_PATH) return;
+  leaving = true;
+  window.location.assign(twoStepPath(next ?? destination()));
+}
+
+/**
+ * A REDEEM THAT DID NOT ACT YET (OSO-2223 review): confirming a community or
+ * an event sign-up on a pending session only signs in, and keeps the token or
+ * code good. The two-step screen sends it again once passed (`takeResume`).
+ * Kept for this tab only, and read once.
+ */
+export type TwoStepResume =
+  | { kind: "eventSignup"; token: string }
+  | { kind: "groupCreation"; token: string }
+  | { kind: "groupCreationCode"; email: string; code: string };
+
+const RESUME_KEY = "theta-two-step-resume";
+
+/** The redeem to send again, and the page it was pressed on; gone once read. */
+export function takeResume(): { resume: TwoStepResume; from: string } | null {
+  try {
+    const raw = window.sessionStorage.getItem(RESUME_KEY);
+    window.sessionStorage.removeItem(RESUME_KEY);
+    return raw ? (JSON.parse(raw) as { resume: TwoStepResume; from: string }) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A sign-in answered a PENDING session: off to the two-step screen, and the
+ * caller never resolves, so its button keeps saying "Logger ind…" until the
+ * page is gone (rather than routing on to a page that would refuse it).
+ */
+export function pendingTwoStep(next?: string, resume?: TwoStepResume): Promise<never> {
+  if (resume && typeof window !== "undefined") {
+    try {
+      const from = `${window.location.pathname}${window.location.search}`;
+      window.sessionStorage.setItem(RESUME_KEY, JSON.stringify({ resume, from }));
+    } catch {
+      // No storage: after the two-step screen the reader presses again.
+    }
+  }
+  goToTwoStep(next);
+  return new Promise<never>(() => {});
+}
+
+/**
+ * Any request refused with `twoStepRequired`. Not on a sign-in page: one may
+ * have been reached by Back from the two-step screen, and pushing the reader
+ * forward again would trap them there (the screen has "Log ud").
+ */
+export function noteTwoStepRequired(): void {
+  if (typeof window === "undefined" || window.location.pathname.startsWith("/login")) return;
+  goToTwoStep();
+}
+
+/* THE STEP-UP SHEET */
+
+let stepUp: { promise: Promise<boolean>; resolve: (passed: boolean) => void } | null = null;
+const listeners = new Set<() => void>();
+
+/**
+ * Open the step-up sheet, or join the one already open: resolves `true` once
+ * the reader has passed it, `false` when they closed it.
+ */
+export function requestStepUp(): Promise<boolean> {
+  if (stepUp) return stepUp.promise;
+  let resolve!: (passed: boolean) => void;
+  const promise = new Promise<boolean>((r) => {
+    resolve = r;
+  });
+  stepUp = { promise, resolve };
+  listeners.forEach((l) => l());
+  return promise;
+}
+
+/** The sheet is done: passed, or closed. */
+export function finishStepUp(passed: boolean): void {
+  const open = stepUp;
+  if (!open) return;
+  stepUp = null;
+  listeners.forEach((l) => l());
+  open.resolve(passed);
+}
+
+export const stepUpOpen = () => stepUp !== null;
+export function subscribeToStepUp(l: () => void) {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
