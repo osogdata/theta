@@ -1008,6 +1008,34 @@ describe("password reset", () => {
     ).toBe(201);
   });
 
+  // OSO-2230: a second request spends the first link.
+  it("only the newest reset link works: asking again spends the earlier one", async () => {
+    const user = await seedAccount();
+    const request = () =>
+      call({ method: "POST", url: "/api/v1/password-resets", payload: { login: user.email } });
+    const linkIn = (text: string) => /\/u\/password-reset\/(k[0-9]+\.[a-f0-9]+)/.exec(text)?.[1];
+    const redeem = (token: string | undefined) =>
+      call({
+        method: "POST",
+        url: "/api/v1/password-resets/redeem",
+        payload: { token, password: NEW_PASSWORD },
+      });
+
+    expect((await request()).statusCode).toBe(202);
+    expect((await request()).statusCode).toBe(202);
+    const [first, second] = outbox.to(user.email).map((mail) => linkIn(mail.text));
+    expect(first).toBeTruthy();
+    expect(second).toBeTruthy();
+    expect(second).not.toBe(first);
+
+    const stale = await redeem(first);
+    const unknown = await redeem("a".repeat(64));
+    expect(stale.statusCode).toBe(410);
+    expect(strip(stale.body)).toBe(strip(unknown.body));
+
+    expect((await redeem(second)).statusCode).toBe(200);
+  });
+
   it("a reset token is single-use, and a spent one is the same 410 as an unknown one", async () => {
     const user = await seedAccount();
     const token = await createEmailToken({
