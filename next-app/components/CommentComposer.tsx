@@ -166,14 +166,6 @@ export function CommentComposer({
    */
   const hidden = createReply.isPending && !createReply.isPaused && currentUser != null;
 
-  // Shown again with the text still in it after a refusal: the writer's place
-  // is the box — unless they have already moved on to somewhere else.
-  useEffect(() => {
-    if (!createReply.isError) return;
-    const active = document.activeElement;
-    if (!active || active === document.body) mentionRef.current?.focus();
-  }, [createReply.isError]);
-
   const submit = () => {
     enterThread(postId);
     const raw = mentionRef.current?.getRaw() ?? body;
