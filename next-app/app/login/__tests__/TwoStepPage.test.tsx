@@ -112,7 +112,9 @@ describe("/login/totrin with a kept redeem", () => {
   it("offers MitID in the help to an account verified with it, and goes there with the way back (D7.2)", async () => {
     state = { ...pending, methods: { ...pending.methods, mitid: true } };
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Kan du ikke bruge din adgangsnøgle eller app?" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Kan du ikke bruge din godkendelsesapp?" }));
+    // Codes and MitID both above it.
+    expect(screen.getByRole("heading", { name: "Har du ingen af delene?" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Fortsæt med MitID" }));
     expect(assign).toHaveBeenCalledWith("/verificer?formaal=nulstil-totrin&return=%2Ffeed");
   });

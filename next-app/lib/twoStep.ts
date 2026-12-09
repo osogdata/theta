@@ -187,6 +187,35 @@ export function startMitidReset(next: string): void {
   window.location.assign(`${MITID_PATH}?formaal=${MITID_RESET_PURPOSE}&return=${encodeURIComponent(next)}`);
 }
 
+/* RECOVERY CODES LEFT (D7) */
+
+const CODES_LEFT_KEY = "theta-two-step-codes-left";
+
+/**
+ * A recovery code was just spent: how many are left is said on the next
+ * page (`TwoStepStepUpHost`, in every page's layout), since the two-step
+ * screen leaves with a full load. Kept for this tab only.
+ */
+export function keepCodesLeft(left: number): void {
+  try {
+    window.sessionStorage.setItem(CODES_LEFT_KEY, String(left));
+  } catch {
+    // No storage: the count is still on the settings page.
+  }
+}
+
+/** The count kept by `keepCodesLeft`, once. */
+export function takeCodesLeft(): number | null {
+  try {
+    const kept = window.sessionStorage.getItem(CODES_LEFT_KEY);
+    window.sessionStorage.removeItem(CODES_LEFT_KEY);
+    const left = kept === null ? NaN : Number(kept);
+    return Number.isInteger(left) && left >= 0 ? left : null;
+  } catch {
+    return null;
+  }
+}
+
 /* THE STEP-UP SHEET */
 
 let stepUp: { promise: Promise<boolean>; resolve: (passed: boolean) => void } | null = null;

@@ -273,7 +273,6 @@ export default async function RootLayout({
               </a>
               <SiteHeader />
               <VerificationSheetHost />
-              <TwoStepStepUpHost />
               <SignOutUnconfirmedDialog />
               {/* THE ONE `main` IN THE APP, and it has to be here rather than
                   per-route: there are ~40 page components and a landmark that
@@ -294,6 +293,8 @@ export default async function RootLayout({
                   <NavigationPendingProvider>{children}</NavigationPendingProvider>
                 </main>
               </ChannelShell>
+              {/* After `main`: drawn over the dialog whose act asked for a step-up. */}
+              <TwoStepStepUpHost />
               <InstallPrompt />
               <PushPrompt />
               <NoticeHost />

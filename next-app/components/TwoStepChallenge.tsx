@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { isThetaError } from "@theta/api-client";
 import type { TwoStep } from "@/lib/api/twoStep";
-import { usePasskeyChallenge, useVerifyTwoStep } from "@/lib/hooks/useTwoStep";
+import { useOneAtATime, usePasskeyChallenge, useVerifyTwoStep } from "@/lib/hooks/useTwoStep";
 import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import { CodeBoxes } from "@/app/login/CodeBoxes";
 import { AUTH_INTRO, buttonClass, ghostButtonClass, secondaryButtonClass } from "@/app/login/AuthCard";
 import { SUPPORT_EMAIL } from "@/lib/support";
+import { keepCodesLeft } from "@/lib/twoStep";
 import { getPasskey, passkeyCancelled, passkeysSupported } from "@/lib/webauthn";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/twoStep";
@@ -76,7 +77,12 @@ export function TwoStepChallenge({
   const headingId = useId();
   const [code, setCode] = useState("");
   const verify = useVerifyTwoStep();
+  const once = useOneAtATime();
   const inputRef = useRef<HTMLInputElement>(null);
+  // A refused code: back to the field (it was disabled while sent, which drops the focus).
+  useEffect(() => {
+    if (verify.isError) inputRef.current?.focus();
+  }, [verify.isError]);
 
   const challenge = usePasskeyChallenge();
   const challengedAt = useRef(0);
@@ -101,16 +107,18 @@ export function TwoStepChallenge({
       return fetchChallenge();
     }
     // In the press itself: `get()` is called before getPasskey first awaits.
-    const assertion = getPasskey(options);
-    verify.mutate(
-      { method: "passkey", assertion },
-      {
-        onSuccess: onVerified,
-        // The server saw this challenge: the next press needs a new one.
-        onError: (err) => {
-          if (isThetaError(err)) fetchChallenge();
+    once((done) =>
+      verify.mutate(
+        { method: "passkey", assertion: getPasskey(options) },
+        {
+          onSuccess: onVerified,
+          // The server saw this challenge: the next press needs a new one.
+          onError: (err) => {
+            if (isThetaError(err)) fetchChallenge();
+          },
+          onSettled: done,
         },
-      },
+      ),
     );
   };
 
@@ -129,15 +137,18 @@ export function TwoStepChallenge({
 
   const submit = (method: "totp" | "recoveryCode") => {
     if (verify.isPending) return;
-    verify.mutate(
-      { method, code: code.trim() },
-      {
-        onSuccess: onVerified,
-        onError: () => {
-          setCode("");
-          inputRef.current?.focus();
+    once((done) =>
+      verify.mutate(
+        { method, code: code.trim() },
+        {
+          onSuccess: (passed) => {
+            if (method === "recoveryCode" && passed.recoveryCodesLeft !== null) keepCodesLeft(passed.recoveryCodesLeft);
+            onVerified(passed);
+          },
+          onError: () => setCode(""),
+          onSettled: done,
         },
-      },
+      ),
     );
   };
 
@@ -176,7 +187,16 @@ export function TwoStepChallenge({
             </section>
           )}
           <section className="space-y-3">
-            <h2 className="text-base font-semibold text-foreground">{t.contactHeading}</h2>
+            <h2 className="text-base font-semibold text-foreground">
+              {/* "Har du ingen af delene?" only when both ways are above it, as in the app. */}
+              {methods.recoveryCode
+                ? onMitid && methods.mitid
+                  ? t.contactHeading
+                  : t.contactHeadingNoCodes
+                : onMitid && methods.mitid
+                  ? t.contactHeadingNoMitid
+                  : t.cantGetIn}
+            </h2>
             <p className="text-sm text-foreground">{t.contactBody}</p>
             <a href={`mailto:${SUPPORT_EMAIL}`} className={secondaryButtonClass}>
               {t.contactUs}
@@ -205,7 +225,14 @@ export function TwoStepChallenge({
         </button>
       )}
       <button type="button" onClick={() => go("help")} className={linkButton}>
-        {t.cantUse}
+        {/* Named for the account's own methods. */}
+        {methods.passkey && methods.totp
+          ? t.cantUse
+          : methods.passkey
+            ? t.cantUsePasskey
+            : methods.totp
+              ? t.cantUseApp
+              : t.cantGetIn}
       </button>
     </div>
   );

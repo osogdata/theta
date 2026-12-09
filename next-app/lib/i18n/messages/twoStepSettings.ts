@@ -58,7 +58,7 @@ export default defineMessages({
     saving: "Gemmer…",
     codesTitle: "Gem dine reservekoder",
     codesIntro:
-      "Mister du din telefon, kan du logge ind med en af disse koder. Hver kode virker én gang. Gem dem et sikkert sted, fx i din adgangskodeadministrator eller på papir. Du kan ikke se dem igen.",
+      "Mister du adgangen til din adgangsnøgle eller godkendelsesapp, kan du logge ind med en af disse koder. Hver kode virker én gang. Gem dem et sikkert sted, fx i din adgangskodeadministrator eller på papir. Du kan ikke se dem igen.",
     codesListLabel: "Dine reservekoder",
     copyCodes: "Kopiér koderne",
     downloadCodes: "Hent som fil",
@@ -145,7 +145,7 @@ export default defineMessages({
     saving: "Saving…",
     codesTitle: "Save your recovery codes",
     codesIntro:
-      "If you lose your phone, you can sign in with one of these codes. Each code works once. Keep them somewhere safe, such as your password manager or on paper. You can't see them again.",
+      "If you lose access to your passkey or authenticator app, you can sign in with one of these codes. Each code works once. Keep them somewhere safe, such as your password manager or on paper. You can't see them again.",
     codesListLabel: "Your recovery codes",
     copyCodes: "Copy the codes",
     downloadCodes: "Download as a file",
@@ -232,7 +232,7 @@ export default defineMessages({
     saving: "Gemmer…",
     codesTitle: "Gem dine reservekoder",
     codesIntro:
-      "Mister du din telefon, kan du logge ind med en af disse koder. Hver kode virker én gang. Gem dem et sikkert sted, fx i din adgangskodeadministrator eller på papir. Du kan ikke se dem igen.",
+      "Mister du adgangen til din adgangsnøgle eller godkendelsesapp, kan du logge ind med en af disse koder. Hver kode virker én gang. Gem dem et sikkert sted, fx i din adgangskodeadministrator eller på papir. Du kan ikke se dem igen.",
     codesListLabel: "Dine reservekoder",
     copyCodes: "Kopiér koderne",
     downloadCodes: "Hent som fil",

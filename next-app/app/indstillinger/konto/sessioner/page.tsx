@@ -12,7 +12,7 @@ import { formatDate } from "@/lib/dates";
 import { deviceOf } from "@/lib/deviceName";
 import { useLogout } from "@/lib/hooks/useLogout";
 import { useTitle } from "@/lib/hooks/useTitle";
-import { useRevokeOtherSessions, useRevokeSession, useSessions } from "@/lib/hooks/useTwoStep";
+import { focusSoon, useOneAtATime, useRevokeOtherSessions, useRevokeSession, useSessions } from "@/lib/hooks/useTwoStep";
 import { showNotice } from "@/lib/notice";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/twoStepSettings";
@@ -20,6 +20,8 @@ import common from "@/lib/i18n/messages/common";
 import nav from "@/lib/i18n/messages/cSettingsSidebar";
 
 const CARD = "bg-surface rounded-2xl border border-border p-6 shadow-sm";
+/** Where the focus goes once what had it is gone (a row, "Log ud alle andre steder"). */
+const HEADING_ID = "sessions-heading";
 
 /**
  * `/indstillinger/konto/sessioner` (OSO-2225, spec D11): every place the
@@ -36,6 +38,7 @@ export default function SessionsPage() {
   const sessions = useSessions();
   const others = useRevokeOtherSessions();
   const [asking, setAsking] = useState(false);
+  const once = useOneAtATime();
   const rows = sessions.data?.pages.flatMap((p) => p.items) ?? [];
   const hasOthers = rows.some((s) => !s.isCurrent);
 
@@ -45,7 +48,7 @@ export default function SessionsPage() {
         <BackLink href="/indstillinger/konto">{tn.account}</BackLink>
       </div>
       <section className={CARD} aria-labelledby="sessions-heading">
-        <h2 id="sessions-heading" className="text-lg font-semibold text-foreground">
+        <h2 id={HEADING_ID} tabIndex={-1} className="text-lg font-semibold text-foreground outline-none">
           {t.sessionsHeading}
         </h2>
         <p className="mt-2 text-sm text-muted-foreground">{t.sessionsIntro}</p>
@@ -88,12 +91,16 @@ export default function SessionsPage() {
           others.reset();
         }}
         onConfirm={() =>
-          others.mutate(undefined, {
-            onSuccess: () => {
-              setAsking(false);
-              showNotice(t.signedOutOthers);
-            },
-          })
+          once((done) =>
+            others.mutate(undefined, {
+              onSuccess: () => {
+                setAsking(false);
+                showNotice(t.signedOutOthers);
+                focusSoon(HEADING_ID);
+              },
+              onSettled: done,
+            }),
+          )
         }
       >
         {others.error && (
@@ -113,6 +120,7 @@ function SessionRow({ session }: { session: Session }) {
   const revoke = useRevokeSession();
   const logout = useLogout("/login");
   const [leaving, setLeaving] = useState(false);
+  const once = useOneAtATime();
   const { browser, system, app } = deviceOf(session.userAgent);
   const name = app
     ? t.app
@@ -162,7 +170,16 @@ function SessionRow({ session }: { session: Session }) {
             await logout();
             setLeaving(false);
           } else {
-            revoke.mutate(session.id, { onSuccess: () => showNotice(t.signedOutOne) });
+            once((done) =>
+              revoke.mutate(session.id, {
+                onSuccess: () => {
+                  showNotice(t.signedOutOne);
+                  // Its row is gone.
+                  focusSoon(HEADING_ID);
+                },
+                onSettled: done,
+              }),
+            );
           }
         }}
       >

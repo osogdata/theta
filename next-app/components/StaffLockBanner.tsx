@@ -21,7 +21,7 @@ export function StaffLockBanner({ lock }: { lock: NonNullable<Me["staffLocked"]>
   return (
     <section
       aria-labelledby="staff-lock-heading"
-      className="mx-auto mt-10 max-w-lg rounded-card border border-border bg-surface p-6 space-y-3"
+      className="mx-4 mt-10 max-w-lg sm:mx-auto rounded-card border border-border bg-surface p-6 space-y-3"
     >
       <h1 id="staff-lock-heading" className="text-lg font-semibold text-foreground">
         {t.staffLockHeading}

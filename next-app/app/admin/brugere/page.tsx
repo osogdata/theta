@@ -282,14 +282,14 @@ function SecurityLog({ userId }: { userId: number }) {
       ) : (
         <ul className="divide-y divide-border text-sm">
           {rows.map((event) => (
-            <li key={event.id} className="flex flex-wrap justify-between gap-x-3 py-1.5">
-              <span className="text-foreground">
+            <li key={event.id} className="flex justify-between gap-x-3 py-1.5">
+              <span className="min-w-0 text-foreground">
                 {t[eventLabel(event)]}
                 {event.actorId !== null && event.actorId !== userId && (
                   <span className="text-muted-foreground"> ({t.securityByStaff})</span>
                 )}
               </span>
-              <span className="text-muted-foreground">
+              <span className="shrink-0 text-right text-muted-foreground">
                 {formatShortDateTime(event.createdAt, locale, THETA_TIME_ZONE)}
               </span>
             </li>

@@ -8,6 +8,7 @@ import { setupServer } from "msw/node";
 import { TwoStepChallenge, firstView, type TwoStepView } from "../TwoStepChallenge";
 import type { TwoStep } from "@/lib/api/twoStep";
 import { FAKE_ASSERTION, installFakePasskeys, REQUEST_OPTIONS } from "@/lib/__tests__/fakePasskeys";
+import { takeCodesLeft } from "@/lib/twoStep";
 
 /** OSO-2225: the second factor, as the two-step screen and the step-up sheet ask for it. */
 const meta = { requestId: "req_test" };
@@ -94,6 +95,31 @@ describe("TwoStepChallenge", () => {
     expect(screen.getByLabelText("Kode fra godkendelsesappen")).toHaveValue("");
   });
 
+  it("sends a code once on a double press, and takes the focus back to the field after a wrong one", async () => {
+    render(wrap(<Harness onVerified={vi.fn()} />));
+    fireEvent.change(screen.getByLabelText("Kode fra godkendelsesappen"), { target: { value: "000000" } });
+    const press = screen.getByRole("button", { name: "Fortsæt" });
+    fireEvent.click(press);
+    fireEvent.click(press);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(sent).toHaveLength(1);
+    await waitFor(() => expect(screen.getByLabelText("Kode fra godkendelsesappen")).toHaveFocus());
+  });
+
+  it("keeps how many recovery codes are left for the next page", async () => {
+    server.use(
+      http.post("/api/v1/two-step/verify", () => HttpResponse.json({ data: { pending: false, recoveryCodesLeft: 3 }, meta })),
+    );
+    const onVerified = vi.fn();
+    render(wrap(<Harness onVerified={onVerified} />));
+    fireEvent.click(screen.getByRole("button", { name: "Brug en reservekode" }));
+    fireEvent.change(screen.getByLabelText("Reservekode"), { target: { value: "abcde-fghij" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
+    await waitFor(() => expect(onVerified).toHaveBeenCalled());
+    expect(takeCodesLeft()).toBe(3);
+    expect(takeCodesLeft()).toBeNull();
+  });
+
   it("takes a recovery code instead, and moves the focus to the new heading", async () => {
     const onVerified = vi.fn();
     render(wrap(<Harness onVerified={onVerified} />));
@@ -108,10 +134,12 @@ describe("TwoStepChallenge", () => {
 
   it("offers a recovery code and a way to contact us when the app cannot be used", () => {
     render(wrap(<Harness onVerified={vi.fn()} />));
-    fireEvent.click(screen.getByRole("button", { name: "Kan du ikke bruge din adgangsnøgle eller app?" }));
+    fireEvent.click(screen.getByRole("button", { name: "Kan du ikke bruge din godkendelsesapp?" }));
     expect(screen.getByRole("heading", { name: "Andre måder at komme ind på" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Brug en reservekode" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Kontakt os" })).toHaveAttribute("href", "mailto:support@theta.dk");
+    // Only the codes above it, so not "Har du ingen af delene?".
+    expect(screen.getByRole("heading", { name: "Har du ingen reservekoder?" })).toBeInTheDocument();
   });
 
   it("starts at the help when there is nothing to type a code from", () => {

@@ -1,27 +1,48 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Dialog, DialogBody, DialogHeader, DialogTitle } from "@/components/ui/Dialog";
 import { Loader } from "@/components/ui/Loading";
 import { Button } from "@/components/ui/Button";
 import { TwoStepChallenge, firstView, type TwoStepView } from "@/components/TwoStepChallenge";
 import { useTwoStep } from "@/lib/hooks/useTwoStep";
-import { finishStepUp, stepUpOpen, subscribeToStepUp } from "@/lib/twoStep";
+import { finishStepUp, stepUpOpen, subscribeToStepUp, takeCodesLeft } from "@/lib/twoStep";
+import { showNotice } from "@/lib/notice";
+import settings from "@/lib/i18n/messages/twoStepSettings";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/twoStep";
 import common from "@/lib/i18n/messages/common";
 
 /**
- * THE STEP-UP SHEET (OSO-2225, spec D6), in the root layout: opened by the
+ * THE STEP-UP SHEET (OSO-2225, spec D6), in the root layout AFTER `main`:
+ * the act that needs a step-up is most often pressed in a dialog (Fjern,
+ * Lav nye reservekoder, an admin's Nulstil), on the same layer, so the
+ * sheet must come later in the document to be drawn over it; before `main`
+ * it sat under it, out of the pointer's reach. Opened by the
  * transport when an act answers `403 twoStepStepUpRequired`, and by the staff
  * lock's "Bekræft" (`requestStepUp`). Passed, the act is sent again; closed,
  * it fails with the server's sentence.
  */
 export function TwoStepStepUpHost() {
   const open = useSyncExternalStore(subscribeToStepUp, stepUpOpen, () => false);
+  const ts = useT(settings);
+  /**
+   * HOW MANY RECOVERY CODES ARE LEFT (D7), after one was used: on the page
+   * the two-step screen went on to, or once this sheet closes, as the app
+   * says it. None left: a way to make new ones.
+   */
+  useEffect(() => {
+    if (open) return;
+    const left = takeCodesLeft();
+    if (left === null) return;
+    if (left > 0) showNotice(ts.recoveryLeft(left));
+    else showNotice(ts.recoveryNone, { href: SETTINGS_PATH, label: ts.newCodes });
+  }, [open, ts]);
   // Its own component, so each opening starts at the first view.
   return open ? <StepUpSheet /> : null;
 }
+
+const SETTINGS_PATH = "/indstillinger/konto/totrinsbekraeftelse";
 
 function StepUpSheet() {
   const t = useT(m);

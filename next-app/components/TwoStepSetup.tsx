@@ -8,7 +8,14 @@ import { Field } from "@/components/ui/Field";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { AccountCodeField } from "@/components/AccountCodeField";
 import { CodeBoxes } from "@/app/login/CodeBoxes";
-import { useConfirmTotp, usePasskeyOptions, useStartTotp, useStorePasskey } from "@/lib/hooks/useTwoStep";
+import {
+  useConfirmTotp,
+  useFocusOnError,
+  useOneAtATime,
+  usePasskeyOptions,
+  useStartTotp,
+  useStorePasskey,
+} from "@/lib/hooks/useTwoStep";
 import { Input } from "@/components/ui/Input";
 import { deviceOf } from "@/lib/deviceName";
 import { createPasskey, passkeyCancelled, passkeyExists } from "@/lib/webauthn";
@@ -52,6 +59,8 @@ export function TotpSetupDialog({
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [proofCode, setProofCode] = useState("");
+  const once = useOneAtATime();
+  const form = useFocusOnError<HTMLFormElement>(confirm.isError);
 
   const { mutate: begin } = start;
   useEffect(() => begin(), [begin]);
@@ -67,29 +76,33 @@ export function TotpSetupDialog({
 
   const submit = () => {
     if (!enrolment || confirm.isPending) return;
-    confirm.mutate(
-      {
-        enrolment: enrolment.enrolment,
-        code,
-        ...(first ? (hasPassword ? { currentPassword: password } : { emailCode: proofCode.trim() }) : {}),
-      },
-      {
-        onSuccess: ({ recoveryCodes }) => {
-          if (recoveryCodes) onEnabled(recoveryCodes);
-          else onClose();
+    once((done) =>
+      confirm.mutate(
+        {
+          enrolment: enrolment.enrolment,
+          code,
+          ...(first ? (hasPassword ? { currentPassword: password } : { emailCode: proofCode.trim() }) : {}),
         },
-        onError: (err) => {
-          setCode("");
-          // An expired setup: a fresh secret, scanned again.
-          if (isThetaError(err) && err.fields[0]?.path === "enrolment") begin();
+        {
+          onSuccess: ({ recoveryCodes }) => {
+            if (recoveryCodes) onEnabled(recoveryCodes);
+            else onClose();
+          },
+          onError: (err) => {
+            setCode("");
+            // An expired setup: a fresh secret, scanned again.
+            if (isThetaError(err) && err.fields[0]?.path === "enrolment") begin();
+          },
+          onSettled: done,
         },
-      },
+      ),
     );
   };
 
   return (
     <Dialog open onClose={confirm.isPending ? undefined : onClose} className="max-w-md">
       <form
+        ref={form}
         onSubmit={(e) => {
           e.preventDefault();
           submit();
@@ -257,6 +270,8 @@ export function PasskeySetupDialog({
   const [proofCode, setProofCode] = useState("");
   const preparedAt = useRef(0);
   const [expired, setExpired] = useState(false);
+  const once = useOneAtATime();
+  const form = useFocusOnError<HTMLFormElement>(prepare.isError || store.isError);
 
   const { mutate: ask, reset: dropPrepared } = prepare;
   const { reset: resetStore } = store;
@@ -312,7 +327,11 @@ export function PasskeySetupDialog({
     if (busy) return;
     setExpired(false);
     if (!options) {
-      askForOptions(first ? proof() : {});
+      // Once: a mailed code is spent by the first ask, and a second would be refused.
+      once((done) => {
+        resetStore();
+        ask(first ? proof() : {}, { onSuccess: () => (preparedAt.current = Date.now()), onSettled: done });
+      });
       return;
     }
     if (Date.now() - preparedAt.current > OPTIONS_FRESH_MS) {
@@ -323,25 +342,28 @@ export function PasskeySetupDialog({
       return;
     }
     // In the press itself, before any await: Safari makes a passkey only from a user's gesture.
-    const made = createPasskey(options);
-    store.mutate(
-      { made, name: name.trim() },
-      {
-        onSuccess: ({ recoveryCodes }) => {
-          if (recoveryCodes) onEnabled(recoveryCodes);
-          else onClose();
+    once((done) =>
+      store.mutate(
+        { made: createPasskey(options), name: name.trim() },
+        {
+          onSuccess: ({ recoveryCodes }) => {
+            if (recoveryCodes) onEnabled(recoveryCodes);
+            else onClose();
+          },
+          onError: (err) => {
+            // The server saw these options' challenge: the next try needs new ones.
+            if (isThetaError(err)) dropOptions();
+          },
+          onSettled: done,
         },
-        onError: (err) => {
-          // The server saw these options' challenge: the next try needs new ones.
-          if (isThetaError(err)) dropOptions();
-        },
-      },
+      ),
     );
   };
 
   return (
     <Dialog open onClose={busy ? undefined : onClose} className="max-w-md">
       <form
+        ref={form}
         onSubmit={(e) => {
           e.preventDefault();
           submit();

@@ -266,6 +266,42 @@ describe("Totrinsbekræftelse in settings", () => {
   });
 });
 
+describe("Totrinsbekræftelse after an act", () => {
+  it("turns it off once on a double press, and takes the focus to the page heading", async () => {
+    let offs = 0;
+    server.use(
+      http.get("/api/v1/me/two-step", () => HttpResponse.json({ data: offs ? off : on, meta })),
+      http.delete("/api/v1/me/two-step", () => {
+        offs++;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    render(wrap(<TwoStepSettingsPage />));
+    fireEvent.click(await screen.findByRole("button", { name: "Slå totrinsbekræftelse fra" }));
+    const dialog = await screen.findByRole("dialog");
+    const confirm = within(dialog).getByRole("button", { name: "Slå fra" });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Totrinsbekræftelse" })).toHaveFocus());
+    expect(offs).toBe(1);
+  });
+
+  it("takes the focus to the page heading once the recovery codes are saved", async () => {
+    render(wrap(<TwoStepSettingsPage />));
+    fireEvent.click(await screen.findByRole("button", { name: "Slå til med en godkendelsesapp" }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByRole("img", { name: "QR-kode til godkendelsesappen" });
+    fireEvent.change(within(dialog).getByLabelText("Din adgangskode"), { target: { value: "hemmelig" } });
+    fireEvent.change(within(dialog).getByLabelText("Kode fra appen"), { target: { value: "123456" } });
+    const enable = within(dialog).getByRole("button", { name: "Slå til" });
+    fireEvent.click(enable);
+    fireEvent.click(enable);
+    fireEvent.click(await screen.findByRole("button", { name: "Jeg har gemt dem" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Totrinsbekræftelse" })).toHaveFocus());
+    expect(confirmed).toHaveLength(1);
+  });
+});
+
 describe("Aktive sessioner", () => {
   it("lists the logins, marks this device, and signs out one or every other", async () => {
     render(wrap(<SessionsPage />));
@@ -273,6 +309,8 @@ describe("Aktive sessioner", () => {
     expect(screen.getByText("Denne enhed")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Log ud på Theta-appen" }));
     await waitFor(() => expect(revoked).toEqual(["2"]));
+    // Its row goes: the focus is on the heading, not the page.
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Aktive sessioner" })).toHaveFocus());
     fireEvent.click(screen.getByRole("button", { name: "Log ud alle andre steder" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Log ud alle andre steder" }));

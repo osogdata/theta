@@ -16,6 +16,8 @@ import { formatDate } from "@/lib/dates";
 import { useMe } from "@/lib/hooks/useCurrentUser";
 import { useTitle } from "@/lib/hooks/useTitle";
 import {
+  focusSoon,
+  useOneAtATime,
   useNewRecoveryCodes,
   useRemoveFactor,
   useRenameFactor,
@@ -28,7 +30,10 @@ import common from "@/lib/i18n/messages/common";
 import nav from "@/lib/i18n/messages/cSettingsSidebar";
 
 const CARD = "bg-surface rounded-2xl border border-border p-6 shadow-sm";
-const CARD_HEADING = "text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-4";
+const CARD_HEADING = "text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-4 outline-none";
+/** Where the focus goes after an act that took away what had it (D, click-through 2026-12-09). */
+const PAGE_HEADING_ID = "two-step-heading";
+const RECOVERY_HEADING_ID = "two-step-recovery";
 
 /** A refusal's sentence, or the general one. */
 function errorOf(error: unknown, fallback: string): string | null {
@@ -56,7 +61,8 @@ export default function TwoStepSettingsPage() {
   const data = twoStep.data;
   const [setup, setSetup] = useState<"app" | "passkey" | null>(null);
   const canPasskey = useSyncExternalStore(noSubscription, passkeysSupported, () => false);
-  const [codes, setCodes] = useState<string[] | null>(null);
+  const [codes, setCodes] = useState<{ list: string[]; after: "enabled" | "newCodes" } | null>(null);
+  const once = useOneAtATime();
   const [asking, setAsking] = useState<"newCodes" | "turnOff" | null>(null);
   const newCodes = useNewRecoveryCodes();
   const turnOff = useTurnOffTwoStep();
@@ -70,7 +76,9 @@ export default function TwoStepSettingsPage() {
         <BackLink href="/indstillinger/konto">{tn.account}</BackLink>
       </div>
       <div className={CARD}>
-        <h2 className="text-lg font-semibold text-foreground">{t.heading}</h2>
+        <h2 id={PAGE_HEADING_ID} tabIndex={-1} className="text-lg font-semibold text-foreground outline-none">
+          {t.heading}
+        </h2>
         <p className="mt-2 text-sm text-muted-foreground">{t.intro}</p>
         {twoStep.isError ? (
           <p role="alert" className="mt-4 text-sm text-destructive">
@@ -108,13 +116,19 @@ export default function TwoStepSettingsPage() {
             </h3>
             <ul className="divide-y divide-border">
               {data.factors.map((factor) => (
-                <FactorRow key={factor.id} factor={factor} last={data.factors.length === 1} />
+                <FactorRow
+                  key={factor.id}
+                  factor={factor}
+                  last={data.factors.length === 1}
+                  // Its row is gone: on to the page heading.
+                  onRemoved={() => focusSoon(PAGE_HEADING_ID)}
+                />
               ))}
             </ul>
           </section>
 
           <section className={CARD} aria-labelledby="two-step-recovery">
-            <h3 id="two-step-recovery" className={CARD_HEADING}>
+            <h3 id={RECOVERY_HEADING_ID} tabIndex={-1} className={CARD_HEADING}>
               {t.recoveryHeading}
             </h3>
             <p className="text-sm text-foreground">
@@ -142,11 +156,20 @@ export default function TwoStepSettingsPage() {
           onClose={() => setSetup(null)}
           onEnabled={(fresh) => {
             setSetup(null);
-            setCodes(fresh);
+            setCodes({ list: fresh, after: "enabled" });
           }}
         />
       )}
-      {codes && me && <RecoveryCodesDialog codes={codes} email={me.email} onClose={() => setCodes(null)} />}
+      {codes && me && (
+        <RecoveryCodesDialog
+          codes={codes.list}
+          email={me.email}
+          onClose={() => {
+            setCodes(null);
+            focusSoon(codes.after === "newCodes" ? RECOVERY_HEADING_ID : PAGE_HEADING_ID);
+          }}
+        />
+      )}
 
       <ConfirmDialog
         open={asking === "newCodes"}
@@ -160,12 +183,15 @@ export default function TwoStepSettingsPage() {
           newCodes.reset();
         }}
         onConfirm={() =>
-          newCodes.mutate(undefined, {
-            onSuccess: (fresh) => {
-              setAsking(null);
-              setCodes(fresh);
-            },
-          })
+          once((done) =>
+            newCodes.mutate(undefined, {
+              onSuccess: (fresh) => {
+                setAsking(null);
+                setCodes({ list: fresh, after: "newCodes" });
+              },
+              onSettled: done,
+            }),
+          )
         }
       >
         {newCodes.error && (
@@ -184,7 +210,17 @@ export default function TwoStepSettingsPage() {
           setAsking(null);
           turnOff.reset();
         }}
-        onConfirm={() => turnOff.mutate(undefined, { onSuccess: () => setAsking(null) })}
+        onConfirm={() =>
+          once((done) =>
+            turnOff.mutate(undefined, {
+              onSuccess: () => {
+                setAsking(null);
+                focusSoon(PAGE_HEADING_ID);
+              },
+              onSettled: done,
+            }),
+          )
+        }
       >
         {turnOff.error && (
           <p role="alert" className="text-sm text-destructive">
@@ -202,7 +238,7 @@ function SetupDialog({ kind, ...props }: { kind: "app" | "passkey" } & Parameter
 }
 
 /** One method: what it is, when added and last used; Omdøb and Fjern. */
-function FactorRow({ factor, last }: { factor: TwoStepFactor; last: boolean }) {
+function FactorRow({ factor, last, onRemoved }: { factor: TwoStepFactor; last: boolean; onRemoved: () => void }) {
   const t = useT(m);
   const tc = useT(common);
   const locale = useLocale();
@@ -211,6 +247,7 @@ function FactorRow({ factor, last }: { factor: TwoStepFactor; last: boolean }) {
   const [name, setName] = useState(factor.name);
   const rename = useRenameFactor();
   const remove = useRemoveFactor();
+  const once = useOneAtATime();
   const kind = factor.kind === "totp" ? t.kindTotp : t.kindPasskey;
 
   return (
@@ -248,7 +285,9 @@ function FactorRow({ factor, last }: { factor: TwoStepFactor; last: boolean }) {
             onSubmit={(e) => {
               e.preventDefault();
               if (!rename.isPending && name.trim())
-                rename.mutate({ id: factor.id, name: name.trim() }, { onSuccess: () => setRenaming(false) });
+                once((done) =>
+                  rename.mutate({ id: factor.id, name: name.trim() }, { onSuccess: () => setRenaming(false), onSettled: done }),
+                );
             }}
           >
             <DialogHeader onClose={() => setRenaming(false)} closeDisabled={rename.isPending}>
@@ -279,7 +318,17 @@ function FactorRow({ factor, last }: { factor: TwoStepFactor; last: boolean }) {
           setRemoving(false);
           remove.reset();
         }}
-        onConfirm={() => remove.mutate(factor.id, { onSuccess: () => setRemoving(false) })}
+        onConfirm={() =>
+          once((done) =>
+            remove.mutate(factor.id, {
+              onSuccess: () => {
+                setRemoving(false);
+                onRemoved();
+              },
+              onSettled: done,
+            }),
+          )
+        }
       >
         {remove.error && (
           <p role="alert" className="text-sm text-destructive">

@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback, useEffect, useRef } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   confirmTotp,
@@ -149,4 +150,44 @@ export function useSecurityEvents(userId: number) {
     getNextPageParam: (last) => (last.hasMore ? last.nextCursor : undefined),
     retry: retryUnlessRefused,
   });
+}
+
+/**
+ * ONE SEND AT A TIME (OSO-2225 click-through): `isPending` is drawn a
+ * moment after the press, so a double click sent `/two-step/verify` (which
+ * counts wrong codes) or `/totp/confirm` twice. This is set in the press
+ * itself: `once(done => mutate(…, { onSettled: done }))`.
+ */
+export function useOneAtATime() {
+  const busy = useRef(false);
+  return useCallback((send: (done: () => void) => void) => {
+    if (busy.current) return;
+    busy.current = true;
+    send(() => {
+      busy.current = false;
+    });
+  }, []);
+}
+
+/**
+ * AFTER A REFUSAL, THE FOCUS GOES BACK TO WHAT TO FIX: the field marked
+ * invalid, else the first field. The one typed in was disabled while it was
+ * sent, which leaves the focus on the page. Put the ref on what holds them.
+ */
+export function useFocusOnError<T extends HTMLElement>(failed: boolean) {
+  const box = useRef<T>(null);
+  useEffect(() => {
+    if (!failed) return;
+    const within = box.current;
+    const target =
+      within?.querySelector<HTMLElement>('[aria-invalid="true"]') ??
+      within?.querySelector<HTMLElement>("input:not([disabled]):not([type=hidden])");
+    target?.focus();
+  }, [failed]);
+  return box;
+}
+
+/** After an act that took away what had the focus (a row, a dialog's opener): the heading that is left. */
+export function focusSoon(id: string): void {
+  requestAnimationFrame(() => document.getElementById(id)?.focus());
 }
