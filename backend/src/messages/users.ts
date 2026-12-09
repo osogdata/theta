@@ -5,6 +5,8 @@ export default defineMessages({
   da: {
     inGroupOrMessageable: "Angiv enten inGroup eller messageableBy.",
     cannotBlockSelf: "Du kan ikke blokere dig selv.",
+    cannotReportSelf: "Du kan ikke anmelde dig selv.",
+    userReportDuplicate: "Du har allerede anmeldt personen. Thetas team kigger på det.",
     soleGroupAdmin: (names: string) =>
       `Du er den eneste administrator af ${names}. Gør en anden til ` +
       "administrator, eller bekræft, at grupperne skal slettes sammen med din konto.",
@@ -34,6 +36,8 @@ export default defineMessages({
   en: {
     inGroupOrMessageable: "Provide either inGroup or messageableBy.",
     cannotBlockSelf: "You can't block yourself.",
+    cannotReportSelf: "You can't report yourself.",
+    userReportDuplicate: "You've already reported this person. Theta's team is looking at it.",
     soleGroupAdmin: (names) =>
       `You're the only admin of ${names}. Make someone else an ` +
       "admin, or confirm that the groups should be deleted along with your account.",
@@ -63,6 +67,8 @@ export default defineMessages({
   kl: {
     inGroupOrMessageable: "inGroup imaluunniit messageableBy taaguk.",
     cannotBlockSelf: "Imminut assersorsinnaanngilatit.",
+    cannotReportSelf: "Imminut nalunaarutigisinnaanngilatit.",
+    userReportDuplicate: "Inuk nalunaarutigereerpat. Theta-p sulisui misissuipput.",
     soleGroupAdmin: (names) =>
       `Uani aqutsisuuvutit kisivit: ${names}. Alla aqutsisunngortiguk, ` +
       "imaluunniit eqimattat kontutit peerneqarneranut ilanngullugit peerneqassasut uppernarsaruk.",
@@ -90,5 +96,5 @@ export default defineMessages({
     searchPerTypeNoCursor: "perType quppernermik ataatsimik tunniussivoq, cursor atorlugu qupperneqarsinnaanngilaq.",
   },
   // Greenlandic not yet reviewed: shown in Danish.
-  klPending: ["soleGroupAdmin", "soleAdminGroupHasSubGroups"],
+  klPending: ["soleGroupAdmin", "soleAdminGroupHasSubGroups", "cannotReportSelf", "userReportDuplicate"],
 });

@@ -8,6 +8,7 @@ import { conversationRoutes } from "./conversations.ts";
 import { dmReportRoutes } from "./dm-reports.ts";
 import { contentReportRoutes } from "./content-reports.ts";
 import { groupReportRoutes } from "./group-reports.ts";
+import { userReportRoutes } from "./user-reports.ts";
 import { groupFollowRoutes } from "./group-follows.ts";
 import { documentRoutes } from "./documents.ts";
 import { emailPreferencesRoutes } from "./email-preferences.ts";
@@ -194,6 +195,7 @@ export async function apiV1Routes(app: FastifyInstance): Promise<void> {
   await app.register(messageRoutes);
   await app.register(dmReportRoutes);
   await app.register(groupReportRoutes);
+  await app.register(userReportRoutes);
   await app.register(contentReportRoutes);
   await app.register(groupFollowRoutes);
   /**

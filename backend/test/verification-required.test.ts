@@ -300,6 +300,7 @@ describe("the write gate", () => {
     "POST /api/v1/posts/:id/reports",
     "POST /api/v1/conversations/:id/reports",
     "POST /api/v1/groups/:ref/reports",
+    "POST /api/v1/users/:id/reports",
     "POST /api/v1/feedback",
     // A public event's sign-up: a signed-in unverified person is a guest.
     "POST /api/v1/events/:id/signups",
