@@ -66,7 +66,13 @@ export async function readTwoStep(token: string): Promise<TwoStep | null> {
  * code from the authenticator app, a recovery code, or the account's passkey
  * (its options first, then the phone's own sheet). Null when it passed.
  */
-export async function verifyTwoStep(token: string, method: TwoStepMethod, code = ""): Promise<VerifyRefusal | null> {
+export async function verifyTwoStep(
+  token: string,
+  method: TwoStepMethod,
+  code = "",
+  /** Passed: the account's two-step as it is now (`recoveryCodesLeft` after a recovery code). */
+  onPassed?: (doc: TwoStep | null) => void,
+): Promise<VerifyRefusal | null> {
   let body: Record<string, unknown> = { method, code: code.trim() };
   if (method === "passkey") {
     const options = await apiFetch("/two-step/passkey-options", { method: "POST", token, body: {} });
@@ -81,7 +87,9 @@ export async function verifyTwoStep(token: string, method: TwoStepMethod, code =
     body = { method, credential: answer.credential };
   }
   const res = await apiFetch("/two-step/verify", { method: "POST", token, body });
-  return res.status === 200 ? null : refusal(res.status, res.body);
+  if (res.status !== 200) return refusal(res.status, res.body);
+  onPassed?.((res.body as { data?: TwoStep } | null)?.data ?? null);
+  return null;
 }
 
 function refusal(status: number, body: unknown): VerifyRefusal {

@@ -68,6 +68,8 @@ export function TwoStepScreen() {
   const [codes, setCodes] = useState<string[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The app's setup refused (a wrong code, a wrong password): shown and said at the code field. */
+  const [codeError, setCodeError] = useState<string | null>(null);
   // One write at a time: a second tap before the next render is refused too.
   const running = useRef(false);
 
@@ -75,15 +77,18 @@ export function TwoStepScreen() {
   const proof: AccountProof | undefined = !first ? undefined : hasPassword ? { currentPassword: password } : { emailCode: proofCode.trim() };
   const proofReady = !first || (hasPassword ? password.length > 0 : proofCode.trim().length > 0);
 
-  const act = async (name: string, work: () => Promise<void>) => {
+  /** `at`: where the refusal is shown instead of the footer (a field, which says it itself). */
+  const act = async (name: string, work: () => Promise<void>, at?: (said: string | null) => void) => {
     if (running.current) return;
     running.current = true;
     setBusy(name);
     setError(null);
+    at?.(null);
     try {
       await work();
     } catch (e) {
       const said = e instanceof ApiError && (e.status === 422 || e.status === 409 || e.status === 429) ? serverMessage(e, tm.failed) : tm.failed;
+      if (at) return at(said);
       setError(said);
       AccessibilityInfo.announceForAccessibility(said);
     } finally {
@@ -109,10 +114,14 @@ export function TwoStepScreen() {
     });
 
   const confirmApp = () =>
-    act("confirmApp", async () => {
-      if (!setup) return;
-      added((await api.confirmTotp(setup.enrolment, code.trim(), proof)).data);
-    });
+    act(
+      "confirmApp",
+      async () => {
+        if (!setup) return;
+        added((await api.confirmTotp(setup.enrolment, code.trim(), proof)).data);
+      },
+      setCodeError,
+    );
 
   /**
    * The passkey options issued, and when: the proof went with them (a mailed
@@ -230,7 +239,7 @@ export function TwoStepScreen() {
                 <View key={f.id}>
                   <ValueRow
                     label={f.name}
-                    value={f.kind === "passkey" ? tm.kindPasskey : tm.kindTotp}
+                    value={(f.kind === "passkey" ? tm.kindPasskey : tm.kindTotp) === f.name ? undefined : f.kind === "passkey" ? tm.kindPasskey : tm.kindTotp}
                     hint={[tm.added(date(f.createdAt)), f.lastUsedAt ? tm.lastUsed(date(f.lastUsedAt)) : tm.neverUsed].join(" · ")}
                   />
                   <ButtonRow label={tm.removeLabel(f.name)} destructive busy={busy === `remove-${f.id}`} onPress={() => remove(f)} />
@@ -267,14 +276,18 @@ export function TwoStepScreen() {
                 <ButtonRow label={tm.showQr} icon="qr-code-outline" accessibilityHint={tm.showQrHint} onPress={() => setQr(setup.otpauthUri)} />
               </Section>
               <Section title={tm.setupKey}>
-                <ValueRow label={tm.setupKey} value={setup.secret.replace(/(.{4})/g, "$1 ").trim()} />
+                <ValueRow label={setup.secret.replace(/(.{4})/g, "$1 ").trim()} />
                 <ButtonRow label={tm.copyKey} icon="copy-outline" onPress={() => copy(setup.secret)} />
               </Section>
               <Section footer={tm.setupCode}>
                 <FieldRow
                   label={tm.codeLabel}
                   value={code}
-                  onChangeText={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))}
+                  onChangeText={(v) => {
+                    setCode(v.replace(/\D/g, "").slice(0, 6));
+                    setCodeError(null);
+                  }}
+                  error={codeError}
                   keyboardType="number-pad"
                   textContentType="oneTimeCode"
                   autoComplete="one-time-code"
@@ -282,14 +295,20 @@ export function TwoStepScreen() {
                 />
               </Section>
               {proofSection}
-              <Section footer={error ?? undefined}>
+              <Section>
                 <ButtonRow
                   label={busy === "confirmApp" ? tm.saving : first ? tm.enable : tm.add}
                   busy={busy === "confirmApp"}
                   disabled={code.length !== 6 || !proofReady}
                   onPress={() => void confirmApp()}
                 />
-                <ButtonRow label={tm.cancel} onPress={() => setSetup(null)} />
+                <ButtonRow
+                  label={tm.cancel}
+                  onPress={() => {
+                    setSetup(null);
+                    setCodeError(null);
+                  }}
+                />
               </Section>
             </>
           )}

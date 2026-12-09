@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "../ui/haptics";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
+import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AccessibilityInfo, Alert, AppState, Keyboard, Linking, Platform, ScrollView, StyleSheet, View, useColorScheme } from "react-native";
@@ -239,7 +240,10 @@ export function LoginScreen() {
   }, [pendingToken]);
   /** The check, and the methods read again when they were not: a refusal may have been the line. */
   const checkTwoStep = async (method: TwoStepMethod, code?: string) => {
-    const refused = await passTwoStep(method, code);
+    const passed = { left: null as number | null };
+    const refused = await passTwoStep(method, code, (doc) => (passed.left = doc?.recoveryCodesLeft ?? null));
+    // Spec D7: a recovery code spent, how many are left (none: make new ones).
+    if (!refused && method === "recoveryCode" && passed.left !== null) Alert.alert(passed.left > 0 ? tt.recoveryLeft(passed.left) : tt.recoveryNone);
     const token = pendingToken;
     // Only into the session it was read for: a sign-out or another pending session meanwhile keeps its own.
     if (refused && !twoStep && token) void readTwoStep(token).then((doc) => doc && pendingRef.current === token && setTwoStep(doc));
@@ -519,7 +523,10 @@ export function LoginScreen() {
     if (busy || resetting || leaving.current) return;
     leaving.current = true;
     void logout()
-      .then(() => show("login"))
+      .then(() => {
+        setPassword("");
+        show("login");
+      })
       .finally(() => (leaving.current = false));
   };
 
@@ -874,7 +881,7 @@ export function LoginScreen() {
       <>
         <View style={styles.titled}>
           {heading(tt.helpHeading)}
-          {intro(tt.helpIntro)}
+          {twoStep?.methods.recoveryCode !== false && intro(tt.helpIntro)}
         </View>
         {twoStep?.methods.recoveryCode !== false && (
           <Button label={tt.useRecoveryCode} variant="secondary" onPress={() => toRecovery("twoStepHelp")} disabled={resetting} />
@@ -888,7 +895,16 @@ export function LoginScreen() {
         )}
         {errorLine}
         <View style={styles.titled}>
-          <Text accessibilityRole="header" style={[styles.subheading, { color: t.text }]}>{tt.contactHeading}</Text>
+          <Text accessibilityRole="header" style={[styles.subheading, { color: t.text }]}>
+            {/* "Har du ingen af delene?" only when both ways are above it. */}
+            {twoStep?.methods.recoveryCode === false
+              ? twoStep.methods.mitid
+                ? tt.contactHeadingNoMitid
+                : tt.contactHeadingAlone
+              : twoStep?.methods.mitid
+                ? tt.contactHeading
+                : tt.contactHeadingNoCodes}
+          </Text>
           {intro(tt.contactBody)}
           <Button label={tt.contactUs} variant="secondary" onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`).catch(() => {})} disabled={resetting} />
         </View>
@@ -970,6 +986,8 @@ export function LoginScreen() {
         </View>
       </ScrollView>
 
+      {/* The two-step card's page is white (or the dark ground): the clock and icons must show on it. */}
+      {TWO_STEP_CARDS.includes(card) && <StatusBar style={dark ? "light" : "dark"} />}
       <AuthSheet
         open={card !== null}
         // Out of the two-step card is out of the pending session (OSO-2226): only its "Log ud" does that.

@@ -9,7 +9,7 @@ import { forgetVoipSubscription } from "../experiments/calls/voip";
 import { forgetDmNotifications, getPushToken, pushCapabilities, pushProblem } from "../push";
 import { takeOldLoginLinks } from "../shell/routes";
 import { apiFetch, errorCode } from "./http";
-import { isTwoStepRequired, serverSentence, verifyTwoStep, type TwoStepMethod, type VerifyRefusal } from "./twoStep";
+import { isTwoStepRequired, serverSentence, verifyTwoStep, type TwoStep, type TwoStepMethod, type VerifyRefusal } from "./twoStep";
 import { afterRead, readStoredSession } from "./storedSession";
 import { noSavedLoginsSheet } from "./savedLogins";
 import { forgetDockCounts, freshCounts, waitForFreshCounts } from "../shell/dockCounts";
@@ -141,7 +141,7 @@ type AuthApi = {
   /** A call was refused with `403 twoStepRequired`: this session is pending (the two-step card). */
   twoStepRequired: () => void;
   /** The pending session's second factor; null once it passed and the app is signed in. */
-  passTwoStep: (method: TwoStepMethod, code?: string) => Promise<VerifyRefusal | null>;
+  passTwoStep: (method: TwoStepMethod, code?: string, onPassed?: (doc: TwoStep | null) => void) => Promise<VerifyRefusal | null>;
   /** The pending session has passed some other way (MitID took two-step off): read `/me` and sign in. */
   twoStepDone: () => Promise<boolean>;
   /** The passkey sign-in (D3): the credential answering `POST /sessions/passkey/options`. */
@@ -691,7 +691,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const passTwoStep = useCallback(
-    async (method: TwoStepMethod, code?: string): Promise<VerifyRefusal | null> => {
+    async (method: TwoStepMethod, code?: string, onPassed?: (doc: TwoStep | null) => void): Promise<VerifyRefusal | null> => {
       const s = stateRef.current;
       if (s.status !== "pending") return null;
       // Passed before, `/me` not read: only `/me` again, unless the server asks for the factor once more.
@@ -699,7 +699,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const settled = await settlePass(s.token);
         if (settled !== "again") return settled;
       }
-      const refused = await verifyTwoStep(s.token, method, code);
+      const refused = await verifyTwoStep(s.token, method, code, onPassed);
       // Two-step was taken off meanwhile (a reset): nothing is asked any more.
       if (refused?.kind === "notOn") return (await twoStepDone()) ? null : { kind: "offline", message: null };
       if (refused?.kind === "signedOut") {
