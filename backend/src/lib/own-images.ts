@@ -1,5 +1,6 @@
 import { allowedUrl, type Block, type Inline } from "./body-blocks.ts";
 import { config } from "../config.ts";
+import { appUrl } from "../modules/mail/templates.ts";
 
 /**
  * PICTURES IN A BODY ONLY FROM THETA'S OWN MEDIA (OSO-2213).
@@ -47,7 +48,7 @@ export function isOwnImageSrc(src: string): boolean {
   if (/[\u0000-\u001f\u007f\\]/.test(src)) return false;
   if (!/^https?:\/\//i.test(src) && !/^\/(?!\/)/.test(src)) return false;
   const own = ownSources();
-  const u = parse(src, own.frontendUrl);
+  const u = parse(src, own.site);
   if (!u || u.username || u.password) return false;
   // `pathname` is the parsed one, so `/uploads/../api/…` is judged as `/api/…`.
   if (own.origins.includes(u.origin)) return MEDIA_PATHS.some((p) => u.pathname.startsWith(p));
@@ -55,16 +56,18 @@ export function isOwnImageSrc(src: string): boolean {
 }
 
 /** The configured sources, parsed once per `config()` (a new one after `resetConfig`). */
-let memo: { cfg: ReturnType<typeof config>; frontendUrl: string; origins: string[]; cdn: { origin: string; path: string } | null } | null = null;
+let memo: { cfg: ReturnType<typeof config>; site: string; origins: string[]; cdn: { origin: string; path: string } | null } | null = null;
 
 function ownSources(): NonNullable<typeof memo> {
   const cfg = config();
   if (memo?.cfg === cfg) return memo;
   const cdn = cfg.uploadsPublicBase ? parse(cfg.uploadsPublicBase) : null;
+  // The site's origin through the one accessor (`appUrl`, mail.test.ts).
+  const site = appUrl();
   memo = {
     cfg,
-    frontendUrl: cfg.frontendUrl,
-    origins: [cfg.frontendUrl, ...cfg.ownImageLegacyOrigins].flatMap((o) => parse(o)?.origin ?? []),
+    site,
+    origins: [site, ...cfg.ownImageLegacyOrigins].flatMap((o) => parse(o)?.origin ?? []),
     cdn: cdn ? { origin: cdn.origin, path: `${cdn.pathname.replace(/\/+$/, "")}/` } : null,
   };
   return memo;
