@@ -15,7 +15,9 @@ name: MitID tab — left unfinished, Theta killed in the background, start over
     when:
       notVisible: "(Start forfra|.*Verificér med MitID.*)"
     commands:
-      - openLink: "theta:///indstillinger/verificering"
-      - waitForAnimationToEnd:
-          timeout: 5000
+      - extendedWaitUntil:
+          visible: "Beskeder"
+          timeout: 30000
+          optional: true
+      - runFlow: _to-verification.yaml
 - runFlow: _finish.yaml
