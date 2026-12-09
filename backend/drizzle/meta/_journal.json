@@ -1352,6 +1352,20 @@
       "when": 1796796536566,
       "tag": "0192_invite_message",
       "breakpoints": true
+    },
+    {
+      "idx": 193,
+      "version": "7",
+      "when": 1796796596566,
+      "tag": "0193_group_chat_opt_in",
+      "breakpoints": true
+    },
+    {
+      "idx": 194,
+      "version": "7",
+      "when": 1796796656566,
+      "tag": "0194_group_chat_keep_writers",
+      "breakpoints": true
     }
   ]
 }

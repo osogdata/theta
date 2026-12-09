@@ -134,6 +134,7 @@ export function viewerOf(
   return {
     viewerId,
     seatState: view.viewer.state,
+    preview: view.viewer.preview,
     participantCount: view.participantCount,
     // `can.rename` reads this: a thread that HAS a name stays renameable even
     // after it shrinks below the group threshold — see the capability.
@@ -351,6 +352,7 @@ export function serializeConversation(
     unreadCount: seat.unreadCount,
     hasUnseenActivity: seat.hasUnseenActivity,
     lastReadMessageId: seat.lastReadMessageId,
+    preview: view.viewer.preview,
     can: seat.can,
   };
 }
@@ -535,6 +537,11 @@ export function serializeMessage(
   suspendedInGroup = false,
   /** For a `post_card` row: see `PostCardPayload`. */
   postCard?: PostCardPayload,
+  /**
+   * Read as a group chat's PREVIEW (drizzle/0193): no seat, so nothing here
+   * is the viewer's to do — the message routes refuse a previewer at the seat.
+   */
+  preview = false,
 ): Message {
   if (row.kind === "post_card") {
     if (!postCard) throw new Error("a post_card row was serialized without its post");
@@ -545,7 +552,7 @@ export function serializeMessage(
   // ONE PREDICATE, TWO FIELDS: `can.edit` and the `bodyMarkdown` the editor is
   // seeded from say the same thing, so a client cannot be offered an edit it
   // has no source for — or a source for an edit it may not make.
-  const editable = live && mine && row.publishedAt != null;
+  const editable = live && mine && row.publishedAt != null && !preview;
   return {
     id: row.id,
     conversationId: row.conversationId,
@@ -611,13 +618,14 @@ export function serializeMessage(
     can: {
       // The reaction routes resolve a REGULAR, non-deleted message and 404
       // otherwise, so these two are the capability form of that refusal.
-      react: live && !suspendedInGroup,
-      quote: live,
+      react: live && !suspendedInGroup && !preview,
+      // Quoting is replying, which a preview cannot.
+      quote: live && !preview,
       // AND THE AUTHOR'S ALONE (OSO-564). `DELETE /messages/{id}` refuses
       // every other seat with a 403, and a system line with a 404 — this is
       // that predicate, published. A message still held back by a transcode
       // is deletable: it is the case the route exists for.
-      delete: live && mine,
+      delete: live && mine && !preview,
       // ONE CONDITION MORE THAN `delete` (OSO-607): the message has to have
       // been delivered. Rewriting the text of one a failed transcode is
       // holding back would not release it, so `delete` stays the only way out

@@ -2272,9 +2272,9 @@ export async function notifyDirectMessage(
       ? await ensureConversationKey(ctx, input.conversationId)
       : undefined;
 
-  // ONE BATCH, NOT A notify() PER SEAT (OSO-1035): a group's chat seats every
-  // member, and four statements each inside the sender's transaction held
-  // the conversation's lock for seconds. Same decisions, same sealing, same
+  // ONE BATCH, NOT A notify() PER SEAT (OSO-1035): a group's chat can seat
+  // hundreds of members, and four statements each inside the sender's
+  // transaction held the conversation's lock for seconds. Same decisions, same sealing, same
   // held push — `notifyBatch` takes all three from `notify()`.
   await notifyBatch(
     ctx,

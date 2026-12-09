@@ -345,14 +345,17 @@ describe("two moderators removing the same post at once", () => {
 });
 
 /**
- * OSO-1030. The chat's creation seats the memberships active in its snapshot,
- * the seat trigger seats one only if the chat is in its own; a membership that
- * changes in the instant the chat is created was seen by neither. Drizzle/0098
- * serialises the two on a per-group advisory lock, and these hold one side's
- * transaction open until the other is PROVABLY waiting on that lock — the
- * unfixed version never waits, finishes first, and leaves the seat wrong.
+ * OSO-1030, under opt-in seats (drizzle/0193). The chat's creation seats only
+ * its creator, and a membership never seats anyone — but ENDING one still
+ * unseats, so the creator's own membership ending in the instant they create
+ * the chat is the race left: the creation could seat an expelled creator, or
+ * the trigger miss a seat it cannot see yet. Drizzle/0098's per-group advisory
+ * lock still serialises the two, and these hold one side's transaction open
+ * until the other is PROVABLY waiting on that lock — without it neither waits
+ * and the seat comes out wrong. (0098's header has the one deadlock it accepts,
+ * a hard delete cascading in the same instant; 40P01, retried.)
  */
-describe("a membership changing while its group's chat is created", () => {
+describe("a membership ending while its group's chat is created", () => {
   let held: postgres.Sql;
   beforeAll(() => {
     held = postgres(process.env.DATABASE_ADMIN_URL!, { max: 1, prepare: false });
@@ -397,14 +400,13 @@ describe("a membership changing while its group's chat is created", () => {
     return pending;
   }
 
-  async function scenario(status: "active" | "pending") {
-    const [owner, other] = [await createUser(), await createUser()];
+  async function scenario() {
+    const owner = await createUser();
     const group = await createGroup({ privacyLevel: "private_group" });
     await createMembership(owner.id, group.id, { role: "admin" });
-    await createMembership(other.id, group.id, { status });
-    const setStatus = (to: "active" | "expelled") => admin`
-      UPDATE memberships SET status = ${to}
-       WHERE user_id = ${other.id} AND group_id = ${group.id}`;
+    const expel = (sql: postgres.Sql | postgres.TransactionSql) => sql`
+      UPDATE memberships SET status = 'expelled'
+       WHERE user_id = ${owner.id} AND group_id = ${group.id}`;
     const createChat = async (tx: postgres.TransactionSql) => {
       await tx`SELECT set_config('app.user_id', ${String(owner.id)}, true)`;
       await tx`SELECT app_create_group_chat(${group.id})`;
@@ -413,34 +415,27 @@ describe("a membership changing while its group's chat is created", () => {
       const [row] = await admin<{ n: number }[]>`
         SELECT count(*)::int AS n FROM conversation_participants p
           JOIN conversations c ON c.id = p.conversation_id
-         WHERE c.group_id = ${group.id} AND p.user_id = ${other.id}`;
+         WHERE c.group_id = ${group.id} AND p.user_id = ${owner.id}`;
       return row?.n === 1;
     };
-    return { owner, other, group, setStatus, createChat, seated };
+    return { owner, group, expel, createChat, seated };
   }
 
-  it("seats a member approved while an admin creates the chat — approval first", async () => {
-    const { owner, other, group, seated } = await scenario("pending");
+  it("unseats a creator expelled while they create the chat — creation first", async () => {
+    const { group, expel, createChat, seated } = await scenario();
+    await race(group.id, createChat, () => expel(admin));
+    expect(await seated()).toBe(false);
+  });
+
+  it("refuses the chat to a creator expelled while they create it — expulsion first", async () => {
+    const { owner, group, expel, seated } = await scenario();
     const res = await race(
       group.id,
-      (tx) => tx`UPDATE memberships SET status = 'active'
-                  WHERE user_id = ${other.id} AND group_id = ${group.id}`,
+      (tx) => expel(tx),
       async () =>
         app.inject({ method: "PUT", url: `/api/v1/groups/${group.id}/chat`, headers: await authFor(owner.id) }),
     );
-    expect(res.statusCode, res.body).toBe(200);
-    expect(await seated()).toBe(true);
-  });
-
-  it("seats a member approved while an admin creates the chat — creation first", async () => {
-    const { group, setStatus, createChat, seated } = await scenario("pending");
-    await race(group.id, createChat, () => setStatus("active"));
-    expect(await seated()).toBe(true);
-  });
-
-  it("unseats a member expelled while an admin creates the chat", async () => {
-    const { group, setStatus, createChat, seated } = await scenario("active");
-    await race(group.id, createChat, () => setStatus("expelled"));
+    expect(res.statusCode, res.body).toBe(403);
     expect(await seated()).toBe(false);
   });
 });

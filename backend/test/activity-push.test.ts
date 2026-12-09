@@ -342,6 +342,8 @@ describe("covers", () => {
       contentReportResolved: null,
       // OSO-1643: a groupless event's discussion; the event's cover, never the host group's.
       eventPost: "event",
+      // drizzle/0194: bell only, never pushed.
+      groupChatOptIn: null,
     });
   });
 

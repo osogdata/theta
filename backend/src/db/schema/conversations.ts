@@ -81,9 +81,10 @@ export const conversations = pgTable(
     messageCount: integer().notNull().default(0),
     /**
      * THE GROUP WHOSE OWN CHAT THIS IS (OSO-1016), or NULL for an ordinary DM.
-     * Its seats are the group's active members, kept so by a trigger on
-     * `memberships` (drizzle/0097) — never by the participant routes, which
-     * refuse to add to or leave a group's chat.
+     * Its seats are the members who joined it (opt-in since drizzle/0193:
+     * `POST /conversations/{id}/join` and `/leave`), plus the group's bot; a
+     * trigger on `memberships` (drizzle/0097) takes the seat when a
+     * membership ends. The participant routes never add anyone to it.
      */
     groupId: fk().references(() => groups.id, { onDelete: "cascade" }),
     /**

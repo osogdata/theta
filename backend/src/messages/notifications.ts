@@ -108,6 +108,9 @@ export default defineMessages({
         fraud: "Svindel",
         other: "Andet ulovligt",
       })[category] ?? category,
+    /** drizzle/0194: the seat the opt-in cleanup took. */
+    groupChatOptIn: (group: string | null) =>
+      `Chatten i ${group ?? "gruppen"} er nu frivillig — deltag igen, når du vil`,
     /** Contracts §4: the app's own sentence, under its name. */
     appNotification: (app: string, text: string) => `${app}: ${text}`,
     membershipRequest: (actor: string, group: string | null) =>
@@ -303,6 +306,8 @@ export default defineMessages({
         fraud: "Fraud",
         other: "Other illegal content",
       })[category] ?? category,
+    groupChatOptIn: (group) =>
+      `The chat in ${group ?? "the group"} is now optional — join again whenever you like`,
     appNotification: (app, text) => `${app}: ${text}`,
     membershipRequest: (actor, group) =>
       group ? `${actor} is asking to join ${group}` : `${actor} is asking to join the group`,
@@ -462,6 +467,9 @@ export default defineMessages({
         fraud: "Peqquserlunneq",
         other: "Inerteqqutaasut allat",
       })[category] ?? category,
+    // drizzle/0194: unreviewed draft, shown in Danish (klPending) until a speaker has read it.
+    groupChatOptIn: (group) =>
+      `${group ? klIn(group) : "Eqimattami"} oqaloqatigiiffik piumassuseqarfiulerpoq — kissaatigigukku ilanngutiqqigit`,
     appNotification: (app, text) => `${app}: ${text}`,
     membershipRequest: (actor, group) =>
       group
@@ -646,5 +654,6 @@ export default defineMessages({
     "eventPost", "eventSeriesCreated", "seriesWhen",
     "postShared",
     "contentRemovedByTheta", "contentReportDismissed", "contentReportRemoved", "groupContentRemovedByTheta", "illegalCategory",
+    "groupChatOptIn",
   ],
 });

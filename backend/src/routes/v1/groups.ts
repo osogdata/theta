@@ -1282,8 +1282,8 @@ export async function groupCatalogueRoutes(app: FastifyInstance): Promise<void> 
           for (const rule of body.rules ?? []) {
             await groupRulesRepo.insertGroupRule(ctx, id, { title: rule.title, body: rule.body || null });
           }
-          // After `createGroup`: the chat seats the active members, and the
-          // creator's admin membership is the one that exists by now.
+          // After `createGroup`: the chat seats its creator, whose admin
+          // membership is the one that exists by now.
           if (body.chat) await groupChatRepo.createGroupChat(ctx, id);
           // After `createGroup`, so the creator's admin row in the new group
           // exists and the members-only guard admits their row in each child.

@@ -173,6 +173,19 @@ export async function createMembership(
             ${overrides.role ?? "member"})`;
 }
 
+/**
+ * `user` joins the group chat `conversationId` — `app_join_group_chat`
+ * (drizzle/0193), as they would from the chat's tab. Since 0193 nothing else
+ * seats a member but the chat's creator, so a fixture that needs seated
+ * members calls this for each.
+ */
+export async function joinAs(user: { id: number }, conversationId: number): Promise<void> {
+  await admin.begin(async (tx) => {
+    await tx`SELECT set_config('app.user_id', ${String(user.id)}, true)`;
+    await tx`SELECT app_join_group_chat(${conversationId})`;
+  });
+}
+
 export async function createPost(input: {
   groupId: number;
   authorId: number;

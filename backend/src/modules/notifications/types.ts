@@ -232,6 +232,15 @@ export const NOTIFICATION_TYPES = {
    * or not; never the staff's note. Bell only, like `groupReportResolved`.
    */
   contentReportResolved: 1037,
+  /**
+   * YOUR SEAT IN A GROUP'S CHAT WAS TAKEN WHEN IT BECAME OPT-IN — drizzle/0194.
+   * Written once, by the migration's `app_group_chat_keep_writers()`, never
+   * by `notify()`: one row per group chat a member was seated in by the old
+   * rule and never wrote in. BELL ONLY, never pushed or mailed. No actor;
+   * `group_id` is the chat's group, `data.conversation_id` the chat. Links to
+   * the group's chat tab, where they can join again.
+   */
+  groupChatOptIn: 1038,
 } as const satisfies Record<string, number>;
 
 export type NotificationTypeName = keyof typeof NOTIFICATION_TYPES;
@@ -333,6 +342,7 @@ export const WIRE_NAMES: Record<NotificationTypeName, string> = {
   contentRemovedByTheta: "content_removed_by_theta",
   groupContentRemovedByTheta: "group_content_removed_by_theta",
   contentReportResolved: "content_report_resolved",
+  groupChatOptIn: "group_chat_opt_in",
 };
 
 /**
@@ -458,6 +468,8 @@ export const BELL_TYPES: readonly NotificationTypeName[] = [
   "contentRemovedByTheta",
   "groupContentRemovedByTheta",
   "contentReportResolved",
+  // drizzle/0194: written only by the migration, never pushed: the bell is its one surface.
+  "groupChatOptIn",
   // OSO-991: pushed, so findable again. Sign-ups collapse by event
   // (GROUPABLE_BY_EVENT_TYPES).
   ...RSVP_FOLLOWING_EVENT_TYPES,
@@ -684,6 +696,7 @@ export const PREFERENCE_GROUP: Partial<
   membershipRequest: "groups",
   inviteAccepted: "groups",
   joinedViaSubGroup: "groups",
+  groupChatOptIn: "groups",
   eventCreated: "events",
   eventReminder: "events",
   eventUpdated: "events",
