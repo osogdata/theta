@@ -45,6 +45,7 @@ import { pollIsClosed } from "../modules/reactions/polls.ts";
 import type { UploadHost, UploadScope, UploadStatus } from "./uploads.ts";
 import type { PageParams } from "../http/pagination.ts";
 import type { Block } from "../lib/body-blocks.ts";
+import { matchModerationWords } from "../lib/moderation-words.ts";
 import type { DataContext } from "./context.ts";
 import { byAnonymousRootAuthorSql, rootPostIdSql } from "./thread.ts";
 
@@ -3561,10 +3562,7 @@ export async function matchedModerationWords(
     .from(moderationWords)
     .where(eq(moderationWords.groupId, groupId));
 
-  const haystack = text.toLowerCase();
-  return rows
-    .map((r) => r.word)
-    .filter((word) => word.trim() !== "" && haystack.includes(word.toLowerCase()));
+  return matchModerationWords(rows.map((r) => r.word), text);
 }
 
 /**

@@ -9,6 +9,7 @@ import { canModerate } from "../groups/access.ts";
 import { resolveMentionUserIds } from "./mentions.ts";
 import { attachmentKindFor } from "../../lib/mime.ts";
 import { describable, normalizeAltText } from "../../lib/alt-text.ts";
+import { matchModerationWords } from "../../lib/moderation-words.ts";
 import { optionDigest, pollIsClosed, renderOption } from "../reactions/polls.ts";
 import {
   extractAnonymousMarker,
@@ -644,14 +645,14 @@ export async function moderationVerdict(
   const descriptions = input.descriptions ?? [];
   const all = [input.text, ...descriptions].join("\n");
   const found = input.words
-    ? matchWords(input.words, all)
+    ? matchModerationWords(input.words, all)
     : await contentRepo.matchedModerationWords(ctx, input.groupId, all);
   const before = input.previous
-    ? matchWords(found, [input.previous.text, ...input.previous.descriptions].join("\n"))
+    ? matchModerationWords(found, [input.previous.text, ...input.previous.descriptions].join("\n"))
     : [];
   const matched = found.filter((w) => !before.includes(w));
   if (matched.length === 0) return null;
-  const inBody = matchWords(matched, input.text);
+  const inBody = matchModerationWords(matched, input.text);
   const onlyInPictures = matched.filter((w) => !inBody.includes(w));
   const reasons = [
     ...(inBody.length > 0 ? [`Matchede ord: ${inBody.join(", ")}`] : []),
@@ -669,12 +670,6 @@ export async function moderationVerdict(
  */
 export function pictureDescriptions(composed: Pick<ComposedPost, "attachments">): string[] {
   return composed.attachments.flatMap((a) => (a.altText ? [a.altText] : []));
-}
-
-/** The same matching `matchedModerationWords` does, over a list in hand. */
-function matchWords(words: string[], text: string): string[] {
-  const haystack = text.toLowerCase();
-  return words.filter((word) => word.trim() !== "" && haystack.includes(word.toLowerCase()));
 }
 
 /**

@@ -271,6 +271,14 @@ describe("a picture's description and the group's word list", () => {
     await admin`DELETE FROM moderation_words WHERE group_id = ${watched.id} AND word = 'andetord'`;
   });
 
+  it("flags a word split by an invisible character or written in fullwidth letters (OSO-2215)", async () => {
+    const split = await post(`Her står ${WORD.slice(0, 3)}​${WORD.slice(3)}`, []);
+    expect(split.statusCode).toBe(201);
+    expect(await flagsOn(split.json().data.id)).toEqual([`Matchede ord: ${WORD}`]);
+    const wide = await post("Her står ｆｏｒｂｕｄｔｏｒｄ", []);
+    expect(await flagsOn(wide.json().data.id)).toEqual([`Matchede ord: ${WORD}`]);
+  });
+
   it("leaves a clean description alone", async () => {
     const id = await upload(owner.id, { type: "group", id: watched.id });
     const res = await post("", [{ uploadId: id, altText: "En kat" }]);
