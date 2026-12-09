@@ -10,6 +10,7 @@ import {
   memberships,
   userProfiles,
   users,
+  verifiedNames,
   type ProfileLinkRow,
 } from "../db/schema/index.ts";
 import { conversationVisible, groupVisible } from "../db/visibility.ts";
@@ -316,6 +317,7 @@ const summaryColumns = {
   name: users.name,
   avatarUploadId: users.avatarUploadId,
   isBot: users.isBot,
+  nameVerified: users.nameVerified,
 };
 
 /** A row shaped exactly like the summary, before the avatar is built. */
@@ -324,6 +326,7 @@ interface SummaryRow {
   name: string | null;
   avatarUploadId: number | null;
   isBot: boolean;
+  nameVerified: boolean;
 }
 
 /**
@@ -348,6 +351,7 @@ function toUserSummary(row: SummaryRow): UserSummary {
     // opaque handle (every migrated account's letter avatar said "1").
     avatar: avatarObject({ name: displayName(row), avatarUploadId: row.avatarUploadId }),
     isBot: row.isBot,
+    nameVerified: row.nameVerified,
   };
 }
 
@@ -446,6 +450,10 @@ export interface UserProfileRow {
   /** The live "Verificeret af Theta" grant's time (OSO-1577), or null. */
   thetaVerifiedAt: Date | null;
   isBot: boolean;
+  nameVerified: boolean;
+  /** The confirmed name's legal name and source (drizzle/0195), or nulls. */
+  verifiedLegalName: string | null;
+  verifiedNameSource: string | null;
 }
 
 export async function findUserProfileById(
@@ -469,9 +477,13 @@ export async function findUserProfileById(
       mitIdVerifiedAt: userProfiles.verifiedAt,
       thetaVerifiedAt: thetaVerifiedAtOf(USERS_ID),
       isBot: users.isBot,
+      nameVerified: users.nameVerified,
+      verifiedLegalName: verifiedNames.legalName,
+      verifiedNameSource: verifiedNames.source,
     })
     .from(users)
     .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
+    .leftJoin(verifiedNames, eq(verifiedNames.userId, users.id))
     .where(and(eq(users.id, id), isNull(users.deletedAt)))
     .limit(1);
 

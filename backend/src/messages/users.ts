@@ -32,6 +32,17 @@ export default defineMessages({
     searchPerTypeNoCursor: "perType giver én side og kan ikke bladres med cursor.",
     nameChangeCooldown: (day: string) =>
       `Du kan kun ændre dit navn én gang om måneden. Du kan ændre det igen fra ${day}.`,
+    nameIsVerified:
+      "Dit navn er bekræftet. Du skifter det ved at vælge andre dele af dit navn under Indstillinger › Verificering, eller ved at slå Bekræftet navn fra.",
+    verifiedNameNotOn: "Bekræftet navn er ikke slået til.",
+    verifiedNameBadPick: "Vælg et fornavn og et efternavn, der kommer efter det, fra dit navn.",
+    verifiedNameOneWord: "Dit navn har kun ét ord. Der skal være mindst to at vælge imellem.",
+    verifiedNameExpired: "Det tog for lang tid. Bekræft med MitID igen.",
+    verifiedNameOtherMitid: "Brug den MitID, din konto er verificeret med.",
+    verifiedNameNotMitidVerified: "Din konto skal være verificeret med MitID først.",
+    verifiedNameNoName: "MitID sendte ikke dit navn. Prøv igen om lidt.",
+    verifiedNameNotThetaVerified: "Kontoen er ikke verificeret af Theta. Et navn fra MitID slår personen selv til.",
+    verifiedNameLegalNameInvalid: "Skriv det fulde navn, som det står på legitimationen, med mindst to ord.",
   },
   en: {
     inGroupOrMessageable: "Provide either inGroup or messageableBy.",
@@ -63,6 +74,17 @@ export default defineMessages({
     searchPerTypeNoCursor: "perType returns a single page and cannot be paged with a cursor.",
     nameChangeCooldown: (day) =>
       `You can only change your name once a month. You can change it again from ${day}.`,
+    nameIsVerified:
+      "Your name is confirmed. You change it by picking other parts of your name under Settings › Verification, or by turning Confirmed name off.",
+    verifiedNameNotOn: "Confirmed name is not turned on.",
+    verifiedNameBadPick: "Pick a first name, and a last name that comes after it, from your name.",
+    verifiedNameOneWord: "Your name has only one word. There must be at least two to pick from.",
+    verifiedNameExpired: "That took too long. Confirm with MitID again.",
+    verifiedNameOtherMitid: "Use the MitID your account is verified with.",
+    verifiedNameNotMitidVerified: "Your account must be verified with MitID first.",
+    verifiedNameNoName: "MitID did not send your name. Try again in a moment.",
+    verifiedNameNotThetaVerified: "The account is not verified by Theta. A name from MitID is turned on by the person themself.",
+    verifiedNameLegalNameInvalid: "Enter the full name as it is on the ID, with at least two words.",
   },
   kl: {
     inGroupOrMessageable: "inGroup imaluunniit messageableBy taaguk.",
@@ -94,7 +116,20 @@ export default defineMessages({
     searchPerTypeNoCursor: "perType quppernermik ataatsimik tunniussivoq, cursor atorlugu qupperneqarsinnaanngilaq.",
     nameChangeCooldown: (day) =>
       `Du kan kun ændre dit navn én gang om måneden. Du kan ændre det igen fra ${day}.`,
+    nameIsVerified:
+      "Dit navn er bekræftet. Du skifter det ved at vælge andre dele af dit navn under Indstillinger › Verificering, eller ved at slå Bekræftet navn fra.",
+    verifiedNameNotOn: "Bekræftet navn er ikke slået til.",
+    verifiedNameBadPick: "Vælg et fornavn og et efternavn, der kommer efter det, fra dit navn.",
+    verifiedNameOneWord: "Dit navn har kun ét ord. Der skal være mindst to at vælge imellem.",
+    verifiedNameExpired: "Det tog for lang tid. Bekræft med MitID igen.",
+    verifiedNameOtherMitid: "Brug den MitID, din konto er verificeret med.",
+    verifiedNameNotMitidVerified: "Din konto skal være verificeret med MitID først.",
+    verifiedNameNoName: "MitID sendte ikke dit navn. Prøv igen om lidt.",
+    verifiedNameNotThetaVerified: "Kontoen er ikke verificeret af Theta. Et navn fra MitID slår personen selv til.",
+    verifiedNameLegalNameInvalid: "Skriv det fulde navn, som det står på legitimationen, med mindst to ord.",
   },
   // Greenlandic not yet reviewed: shown in Danish.
-  klPending: ["nameChangeCooldown", "soleGroupAdmin", "soleAdminGroupHasSubGroups"],
+  klPending: [
+    "nameIsVerified", "verifiedNameNotOn", "verifiedNameBadPick", "verifiedNameOneWord", "verifiedNameExpired", "verifiedNameOtherMitid", "verifiedNameNotMitidVerified", "verifiedNameNoName", "verifiedNameNotThetaVerified", "verifiedNameLegalNameInvalid",
+    "nameChangeCooldown", "soleGroupAdmin", "soleAdminGroupHasSubGroups"],
 });

@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { AuthUser } from "../../auth/session.ts";
 import type { DataContext } from "../../data/context.ts";
 import type { VerificationMethod } from "../../data/identity-verification.ts";
-import { authRepo, dmsRepo, groupsRepo, identityVerificationRepo, notificationsRepo, personalInvitesRepo, userFeaturesRepo, usersRepo } from "../../data/index.ts";
+import { authRepo, dmsRepo, groupsRepo, identityVerificationRepo, notificationsRepo, personalInvitesRepo, userFeaturesRepo, usersRepo, verifiedNamesRepo } from "../../data/index.ts";
 import { AUTHENTICATED, defineRoute, VIEWER_SCOPED } from "../../http/define-route.ts";
 import { ok, unchanged } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
@@ -155,7 +155,7 @@ export async function buildMe(
    */
   verification?: VerificationMethod | null,
 ): Promise<Me> {
-  const [unreadNotifications, dm, grants, invitation, groupActivity, hasPassword, dmSharedGroupsOnly, verified, nameAvailableAt] =
+  const [unreadNotifications, dm, grants, invitation, groupActivity, hasPassword, dmSharedGroupsOnly, verified, nameAvailableAt, verifiedName] =
     await Promise.all([
       notificationsRepo.unreadNotificationCount(ctx, user.id),
       dmsRepo.unreadSummary(ctx),
@@ -166,6 +166,7 @@ export async function buildMe(
       usersRepo.findDmSharedGroupsOnly(ctx, user.id),
       verification === undefined ? identityVerificationRepo.methodOf(ctx, user.id) : verification,
       authRepo.nameChangeAvailableAtOf(ctx, user.id),
+      verifiedNamesRepo.verifiedNameOf(ctx, user.id),
     ]);
 
   return {
@@ -179,6 +180,7 @@ export async function buildMe(
     firstName: user.firstName,
     lastName: user.lastName,
     nameChangeAvailableAt: nameAvailableAt?.toISOString() ?? null,
+    verifiedName: verifiedName ? { legalName: verifiedName.legalName, source: verifiedName.source } : null,
     email: user.email,
     hasPassword,
     avatar: avatarObject({

@@ -180,15 +180,22 @@ const DAY_MS = 86_400_000;
  * had stamps `name_changed_at`, and another change before the wait is over
  * writes nothing and answers when it may: `{ availableAt }`. Naming an
  * unnamed account, or sending the name it already has, is not a change.
+ * While a confirmed name is on, free text is refused: `{ verifiedNameOn }`.
  */
 export async function setUserName(
   ctx: DataContext,
   userId: number,
   parts: { firstName?: string | null | undefined; lastName?: string | null | undefined },
   now: Date = new Date(),
-): Promise<{ changed: boolean } | { availableAt: Date }> {
+  options: { allowWhileVerified?: boolean } = {},
+): Promise<{ changed: boolean } | { availableAt: Date } | { verifiedNameOn: true }> {
   const [current] = await ctx.tx
-    .select({ firstName: users.firstName, lastName: users.lastName, nameChangedAt: users.nameChangedAt })
+    .select({
+      firstName: users.firstName,
+      lastName: users.lastName,
+      nameChangedAt: users.nameChangedAt,
+      nameVerified: users.nameVerified,
+    })
     .from(users)
     .where(eq(users.id, userId))
     .for("update");
@@ -200,6 +207,9 @@ export async function setUserName(
   if (parts.firstName !== undefined && !same(parts.firstName, current.firstName)) patch.firstName = parts.firstName;
   if (parts.lastName !== undefined && !same(parts.lastName, current.lastName)) patch.lastName = parts.lastName;
   if (Object.keys(patch).length === 0) return { changed: false };
+  // A confirmed name (drizzle/0195) is changed by picking other words of the
+  // legal name, never by free text: `verified-names.ts` passes the option.
+  if (current.nameVerified && !options.allowWhileVerified) return { verifiedNameOn: true };
 
   const hadName = current.firstName != null || current.lastName != null;
   if (hadName) {
@@ -1413,6 +1423,16 @@ export async function countProfilePosts(
  * mine" and then "is it somebody else's"). The caller compares the id it gets
  * back with its own, which cannot drift out of step the way two predicates can.
  */
+/** The identity hash this account is verified with, or `null`. */
+export async function mitidCprHashOf(ctx: DataContext, userId: number): Promise<string | null> {
+  const rows = await ctx.tx
+    .select({ hash: userProfiles.mitidCprHash })
+    .from(userProfiles)
+    .where(eq(userProfiles.userId, userId))
+    .limit(1);
+  return rows[0]?.hash ?? null;
+}
+
 export async function findUserIdByCprHash(
   ctx: DataContext,
   cprHash: string,

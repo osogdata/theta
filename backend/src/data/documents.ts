@@ -51,6 +51,7 @@ export interface DocumentRow {
   uploaderId: number | null;
   uploaderName: string | null;
   uploaderAvatarUploadId: number | null;
+  uploaderNameVerified: boolean | null;
   /** The folder it sits in, or `null` for the loose list. OSO-716. */
   folder: { id: number; name: string } | null;
   createdAt: Date;
@@ -90,6 +91,7 @@ const columns = {
   uploaderId: users.id,
   uploaderName: users.name,
   uploaderAvatarUploadId: users.avatarUploadId,
+  uploaderNameVerified: users.nameVerified,
   folderId: documents.folderId,
   folderName: documentFolders.name,
   createdAt: documents.createdAt,

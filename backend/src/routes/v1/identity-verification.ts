@@ -3,13 +3,14 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { config } from "../../config.ts";
 import type { DataContext } from "../../data/context.ts";
-import { bannedIdentitiesRepo, cooldownsRepo, identityVerificationRepo, usersRepo } from "../../data/index.ts";
+import { bannedIdentitiesRepo, cooldownsRepo, identityVerificationRepo, usersRepo, verifiedNamesRepo } from "../../data/index.ts";
 import { AUTHENTICATED, defineRoute, STAFF } from "../../http/define-route.ts";
 import { ok } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
 import { requireSiteAdmin } from "../../http/site-admin.ts";
 import { t } from "../../lib/i18n.ts";
 import adminMessages from "../../messages/admin.ts";
+import userMessages from "../../messages/users.ts";
 import authMessages from "../../messages/auth.ts";
 import { emailsEnabled } from "../../modules/mail/index.ts";
 import { groupSummary } from "../../modules/groups/serialize.ts";
@@ -30,6 +31,7 @@ import {
   VerificationCompletedSchema,
   VerificationRequestSchema,
 } from "../../schemas/identity-verification.ts";
+import { AdminVerifiedNameBodySchema } from "../../schemas/verified-names.ts";
 import { reportError } from "../../sentry.ts";
 import { completeHeld } from "./verification-completion.ts";
 
@@ -108,11 +110,12 @@ export async function adminUserVerification(
   ctx: DataContext,
   userId: number,
 ): Promise<z.infer<typeof AdminUserVerificationSchema>> {
-  const [mitIdVerifiedAt, grant, request, cooldowns] = await Promise.all([
+  const [mitIdVerifiedAt, grant, request, cooldowns, verifiedName] = await Promise.all([
     identityVerificationRepo.mitIdVerifiedAt(ctx, userId),
     identityVerificationRepo.findLiveGrant(ctx, userId),
     identityVerificationRepo.findOpenRequest(ctx, userId),
     cooldownsRepo.cooldownsOf(ctx, userId),
+    verifiedNamesRepo.verifiedNameOf(ctx, userId),
   ]);
   const granter =
     grant?.grantedById == null ? null : await usersRepo.findUserById(ctx, grant.grantedById);
@@ -133,6 +136,7 @@ export async function adminUserVerification(
         }
       : null,
     request: request ? wireRequest(request) : null,
+    verifiedName: verifiedName ? { legalName: verifiedName.legalName, source: verifiedName.source } : null,
     cooldowns: {
       nameAvailableAt: iso(cooldowns.nameAvailableAt),
       mitidMoveAvailableAt: iso(cooldowns.mitidMoveAvailableAt),
@@ -523,8 +527,8 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
       "move their MitID to another account, once in 30 days. `kind` `name` " +
       "lifts the first now, `mitid_move` the second (on the identity the " +
       "person holds or last held). `note` says why and is kept with who did " +
-      "it, in the person card's `cooldowns.resets`. Lifting a wait that is " +
-      "not running is harmless and still recorded. Answers the person's " +
+      "it, in the person card's `cooldowns.resets`. A wait that is not " +
+      "running on this account is `422` and not recorded. Answers the person's " +
       "verification as `GET /admin/users/lookup` shows it.",
     schema: { params: AdminUserIdParams, body: ResetCooldownBodySchema },
     response: { data: AdminUserVerificationSchema },
@@ -546,6 +550,51 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
             expected: true,
           });
         }
+        return adminUserVerification(ctx, userId);
+      });
+      return ok(result);
+    },
+  });
+
+  defineRoute(app, {
+    method: "PUT",
+    url: "/admin/users/:id/verified-name",
+    visibility: STAFF,
+    tier: "internal",
+    summary: "Bekræft navnet på en person, Theta har verificeret.",
+    description:
+      "Site admins only (drizzle/0195). For a person verified by Theta in a " +
+      "meeting who asked for a confirmed name: `legalName` as it is on the " +
+      "ID shown, at least two words. Turns the confirmed name on at once, " +
+      "showing the first and the last word; the person can pick other words " +
+      "in their settings. A MitID-verified person turns it on themself. " +
+      "Answers the person's verification as `GET /admin/users/lookup` shows it.",
+    schema: { params: AdminUserIdParams, body: AdminVerifiedNameBodySchema },
+    response: { data: AdminUserVerificationSchema },
+    handler: async (request) => {
+      const admin = requireAdmin(request);
+      const userId = request.params.id;
+      const result = await request.data(async (ctx) => {
+        const user = await usersRepo.findUserById(ctx, userId);
+        if (!user) throw new Problem("notFound");
+        if (!(await identityVerificationRepo.findLiveGrant(ctx, userId))) {
+          throw new Problem("validationFailed", { message: t(userMessages).verifiedNameNotThetaVerified, expected: true });
+        }
+        const words = verifiedNamesRepo.legalNameWords(request.body.legalName);
+        const pick = verifiedNamesRepo.defaultPick(words);
+        if (!pick) {
+          throw new Problem("validationFailed", {
+            message: t(userMessages).verifiedNameLegalNameInvalid,
+            fields: [{ path: "legalName", code: "validationFailed", message: t(userMessages).verifiedNameLegalNameInvalid }],
+          });
+        }
+        await verifiedNamesRepo.turnOnVerifiedName(ctx, {
+          userId,
+          legalName: request.body.legalName,
+          source: "theta",
+          setById: admin.id,
+          ...pick,
+        });
         return adminUserVerification(ctx, userId);
       });
       return ok(result);

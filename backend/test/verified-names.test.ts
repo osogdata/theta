@@ -1,0 +1,258 @@
+import { createSign, generateKeyPairSync, randomUUID } from "node:crypto";
+import type { FastifyInstance } from "fastify";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { resetConfig } from "../src/config.ts";
+import { resetAuthEnv } from "../src/modules/auth/env.ts";
+import { clearJwksCache } from "../src/modules/auth/jwt.ts";
+import { defaultPick, isValidPick, legalNameWords } from "../src/data/verified-names.ts";
+import { openVerifiedName, sealVerifiedName } from "../src/modules/auth/verified-name-token.ts";
+import { buildServer } from "../src/server.ts";
+import { admin, closeFactories, createUser, type SeededUser } from "./factories.ts";
+import { signIn } from "./groups-factories.ts";
+import { installMailOutbox, restoreMailOutbox } from "./mail-helpers.ts";
+
+/**
+ * "NAVN BEKRÆFTET" (drizzle/0195).
+ *
+ * Pinned: MitID's legal name comes back as words and a sealed token, for
+ * THIS account's own identity only, and nothing is stored until the pick is
+ * saved; the shown name is a word and a later word; turning on starts no
+ * wait, re-picking and turning off do; free text is refused while on; the
+ * legal name goes with its MitID (unbind, takeover) or Theta grant (revoke);
+ * staff confirm a Theta-verified person's name; every name carries the flag,
+ * and the legal name is only on the profile and `Me`.
+ */
+
+const CLIENT = { "x-theta-client": "theta-test/1.0" };
+const DOMAIN = "theta-verified-names.criipto.id";
+const CLIENT_ID = "urn:theta:test";
+const MITID_SECRET = "test-verified-names-secret";
+const KID = "verified-names-key";
+const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const JWKS = {
+  keys: [{ ...(publicKey.export({ format: "jwk" }) as Record<string, unknown>), kid: KID, use: "sig", alg: "RS256" }],
+};
+const b64 = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString("base64url");
+
+function idToken(sub: string, claims: Record<string, unknown> = { birthdate: "1980-01-01", name: "Niels Ørbæk Chemnitz" }): string {
+  const head = b64({ alg: "RS256", typ: "JWT", kid: KID });
+  const now = Math.floor(Date.now() / 1000);
+  const body = b64({ iss: `https://${DOMAIN}`, aud: CLIENT_ID, sub, exp: now + 300, iat: now, ...claims });
+  const signer = createSign("RSA-SHA256");
+  signer.update(`${head}.${body}`);
+  signer.end();
+  return `${head}.${body}.${signer.sign(privateKey).toString("base64url")}`;
+}
+
+let app: FastifyInstance;
+let realFetch: typeof fetch;
+let staff: SeededUser;
+
+beforeAll(async () => {
+  process.env.IDURA_DOMAIN = DOMAIN;
+  process.env.IDURA_CLIENT_ID = CLIENT_ID;
+  process.env.IDURA_CPR_HMAC_SECRET = MITID_SECRET;
+  resetConfig();
+  resetAuthEnv();
+  clearJwksCache();
+  realFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: unknown) =>
+    String(input) === `https://${DOMAIN}/.well-known/jwks.json`
+      ? new Response(JSON.stringify(JWKS), { status: 200, headers: { "content-type": "application/json" } })
+      : new Response("not found", { status: 404 })) as typeof fetch;
+  app = await buildServer();
+  await app.ready();
+  installMailOutbox();
+  staff = await createUser({ name: "Platform Admin", admin: true });
+  await admin`INSERT INTO user_profiles (user_id, verified_at) VALUES (${staff.id}, now())`;
+});
+
+afterAll(async () => {
+  globalThis.fetch = realFetch;
+  for (const key of ["IDURA_DOMAIN", "IDURA_CLIENT_ID", "IDURA_CPR_HMAC_SECRET"]) delete process.env[key];
+  resetConfig();
+  resetAuthEnv();
+  restoreMailOutbox();
+  await app.close();
+  await closeFactories();
+});
+
+async function call(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, userId: number, payload?: unknown) {
+  return app.inject({
+    method,
+    url: `/api/v1${url}`,
+    headers: { ...CLIENT, cookie: await signIn(userId), "idempotency-key": randomUUID() },
+    ...(payload === undefined ? {} : { payload: payload as object }),
+  });
+}
+
+const verify = (userId: number, sub: string, claims?: Record<string, unknown>) =>
+  call("POST", "/me/identity-verification", userId, { idToken: idToken(sub, claims) });
+
+const put = (userId: number, payload: unknown) => call("PUT", "/me/verified-name", userId, payload);
+const offer = (userId: number, sub: string, claims?: Record<string, unknown>) =>
+  call("POST", "/me/verified-name/mitid", userId, { idToken: idToken(sub, claims) });
+
+async function nameOf(userId: number) {
+  const [row] = await admin<{ first_name: string | null; last_name: string | null; name_verified: boolean; name_changed_at: Date | null }[]>`
+    SELECT first_name, last_name, name_verified, name_changed_at FROM users WHERE id = ${userId}`;
+  return row!;
+}
+async function legalNameOf(userId: number): Promise<string | null> {
+  const [row] = await admin<{ legal_name: string }[]>`SELECT legal_name FROM verified_names WHERE user_id = ${userId}`;
+  return row?.legal_name ?? null;
+}
+
+/** A MitID-verified account with its confirmed name on: "Ørbæk Chemnitz" shown. */
+async function confirmedPerson(sub = `vn-${randomUUID()}`) {
+  const user = await createUser({ name: "Niels Chemnitz" });
+  expect((await verify(user.id, sub)).statusCode).toBe(201);
+  const got = await offer(user.id, sub);
+  expect(got.statusCode, got.body).toBe(201);
+  const { token, words } = JSON.parse(got.body).data as { token: string; words: string[] };
+  expect(words).toEqual(["Niels", "Ørbæk", "Chemnitz"]);
+  const on = await put(user.id, { token, first: 1, last: 2 });
+  expect(on.statusCode, on.body).toBe(200);
+  return { user, sub };
+}
+
+describe("words and picks", () => {
+  it("splits on whitespace, keeps hyphens, and picks a word and a later word", () => {
+    expect(legalNameWords("  Anne-Marie   Ib  Hansen ")).toEqual(["Anne-Marie", "Ib", "Hansen"]);
+    const words = ["Anne-Marie", "Ib", "Hansen"];
+    expect(isValidPick(words, 0, 2)).toBe(true);
+    expect(isValidPick(words, 1, 2)).toBe(true);
+    expect(isValidPick(words, 0, 1)).toBe(true);
+    expect(isValidPick(words, 2, 2)).toBe(false);
+    expect(isValidPick(words, 2, 1)).toBe(false);
+    expect(isValidPick(words, 0, 3)).toBe(false);
+    expect(defaultPick(words)).toEqual({ first: 0, last: 2 });
+    expect(defaultPick(["Madonna"])).toBeNull();
+  });
+
+  it("opens only its own sealed token, untampered and in time", () => {
+    const token = sealVerifiedName("s", { userId: 7, legalName: "A B" });
+    expect(openVerifiedName("s", token)).toEqual({ userId: 7, legalName: "A B" });
+    expect(openVerifiedName("other", token)).toBeNull();
+    expect(openVerifiedName("s", token.slice(0, -2) + "xx")).toBeNull();
+    expect(openVerifiedName("s", token, Date.now() + 11 * 60_000)).toBeNull();
+  });
+});
+
+describe("turning a confirmed name on with MitID", () => {
+  it("stores nothing until the pick, then shows the picked words with no wait", async () => {
+    const user = await createUser({ name: "Niels Chemnitz" });
+    const sub = `vn-${randomUUID()}`;
+    expect((await verify(user.id, sub)).statusCode).toBe(201);
+    const got = await offer(user.id, sub);
+    expect(got.statusCode, got.body).toBe(201);
+    expect(await legalNameOf(user.id)).toBeNull();
+
+    const { token } = JSON.parse(got.body).data as { token: string };
+    expect((await put(user.id, { token, first: 2, last: 1 })).statusCode).toBe(422);
+    const on = await put(user.id, { token, first: 0, last: 1 });
+    expect(on.statusCode, on.body).toBe(200);
+    expect(JSON.parse(on.body).data).toEqual({ legalName: "Niels Ørbæk Chemnitz", source: "mitid" });
+    expect(await nameOf(user.id)).toMatchObject({ first_name: "Niels", last_name: "Ørbæk", name_verified: true, name_changed_at: null });
+  });
+
+  it("refuses another identity's token, an account with no MitID, another account's token, and a name of one word", async () => {
+    const user = await createUser();
+    const sub = `vn-${randomUUID()}`;
+    expect((await offer(user.id, sub)).statusCode).toBe(422);
+    expect((await verify(user.id, sub)).statusCode).toBe(201);
+    expect((await offer(user.id, `other-${randomUUID()}`)).statusCode).toBe(422);
+    expect((await offer(user.id, sub, { birthdate: "1980-01-01", name: "Madonna" })).statusCode).toBe(422);
+    const missing = await offer(user.id, sub, { birthdate: "1980-01-01" });
+    expect(missing.statusCode).toBe(422);
+
+    const { token } = JSON.parse((await offer(user.id, sub)).body).data as { token: string };
+    const other = await createUser();
+    expect((await put(other.id, { token, first: 0, last: 2 })).statusCode).toBe(422);
+    expect(await legalNameOf(other.id)).toBeNull();
+  });
+});
+
+describe("while a confirmed name is on", () => {
+  it("refuses free text, lets other words be picked once in 30 days, and turning off starts the wait", async () => {
+    const { user } = await confirmedPerson();
+    const free = await call("PATCH", "/me", user.id, { firstName: "Hr" });
+    expect(free.statusCode).toBe(422);
+
+    const repicked = await put(user.id, { first: 0, last: 2 });
+    expect(repicked.statusCode, repicked.body).toBe(200);
+    expect(await nameOf(user.id)).toMatchObject({ first_name: "Niels", last_name: "Chemnitz" });
+    expect((await put(user.id, { first: 0, last: 1 })).statusCode).toBe(409);
+
+    await admin`UPDATE users SET name_changed_at = NULL WHERE id = ${user.id}`;
+    expect((await call("DELETE", "/me/verified-name", user.id)).statusCode).toBe(204);
+    const off = await nameOf(user.id);
+    expect(off).toMatchObject({ first_name: "Niels", last_name: "Chemnitz", name_verified: false });
+    expect(off.name_changed_at).not.toBeNull();
+    expect(await legalNameOf(user.id)).toBeNull();
+    expect((await put(user.id, { first: 0, last: 1 })).statusCode).toBe(422);
+  });
+
+  it("goes with its MitID: unbound or taken over, the legal name is deleted and the shown name kept", async () => {
+    const { user } = await confirmedPerson();
+    expect((await call("DELETE", "/me/identity-verification", user.id)).statusCode).toBe(204);
+    expect(await legalNameOf(user.id)).toBeNull();
+    expect(await nameOf(user.id)).toMatchObject({ first_name: "Ørbæk", last_name: "Chemnitz", name_verified: false, name_changed_at: null });
+
+    const second = await confirmedPerson();
+    const taker = await createUser();
+    const refused = await verify(taker.id, second.sub);
+    const token = JSON.parse(refused.body).error.takeover.token as string;
+    expect((await call("POST", "/me/identity-verification/takeover", taker.id, { token })).statusCode).toBe(201);
+    expect(await legalNameOf(second.user.id)).toBeNull();
+    expect((await nameOf(second.user.id)).name_verified).toBe(false);
+  });
+});
+
+describe("a Theta-verified person's name, typed by staff", () => {
+  it("is staff only, Theta-grant only, on at once with the first and last word, and goes with a revoke", async () => {
+    const person = await createUser({ name: "Bo Hansen" });
+    const route = `/admin/users/${person.id}/verified-name`;
+    expect((await call("PUT", route, staff.id, { legalName: "Bo Erik Hansen" })).statusCode).toBe(422);
+
+    const granted = await call("PUT", `/admin/users/${person.id}/theta-verification`, staff.id, {
+      note: "Pas vist i møde",
+      confirmedAdult: true,
+    });
+    expect(granted.statusCode, granted.body).toBe(200);
+    expect((await call("PUT", route, person.id, { legalName: "Bo Erik Hansen" })).statusCode).toBe(403);
+    expect((await call("PUT", route, staff.id, { legalName: "Bo" })).statusCode).toBe(422);
+
+    const set = await call("PUT", route, staff.id, { legalName: " Bo  Erik Hansen " });
+    expect(set.statusCode, set.body).toBe(200);
+    expect(JSON.parse(set.body).data.verifiedName).toEqual({ legalName: "Bo Erik Hansen", source: "theta" });
+    expect(await nameOf(person.id)).toMatchObject({ first_name: "Bo", last_name: "Hansen", name_verified: true });
+
+    // The person picks other words themself.
+    expect((await put(person.id, { first: 1, last: 2 })).statusCode).toBe(200);
+
+    expect((await call("DELETE", `/admin/users/${person.id}/theta-verification`, staff.id)).statusCode).toBe(200);
+    expect(await legalNameOf(person.id)).toBeNull();
+  });
+});
+
+describe("what others see", () => {
+  it("every name carries the flag; the legal name is on the profile and Me only", async () => {
+    const { user } = await confirmedPerson();
+    const viewer = await createUser();
+    await admin`INSERT INTO user_profiles (user_id, verified_at) VALUES (${viewer.id}, now()) ON CONFLICT DO NOTHING`;
+
+    const profile = await call("GET", `/users/${user.id}`, viewer.id);
+    expect(profile.statusCode, profile.body).toBe(200);
+    expect(JSON.parse(profile.body).data.verifiedName).toEqual({ legalName: "Niels Ørbæk Chemnitz", source: "mitid" });
+
+    const me = JSON.parse((await call("GET", "/me", user.id)).body).data;
+    expect(me.verifiedName).toEqual({ legalName: "Niels Ørbæk Chemnitz", source: "mitid" });
+
+    const found = await call("GET", `/users?q=${encodeURIComponent("Ørbæk")}&messageableBy=me`, viewer.id);
+    expect(found.statusCode, found.body).toBe(200);
+    const hit = (JSON.parse(found.body).data as { id: number; nameVerified: boolean }[]).find((u) => u.id === user.id);
+    expect(hit?.nameVerified).toBe(true);
+    expect(found.body).not.toContain("Niels Ørbæk Chemnitz");
+  });
+});

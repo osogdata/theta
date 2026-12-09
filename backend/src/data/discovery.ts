@@ -496,6 +496,7 @@ export async function adminTopUsers(
     id: number;
     name: string | null;
     avatarUploadId: number | null;
+    nameVerified: boolean;
     postCount: number;
   }[]
 > {
@@ -503,13 +504,20 @@ export async function adminTopUsers(
     id: string;
     name: string | null;
     avatar_upload_id: string | null;
+    name_verified: boolean | null;
     post_count: string;
-  }>(sql`SELECT * FROM app_admin_stat_top_users(${days}, ${limit})`);
+  }>(
+    sql`SELECT t.id, t.name, t.avatar_upload_id, t.post_count, u.name_verified
+          FROM app_admin_stat_top_users(${days}, ${limit}) WITH ORDINALITY t
+          LEFT JOIN users u ON u.id = t.id
+         ORDER BY t.ordinality`,
+  );
 
   return rows.map((row) => ({
     id: Number(row.id),
     name: row.name,
     avatarUploadId: row.avatar_upload_id == null ? null : Number(row.avatar_upload_id),
+    nameVerified: row.name_verified ?? false,
     postCount: Number(row.post_count),
   }));
 }
@@ -562,6 +570,7 @@ export async function adminNewUsers(
     id: number;
     name: string | null;
     avatarUploadId: number | null;
+    nameVerified: boolean;
     createdAt: Date;
   }[]
 > {
@@ -569,13 +578,20 @@ export async function adminNewUsers(
     id: string;
     name: string | null;
     avatar_upload_id: string | null;
+    name_verified: boolean | null;
     created_at: Date;
-  }>(sql`SELECT * FROM app_admin_stat_new_users(${limit})`);
+  }>(
+    sql`SELECT t.id, t.name, t.avatar_upload_id, t.created_at, u.name_verified
+          FROM app_admin_stat_new_users(${limit}) WITH ORDINALITY t
+          LEFT JOIN users u ON u.id = t.id
+         ORDER BY t.ordinality`,
+  );
 
   return rows.map((row) => ({
     id: Number(row.id),
     name: row.name,
     avatarUploadId: row.avatar_upload_id == null ? null : Number(row.avatar_upload_id),
+    nameVerified: row.name_verified ?? false,
     createdAt: new Date(row.created_at),
   }));
 }
@@ -1142,6 +1158,7 @@ export interface SearchHitRow {
   authorName: string | null;
   authorAvatarUploadId: number | null;
   authorIsBot: boolean | null;
+  authorNameVerified: boolean | null;
   isAnonymous: boolean;
   /** The post's group's cover, or the group's own. Null for an event. */
   coverImageId: number | null;
@@ -1423,6 +1440,7 @@ export async function searchRanked(
              au.name AS author_name,
              au.avatar_upload_id::bigint AS author_avatar_upload_id,
              au.is_bot AS author_is_bot,
+             au.name_verified AS author_name_verified,
              p.is_anonymous AS is_anonymous,
              pg.cover_image_id::bigint AS cover_image_id,
              ${comments ? sql`rp.id::bigint` : sql`NULL::bigint`} AS root_id,
@@ -1490,6 +1508,7 @@ export async function searchRanked(
              NULL::text AS author_name,
              NULL::bigint AS author_avatar_upload_id,
              NULL::boolean AS author_is_bot,
+             NULL::boolean AS author_name_verified,
              false AS is_anonymous,
              gr.cover_image_id::bigint AS cover_image_id,
              NULL::bigint AS root_id,
@@ -1535,6 +1554,7 @@ export async function searchRanked(
              NULL::text AS author_name,
              NULL::bigint AS author_avatar_upload_id,
              NULL::boolean AS author_is_bot,
+             NULL::boolean AS author_name_verified,
              false AS is_anonymous,
              NULL::bigint AS cover_image_id,
              NULL::bigint AS root_id,
@@ -1663,6 +1683,7 @@ export async function searchRanked(
              u.name AS author_name,
              u.avatar_upload_id::bigint AS author_avatar_upload_id,
              u.is_bot AS author_is_bot,
+             u.name_verified AS author_name_verified,
              false AS is_anonymous,
              NULL::bigint AS cover_image_id,
              NULL::bigint AS root_id,
@@ -1710,6 +1731,7 @@ export async function searchRanked(
     author_name: string | null;
     author_avatar_upload_id: string | null;
     author_is_bot: boolean | null;
+    author_name_verified: boolean | null;
     is_anonymous: boolean;
     cover_image_id: string | null;
     root_id: string | null;
@@ -1766,6 +1788,7 @@ export async function searchRanked(
       authorAvatarUploadId:
         row.author_avatar_upload_id == null ? null : Number(row.author_avatar_upload_id),
       authorIsBot: row.author_is_bot,
+      authorNameVerified: row.author_name_verified,
       isAnonymous: row.is_anonymous,
       coverImageId: row.cover_image_id == null ? null : Number(row.cover_image_id),
       memberCount: row.member_count == null ? null : Number(row.member_count),
@@ -1943,6 +1966,7 @@ export interface FeedbackV1Row {
   userId: number | null;
   userName: string | null;
   userAvatarUploadId: number | null;
+  userNameVerified: boolean | null;
   userEmail: string | null;
   /** The submitter's UI language: the reply mail is written in it. */
   userLocale: Locale | null;
@@ -2000,6 +2024,7 @@ const FEEDBACK_V1_COLUMNS = {
   userId: feedbacks.userId,
   userName: users.name,
   userAvatarUploadId: users.avatarUploadId,
+  userNameVerified: users.nameVerified,
   userEmail: users.email,
   userLocale: users.locale,
   message: feedbacks.message,

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { entityId, timestamp } from "./common.ts";
 import { GroupSummarySchema } from "./groups.ts";
+import { VerifiedNameSchema } from "./verified-names.ts";
 
 export { MeVerificationSchema, VerificationPolicySchema } from "./verification-policy.ts";
 
@@ -197,6 +198,8 @@ export const AdminUserVerificationSchema = z
         ),
       })
       .meta({ id: "AdminUserCooldowns" }),
+    /** The confirmed name, when on (drizzle/0195): the legal name and whose ID it was checked against. */
+    verifiedName: VerifiedNameSchema.nullable(),
   })
   .meta({ id: "AdminUserVerification" });
 

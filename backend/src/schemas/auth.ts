@@ -511,3 +511,4 @@ export const MitidAppFlowCompleteBodySchema = z
     state: z.string().min(1).max(256),
   })
   .meta({ id: "MitidAppFlowCompleteBody" });
+

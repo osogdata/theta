@@ -80,6 +80,21 @@ export function PolicyEn({ updated }: { updated: string }) {
             </Item>
             <Item
               basisLabel={basis}
+              title="Confirmed name"
+              basis="consent (point (a))"
+            >
+              You choose whether to turn on Confirmed name. If you do, we store
+              your full name as MitID gives it to us, or as a member of Theta's
+              staff copies it from your passport or driving licence in the
+              verification meeting. Your shown name is one of your first names
+              and a later name. Everyone who is logged in sees a blue badge by
+              your name and your full name on your profile. We store the name
+              while Confirmed name is on. If you turn it off, remove your MitID
+              verification, or a verification from Theta is withdrawn, we
+              delete it at once.
+            </Item>
+            <Item
+              basisLabel={basis}
               title="Verification without MitID (meeting with Theta)"
               basis="consent (point (a) and section 11 of the Danish Data Protection Act)"
             >
@@ -319,6 +334,9 @@ export function PolicyEn({ updated }: { updated: string }) {
               voice messages and pictures. Feedback we have not handled yet is
               kept until it is. If we have passed it on to Linear, it stays
               there until we close the case and delete it.
+            </li>
+            <li>
+              <strong>Confirmed name:</strong> while it is on.
             </li>
             <li>
               <strong>MitID information:</strong> until you remove the

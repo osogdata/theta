@@ -180,6 +180,7 @@ describe("GET /api/v1/me", () => {
       "textSize",
       "theme",
       "verification",
+      "verifiedName",
       "welcome",
     ]);
   });
@@ -347,6 +348,7 @@ describe("GET /api/v1/openapi.json", () => {
       "/admin/users/{id}/review-account",
       "/admin/users/{id}/suspension",
       "/admin/users/{id}/theta-verification",
+      "/admin/users/{id}/verified-name",
       "/admin/verification",
       "/admin/verification-requests",
       "/admin/verification-requests/{id}/dismiss",
@@ -511,6 +513,9 @@ describe("GET /api/v1/openapi.json", () => {
       "/me/verification-request",
       "/me/verification/complete-held",
       "/me/verification/held-conversation-joins/{conversationId}",
+      "/me/verified-name",
+      "/me/verified-name/app-flow/complete",
+      "/me/verified-name/mitid",
       "/me/welcome",
       "/me/welcome/seen",
       "/media/deleted-person-avatars/{file}",

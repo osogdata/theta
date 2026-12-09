@@ -412,7 +412,7 @@ describe("GET /api/v1/users", () => {
     // is nothing to leak and nothing to search: `{id, name, avatar, isBot}` is
     // the whole of a person here — plus `sharedGroups` (OSO-1232), which is
     // about the viewer and the person, and `null` in this scope.
-    expect(Object.keys(row).sort()).toEqual(["avatar", "id", "isBot", "name", "sharedGroups"]);
+    expect(Object.keys(row).sort()).toEqual(["avatar", "id", "isBot", "name", "nameVerified", "sharedGroups"]);
     expect(row.sharedGroups).toBeNull();
     expect(Object.keys(row.avatar as object).sort()).toEqual([
       "large",
@@ -1932,7 +1932,7 @@ describe("usersRepo.userSummariesByIds", () => {
     const row = map.get(peer.id)!;
     // No email, no admin flag, no suspendedTill — and no `username`, which
     // O-21 removed from the wire and O-22 removed from the database.
-    expect(Object.keys(row).sort()).toEqual(["avatar", "id", "isBot", "name"]);
+    expect(Object.keys(row).sort()).toEqual(["avatar", "id", "isBot", "name", "nameVerified"]);
     expect(Object.keys(row.avatar).sort()).toEqual(["large", "medium", "small"]);
     expect(row.name).toBe("Bo Bendtsen");
   });

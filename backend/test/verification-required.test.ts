@@ -223,6 +223,8 @@ describe("the write gate", () => {
     "POST /api/v1/me/identity-verification/takeover",
     "POST /api/v1/me/identity-verification/app-flow",
     "POST /api/v1/me/identity-verification/app-flow/complete",
+    // Turning a confirmed name off (drizzle/0195): a removal, like unbinding.
+    "DELETE /api/v1/me/verified-name",
     "POST /api/v1/me/verification-request",
     "POST /api/v1/sessions",
     "DELETE /api/v1/sessions/current",

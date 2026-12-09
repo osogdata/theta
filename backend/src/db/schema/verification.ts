@@ -297,3 +297,30 @@ export const cooldownResets = pgTable(
     check("cooldown_resets_kind_check", sql`${t.kind} IN ('name', 'mitid_move')`),
   ],
 );
+
+/**
+ * "NAVN BEKRÆFTET" (drizzle/0195): the person's legal name, from MitID's
+ * `name` claim or typed by Theta staff from an ID, ONLY WHILE THE CONFIRMED
+ * NAME IS ON. Their shown name is words picked from it. Triggers delete the
+ * row when its source goes (MitID unbound or moved; Theta grant revoked) and
+ * keep `users.name_verified` in step.
+ */
+export const verifiedNames = pgTable(
+  "verified_names",
+  {
+    userId: fk()
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    legalName: text().notNull(),
+    source: text().notNull(),
+    setById: fk().references(() => users.id, { onDelete: "set null" }),
+    confirmedAt: ts().notNull().default(nowDefault),
+  },
+  (t) => [
+    check("verified_names_source_check", sql`${t.source} IN ('mitid', 'theta')`),
+    check(
+      "verified_names_legal_name_check",
+      sql`btrim(${t.legalName}) <> '' AND length(${t.legalName}) <= 300`,
+    ),
+  ],
+);

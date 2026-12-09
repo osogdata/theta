@@ -12,6 +12,7 @@ export * as sessionsRepo from "./sessions.ts";
 export * as identityVerificationRepo from "./identity-verification.ts";
 export * as bannedIdentitiesRepo from "./banned-identities.ts";
 export * as cooldownsRepo from "./cooldowns.ts";
+export * as verifiedNamesRepo from "./verified-names.ts";
 export * as groupsRepo from "./groups.ts";
 export * as feedbackFaqRepo from "./feedback-faq.ts";
 export * as groupRulesRepo from "./group-rules.ts";

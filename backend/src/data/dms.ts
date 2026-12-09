@@ -101,6 +101,7 @@ export interface UserRef {
   name: string | null;
   avatarUploadId: number | null;
   isBot: boolean;
+  nameVerified: boolean;
 }
 
 const userRefColumns = {
@@ -108,6 +109,7 @@ const userRefColumns = {
   name: users.name,
   avatarUploadId: users.avatarUploadId,
   isBot: users.isBot,
+  nameVerified: users.nameVerified,
 };
 
 export interface GroupRef {
@@ -1834,6 +1836,7 @@ export interface TenuredGroup extends GroupRef {
     name: string | null;
     /** Additive, for the v1 `UserSummary` avatar (ruling O-21). */
     avatarUploadId: number | null;
+    nameVerified: boolean;
     joinedAt: Date | null;
   }[];
 }
@@ -2381,6 +2384,7 @@ export interface ReactorRow {
   name: string | null;
   /** For the v1 `UserSummary` stanza (ruling O-21). */
   avatarUploadId: number | null;
+  nameVerified: boolean;
   emoji: string;
   customEmojiUrl: string | null;
   createdAt: Date;
@@ -2446,6 +2450,7 @@ export async function listReactorsPage(
       userId: messageReactions.userId,
       name: users.name,
       avatarUploadId: users.avatarUploadId,
+      nameVerified: users.nameVerified,
       emoji: messageReactions.emoji,
       customEmojiUrl: messageReactions.customEmojiUrl,
       createdAt: messageReactions.createdAt,
@@ -2896,6 +2901,7 @@ export interface ReplyPreviewV1Row {
   name: string | null;
   avatarUploadId: number | null;
   isBot: boolean | null;
+  nameVerified: boolean | null;
   bodyHtml: string | null;
   /** A Messenger name with no account behind it yet (OSO-1016). */
   importedAuthorName: string | null;
@@ -3060,10 +3066,12 @@ export async function messagesRange(
       name: users.name,
       avatarUploadId: users.avatarUploadId,
       isBot: users.isBot,
+      nameVerified: users.nameVerified,
       sharedById: messages.sharedById,
       sharerName: sharers.name,
       sharerAvatarUploadId: sharers.avatarUploadId,
       sharerIsBot: sharers.isBot,
+      sharerNameVerified: sharers.nameVerified,
     })
     .from(messages)
     .leftJoin(users, eq(users.id, messages.authorId))
@@ -3144,6 +3152,7 @@ export async function messagesRange(
                 name: r.name,
                 avatarUploadId: r.avatarUploadId,
                 isBot: r.isBot ?? false,
+                nameVerified: r.nameVerified ?? false,
               },
         sharedBy:
           r.sharedById == null
@@ -3153,6 +3162,7 @@ export async function messagesRange(
                 name: r.sharerName,
                 avatarUploadId: r.sharerAvatarUploadId,
                 isBot: r.sharerIsBot ?? false,
+                nameVerified: r.sharerNameVerified ?? false,
               },
         importedAuthorName: r.importedAuthorName,
         bodyHtml: text.bodyHtml,
@@ -3232,6 +3242,7 @@ async function replyPreviewsV1(
       name: users.name,
       avatarUploadId: users.avatarUploadId,
       isBot: users.isBot,
+      nameVerified: users.nameVerified,
       importedAuthorName: messages.importedAuthorName,
       attachmentKind: sql<MessageAttachmentRow["kind"] | null>`(
         SELECT ma.kind FROM message_attachments ma
@@ -3578,7 +3589,7 @@ export interface SearchableMessage {
   /** The opened `body_html`; "" when it would not open, so a placeholder never matches. */
   bodyHtml: string;
   createdAt: Date;
-  author: { id: number; name: string | null; avatarUploadId: number | null; isBot: boolean } | null;
+  author: { id: number; name: string | null; avatarUploadId: number | null; isBot: boolean; nameVerified: boolean } | null;
   importedAuthorName: string | null;
 }
 
@@ -3613,6 +3624,7 @@ export async function searchableMessages(
       name: users.name,
       avatarUploadId: users.avatarUploadId,
       isBot: users.isBot,
+      nameVerified: users.nameVerified,
       importedAuthorName: messages.importedAuthorName,
     })
     .from(messages)
@@ -3643,7 +3655,7 @@ export async function searchableMessages(
     author:
       r.authorId == null
         ? null
-        : { id: r.authorId, name: r.name, avatarUploadId: r.avatarUploadId, isBot: r.isBot ?? false },
+        : { id: r.authorId, name: r.name, avatarUploadId: r.avatarUploadId, isBot: r.isBot ?? false, nameVerified: r.nameVerified ?? false },
     importedAuthorName: r.importedAuthorName,
   }));
 }
@@ -4332,6 +4344,7 @@ export async function conversationViewsV1(
       name: users.name,
       avatarUploadId: users.avatarUploadId,
       isBot: users.isBot,
+      nameVerified: users.nameVerified,
       sharedById: messages.sharedById,
       sharerName: sql<string | null>`(SELECT su.name FROM users su WHERE su.id = ${messages.sharedById})`,
       // The first attachment the thread would SHOW this viewer — the same
@@ -4384,6 +4397,7 @@ export async function conversationViewsV1(
         name: seat.name,
         avatarUploadId: seat.avatarUploadId,
         isBot: seat.isBot,
+        nameVerified: seat.nameVerified,
       },
       state: seat.state as ConversationState,
       joinedAt: seat.joinedAt,
@@ -4492,6 +4506,7 @@ export async function conversationViewsV1(
                     name: last.name,
                     avatarUploadId: last.avatarUploadId,
                     isBot: last.isBot ?? false,
+                    nameVerified: last.nameVerified ?? false,
                   },
             attachmentKind: last.attachmentKind,
             postCard:
@@ -4567,10 +4582,10 @@ export const GROUP_CHAT_ROSTER = 20;
 /** A group chat's first `GROUP_CHAT_ROSTER` seats, plus the viewer's own, in seat order. */
 async function groupChatSeatsV1(ctx: DataContext, ids: number[], viewer: number) {
   const rows = await ctx.tx.execute(sql`
-    SELECT x.conversation_id, x.state, x.joined_at, x.id, x.name, x.avatar_upload_id, x.is_bot
+    SELECT x.conversation_id, x.state, x.joined_at, x.id, x.name, x.avatar_upload_id, x.is_bot, x.name_verified
       FROM (
         SELECT cp.conversation_id, cp.state, cp.created_at AS joined_at,
-               u.id, u.name, u.avatar_upload_id, u.is_bot,
+               u.id, u.name, u.avatar_upload_id, u.is_bot, u.name_verified,
                row_number() OVER (PARTITION BY cp.conversation_id ORDER BY cp.created_at, u.id) AS n
           FROM conversation_participants cp
           JOIN users u ON u.id = cp.user_id
@@ -4587,6 +4602,7 @@ async function groupChatSeatsV1(ctx: DataContext, ids: number[], viewer: number)
     name: (r.name as string | null) ?? null,
     avatarUploadId: r.avatar_upload_id == null ? null : Number(r.avatar_upload_id),
     isBot: Boolean(r.is_bot),
+    nameVerified: Boolean(r.name_verified),
   }));
 }
 
@@ -4644,6 +4660,7 @@ async function sharedGroupsWithTenureForConversations(
       userId: memberships.userId,
       name: users.name,
       avatarUploadId: users.avatarUploadId,
+      nameVerified: users.nameVerified,
       joinedAt: memberships.joinedAt,
     })
     .from(memberships)
@@ -4686,6 +4703,7 @@ async function sharedGroupsWithTenureForConversations(
           userId: row.userId,
           name: row.name,
           avatarUploadId: row.avatarUploadId,
+          nameVerified: row.nameVerified,
           joinedAt: row.joinedAt,
         });
         perGroup.set(row.groupId, group);

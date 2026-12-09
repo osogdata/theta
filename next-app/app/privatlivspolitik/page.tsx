@@ -126,6 +126,21 @@ export default async function PrivatlivspolitikPage() {
             </Item>
             <Item
               basisLabel="Grundlag"
+              title="Bekræftet navn"
+              basis="samtykke (litra a)"
+            >
+              Du vælger selv, om du vil slå Bekræftet navn til. Gør du, gemmer
+              vi dit fulde navn, som MitID giver os det, eller som en
+              medarbejder hos Theta skriver det af fra dit pas eller kørekort i
+              verificeringsmødet. Dit viste navn er et af dine fornavne og et
+              senere navn. Alle, der er logget ind, ser et blåt mærke ved dit
+              navn og dit fulde navn på din profil. Vi gemmer navnet, så længe
+              Bekræftet navn er slået til. Slår du det fra, fjerner du din
+              MitID-verificering, eller trækkes en verificering fra Theta
+              tilbage, sletter vi det med det samme.
+            </Item>
+            <Item
+              basisLabel="Grundlag"
               title="Verificering uden MitID (møde med Theta)"
               basis="samtykke (litra a og databeskyttelseslovens § 11)"
             >
@@ -360,6 +375,9 @@ export default async function PrivatlivspolitikPage() {
               med lydbeskeder og billeder. Feedback, vi ikke har behandlet
               endnu, gemmes, til den er behandlet. Har vi sendt den videre til
               Linear, ligger den dér, til vi lukker sagen og sletter den.
+            </li>
+            <li>
+              <strong>Bekræftet navn:</strong> så længe det er slået til.
             </li>
             <li>
               <strong>MitID-oplysninger:</strong> indtil du fjerner

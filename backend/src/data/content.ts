@@ -166,6 +166,7 @@ export interface FeedPostRow {
   authorName: string | null;
   authorAvatarUploadId: number | null;
   authorIsBot: boolean | null;
+  authorNameVerified: boolean | null;
   broadcastId: number | null;
   broadcastParentId: number | null;
   broadcastParentName: string | null;
@@ -232,6 +233,7 @@ export interface CommentRow {
   authorName: string | null;
   authorAvatarUploadId: number | null;
   authorIsBot: boolean | null;
+  authorNameVerified: boolean | null;
 }
 
 export interface AttachmentRow {
@@ -335,6 +337,7 @@ export interface PollVoterRow {
   userId: number;
   name: string | null;
   avatarUploadId: number | null;
+  nameVerified: boolean;
 }
 
 export interface AffiliationRow {
@@ -419,6 +422,7 @@ const authorColumns = {
   authorName: users.name,
   authorAvatarUploadId: users.avatarUploadId,
   authorIsBot: users.isBot,
+  authorNameVerified: users.nameVerified,
 };
 
 /**
@@ -2483,9 +2487,10 @@ export async function pollVotersByOption(
     user_id: number;
     name: string | null;
     avatar_upload_id: number | null;
+    name_verified: boolean;
   }>(sql`
-    SELECT poll_id, digest, user_id, name, avatar_upload_id FROM (
-      SELECT o.poll_id, o.digest, u.id AS user_id, u.name, u.avatar_upload_id,
+    SELECT poll_id, digest, user_id, name, avatar_upload_id, name_verified FROM (
+      SELECT o.poll_id, o.digest, u.id AS user_id, u.name, u.avatar_upload_id, u.name_verified,
              row_number() OVER (PARTITION BY v.poll_option_id
                                 ORDER BY v.created_at, v.user_id) AS rn
         FROM poll_votes v
@@ -2505,6 +2510,7 @@ export async function pollVotersByOption(
       userId: Number(row.user_id),
       name: row.name,
       avatarUploadId: row.avatar_upload_id == null ? null : Number(row.avatar_upload_id),
+      nameVerified: Boolean(row.name_verified),
     });
     byDigest.set(key, list);
   }
@@ -4100,6 +4106,7 @@ export interface CommentPreviewRow {
   authorName: string | null;
   authorAvatarUploadId: number | null;
   authorIsBot: boolean | null;
+  authorNameVerified: boolean | null;
   isAnonymous: boolean;
   /** OSO-1663 — `byAnonymousRootAuthorSql` (src/data/thread.ts). */
   byAnonymousPostAuthor: boolean;
@@ -4335,6 +4342,7 @@ export async function commentPreviewsFor(
       authorName: null,
       authorAvatarUploadId: null,
       authorIsBot: null,
+      authorNameVerified: null,
       isAnonymous: raw.is_anonymous,
       byAnonymousPostAuthor: false,
       bodyHtml: "",
@@ -4561,6 +4569,7 @@ export async function commentPreviewsFor(
     author_name: string | null;
     author_avatar_upload_id: string | number | null;
     author_is_bot: boolean | null;
+    author_name_verified: boolean | null;
     by_anonymous_post_author: boolean;
     body_html: string | null;
     body_blocks: Block[] | null;
@@ -4572,6 +4581,7 @@ export async function commentPreviewsFor(
     SELECT p.id, u.name AS author_name,
            u.avatar_upload_id AS author_avatar_upload_id,
            u.is_bot AS author_is_bot,
+           u.name_verified AS author_name_verified,
            ${byAnonymousRootAuthorSql({ isAnonymous: sql`p.is_anonymous`, authorId: sql`p.author_id` }, sql`k.root_id`)}
              AS by_anonymous_post_author,
            p.body_html, p.body_blocks, p.dismissed_link_preview_url, p.edited_at,
@@ -4592,6 +4602,7 @@ export async function commentPreviewsFor(
     node.authorAvatarUploadId =
       raw.author_avatar_upload_id == null ? null : Number(raw.author_avatar_upload_id);
     node.authorIsBot = raw.author_is_bot;
+    node.authorNameVerified = raw.author_name_verified;
     node.byAnonymousPostAuthor = raw.by_anonymous_post_author;
     node.bodyHtml = raw.body_html ?? "";
     node.bodyBlocks = raw.body_blocks;
@@ -5144,6 +5155,7 @@ async function hydrateThreadComments(
     authorName: row.authorName,
     authorAvatarUploadId: row.authorAvatarUploadId,
     authorIsBot: row.authorIsBot,
+    authorNameVerified: row.authorNameVerified,
     isAnonymous: row.isAnonymous,
     byAnonymousPostAuthor: row.byAnonymousPostAuthor,
     bodyHtml: row.bodyHtml,

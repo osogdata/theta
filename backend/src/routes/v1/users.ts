@@ -564,6 +564,12 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
                 expected: true,
               });
             }
+            if ("verifiedNameOn" in named) {
+              throw new Problem("validationFailed", {
+                message: t(userMessages).nameIsVerified,
+                expected: true,
+              });
+            }
           }
 
           if (body.locale !== undefined) {

@@ -324,6 +324,7 @@ export function serializePoll(
           // A bot never votes in v1 — nothing calls the poll-vote write path
           // as the bot, so this is a fact rather than a shortcut.
           isBot: false,
+          nameVerified: voter.nameVerified,
         }),
       ),
     })),
@@ -502,6 +503,7 @@ export function serializePostComment(
             name: row.authorName,
             avatarUploadId: row.authorAvatarUploadId,
             isBot: row.authorIsBot ?? false,
+            nameVerified: row.authorNameVerified ?? false,
           }),
     anonymousAuthorRef: anonymousAuthorRefFor(row, groupId, viewer),
     // OSO-1663. The row's own `isAnonymous` again, so a named comment cannot carry it whatever the row says.
@@ -637,6 +639,7 @@ export function serializePostCard(
             name: row.authorName,
             avatarUploadId: row.authorAvatarUploadId,
             isBot: row.authorIsBot ?? false,
+            nameVerified: row.authorNameVerified ?? false,
           }),
     authorAffiliation:
       anonymous || extras.affiliation == null

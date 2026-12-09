@@ -95,6 +95,12 @@ export const users = pgTable(
      * given to an unnamed account does not stamp it.
      */
     nameChangedAt: ts(),
+    /**
+     * The person shows a confirmed name (drizzle/0195): a row in
+     * `verified_names`, kept in step by trigger. The blue badge's flag, read
+     * wherever a name is; the legal name itself is read only for the profile.
+     */
+    nameVerified: boolean().notNull().default(false),
 
     avatarUploadId: fk().references((): AnyPgColumn => uploads.id, {
       onDelete: "set null",
