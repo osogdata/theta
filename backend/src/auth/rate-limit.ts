@@ -236,7 +236,7 @@ import httpMessages from "../messages/http.ts";
  * (mitidAppFlow — OSO-846), and `src/routes/v1/login-codes.ts` (loginCode,
  * loginCodeRedeem — OSO-866, and emailChange,
  * emailChangeConfirm — OSO-902, and accountCode — OSO-1081), and
- * `src/routes/v1/two-step.ts` (passkeySignIn — OSO-2224, and
+ * `src/routes/v1/two-step.ts` (passkeyOptions, passkeySignIn — OSO-2224, and
  * mitidAppFlow again for the two-step reset). Everything
  * below is a statement about THOSE routes.
  *
@@ -454,6 +454,15 @@ export const AUTH_LIMITS = {
    * password guesses `passwordChange` counts.
    */
   twoStepEnrol: { perOriginFailure: 20, perOriginTotal: 40, perSubject: 10, windowMs: 15 * 60_000 },
+  /**
+   * `POST /sessions/passkey/options` and `POST /two-step/passkey-options`
+   * (OSO-2224): each call stores a WebAuthn challenge row. A TOTAL-only
+   * bucket, never refunded (so the failure count equals the total): every
+   * /login load asks once, so 120 per 15 minutes is far above any honest
+   * page, and `PROXIED_FANOUT` bounds the rows all claimed addresses together
+   * can make. No subject: nobody is named yet on the sign-in.
+   */
+  passkeyOptions: { perOriginFailure: 120, perOriginTotal: 120, perSubject: 120, windowMs: 15 * 60_000 },
   /**
    * `POST /sessions/passkey` (OSO-2224): `signIn`'s numbers. The subject is the
    * credential id; a signature cannot be guessed, so this only bounds

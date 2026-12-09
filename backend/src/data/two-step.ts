@@ -302,6 +302,25 @@ export async function takeChallenge(
   return row !== undefined && row.expiresAt.getTime() > now.getTime();
 }
 
+/**
+ * Expired sign-in challenges (no account), a few at a time: the anonymous
+ * options call clears up after earlier ones as it adds its own, so the table
+ * does not wait a whole night for the purge. The rows' policy lets anybody
+ * see a row with no account.
+ */
+export async function deleteExpiredAnonymousChallenges(ctx: DataContext, now: Date, limit = 10): Promise<number> {
+  const batch = ctx.tx
+    .select({ id: twoStepChallenges.id })
+    .from(twoStepChallenges)
+    .where(and(isNull(twoStepChallenges.userId), lt(twoStepChallenges.expiresAt, now)))
+    .limit(limit);
+  const rows = await ctx.tx
+    .delete(twoStepChallenges)
+    .where(inArray(twoStepChallenges.id, batch))
+    .returning({ id: twoStepChallenges.id });
+  return rows.length;
+}
+
 /** The purge job: challenges past their five minutes, never answered. */
 export async function deleteExpiredChallengesForJob(ctx: DataContext, now: Date, limit: number): Promise<number> {
   const batch = ctx.tx

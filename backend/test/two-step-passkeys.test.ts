@@ -384,6 +384,42 @@ describe("a passkey as a factor", () => {
     );
   });
 
+  it("turns two-step on only with a challenge whose options took the proof", async () => {
+    const user = await account();
+    expect((await addPasskey(user)).res.statusCode).toBe(201);
+    // Asked while two-step was on: a step-up challenge, not a proven one.
+    const next = (await askCreate(user.cookie, {})).json().data;
+    expect((await call("DELETE", "/me/two-step", { cookie: user.cookie })).statusCode).toBe(204);
+    const res = await call("POST", "/me/two-step/passkeys", {
+      cookie: user.cookie,
+      payload: { credential: new SoftAuthenticator().create(next) },
+    });
+    expect(res.statusCode).toBe(422);
+    expect(await admin`SELECT 1 FROM two_step_factors WHERE user_id = ${user.id}`).toHaveLength(0);
+  });
+
+  it("takes a mailed code as the proof of an account with no password, and spends it", async () => {
+    const user = await createUser({ name: "Uden Kode", active: true });
+    const cookie = await signIn(user.id);
+    expect((await call("POST", "/me/account-code", { cookie })).statusCode).toBeLessThan(300);
+    const code = /^(\d{6})$/m.exec(outbox.to(user.email).at(-1)!.text)![1]!;
+    const wrong = ((Number(code) + 1) % 1_000_000).toString().padStart(6, "0");
+    expect(errorOf(await askCreate(cookie, { emailCode: wrong }))?.fields?.[0]?.path).toBe("emailCode");
+
+    const options = await askCreate(cookie, { emailCode: code });
+    expect(options.statusCode, options.body).toBe(200);
+    const res = await call("POST", "/me/two-step/passkeys", {
+      cookie,
+      payload: { credential: new SoftAuthenticator().create(options.json().data) },
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.json().data.recoveryCodes).toHaveLength(10);
+    // Spent: the same code proves nothing again.
+    await admin`DELETE FROM two_step_factors WHERE user_id = ${user.id}`;
+    clearSessionCache();
+    expect(errorOf(await askCreate(cookie, { emailCode: code }))?.fields?.[0]?.path).toBe("emailCode");
+  });
+
   it("takes a passkey made by the app on Android only when its signing key is listed", async () => {
     const ANDROID = `android:apk-key-hash:${b64u(randomBytes(32))}`;
     const register = async (user: { cookie: string }) =>
@@ -496,6 +532,31 @@ describe("signing in with a passkey from the email field (D3)", () => {
     expect(web.statusCode).toBe(201);
     expect(web.json().data.token).toBeUndefined();
     expect((await call("GET", "/me", { cookie: cookieOf(web) })).statusCode).toBe(200);
+  });
+
+  it("clears expired sign-in challenges as it adds one, and limits how many one origin asks for", async () => {
+    const stale = `stale-${randomBytes(8).toString("hex")}`;
+    await admin`
+      INSERT INTO two_step_challenges (challenge, purpose, expires_at)
+      VALUES (${stale}, 'sign-in', now() - interval '1 minute')`;
+    expect((await call("POST", "/sessions/passkey/options", {})).statusCode).toBe(200);
+    expect(await admin`SELECT 1 FROM two_step_challenges WHERE challenge = ${stale}`).toHaveLength(0);
+
+    // Off in the suite; read per call by `chargeAuthAttempt`.
+    process.env.RATE_LIMIT_ENABLED = "1";
+    resetConfig();
+    resetAuthRateLimits();
+    try {
+      const codes: number[] = [];
+      for (let i = 0; i < 121; i += 1) codes.push((await call("POST", "/sessions/passkey/options", {})).statusCode);
+      // 120 honest /login loads in 15 minutes from one address all get options; the next is refused.
+      expect(codes.slice(0, 120).every((c) => c === 200)).toBe(true);
+      expect(codes[120]).toBe(429);
+    } finally {
+      delete process.env.RATE_LIMIT_ENABLED;
+      resetConfig();
+      resetAuthRateLimits();
+    }
   });
 
   it("refuses a suspended account, a forged user handle and a spent challenge, all the same way", async () => {

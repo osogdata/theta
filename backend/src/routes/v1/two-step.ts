@@ -368,6 +368,7 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       const done = await request.data(async (ctx) => {
         const first = !(await sessionsRepo.hasTwoStep(ctx, user.id));
         // Two-step came on since the read above (another tab): a step-up, as for any later factor.
+        // Untested: the window is between two transactions of one request, which no test can enter.
         if (!first && !enrolled) requireFreshTwoStep(request);
         const factor = await twoStepRepo.insertPasskey(ctx, { userId: user.id, name, ...passkey });
         if (!factor) throw new Problem("conflict", { message: t(twoStepMessages).passkeyExists });
@@ -391,11 +392,12 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       "verification required. The challenge is good once, for five minutes, " +
       "from this session; answer it with `POST /two-step/verify` method " +
       "`passkey`. Answers a pending session. `409 conflict` when the account " +
-      "has no passkey.",
+      "has no passkey. Rate limited per account (`429`).",
     response: { data: PasskeyRequestOptionsSchema },
     handler: async (request) => {
       const user = request.requireUser();
       const sessionId = sessionIdOf(request);
+      chargeAuthAttempt(request, "passkeyOptions", null);
       const options = await request.data(async (ctx) => {
         const passkeys = await twoStepRepo.listPasskeys(ctx, user.id);
         if (passkeys.length === 0) return null;
@@ -669,12 +671,15 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       "`allowCredentials`, so the device offers any passkey it holds for this " +
       "site; user verification required. The challenge is good once, for five " +
       "minutes. Answer it with `POST /sessions/passkey`. No account is named, " +
-      "so nothing here says whether one exists. Not charged to the sign-in " +
-      "limits (every /login asks): the global per-address limit bounds it.",
+      "so nothing here says whether one exists. Rate limited per origin " +
+      "(`429`), generously: every /login asks once.",
     response: { data: PasskeyRequestOptionsSchema },
     handler: async (request) => {
+      // Every call is charged and none refunded: each stores a row.
+      chargeAuthAttempt(request, "passkeyOptions", null);
       return ok(
         await request.data(async (ctx) => {
+          await twoStepRepo.deleteExpiredAnonymousChallenges(ctx, new Date());
           const options = await authenticationOptions([]);
           await twoStepRepo.insertChallenge(ctx, {
             challenge: options.challenge,
