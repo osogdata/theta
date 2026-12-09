@@ -544,7 +544,9 @@ async function withEventIds<T extends Omit<NotifyInput, "userId"> & { userId: nu
  * or is going to: a membership approved, attendance approved or declined, an
  * event called off, and an event of theirs MOVED (a new time or place; a new
  * title is not news they need). None is a thing the blocked person can send
- * at will.
+ * at will. Accepted edge: an organiser who nudges the time on every save
+ * reaches attendees who blocked them each time. Only people who answered
+ * going or interested get it, and they can mute the event.
  *
  * Asked from the actor's side (`blockersOf`): one bind parameter for any
  * audience, and a fan-out has one actor.

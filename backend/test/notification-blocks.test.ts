@@ -241,6 +241,20 @@ describe("the digest of somebody who blocked", () => {
     expect(eventIds).toContain(herEvent.id);
     expect(eventIds).not.toContain(hisEvent.id);
   });
+
+  it("does not show his older post as the context of a new comment by someone else, so the digest drops that cluster", async () => {
+    const his = await createPost({ groupId: group.id, authorId: mallory.id, bodyRaw: "Gammelt hans" });
+    const hers = await createPost({ groupId: group.id, authorId: carol.id, bodyRaw: "Gammelt hendes" });
+    await admin`UPDATE posts SET created_at = now() - interval '3 days' WHERE id IN (${his}, ${hers})`;
+    await createPost({ groupId: group.id, authorId: carol.id, bodyRaw: "ny", parentId: his });
+    await createPost({ groupId: group.id, authorId: carol.id, bodyRaw: "ny", parentId: hers });
+
+    // `runDigestForUser` keeps no cluster whose root this read does not return.
+    const roots = await withData({ id: alice.id, isStaff: false }, (ctx) =>
+      notificationsRepo.digestRootPostsFor(ctx, [his, hers]),
+    );
+    expect(roots.map((r) => r.id)).toEqual([hers]);
+  });
 });
 
 describe("an invitation by address from someone you blocked", () => {
@@ -263,6 +277,30 @@ describe("an invitation by address from someone you blocked", () => {
     // The invitation itself stands, as for anyone: only the telling stops.
     expect(await admin`SELECT 1 FROM invites WHERE id = ${idOf(made)}`).toHaveLength(1);
     expect(await fromTo(mallory, alice)).toEqual([]);
+  });
+
+  it("is not mailed when only the admin RESENDING it is blocked, by the resend or by its notification", async () => {
+    const owned = await createGroup({ privacyLevel: "public_group", slug: uniq("delt-gruppe") });
+    const dave = await signedIn("Dave Inviterer", owned.id, "admin");
+    await createMembership(mallory.id, owned.id, { role: "admin" });
+    outbox.clear();
+
+    const made = await call("POST", `/groups/${owned.slug}/invites`, dave, { email: alice.email });
+    expect(made.statusCode, made.body).toBe(201);
+    // Dave is not blocked: his invitation is mailed.
+    expect(outbox.to(alice.email)).toHaveLength(1);
+
+    await admin`UPDATE invites SET updated_at = now() - interval '2 minutes' WHERE id = ${idOf(made)}`;
+    // She mails group notifications, so a notification left to mail would queue one.
+    await admin`INSERT INTO notification_preferences (user_id, email_groups) VALUES (${alice.id}, true)
+                ON CONFLICT (user_id) DO UPDATE SET email_groups = true`;
+    const queued = async () =>
+      (await admin`SELECT 1 FROM pending_notification_emails WHERE user_id = ${alice.id}`).length;
+    const before = await queued();
+    const resent = await call("POST", `/invites/${idOf(made)}/resend`, mallory);
+    expect(resent.statusCode, resent.body).toBe(202);
+    expect(outbox.to(alice.email)).toHaveLength(1);
+    expect(await queued()).toBe(before);
   });
 });
 

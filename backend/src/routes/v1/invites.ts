@@ -514,19 +514,22 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
           const invitee = await usersRepo.findUserById(ctx, invite.userId);
           // An inactive account gets no "log in as usual" mail (see the
           // create route); with an inviter to name, the notification alone.
+          const active = invitee?.active === true;
           // Nor to somebody who blocked the inviter or whoever resends it
           // (OSO-2231). The 202 is the same, so neither learns it.
           const blocked = await blockedAnyOf(ctx, invite.userId, [invite.invitedById, ctx.viewer.id]);
-          const mails = invitee?.active === true && !blocked;
+          const mails = active && !blocked;
           // The bell and the push, and the mail below is the one mail (see
-          // the create route).
+          // the create route). `noEmail` follows the account, not the block:
+          // blocked, there is no mail at all, not the notification's instead.
+          // The chokepoint drops the row itself when the inviter is blocked.
           if (invite.invitedById != null) {
             await notifyInviteReceived(ctx, {
               groupId: invite.groupId,
               inviterId: invite.invitedById,
               inviteeId: invite.userId,
               token,
-              noEmail: mails,
+              noEmail: active,
             });
             if (!mails) return null;
           }

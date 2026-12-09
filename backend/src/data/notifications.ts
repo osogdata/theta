@@ -3663,7 +3663,14 @@ export async function digestRootPostsFor(
     .from(posts)
     .leftJoin(groups, eq(groups.id, posts.groupId))
     .leftJoin(users, eq(users.id, posts.authorId))
-    .where(and(...digestReadable(viewerId), inArray(posts.id, ids)));
+    .where(
+      and(
+        ...digestReadable(viewerId),
+        inArray(posts.id, ids),
+        // Not as context either (OSO-2231): the builder drops a cluster with no root.
+        digestNotBlocked(viewerId, posts.authorId, posts.isAnonymous),
+      ),
+    );
 
   return rows as DigestRootRow[];
 }
