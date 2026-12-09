@@ -21551,6 +21551,9 @@
           },
           "mayEnrol": {
             "type": "boolean"
+          },
+          "live": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -21560,7 +21563,8 @@
           "factors",
           "recoveryCodesLeft",
           "verifiedAt",
-          "mayEnrol"
+          "mayEnrol",
+          "live"
         ],
         "additionalProperties": false
       },

@@ -54605,6 +54605,7 @@ export interface components {
             recoveryCodesLeft: number | null;
             verifiedAt: string | null;
             mayEnrol: boolean;
+            live: boolean;
         };
         TotpEnrolment: {
             secret: string;

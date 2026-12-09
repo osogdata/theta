@@ -206,7 +206,12 @@ describe("THETA_TWO_STEP_FROM", () => {
       enabled: true,
       pending: false,
       mayEnrol: true,
+      live: false,
       recoveryCodesLeft: 10,
+    });
+    expect((await call("GET", "/me/two-step", { cookie: member.cookie })).json().data).toMatchObject({
+      mayEnrol: false,
+      live: false,
     });
   });
 });
@@ -358,6 +363,7 @@ describe("the pending gate", () => {
       factors: [],
       recoveryCodesLeft: null,
       methods: { totp: true, passkey: false },
+      live: true,
     });
   });
 

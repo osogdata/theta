@@ -94,6 +94,7 @@ async function twoStepDocument(
     recoveryCodesLeft: pending ? null : left,
     verifiedAt: twoStep.at?.toISOString() ?? null,
     mayEnrol: mayEnrol(user),
+    live: twoStepLive(),
   };
 }
 
