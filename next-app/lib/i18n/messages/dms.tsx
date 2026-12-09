@@ -74,7 +74,7 @@ export default defineMessages({
     // A group's own chat (OSO-1016): who is in it is "the group".
     // `name` is the group's plain name, for the Greenlandic case ending after the link.
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    groupChatFor: (group: ReactNode, _name: string): ReactNode => <>Gruppechat for alle medlemmer af {group}</>,
+    groupChatFor: (group: ReactNode, _name: string): ReactNode => <>Gruppechat for medlemmerne af {group}</>,
     youParticipant: "Dig",
     andMoreMembers: (n: number) => `og ${n} ${n === 1 ? "medlem" : "medlemmer"} mere — se alle`,
     participantsAndYou: (names: string) => `Deltagere: ${names} og dig`,
@@ -209,7 +209,7 @@ export default defineMessages({
     backToInbox: "Back to messages",
     loadingConversation: "Loading conversation...",
     participantCount: (n) => (n === 1 ? "1 participant" : `${n} participants`),
-    groupChatFor: (group) => <>Group chat for every member of {group}</>,
+    groupChatFor: (group) => <>Group chat for the members of {group}</>,
     youParticipant: "You",
     andMoreMembers: (n) => `and ${n} more ${n === 1 ? "member" : "members"} — see all`,
     participantsAndYou: (names) => `Participants: ${names} and you`,
@@ -333,7 +333,7 @@ export default defineMessages({
     participantCount: (n) => (n === 1 ? "Peqataasoq 1" : `Peqataasut ${n}`),
     // Not yet translated (OSO-1016 experiment; review: OSO-1031) — English until it is.
     // The name is a link, so its case ending follows it outside the link.
-    groupChatFor: (group, name) => <>Eqimattatut oqaloqatigiinneq {group}{klCase(name, "-p", "-ip").slice(name.length)} ilaasortaanut tamanut</>,
+    groupChatFor: (group, name) => <>Eqimattatut oqaloqatigiinneq {group}{klCase(name, "-p", "-ip").slice(name.length)} ilaasortaanut</>,
     youParticipant: "Illit",
     // Not yet translated (review: OSO-1031) — English until it is.
     andMoreMembers: (n) => `aammalu ${n === 1 ? "ilaasortaq alla" : `ilaasortat ${n} allat`} — tamaasa takukkit`,
@@ -416,7 +416,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "searchNamesLabel", "newGroupChat", "searchLabel", "messageGone", "messageHits", "loadNewer",
+    "groupChatFor", "searchNamesLabel", "newGroupChat", "searchLabel", "messageGone", "messageHits", "loadNewer",
     "searchPeople", "searchFailed", "searchFurther", "searchingMessages", "searchMessages",
     "replyingTo", "replyingToSelf", "quoteGone", "quoteNoWords", "repliedYouTo", "repliedToYou",
     "repliedTo", "repliedYouSelf", "repliedSelf", "repliedGoneYou", "repliedGone", "quoteLabel",

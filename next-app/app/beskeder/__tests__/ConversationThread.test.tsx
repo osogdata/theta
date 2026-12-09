@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { Conversation, Message, UserSummary } from "@/lib/api/messages";
+import { ThetaError } from "@theta/api-client";
 
 // The thread's SCROLL BOOKKEEPING is what's under test here — the bottom pin,
 // the prepend anchor and the interaction between the two. The message store
@@ -15,7 +16,7 @@ const { loadOlderMock, markReadMock, joinMock, joinState, stub } = vi.hoisted(()
   loadOlderMock: vi.fn(),
   markReadMock: vi.fn(),
   joinMock: vi.fn(),
-  joinState: { isPending: false },
+  joinState: { isPending: false, error: null as unknown },
   stub: {
     conversation: null as Conversation | null,
     messages: [] as Message[],
@@ -43,7 +44,12 @@ vi.mock("@/lib/hooks/useConversation", () => ({
   useAcceptRequest: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDeclineRequest: () => ({ mutateAsync: vi.fn(), isPending: false }),
   // A group chat's preview: "Deltag i chatten" (JoinGroupChatBar).
-  useJoinGroupChat: () => ({ mutate: joinMock, isPending: joinState.isPending, isError: false }),
+  useJoinGroupChat: () => ({
+    mutate: joinMock,
+    isPending: joinState.isPending,
+    isError: joinState.error != null,
+    error: joinState.error,
+  }),
 }));
 
 const desktop = vi.hoisted(() => ({ is: false }));
@@ -306,6 +312,7 @@ beforeEach(() => {
   markReadMock.mockReset();
   joinMock.mockReset();
   joinState.isPending = false;
+  joinState.error = null;
   viewportHeight = 400;
   extraContentHeight = 0;
   stub.conversation = makeConversation();
@@ -858,6 +865,17 @@ describe("ConversationThread — a group chat's preview", () => {
     expect(button).not.toBeDisabled();
     fireEvent.click(button);
     expect(joinMock).not.toHaveBeenCalled();
+  });
+
+  it("says a failed join, but not a refusal the verification sheet already explains (OSO-1577)", () => {
+    stub.conversation = preview();
+    held([1], null);
+    joinState.error = new ThetaError({ code: "internalError", message: "x", status: 500 });
+    const { rerender } = renderThread();
+    expect(screen.getByRole("alert")).toHaveTextContent("Du kunne ikke komme med i chatten. Prøv igen.");
+    joinState.error = new ThetaError({ code: "identityVerificationRequired", message: "x", status: 403 });
+    rerender(<ConversationThread conversationId={1} />);
+    expect(screen.queryByText("Du kunne ikke komme med i chatten. Prøv igen.")).toBeNull();
   });
 
   it("joins on the button, and then the composer is there", async () => {

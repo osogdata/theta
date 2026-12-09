@@ -6,6 +6,7 @@ import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
 import { useT } from "../i18n";
 import m from "../i18n/messages/dm";
+import { refusalCode } from "../verification/gate";
 import { useJoinGroupChat } from "./hooks";
 import type { Conversation } from "./types";
 
@@ -29,8 +30,10 @@ export function JoinGroupChatBar({ conversation, bottomInset }: { conversation: 
     setFailed(false);
     try {
       await join(conversation.id);
-    } catch {
-      setFailed(true);
+    } catch (e) {
+      // An unverified account (OSO-1577): the transport has opened the
+      // verification sheet, which is the whole answer — no "failed" under it.
+      if (!refusalCode(e)) setFailed(true);
     } finally {
       setBusy(false);
     }

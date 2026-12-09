@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { isThetaError } from "@theta/api-client";
 import type { Conversation } from "@/lib/api/messages";
 import { Button } from "@/components/ui/Button";
 import { useJoinGroupChat } from "@/lib/hooks/useConversation";
@@ -48,7 +49,11 @@ export function JoinGroupChatBar({
       >
         {join.isPending ? t.joiningGroupChat : t.joinGroupChat}
       </Button>
-      {join.isError && (
+      {/* Not for an unverified account (OSO-1577): the transport has opened
+          the verification sheet, which says why and how — a "failed" line
+          under it would only contradict it. */}
+      {join.isError &&
+        !isThetaError(join.error, "identityVerificationRequired") && (
         <p role="alert" className="basis-full text-xs text-destructive">
           {t.joinGroupChatFailed}
         </p>

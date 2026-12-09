@@ -106,7 +106,8 @@ export function GroupChatBody({ slug }: { slug: string }) {
               </p>
             )}
           </div>
-          {/* Seeing the chat means a seat in it, and an admin with a seat may delete it. */}
+          {/* An admin who is a member sees the chat, seated or previewing it (group chat
+              opt-in), and may delete it either way: `app_delete_group_chat` asks for no seat. */}
           <Switch
             aria-labelledby="group-chat"
             checked={hasChat}

@@ -189,7 +189,7 @@ export default defineMessages({
     /** Om samtalen's "Omdøb" button, read with the name it changes (WCAG 2.5.3: starts with its visible word). */
     renameConversationNamed: (name: string) => `Omdøb samtalen ${name}`,
     groupConversation: (n: number) => `Gruppesamtale · ${n === 1 ? "1 person" : `${n} personer`}`,
-    groupChatFor: (group: string) => `Gruppechat for alle medlemmer af ${group}`,
+    groupChatFor: (group: string) => `Gruppechat for medlemmerne af ${group}`,
     bothInGroup: (name: string) => `I er begge med i ${name}`,
     bothInGroups: (n: number) => `I er begge med i ${n} grupper`,
     rename: "Omdøb",
@@ -467,7 +467,7 @@ export default defineMessages({
     renameConversation: "Rename the conversation",
     renameConversationNamed: (name) => `Rename the conversation ${name}`,
     groupConversation: (n) => `Group conversation · ${n === 1 ? "1 person" : `${n} people`}`,
-    groupChatFor: (group) => `Group chat for every member of ${group}`,
+    groupChatFor: (group) => `Group chat for the members of ${group}`,
     bothInGroup: (name) => `You're both in ${name}`,
     bothInGroups: (n) => `You're both in ${n} groups`,
     rename: "Rename",
@@ -730,7 +730,7 @@ export default defineMessages({
     renameConversation: "Oqaloqatigiinnerup taaguutaa allanngortiguk",
     renameConversationNamed: (name) => `${klCase(name, "-mi", "-imi")} oqaloqatigiinneq nutaamik atseruk`,
     groupConversation: (n) => `Eqimattami oqaloqatigiinneq · ${n === 1 ? "inuk 1" : `inuit ${n}`}`,
-    groupChatFor: (group) => `Eqimattatut oqaloqatigiinneq ${klCase(group, "-p", "-ip")} ilaasortaanut tamanut`,
+    groupChatFor: (group) => `Eqimattatut oqaloqatigiinneq ${klCase(group, "-p", "-ip")} ilaasortaanut`,
     bothInGroup: (name) => `${name}: marluullusi ilaasortaavusi`,
     bothInGroups: (n) => `Eqimattat ${n} marluullusi ilaasortaaffigaasi`,
     rename: "Nutaamik atseruk",
@@ -848,7 +848,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "searchNameHint", "searchHint", "messageGone", "messageHits", "searchPeople", "searchFailed",
+    "groupChatFor", "searchNameHint", "searchHint", "messageGone", "messageHits", "searchPeople", "searchFailed",
     "searchFurther", "searchingMessages", "searchMessages", "searchOffline", "repliedYouTo",
     "repliedToYou", "repliedTo", "repliedYouSelf", "repliedSelf", "repliedGoneYou", "repliedGone",
     "quoteGone", "quoteNoWords", "quoteLabel", "quoteLabelYou", "shareALink", "inviteLinkHelp",
