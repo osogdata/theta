@@ -74,3 +74,6 @@ try {
   await stopNotificationJobs();
   await closeSystemData();
 }
+// Something the imports open (a pool or a timer) keeps the event loop alive
+// after the work is done; on prod the first send hung here until killed.
+process.exit(0);
