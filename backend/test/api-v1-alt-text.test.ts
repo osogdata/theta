@@ -272,10 +272,10 @@ describe("a picture's description and the group's word list", () => {
   });
 
   it("flags a word split by an invisible character or written in fullwidth letters (OSO-2215)", async () => {
-    const split = await post(`Her står ${WORD.slice(0, 3)}​${WORD.slice(3)}`, []);
+    const split = await post(`Her står ${WORD.slice(0, 3)}\u200B${WORD.slice(3)}`, []);
     expect(split.statusCode).toBe(201);
     expect(await flagsOn(split.json().data.id)).toEqual([`Matchede ord: ${WORD}`]);
-    const wide = await post("Her står ｆｏｒｂｕｄｔｏｒｄ", []);
+    const wide = await post("Her står \uFF46\uFF4F\uFF52\uFF42\uFF55\uFF44\uFF54\uFF4F\uFF52\uFF44", []);
     expect(await flagsOn(wide.json().data.id)).toEqual([`Matchede ord: ${WORD}`]);
   });
 

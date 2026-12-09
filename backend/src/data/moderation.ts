@@ -688,9 +688,11 @@ export async function listBannedWordsPage(
  * `(group_id, word)` decides, and `onConflictDoNothing` turns that into an
  * empty result rather than an exception the route would have to sniff.
  *
- * The caller lower-cases before calling: the matcher
- * (`contentRepo.matchedModerationWords`) compares lower-cased, so storing a
- * capitalised duplicate would put two rows on the list that mean one rule.
+ * The caller lower-cases before calling, so a capitalised duplicate is not a
+ * second row meaning one rule. The matcher (`lib/moderation-words.ts`) folds
+ * further than that (NFKC, invisible characters dropped, OSO-2215), and the
+ * word is stored only lower-cased: `ＦＯＲＢＵＤＴ` and `forbudt` can still be two
+ * rows that match the same text.
  */
 export async function insertBannedWord(
   ctx: DataContext,

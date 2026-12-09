@@ -732,9 +732,11 @@ export async function moderationRoutes(app: FastifyInstance): Promise<void> {
     status: 201,
     summary: "Tilføj et ord til listen.",
     description:
-      "Stored lower-cased, because `contentRepo.matchedModerationWords` " +
-      "compares lower-cased and the `(group_id, word)` unique index has to " +
-      "mean what an admin expects. A duplicate is `409 conflict`. " +
+      "Stored lower-cased, because the matcher ignores case and the " +
+      "`(group_id, word)` unique index has to mean what an admin expects. " +
+      "The matcher also folds compatibility letters (NFKC) and ignores " +
+      "invisible characters, in the text and in the word (OSO-2215). " +
+      "A duplicate is `409 conflict`. " +
       "MODERATOR, per §2.11 #111 — the legacy route required an ADMIN here " +
       "while requiring only a moderator to READ the same list, and no reason " +
       "for the asymmetry was ever written down. An `Idempotency-Key` is " +

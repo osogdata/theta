@@ -428,8 +428,9 @@ export const BannedWordCapabilitiesSchema = z
  *
  * A post whose body contains one of these is HELD or FLAGGED depending on the
  * group's `moderationMode`; the matcher is `contentRepo.matchedModerationWords`
- * and it compares lower-cased, which is why the word is stored lower-cased and
- * echoed back that way rather than as the admin typed it.
+ * and it ignores case (and folds further, `lib/moderation-words.ts`), which is
+ * why the word is stored lower-cased and echoed back that way rather than as
+ * the admin typed it.
  */
 export const BannedWordSchema = z
   .object({
