@@ -96,9 +96,9 @@ async function holderOf(sub: string): Promise<number | null> {
 }
 
 async function bindingOf(sub: string) {
-  const [row] = await admin<{ user_id: string; moved_at: Date | null; unbound_at: Date | null }[]>`
+  const [row] = await admin<{ user_id: string | null; moved_at: Date | null; unbound_at: Date | null }[]>`
     SELECT user_id, moved_at, unbound_at FROM mitid_bindings WHERE cpr_hash = ${mitidHash(sub)}`;
-  return row ? { userId: Number(row.user_id), movedAt: row.moved_at, unboundAt: row.unbound_at } : null;
+  return row ? { userId: row.user_id == null ? null : Number(row.user_id), movedAt: row.moved_at, unboundAt: row.unbound_at } : null;
 }
 
 /** Move the identity from whoever holds it to `to`, through the takeover the 409 offers. */
@@ -242,14 +242,40 @@ describe("a MitID moves once in 30 days", () => {
     expect(await holderOf(sub)).toBe(b.id);
   });
 
-  it("forgets the identity with the account, and 30 days after an unbind", async () => {
-    const [a, b] = [await createUser(), await createUser()];
+  it("keeps the wait when the holder deletes itself, and forgets the identity 30 days later", async () => {
+    const [a, b, c] = [await createUser(), await createUser(), await createUser()];
     const sub = `gone-${randomUUID()}`;
     expect((await verify(a.id, sub)).statusCode).toBe(201);
     expect((await takeOver(b.id, sub)).statusCode).toBe(201);
     await admin`DELETE FROM users WHERE id = ${b.id}`;
+    const kept = await bindingOf(sub);
+    expect(kept!.userId).toBeNull();
+    expect(kept!.movedAt).not.toBeNull();
+    expect(kept!.unboundAt).not.toBeNull();
+    // A fresh account cannot pick it up inside the wait.
+    const refused = await verify(c.id, sub);
+    expect(refused.statusCode).toBe(409);
+    expect(await holderOf(sub)).toBeNull();
+    // Gone 31 days: the purge forgets it, and it binds as new.
+    await admin`UPDATE mitid_bindings SET unbound_at = ${daysAgo(31)}, moved_at = ${daysAgo(31)} WHERE cpr_hash = ${mitidHash(sub)}`;
+    await runPurgeExpiredDataJob();
     expect(await bindingOf(sub)).toBeNull();
+    expect((await verify(c.id, sub)).statusCode).toBe(201);
+  });
 
+  it("counts binding a deleted holder's never-moved identity elsewhere as a move", async () => {
+    const [a, b, c] = [await createUser(), await createUser(), await createUser()];
+    const sub = `never-${randomUUID()}`;
+    expect((await verify(a.id, sub)).statusCode).toBe(201);
+    await admin`DELETE FROM users WHERE id = ${a.id}`;
+    expect((await verify(b.id, sub)).statusCode).toBe(201);
+    expect((await bindingOf(sub))!.movedAt).not.toBeNull();
+    // So the next account waits.
+    expect((await call("DELETE", "/me/identity-verification", b.id)).statusCode).toBe(204);
+    expect((await verify(c.id, sub)).statusCode).toBe(409);
+  });
+
+  it("forgets an identity 30 days after an unbind", async () => {
     const c = await createUser();
     const other = `unbound-${randomUUID()}`;
     expect((await verify(c.id, other)).statusCode).toBe(201);

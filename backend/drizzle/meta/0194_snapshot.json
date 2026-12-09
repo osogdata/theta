@@ -10125,7 +10125,7 @@
           "name": "user_id",
           "type": "bigint",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "moved_at": {
           "name": "moved_at",
@@ -10152,7 +10152,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },

@@ -323,8 +323,10 @@ export function PolicyEn({ updated }: { updated: string }) {
             <li>
               <strong>MitID information:</strong> until you remove the
               verification. The code and when your MitID last moved, for 30
-              days after that, so the wait before it can move again holds. If
-              you delete your account, we delete them at once.
+              days after that, so the wait before it can move again holds. The
+              same if you delete your account: we then keep them for 30 days,
+              tied to no account, so the wait cannot be dodged by deleting the
+              account and making a new one.
             </li>
             <li>
               <strong>Verification without MitID:</strong> the request, until it

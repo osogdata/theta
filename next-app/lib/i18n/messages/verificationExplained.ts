@@ -54,7 +54,7 @@ const en = {
     "Only a badge on your profile showing that you are verified.",
   data6Title: "If you change your mind",
   data6Body:
-    "If you remove your MitID verification under Settings › Verification, we delete the code. If a verification from Theta is withdrawn, we delete that code too.",
+    "If you remove your MitID verification under Settings › Verification, we delete the code after 30 days, so the wait before your MitID can move to another account holds. The same goes if you delete your account. If a verification from Theta is withdrawn, we delete that code at once.",
 };
 
 export default defineMessages({
@@ -92,7 +92,7 @@ export default defineMessages({
       "Kun et mærke på din profil, der viser, at du er verificeret.",
     data6Title: "Hvis du fortryder",
     data6Body:
-      "Fjerner du din MitID-verificering under Indstillinger › Verificering, sletter vi koden. Bliver en verificering fra Theta trukket tilbage, sletter vi også den kode.",
+      "Fjerner du din MitID-verificering under Indstillinger › Verificering, sletter vi koden efter 30 dage, så ventetiden på at flytte din MitID til en anden konto gælder. Det samme gælder, hvis du sletter din konto. Bliver en verificering fra Theta trukket tilbage, sletter vi den kode med det samme.",
   },
   en,
   // A first draft (2026-11-30) for the translator; Danish to readers until she has reviewed it.
@@ -119,7 +119,7 @@ export default defineMessages({
     data5Title: "Allat suna takusinnaavaat?",
     data5Body: "Profilinni uppernarsarneqarsimanerit taamaallaat takuneqarsinnaavoq.",
     data6Title: "Peqqissimiguit",
-    data6Body: "MitID-mik uppernarsaanerit Inissiiffiit › Uppernarsaaneq-mi peerukku, kodi peertarparput. Theta-mit uppernarsaaneq tunuartinneqarpat, kodi taanna aamma peertarparput.",
+    data6Body: "Fjerner du din MitID-verificering under Indstillinger › Verificering, sletter vi koden efter 30 dage, så ventetiden på at flytte din MitID til en anden konto gælder. Det samme gælder, hvis du sletter din konto. Bliver en verificering fra Theta trukket tilbage, sletter vi den kode med det samme.",
   },
   klPending: [
     "data6Body",

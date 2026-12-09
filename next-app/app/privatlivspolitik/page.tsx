@@ -364,8 +364,10 @@ export default async function PrivatlivspolitikPage() {
             <li>
               <strong>MitID-oplysninger:</strong> indtil du fjerner
               verificeringen. Koden og hvornår din MitID sidst blev flyttet, i
-              30 dage efter, så ventetiden på at flytte den gælder. Sletter du
-              din konto, sletter vi dem med det samme.
+              30 dage efter, så ventetiden på at flytte den gælder. Det samme,
+              hvis du sletter din konto: så gemmer vi dem i 30 dage uden
+              forbindelse til nogen konto, så ventetiden ikke kan undgås ved at
+              slette kontoen og oprette en ny.
             </li>
             <li>
               <strong>Verificering uden MitID:</strong> anmodningen, til den er

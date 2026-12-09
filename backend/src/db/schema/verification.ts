@@ -268,9 +268,9 @@ export const bannedIdentities = pgTable(
  */
 export const mitidBindings = pgTable("mitid_bindings", {
   cprHash: text().primaryKey(),
-  userId: fk()
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
+  // NULL once the account that last held it deleted itself (drizzle/0194):
+  // the row stays 30 days so the move wait survives the deletion.
+  userId: fk().references(() => users.id, { onDelete: "set null" }),
   movedAt: ts(),
   unboundAt: ts(),
 });
