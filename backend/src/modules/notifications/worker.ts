@@ -35,6 +35,7 @@ const RETIRED_SCHEDULES: readonly string[] = [
 ];
 import { notificationsConfig } from "./config.ts";
 import {
+  jobQueue,
   QUEUES,
   setJobQueue,
   type EnqueueOptions,
@@ -665,9 +666,28 @@ async function grantEnqueueToRequestRole(instance: PgBoss): Promise<boolean> {
   }
 }
 
+/**
+ * Open the queue and, per `options`, work it and schedule its crons.
+ *
+ * THE JOB QUEUE IS ARMED PART-WAY THROUGH (see `bootNotificationJobs`), so a
+ * boot that throws after that point would leave `jobQueue()` on an instance
+ * the caller is about to stop: every enqueue would then throw on a closed
+ * pool instead of reaching `UnconfiguredQueue`'s defined drop-and-warn.
+ * Whatever was installed before the boot is put back.
+ */
 export async function startNotificationJobs(
   options: StartOptions = {},
 ): Promise<PgBoss> {
+  const previousQueue = jobQueue();
+  try {
+    return await bootNotificationJobs(options);
+  } catch (err) {
+    setJobQueue(previousQueue);
+    throw err;
+  }
+}
+
+async function bootNotificationJobs(options: StartOptions): Promise<PgBoss> {
   if (boss) return boss;
 
   // This boot's own flag — see `stopRequested`. A stop that was asked for
@@ -735,8 +755,13 @@ export async function startNotificationJobs(
   // runs during the rest of the boot and queues a follow-up (the mail
   // flush's come-back) would otherwise reach UnconfiguredQueue, which drops
   // it ("theta.email-flush was enqueued but no queue is configured" on every
-  // worker boot, 2026-12-09). Every queue exists by now, and a stop asked
-  // during `start()` has already thrown above.
+  // worker boot, 2026-12-09). Every queue exists by now.
+  //
+  // `stopRequested` AGAIN, for a stop that landed during the queue
+  // declarations or the grant: the check after `start()` cannot see it, and
+  // arming after the shutdown is what OSO-667 forbids. If anything below
+  // throws, `startNotificationJobs` puts the previous queue back.
+  if (stopRequested) throw new Error("queue stopped during boot");
   setJobQueue(new PgBossQueue(instance, { inTx }));
 
   const works = (queue: QueueName) =>
