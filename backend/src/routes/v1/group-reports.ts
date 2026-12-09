@@ -43,6 +43,13 @@ import {
  * closed report stays closed (409).
  */
 
+/**
+ * A day's group reports from one person (OSO-2216), on a rolling 24 hours as
+ * the post and DM reports. Ten, as a DM report: a group is reported far less
+ * often than a post, and one open report per group already stops repeats.
+ */
+const REPORTS_PER_DAY = 10;
+
 const RefParams = z.object({
   ref: z.string().min(1).meta({ description: "Group id or slug" }),
 });
@@ -68,7 +75,8 @@ export async function groupReportRoutes(app: FastifyInstance): Promise<void> {
       "never to the group's admins, who are told nothing. Anybody signed in " +
       "who can open the group's page. One OPEN report per person per group: " +
       "a second while the first is pending is `409 conflict`; once it is " +
-      "handled or dismissed they may report again.",
+      "handled or dismissed they may report again. Capped at 10 a day " +
+      "(`429 rateLimited`).",
     schema: { params: RefParams, body: CreateGroupReportBodySchema },
     response: { data: GroupReportReceiptSchema },
     handler: async (request) => {
@@ -82,6 +90,12 @@ export async function groupReportRoutes(app: FastifyInstance): Promise<void> {
           const duplicate = () =>
             new Problem("conflict", { message: t(groupMessages).groupReportDuplicate });
           if (await groupReportsRepo.hasOpenReport(ctx, access.groupId, user.id)) throw duplicate();
+          const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+          if ((await groupReportsRepo.countCreatedSince(ctx, user.id, since)) >= REPORTS_PER_DAY) {
+            throw new Problem("rateLimited", {
+              message: t(conversationMessages).reportsPerDay(REPORTS_PER_DAY),
+            });
+          }
           const id = await groupReportsRepo.createReport(ctx, {
             groupId: access.groupId,
             userId: user.id,

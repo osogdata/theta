@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
   groupRules,
@@ -510,6 +510,20 @@ export async function insertFlag(
       createdAt: moderationFlags.createdAt,
     });
   return rows[0] ?? null;
+}
+
+/**
+ * How many posts and comments one person has reported to group moderators
+ * since `since`, for the daily cap (OSO-2216). Counted on `flagged_by_id`, so
+ * the word list's automatic flags (no reporter) never count. Under RLS, as the
+ * reporter: a report in a group they can no longer see is not counted.
+ */
+export async function countFlagsCreatedSince(ctx: DataContext, userId: number, since: Date): Promise<number> {
+  const rows = await ctx.tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(moderationFlags)
+    .where(and(eq(moderationFlags.flaggedById, userId), gte(moderationFlags.createdAt, since)));
+  return rows[0]?.n ?? 0;
 }
 
 /**

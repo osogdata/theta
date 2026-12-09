@@ -40116,7 +40116,7 @@ export interface paths {
         put?: never;
         /**
          * Anmeld en gruppe til Thetas team.
-         * @description OSO-1527. Goes to Theta's site admins (`GET /admin/group-reports`), never to the group's admins, who are told nothing. Anybody signed in who can open the group's page. One OPEN report per person per group: a second while the first is pending is `409 conflict`; once it is handled or dismissed they may report again.
+         * @description OSO-1527. Goes to Theta's site admins (`GET /admin/group-reports`), never to the group's admins, who are told nothing. Anybody signed in who can open the group's page. One OPEN report per person per group: a second while the first is pending is `409 conflict`; once it is handled or dismissed they may report again. Capped at 10 a day (`429 rateLimited`).
          */
         post: {
             parameters: {
@@ -41974,7 +41974,7 @@ export interface paths {
         put?: never;
         /**
          * Anmeld et opslag eller en kommentar.
-         * @description The group is derived from the post, so a client cannot name the wrong one. Requires an `Idempotency-Key` (D13 names 'flag' explicitly). Refused for the author, for a moderator (who acts directly instead of queueing work for themselves) and for anyone who is not an active member — all 403 — and a SECOND report of the same post is `409 conflict`, which is what `can.flag` on the post already said. An optional `ruleId` names the group rule the reporter says was broken (OSO-648); it must be a rule of the post's own group.
+         * @description The group is derived from the post, so a client cannot name the wrong one. Requires an `Idempotency-Key` (D13 names 'flag' explicitly). Refused for the author, for a moderator (who acts directly instead of queueing work for themselves) and for anyone who is not an active member — all 403 — and a SECOND report of the same post is `409 conflict`, which is what `can.flag` on the post already said. An optional `ruleId` names the group rule the reporter says was broken (OSO-648); it must be a rule of the post's own group. Capped at 20 a day (`429 rateLimited`).
          */
         post: {
             parameters: {

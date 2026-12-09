@@ -575,6 +575,32 @@ describe("POST /api/v1/posts/{id}/flags", () => {
     expect(res.statusCode).toBe(422);
     expect(res.json().error.code).toBe("validationFailed");
   });
+
+  it("caps a person at twenty a day, and nobody else (OSO-2216)", async () => {
+    const eager = await createUser({ name: uniq("Ivrig") });
+    await createMembership(eager.id, publicG.id);
+    cookies[eager.id] = await signIn(eager.id);
+    const postIds = await Promise.all(
+      Array.from({ length: 21 }, (_, i) =>
+        createPost({ groupId: publicG.id, authorId: author.id, bodyRaw: `Opslag ${i}` }),
+      ),
+    );
+    for (const postId of postIds.slice(0, 20)) {
+      expect((await send("POST", `/api/v1/posts/${postId}/flags`, eager, {})).statusCode).toBe(201);
+    }
+
+    const refused = await send("POST", `/api/v1/posts/${postIds[20]}/flags`, eager, {});
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json().error).toMatchObject({
+      code: "rateLimited",
+      message: "Du kan højst sende 20 anmeldelser i døgnet. Prøv igen senere.",
+    });
+    expect((await send("POST", `/api/v1/posts/${postIds[20]}/flags`, member2, {})).statusCode).toBe(201);
+
+    // A day later the allowance is back.
+    await admin`UPDATE moderation_flags SET created_at = now() - interval '25 hours' WHERE flagged_by_id = ${eager.id}`;
+    expect((await send("POST", `/api/v1/posts/${postIds[20]}/flags`, eager, {})).statusCode).toBe(201);
+  });
 });
 
 // #107 — GET /groups/{ref}/flags
@@ -1395,14 +1421,19 @@ describe("the anonymous author ref", () => {
       isAnonymous: true,
     });
 
-    // The reporter gets their own 201 back and it names nobody.
-    const filed = await send("POST", `/api/v1/posts/${anon}/flags`, reporter, {});
+    // The reporter gets their own 201 back and it names nobody. A member of
+    // their own: the shared `reporter` is past the daily cap (OSO-2216) by now,
+    // on the flags this file seeds for them.
+    const fresh = await createUser({ name: uniq("Anmelder") });
+    await createMembership(fresh.id, publicG.id);
+    cookies[fresh.id] = await signIn(fresh.id);
+    const filed = await send("POST", `/api/v1/posts/${anon}/flags`, fresh, {});
     expect(filed.statusCode).toBe(201);
     expect(filed.json().data.content.post.author).toBeNull();
     expect(filed.json().data.content.post.anonymousAuthorRef).toBeNull();
 
     // Nor does it appear on the ordinary feed card, for anybody.
-    for (const user of [reporter, member2, author, moderator, undefined]) {
+    for (const user of [fresh, reporter, member2, author, moderator, undefined]) {
       const card = await get(`/api/v1/posts/${anon}`, user);
       expect(card.statusCode).toBe(200);
       expect(card.json().data.author).toBeNull();

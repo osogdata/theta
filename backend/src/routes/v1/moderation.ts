@@ -57,6 +57,7 @@ import {
 import { postCapabilities } from "../../modules/content/capabilities.ts";
 import { requireReadableThread } from "../../modules/content/thread-access.ts";
 import { t } from "../../lib/i18n.ts";
+import conversationMessages from "../../messages/conversations.ts";
 import postMessages from "../../messages/posts.ts";
 import { refuseEventCard } from "../../modules/events/announcement.ts";
 
@@ -124,6 +125,13 @@ import { refuseEventCard } from "../../modules/events/announcement.ts";
  * test/api-v1-moderation.test.ts.
  */
 
+/**
+ * A day's reports to a group's moderators from one person (OSO-2216), on a
+ * rolling 24 hours. Twenty, as an illegal-content report: both are about one
+ * post or comment each, and going through a thread can honestly take several.
+ */
+const FLAGS_PER_DAY = 20;
+
 const RefParams = z.object({
   ref: z.string().min(1).meta({ description: "Group id or slug" }),
 });
@@ -178,7 +186,8 @@ export async function moderationRoutes(app: FastifyInstance): Promise<void> {
       "member — all 403 — and a SECOND report of the same post is `409 " +
       "conflict`, which is what `can.flag` on the post already said. An " +
       "optional `ruleId` names the group rule the reporter says was broken " +
-      "(OSO-648); it must be a rule of the post's own group.",
+      "(OSO-648); it must be a rule of the post's own group. Capped at 20 " +
+      "a day (`429 rateLimited`).",
     schema: { params: PostIdParams, body: CreateFlagBodySchema },
     response: { data: FlagSchema },
     handler: async (request, reply) => {
@@ -331,6 +340,13 @@ export async function moderationRoutes(app: FastifyInstance): Promise<void> {
              * refusing the duplicate, and it produces THE SAME 409 the check
              * above produces, so the race cannot be told from the sequence.
              */
+            const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+            if ((await moderationRepo.countFlagsCreatedSince(ctx, user.id, since)) >= FLAGS_PER_DAY) {
+              throw new Problem("rateLimited", {
+                message: t(conversationMessages).reportsPerDay(FLAGS_PER_DAY),
+              });
+            }
+
             // The reporter's cited rule, checked against the post's own
             // group exactly as a verdict's citation is.
             const reportedRule = await resolveCitedRule(
