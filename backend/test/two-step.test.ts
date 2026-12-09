@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { hashPassword } from "../src/auth/password.ts";
-import { resetAuthRateLimits } from "../src/auth/rate-limit.ts";
+import { AUTH_LIMITS, resetAuthRateLimits } from "../src/auth/rate-limit.ts";
 import { clearSessionCache } from "../src/auth/session-cache.ts";
 import { config, resetConfig } from "../src/config.ts";
 import { withData } from "../src/data/index.ts";
@@ -16,6 +16,12 @@ import { admin, closeFactories, createGroup, createMembership, createUser, uniq,
 import { BROWSER, createEmailToken } from "./auth-helpers.ts";
 import { signIn } from "./groups-factories.ts";
 import { installMailOutbox, restoreMailOutbox, type MailOutbox } from "./mail-helpers.ts";
+
+// The real `openTotpSecret`, watched: a capped account must not reach the key provider.
+vi.mock("../src/modules/two-step/totp.ts", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/modules/two-step/totp.ts")>();
+  return { ...real, openTotpSecret: vi.fn(real.openTotpSecret) };
+});
 
 /**
  * TOTRINSBEKRÆFTELSE, THE BACKEND CORE (OSO-2223).
@@ -270,6 +276,7 @@ describe("the pending gate", () => {
       .map((r) => `${r.method} ${r.url}`)
       .sort();
     expect(allowed).toEqual([
+      "DELETE /api/v1/me/push-subscriptions/:id",
       "DELETE /api/v1/sessions/current",
       "GET /api/v1/me/two-step",
       // OSO-2224: its own passkey challenge and the MitID reset.
@@ -460,6 +467,30 @@ describe("the pending gate", () => {
     expect(await flow.acted()).toBe(once);
   });
 
+  it("lets a pending session unregister its own device as it signs out, and nobody else's", async () => {
+    const user = await account();
+    await withFactor(user.id);
+    const other = await account();
+    const row = async (userId: number) =>
+      Number(
+        (await admin<{ id: string }[]>`
+          INSERT INTO expo_push_subscriptions (user_id, expo_token)
+          VALUES (${userId}, ${`ExponentPushToken[${uniq("t")}]`}) RETURNING id`)[0]!.id,
+      );
+    const mine = await row(user.id);
+    const theirs = await row(other.id);
+    const cookie = cookieOf(await paths["POST /sessions"]!(user));
+
+    expect((await call("DELETE", `/me/push-subscriptions/expo_${mine}`, { cookie })).statusCode).toBe(204);
+    expect((await call("DELETE", `/me/push-subscriptions/expo_${theirs}`, { cookie })).statusCode).toBe(204);
+    const left = await admin<{ id: string }[]>`
+      SELECT id FROM expo_push_subscriptions WHERE id IN (${mine}, ${theirs})`;
+    expect(left.map((r) => Number(r.id))).toEqual([theirs]);
+    // Still pending for everything else.
+    expect(errorOf(await call("GET", "/me", { cookie }))?.code).toBe("twoStepRequired");
+    expect(errorOf(await call("GET", "/me/push-subscriptions", { cookie }))?.code).toBe("twoStepRequired");
+  });
+
   it("signs an account without two-step in as before", async () => {
     const user = await account();
     const res = await paths["POST /sessions"]!(user);
@@ -555,14 +586,46 @@ describe("the pending gate", () => {
       const res = await call("POST", "/two-step/verify", { cookie, payload: { method: "totp", code: wrong } });
       expect(res.statusCode, res.body).toBe(422);
     }
+    vi.mocked(openTotpSecret).mockClear();
     const capped = await call("POST", "/two-step/verify", { cookie, payload: { method: "totp", code: right } });
     expect(capped.statusCode).toBe(422);
+    // Refused before the key provider was asked to open the secret.
+    expect(openTotpSecret).not.toHaveBeenCalled();
     expect(errorOf(capped)?.fields?.[0]?.message).not.toBe(errorOf(await call("GET", "/me", { cookie }))?.message);
     expect((await events(user.id)).filter((e) => e.kind === "two_step_failure_cap_hit")).toHaveLength(1);
     // The window passes.
     await admin`UPDATE two_step_failures SET window_started_at = now() - interval '25 hours' WHERE user_id = ${user.id}`;
     const later = await call("POST", "/two-step/verify", { cookie, payload: { method: "totp", code: await freshCode(user.id, secret) } });
     expect(later.statusCode, later.body).toBe(200);
+  });
+
+  /**
+   * SIGNING IN NEVER CARRIES A STAMP OVER (review round 2): only the redeems
+   * that act ask for it. Holding a full session of the account does not let
+   * a password, a reset link or a login code skip the second factor.
+   */
+  it("asks the second factor of a password reset made while holding a full session", async () => {
+    const user = await account();
+    await enrol(user);
+    const reset = await createEmailToken({ userId: user.id, email: user.email, scope: "password_reset" });
+    const byReset = await call("POST", "/password-resets/redeem", {
+      cookie: user.cookie,
+      payload: { token: reset, password: "endnu-mere-hemmeligt-456" },
+    });
+    expect(byReset.statusCode, byReset.body).toBe(200);
+    expect(byReset.json().data.twoStepRequired).toBe(true);
+    expect((await call("GET", "/me/two-step", { cookie: cookieOf(byReset) })).json().data.pending).toBe(true);
+  });
+
+  it("asks the second factor of a login code redeemed while holding a full session", async () => {
+    const user = await account();
+    await enrol(user);
+    await call("POST", "/login-codes", { cookie: user.cookie, payload: { email: user.email } });
+    const code = /^(\d{6})$/m.exec(outbox.to(user.email).at(-1)!.text)![1];
+    const byCode = await call("POST", "/login-codes/redeem", { cookie: user.cookie, payload: { email: user.email, code } });
+    expect(byCode.statusCode, byCode.body).toBe(200);
+    expect(byCode.json().data.twoStepRequired).toBe(true);
+    expect((await call("GET", "/me/two-step", { cookie: cookieOf(byCode) })).json().data.pending).toBe(true);
   });
 
   it("signs out everywhere else and keeps this session, never for a pending one", async () => {
@@ -671,6 +734,42 @@ describe("step-up", () => {
   });
 });
 
+describe("the enrolment start's own limit", () => {
+  beforeAll(() => {
+    process.env.RATE_LIMIT_ENABLED = "1";
+    resetConfig();
+  });
+  afterAll(() => {
+    delete process.env.RATE_LIMIT_ENABLED;
+    resetConfig();
+  });
+
+  it("charges every start, ten in 15 minutes, then 429", async () => {
+    const user = await account();
+    const limit = AUTH_LIMITS.twoStepEnrol.perSubject;
+    for (let i = 0; i < limit; i += 1) {
+      expect((await call("POST", "/me/two-step/totp", { cookie: user.cookie })).statusCode).toBe(201);
+    }
+    expect((await call("POST", "/me/two-step/totp", { cookie: user.cookie })).statusCode).toBe(429);
+  });
+
+  it("leaves the password guesses alone: the eleventh wrong one is still refused", async () => {
+    const user = await account();
+    const wrongGuess = () =>
+      call("POST", "/me/password", {
+        cookie: user.cookie,
+        payload: { currentPassword: "helt-forkert-kode-1", newPassword: "endnu-mere-hemmeligt-456" },
+      });
+    for (let i = 0; i < AUTH_LIMITS.passwordChange.perSubject; i += 1) {
+      expect((await call("POST", "/me/two-step/totp", { cookie: user.cookie })).statusCode).toBe(201);
+      const res = await wrongGuess();
+      expect(res.statusCode, res.body).not.toBe(429);
+      expect(res.statusCode).toBeGreaterThanOrEqual(400);
+    }
+    expect((await wrongGuess()).statusCode).toBe(429);
+  });
+});
+
 describe("the staff gate (D5)", () => {
   it("masks a staff member without two-step, in the route guard and in the database", async () => {
     const staff = await account({ admin: true });
@@ -696,6 +795,42 @@ describe("the staff gate (D5)", () => {
     expect((await call("GET", "/me", { bearer })).json().data.staffLocked).toBeNull();
     await stamp(staff.id, "31 days");
     expect((await call("GET", "/me", { bearer })).json().data.staffLocked).toBe("verify");
+  });
+
+  it("gives a staff-locked web session's holder no staff session by signing in as the app", async () => {
+    const staff = await account({ admin: true });
+    await enrol(staff);
+    await stamp(staff.id, "8 days");
+    expect((await call("GET", "/me", { cookie: staff.cookie })).json().data.staffLocked).toBe("verify");
+    // The password, no Origin (an app's sign-in), with the locked web cookie along.
+    const res = await call("POST", "/sessions", {
+      cookie: staff.cookie,
+      payload: { login: staff.email, password: PASSWORD },
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.json().data.twoStepRequired).toBe(true);
+    const bearer = res.json().data.token as string;
+    expect(errorOf(await call("GET", "/me", { bearer }))?.code).toBe("twoStepRequired");
+    expect((await call("GET", "/admin/stats", { bearer })).statusCode).toBe(403);
+  });
+
+  it("refuses a masked admin what only staff may read, in the database too", async () => {
+    const staff = await account({ admin: true });
+    // A members-only sub-group they are not in: only its members, its parent's
+    // and platform staff may open it, and the staff arm is `app_is_staff()` in SQL.
+    const parent = await createGroup({ privacyLevel: "private_group", slug: uniq("forælder") });
+    const secret = await createGroup({
+      privacyLevel: "private_group",
+      slug: uniq("lukket"),
+      parentId: parent.id,
+      audience: "members_only",
+    });
+    // Masked (no two-step from the date on): it is not there.
+    expect((await call("GET", `/groups/${secret.id}`, { cookie: staff.cookie })).statusCode).toBe(404);
+    // Unmasked (before the date): staff see it.
+    twoStepFrom("2999-01-01");
+    clearSessionCache();
+    expect((await call("GET", `/groups/${secret.id}`, { cookie: staff.cookie })).statusCode).toBe(200);
   });
 
   it("goes by where the session was minted, not by the carrier a request uses", async () => {

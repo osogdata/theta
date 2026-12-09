@@ -448,6 +448,13 @@ export const AUTH_LIMITS = {
    */
   mitidAppFlow: { perOriginFailure: 20, perOriginTotal: 40, perSubject: 10, windowMs: 15 * 60_000 },
   /**
+   * `POST /me/two-step/totp` (OSO-2223): each start asks the key provider for
+   * a data key. The subject is the signed-in account; every start is charged
+   * and none is refunded. Its own bucket, so starts never spend the
+   * password guesses `passwordChange` counts.
+   */
+  twoStepEnrol: { perOriginFailure: 20, perOriginTotal: 40, perSubject: 10, windowMs: 15 * 60_000 },
+  /**
    * `POST /sessions/passkey/options` (OSO-2224): asked by every /login that
    * offers passkeys in the email field, so it is charged like arrivals at
    * `signIn` (no subject: nobody is named yet). It costs a challenge row,

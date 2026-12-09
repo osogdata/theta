@@ -79810,6 +79810,7 @@
         "x-theta-visibility": "authenticated",
         "x-theta-tier": "stable",
         "x-theta-unverified": "allowed",
+        "x-theta-two-step-pending": "allowed",
         "responses": {
           "204": {
             "description": "Default Response",
