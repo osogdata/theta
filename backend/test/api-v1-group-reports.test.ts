@@ -308,7 +308,7 @@ describe("the operator's morning mail (OSO-1721)", () => {
       WHERE group_id = ${other.id} AND reported_by_id = ${member.id}`;
 
     const run = await runOperatorDigestJob();
-    expect(run).toEqual({ feedback: 0, verificationRequests: 0, illegalReports: 0, groupReports: 3, sent: true });
+    expect(run).toEqual({ feedback: 0, verificationRequests: 0, illegalReports: 0, groupReports: 3, userReports: 0, sent: true });
     const mails = outbox.ofKind("operator_digest");
     expect(mails).toHaveLength(1);
     const mail = mails[0]!;
@@ -326,7 +326,7 @@ describe("the operator's morning mail (OSO-1721)", () => {
     }
     expect(await admin`SELECT 1 FROM group_reports WHERE operator_alerted_at IS NULL`).toHaveLength(0);
     // The next morning has nothing new.
-    expect(await runOperatorDigestJob()).toMatchObject({ groupReports: 0, sent: false });
+    expect(await runOperatorDigestJob()).toMatchObject({ groupReports: 0, userReports: 0, sent: false });
   });
 
   it("caps a person at twenty reports a day", async () => {

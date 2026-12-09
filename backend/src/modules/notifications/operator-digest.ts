@@ -14,7 +14,8 @@ import { feedbackAlertRecipient } from "../feedback/alert.ts";
  * arrived. They are triaged once a day, so they are now told once a day:
  * everything since the last run, in one mail. Monday's covers the weekend. A
  * morning with nothing new sends nothing. Groups reported to the team
- * (OSO-1721, since drizzle/0197) are counted here too, per reason.
+ * (OSO-1721, since drizzle/0197) and people reported from their profile
+ * (OSO-1961, drizzle/0199) are counted here too, per reason.
  *
  * WHO RECEIVES IT is still `THETA_FEEDBACK_NOTIFY_TO`, and empty still means
  * nobody: the rows are stamped all the same, so configuring an address later
@@ -30,6 +31,8 @@ export async function runOperatorDigestJob(): Promise<{
   illegalReports: number;
   /** Reports, not reasons: the sum of the counts. */
   groupReports: number;
+  /** Reports, not people, as `groupReports`. */
+  userReports: number;
   sent: boolean;
 }> {
   return notificationsRepo.withSystemData(async (ctx) => {
@@ -37,12 +40,14 @@ export async function runOperatorDigestJob(): Promise<{
     const requests = await operatorDigestRepo.takePendingVerificationRequestsForJob(ctx);
     const illegal = await operatorDigestRepo.takePendingIllegalReportsForJob(ctx);
     const groupReports = await operatorDigestRepo.takePendingGroupReportsForJob(ctx);
+    const userReports = await operatorDigestRepo.takePendingUserReportsForJob(ctx);
     const to = feedbackAlertRecipient();
     const counts = {
       feedback: feedback.length,
       verificationRequests: requests.length,
       illegalReports: illegal.length,
       groupReports: groupReports.reduce((sum, r) => sum + r.count, 0),
+      userReports: userReports.reduce((sum, r) => sum + r.count, 0),
     };
     if (to == null || Object.values(counts).every((n) => n === 0)) {
       return { ...counts, sent: false };
@@ -66,6 +71,7 @@ export async function runOperatorDigestJob(): Promise<{
         })),
         illegalReports: illegal,
         groupReports,
+        userReports,
       }),
     );
     await sendEmailInTx(ctx, mail);

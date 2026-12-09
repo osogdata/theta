@@ -184,6 +184,64 @@ export const groupReports = pgTable(
 );
 
 /**
+ * The fixed reasons a person is reported for: a group report's four, in the
+ * same order. Their own name so the two may part later.
+ */
+export const USER_REPORT_REASONS = GROUP_REPORT_REASONS;
+
+/**
+ * A PERSON REPORTED TO THETA'S OWN TEAM from their profile, never to a
+ * group's admins, and never shown to the person reported. Its own table and
+ * not a row in `dm_reports` or `content_reports`: those name a conversation or
+ * a post, and this names only the person. One OPEN report per reporter per
+ * person (`user_reports_one_open`). The staff queue shows one card per person
+ * and verdict; a verdict closes the person's open reports up to the newest
+ * one the card showed.
+ *
+ * THE REPORT OUTLIVES WHAT IT IS ABOUT, as a content report's address:
+ * `reported_user_id` is a plain number with NO foreign key (a public id,
+ * never reused), so deleting a fake account keeps its reports and their case
+ * together. The reporter is `ON DELETE SET NULL`. drizzle/0199.
+ */
+export const userReports = pgTable(
+  "user_reports",
+  {
+    id: publicPk("user_reports"),
+    reportedUserId: bigint({ mode: "number" }).notNull(),
+    reportedById: fk().references(() => users.id, { onDelete: "set null" }),
+    reason: text().$type<(typeof USER_REPORT_REASONS)[number]>().notNull(),
+    body: text(),
+    status: dmReportStatus().notNull().default("pending"),
+    handledById: fk().references(() => users.id, { onDelete: "set null" }),
+    handledAt: ts(),
+    note: text(),
+    /** When the operator's morning mail counted it; NULL until then. */
+    operatorAlertedAt: ts(),
+    ...timestamps,
+  },
+  (t) => [
+    // NULLs are distinct here: an erased reporter's rows never collide.
+    uniqueIndex("user_reports_one_open")
+      .on(t.reportedUserId, t.reportedById)
+      .where(sql`${t.status} = 'pending'`),
+    // The queue, newest first, per tab.
+    index("user_reports_status_created_at_idx").on(t.status, t.createdAt),
+    // A reporter's day, for the cap; and the FK's SET NULL walk.
+    index("user_reports_reported_by_id_created_at_idx").on(t.reportedById, t.createdAt),
+    // A person's reports, newest first: a case's lead, count and card.
+    index("user_reports_reported_user_id_created_at_idx").on(t.reportedUserId, t.createdAt),
+    // "Alle", every case newest first.
+    index("user_reports_created_at_id_idx").on(t.createdAt, t.id),
+    check(
+      "user_reports_reason_check",
+      sql`${t.reason} IN ('spam', 'hateful', 'impersonation', 'other')`,
+    ),
+    // NULL (an erased reporter) passes.
+    check("user_reports_not_self", sql`${t.reportedUserId} <> ${t.reportedById}`),
+  ],
+);
+
+/**
  * What an "Ulovligt indhold" report says the content is (OSO-1594), in the
  * form's order. `other` ("Andet ulovligt") needs the reporter's own words.
  */

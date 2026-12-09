@@ -60,6 +60,8 @@ import { BRAND_COVER } from "../ui/GradientButton";
 import { KeepColours } from "../ui/KeepColours";
 import { IconButton } from "../ui/IconButton";
 import { SheetRow, SheetRows } from "../ui/SheetRow";
+import { useOpenReport } from "../report/openReport";
+import userReportMessages from "../i18n/messages/userReport";
 import { Sheet } from "../ui/Sheet";
 import { Empty } from "../ui/Empty";
 import { FieldName, Text } from "../ui/Text";
@@ -107,6 +109,8 @@ export function ProfileScreen({ id }: { id: number }) {
   const ta = useT(authMessages);
   const tc = useT(common);
   const tad = useT(adminMessages);
+  const tu = useT(userReportMessages);
+  const openReport = useOpenReport();
   const locale = useLocale();
   const { confirm } = useConfirm();
   const api = useApi();
@@ -203,7 +207,7 @@ export function ProfileScreen({ id }: { id: number }) {
     if (params.mitid || params.rediger) navigation.setParams({ mitid: undefined, reason: undefined, rediger: undefined } as never);
   }, [!!profile, params.mitid, params.rediger]);
 
-  /** "…" on someone else's profile: copy the link, block or unblock. */
+  /** "…" on someone else's profile: copy the link, block or unblock, report to Theta's team. */
   const moreRows = (p: UserProfile) => {
     const name = p.name ?? null;
     const run = (action: () => void) => () => {
@@ -243,6 +247,7 @@ export function ProfileScreen({ id }: { id: number }) {
             )}
           />
         )}
+        <SheetRow icon="flag-outline" label={tu.reportPerson} onPress={run(() => openReport({ kind: "profile", id: p.id }))} />
       </SheetRows>
     );
   };

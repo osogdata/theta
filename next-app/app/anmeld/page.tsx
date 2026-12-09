@@ -6,6 +6,11 @@ import { ContentReportForm, contentReportTitle, useOpenRoutes, type ReportedCont
 import { TaskPage, useLeaveTaskPage, useStillHere } from "@/components/TaskPage";
 import { ReportPersonForm } from "@/app/beskeder/ReportDialog";
 import { GroupReportForm } from "@/components/GroupReport";
+import { UserReportForm } from "@/components/UserReport";
+import userReport from "@/lib/i18n/messages/userReport";
+import { useQuery } from "@tanstack/react-query";
+import { thetaApi } from "@/lib/api/theta";
+import { retryUnlessRefused } from "@/lib/hooks/queryRetry";
 import { useV1Group } from "@/lib/hooks/useGroupPage";
 import groupReport from "@/lib/i18n/messages/groupReport";
 import { useT } from "@/lib/i18n/client";
@@ -30,6 +35,7 @@ import linkPreview from "@/lib/i18n/messages/cLinkPreview";
  *   /anmeld?kommentar=9[&gruppe=2]          a comment (the group, for its rules)
  *   /anmeld?samtale=4&person=7[&bloker=1]   somebody in a conversation (`ReportDialog`)
  *   /anmeld?gruppe=2                        the group itself, to Theta's team (`GroupReport`, OSO-1527)
+ *   /anmeld?profil=7                        a person from their profile, to Theta's team (`UserReport`)
  *
  * The forms are the dialogs' own; only the frame is this page's.
  */
@@ -55,6 +61,8 @@ function Report() {
       />
     );
   }
+  const profil = id(params?.get("profil") ?? null);
+  if (profil != null) return <UserReportPage userId={profil} />;
   const opslag = id(params?.get("opslag") ?? null);
   const kommentar = id(params?.get("kommentar") ?? null);
   const groupId = id(params?.get("gruppe") ?? null);
@@ -92,6 +100,42 @@ function GroupReportPage({ groupId }: { groupId: number }) {
         <GroupReportForm groupId={groupId} onDone={leave} />
       ) : isThetaError(error, "notFound") ? (
         // A group the reader cannot open is one they cannot report (the server's 404): said, not a form.
+        <p role="alert" className="text-sm text-muted-foreground">
+          {tr.cannotReport}
+        </p>
+      ) : error ? (
+        <div role="alert" className="space-y-2 text-sm text-muted-foreground">
+          <p>{tc.somethingWentWrong}</p>
+          <button type="button" onClick={() => void refetch()} className="text-primary underline">
+            {tc.tryAgain}
+          </button>
+        </div>
+      ) : (
+        <Loader fill={false} />
+      )}
+    </TaskPage>
+  );
+}
+
+function UserReportPage({ userId }: { userId: number }) {
+  const t = useT(userReport);
+  const tr = useT(report);
+  const tc = useT(common);
+  // The profile page's own read and cache key, for the name and its 404.
+  const { data: person, error, refetch } = useQuery({
+    queryKey: ["v1", "user", userId] as const,
+    queryFn: () => thetaApi.user(userId),
+    retry: retryUnlessRefused,
+  });
+  const back = `/profil/${userId}`;
+  const leave = useLeaveTaskPage(back);
+  // Your own profile has no Anmeld: the server would refuse it.
+  const own = person?.can.edit === true;
+  return (
+    <TaskPage title={t.reportPerson} back={{ href: back, label: person?.name ?? t.reportPerson }}>
+      {person && !own ? (
+        <UserReportForm userId={userId} onDone={leave} />
+      ) : own || isThetaError(error, "notFound") ? (
         <p role="alert" className="text-sm text-muted-foreground">
           {tr.cannotReport}
         </p>

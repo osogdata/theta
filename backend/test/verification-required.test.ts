@@ -300,6 +300,7 @@ describe("the write gate", () => {
     "POST /api/v1/posts/:id/reports",
     "POST /api/v1/conversations/:id/reports",
     "POST /api/v1/groups/:ref/reports",
+    "POST /api/v1/users/:id/reports",
     "POST /api/v1/feedback",
     // A public event's sign-up: a signed-in unverified person is a guest.
     "POST /api/v1/events/:id/signups",
@@ -842,7 +843,7 @@ describe("the request for a meeting", () => {
 
     // Nothing on arrival: the weekday morning mail carries it.
     expect(outbox.all).toHaveLength(0);
-    expect(await runOperatorDigestJob()).toEqual({ feedback: 0, verificationRequests: 1, illegalReports: 0, groupReports: 0, sent: true });
+    expect(await runOperatorDigestJob()).toEqual({ feedback: 0, verificationRequests: 1, illegalReports: 0, groupReports: 0, userReports: 0, sent: true });
     const alert = outbox.ofKind("operator_digest");
     expect(alert).toHaveLength(1);
     expect(alert[0]!.to).toBe("drift@theta.test");

@@ -970,6 +970,7 @@ describe("templates", () => {
         verificationRequests: [{ requesterName: "Ada", requesterEmail: "a@x.test", reason: "Jeg har ikke MitID." }],
         illegalReports: [{ subject: "comment", category: "hate_speech" }],
         groupReports: [{ reason: "spam", count: 2 }],
+        userReports: [{ reason: "impersonation", count: 1 }],
       }),
       // The ELEVENTH — the account-deletion receipt (OSO-692).
       buildAccountDeletedEmail({ to: "a@x.test" }),
@@ -1337,6 +1338,36 @@ describe("the operator's morning mail", () => {
         groupReports: [{ reason: "hateful", count: 1 }],
       }).subject,
     ).toBe("Theta: 1 anmeldelse af en gruppe");
+  });
+
+  it("counts reported people per reason, right after the groups (OSO-1961)", () => {
+    const mail = buildOperatorDigestEmail({
+      to: "drift@theta.test",
+      feedback: [item()],
+      verificationRequests: [],
+      groupReports: [{ reason: "spam", count: 1 }],
+      userReports: [
+        { reason: "impersonation", count: 4 },
+        { reason: "hateful", count: 1 },
+      ],
+    });
+    expect(mail.subject).toBe("Theta: 1 anmeldelse af en gruppe, 5 anmeldelser af personer og 1 feedback");
+    const at = (s: string) => mail.text.indexOf(s);
+    expect(at("ANMELDELSER AF GRUPPER (1)")).toBeLessThan(at("ANMELDELSER AF PERSONER (5)"));
+    expect(at("ANMELDELSER AF PERSONER (5)")).toBeLessThan(at("FEEDBACK (1)"));
+    expect(mail.text).toContain(
+      "Falsk profil, eller udgiver sig for at være en anden: 4 anmeldelser\nHadefuld eller chikanerende: 1 anmeldelse",
+    );
+    expect(mail.html).toContain("Anmeldelser af personer (5)");
+    expect(mail.text).not.toContain("—");
+    expect(
+      buildOperatorDigestEmail({
+        to: "drift@theta.test",
+        feedback: [],
+        verificationRequests: [],
+        userReports: [{ reason: "spam", count: 1 }],
+      }).subject,
+    ).toBe("Theta: 1 anmeldelse af en person");
   });
 
   /** A member with no name is still somebody the operator can answer. */

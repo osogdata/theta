@@ -32,6 +32,11 @@ vi.mock("@/lib/api/groupReports", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/groupReports")>()),
   reportGroup: reportGroupMock,
 }));
+const reportUserMock = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api/userReports", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/userReports")>()),
+  reportUser: reportUserMock,
+}));
 vi.mock("@/lib/hooks/useGroupPage", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/hooks/useGroupPage")>()),
   useV1Group: () => groupRead.value,
@@ -46,6 +51,7 @@ import { ThetaError } from "@theta/api-client";
 import ReportPage from "../page";
 import { __resetRouteHistory, recordRoute } from "@/lib/routeHistory";
 import { postKey } from "@/lib/hooks/useFeedItem";
+import { thetaApi } from "@/lib/api/theta";
 
 const targets = {
   user: { id: 7, name: "Sofie Spam", username: null, avatar: { small: null, medium: null, large: null } },
@@ -204,5 +210,37 @@ describe("Anmeld — a group", () => {
     expect(screen.queryByText("Det her kan du ikke anmelde.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Prøv igen" }));
     expect(refetch).toHaveBeenCalled();
+  });
+});
+
+/** A person from their profile, to Theta's team. */
+describe("Anmeld — a person", () => {
+  const person = (edit: boolean) => ({ id: 7, name: "Falsk Frede", can: { edit, message: false, block: true, unblock: false } });
+
+  it("files the person's report from /anmeld?profil=7", async () => {
+    search.value = "profil=7";
+    vi.spyOn(thetaApi, "user").mockResolvedValue(person(false) as never);
+    reportUserMock.mockResolvedValue({ id: 1, status: "pending", createdAt: "2026-12-09T10:00:00Z" });
+    renderPage();
+    fireEvent.click(await screen.findByRole("radio", { name: "Hadefuld eller chikanerende" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send anmeldelse" }));
+    expect(await screen.findByText("Tak for din anmeldelse")).toBeInTheDocument();
+    expect(reportUserMock).toHaveBeenCalledWith(7, { reason: "hateful", text: null });
+  });
+
+  it("offers no form for your own profile", async () => {
+    search.value = "profil=7";
+    vi.spyOn(thetaApi, "user").mockResolvedValue(person(true) as never);
+    renderPage();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Det her kan du ikke anmelde.");
+    expect(screen.queryByRole("button", { name: "Send anmeldelse" })).toBeNull();
+  });
+
+  it("offers no form for a profile the reader cannot open (the server's 404)", async () => {
+    search.value = "profil=7";
+    vi.spyOn(thetaApi, "user").mockRejectedValue(new ThetaError({ code: "notFound", message: "Ikke fundet", status: 404 }));
+    renderPage();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Det her kan du ikke anmelde.");
+    expect(screen.queryByRole("button", { name: "Send anmeldelse" })).toBeNull();
   });
 });

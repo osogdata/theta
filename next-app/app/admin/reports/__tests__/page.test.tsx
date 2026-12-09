@@ -46,6 +46,29 @@ function groupReport() {
 const puts: unknown[] = [];
 const patches: unknown[] = [];
 
+let peopleStatus: "pending" | "handled" = "pending";
+let personGone = false;
+const userPatches: { id: string; body: unknown }[] = [];
+const report32 = { id: 32, reason: "impersonation", text: "Det er ikke ham", createdAt: "2026-11-03T10:00:00Z", reportedBy: { id: 9, name: "Bo Borger", username: null, avatar } };
+const report31 = { id: 31, reason: "hateful", text: null, createdAt: "2026-11-02T10:00:00Z", reportedBy: { id: 8, name: "Olga Offer", username: null, avatar } };
+/** One case from the server: Frede's open reports, twelve in all, the newest two carried. */
+const userCase = () => ({
+  id: 32,
+  reportedUserId: 77,
+  reportedUser: personGone ? null : { id: 77, name: "Falsk Frede", username: null, avatar },
+  status: peopleStatus,
+  reportCount: 12,
+  reasons: [
+    { reason: "impersonation", count: 9 },
+    { reason: "hateful", count: 3 },
+  ],
+  reports: [report32, report31],
+  handledBy: null,
+  handledAt: null,
+  note: null,
+  can: { resolve: peopleStatus === "pending" },
+});
+
 function report() {
   return {
     id: 11,
@@ -179,6 +202,19 @@ const server = setupServer(
     groupStatus = "dismissed";
     return HttpResponse.json({ data: groupReport(), meta });
   }),
+  http.get("/api/v1/admin/user-reports", ({ request }) => {
+    const wanted = new URL(request.url).searchParams.get("status") ?? "pending";
+    const items = wanted === "all" || wanted === peopleStatus ? [userCase()] : [];
+    return HttpResponse.json({ data: items, page: { nextCursor: null, prevCursor: null, hasMore: false, limit: 20 }, meta });
+  }),
+  http.get("/api/v1/admin/user-reports/counts", () =>
+    HttpResponse.json({ data: { pending: peopleStatus === "pending" ? 1 : 0 }, meta }),
+  ),
+  http.patch("/api/v1/admin/user-reports/:id", async ({ request, params }) => {
+    userPatches.push({ id: String(params.id), body: await request.json() });
+    peopleStatus = "handled";
+    return HttpResponse.json({ data: userCase(), meta });
+  }),
   http.put("/api/v1/admin/users/7/dm-strangers-revoked", async ({ request }) => {
     const body = (await request.json()) as { revoked: boolean };
     puts.push(body);
@@ -200,6 +236,9 @@ afterEach(() => {
   status = "pending";
   groupStatus = "pending";
   groupPatches.length = 0;
+  peopleStatus = "pending";
+  personGone = false;
+  userPatches.length = 0;
   contentStatus = "pending";
   contentOutcome = null;
   withPictures = false;
@@ -276,6 +315,53 @@ describe("AdminReportsPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Afvis anmeldelse" }));
     await waitFor(() => expect(groupPatches).toEqual([{ status: "dismissed", note: "Ikke svindel" }]));
     await waitFor(() => expect(within(groups).queryByText("De sælger falske billetter")).toBeNull());
+  });
+
+  it("shows the server's case: the real count, the newest reports, and one verdict on its newest", async () => {
+    renderPage();
+    const people = screen.getByRole("region", { name: "Personer" });
+    expect(await within(people).findByRole("link", { name: "Falsk Frede" })).toHaveAttribute("href", "/profil/77");
+    expect(within(people).getByText(/12 anmeldelser · Id 77/)).toBeInTheDocument();
+    // The whole case per reason, the ten not carried included, and the verdict closes the hidden ones too.
+    expect(
+      within(people).getByText(
+        "Falsk profil, eller udgiver sig for at være en anden: 9 · Hadefuld eller chikanerende: 3",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(people).getByText("10 ældre anmeldelser vises ikke her. Afgørelsen lukker også dem."),
+    ).toBeInTheDocument();
+    expect(within(people).getByRole("link", { name: "Åbn i Brugere" })).toHaveAttribute("href", "/admin/brugere?id=77");
+    // Every report, newest first: reason, reporter, words.
+    const items = within(people).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent("Falsk profil, eller udgiver sig for at være en anden");
+    expect(items[0]).toHaveTextContent("Anmeldt af Bo Borger");
+    expect(items[0]).toHaveTextContent("Det er ikke ham");
+    expect(items[1]).toHaveTextContent("Hadefuld eller chikanerende");
+    expect(items[1]).toHaveTextContent("Anmeldt af Olga Offer");
+    expect(await within(people).findByRole("button", { name: /\(1\)/ })).toBeInTheDocument();
+
+    // One pair of buttons for the card, on its newest report.
+    expect(within(people).getAllByRole("button", { name: "Markér alle anmeldelser af Falsk Frede som behandlet" })).toHaveLength(1);
+    fireEvent.click(within(people).getByRole("button", { name: "Markér alle anmeldelser af Falsk Frede som behandlet" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Konto lukket" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Markér som behandlet" }));
+    await waitFor(() => expect(userPatches).toEqual([{ id: "32", body: { status: "handled", note: "Konto lukket" } }]));
+    await waitFor(() => expect(within(people).queryByText("Det er ikke ham")).toBeNull());
+    expect(within(people).getByText("Ingen anmeldte personer endnu")).toBeInTheDocument();
+  });
+
+  it("shows an erased person's case as a deleted account, with the id it had and no Brugere link", async () => {
+    personGone = true;
+    renderPage();
+    const people = screen.getByRole("region", { name: "Personer" });
+    expect(await within(people).findByText("En slettet konto")).toBeInTheDocument();
+    expect(within(people).queryByRole("link", { name: "Falsk Frede" })).toBeNull();
+    expect(within(people).getByText(/12 anmeldelser · Id 77/)).toBeInTheDocument();
+    // No account left to open on /admin/brugere.
+    expect(within(people).queryByRole("link", { name: "Åbn i Brugere" })).toBeNull();
   });
 
   it("shows one card per reported comment, with every report on it: who, the category, their words", async () => {

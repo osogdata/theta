@@ -44,6 +44,9 @@ import roleMessages from "@/lib/i18n/messages/cProfile";
 import { linkDrafts, linkProblem, linksBody, linksDiffer, type ProfileLinkDraft } from "@/lib/profileLinks";
 import { NOTICE_MS } from "@/lib/notice";
 import { CoverButton } from "@/components/CoverButton";
+import { ActionMenu, ActionMenuItem } from "@/components/ui/ActionMenu";
+import { useUserReport } from "@/components/UserReport";
+import userReportMessages from "@/lib/i18n/messages/userReport";
 
 /**
  * THE PROFILE PAGE, ON /api/v1 AND ADDRESSED BY ID
@@ -754,44 +757,47 @@ export default function ProfileClient({
             </div>
           )}
 
-          {/* Send a direct message (other people's profiles only) — see
-              useSendMessageById for where the button goes; `can.message` is
-              why it is drawn at all. */}
-          {canSendMessage && (
+          {/* Another person's profile: Send besked (`can.message`; see
+              useSendMessageById for where it goes), or the disabled one with
+              the reason, and the "⋯" with Anmeld profil. */}
+          {!isOwn && (canSendMessage || refusedBySetting || me) && (
             <div className="flex flex-wrap gap-2 mt-4">
-              <button
-                onClick={handleSendMessage}
-                disabled={dmBusy}
-                className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-muted rounded-xl hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
-              >
-                <MessagesIcon size={14} />
-                {dmIsRequest ? t.replyToRequest : t.sendMessage}
-              </button>
-              {dmError && (
+              {canSendMessage && (
+                <button
+                  onClick={handleSendMessage}
+                  disabled={dmBusy}
+                  className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-muted rounded-xl hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
+                >
+                  <MessagesIcon size={14} />
+                  {dmIsRequest ? t.replyToRequest : t.sendMessage}
+                </button>
+              )}
+              {refusedBySetting && (
+                // `aria-disabled`, not `disabled`: a disabled button is out of
+                // the tab order, so a keyboard user would never reach it or
+                // hear the reason it points at. It does nothing when pressed.
+                <button
+                  type="button"
+                  aria-disabled="true"
+                  onClick={(e) => e.preventDefault()}
+                  aria-describedby="profile-dm-refused"
+                  className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-foreground bg-muted rounded-xl opacity-50 cursor-not-allowed"
+                >
+                  <MessagesIcon size={14} />
+                  {t.sendMessage}
+                </button>
+              )}
+              {me && <ProfileMoreMenu userId={profile.id} name={profile.name ?? ""} />}
+              {canSendMessage && dmError && (
                 <p className="w-full text-xs text-destructive">
                   {dmError}
                 </p>
               )}
-            </div>
-          )}
-          {refusedBySetting && (
-            <div className="flex flex-wrap gap-2 mt-4">
-              {/* `aria-disabled`, not `disabled`: a disabled button is out of
-                  the tab order, so a keyboard user would never reach it or
-                  hear the reason it points at. It does nothing when pressed. */}
-              <button
-                type="button"
-                aria-disabled="true"
-                onClick={(e) => e.preventDefault()}
-                aria-describedby="profile-dm-refused"
-                className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-foreground bg-muted rounded-xl opacity-50 cursor-not-allowed"
-              >
-                <MessagesIcon size={14} />
-                {t.sendMessage}
-              </button>
-              <p id="profile-dm-refused" className="w-full text-xs text-muted-foreground">
-                {ts.onlySharedGroups(profile.name ?? "")}
-              </p>
+              {refusedBySetting && (
+                <p id="profile-dm-refused" className="w-full text-xs text-muted-foreground">
+                  {ts.onlySharedGroups(profile.name ?? "")}
+                </p>
+              )}
             </div>
           )}
 
@@ -913,3 +919,33 @@ export default function ProfileClient({
   );
 }
 
+
+/**
+ * THE "⋯" ON ANOTHER PERSON'S PROFILE: Anmeld profil, to Theta's own team
+ * only (`UserReport`). Signed in, never your own: the server refuses both.
+ */
+function ProfileMoreMenu({ userId, name }: { userId: number; name: string }) {
+  const t = useT(userReportMessages);
+  const report = useUserReport(userId);
+  return (
+    <div>
+      <ActionMenu
+        label={t.moreFor(name)}
+        triggerTitle={t.moreFor(name)}
+        align="left"
+        panelClassName="top-full mt-1 w-56"
+        triggerClassName={`flex items-center justify-center h-9 px-3 text-foreground bg-muted ${BUTTON_EDGE} rounded-xl hover:bg-surface-2 transition-colors`}
+        triggerContent={
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <circle cx="5" cy="12" r="1.75" />
+            <circle cx="12" cy="12" r="1.75" />
+            <circle cx="19" cy="12" r="1.75" />
+          </svg>
+        }
+      >
+        <ActionMenuItem onSelect={report.start}>{t.reportPerson}</ActionMenuItem>
+      </ActionMenu>
+      {report.dialog}
+    </div>
+  );
+}

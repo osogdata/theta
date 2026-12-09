@@ -10,8 +10,10 @@ import {
   STAFF_CONTENT_REPORTS_KEY,
   STAFF_DM_REPORTS_KEY,
   STAFF_GROUP_REPORTS_KEY,
+  STAFF_USER_REPORTS_KEY,
   useStaffDmReportCount,
   useStaffGroupReportCount,
+  useStaffUserReportCount,
 } from "@/lib/hooks/useStaffDmReports";
 import {
   getStaffReportedContent,
@@ -26,6 +28,8 @@ import { getStaffGroupReports, resolveStaffGroupReport, type AdminGroupReport } 
 import { TimeAgo } from "@/components/TimeAgo";
 import Link from "next/link";
 import groupReportMessages from "@/lib/i18n/messages/groupReport";
+import userReportMessages from "@/lib/i18n/messages/userReport";
+import { getStaffUserReports, resolveStaffUserReport, type AdminUserReportCase } from "@/lib/api/userReports";
 import dmQueueMessages from "@/lib/i18n/messages/cDms";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { AdminReportsLoading } from "@/components/AdminSection";
@@ -51,6 +55,11 @@ import { PHONE_HIDDEN_TITLE } from "@/components/SectionPageTitle";
  * and the same "Markér som behandlet" / "Afvis" with a note. Acting on the
  * group itself is done by hand, outside the queue.
  *
+ * Then the people reported from their profile, paged by case on the server:
+ * one card per person (or per verdict, once closed) with the real count and
+ * the newest reports, and one verdict that closes the open ones it showed.
+ * Acting on the account is `/admin/brugere?id=`.
+ *
  * First, the posts and comments reported as illegal content (OSO-1594): one
  * card per post or comment with every report on it, its pictures and Theta's
  * verdict (OSO-1595), filtered by state and starting on the open ones. No
@@ -64,6 +73,8 @@ export default function AdminReportsPage() {
   const tg = useT(groupReportMessages);
   const pending = useStaffDmReportCount() ?? 0;
   const groupsPending = useStaffGroupReportCount() ?? 0;
+  const peoplePending = useStaffUserReportCount() ?? 0;
+  const tu = useT(userReportMessages);
   const ti = useT(illegalMessages);
   const td = useT(dmQueueMessages);
   const queryClient = useQueryClient();
@@ -129,6 +140,28 @@ export default function AdminReportsPage() {
               resolve: resolveStaffGroupReport,
               onResolved: () => void queryClient.invalidateQueries({ queryKey: [...STAFF_GROUP_REPORTS_KEY, "counts"] }),
               pendingTotal: groupsPending,
+            }}
+          />
+        </Card>
+      </section>
+      <section aria-labelledby="reports-people" className="space-y-4 pt-4">
+        <h3 id="reports-people" className="text-lg font-semibold text-foreground">{tu.peopleHeading}</h3>
+        <p className="text-sm text-muted-foreground">{tu.peopleIntro}</p>
+        <Card className="overflow-hidden">
+          {/* One item per case from the server: a person's open reports, or one verdict's. */}
+          <ReportList<AdminUserReportCase>
+            emptyText={tu.noUserReports}
+            head={(item) => <UserReportHead item={item} />}
+            buttonNames={(item) => {
+              const name = item.reportedUser?.name?.trim() || tu.deletedPerson;
+              return { handle: tu.handleAllFor(name), dismiss: tu.dismissAllFor(name) };
+            }}
+            source={{
+              queryKey: [...STAFF_USER_REPORTS_KEY, "list"],
+              list: (status, cursor) => getStaffUserReports({ status, cursor }),
+              resolve: resolveStaffUserReport,
+              onResolved: () => void queryClient.invalidateQueries({ queryKey: [...STAFF_USER_REPORTS_KEY, "counts"] }),
+              pendingTotal: peoplePending,
             }}
           />
         </Card>
@@ -240,6 +273,61 @@ function GroupReportHead({ report }: { report: AdminGroupReport }) {
         <Link href={`/grupper/${report.group.slug}`} className="inline-block mt-2 text-xs font-medium text-primary hover:underline">
           {report.group.name}
         </Link>
+      )}
+    </>
+  );
+}
+
+/**
+ * One case: who, how many reports in all, and the newest ones' reason,
+ * reporter, time and words. The person's profile is a link, and acting on the
+ * account is `/admin/brugere?id=`, shown only while the account exists. An
+ * erased account's reports stay one case, "En slettet konto", by its id.
+ */
+function UserReportHead({ item }: { item: AdminUserReportCase }) {
+  const tu = useT(userReportMessages);
+  const name = personNameIn(useLocale());
+  const id = item.reportedUserId;
+  return (
+    <>
+      <ReportHeadline status={item.status}>
+        {item.reportedUser ? (
+          <Link href={`/profil/${id}`} className="hover:underline">
+            {name(item.reportedUser)}
+          </Link>
+        ) : (
+          tu.deletedPerson
+        )}
+      </ReportHeadline>
+      <p className="text-xs text-subtle-foreground mt-1">
+        {tu.reportCount(item.reportCount)} · {tu.personId(id)}
+        {item.reportedUser && (
+          <>
+            {" · "}
+            <Link href={`/admin/brugere?id=${id}`} className="font-medium text-primary hover:underline">
+              {tu.openInUsers}
+            </Link>
+          </>
+        )}
+      </p>
+      {item.reportCount > 1 && (
+        <p className="text-xs text-subtle-foreground mt-1">
+          {item.reasons.map((x) => tu.reasonCount(x.reason, x.count)).join(" · ")}
+        </p>
+      )}
+      <ul className="mt-2 space-y-2">
+        {item.reports.map((r) => (
+          <li key={r.id} className="text-sm">
+            <span className="font-medium text-foreground">{tu.reason(r.reason)}</span>{" "}
+            <span className="text-xs text-subtle-foreground">
+              {tu.reportedBy(name(r.reportedBy))} · <TimeAgo date={r.createdAt} />
+            </span>
+            {r.text && <p className="italic text-muted-foreground mt-0.5 whitespace-pre-wrap break-words">{r.text}</p>}
+          </li>
+        ))}
+      </ul>
+      {item.reportCount > item.reports.length && (
+        <p className="text-xs text-subtle-foreground mt-2">{tu.olderNotShown(item.reportCount - item.reports.length, item.status === "pending")}</p>
       )}
     </>
   );

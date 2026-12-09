@@ -324,7 +324,7 @@ describe("a post or a comment reported as illegal", () => {
     expect(outbox.all).toEqual([]);
 
     const { run, mail } = await morningMail();
-    expect(run).toEqual({ feedback: 0, verificationRequests: 0, illegalReports: 1, groupReports: 0, sent: true });
+    expect(run).toEqual({ feedback: 0, verificationRequests: 0, illegalReports: 1, groupReports: 0, userReports: 0, sent: true });
     expect(mail!.to).toBe(OPERATOR);
     expect(mail!.subject).toBe("Theta: 1 anmeldelse af ulovligt indhold");
     expect(mail!.text).toContain("Et opslag, anmeldt som: Seksuelt materiale med børn");
@@ -363,7 +363,7 @@ describe("a post or a comment reported as illegal", () => {
     resetConfig();
     const postId = await newPost();
     expect((await reportIllegal(member, postId)).statusCode).toBe(201);
-    expect((await morningMail()).run).toEqual({ feedback: 0, verificationRequests: 0, illegalReports: 1, groupReports: 0, sent: false });
+    expect((await morningMail()).run).toEqual({ feedback: 0, verificationRequests: 0, illegalReports: 1, groupReports: 0, userReports: 0, sent: false });
     expect(outbox.all).toEqual([]);
     process.env.THETA_FEEDBACK_NOTIFY_TO = OPERATOR;
     resetConfig();
@@ -586,7 +586,7 @@ describe("a person's messages reported as illegal", () => {
     expect(outbox.all).toEqual([]);
 
     const { run, mail } = await morningMail();
-    expect(run).toEqual({ feedback: 0, verificationRequests: 0, illegalReports: 1, groupReports: 0, sent: true });
+    expect(run).toEqual({ feedback: 0, verificationRequests: 0, illegalReports: 1, groupReports: 0, userReports: 0, sent: true });
     expect(mail!.to).toBe(OPERATOR);
     expect(mail!.text).toContain("Beskeder i en samtale, anmeldt som: Svindel");
     expect(mail!.text).toContain("/admin/reports");
