@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { hashToken } from "../../auth/tokens.ts";
 import { isKnownKeyId } from "../../crypto/keys.ts";
-import { authRepo, groupsRepo, identityVerificationRepo, usersRepo } from "../../data/index.ts";
+import { authRepo, dmsRepo, groupsRepo, identityVerificationRepo, usersRepo } from "../../data/index.ts";
 import { joinParentChain, missingParents } from "../../modules/groups/parent-chain.ts";
 import type { DataContext } from "../../data/context.ts";
 import {
@@ -363,7 +363,9 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
                 token,
                 noEmail: byAddress,
               });
-              if (byAddress) {
+              // Not mailed to somebody who blocked the inviter (OSO-2231), as
+              // the notification is not; the row and the answer stay the same.
+              if (byAddress && !(await blockedAnyOf(ctx, existingUser.id, [user.id]))) {
                 // The account's own language, else the inviter's — as on the
                 // launch page. The account's stored address, not the typed
                 // spelling `findUserByEmail` matched case-insensitively.
@@ -512,7 +514,10 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
           const invitee = await usersRepo.findUserById(ctx, invite.userId);
           // An inactive account gets no "log in as usual" mail (see the
           // create route); with an inviter to name, the notification alone.
-          const mails = invitee?.active === true;
+          // Nor to somebody who blocked the inviter or whoever resends it
+          // (OSO-2231). The 202 is the same, so neither learns it.
+          const blocked = await blockedAnyOf(ctx, invite.userId, [invite.invitedById, ctx.viewer.id]);
+          const mails = invitee?.active === true && !blocked;
           // The bell and the push, and the mail below is the one mail (see
           // the create route).
           if (invite.invitedById != null) {
@@ -525,6 +530,7 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
             });
             if (!mails) return null;
           }
+          if (blocked) return null;
           return withLocale(invitee?.locale ?? currentLocale(), () =>
             buildExistingUserInviteEmail({
               to: invite.email,
@@ -1015,4 +1021,19 @@ async function refuseSpentOrUnknown(
     });
   }
   throw new Problem("notFound");
+}
+
+/**
+ * Has `inviteeId` blocked any of `actorIds`? Then no invitation MAIL reaches
+ * them, as no notification does (`withoutBlocked`, OSO-2231).
+ */
+async function blockedAnyOf(
+  ctx: DataContext,
+  inviteeId: number,
+  actorIds: (number | null | undefined)[],
+): Promise<boolean> {
+  for (const actorId of new Set(actorIds)) {
+    if (actorId != null && (await dmsRepo.blockedByIds(ctx, actorId, [inviteeId])).length > 0) return true;
+  }
+  return false;
 }

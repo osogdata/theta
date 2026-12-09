@@ -86,8 +86,17 @@ export async function notify(
   ctx: DataContext,
   input: NotifyInput,
 ): Promise<NotificationRow | null> {
+  const [unblocked] = await withoutBlocked(ctx, [input]);
+  return unblocked ? deliver(ctx, unblocked) : null;
+}
+
+/** `notify()` once the block has been asked; `notifyMany` asks it once for its whole audience. */
+async function deliver(
+  ctx: DataContext,
+  input: NotifyInput,
+): Promise<NotificationRow | null> {
   if (input.actorId != null && input.actorId === input.userId) return null;
-  const [unmuted] = await withoutMuted(ctx, await withEventIds(ctx, await withoutBlocked(ctx, [input])));
+  const [unmuted] = await withoutMuted(ctx, await withEventIds(ctx, [input]));
   if (!unmuted) return null;
   input = unmuted;
 
@@ -428,8 +437,13 @@ export async function notifyMany(
   // Once for the whole audience: `notify` skips the lookup for a row that
   // already carries `event_id`.
   const [shared] = await withEventIds(ctx, [{ ...input, userId: 0 }]);
-  for (const userId of new Set(userIds)) {
-    const row = await notify(ctx, { ...shared!, userId });
+  // The block too: one actor, so one lookup rather than one per recipient.
+  const audience = await withoutBlocked(
+    ctx,
+    [...new Set(userIds)].map((userId) => ({ ...shared!, userId })),
+  );
+  for (const item of audience) {
+    const row = await deliver(ctx, item);
     if (row) created.push(row);
   }
   return created;
@@ -518,7 +532,9 @@ async function withEventIds<T extends Omit<NotifyInput, "userId"> & { userId: nu
  * not written. Here, like the mute below, so every producer and the next one
  * obeys it; rows, not channels: no bell, no push, no mail. What the blocked
  * person posts stays visible in the group; only the telling stops. The
- * blocked person is told nothing either way.
+ * blocked person is told nothing either way. Two mails that are not built
+ * from rows keep the same rule on their own: the digest (`digestNotBlocked`,
+ * data/notifications.ts) and the invitation mail (routes/v1/invites.ts).
  *
  * ANONYMOUS CONTENT carries no actor (`actorFacts`), so it is never asked:
  * leaving out whoever blocked an anonymous author would say who wrote it.
@@ -526,7 +542,9 @@ async function withEventIds<T extends Omit<NotifyInput, "userId"> & { userId: nu
  * EXEMPT: the moderation notices (a moderator's duty to the group, and
  * decisions about you), and the answer to something the recipient asked for
  * or is going to: a membership approved, attendance approved or declined, an
- * event called off. None is a thing the blocked person can send at will.
+ * event called off, and an event of theirs MOVED (a new time or place; a new
+ * title is not news they need). None is a thing the blocked person can send
+ * at will.
  *
  * Asked from the actor's side (`blockersOf`): one bind parameter for any
  * audience, and a fan-out has one actor.
@@ -539,24 +557,28 @@ const BLOCK_EXEMPT_TYPE_IDS: ReadonlySet<number> = new Set([
   ...MODERATION_TYPE_IDS,
 ]);
 
-async function withoutBlocked<T extends Pick<NotifyInput, "userId" | "actorId" | "notificationType">>(
+/** `changed_fields` of an `eventUpdated` that says the event moved (`notableChanges`, routes/v1/events.ts). */
+const EVENT_MOVED_FIELDS: ReadonlySet<string> = new Set(["starts_at", "ends_at", "location"]);
+
+function blockExempt(item: Pick<NotifyInput, "notificationType" | "data">): boolean {
+  if (BLOCK_EXEMPT_TYPE_IDS.has(item.notificationType)) return true;
+  if (item.notificationType !== NOTIFICATION_TYPES.eventUpdated) return false;
+  const changed = item.data?.["changed_fields"];
+  return Array.isArray(changed) && changed.some((f) => EVENT_MOVED_FIELDS.has(String(f)));
+}
+
+async function withoutBlocked<T extends Pick<NotifyInput, "userId" | "actorId" | "notificationType" | "data">>(
   ctx: DataContext,
   items: T[],
 ): Promise<T[]> {
-  const actors = new Set(
-    items
-      .filter((i) => i.actorId != null && !BLOCK_EXEMPT_TYPE_IDS.has(i.notificationType))
-      .map((i) => i.actorId!),
-  );
+  const actors = new Set(items.filter((i) => i.actorId != null && !blockExempt(i)).map((i) => i.actorId!));
   if (actors.size === 0) return items;
   const blocked = new Set<string>();
   for (const actorId of actors) {
     for (const userId of await dmsRepo.blockersOf(ctx, actorId)) blocked.add(`${userId}:${actorId}`);
   }
   if (blocked.size === 0) return items;
-  return items.filter(
-    (i) => BLOCK_EXEMPT_TYPE_IDS.has(i.notificationType) || !blocked.has(`${i.userId}:${i.actorId}`),
-  );
+  return items.filter((i) => blockExempt(i) || !blocked.has(`${i.userId}:${i.actorId}`));
 }
 
 /**
