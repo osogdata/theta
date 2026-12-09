@@ -73,7 +73,7 @@ export default defineMessages({
     tabEmojis: "Emojis",
 
     groupChat: "Gruppechat",
-    groupChatHelp: "Tilføj en chat for alle gruppens medlemmer.",
+    groupChatHelp: "Tilføj en chat, som gruppens medlemmer selv kan deltage i.",
     rules: "Regler",
     ruleTitle: (n: number) => `Regel ${n}`,
     ruleBody: (n: number) => `Uddybning af regel ${n}`,
@@ -364,7 +364,7 @@ export default defineMessages({
     tabEmojis: "Emojis",
 
     groupChat: "Group chat",
-    groupChatHelp: "Add a chat for every member of the group.",
+    groupChatHelp: "Add a chat the group's members can join themselves.",
     rules: "Rules",
     ruleTitle: (n) => `Rule ${n}`,
     ruleBody: (n) => `More about rule ${n}`,
@@ -637,7 +637,7 @@ export default defineMessages({
     tabEmojis: "Emojit",
 
     groupChat: "Eqimattat oqaloqatigiinnerat",
-    groupChatHelp: "Eqimattap ilaasortaasa tamarmik oqaloqatigiinnissaannut chat-imik ilassut.",
+    groupChatHelp: "Chat-imik ilassut, eqimattap ilaasortaasa namminneq peqataaffigisinnaasaannik.",
     rules: "Malittarisassat",
     ruleTitle: (n) => `Malittarisassaq ${n}`,
     ruleBody: (n) => `Malittarisassap ${klNum(n, "-p", "-ip")} nassuiarnera`,

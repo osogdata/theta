@@ -125,6 +125,11 @@ export default defineMessages({
     olderFailed: "Ældre beskeder kunne ikke hentes. Prøv igen.",
     notFound: "Samtalen findes ikke",
     threadFailed: "Samtalen kunne ikke hentes. Prøv igen.",
+    /** A group chat's preview (group chat opt-in): where the composer would be. */
+    joinGroupChat: "Deltag i chatten",
+    joiningGroupChat: "Deltager …",
+    joinGroupChatIntro: "Du kan læse med. Deltag for at skrive og få besked om nye beskeder.",
+    joinGroupChatFailed: "Du kunne ikke komme med i chatten. Prøv igen.",
     loadOlder: "Hent ældre beskeder",
     loadNewer: "Hent nyere beskeder",
 
@@ -250,6 +255,10 @@ export default defineMessages({
     olderFailed: "Couldn't load older messages. Please try again.",
     notFound: "This conversation doesn't exist",
     threadFailed: "Couldn't load the conversation. Please try again.",
+    joinGroupChat: "Join the chat",
+    joiningGroupChat: "Joining …",
+    joinGroupChatIntro: "You can read along. Join to write and to hear about new messages.",
+    joinGroupChatFailed: "Couldn't join the chat. Please try again.",
     loadOlder: "Load older messages",
     loadNewer: "Load newer messages",
 
@@ -374,6 +383,10 @@ export default defineMessages({
     olderFailed: "Oqariartuutit pisoqaanerusut aaneqarsinnaanngillat. Misileeqqigit.",
     notFound: "Oqaloqatigiinneq pinngilaq",
     threadFailed: "Oqaloqatigiinneq aaneqarsinnaanngilaq. Misileeqqigit.",
+    joinGroupChat: "Oqaloqatigiinnermut peqataagit",
+    joiningGroupChat: "Peqataalersoq …",
+    joinGroupChatIntro: "Atuarsinnaavutit. Allassaguit oqariartuutinillu nutaanik ilisimatinneqassaguit peqataagit.",
+    joinGroupChatFailed: "Oqaloqatigiinnermut peqataasinnaanngilatit. Misileeqqigit.",
     loadOlder: "Oqariartuutit pisoqaanerusut aakkit",
     loadNewer: "Oqariartuutit nutaanerusut aakkit",
 
@@ -408,5 +421,6 @@ export default defineMessages({
     "replyingTo", "replyingToSelf", "quoteGone", "quoteNoWords", "repliedYouTo", "repliedToYou",
     "repliedTo", "repliedYouSelf", "repliedSelf", "repliedGoneYou", "repliedGone", "quoteLabel",
     "quoteLabelYou",
+    "joinGroupChat", "joinGroupChatFailed", "joinGroupChatIntro", "joiningGroupChat",
   ],
 });

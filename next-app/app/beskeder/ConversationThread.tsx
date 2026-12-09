@@ -25,6 +25,7 @@ import { MessageComposer, type ComposedMessage } from "./MessageComposer";
 import { groupDmBots } from "@/lib/botAddress";
 import { ReplyComposerBar } from "./MessageQuote";
 import { RequestBanner } from "./RequestBanner";
+import { JoinGroupChatBar } from "./JoinGroupChatBar";
 import { NewArrivalsAnnouncer } from "@/components/NewArrivalsAnnouncer";
 import { ConversationThreadLoading } from "@/components/PageLoading";
 import { Loader, useLoadGate } from "@/components/ui/Loading";
@@ -151,6 +152,21 @@ export function ConversationThread({
   // A search result's message (OSO-815): the thread is read around it.
   const thread = useConversationThread(conversationId, 50, find?.messageId ?? null);
   const conversation = conversationQuery.data;
+
+  /**
+   * A GROUP CHAT JOINED OR LEFT WHERE IT STANDS (group chat opt-in): the
+   * button pressed goes with the change — "Deltag i chatten" for the
+   * composer, "Forlad chatten" in a ⋯ that may have nothing left to offer —
+   * so focus goes to what took its place: the message field, or the join.
+   * Derived during render, as `focusOnOpen` is, from the seat last seen.
+   */
+  const canJoin = conversation?.can.join;
+  const [seatSeen, setSeatSeen] = useState<{ id: number; canJoin: boolean } | null>(null);
+  const [seatMoved, setSeatMoved] = useState<"joined" | "left" | null>(null);
+  if (canJoin !== undefined && (seatSeen?.id !== conversationId || seatSeen.canJoin !== canJoin)) {
+    setSeatMoved(seatSeen?.id === conversationId ? (canJoin ? "left" : "joined") : null);
+    setSeatSeen({ id: conversationId, canJoin });
+  }
 
   const queryClient = useQueryClient();
   const send = useSendMessage(conversationId);
@@ -544,11 +560,13 @@ export function ConversationThread({
    * one extra read — the write is guarded on the flag actually being up, so it
    * costs a round trip and touches no row.
    */
+  // A group chat's preview may not mark read (every write refuses one): `can.markRead` says so.
+  const canMarkRead = conversation?.can.markRead === true;
   useEffect(() => {
     // Opened at a found message, with newer ones not yet read: what is held is
     // not the newest, and a read mark tells the server it was all seen (and
     // stops its e-mail about it). It is marked once the newest is reached.
-    if (!newestId || !isVisible || hasNewer) return;
+    if (!canMarkRead || !newestId || !isVisible || hasNewer) return;
     const reacted = myReactionTotal > lastReactionTotalRef.current;
     if (newestId <= lastMarkedRef.current && !reacted) {
       lastReactionTotalRef.current = myReactionTotal;
@@ -557,7 +575,7 @@ export function ConversationThread({
     lastMarkedRef.current = newestId;
     lastReactionTotalRef.current = myReactionTotal;
     markReadMutate(newestId);
-  }, [newestId, isVisible, hasNewer, myReactionTotal, markReadMutate]);
+  }, [canMarkRead, newestId, isVisible, hasNewer, myReactionTotal, markReadMutate]);
 
   /** Bots that only answer when greeted by name (lib/botAddress.ts). */
   const participants = conversation?.participants;
@@ -766,10 +784,16 @@ export function ConversationThread({
         </div>
       </div>
 
+      {/* A group chat's preview (group chat opt-in): "Deltag i chatten"
+          where the composer would be. */}
+      {conversation.can.join && (
+        <JoinGroupChatBar conversation={conversation} compact={compact} autoFocus={seatMoved === "left"} />
+      )}
+
       {/* `can.reply` decides whether there is a composer at all — never
           "does the conversation exist". A seat that has been declined, or a
           conversation somebody left, reads fine and cannot be written to. */}
-      {conversation.can.reply && (
+      {!conversation.can.join && conversation.can.reply && (
         // A phone on its side has ~300px: with pictures or a video added, the
         // field and its tray scroll in at most 60% of it, so "Beskriv" and ✕
         // under them are never off the screen, and the thread keeps a strip.
@@ -793,7 +817,7 @@ export function ConversationThread({
             // Opened from the list on a computer: ready to type in. Not on a
             // phone, where focus throws the keyboard over the conversation,
             // and not in the chat dock, whose windows reopen on every page.
-            autoFocus={focusOnOpen === true}
+            autoFocus={focusOnOpen === true || seatMoved === "joined"}
           />
         </div>
       )}

@@ -197,6 +197,23 @@ describe("ConversationRow read state and its ⋯ (OSO-1640)", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Forlad" }));
     expect(leave).toHaveBeenCalled();
   });
+
+  it("Forlad chatten leaves a group's own chat without asking", () => {
+    render(
+      <ConversationRow
+        conversation={conversation({
+          isGroup: true,
+          name: "Niels",
+          group: { id: 5, slug: "5", name: "Alfa" } as Conversation["group"],
+        })}
+      />,
+    );
+    openMenu();
+    expect(screen.queryByRole("menuitem", { name: "Forlad samtalen" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Forlad chatten" }));
+    expect(leave).toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 });
 
 describe("ConversationRow preview sender (OSO-1059)", () => {

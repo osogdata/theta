@@ -5,8 +5,9 @@ import type { ReactNode } from "react";
 import type { Conversation, UserSummary } from "@/lib/api/messages";
 import { ThetaError } from "@theta/api-client";
 
-const { renameConversationMock, getBlocksMock, setMutedMock, setPostCardPushMock, searchRecipientsMock, addParticipantsMock, startConversationMock, routerPush } =
+const { renameConversationMock, getBlocksMock, setMutedMock, setPostCardPushMock, searchRecipientsMock, addParticipantsMock, startConversationMock, leaveConversationMock, routerPush } =
   vi.hoisted(() => ({
+    leaveConversationMock: vi.fn(),
     routerPush: vi.fn(),
     renameConversationMock: vi.fn(),
     getBlocksMock: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock("@/lib/api/messages", async (importOriginal) => ({
   searchRecipients: searchRecipientsMock,
   addParticipants: addParticipantsMock,
   startConversation: startConversationMock,
+  leaveConversation: leaveConversationMock,
 }));
 
 // Whom an add reaches as a request (OSO-1576): each person's own answer.
@@ -97,6 +99,7 @@ function conversation(overrides: Partial<Conversation> = {}): Conversation {
     unreadCount: 0,
     hasUnseenActivity: false,
     lastReadMessageId: null,
+    preview: false,
     can: {
       reply: true,
       accept: true,
@@ -111,6 +114,7 @@ function conversation(overrides: Partial<Conversation> = {}): Conversation {
       call: false,
       rename: true,
       report: true,
+      join: false,
     },
     ...overrides,
   };
@@ -590,6 +594,37 @@ describe("ConversationMenu — Forlad samtalen", () => {
       screen.getByText(/Vil du skrive til de samme personer på ny, vender du tilbage til samtalen/),
     ).toBeInTheDocument();
     expect(screen.queryByText("Slet samtale")).toBeNull();
+  });
+});
+
+/**
+ * A GROUP'S OWN CHAT IS LEFT IN ONE CLICK (group chat opt-in): joining again
+ * is one click too, so there is nothing to ask. The server answers the
+ * preview, which the thread turns into in place — so the frame is not told
+ * the conversation is gone.
+ */
+describe("ConversationMenu — Forlad chatten", () => {
+  const groupChat = () => conversation({ group: { id: 5, slug: "5", name: "Alfa" } as Conversation["group"] });
+
+  it("Forlad chatten leaves a group chat without asking", async () => {
+    const onGone = vi.fn();
+    leaveConversationMock.mockReset().mockResolvedValue({ ...groupChat(), preview: true, state: "left" });
+    render(<ConversationMenu conversation={groupChat()} onGone={onGone} />, { wrapper });
+    openMenu();
+    expect(screen.queryByText("Forlad samtalen")).toBeNull();
+    fireEvent.click(screen.getByText("Forlad chatten"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(leaveConversationMock).toHaveBeenCalledWith(1));
+    await waitFor(() => expect(queryClient.getQueryData(["v1", "conversation", 1])).toMatchObject({ preview: true }));
+    expect(onGone).not.toHaveBeenCalled();
+  });
+
+  it("says so when leaving fails", async () => {
+    leaveConversationMock.mockReset().mockRejectedValue(new Error("nope"));
+    render(<ConversationMenu conversation={groupChat()} />, { wrapper });
+    openMenu();
+    fireEvent.click(screen.getByText("Forlad chatten"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Samtalen kunne ikke forlades. Prøv igen.");
   });
 });
 

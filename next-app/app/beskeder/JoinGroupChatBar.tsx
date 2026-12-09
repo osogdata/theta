@@ -1,0 +1,58 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import type { Conversation } from "@/lib/api/messages";
+import { Button } from "@/components/ui/Button";
+import { useJoinGroupChat } from "@/lib/hooks/useConversation";
+import { useT } from "@/lib/i18n/client";
+import m from "@/lib/i18n/messages/dms";
+
+/**
+ * "DELTAG I CHATTEN" — where the composer stands in a group chat's preview
+ * (group chat opt-in). An active member of the group who has not joined reads
+ * the chat; one press seats them, silently and caught up, and the answer puts
+ * the composer here in place (`useJoinGroupChat`). Leaving again is "Forlad
+ * chatten" in the chat's ⋯, also one press.
+ */
+export function JoinGroupChatBar({
+  conversation,
+  compact = false,
+  autoFocus = false,
+}: {
+  conversation: Conversation;
+  compact?: boolean;
+  /** The chat was just left here: focus comes to the way back in, not to the page. */
+  autoFocus?: boolean;
+}) {
+  const t = useT(m);
+  const join = useJoinGroupChat(conversation.id);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (autoFocus) button.current?.focus();
+  }, [autoFocus]);
+  return (
+    <div
+      className={`border-t border-border bg-surface flex flex-wrap items-center gap-x-3 gap-y-2 ${compact ? "px-3 pt-2 pb-4" : "px-4 py-3"}`}
+    >
+      <p className="flex-1 min-w-48 text-sm text-muted-foreground">{t.joinGroupChatIntro}</p>
+      {/* `aria-disabled`, not `disabled`, while the join is on its way: a
+          disabled button drops the focus it holds, and the reader would land
+          on the page with nothing said. A second press is ignored instead. */}
+      <Button
+        ref={button}
+        aria-disabled={join.isPending || undefined}
+        onClick={() => {
+          if (!join.isPending) join.mutate();
+        }}
+        className="aria-disabled:opacity-50 aria-disabled:cursor-default"
+      >
+        {join.isPending ? t.joiningGroupChat : t.joinGroupChat}
+      </Button>
+      {join.isError && (
+        <p role="alert" className="basis-full text-xs text-destructive">
+          {t.joinGroupChatFailed}
+        </p>
+      )}
+    </div>
+  );
+}

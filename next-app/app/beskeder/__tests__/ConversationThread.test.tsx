@@ -11,9 +11,11 @@ import type { Conversation, Message, UserSummary } from "@/lib/api/messages";
 // lib/hooks/__tests__/useConversationThread.test.tsx; this file stubs it, so
 // the hook hands back whatever the test set and `loadOlder` prepends the page
 // the test queued, exactly as the real one does before it resolves.
-const { loadOlderMock, markReadMock, stub } = vi.hoisted(() => ({
+const { loadOlderMock, markReadMock, joinMock, joinState, stub } = vi.hoisted(() => ({
   loadOlderMock: vi.fn(),
   markReadMock: vi.fn(),
+  joinMock: vi.fn(),
+  joinState: { isPending: false },
   stub: {
     conversation: null as Conversation | null,
     messages: [] as Message[],
@@ -40,6 +42,8 @@ vi.mock("@/lib/hooks/useConversation", () => ({
   // RequestActions, behind the gate.
   useAcceptRequest: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDeclineRequest: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  // A group chat's preview: "Deltag i chatten" (JoinGroupChatBar).
+  useJoinGroupChat: () => ({ mutate: joinMock, isPending: joinState.isPending, isError: false }),
 }));
 
 const desktop = vi.hoisted(() => ({ is: false }));
@@ -255,6 +259,7 @@ function makeConversation(overrides: Partial<Conversation> = {}): Conversation {
     unreadCount: 0,
     hasUnseenActivity: false,
     lastReadMessageId: null,
+    preview: false,
     can: {
       reply: true,
       accept: true,
@@ -269,6 +274,7 @@ function makeConversation(overrides: Partial<Conversation> = {}): Conversation {
       call: false,
       rename: false,
       report: true,
+      join: false,
     },
     ...overrides,
   };
@@ -298,6 +304,8 @@ beforeEach(() => {
   loadOlderMock.mockReset();
   loadOlderMock.mockResolvedValue(undefined);
   markReadMock.mockReset();
+  joinMock.mockReset();
+  joinState.isPending = false;
   viewportHeight = 400;
   extraContentHeight = 0;
   stub.conversation = makeConversation();
@@ -778,6 +786,99 @@ describe("ConversationThread mark-read", () => {
     });
 
     expect(markReadMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * A GROUP CHAT'S PREVIEW (group chat opt-in): an active member who has not
+ * joined reads the chat, and "Deltag i chatten" stands where the composer
+ * would. Every write refuses a preview — marking read too.
+ */
+describe("ConversationThread — a group chat's preview", () => {
+  const preview = () =>
+    makeConversation({
+      isGroup: true,
+      group: { id: 5, slug: "5", name: "Alfa" } as Conversation["group"],
+      state: "left",
+      preview: true,
+      can: {
+        reply: false, accept: false, decline: false, leave: false, mute: false, markRead: false,
+        markUnread: false, addParticipants: false, inviteLink: false, removeParticipants: false, rename: false, report: false,
+        call: false, join: true,
+      },
+    });
+
+  it("a preview shows Deltag i chatten instead of the composer", () => {
+    stub.conversation = preview();
+    held([1, 2], null);
+    renderThread();
+    expect(screen.getByRole("button", { name: "Deltag i chatten" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: COMPOSER })).toBeNull();
+    // The messages are there to read.
+    expect(screen.getByText("Besked 2")).toBeInTheDocument();
+  });
+
+  it("a preview never marks read", async () => {
+    stub.conversation = preview();
+    held([1, 2], null);
+    const { rerender } = renderThread();
+    held([1, 2, 3], null);
+    await act(async () => {
+      rerender(<ConversationThread conversationId={1} />);
+    });
+    expect(markReadMock).not.toHaveBeenCalled();
+  });
+
+  it("turns into the preview in place after leaving, with focus on the way back in", async () => {
+    stub.conversation = makeConversation({
+      isGroup: true,
+      group: preview().group,
+      can: { ...makeConversation().can, join: false },
+    });
+    held([1, 2], null);
+    const { rerender } = renderThread();
+    expect(screen.getByRole("textbox", { name: COMPOSER })).toBeInTheDocument();
+    // What `POST /leave` answers for a group chat: the preview, put in the cache.
+    stub.conversation = preview();
+    await act(async () => {
+      rerender(<ConversationThread conversationId={1} />);
+    });
+    const join = screen.getByRole("button", { name: "Deltag i chatten" });
+    expect(document.activeElement).toBe(join);
+    expect(screen.queryByRole("textbox", { name: COMPOSER })).toBeNull();
+  });
+
+  it("keeps focus on the button while the join is on its way, and ignores a second press", () => {
+    stub.conversation = preview();
+    held([1], null);
+    joinState.isPending = true;
+    renderThread();
+    const button = screen.getByRole("button", { name: "Deltager …" });
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).not.toBeDisabled();
+    fireEvent.click(button);
+    expect(joinMock).not.toHaveBeenCalled();
+  });
+
+  it("joins on the button, and then the composer is there", async () => {
+    stub.conversation = preview();
+    held([1, 2], null);
+    // What the join answers: the seated view, put in the conversation's cache.
+    joinMock.mockImplementation(() => {
+      stub.conversation = makeConversation({
+        isGroup: true,
+        group: preview().group,
+        can: { ...makeConversation().can, join: false },
+      });
+    });
+    const { rerender } = renderThread();
+    fireEvent.click(screen.getByRole("button", { name: "Deltag i chatten" }));
+    expect(joinMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      rerender(<ConversationThread conversationId={1} />);
+    });
+    expect(screen.queryByRole("button", { name: "Deltag i chatten" })).toBeNull();
+    expect(screen.getByRole("textbox", { name: COMPOSER })).toBeInTheDocument();
   });
 });
 

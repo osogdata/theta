@@ -19,6 +19,7 @@ import {
   editMessage,
   getConversation,
   getMessages,
+  joinGroupChat,
   leaveConversation,
   rejoinConversation,
   markConversationRead,
@@ -37,6 +38,7 @@ import {
 } from "../api/messages";
 import { conversationsKey, meKey } from "./useConversations";
 import { userMessagingKey } from "./useUserMessaging";
+import { groupChatKey } from "./groupChatKeys";
 import type { MuteChoice } from "@/lib/conversationMute";
 
 /** The open conversation's own document. */
@@ -846,7 +848,7 @@ export function useSetPostCardPush(id: number) {
   });
 }
 
-/** The three writes that answer with the whole conversation. */
+/** The writes that answer with the whole conversation. */
 function useConversationWrite(id: number, write: () => Promise<Conversation>) {
   const queryClient = useQueryClient();
   const invalidate = useConversationInvalidator();
@@ -855,6 +857,15 @@ function useConversationWrite(id: number, write: () => Promise<Conversation>) {
     onSuccess: (conversation) => {
       queryClient.setQueryData(conversationKey(id), conversation);
       invalidate(true);
+      // A group's own chat: joining or leaving moves the group page's
+      // `joined`, and with it the Chat tab's badge. The page asks by slug,
+      // a link by number; both are the same group.
+      const group = conversation.group;
+      if (group) {
+        for (const ref of new Set([group.slug, String(group.id)])) {
+          void queryClient.invalidateQueries({ queryKey: groupChatKey(ref) });
+        }
+      }
     },
   });
 }
@@ -865,6 +876,15 @@ export function useLeaveConversation(id: number) {
 
 export function useRejoinConversation(id: number) {
   return useConversationWrite(id, () => rejoinConversation(id));
+}
+
+/**
+ * Join a group's own chat from its preview (group chat opt-in). The answer is
+ * the seated view, put in the conversation's cache, so the thread trades
+ * "Deltag i chatten" for the composer in place; the inbox gains the row.
+ */
+export function useJoinGroupChat(id: number) {
+  return useConversationWrite(id, () => joinGroupChat(id));
 }
 
 /** Accepting reveals the thread; the row stays in the inbox, only `can` moves. */

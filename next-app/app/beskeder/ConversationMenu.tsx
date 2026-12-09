@@ -196,6 +196,8 @@ export function ConversationMenu({
 
   const others = otherParticipants(conversation.participants);
   const primary = others[0];
+  /** A group's own chat: "Forlad chatten", in one press. */
+  const isGroupChat = conversation.group != null;
 
   // A BLOCK IS ON A PERSON now, not on a conversation — but a group thread has
   // no single "them" to name, so the control stays 1:1. That is a question of
@@ -279,6 +281,24 @@ export function ConversationMenu({
     }
   }
 
+  /**
+   * A GROUP'S OWN CHAT IS LEFT IN ONE PRESS (group chat opt-in): joining it
+   * again is one press too, from the preview, so there is nothing to ask. The
+   * server answers the preview, which goes in the cache, and the thread turns
+   * into it where it stands — so `onGone` is not called: the frame stays.
+   */
+  async function handleLeaveGroupChat() {
+    setMenuOpen(false);
+    // The row pressed goes with the menu: back to ⋮, not to the page.
+    triggerRef.current?.focus();
+    setError(null);
+    try {
+      await leave.mutateAsync();
+    } catch {
+      setError(t.leaveFailed);
+    }
+  }
+
   async function handleRename() {
     if (nameDraft === null) return;
     setError(null);
@@ -295,6 +315,11 @@ export function ConversationMenu({
   }
 
   const iconSize = compact ? 16 : 20;
+
+  // A group chat's preview may do nothing a ⋮ offers (`can.join` is its one
+  // capability, and the thread's own bar does it): no empty menu, unless the
+  // frame has "Om samtalen" to put in it.
+  if (conversation.preview && !onShowInfo) return null;
 
   return (
     <div className="relative" ref={menuRef}>
@@ -551,6 +576,10 @@ export function ConversationMenu({
             <button
               type="button"
               onClick={() => {
+                if (isGroupChat) {
+                  void handleLeaveGroupChat();
+                  return;
+                }
                 setMenuOpen(false);
                 setConfirming("leave");
               }}
@@ -561,7 +590,7 @@ export function ConversationMenu({
                 <polyline points="16 17 21 12 16 7" />
                 <line x1="21" y1="12" x2="9" y2="12" />
               </svg>
-              {t.leaveConversation}
+              {isGroupChat ? t.leaveGroupChat : t.leaveConversation}
             </button>
             )}
           </div>

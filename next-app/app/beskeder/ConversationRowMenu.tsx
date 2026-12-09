@@ -29,9 +29,10 @@ import common from "@/lib/i18n/messages/common";
  * "Tilbage" — as the thread's ⋯ and the app's swipe offer it. Muted, the row
  * is "Slå lyd til (…)" and one press unmutes.
  *
- * Forlad asks first, as the thread's ⋯ does. In the dropdown the question
- * is a dialog over a dropdown that must stay open under it, so the dropdown
- * is told (`onHold`) to stop closing on outside presses and Escape meanwhile,
+ * Forlad asks first, as the thread's ⋯ does — except in a group's own
+ * chat, whose "Forlad chatten" leaves at once (group chat opt-in). In the
+ * dropdown the question is a dialog over a dropdown that must stay open under
+ * it, so the dropdown is told (`onHold`) to stop closing on outside presses and Escape meanwhile,
  * until the question is answered or the row is gone.
  */
 export function ConversationRowMenu({
@@ -113,11 +114,21 @@ export function ConversationRowMenu({
                 {t.mute}
               </ActionMenuItem>
             )),
-          can.leave && (
-            <ActionMenuItem key="leave" destructive onSelect={() => setConfirming(true)}>
-              {t.leaveConversation}
-            </ActionMenuItem>
-          ),
+          can.leave &&
+            (conversation.group != null ? (
+              // A group's own chat is left in one press, and joined again from its preview (group chat opt-in).
+              <ActionMenuItem
+                key="leave"
+                destructive
+                onSelect={() => leave.mutate(undefined, { onError: () => showNotice(t.leaveFailed) })}
+              >
+                {t.leaveGroupChat}
+              </ActionMenuItem>
+            ) : (
+              <ActionMenuItem key="leave" destructive onSelect={() => setConfirming(true)}>
+                {t.leaveConversation}
+              </ActionMenuItem>
+            )),
         ];
 
   return (
