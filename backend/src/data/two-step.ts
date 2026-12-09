@@ -392,6 +392,17 @@ export async function lockFailures(ctx: DataContext, userId: number, now: Date, 
   return row.failures;
 }
 
+/** The count in the window open at `now`, read without the lock: the early refusal before any key is opened. */
+export async function failuresNow(ctx: DataContext, userId: number, now: Date, windowMs: number): Promise<number> {
+  const rows = await ctx.tx
+    .select({ windowStartedAt: twoStepFailures.windowStartedAt, failures: twoStepFailures.failures })
+    .from(twoStepFailures)
+    .where(eq(twoStepFailures.userId, userId));
+  const row = rows[0];
+  if (!row || now.getTime() - row.windowStartedAt.getTime() >= windowMs) return 0;
+  return row.failures;
+}
+
 /** Count one wrong code; a window that has run out starts again with it. Answers the count. */
 export async function recordFailure(ctx: DataContext, userId: number, now: Date, windowMs: number): Promise<number> {
   // ISO strings: a raw `Date` in a `sql` fragment is not bound by postgres.js.
@@ -425,6 +436,7 @@ export type SecurityEventKind =
   | "user_deleted"
   | "theta_verification_granted"
   | "theta_verification_revoked"
+  | "review_account_set"
   | "two_step_reset_mitid"
   | "two_step_reset_by_admin";
 

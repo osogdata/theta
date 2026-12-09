@@ -19,6 +19,13 @@ export interface NewSession {
   expiresAt: Date;
   userAgent: string | null;
   ipAddress: string | null;
+  /** The app's session: its token goes out in the body (OSO-2223, staff window). */
+  appSession: boolean;
+  /**
+   * Inherited from the full session of the same account this request came
+   * with (OSO-2223): signing in again there needs no second factor again.
+   */
+  twoStepAt: Date | null;
 }
 
 /**
@@ -73,13 +80,16 @@ export async function createSession(
 ): Promise<number | null> {
   const rows = await ctx.tx.execute<{ id: string | number }>(sql`
     INSERT INTO sessions
-      (user_id, token_hash, expires_at, user_agent, ip_address, last_seen_at)
+      (user_id, token_hash, expires_at, user_agent, ip_address, last_seen_at,
+       app_session, two_step_at)
     SELECT ${input.userId}::bigint,
            ${input.tokenHash}::text,
            ${input.expiresAt.toISOString()}::timestamptz,
            ${input.userAgent}::text,
            ${input.ipAddress}::text,
-           now()
+           now(),
+           ${input.appSession}::boolean,
+           ${input.twoStepAt?.toISOString() ?? null}::timestamptz
       FROM users
      WHERE ${users.id} = ${input.userId}::bigint
        AND ${CAN_HOLD_A_SESSION}
@@ -115,6 +125,8 @@ export interface SessionUser {
    */
   twoStepAt: Date | null;
   twoStepEnrolled: boolean;
+  /** `sessions.app_session`: the staff gate's window (OSO-2223). */
+  appSession: boolean;
   user: UserRecord;
 }
 
@@ -127,6 +139,7 @@ interface SessionUserRow {
   verification: VerificationMethod | null;
   twoStepAt: string | Date | null;
   twoStepEnrolled: boolean;
+  appSession: boolean;
   id: string | number;
   name: string | null;
   firstName: string | null;
@@ -207,6 +220,7 @@ export async function findSessionUser(
               ELSE NULL END) AS "verification",
            s.two_step_at AS "twoStepAt",
            app_has_two_step(users.id) AS "twoStepEnrolled",
+           s.app_session AS "appSession",
            users.id AS "id",
            users.name AS "name",
            users.first_name AS "firstName",
@@ -241,6 +255,7 @@ export async function findSessionUser(
     verification: row.verification,
     twoStepAt: toDate(row.twoStepAt),
     twoStepEnrolled: row.twoStepEnrolled,
+    appSession: row.appSession,
     user: {
       id: Number(row.id),
       name: row.name,

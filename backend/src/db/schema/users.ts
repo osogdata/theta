@@ -284,6 +284,11 @@ export const sessions = pgTable(
      * session (`src/auth/plugin.ts`).
      */
     twoStepAt: ts(),
+    /**
+     * Minted for the app (its token went out in the body): the staff gate's
+     * 30 days rather than the web's 7, whichever carrier sends it (OSO-2223).
+     */
+    appSession: boolean().notNull().default(false),
     ...createdAtOnly,
   },
   (t) => [

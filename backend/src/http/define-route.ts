@@ -158,9 +158,12 @@ declare module "fastify" {
     /** Set by `defineRoute` from `freshSession`. Read by `resolveSession`. */
     thetaFreshSession?: true;
     /** Set by `defineRoute` from `twoStepPending`. Read by the auth plugin's pending gate. */
-    thetaTwoStepPending?: "allowed";
+    thetaTwoStepPending?: TwoStepPendingRule;
   }
 }
+
+/** See `twoStepPending` on the route definition. */
+export type TwoStepPendingRule = "allowed" | "anonymous";
 
 /** A one-word label for the document and for logs. */
 export function visibilityLabel(v: RouteVisibility): string {
@@ -231,15 +234,16 @@ interface CommonDefinition<
    */
   freshSession?: true;
   /**
-   * TOTRINSBEKRÆFTELSE (OSO-2223, D4): this route answers a PENDING session,
-   * one whose account has two-step and which has not passed it yet. Every
-   * other route refuses such a session with `403 twoStepRequired`
-   * (`src/auth/plugin.ts`), so a new route is closed unless it says so.
-   * Only the two-step routes, `GET /me/two-step` and signing out carry it;
-   * `test/two-step.test.ts` lists them. Published as
-   * `x-theta-two-step-pending`.
+   * TOTRINSBEKRÆFTELSE (OSO-2223, D4): what this route does for a PENDING
+   * session, one whose account has two-step and which has not passed it yet.
+   * `"allowed"`: answers it as itself (the two-step routes, `GET /me/two-step`,
+   * signing out). `"anonymous"`: answers it as nobody (signing in again).
+   * Without it a safe PUBLIC read answers as nobody too, and every other
+   * route refuses with `403 twoStepRequired` (`src/auth/plugin.ts`), so a new
+   * route is closed unless it says so. `test/two-step.test.ts` lists both.
+   * Published as `x-theta-two-step-pending`.
    */
-  twoStepPending?: "allowed";
+  twoStepPending?: TwoStepPendingRule;
   /**
    * §1.9's SECOND DECLARED CARVE-OUT, published into the OpenAPI document as
    * `x-theta-aggregate-scope`.

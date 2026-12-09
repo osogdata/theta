@@ -215,7 +215,7 @@ describe("forgetSessionsOf", () => {
     },
     sessionId: 1,
     verification: null,
-    twoStep: { enrolled: false, at: null },
+    twoStep: { enrolled: false, at: null, app: false },
     sessionSeenAt: Date.now(),
     userSeenAt: Date.now(),
   });

@@ -80,30 +80,33 @@ export interface TwoStepFacts {
   enrolled: boolean;
   /** When this session last passed one; null = never. */
   at: Date | null;
+  /** Minted for the app (`sessions.app_session`): the staff gate's longer window. */
+  app: boolean;
 }
 
 /**
  * THE STAFF GATE (D5), in the one derivation of who a request is. From
  * `THETA_TWO_STEP_FROM` on, a staff account's flags count only on a session
- * that passed two-step within 7 days (cookie, the web) or 30 days (bearer,
- * the app); otherwise it is resolved as a member, so every route guard,
+ * that passed two-step within 7 days (a web session) or 30 days (one minted
+ * for the app, whatever carrier sends it); otherwise it is resolved as a member, so every route guard,
  * `requireSiteAdmin`, `canAdministerSite`, `Viewer.isStaff` and, through
  * `withViewer`, RLS's `app_is_staff()` fail closed together.
  */
 export function staffLockOf(
   user: { admin: boolean; moderator: boolean },
   twoStep: TwoStepFacts,
-  carrier: SessionCarrier,
   now: number = Date.now(),
 ): StaffLock | null {
   if (!(user.admin || user.moderator) || !twoStepLive(now)) return null;
   if (!twoStep.enrolled) return "enrol";
-  if (twoStep.at === null || now - twoStep.at.getTime() > STAFF_WINDOW_MS[carrier]) return "verify";
+  if (twoStep.at === null || now - twoStep.at.getTime() > STAFF_WINDOW_MS[twoStep.app ? "app" : "web"]) {
+    return "verify";
+  }
   return null;
 }
 
-function toAuthUser(user: UserRecord, twoStep: TwoStepFacts, carrier: SessionCarrier): AuthUser {
-  const staffLocked = staffLockOf(user, twoStep, carrier);
+function toAuthUser(user: UserRecord, twoStep: TwoStepFacts): AuthUser {
+  const staffLocked = staffLockOf(user, twoStep);
   return {
     id: user.id,
     name: user.name,
@@ -165,8 +168,12 @@ export interface StartedSession {
    * may call only the two-step routes until it passes a factor.
    */
   twoStepRequired: boolean;
-  /** When it passed two-step: now for a passkey sign-in (`twoStepPassed`), else null. */
+  /** The account has two-step (pending or not). */
+  twoStepEnrolled: boolean;
+  /** The stamp the new session carries: inherited, a passkey sign-in's (now), or null. */
   twoStepAt: Date | null;
+  /** Minted for the app: the token goes out in the body (`bodyToken`). */
+  appSession: boolean;
 }
 
 /**
@@ -185,7 +192,12 @@ export interface StartedSession {
  * contract altogether.
  */
 export function bodyToken(request: FastifyRequest, started: StartedSession): { token?: string } {
-  return request.headers.origin === undefined ? { token: started.token } : {};
+  return isAppSession(request) ? { token: started.token } : {};
+}
+
+/** The client that gets the body's token: the app's session (`sessions.app_session`). */
+function isAppSession(request: FastifyRequest): boolean {
+  return request.headers.origin === undefined;
 }
 
 /**
@@ -195,7 +207,7 @@ export function bodyToken(request: FastifyRequest, started: StartedSession): { t
  * a redeemed password reset).
  *
  * `twoStepPassed`: the credential that signed in WAS the second factor (a
- * passkey, OSO-2224, D3), so the session starts verified, not pending.
+ * passkey, OSO-2224, D3), so the session starts stamped, not pending.
  */
 export async function startSession(
   ctx: DataContext,
@@ -208,10 +220,25 @@ export async function startSession(
   const token = mintToken();
   const expiresAt = new Date(Date.now() + cfg.SESSION_TTL_DAYS * 86_400_000);
 
+  /**
+   * SIGNING IN AGAIN FROM A FULL SESSION OF THE SAME ACCOUNT (OSO-2223): the
+   * new session takes that session's two-step stamp, as a redeem repeated
+   * after the second factor does (`/group-creation-requests/redeem*`,
+   * `/event-signups/redeem`). The request already proved both factors for
+   * this account; asking again would loop.
+   */
+  const current = request.authSession;
+  const inherited =
+    current && request.authUser?.id === userId && current.twoStep.at !== null ? current.twoStep.at : null;
+  const appSession = isAppSession(request);
+  const stamp = opts.twoStepPassed ? new Date() : inherited;
+
   const sessionId = await sessionsRepo.createSession(ctx, {
     userId,
     tokenHash: hashToken(token),
     expiresAt,
+    appSession,
+    twoStepAt: stamp,
     userAgent: summarizeUserAgent(request.headers["user-agent"]),
     /**
      * THE ADDRESS THE TRUST BOUNDARY YIELDS, AND WHAT THAT IS WORTH.
@@ -278,18 +305,19 @@ export async function startSession(
    * session at all: a refusal it can show, thrown here so the caller's
    * transaction rolls back and nothing (a reset link, a code) is spent.
    */
-  const enrolled = await sessionsRepo.hasTwoStep(ctx, userId);
-  if (enrolled && isAppWithoutTwoStep(request)) {
+  const twoStepEnrolled = await sessionsRepo.hasTwoStep(ctx, userId);
+  const twoStepRequired = twoStepEnrolled && stamp === null;
+  // A passkey sign-in is a new sign-in too: an app that old is refused it.
+  if (twoStepEnrolled && inherited === null && isAppWithoutTwoStep(request)) {
     throw new Problem("appUpdateRequired", { message: t(twoStepMessages).appUpdateRequired });
   }
-  const twoStepAt = enrolled && opts.twoStepPassed ? await sessionsRepo.stampTwoStep(ctx, userId, sessionId) : null;
 
   reply.setCookie(SESSION_COOKIE, token, {
     ...cookieOptions(),
     expires: expiresAt,
   });
 
-  return { token, expiresAt, sessionId, twoStepRequired: enrolled && twoStepAt === null, twoStepAt };
+  return { token, expiresAt, sessionId, twoStepRequired, twoStepEnrolled, twoStepAt: stamp, appSession };
 }
 
 /**
@@ -447,7 +475,7 @@ export async function resolveSession(
       if (!due.session && !due.user) {
         sessionCacheLookups.inc({ outcome: "hit" });
         return {
-          user: toAuthUser(hit.user, hit.twoStep, carrier),
+          user: toAuthUser(hit.user, hit.twoStep),
           sessionId: hit.sessionId,
           carrier,
           verification: hit.verification,
@@ -477,8 +505,12 @@ export async function resolveSession(
   if (!resolved) return null;
 
   const { found, due, now } = resolved;
-  const twoStep: TwoStepFacts = { enrolled: found.twoStepEnrolled, at: found.twoStepAt };
-  const user = toAuthUser(found.user, twoStep, carrier);
+  const twoStep: TwoStepFacts = {
+    enrolled: found.twoStepEnrolled,
+    at: found.twoStepAt,
+    app: found.appSession,
+  };
+  const user = toAuthUser(found.user, twoStep);
   if (cacheable) {
     rememberSession(
       tokenHash,
@@ -537,7 +569,7 @@ export { toAuthUser };
  */
 export function rereadAuthUser(principal: AuthUser, row: UserRecord): AuthUser {
   return {
-    ...toAuthUser(row, { enrolled: false, at: null }, "cookie"),
+    ...toAuthUser(row, { enrolled: false, at: null, app: false }),
     admin: principal.admin,
     moderator: principal.moderator,
     staffLocked: principal.staffLocked,
@@ -553,7 +585,12 @@ export function rereadAuthUser(principal: AuthUser, row: UserRecord): AuthUser {
  * depend on which one a handler happened to hit.
  */
 export function viewerOf(user: AuthUser): Viewer {
-  return { id: user.id, isStaff: user.admin || user.moderator };
+  return {
+    id: user.id,
+    isStaff: user.admin || user.moderator,
+    // Only here: RLS reads the mask for this viewer and for no other (rls.ts).
+    ...(user.staffLocked !== null ? { staffMasked: true } : {}),
+  };
 }
 
 /**
@@ -588,12 +625,14 @@ export function adoptSession(
   started: StartedSession,
   user: UserRecord,
 ): AuthUser {
-  // A session minted a moment ago has passed no second factor, unless a passkey minted it.
+  // A session minted a moment ago has passed no second factor, unless it
+  // took the stamp of the full session it was minted from (`startSession`).
   const twoStep: TwoStepFacts = {
-    enrolled: started.twoStepRequired || started.twoStepAt !== null,
+    enrolled: started.twoStepEnrolled,
     at: started.twoStepAt,
+    app: started.appSession,
   };
-  const authUser = toAuthUser(user, twoStep, "cookie");
+  const authUser = toAuthUser(user, twoStep);
   freezeLocale(request);
   request.authUser = authUser;
   /**

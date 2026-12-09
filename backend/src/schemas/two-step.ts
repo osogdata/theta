@@ -47,6 +47,12 @@ export const TwoStepSchema = z
      * `THETA_TWO_STEP_FROM`, everyone from it.
      */
     mayEnrol: z.boolean(),
+    /**
+     * Two-step is open to every member: `THETA_TWO_STEP_FROM` has passed.
+     * Before it `mayEnrol` is true for staff only, so this, not `mayEnrol`,
+     * says whether to offer it to members.
+     */
+    live: z.boolean(),
   })
   .meta({ id: "TwoStep" });
 

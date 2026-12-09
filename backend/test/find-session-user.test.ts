@@ -84,14 +84,16 @@ async function expectSame(hash: string) {
   expect(drizzle).not.toBeNull();
   expect(raw).not.toBeNull();
   // `twoStepAt` / `twoStepEnrolled` (OSO-2223) are new, so the old query has neither.
-  const { sessionExpiresAt, twoStepAt, twoStepEnrolled, ...rest } = raw!;
+  const { sessionExpiresAt, twoStepAt, twoStepEnrolled, appSession, ...rest } = raw!;
   expect(rest).toStrictEqual(drizzle);
-  const [two] = await admin<{ at: Date | null; enrolled: boolean }[]>`
+  const [two] = await admin<{ at: Date | null; enrolled: boolean; app: boolean }[]>`
     SELECT s.two_step_at AS at,
-           EXISTS (SELECT 1 FROM two_step_factors f WHERE f.user_id = s.user_id) AS enrolled
+           EXISTS (SELECT 1 FROM two_step_factors f WHERE f.user_id = s.user_id) AS enrolled,
+           s.app_session AS app
       FROM sessions s WHERE s.token_hash = ${hash}`;
   expect(twoStepAt).toStrictEqual(two!.at);
   expect(twoStepEnrolled).toBe(two!.enrolled);
+  expect(appSession).toBe(two!.app);
   const [row] = await admin<{ expires: Date }[]>`
     SELECT expires_at AS expires FROM sessions WHERE token_hash = ${hash}`;
   expect(sessionExpiresAt).toStrictEqual(row!.expires);

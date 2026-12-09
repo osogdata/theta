@@ -13,7 +13,7 @@ import { openEnrolment, signEnrolment } from "../src/modules/two-step/service.ts
 import { hotp, matchTotp, openTotpSecret, totpStep } from "../src/modules/two-step/totp.ts";
 import { buildServer } from "../src/server.ts";
 import { admin, closeFactories, createGroup, createMembership, createUser, uniq, type SeededUser } from "./factories.ts";
-import { createEmailToken } from "./auth-helpers.ts";
+import { BROWSER, createEmailToken } from "./auth-helpers.ts";
 import { signIn } from "./groups-factories.ts";
 import { installMailOutbox, restoreMailOutbox, type MailOutbox } from "./mail-helpers.ts";
 
@@ -47,9 +47,12 @@ type Res = Awaited<ReturnType<FastifyInstance["inject"]>>;
 function call(
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   url: string,
-  opts: { cookie?: string; bearer?: string; payload?: unknown; client?: string } = {},
+  opts: { cookie?: string; bearer?: string; payload?: unknown; client?: string; headers?: Record<string, string> } = {},
 ): Promise<Res> {
-  const headers: Record<string, string> = { "x-theta-client": opts.client ?? CLIENT["x-theta-client"] };
+  const headers: Record<string, string> = {
+    "x-theta-client": opts.client ?? CLIENT["x-theta-client"],
+    ...opts.headers,
+  };
   if (opts.cookie) headers.cookie = opts.cookie;
   if (opts.bearer) headers.authorization = `Bearer ${opts.bearer}`;
   if (method !== "GET") headers["idempotency-key"] = randomBytes(16).toString("hex");
@@ -203,7 +206,12 @@ describe("THETA_TWO_STEP_FROM", () => {
       enabled: true,
       pending: false,
       mayEnrol: true,
+      live: false,
       recoveryCodesLeft: 10,
+    });
+    expect((await call("GET", "/me/two-step", { cookie: member.cookie })).json().data).toMatchObject({
+      mayEnrol: false,
+      live: false,
     });
   });
 });
@@ -264,16 +272,45 @@ describe("the pending gate", () => {
     expect(allowed).toEqual([
       "DELETE /api/v1/sessions/current",
       "GET /api/v1/me/two-step",
-      // OSO-2224: the passkey sign-in (it mints a NEW session), its own
-      // passkey challenge, and the MitID reset.
-      "POST /api/v1/sessions/passkey",
-      "POST /api/v1/sessions/passkey/options",
+      // OSO-2224: its own passkey challenge and the MitID reset.
       "POST /api/v1/two-step/mitid-reset",
       "POST /api/v1/two-step/mitid-reset/app-flow",
       "POST /api/v1/two-step/mitid-reset/app-flow/complete",
       "POST /api/v1/two-step/passkey-options",
       "POST /api/v1/two-step/verify",
     ]);
+    // Signing in again, as nobody (a safe PUBLIC read is nobody without saying so).
+    const anonymous = app.routeTable
+      .filter((r) => r.config.thetaTwoStepPending === "anonymous" && r.method !== "HEAD")
+      .map((r) => `${r.method} ${r.url}`)
+      .sort();
+    expect(anonymous).toEqual([
+      "POST /api/v1/login-codes",
+      "POST /api/v1/login-codes/redeem",
+      "POST /api/v1/sessions",
+      // OSO-2224: the passkey sign-in, a new sign-in like the others.
+      "POST /api/v1/sessions/passkey",
+      "POST /api/v1/sessions/passkey/options",
+    ]);
+  });
+
+  it("answers a pending session's public reads as nobody, lets it sign in again, and refuses the rest", async () => {
+    const user = await account();
+    await withFactor(user.id);
+    const cookie = cookieOf(await paths["POST /sessions"]!(user));
+    expect((await call("GET", "/meta", { cookie })).statusCode).toBe(200);
+    expect((await app.inject({ method: "GET", url: "/health", headers: { cookie } })).statusCode).toBe(200);
+    const groups = await call("GET", "/groups", { cookie });
+    expect(groups.statusCode, groups.body).toBe(200);
+    expect(errorOf(await call("GET", "/me", { cookie }))?.code).toBe("twoStepRequired");
+    expect(errorOf(await call("GET", "/me/notification-preferences", { cookie }))?.code).toBe("twoStepRequired");
+    // Asking for a login code and redeeming it is signing in again: a new pending session.
+    expect((await call("POST", "/login-codes", { cookie, payload: { email: user.email } })).statusCode).toBe(202);
+    const code = /^(\d{6})$/m.exec(outbox.to(user.email).at(-1)!.text)![1];
+    const again = await call("POST", "/login-codes/redeem", { cookie, payload: { email: user.email, code } });
+    expect(again.statusCode, again.body).toBe(200);
+    expect(again.json().data.twoStepRequired).toBe(true);
+    expect(cookieOf(again)).not.toBe(cookie);
   });
 
   /** Each route that calls `startSession`, for an existing account with a factor. */
@@ -302,40 +339,6 @@ describe("the pending gate", () => {
       const code = /^(\d{6})$/m.exec(outbox.to(email).at(-1)!.text)![1];
       return call("POST", "/signup-requests/redeem-code", { payload: { email, code, request } });
     },
-    "POST /group-creation-requests/redeem-code": async (user) => {
-      const email = user.email.toLowerCase();
-      await call("POST", "/group-creation-requests", { payload: groupForm(email) });
-      const code = /^(\d{6})$/m.exec(outbox.to(email).at(-1)!.text)![1];
-      return call("POST", "/group-creation-requests/redeem-code", { payload: { email, code } });
-    },
-    "POST /group-creation-requests/redeem": async (user) => {
-      const email = user.email.toLowerCase();
-      await call("POST", "/group-creation-requests", { payload: groupForm(email) });
-      const token = /\/opret-faellesskab\/bekraeft\/(\S+)/.exec(outbox.to(email).at(-1)!.text)![1];
-      return call("POST", "/group-creation-requests/redeem", { payload: { token } });
-    },
-    "POST /event-signups/redeem": async (user) => {
-      const host = await account();
-      const group = await createGroup({ privacyLevel: "private_group", slug: uniq("trin") });
-      await createMembership(host.id, group.id, { role: "admin" });
-      const event = await call("POST", "/events", {
-        cookie: host.cookie,
-        payload: {
-          title: uniq("tilmelding"),
-          startsAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
-          groupIds: [group.id],
-          isPublic: true,
-          openSignup: true,
-          signupGroupId: group.id,
-        },
-      });
-      expect(event.statusCode, event.body).toBe(201);
-      await call("POST", `/events/${event.json().data.id}/signups`, {
-        payload: { email: user.email, firstName: "Ny", lastName: "Deltager" },
-      });
-      const token = /\/tilmelding\/(k[0-9]+\.[a-f0-9]+)/.exec(outbox.to(user.email).at(-1)!.text)![1];
-      return call("POST", "/event-signups/redeem", { payload: { token } });
-    },
   };
 
   const groupForm = (email: string) => ({
@@ -360,7 +363,6 @@ describe("the pending gate", () => {
     const me = await call("GET", "/me", { cookie });
     expect(me.statusCode).toBe(403);
     expect(errorOf(me)?.code).toBe("twoStepRequired");
-    expect((await call("GET", "/groups", { cookie })).statusCode).toBe(403);
     const state = await call("GET", "/me/two-step", { cookie });
     expect(state.statusCode).toBe(200);
     expect(state.json().data).toMatchObject({
@@ -369,7 +371,93 @@ describe("the pending gate", () => {
       factors: [],
       recoveryCodesLeft: null,
       methods: { totp: true, passkey: false },
+      live: true,
     });
+  });
+
+  /**
+   * THE REDEEMS THAT ACT (a group made, a sign-up applied): on a pending
+   * session they act on nothing and spend nothing; the same token or code,
+   * sent again once the session has passed, acts once.
+   */
+  const acting: Record<
+    string,
+    (user: SeededUser) => Promise<{ redeem: (cookie?: string) => Promise<Res>; acted: () => Promise<number> }>
+  > = {
+    "POST /group-creation-requests/redeem-code": async (user) => {
+      const email = user.email.toLowerCase();
+      const form = groupForm(email);
+      await call("POST", "/group-creation-requests", { payload: form });
+      const code = /^(\d{6})$/m.exec(outbox.to(email).at(-1)!.text)![1];
+      return {
+        redeem: (cookie) =>
+          call("POST", "/group-creation-requests/redeem-code", { ...(cookie ? { cookie } : {}), payload: { email, code } }),
+        acted: async () => (await admin`SELECT 1 FROM groups WHERE name = ${form.groupName}`).length,
+      };
+    },
+    "POST /group-creation-requests/redeem": async (user) => {
+      const email = user.email.toLowerCase();
+      const form = groupForm(email);
+      await call("POST", "/group-creation-requests", { payload: form });
+      const token = /\/opret-faellesskab\/bekraeft\/(\S+)/.exec(outbox.to(email).at(-1)!.text)![1];
+      return {
+        redeem: (cookie) => call("POST", "/group-creation-requests/redeem", { ...(cookie ? { cookie } : {}), payload: { token } }),
+        acted: async () => (await admin`SELECT 1 FROM groups WHERE name = ${form.groupName}`).length,
+      };
+    },
+    "POST /event-signups/redeem": async (user) => {
+      const host = await account();
+      const group = await createGroup({ privacyLevel: "private_group", slug: uniq("trin") });
+      await createMembership(host.id, group.id, { role: "admin" });
+      const event = await call("POST", "/events", {
+        cookie: host.cookie,
+        payload: {
+          title: uniq("tilmelding"),
+          startsAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+          groupIds: [group.id],
+          isPublic: true,
+          openSignup: true,
+          signupGroupId: group.id,
+        },
+      });
+      expect(event.statusCode, event.body).toBe(201);
+      const eventId = event.json().data.id as number;
+      await call("POST", `/events/${eventId}/signups`, {
+        payload: { email: user.email, firstName: "Ny", lastName: "Deltager", joinGroup: true },
+      });
+      const token = /\/tilmelding\/(k[0-9]+\.[a-f0-9]+)/.exec(outbox.to(user.email).at(-1)!.text)![1];
+      return {
+        redeem: (cookie) => call("POST", "/event-signups/redeem", { ...(cookie ? { cookie } : {}), payload: { token } }),
+        acted: async () =>
+          (await admin`SELECT 1 FROM event_rsvps WHERE event_id = ${eventId} AND user_id = ${user.id}`).length +
+          (await admin`SELECT 1 FROM memberships WHERE group_id = ${group.id} AND user_id = ${user.id}`).length +
+          (await admin`SELECT 1 FROM held_joins WHERE user_id = ${user.id}`).length,
+      };
+    },
+  };
+
+  it.each(Object.keys(acting))("%s acts on nothing while pending, and once after the second factor", async (name) => {
+    const user = await account();
+    const { secret } = await enrol(user);
+    const flow = await acting[name]!(user);
+
+    const pending = await flow.redeem();
+    expect(pending.statusCode, pending.body).toBe(403);
+    expect(errorOf(pending)?.code).toBe("twoStepRequired");
+    const cookie = cookieOf(pending);
+    expect(await flow.acted()).toBe(0);
+    expect(errorOf(await call("GET", "/me", { cookie }))?.code).toBe("twoStepRequired");
+
+    const code = await freshCode(user.id, secret);
+    expect((await call("POST", "/two-step/verify", { cookie, payload: { method: "totp", code } })).statusCode).toBe(200);
+    const done = await flow.redeem(cookie);
+    expect(done.statusCode, done.body).toBe(200);
+    expect(done.json().data.twoStepRequired).toBe(false);
+    expect(await flow.acted()).toBeGreaterThan(0);
+    const once = await flow.acted();
+    // Spent now: a third press acts no more.
+    expect((await flow.redeem(cookieOf(done))).statusCode).toBeGreaterThanOrEqual(400);
+    expect(await flow.acted()).toBe(once);
   });
 
   it("signs an account without two-step in as before", async () => {
@@ -431,6 +519,21 @@ describe("the pending gate", () => {
     const again = cookieOf(await paths["POST /sessions"]!(user));
     const spent = await call("POST", "/two-step/verify", { cookie: again, payload: { method: "recoveryCode", code } });
     expect(spent.statusCode).toBe(422);
+  });
+
+  it("lets one of two concurrent spends of the same recovery code win", async () => {
+    const user = await account();
+    const { recoveryCodes } = await enrol(user);
+    const [a, b] = [
+      cookieOf(await paths["POST /sessions"]!(user)),
+      cookieOf(await paths["POST /sessions"]!(user)),
+    ];
+    const code = recoveryCodes[0]!;
+    const answers = await Promise.all(
+      [a, b].map((cookie) => call("POST", "/two-step/verify", { cookie, payload: { method: "recoveryCode", code } })),
+    );
+    expect(answers.map((r) => r.statusCode).sort()).toEqual([200, 422]);
+    expect((await call("GET", "/me/two-step", { cookie: user.cookie })).json().data.recoveryCodesLeft).toBe(9);
   });
 
   // Passkeys themselves: test/two-step-passkeys.test.ts (OSO-2224).
@@ -533,6 +636,9 @@ describe("step-up", () => {
     expect(errorOf(await call("DELETE", `/admin/users/${target.id}/theta-verification`, { cookie: staff.cookie }))?.code).toBe(
       "twoStepStepUpRequired",
     );
+    const review = () =>
+      call("PUT", `/admin/users/${target.id}/review-account`, { cookie: staff.cookie, payload: { enabled: true } });
+    expect(errorOf(await review())?.code).toBe("twoStepStepUpRequired");
 
     const code = await freshCode(staff.id, secret);
     expect((await call("POST", "/two-step/verify", { cookie: staff.cookie, payload: { method: "totp", code } })).statusCode).toBe(200);
@@ -540,16 +646,18 @@ describe("step-up", () => {
     expect((await call("DELETE", `/admin/users/${target.id}/suspension`, { cookie: staff.cookie })).statusCode).toBe(200);
     expect((await call("PUT", `/admin/users/${target.id}/theta-verification`, { cookie: staff.cookie, payload: { note: "Testkonto" } })).statusCode).toBe(200);
     expect((await call("DELETE", `/admin/users/${target.id}/theta-verification`, { cookie: staff.cookie })).statusCode).toBe(200);
+    expect((await review()).statusCode).toBe(200);
 
     expect(await events(target.id)).toEqual([
       { kind: "user_suspended", actorId: staff.id },
       { kind: "user_unsuspended", actorId: staff.id },
       { kind: "theta_verification_granted", actorId: staff.id },
       { kind: "theta_verification_revoked", actorId: staff.id },
+      { kind: "review_account_set", actorId: staff.id },
     ]);
     const log = await call("GET", `/admin/users/${target.id}/security-events?limit=2`, { cookie: staff.cookie });
     expect(log.statusCode, log.body).toBe(200);
-    expect(log.json().data.map((e: { kind: string }) => e.kind)).toEqual(["theta_verification_revoked", "theta_verification_granted"]);
+    expect(log.json().data.map((e: { kind: string }) => e.kind)).toEqual(["review_account_set", "theta_verification_revoked"]);
     expect(log.json().page.nextCursor).toBeTruthy();
     // Not a member's to read.
     const member = await account();
@@ -590,13 +698,28 @@ describe("the staff gate (D5)", () => {
     expect((await call("GET", "/me", { bearer })).json().data.staffLocked).toBe("verify");
   });
 
-  it("is what the database's staff test reads, and only the masked viewer loses it", async () => {
+  it("goes by where the session was minted, not by the carrier a request uses", async () => {
     const staff = await account({ admin: true });
-    const isStaff = (viewerStaff: boolean) =>
-      withData({ id: staff.id, isStaff: viewerStaff }, async (ctx) =>
+    await enrol(staff);
+    // A browser's sign-in: the cookie only, a web session.
+    const web = await call("POST", "/sessions", { headers: BROWSER, payload: { login: staff.email, password: PASSWORD } });
+    expect(web.statusCode, web.body).toBe(201);
+    expect(web.json().data.token).toBeUndefined();
+    const webToken = web.cookies.find((c) => c.name === "_t")!.value;
+    await stamp(staff.id, "8 days");
+    expect((await call("GET", "/me", { bearer: webToken })).json().data.staffLocked).toBe("verify");
+  });
+
+  it("is what the database's staff test reads, for the masked request viewer and no other", async () => {
+    const staff = await account({ admin: true });
+    const isStaff = (viewer: { isStaff: boolean; staffMasked?: boolean }) =>
+      withData({ id: staff.id, ...viewer }, async (ctx) =>
         (await ctx.tx.execute<{ s: boolean }>(sql`SELECT app_is_staff() AS s`))[0]!.s,
       );
-    expect(await isStaff(true)).toBe(true);
-    expect(await isStaff(false)).toBe(false);
+    // A request whose staff flags were masked: the database masks them too.
+    expect(await isStaff({ isStaff: false, staffMasked: true })).toBe(false);
+    // A job running as the person (no mask on its viewer) reads the flags, as before 0200.
+    expect(await isStaff({ isStaff: false })).toBe(true);
+    expect(await isStaff({ isStaff: true })).toBe(true);
   });
 });

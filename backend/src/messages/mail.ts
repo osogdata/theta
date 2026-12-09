@@ -158,8 +158,7 @@ export default defineMessages({
     // Totrinsbekræftelse (OSO-2223, D9): one mail per change, sent at once.
     twoStepEnabledSubject: "Totrinsbekræftelse er slået til på din Theta-konto",
     twoStepEnabledBody:
-      "Fra nu af beder Theta om et ekstra trin, når du logger ind: din godkendelsesapp eller en adgangsnøgle. " +
-      "Gem dine reservekoder et sikkert sted.",
+      "Fra nu af beder Theta om et ekstra trin, når du logger ind. Gem dine reservekoder et sikkert sted.",
     twoStepDisabledSubject: "Totrinsbekræftelse er slået fra på din Theta-konto",
     twoStepDisabledBody: "Theta beder ikke længere om et ekstra trin, når du logger ind.",
     twoStepFactorAddedSubject: "Ny måde at bekræfte, at det er dig, på Theta",
@@ -169,7 +168,7 @@ export default defineMessages({
       `${name} kan ikke længere bruges til totrinsbekræftelse på din Theta-konto.`,
     twoStepRecoveryCodeUsedSubject: "En reservekode er brugt på din Theta-konto",
     twoStepRecoveryCodeUsedBody: (left) =>
-      `Der er lige brugt en af dine reservekoder til at logge ind på Theta. Du har ${left} tilbage.`,
+      `Der er lige brugt en af dine reservekoder på din Theta-konto. Du har ${left} tilbage.`,
     twoStepNotYou: "Var det ikke dig, så skriv til support@theta.dk.",
     twoStepResetMitidSubject: "Totrinsbekræftelse er nulstillet med MitID på din Theta-konto",
     twoStepResetMitidBody:
@@ -424,8 +423,7 @@ export default defineMessages({
 
     twoStepEnabledSubject: "Two-step verification is on for your Theta account",
     twoStepEnabledBody:
-      "From now on Theta asks for an extra step when you sign in: your authenticator app or a passkey. " +
-      "Keep your recovery codes somewhere safe.",
+      "From now on Theta asks for an extra step when you sign in. Keep your recovery codes somewhere safe.",
     twoStepDisabledSubject: "Two-step verification is off for your Theta account",
     twoStepDisabledBody: "Theta no longer asks for an extra step when you sign in.",
     twoStepFactorAddedSubject: "A new way to confirm it's you on Theta",
@@ -435,7 +433,7 @@ export default defineMessages({
       `${name} can no longer be used for two-step verification on your Theta account.`,
     twoStepRecoveryCodeUsedSubject: "A recovery code was used on your Theta account",
     twoStepRecoveryCodeUsedBody: (left) =>
-      `One of your recovery codes was just used to sign in to Theta. You have ${left} left.`,
+      `One of your recovery codes was just used on your Theta account. You have ${left} left.`,
     twoStepNotYou: "If this wasn't you, write to support@theta.dk.",
     twoStepResetMitidSubject: "Two-step verification was reset with MitID on your Theta account",
     twoStepResetMitidBody:
@@ -717,8 +715,7 @@ export default defineMessages({
     // English until translated: no guessed Greenlandic (klPending shows the Danish).
     twoStepEnabledSubject: "Two-step verification is on for your Theta account",
     twoStepEnabledBody:
-      "From now on Theta asks for an extra step when you sign in: your authenticator app or a passkey. " +
-      "Keep your recovery codes somewhere safe.",
+      "From now on Theta asks for an extra step when you sign in. Keep your recovery codes somewhere safe.",
     twoStepDisabledSubject: "Two-step verification is off for your Theta account",
     twoStepDisabledBody: "Theta no longer asks for an extra step when you sign in.",
     twoStepFactorAddedSubject: "A new way to confirm it's you on Theta",
@@ -728,7 +725,7 @@ export default defineMessages({
       `${name} can no longer be used for two-step verification on your Theta account.`,
     twoStepRecoveryCodeUsedSubject: "A recovery code was used on your Theta account",
     twoStepRecoveryCodeUsedBody: (left) =>
-      `One of your recovery codes was just used to sign in to Theta. You have ${left} left.`,
+      `One of your recovery codes was just used on your Theta account. You have ${left} left.`,
     twoStepNotYou: "If this wasn't you, write to support@theta.dk.",
     twoStepResetMitidSubject: "Two-step verification was reset with MitID on your Theta account",
     twoStepResetMitidBody:

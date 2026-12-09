@@ -446,6 +446,15 @@ export async function confirmEmailToken(
 }
 
 /**
+ * Give a confirmed token back, in the transaction that confirmed it: an event
+ * sign-up's link redeemed by a two-step account that has not passed its
+ * second factor yet (OSO-2223), which sends it again once it has.
+ */
+export async function unconfirmEmailToken(ctx: DataContext, id: number): Promise<void> {
+  await ctx.tx.update(emailTokens).set({ confirmedAt: null }).where(eq(emailTokens.id, id));
+}
+
+/**
  * Invalidate an account's outstanding `signup` links for ONE event's sign-up
  * (OSO-785): "Send igen" mails a new one, and the newest mail is the one that
  * works. A `signup` token minted by anything else is left alone.

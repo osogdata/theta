@@ -2121,7 +2121,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       "outside them and creating a group are refused (`403`). On also turns " +
       "\"Kan invitere\" off, revoking its personal links, and withdraws its " +
       "pending applications; off leaves both as they are. 404 for an unknown " +
-      "user. Answers with the person as " +
+      "user. Needs a step-up (`403 twoStepStepUpRequired`, OSO-2223): a review " +
+      "account is exempt from verification. Answers with the person as " +
       "`GET /admin/users/lookup` does.",
     schema: {
       params: AdminUserIdParams,
@@ -2130,11 +2131,13 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     response: { data: AdminUserLookupSchema },
     handler: async (request) => {
       requireSiteAdmin(request);
+      requireFreshTwoStep(request);
       const result = await request.data(async (ctx) => {
         const user = await usersRepo.findUserById(ctx, request.params.id);
         if (!user) throw new Problem("notFound");
         await usersRepo.setReviewAccount(ctx, user.id, request.body.enabled);
         if (request.body.enabled) await personalInvitesRepo.setCanInvite(ctx, user.id, false);
+        await recordStaffAction(ctx, request, user.id, "review_account_set", { enabled: request.body.enabled });
         return adminUserLookup(ctx, user);
       });
       return ok(result);

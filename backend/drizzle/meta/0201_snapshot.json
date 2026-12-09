@@ -13586,6 +13586,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "app_session": {
+          "name": "app_session",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
