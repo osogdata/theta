@@ -21,6 +21,7 @@ import type { DataContext } from "./context.ts";
 import type { Privacy } from "./groups.ts";
 import type { Locale } from "../lib/i18n.ts";
 import type { Appearance } from "../lib/theme.ts";
+import { nameChangeAvailableAt } from "../modules/auth/name-cooldown.ts";
 
 /**
  * THE AUTH DOMAIN'S REPOSITORY — accounts, email tokens, invites, profiles,
@@ -164,10 +165,6 @@ export async function findUserByEmail(
   return rows[0] ?? null;
 }
 
-/** How long `PATCH /me` makes a person wait between two name changes. */
-export const NAME_CHANGE_COOLDOWN_DAYS = 30;
-const DAY_MS = 86_400_000;
-
 /**
  * The halves are NULLABLE and `null` is a real value: it means "not given",
  * the generated `users.name` collapses to NULL when both are, and
@@ -232,13 +229,6 @@ export async function nameChangeAvailableAtOf(ctx: DataContext, userId: number):
     .where(eq(users.id, userId))
     .limit(1);
   return nameChangeAvailableAt(row?.at ?? null);
-}
-
-/** When the next name change is allowed, or `null` when it is now. */
-export function nameChangeAvailableAt(changedAt: Date | null, now: Date = new Date()): Date | null {
-  if (!changedAt) return null;
-  const availableAt = new Date(changedAt.getTime() + NAME_CHANGE_COOLDOWN_DAYS * DAY_MS);
-  return availableAt > now ? availableAt : null;
 }
 
 /**
