@@ -13,7 +13,7 @@ import { requireSiteAdmin } from "../../http/site-admin.ts";
 import { t, withLocale } from "../../lib/i18n.ts";
 import twoStepMessages from "../../messages/two-step.ts";
 import { requireMitidConfig } from "../../modules/auth/env.ts";
-import { appFlowIdToken, startAppFlow } from "../../modules/auth/mitid-app-flow.ts";
+import { appFlowIdToken, startAppFlow, webResetNonce } from "../../modules/auth/mitid-app-flow.ts";
 import { mitidSubjectHash } from "../../modules/auth/mitid-subject.ts";
 import { buildTwoStepEmail, sendEmailInTx } from "../../modules/mail/index.ts";
 import { displayName } from "../../modules/users/display-name.ts";
@@ -45,6 +45,8 @@ import { matchTotp, newTotpSecret, openTotpSecret, otpauthUri, base32 } from "..
 import { AuthenticatedSessionSchema, IdentityVerificationBodySchema, MitidAppFlowCompleteBodySchema, MitidAppFlowSchema } from "../../schemas/auth.ts";
 import {
   PasskeyCreationOptionsSchema,
+  MitidResetStartSchema,
+  PasskeyOptionsBodySchema,
   PasskeyRegisterBodySchema,
   PasskeyRequestOptionsSchema,
   PasskeySignInBodySchema,
@@ -204,14 +206,13 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       const user = request.requireUser();
       if (!mayEnrol(user)) throw new Problem("forbidden", { message: t(twoStepMessages).enrolNotOpen });
       requireFreshTwoStep(request);
-      // Each start asks the key provider for a data key: the account-proof
-      // bucket, per person (10 in 15 minutes), as the other account doors.
-      const attempt = chargeAuthAttempt(request, "passwordChange", String(user.id));
+      // Each start asks the key provider for a data key: its own bucket, per
+      // person (10 in 15 minutes), every start charged and none refunded.
+      chargeAuthAttempt(request, "twoStepEnrol", String(user.id));
       if (await request.data((ctx) => twoStepRepo.findTotp(ctx, user.id))) {
         throw new Problem("conflict", { message: t(twoStepMessages).totpExists });
       }
       const { secret, wrapped } = await newTotpSecret();
-      attempt.succeeded();
       return ok({
         secret: base32(secret),
         otpauthUri: otpauthUri(secret, user.email),
@@ -289,32 +290,38 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       "discoverable credential with user verification, the account's own " +
       "passkeys excluded. The challenge is good once, for five minutes, from " +
       "this session. Then `POST /me/two-step/passkeys`. " +
-      "`403 twoStepStepUpRequired` when two-step is on and this session has " +
-      "not passed it in 15 minutes; `403 forbidden` before " +
-      "`THETA_TWO_STEP_FROM` for anyone but staff.",
+      "THE ACCOUNT'S PROOF IS ASKED HERE, before the device makes a passkey: " +
+      "when this would turn two-step on, `currentPassword` (or `emailCode` " +
+      "for an account with no password, spent here), each a field-level `422` " +
+      "when wrong. While two-step is on: `403 twoStepStepUpRequired` when this " +
+      "session has not passed it in 15 minutes, and the body is `{}`. " +
+      "`403 forbidden` before `THETA_TWO_STEP_FROM` for anyone but staff.",
+    schema: { body: PasskeyOptionsBodySchema },
     response: { data: PasskeyCreationOptionsSchema },
     handler: async (request) => {
       const user = request.requireUser();
       if (!mayEnrol(user)) throw new Problem("forbidden", { message: t(twoStepMessages).enrolNotOpen });
-      requireFreshTwoStep(request);
       const sessionId = sessionIdOf(request);
-      return ok(
-        await request.data(async (ctx) => {
-          const existing = await twoStepRepo.listPasskeys(ctx, user.id);
-          const options = await registrationOptions(
-            { id: user.id, email: user.email, name: displayName(user) },
-            existing,
-          );
-          await twoStepRepo.insertChallenge(ctx, {
-            challenge: options.challenge,
-            purpose: "register",
-            userId: user.id,
-            sessionId,
-            expiresAt: challengeExpiry(),
-          });
-          return options;
-        }),
-      );
+      const enrolled = await request.data((ctx) => sessionsRepo.hasTwoStep(ctx, user.id));
+      if (enrolled) requireFreshTwoStep(request);
+      const code = enrolled ? null : await requireAccountProof(request, user, request.body);
+      const options = await request.data(async (ctx) => {
+        // RETURNED, NOT THROWN: a wrong code's count has to commit.
+        if (code !== null && !(await spendAccountCode(ctx, user.id, "account_proof", code))) return null;
+        const existing = await twoStepRepo.listPasskeys(ctx, user.id);
+        const created = await registrationOptions({ id: user.id, email: user.email, name: displayName(user) }, existing);
+        await twoStepRepo.insertChallenge(ctx, {
+          challenge: created.challenge,
+          // The challenge carries the proof to `POST /me/two-step/passkeys`.
+          purpose: enrolled ? "register" : "register-proven",
+          userId: user.id,
+          sessionId,
+          expiresAt: challengeExpiry(),
+        });
+        return created;
+      });
+      if (!options) throw wrongAccountCode("emailCode");
+      return ok(options);
     },
   });
 
@@ -327,13 +334,13 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
     description:
       "Verifies the new credential against the challenge from " +
       "`POST /me/two-step/passkeys/options` (spent either way) and stores it " +
-      "with `name`. As `POST /me/two-step/totp/confirm`: the FIRST factor " +
-      "turns two-step on, needs the account's proof (`currentPassword`, or " +
-      "`emailCode` for an account with no password), answers the ten recovery " +
-      "codes and makes every other session pending; a factor added while " +
+      "with `name`. The FIRST factor turns two-step on: only with a challenge " +
+      "whose options took the account's proof; it answers the ten recovery " +
+      "codes and makes every other session pending. A factor added while " +
       "two-step is on needs a step-up. This session counts as verified. A " +
-      "credential that does not verify is a `422` on `credential`; one already " +
-      "registered is `409 conflict`. Mails the account.",
+      "credential that does not verify, or a challenge that does not fit, is a " +
+      "`422` on `credential`; one already registered is `409 conflict`. " +
+      "Mails the account.",
     status: 201,
     schema: { body: PasskeyRegisterBodySchema },
     response: { data: TwoStepFactorAddedSchema },
@@ -343,32 +350,30 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       const sessionId = sessionIdOf(request);
       const body = request.body;
       const enrolled = await request.data((ctx) => sessionsRepo.hasTwoStep(ctx, user.id));
-      const code = enrolled ? null : await requireAccountProof(request, user, body);
       if (enrolled) requireFreshTwoStep(request);
 
       const credential = body.credential as unknown as RegistrationResponseJSON;
       const challenge = signedChallenge(credential);
+      // Turning two-step on takes only a challenge whose options took the proof.
+      const purpose = enrolled ? (["register", "register-proven"] as const) : ("register-proven" as const);
       const taken =
         challenge !== null &&
         (await request.data((ctx) =>
-          twoStepRepo.takeChallenge(ctx, { challenge, purpose: "register", userId: user.id, sessionId }, new Date()),
+          twoStepRepo.takeChallenge(ctx, { challenge, purpose, userId: user.id, sessionId }, new Date()),
         ));
       const passkey = taken ? await verifyRegistration(credential, challenge) : null;
       if (!passkey) throw fieldFailure("credential", t(twoStepMessages).passkeyFailed);
 
       const name = body.name ?? t(twoStepMessages).passkeyName;
       const done = await request.data(async (ctx) => {
-        // RETURNED, NOT THROWN: a wrong code's count has to commit.
-        if (code !== null && !(await spendAccountCode(ctx, user.id, "account_proof", code))) {
-          return "wrongProof" as const;
-        }
         const first = !(await sessionsRepo.hasTwoStep(ctx, user.id));
+        // Two-step came on since the read above (another tab): a step-up, as for any later factor.
+        if (!first && !enrolled) requireFreshTwoStep(request);
         const factor = await twoStepRepo.insertPasskey(ctx, { userId: user.id, name, ...passkey });
         if (!factor) throw new Problem("conflict", { message: t(twoStepMessages).passkeyExists });
         const recoveryCodes = await afterFactorAdded(ctx, request, user, factor, first);
         return { factor: serializeFactor(factor), recoveryCodes };
       });
-      if (done === "wrongProof") throw wrongAccountCode("emailCode");
       return ok(done);
     },
   });
@@ -664,10 +669,10 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       "`allowCredentials`, so the device offers any passkey it holds for this " +
       "site; user verification required. The challenge is good once, for five " +
       "minutes. Answer it with `POST /sessions/passkey`. No account is named, " +
-      "so nothing here says whether one exists. Rate limited per origin.",
+      "so nothing here says whether one exists. Not charged to the sign-in " +
+      "limits (every /login asks): the global per-address limit bounds it.",
     response: { data: PasskeyRequestOptionsSchema },
     handler: async (request) => {
-      chargeAuthAttempt(request, "passkeyOptions", null);
       return ok(
         await request.data(async (ctx) => {
           const options = await authenticationOptions([]);
@@ -697,7 +702,7 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       "Signs in with the passkey that answered `POST /sessions/passkey/options`. " +
       "A passkey is both factors (D3): the session has passed two-step at once " +
       "(`twoStepRequired: false`). Otherwise exactly `POST /sessions`: both " +
-      "carriers, the full `Me`, a suspended or deleted account refused, an app " +
+      "carriers, the full `Me`, a suspended, deleted or not yet activated account refused, an app " +
       "too old for two-step refused with `403 appUpdateRequired`. Every " +
       "failure (spent or unknown challenge, unknown passkey, a signature that " +
       "does not verify) is the same `401 invalidCredentials`. Rate limited per " +
@@ -727,7 +732,8 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       const signedIn = await asHolder(async (ctx) => {
         if (!(await twoStepRepo.spendPasskey(ctx, passed.factorId, passed.counter))) return null;
         const user = await usersRepo.findUserById(ctx, holder);
-        if (!user) return null;
+        // Not yet activated: refused, as `POST /sessions` refuses it.
+        if (!user || !user.active) return null;
         await usersRepo.touchLastSeen(ctx, holder);
         // Refuses a suspended or deleted account and an old app, and rolls the use back.
         const started = await startSession(ctx, reply, request, holder, { twoStepPassed: true });
@@ -767,7 +773,8 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
         return "mismatch" as const;
       }
       const removed = await twoStepRepo.deleteAllFactors(ctx, user.id);
-      if (removed === 0) return "notEnabled" as const;
+      // THROWN, so the recovery codes' delete rolls back with it.
+      if (removed === 0) throw new Problem("conflict", { message: t(twoStepMessages).notEnabled });
       await sessionsRepo.revokeOtherSessions(ctx, user.id, sessionId);
       await recordTwoStepChange(ctx, request, user, "two_step_reset_mitid", {
         detail: { factors: removed },
@@ -779,7 +786,6 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       return "reset" as const;
     });
     if (outcome === "noMitid") throw new Problem("conflict", { message: t(twoStepMessages).mitidNotOnAccount });
-    if (outcome === "notEnabled") throw new Problem("conflict", { message: t(twoStepMessages).notEnabled });
     if (outcome === "mismatch") throw new Problem("validationFailed", { message: t(twoStepMessages).mitidMismatch });
     request.authSession = { ...request.authSession!, twoStep: { ...request.authSession!.twoStep, enrolled: false, at: null } };
     return ok(await request.data((ctx) => twoStepDocument(ctx, request, user)));
@@ -796,6 +802,27 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
 
   defineRoute(app, {
     method: "POST",
+    url: "/two-step/mitid-reset/start",
+    unverified: "allowed",
+    visibility: AUTHENTICATED,
+    twoStepPending: "allowed",
+    summary: "Start nulstilling af totrinsbekræftelse med MitID.",
+    description:
+      "The website's flow: the `nonce` to hand Idura (the Criipto SDK's " +
+      "`nonce`) for the MitID login whose id token goes to " +
+      "`POST /two-step/mitid-reset`. Bound to this session. `409 conflict` " +
+      "when the account has no MitID verification. Answers a pending session.",
+    response: { data: MitidResetStartSchema },
+    handler: async (request) => {
+      const user = request.requireUser();
+      const cfg = requireMitidConfig(request.id);
+      await requireOwnMitid(request, user);
+      return ok({ nonce: webResetNonce(cfg.cprHmacSecret, user.id, sessionIdOf(request)) });
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
     url: "/two-step/mitid-reset",
     unverified: "allowed",
     visibility: AUTHENTICATED,
@@ -803,7 +830,9 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
     summary: "Nulstil totrinsbekræftelse med MitID.",
     description:
       "The website's flow: `idToken` is the MitID id token the page got from " +
-      "Idura, verified as `POST /me/identity-verification` verifies it. " +
+      "Idura with the nonce `POST /two-step/mitid-reset/start` gave this " +
+      "session, verified as `POST /me/identity-verification` verifies it; " +
+      "another nonce is `422 validationFailed`. " +
       RESET_EFFECT,
     schema: { body: IdentityVerificationBodySchema },
     response: { data: TwoStepSchema },
@@ -812,7 +841,8 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       const cfg = requireMitidConfig(request.id);
       await requireOwnMitid(request, user);
       const attempt = chargeAuthAttempt(request, "mitidAppFlow", String(user.id));
-      const answer = await resetWithMitid(request, user, await mitidSubjectHash(request, cfg, request.body.idToken));
+      const nonce = webResetNonce(cfg.cprHmacSecret, user.id, sessionIdOf(request));
+      const answer = await resetWithMitid(request, user, await mitidSubjectHash(request, cfg, request.body.idToken, nonce));
       attempt.succeeded();
       return answer;
     },
@@ -892,11 +922,11 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       if (request.optionalUser()?.id === targetId) {
         throw new Problem("conflict", { message: t(twoStepMessages).resetSelf });
       }
-      const reset = await request.data(async (ctx) => {
+      await request.data(async (ctx) => {
         const target = await usersRepo.findUserById(ctx, targetId);
         if (!target) throw new Problem("notFound");
         const removed = await twoStepRepo.adminResetTwoStep(ctx, targetId);
-        if (removed === 0) return false;
+        if (removed === 0) throw new Problem("conflict", { message: t(twoStepMessages).notEnabled });
         await sessionsRepo.revokeAllSessions(ctx, targetId);
         await recordStaffAction(ctx, request, targetId, "two_step_reset_by_admin", { factors: removed });
         await sendEmailInTx(
@@ -907,9 +937,7 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
           request.log,
         );
         await mailAdminsOfStaffReset(ctx, request, target, true);
-        return true;
       });
-      if (!reset) throw new Problem("conflict", { message: t(twoStepMessages).notEnabled });
     },
   });
 }

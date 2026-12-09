@@ -87,6 +87,19 @@ export function deriveAppSecret(
 }
 
 /**
+ * THE WEBSITE'S TWO-STEP RESET NONCE (OSO-2224). The website runs MitID in
+ * the page (the Criipto SDK), and `POST /two-step/mitid-reset` gets only the
+ * id token. So that the token was issued for THIS session's reset and no other
+ * flow, the page asks `POST /two-step/mitid-reset/start` for a nonce, passes
+ * it to the SDK, and the reset checks the token's `nonce` claim against it.
+ * Derived, not stored, like the app flow's: the same subkey and purpose label,
+ * over the session id instead of a state ("web." never parses as an app state).
+ */
+export function webResetNonce(secret: string, userId: number, sessionId: number): string {
+  return deriveAppSecret(secret, "nonce", userId, `web.${sessionId}`, "two-step-reset");
+}
+
+/**
  * MITID APP SWITCH. Without it, the MitID app treats the login as a web one:
  * after approval the member must find their own way back, and on iOS that is
  * often Safari, leaving the app's auth session behind (Thomas, 2026-11-25).

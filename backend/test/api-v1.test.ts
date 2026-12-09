@@ -593,6 +593,7 @@ describe("GET /api/v1/openapi.json", () => {
       "/two-step/mitid-reset",
       "/two-step/mitid-reset/app-flow",
       "/two-step/mitid-reset/app-flow/complete",
+      "/two-step/mitid-reset/start",
       "/two-step/passkey-options",
       "/two-step/verify",
       "/uploads",

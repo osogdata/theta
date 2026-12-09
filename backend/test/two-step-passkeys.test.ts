@@ -208,13 +208,17 @@ async function account(opts: { admin?: boolean; sub?: string } = {}): Promise<Se
   return { ...user, cookie: await signIn(user.id) };
 }
 
+/** Creation options; the proof is the password, which only a FIRST factor asks for. */
+const askCreate = (cookie: string, payload: unknown = { currentPassword: PASSWORD }) =>
+  call("POST", "/me/two-step/passkeys/options", { cookie, payload });
+
 /** A passkey as the first factor, through the routes. */
 async function addPasskey(user: { cookie: string }, key = new SoftAuthenticator()) {
-  const options = await call("POST", "/me/two-step/passkeys/options", { cookie: user.cookie });
+  const options = await askCreate(user.cookie);
   expect(options.statusCode, options.body).toBe(200);
   const res = await call("POST", "/me/two-step/passkeys", {
     cookie: user.cookie,
-    payload: { credential: key.create(options.json().data), name: "Testnøgle", currentPassword: PASSWORD },
+    payload: { credential: key.create(options.json().data), name: "Testnøgle" },
   });
   return { key, res };
 }
@@ -306,7 +310,7 @@ describe("a passkey as a factor", () => {
 
   it("asks for the creation options as WebAuthn wants them", async () => {
     const user = await account();
-    const options = (await call("POST", "/me/two-step/passkeys/options", { cookie: user.cookie })).json().data;
+    const options = (await askCreate(user.cookie)).json().data;
     expect(options.rp).toEqual({ id: relyingParty().rpId, name: "Theta" });
     expect(options.authenticatorSelection).toMatchObject({ residentKey: "required", userVerification: "required" });
     expect(options.user.name).toBe(user.email);
@@ -314,54 +318,108 @@ describe("a passkey as a factor", () => {
 
   it("refuses a credential for another origin, a spent challenge, an expired one and another session's", async () => {
     const user = await account();
-    const options = (await call("POST", "/me/two-step/passkeys/options", { cookie: user.cookie })).json().data;
+    const options = (await askCreate(user.cookie)).json().data;
     const foreign = new SoftAuthenticator("https://evil.example.org").create(options);
     const res = await call("POST", "/me/two-step/passkeys", {
       cookie: user.cookie,
-      payload: { credential: foreign, currentPassword: PASSWORD },
+      payload: { credential: foreign },
     });
     expect(res.statusCode).toBe(422);
     expect(errorOf(res)?.fields?.[0]?.path).toBe("credential");
     // That try spent the challenge: the right credential for it is refused too.
     const spent = await call("POST", "/me/two-step/passkeys", {
       cookie: user.cookie,
-      payload: { credential: new SoftAuthenticator().create(options), currentPassword: PASSWORD },
+      payload: { credential: new SoftAuthenticator().create(options) },
     });
     expect(spent.statusCode).toBe(422);
 
-    const late = (await call("POST", "/me/two-step/passkeys/options", { cookie: user.cookie })).json().data;
+    const late = (await askCreate(user.cookie)).json().data;
     await admin`UPDATE two_step_challenges SET expires_at = now() - interval '1 second' WHERE challenge = ${late.challenge}`;
     const expired = await call("POST", "/me/two-step/passkeys", {
       cookie: user.cookie,
-      payload: { credential: new SoftAuthenticator().create(late), currentPassword: PASSWORD },
+      payload: { credential: new SoftAuthenticator().create(late) },
     });
     expect(expired.statusCode).toBe(422);
 
-    const elsewhere = (await call("POST", "/me/two-step/passkeys/options", { cookie: user.cookie })).json().data;
+    const elsewhere = (await askCreate(user.cookie)).json().data;
     const otherSession = await signIn(user.id);
     const moved = await call("POST", "/me/two-step/passkeys", {
       cookie: otherSession,
-      payload: { credential: new SoftAuthenticator().create(elsewhere), currentPassword: PASSWORD },
+      payload: { credential: new SoftAuthenticator().create(elsewhere) },
     });
     expect(moved.statusCode).toBe(422);
     expect(await admin`SELECT 1 FROM two_step_factors WHERE user_id = ${user.id}`).toHaveLength(0);
   });
 
-  it("needs the account's proof for the first and a step-up for the next", async () => {
+  it("asks the account's proof BEFORE the device makes the first passkey, and a step-up for the next", async () => {
     const user = await account();
-    const options = (await call("POST", "/me/two-step/passkeys/options", { cookie: user.cookie })).json().data;
-    const noProof = await call("POST", "/me/two-step/passkeys", {
-      cookie: user.cookie,
-      payload: { credential: new SoftAuthenticator().create(options) },
-    });
-    expect(errorOf(noProof)?.fields?.[0]?.path).toBe("currentPassword");
+    const challenges = async () =>
+      (await admin<{ purpose: string }[]>`SELECT purpose FROM two_step_challenges WHERE user_id = ${user.id}`).map(
+        (r) => r.purpose,
+      );
+    // No proof, or a wrong one: no options, so the device never makes a passkey.
+    expect(errorOf(await askCreate(user.cookie, {}))?.fields?.[0]?.path).toBe(
+      "currentPassword",
+    );
+    const wrong = await askCreate(user.cookie, { currentPassword: "forkert-forkert-forkert" });
+    expect(errorOf(wrong)?.fields?.[0]?.path).toBe("currentPassword");
+    expect(await challenges()).toEqual([]);
+
     expect((await addPasskey(user)).res.statusCode).toBe(201);
+    // While two-step is on, the options need no proof (a fresh session) and the next passkey adds no codes.
+    const next = await askCreate(user.cookie, {});
+    expect(next.statusCode, next.body).toBe(200);
+    expect(await challenges()).toEqual(["register"]);
+    const second = await call("POST", "/me/two-step/passkeys", {
+      cookie: user.cookie,
+      payload: { credential: new SoftAuthenticator().create(next.json().data) },
+    });
+    expect(second.statusCode, second.body).toBe(201);
+    expect(second.json().data.recoveryCodes).toBeNull();
 
     await admin`UPDATE sessions SET two_step_at = now() - interval '20 minutes' WHERE user_id = ${user.id}`;
     clearSessionCache();
-    expect(errorOf(await call("POST", "/me/two-step/passkeys/options", { cookie: user.cookie }))?.code).toBe(
+    expect(errorOf(await call("POST", "/me/two-step/passkeys/options", { cookie: user.cookie, payload: {} }))?.code).toBe(
       "twoStepStepUpRequired",
     );
+  });
+
+  it("takes a passkey made by the app on Android only when its signing key is listed", async () => {
+    const ANDROID = `android:apk-key-hash:${b64u(randomBytes(32))}`;
+    const register = async (user: { cookie: string }) =>
+      call("POST", "/me/two-step/passkeys", {
+        cookie: user.cookie,
+        payload: { credential: new SoftAuthenticator(ANDROID).create((await askCreate(user.cookie)).json().data) },
+      });
+    const refused = await account();
+    expect(errorOf(await register(refused))?.fields?.[0]?.path).toBe("credential");
+
+    process.env.THETA_PASSKEY_ANDROID_ORIGINS = ANDROID;
+    resetConfig();
+    try {
+      const user = await account();
+      const res = await register(user);
+      expect(res.statusCode, res.body).toBe(201);
+      // ...and signs in with it from the app.
+      const key = new SoftAuthenticator(ANDROID);
+      const other = await account();
+      await addPasskey(other, key);
+      const options = (await call("POST", "/sessions/passkey/options", {})).json().data;
+      expect((await call("POST", "/sessions/passkey", { payload: { credential: key.get(options) } })).statusCode).toBe(201);
+    } finally {
+      delete process.env.THETA_PASSKEY_ANDROID_ORIGINS;
+      resetConfig();
+    }
+    const unlisted = await account();
+    // Registered from the website's origin, asserted from the unlisted app: refused.
+    const options = (await askCreate(unlisted.cookie)).json().data;
+    const web = new SoftAuthenticator();
+    await call("POST", "/me/two-step/passkeys", { cookie: unlisted.cookie, payload: { credential: web.create(options) } });
+    const signIn = (await call("POST", "/sessions/passkey/options", {})).json().data;
+    const fromApp = await call("POST", "/sessions/passkey", {
+      payload: { credential: web.get(signIn, { origin: ANDROID }) },
+    });
+    expect(fromApp.statusCode).toBe(401);
   });
 });
 
@@ -467,6 +525,12 @@ describe("signing in with a passkey from the email field (D3)", () => {
     await admin`UPDATE users SET suspended_till = NULL WHERE id = ${user.id}`;
     const spent = await call("POST", "/sessions/passkey", { payload: { credential: assertion } });
     expect(spent.statusCode).toBe(401);
+
+    // Not yet activated: refused as `POST /sessions` refuses it.
+    await admin`UPDATE users SET active = false WHERE id = ${user.id}`;
+    const inactive = await call("POST", "/sessions/passkey", { payload: { credential: key.get(await ask(), { counter: 50 }) } });
+    expect(inactive.statusCode).toBe(401);
+    expect(await liveSessions(user.id)).toBe(1);
   });
 
   it("refuses an app too old for two-step", async () => {
@@ -483,6 +547,15 @@ describe("signing in with a passkey from the email field (D3)", () => {
 
 describe("the MitID reset (D7.2)", () => {
   const SUB = () => `sub-${randomBytes(6).toString("hex")}`;
+  /** The website's flow: the nonce `/start` gives this session, in the id token Idura signs. */
+  const webReset = async (cookie: string, sub: string) => {
+    const start = await call("POST", "/two-step/mitid-reset/start", { cookie });
+    expect(start.statusCode, start.body).toBe(200);
+    return call("POST", "/two-step/mitid-reset", {
+      cookie,
+      payload: { idToken: idToken({ sub, nonce: start.json().data.nonce }) },
+    });
+  };
 
   it("takes every factor, signs out every other session and leaves this one full", async () => {
     const sub = SUB();
@@ -492,7 +565,19 @@ describe("the MitID reset (D7.2)", () => {
     const elsewhere = await signIn(user.id);
     outbox.clear();
 
-    const res = await call("POST", "/two-step/mitid-reset", { cookie: pending, payload: { idToken: idToken({ sub }) } });
+    // A token without this session's nonce (or another session's) is refused.
+    const bare = await call("POST", "/two-step/mitid-reset", { cookie: pending, payload: { idToken: idToken({ sub }) } });
+    expect(bare.statusCode).toBe(422);
+    const otherNonce = (await call("POST", "/two-step/mitid-reset/start", { cookie: elsewhere })).json().data.nonce;
+    expect(otherNonce).toBeDefined();
+    const foreign = await call("POST", "/two-step/mitid-reset", {
+      cookie: pending,
+      payload: { idToken: idToken({ sub, nonce: otherNonce }) },
+    });
+    expect(foreign.statusCode).toBe(422);
+    expect(await admin`SELECT 1 FROM two_step_factors WHERE user_id = ${user.id}`).toHaveLength(1);
+
+    const res = await webReset(pending, sub);
     expect(res.statusCode, res.body).toBe(200);
     expect(res.json().data).toMatchObject({ enabled: false, pending: false });
     expect(await admin`SELECT 1 FROM two_step_factors WHERE user_id = ${user.id}`).toHaveLength(0);
@@ -516,7 +601,7 @@ describe("the MitID reset (D7.2)", () => {
     const methods = (await call("GET", "/me/two-step", { cookie: pending })).json().data.methods;
     expect(methods).toMatchObject({ passkey: true, mitid: true });
 
-    const wrong = await call("POST", "/two-step/mitid-reset", { cookie: pending, payload: { idToken: idToken({ sub: SUB() }) } });
+    const wrong = await webReset(pending, SUB());
     expect(wrong.statusCode).toBe(422);
     expect(await admin`SELECT 1 FROM two_step_factors WHERE user_id = ${user.id}`).toHaveLength(1);
     expect(errorOf(await call("GET", "/me", { cookie: pending }))?.code).toBe("twoStepRequired");
@@ -529,12 +614,14 @@ describe("the MitID reset (D7.2)", () => {
     expect(refused.statusCode).toBe(409);
     expect(errorOf(refused)?.message).toMatch(/Kontakt os/);
     expect((await call("POST", "/two-step/mitid-reset/app-flow", { cookie: theirs })).statusCode).toBe(409);
+    expect((await call("POST", "/two-step/mitid-reset/start", { cookie: theirs })).statusCode).toBe(409);
   });
 
   it("runs from the app, and a verification flow's code cannot finish a reset", async () => {
     const sub = SUB();
     const user = await account({ sub, admin: true });
     await addPasskey(user);
+    const colleague = await account({ admin: true });
     const pending = await pendingCookie(user);
     outbox.clear();
 
@@ -564,7 +651,8 @@ describe("the MitID reset (D7.2)", () => {
     expect(done.json().data.enabled).toBe(false);
     // A staff account: every site admin hears of it.
     const notices = outbox.ofKind("two_step_changed").filter((m) => m.subject.includes("nulstillet for"));
-    expect(notices.length).toBeGreaterThan(0);
+    expect(notices.map((m) => m.to)).toContain(colleague.email);
+    expect(outbox.to(user.email).length).toBeGreaterThan(0);
     // ...and it is staff-locked until it sets two-step up again.
     expect((await call("GET", "/me", { cookie: pending })).json().data.staffLocked).toBe("enrol");
   });
@@ -620,5 +708,33 @@ describe("the admin reset (D7.3)", () => {
       }),
     ).rejects.toThrow(/not a site admin/);
     expect(await admin`SELECT 1 FROM two_step_factors WHERE user_id = ${member.id}`).toHaveLength(1);
+
+    // A site admin whose staff powers are masked (no recent two-step) is no admin here either.
+    const staff = await account({ admin: true });
+    await expect(
+      admin.begin(async (tx) => {
+        await tx`SELECT set_config('app.user_id', ${String(staff.id)}, true), set_config('app.viewer_staff', 'off', true)`;
+        await tx`SELECT app_admin_reset_two_step(${member.id}::bigint)`;
+      }),
+    ).rejects.toThrow(/not a site admin/);
+    // Nor on the admin's own account.
+    await addPasskey(staff);
+    await expect(
+      admin.begin(async (tx) => {
+        await tx`SELECT set_config('app.user_id', ${String(staff.id)}, true)`;
+        await tx`SELECT app_admin_reset_two_step(${staff.id}::bigint)`;
+      }),
+    ).rejects.toThrow(/own account/);
+    expect(await admin`SELECT 1 FROM two_step_factors WHERE user_id IN (${member.id}, ${staff.id})`).toHaveLength(2);
+
+    // An account without two-step keeps every row, recovery codes included.
+    const bare = await account();
+    await admin`INSERT INTO two_step_recovery_codes (user_id, code_hash) VALUES (${bare.id}, ${"x".repeat(64)})`;
+    const [n] = await admin.begin(async (tx) => {
+      await tx`SELECT set_config('app.user_id', ${String(staff.id)}, true)`;
+      return tx<{ n: number }[]>`SELECT app_admin_reset_two_step(${bare.id}::bigint) AS n`;
+    });
+    expect(n!.n).toBe(0);
+    expect(await admin`SELECT 1 FROM two_step_recovery_codes WHERE user_id = ${bare.id}`).toHaveLength(1);
   });
 });

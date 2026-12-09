@@ -221,7 +221,8 @@ async function signInCreator(
   if (!user) return null;
   await usersRepo.touchLastSeen(ctx, user.id);
   // Throws, and rolls all of it back, for an account that may not hold a session.
-  const started = await startSession(ctx, reply, request, user.id);
+  // The repeat after the second factor carries the full session's stamp (see below).
+  const started = await startSession(ctx, reply, request, user.id, { carryTwoStep: true });
   /**
    * A TWO-STEP ACCOUNT, SIGNED IN AS PENDING (OSO-2223): the mail proved one
    * factor, so nothing is created on it. The request is given back in this

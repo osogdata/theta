@@ -254,7 +254,7 @@ export async function spendPasskey(ctx: DataContext, factorId: number, counter: 
 
 /* WebAuthn challenges: single use, 5 minutes (D8) */
 
-export type ChallengePurpose = "register" | "two-step" | "sign-in";
+export type ChallengePurpose = "register" | "register-proven" | "two-step" | "sign-in";
 
 export async function insertChallenge(
   ctx: DataContext,
@@ -276,15 +276,21 @@ export async function insertChallenge(
  */
 export async function takeChallenge(
   ctx: DataContext,
-  input: { challenge: string; purpose: ChallengePurpose; userId: number | null; sessionId: number | null },
+  input: {
+    challenge: string;
+    purpose: ChallengePurpose | readonly ChallengePurpose[];
+    userId: number | null;
+    sessionId: number | null;
+  },
   now: Date,
 ): Promise<boolean> {
+  const purposes: ChallengePurpose[] = typeof input.purpose === "string" ? [input.purpose] : [...input.purpose];
   const rows = await ctx.tx
     .delete(twoStepChallenges)
     .where(
       and(
         eq(twoStepChallenges.challenge, input.challenge),
-        eq(twoStepChallenges.purpose, input.purpose),
+        inArray(twoStepChallenges.purpose, purposes),
         input.userId === null ? isNull(twoStepChallenges.userId) : eq(twoStepChallenges.userId, input.userId),
         input.sessionId === null
           ? isNull(twoStepChallenges.sessionId)

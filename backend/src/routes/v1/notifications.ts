@@ -981,6 +981,13 @@ export async function notificationRoutes(app: FastifyInstance): Promise<void> {
     url: "/me/push-subscriptions/:id",
     unverified: "allowed",
     visibility: AUTHENTICATED,
+    /**
+     * A PENDING session (OSO-2223) may unregister its device as it signs
+     * out, or a phone that went pending keeps the account's pushes and call
+     * rings (the app's VoIP row goes through here too, `voip_<id>`). Only the
+     * caller's own rows: every kind's delete is filtered by the viewer.
+     */
+    twoStepPending: "allowed",
     summary: "Afmeld denne enhed.",
     description:
       "204 for EVERY well-formed id: one that is yours, one that is " +

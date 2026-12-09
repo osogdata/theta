@@ -236,7 +236,7 @@ import httpMessages from "../messages/http.ts";
  * (mitidAppFlow — OSO-846), and `src/routes/v1/login-codes.ts` (loginCode,
  * loginCodeRedeem — OSO-866, and emailChange,
  * emailChangeConfirm — OSO-902, and accountCode — OSO-1081), and
- * `src/routes/v1/two-step.ts` (passkeyOptions, passkeySignIn — OSO-2224, and
+ * `src/routes/v1/two-step.ts` (passkeySignIn — OSO-2224, and
  * mitidAppFlow again for the two-step reset). Everything
  * below is a statement about THOSE routes.
  *
@@ -448,14 +448,14 @@ export const AUTH_LIMITS = {
    */
   mitidAppFlow: { perOriginFailure: 20, perOriginTotal: 40, perSubject: 10, windowMs: 15 * 60_000 },
   /**
-   * `POST /sessions/passkey/options` (OSO-2224): asked by every /login that
-   * offers passkeys in the email field, so it is charged like arrivals at
-   * `signIn` (no subject: nobody is named yet). It costs a challenge row,
-   * which the nightly purge removes after its five minutes.
+   * `POST /me/two-step/totp` (OSO-2223): each start asks the key provider for
+   * a data key. The subject is the signed-in account; every start is charged
+   * and none is refunded. Its own bucket, so starts never spend the
+   * password guesses `passwordChange` counts.
    */
-  passkeyOptions: { perOriginFailure: 120, perOriginTotal: 120, perSubject: 10, windowMs: 15 * 60_000 },
+  twoStepEnrol: { perOriginFailure: 20, perOriginTotal: 40, perSubject: 10, windowMs: 15 * 60_000 },
   /**
-   * `POST /sessions/passkey`: `signIn`'s numbers. The subject is the
+   * `POST /sessions/passkey` (OSO-2224): `signIn`'s numbers. The subject is the
    * credential id; a signature cannot be guessed, so this only bounds
    * the work one origin can ask for.
    */
