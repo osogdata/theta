@@ -180,22 +180,36 @@ export const installAuth = async (app: FastifyInstance): Promise<void> => {
 
     /**
      * THE PENDING GATE (OSO-2223, D4). A session of a two-step account that
-     * has not passed a factor may call only the routes that declare
-     * `twoStepPending: "allowed"` (`defineRoute`): the two-step routes,
-     * `GET /me/two-step` and signing out. EVERYTHING ELSE, a route added
-     * tomorrow and the ones outside `/api/v1` included, answers
-     * `403 twoStepRequired`, which the clients read as "show the two-step
-     * screen". Here, once, rather than in each route: every way to mint a
-     * session (`startSession`) lands in this state with no code of its own.
+     * has not passed a factor:
+     *   - is itself on the routes that declare `twoStepPending: "allowed"`
+     *     (`defineRoute`): the two-step routes and signing out;
+     *   - is ANONYMOUS on the routes that declare `"anonymous"` (signing in
+     *     again, whose new session replaces this one's cookie) and on every
+     *     safe read that is public anyway (`GET /meta`, a public group list,
+     *     `/health`, `/uploads/*`): the page around the two-step screen
+     *     renders, and nothing the account holds is read;
+     *   - and answers `403 twoStepRequired` EVERYWHERE ELSE, a route added
+     *     tomorrow included, which the clients read as "show the two-step
+     *     screen". Here, once: every way to mint a session (`startSession`)
+     *     lands in this state with no code of its own.
      */
-    if (
-      resolved &&
-      isPending(resolved.twoStep) &&
-      request.routeOptions.config?.thetaTwoStepPending !== "allowed"
-    ) {
-      throw new Problem("twoStepRequired", isAppWithoutTwoStep(request)
-        ? { message: t(twoStepMessages).appUpdateRequired }
-        : {});
+    if (resolved && isPending(resolved.twoStep)) {
+      const routeConfig = request.routeOptions.config;
+      const rule = routeConfig?.thetaTwoStepPending;
+      const safe = request.method === "GET" || request.method === "HEAD";
+      const visibility = routeConfig?.thetaVisibility;
+      if (rule === "allowed") {
+        // As resolved.
+      } else if (rule === "anonymous" || (safe && (visibility === undefined || visibility.kind === "public"))) {
+        request.authUser = null;
+        request.authVerification = null;
+        request.authSession = null;
+      } else {
+        throw new Problem(
+          "twoStepRequired",
+          isAppWithoutTwoStep(request) ? { message: t(twoStepMessages).appUpdateRequired } : {},
+        );
+      }
     }
   });
 

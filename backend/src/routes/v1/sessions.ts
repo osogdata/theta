@@ -262,6 +262,9 @@ export async function sessionsRoutes(app: FastifyInstance): Promise<void> {
     method: "POST",
     url: "/sessions",
     unverified: "allowed",
+    // A pending session (OSO-2223) may sign in again, as nobody: the new
+    // session replaces its cookie.
+    twoStepPending: "anonymous",
     /**
      * PUBLIC: anonymous may call it, and the answer does not depend on who is
      * asking — the credential in the body decides everything. Not

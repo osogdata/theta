@@ -3071,7 +3071,7 @@ export interface paths {
         get?: never;
         /**
          * Gør en bruger til app-review-kontoen, eller ikke længere.
-         * @description Staff only. On, the account stays in the groups it is already in: joining, applying, invitations, invitation links, answering an event outside them and creating a group are refused (`403`). On also turns "Kan invitere" off, revoking its personal links, and withdraws its pending applications; off leaves both as they are. 404 for an unknown user. Answers with the person as `GET /admin/users/lookup` does.
+         * @description Staff only. On, the account stays in the groups it is already in: joining, applying, invitations, invitation links, answering an event outside them and creating a group are refused (`403`). On also turns "Kan invitere" off, revoking its personal links, and withdraws its pending applications; off leaves both as they are. 404 for an unknown user. Needs a step-up (`403 twoStepStepUpRequired`, OSO-2223): a review account is exempt from verification. Answers with the person as `GET /admin/users/lookup` does.
          */
         put: {
             parameters: {
@@ -5842,7 +5842,7 @@ export interface paths {
         put?: never;
         /**
          * Start opsætning af en godkendelsesapp.
-         * @description A fresh secret, as base32 and as an `otpauth://` URI for the QR code, and an `enrolment` token to send back with the first code to `POST /me/two-step/totp/confirm` within 15 minutes. Nothing is stored yet. `409 conflict` when the account already has an authenticator app; `403 twoStepStepUpRequired` when two-step is on and this session has not passed it in 15 minutes; `403 forbidden` before `THETA_TWO_STEP_FROM` for anyone but staff.
+         * @description A fresh secret, as base32 and as an `otpauth://` URI for the QR code, and an `enrolment` token to send back with the first code to `POST /me/two-step/totp/confirm` within 15 minutes. Nothing is stored yet. `409 conflict` when the account already has an authenticator app; `429` past 10 starts in 15 minutes; `403 twoStepStepUpRequired` when two-step is on and this session has not passed it in 15 minutes; `403 forbidden` before `THETA_TWO_STEP_FROM` for anyone but staff.
          */
         post: {
             parameters: {
@@ -42211,7 +42211,7 @@ export interface paths {
         put?: never;
         /**
          * Bekræft en tilmelding fra mailen, og log ind.
-         * @description Spends the token an event sign-up mailed (OSO-785). A `signup` token (a NEW or never activated address) activates the account WITHOUT a password — it signs in by mail from then on; a `login` token (an existing account) only signs in. Either signs in exactly as `POST /login-codes/redeem` does, and then applies the sign-up: `going`, `interested` when the event has filled up, nothing (`closed`) when open sign-up is no longer in force. On an invite-only event an address not on its list becomes an attendance request instead: `requestPending: true`, `outcome: failed` (the enum is not widened), and the event page shows the pending request. `redirect` is where to land. The token is in the BODY, and the page submits it only on a press — never on load, or a mail scanner would spend it. An unknown, spent or expired token — or one no event sign-up minted — is the same `410`.
+         * @description Spends the token an event sign-up mailed (OSO-785). A `signup` token (a NEW or never activated address) activates the account WITHOUT a password — it signs in by mail from then on; a `login` token (an existing account) only signs in. Either signs in exactly as `POST /login-codes/redeem` does, and then applies the sign-up: `going`, `interested` when the event has filled up, nothing (`closed`) when open sign-up is no longer in force. On an invite-only event an address not on its list becomes an attendance request instead: `requestPending: true`, `outcome: failed` (the enum is not widened), and the event page shows the pending request. `redirect` is where to land. The token is in the BODY, and the page submits it only on a press — never on load, or a mail scanner would spend it. An unknown, spent or expired token — or one no event sign-up minted — is the same `410`. An account with two-step is signed in as PENDING and answered `403 twoStepRequired` (the cookie is on the reply): nothing is signed up and the token is not spent; send it again once `POST /two-step/verify` has passed.
          */
         post: {
             parameters: {
@@ -42646,7 +42646,7 @@ export interface paths {
         put?: never;
         /**
          * Bekræft oprettelsen fra mailen, og log ind.
-         * @description Spends the token the launch page mailed (OSO-1499) and signs its address in: a new address gets an ACTIVE account with no password (it signs in by mail), a never-activated one is activated, an existing one is signed in. Then the group is created with its open invite link, as the signed-in submit does; the answer carries the session, the `group`, and `redirect`, its share view `/grupper/<slug>/inviter`. The token is in the BODY and the page sends it only on a press. An unknown, spent or expired token is the same `410`.
+         * @description Spends the token the launch page mailed (OSO-1499) and signs its address in: a new address gets an ACTIVE account with no password (it signs in by mail), a never-activated one is activated, an existing one is signed in. Then the group is created with its open invite link, as the signed-in submit does; the answer carries the session, the `group`, and `redirect`, its share view `/grupper/<slug>/inviter`. The token is in the BODY and the page sends it only on a press. An unknown, spent or expired token is the same `410`. An account with two-step is signed in as PENDING and answered `403 twoStepRequired` (the cookie is on the reply): nothing is created and the token is not spent; send it again once `POST /two-step/verify` has passed.
          */
         post: {
             parameters: {
@@ -42791,7 +42791,7 @@ export interface paths {
         put?: never;
         /**
          * Opret gruppen med koden fra mailen, og log ind.
-         * @description The launch page's code (OSO-1554), typed back into the page with the address it was sent to. Checked against the address's NEWEST request only; does what `/redeem` does and answers the same. EVERY refusal is the same 401 `invalidCredentials`: no request, an expired or spent code, a wrong code, too many wrong codes today. Five wrong guesses spend a code (the link still works); ten in 24 hours refuse codes for the address until the window rolls. No account is looked at before the code matches, so the answer never says whether one exists.
+         * @description The launch page's code (OSO-1554), typed back into the page with the address it was sent to. Checked against the address's NEWEST request only; does what `/redeem` does and answers the same. EVERY refusal is the same 401 `invalidCredentials`: no request, an expired or spent code, a wrong code, too many wrong codes today. Five wrong guesses spend a code (the link still works); ten in 24 hours refuse codes for the address until the window rolls. No account is looked at before the code matches, so the answer never says whether one exists. A two-step account: `403 twoStepRequired` as on `/redeem`, the code kept.
          */
         post: {
             parameters: {
@@ -54605,6 +54605,7 @@ export interface components {
             recoveryCodesLeft: number | null;
             verifiedAt: string | null;
             mayEnrol: boolean;
+            live: boolean;
         };
         TotpEnrolment: {
             secret: string;
