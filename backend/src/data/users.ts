@@ -179,6 +179,23 @@ export async function setDmStrangersRevoked(ctx: DataContext, id: number, revoke
  */
 export const SUSPENDED_UNTIL_LIFTED = new Date("9999-12-31T00:00:00Z");
 
+/** Whether the account is suspended right now, as `CAN_HOLD_A_SESSION` reads it. */
+export const isSuspended = (user: { suspendedTill: Date | null }): boolean =>
+  user.suspendedTill != null && user.suspendedTill > new Date();
+
+/**
+ * Whether Theta's staff have suspended the account right now. For the paths
+ * that act as a person without a session of theirs: the App API.
+ */
+export async function isSuspendedNow(ctx: DataContext, id: number): Promise<boolean> {
+  const rows = await ctx.tx
+    .select({ suspendedTill: users.suspendedTill })
+    .from(users)
+    .where(eq(users.id, id))
+    .limit(1);
+  return rows[0] ? isSuspended(rows[0]) : false;
+}
+
 /**
  * Suspend the account until `till`, and sign it out everywhere at once: the
  * sessions are revoked in this transaction and this pod's session cache

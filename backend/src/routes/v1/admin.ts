@@ -88,6 +88,7 @@ import {
 import {
   appUrl,
   buildAccountDeletedEmail,
+  buildAccountSuspendedEmail,
   buildFeedbackReplyEmail,
   sendEmail,
   sendEmailInTx,
@@ -2193,7 +2194,9 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       "refuses them until the suspension ends. Their content stays. Their " +
       "MitID and CPR hashes are kept as barred for as long (`banned_identities`), " +
       "so a new account cannot take their place. Suspending again replaces the " +
-      "end. `409 conflict` for a platform admin or yourself; 404 for an " +
+      "end. The person is mailed that they are suspended and until when, with " +
+      "no reason (`account_suspended`); again only when the end changes. " +
+      "`409 conflict` for a platform admin or yourself; 404 for an " +
       "unknown user. Answers with the person as `GET /admin/users/lookup` does.",
     schema: {
       params: AdminUserIdParams,
@@ -2216,6 +2219,16 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         if (!user) throw new Problem("notFound");
         if (user.admin) throw new Problem("conflict", { message: t(adminMessages).staffCannotSuspendSiteAdmin });
         await usersRepo.suspendAccount(ctx, user.id, till);
+        // Mailed in the transaction, so a refused suspension sends nothing. A
+        // repeat that changes nothing (until lifted, twice) mails nobody twice.
+        if (user.suspendedTill?.getTime() !== till.getTime() || !usersRepo.isSuspended(user)) {
+          const until = length === "untilLifted" ? null : till;
+          await sendEmailInTx(
+            ctx,
+            withLocale(user.locale, () => buildAccountSuspendedEmail({ to: user.email, until })),
+            request.log,
+          );
+        }
         await bannedIdentitiesRepo.banIdentitiesOf(
           ctx,
           user.id,

@@ -22,6 +22,7 @@ import {
   buildEmailChangeCodeEmail,
   buildEmailChangedEmail,
   buildMitidMovedEmail,
+  buildAccountSuspendedEmail,
   buildEventSignupEmail,
   buildContentRemovedEmail,
   buildStaffDmReportEmail,
@@ -998,6 +999,8 @@ describe("templates", () => {
       buildThetaVerifiedEmail({ to: "a@x.test", joined: ["G"], requested: [], created: [] }),
       // A MitID verification moved to another account (OSO-1606): the notice to the one it left.
       buildMitidMovedEmail({ to: "a@x.test" }),
+      // Theta's staff suspended the account (OSO-1596): the notice to the person.
+      buildAccountSuspendedEmail({ to: "a@x.test", until: new Date("2026-12-16T13:05:00Z") }),
     ];
 
     /**

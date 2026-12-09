@@ -82,6 +82,7 @@ const MAIL_JOB_KINDS = [
   "email_changed",
   "mitid_moved",
   "account_deleted",
+  "account_suspended",
   "data_export_ready",
   "notification",
   "digest",

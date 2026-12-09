@@ -95,13 +95,14 @@ export async function claimsFor(
 
 /**
  * oidc-provider's `findAccount`. Undefined for an account that no longer
- * exists (deleted), which ends whatever session or token named it.
+ * exists (deleted) or that Theta's staff have suspended (OSO-1596), which ends
+ * whatever session or token named it; lifting the suspension brings them back.
  */
 export async function findAccount(ctx: KoaContextWithOIDC, sub: string): Promise<Account | undefined> {
   const viewer = viewerForSub(sub);
   if (!viewer) return undefined;
   const exists = await withData(viewer, (ctx) => usersRepo.findUserById(ctx, viewer.id!));
-  if (!exists) return undefined;
+  if (!exists || usersRepo.isSuspended(exists)) return undefined;
   return {
     accountId: sub,
     async claims(_use, scope) {

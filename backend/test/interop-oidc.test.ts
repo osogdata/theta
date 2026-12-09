@@ -938,6 +938,32 @@ async function userinfoFor(user: SeededUser, scope: string) {
   return res.json() as Record<string, unknown>;
 }
 
+describe("a person Theta's staff suspend (OSO-1596)", () => {
+  it("loses their access tokens at userinfo while suspended, and has them back once lifted", async () => {
+    const user = await createSignedInUser({ name: "Sune Spær" });
+    const jar = new Jar(await signIn(app, user.email));
+    const { verifier, challenge } = pkce();
+    const location = await follow(jar, authorizeUrl({ state: "s-s", nonce: "n-s", challenge }));
+    const callback = await consentAndCode(jar, uidOf(location));
+    const accessToken = (
+      await token({
+        grant_type: "authorization_code",
+        code: callback.searchParams.get("code")!,
+        code_verifier: verifier,
+        redirect_uri: REDIRECT_URI,
+      })
+    ).json().access_token as string;
+    const userinfo = () =>
+      app.inject({ method: "GET", url: "/oidc/me", headers: { authorization: `Bearer ${accessToken}` } });
+
+    expect((await userinfo()).statusCode).toBe(200);
+    await admin`UPDATE users SET suspended_till = '9999-12-31' WHERE id = ${user.id}`;
+    expect((await userinfo()).statusCode).toBe(401);
+    await admin`UPDATE users SET suspended_till = NULL WHERE id = ${user.id}`;
+    expect((await userinfo()).statusCode).toBe(200);
+  });
+});
+
 describe("the groups and feed scopes", () => {
   // Runs before anything is installed: the app is installed nowhere yet.
   it("leaves the groups claim out without the scope, and gives [] for an app installed nowhere", async () => {

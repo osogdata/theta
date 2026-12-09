@@ -2429,6 +2429,18 @@ describe("email job", () => {
       expect(mailbox).toEqual([]);
     });
 
+    it("mails nothing to a person Theta's staff suspended (OSO-1596): no address", async () => {
+      await queueNotification();
+      await admin`UPDATE users SET suspended_till = '9999-12-31' WHERE id = ${alice.id}`;
+      try {
+        expect(await runEmailJob({ userId: alice.id })).toEqual({ queued: 1, mailed: 0, dropped: 1 });
+      } finally {
+        await admin`UPDATE users SET suspended_till = NULL WHERE id = ${alice.id}`;
+      }
+      expect((await batches()).map((b) => [b.status, b.reason])).toEqual([["skipped", "no_address"]]);
+      expect(mailbox).toEqual([]);
+    });
+
     it("calls the transport once: a send that throws is failed, not sent again", async () => {
       await queueNotification();
       let calls = 0;
@@ -2695,6 +2707,18 @@ describe("daily digest", () => {
     const mail = mailbox.find((m) => m.to === alice.email)!;
     expect(mail.text).not.toContain("Stille fest");
     expect(mail.text).not.toContain("Stille møde");
+  });
+
+  it("mails no digest to a person Theta's staff suspended (OSO-1596), and again once lifted", async () => {
+    await seedDigestEvent({ title: "Sommerfest i haven", startsInMinutes: 30 * 24 * 60 });
+    await admin`UPDATE users SET suspended_till = '9999-12-31' WHERE id = ${alice.id}`;
+    try {
+      expect(await runDigestForUser(alice.id, new Date())).toBe(false);
+      expect(mailbox).toEqual([]);
+    } finally {
+      await admin`UPDATE users SET suspended_till = NULL WHERE id = ${alice.id}`;
+    }
+    expect(await runDigestForUser(alice.id, new Date())).toBe(true);
   });
 
   it("does not announce an event that has already happened as new", async () => {
