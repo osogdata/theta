@@ -281,8 +281,8 @@ function GroupReportHead({ report }: { report: AdminGroupReport }) {
 /**
  * One case: who, how many reports in all, and the newest ones' reason,
  * reporter, time and words. The person's profile is a link, and acting on the
- * account is `/admin/brugere?id=`. An erased account's report is a case of
- * its own, "En slettet konto".
+ * account is `/admin/brugere?id=`, shown only while the account exists. An
+ * erased account's reports stay one case, "En slettet konto", by its id.
  */
 function UserReportHead({ item }: { item: AdminUserReportCase }) {
   const tu = useT(userReportMessages);
@@ -300,10 +300,15 @@ function UserReportHead({ item }: { item: AdminUserReportCase }) {
         )}
       </ReportHeadline>
       <p className="text-xs text-subtle-foreground mt-1">
-        {tu.reportCount(item.reportCount)} · {tu.personId(id)} ·{" "}
-        <Link href={`/admin/brugere?id=${id}`} className="font-medium text-primary hover:underline">
-          {tu.openInUsers}
-        </Link>
+        {tu.reportCount(item.reportCount)} · {tu.personId(id)}
+        {item.reportedUser && (
+          <>
+            {" · "}
+            <Link href={`/admin/brugere?id=${id}`} className="font-medium text-primary hover:underline">
+              {tu.openInUsers}
+            </Link>
+          </>
+        )}
       </p>
       {item.reportCount > 1 && (
         <p className="text-xs text-subtle-foreground mt-1">

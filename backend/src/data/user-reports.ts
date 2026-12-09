@@ -15,7 +15,9 @@ export { USER_REPORT_REASONS };
  *
  * ONE CASE PER PERSON. Dozens may report the same profile within hours; the
  * staff queue pages by case (`listCasesPage`), one card per person, and the
- * card's verdict closes the open reports it showed (`resolvePendingFor`), as
+ * card's verdict closes every open report on the person up to the newest
+ * one the card shows, the older ones it does not show included
+ * (`resolvePendingFor`), as
  * a group's moderation queue does per post (`moderation.ts`,
  * `reviewFlagIfPending`).
  */
@@ -173,9 +175,13 @@ export interface UserReportCaseRow {
 }
 
 /** Rows of the same case as `r`: the person, the state and, once closed, the verdict's one `handled_at`. */
-const sameCase = (s: string, r: string) =>
-  sql.raw(`${s}.reported_user_id = ${r}.reported_user_id AND ${s}.status = ${r}.status
-       AND ${s}.handled_at IS NOT DISTINCT FROM ${r}.handled_at`);
+type CaseAlias = "s" | "r" | "l";
+const sameCase = (a: CaseAlias, b: CaseAlias) => {
+  const s = sql.identifier(a);
+  const r = sql.identifier(b);
+  return sql`${s}.reported_user_id = ${r}.reported_user_id AND ${s}.status = ${r}.status
+       AND ${s}.handled_at IS NOT DISTINCT FROM ${r}.handled_at`;
+};
 
 /**
  * THE STAFF QUEUE, ONE CASE PER ITEM: a person's open reports are one case,

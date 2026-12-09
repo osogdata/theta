@@ -353,14 +353,15 @@ describe("AdminReportsPage", () => {
     expect(within(people).getByText("Ingen anmeldte personer endnu")).toBeInTheDocument();
   });
 
-  it("shows an erased person's case as a deleted account, with the id it had", async () => {
+  it("shows an erased person's case as a deleted account, with the id it had and no Brugere link", async () => {
     personGone = true;
     renderPage();
     const people = screen.getByRole("region", { name: "Personer" });
     expect(await within(people).findByText("En slettet konto")).toBeInTheDocument();
     expect(within(people).queryByRole("link", { name: "Falsk Frede" })).toBeNull();
     expect(within(people).getByText(/12 anmeldelser · Id 77/)).toBeInTheDocument();
-    expect(within(people).getByRole("link", { name: "Åbn i Brugere" })).toHaveAttribute("href", "/admin/brugere?id=77");
+    // No account left to open on /admin/brugere.
+    expect(within(people).queryByRole("link", { name: "Åbn i Brugere" })).toBeNull();
   });
 
   it("shows one card per reported comment, with every report on it: who, the category, their words", async () => {
