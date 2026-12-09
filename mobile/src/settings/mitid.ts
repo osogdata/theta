@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/react-native";
 import { useQueryClient } from "@tanstack/react-query";
+import { File, Paths } from "expo-file-system";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AppState, Platform } from "react-native";
@@ -263,9 +264,7 @@ export function useMitidFlow(me: Me | null, openWeb: (path: string) => void, ope
         // Fixture mode (Maestro on a simulator) cannot finish a real MitID login:
         // it skips the browser and pretends Idura answered with a code.
         if (FIXTURES && !MITID_TAB_E2E) return handleReturn(`${MITID_RETURN}?code=fixture&state=${encodeURIComponent(state)}`, true)!.outcome;
-        // The tab test (.maestro-mitid/): a first attempt the member leaves unfinished, then the website's real
-        // hand-off page, which sends the fixture code back.
-        if (MITID_TAB_E2E) authorizeUrl = earlier.length ? `${THETA_URL}/verificer?code=fixture&state=${encodeURIComponent(state)}` : `${THETA_URL}/om`;
+        if (MITID_TAB_E2E) authorizeUrl = tabTestUrl(state);
         let r: WebBrowser.WebBrowserAuthSessionResult;
         try {
           // While the session is open, the MitID app's resume link is a wake-up only (routes.ts `isMitidResume`).
@@ -353,6 +352,25 @@ const STILL_OPEN_AFTER_MS = 3000;
  * clears the tab above it. iOS ignores the option.
  */
 const TAB_IN_THETAS_TASK: WebBrowser.AuthSessionOpenOptions = { createTask: false };
+
+/**
+ * The tab test (.maestro-mitid/): the first attempt opens a page the member
+ * leaves unfinished, every later one the website's real hand-off page, which
+ * sends the fixture code back. Counted on disk, because the test also kills
+ * Theta between attempts and fixture mode keeps nothing else (cache.ts).
+ */
+function tabTestUrl(state: string): string {
+  let attempt = 0;
+  try {
+    const f = new File(Paths.cache, "theta-mitid-tab-test");
+    if (f.exists) attempt = Number(f.textSync()) || 0;
+    else f.create();
+    f.write(String(attempt + 1));
+  } catch {
+    // Counted as a first attempt.
+  }
+  return attempt ? `${THETA_URL}/verificer?code=fixture&state=${encodeURIComponent(state)}` : `${THETA_URL}/om`;
+}
 
 /** `409 cprAlreadyBound` with an offer to move the verification here (OSO-1606), or null. */
 function takeoverOf(err: unknown): Outcome | null {
