@@ -60,10 +60,19 @@ export async function withViewer<T>(
      * probe: on an aborted transaction it fails with 25P02 just the same.
      */
     onPosition?: (position: string | null) => void;
+    /**
+     * `Viewer.isStaff`, written to `app.viewer_staff` ('on' / 'off') with the
+     * viewer (OSO-2223): `app_is_staff()` and `app_is_platform_admin()` answer
+     * false on 'off', so RLS sees a staff member whose session has no recent
+     * two-step the way every TS check does (drizzle/0200). `withData` always
+     * passes it; left out, the functions read the flags alone, as before.
+     */
+    staff?: boolean;
   } = {},
 ): Promise<T> {
   const database = opts.database ?? db;
   const viewer = viewerId == null ? "" : String(viewerId);
+  const staff = opts.staff === undefined ? "" : opts.staff ? "on" : "off";
   // `withAfterCommit`: what a caller hands `afterCommit(tx, …)` runs once
   // this commits — see after-commit.ts.
   return withAfterCommit<Parameters<typeof fn>[0], T>(
@@ -73,12 +82,16 @@ export async function withViewer<T>(
       if (opts.minPosition) {
         const rows = await tx.execute<{ caught_up: boolean | null }>(
           sql`select set_config('app.user_id', ${viewer}, true),
+                set_config('app.viewer_staff', ${staff}, true),
                 ${INSTANCE_POSITION} >= ${opts.minPosition}::pg_lsn as caught_up`,
         );
         // NULL (an instance that reports no position) is not caught up either.
         if ([...rows][0]?.caught_up !== true) throw new ReplicaBehindError();
       } else {
-        await tx.execute(sql`select set_config('app.user_id', ${viewer}, true)`);
+        await tx.execute(
+          sql`select set_config('app.user_id', ${viewer}, true),
+                set_config('app.viewer_staff', ${staff}, true)`,
+        );
       }
       const result = await fn(tx);
       if (opts.onPosition) {

@@ -278,6 +278,12 @@ export const sessions = pgTable(
     lastSeenAt: ts(),
     expiresAt: ts().notNull(),
     revokedAt: ts(),
+    /**
+     * When this session last passed a second factor (sign-in, step-up,
+     * enrolment), OSO-2223. NULL on an account with two-step is a PENDING
+     * session (`src/auth/plugin.ts`).
+     */
+    twoStepAt: ts(),
     ...createdAtOnly,
   },
   (t) => [

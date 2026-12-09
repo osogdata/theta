@@ -83,7 +83,9 @@ export async function withData<T>(
   const result = await withViewer(
     viewer.id,
     (tx) => fn({ viewer, tx }),
-    opts.onPosition ? { onPosition: opts.onPosition } : {},
+    opts.onPosition
+      ? { onPosition: opts.onPosition, staff: viewer.isStaff }
+      : { staff: viewer.isStaff },
   );
   if (opts.afterCommitPosition && readDb) {
     opts.afterCommitPosition(await primaryPosition().catch(() => null));
@@ -135,6 +137,7 @@ export async function withReplicaData<T>(
   if (!readDb) return withData(viewer, fn);
   try {
     const result = await withViewer(viewer.id, (tx) => fn({ viewer, tx, onReplica: true }), {
+      staff: viewer.isStaff,
       database: readDb,
       verify: true,
       minPosition: positions.minPosition ?? null,

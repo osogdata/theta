@@ -262,12 +262,14 @@ function viewerInParentExpr(viewerId: number | null): SQL<boolean> {
   return sql<boolean>`(${groups.parentId} IS NOT NULL AND ${effectiveMembership(groups.parentId, viewerId)})`;
 }
 
-/** Platform staff — read for `can.move` (D13) and nothing else in this domain. */
+/**
+ * Platform staff — read for `can.move` (D13) and nothing else in this domain.
+ * `app_is_staff()`, so a staff session without recent two-step is not staff
+ * here either (OSO-2223, drizzle/0200).
+ */
 function viewerIsStaffExpr(viewerId: number | null): SQL<boolean> {
   if (viewerId == null) return sql<boolean>`false`;
-  return sql<boolean>`EXISTS (
-    SELECT 1 FROM users su
-     WHERE su.id = ${viewerId} AND (su.admin OR su.moderator) AND su.deleted_at IS NULL)`;
+  return sql<boolean>`(${viewerId}::bigint = app_current_user_id() AND app_is_staff())`;
 }
 
 /**
