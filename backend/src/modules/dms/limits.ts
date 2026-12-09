@@ -1,5 +1,5 @@
 import type { DataContext } from "../../data/context.ts";
-import { dmsRepo } from "../../data/index.ts";
+import { dmsRepo, LockScope, lockActor } from "../../data/index.ts";
 import { Problem } from "../../http/problems.ts";
 import { t } from "../../lib/i18n.ts";
 import conversationMessages from "../../messages/conversations.ts";
@@ -90,6 +90,8 @@ export async function enforceReportLimit(
   ctx: DataContext,
   reporterId: number,
 ): Promise<void> {
+  // Locked first, so two at once cannot both count under the cap (OSO-2216).
+  await lockActor(ctx, LockScope.reports, reporterId);
   const now = Date.now();
   const since = new Date(now - WINDOW_MS);
 

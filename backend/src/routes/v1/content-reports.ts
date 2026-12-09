@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { ContentReportRow } from "../../data/content-reports.ts";
 import type { DataContext } from "../../data/context.ts";
-import { contentRepo, contentReportsRepo, usersRepo } from "../../data/index.ts";
+import { contentRepo, contentReportsRepo, LockScope, lockActor, usersRepo } from "../../data/index.ts";
 import {
   cursorFingerprint,
   decodeCursor,
@@ -133,6 +133,8 @@ export async function contentReportRoutes(app: FastifyInstance): Promise<void> {
           const duplicate = () => new Problem("conflict", { message: t(postMessages).alreadyReported });
           if (await contentReportsRepo.reportExists(ctx, postId, user.id)) throw duplicate();
 
+          // Locked first, so two at once cannot both count under the cap (OSO-2216).
+          await lockActor(ctx, LockScope.reports, user.id);
           const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
           if ((await contentReportsRepo.countCreatedSince(ctx, user.id, since)) >= REPORTS_PER_DAY) {
             throw new Problem("rateLimited", {

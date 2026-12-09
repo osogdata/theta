@@ -126,6 +126,19 @@ describe("filing", () => {
     expect((await report(reporter, groups[10]!)).statusCode).toBe(201);
   });
 
+  it("holds the cap against reports sent at the same time (OSO-2216)", async () => {
+    const reporter = await createUser({ name: uniq("Samtidig") });
+    cookies[reporter.id] = await signIn(reporter.id);
+    const groups = await Promise.all(
+      Array.from({ length: 12 }, () => createGroup({ privacyLevel: "public_group", slug: uniq("samtidig") })),
+    );
+    for (const g of groups.slice(0, 9)) {
+      await admin`INSERT INTO group_reports (group_id, reported_by_id, reason) VALUES (${g.id}, ${reporter.id}, 'spam')`;
+    }
+    const results = await Promise.all(groups.slice(9).map((g) => report(reporter, g)));
+    expect(results.map((r) => r.statusCode).sort()).toEqual([201, 429, 429]);
+  });
+
   it("is a 404 for a group the reporter cannot open", async () => {
     const gone = await createGroup({ privacyLevel: "public_group", slug: uniq("slettet") });
     await admin`UPDATE groups SET deleted_at = now() WHERE id = ${gone.id}`;

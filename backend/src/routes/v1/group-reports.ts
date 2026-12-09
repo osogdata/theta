@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { DataContext } from "../../data/context.ts";
 import type { GroupReportRow } from "../../data/group-reports.ts";
-import { groupReportsRepo, usersRepo } from "../../data/index.ts";
+import { groupReportsRepo, LockScope, lockActor, usersRepo } from "../../data/index.ts";
 import {
   cursorFingerprint,
   decodeCursor,
@@ -90,6 +90,8 @@ export async function groupReportRoutes(app: FastifyInstance): Promise<void> {
           const duplicate = () =>
             new Problem("conflict", { message: t(groupMessages).groupReportDuplicate });
           if (await groupReportsRepo.hasOpenReport(ctx, access.groupId, user.id)) throw duplicate();
+          // Locked first, so two at once cannot both count under the cap.
+          await lockActor(ctx, LockScope.reports, user.id);
           const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
           if ((await groupReportsRepo.countCreatedSince(ctx, user.id, since)) >= REPORTS_PER_DAY) {
             throw new Problem("rateLimited", {

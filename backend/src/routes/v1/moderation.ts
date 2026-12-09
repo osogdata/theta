@@ -4,6 +4,8 @@ import {
   contentRepo,
   groupsRepo,
   eventsRepo,
+  LockScope,
+  lockActor,
   moderationRepo,
 } from "../../data/index.ts";
 import type { DataContext } from "../../data/context.ts";
@@ -328,6 +330,15 @@ export async function moderationRoutes(app: FastifyInstance): Promise<void> {
               });
             }
 
+            // Locked first, so two at once cannot both count under the cap.
+            await lockActor(ctx, LockScope.reports, user.id);
+            const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+            if ((await moderationRepo.countFlagsCreatedSince(ctx, user.id, since)) >= FLAGS_PER_DAY) {
+              throw new Problem("rateLimited", {
+                message: t(conversationMessages).reportsPerDay(FLAGS_PER_DAY),
+              });
+            }
+
             /**
              * THE INVARIANT IS THE INDEX, AND THIS IS WHERE IT SPEAKS.
              *
@@ -340,13 +351,6 @@ export async function moderationRoutes(app: FastifyInstance): Promise<void> {
              * refusing the duplicate, and it produces THE SAME 409 the check
              * above produces, so the race cannot be told from the sequence.
              */
-            const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-            if ((await moderationRepo.countFlagsCreatedSince(ctx, user.id, since)) >= FLAGS_PER_DAY) {
-              throw new Problem("rateLimited", {
-                message: t(conversationMessages).reportsPerDay(FLAGS_PER_DAY),
-              });
-            }
-
             // The reporter's cited rule, checked against the post's own
             // group exactly as a verdict's citation is.
             const reportedRule = await resolveCitedRule(

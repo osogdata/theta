@@ -507,6 +507,18 @@ describe("a post or a comment reported as illegal", () => {
     // Ten are listed; the rest are counted.
     expect(mail!.text).toContain("10 mere, som ikke er vist her.");
   });
+
+  it("holds the cap against reports sent at the same time (OSO-2216)", async () => {
+    const reporter = await createUser({ name: uniq("Samtidig") });
+    await createMembership(reporter.id, group.id);
+    cookies[reporter.id] = await signIn(reporter.id);
+    const posts = await Promise.all(Array.from({ length: 22 }, (_, i) => newPost(`Samtidig ${i}`)));
+    for (const postId of posts.slice(0, 19)) expect((await reportIllegal(reporter, postId)).statusCode).toBe(201);
+    const results = await Promise.all(posts.slice(19).map((postId) => reportIllegal(reporter, postId)));
+    expect(results.map((r) => r.statusCode).sort()).toEqual([201, 429, 429]);
+    // These twenty are this test's: the next morning mail a later test reads starts after them.
+    expect((await morningMail()).run.illegalReports).toBe(20);
+  });
 });
 
 interface Thread {
