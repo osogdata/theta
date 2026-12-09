@@ -11,9 +11,10 @@ import { feedbackAlertRecipient } from "../feedback/alert.ts";
  * Feedback (`POST /feedback`), requests for the verification meeting
  * (`POST /me/verification-request`) and reports of illegal content (OSO-1594,
  * since drizzle/0190) used to mail the operator one message each, as they
- * arrived. They are triaged once a day, so they are now told
- * once a day: everything since the last run, in one mail. Monday's covers the
- * weekend. A morning with nothing new sends nothing.
+ * arrived. They are triaged once a day, so they are now told once a day:
+ * everything since the last run, in one mail. Monday's covers the weekend. A
+ * morning with nothing new sends nothing. Groups reported to the team
+ * (OSO-1721, since drizzle/0197) are counted here too, per reason.
  *
  * WHO RECEIVES IT is still `THETA_FEEDBACK_NOTIFY_TO`, and empty still means
  * nobody: the rows are stamped all the same, so configuring an address later
@@ -27,15 +28,23 @@ export async function runOperatorDigestJob(): Promise<{
   feedback: number;
   verificationRequests: number;
   illegalReports: number;
+  /** Reports, not reasons: the sum of the counts. */
+  groupReports: number;
   sent: boolean;
 }> {
   return notificationsRepo.withSystemData(async (ctx) => {
     const feedback = await operatorDigestRepo.takePendingFeedbackForJob(ctx);
     const requests = await operatorDigestRepo.takePendingVerificationRequestsForJob(ctx);
     const illegal = await operatorDigestRepo.takePendingIllegalReportsForJob(ctx);
+    const groupReports = await operatorDigestRepo.takePendingGroupReportsForJob(ctx);
     const to = feedbackAlertRecipient();
-    const counts = { feedback: feedback.length, verificationRequests: requests.length, illegalReports: illegal.length };
-    if (to == null || (feedback.length === 0 && requests.length === 0 && illegal.length === 0)) {
+    const counts = {
+      feedback: feedback.length,
+      verificationRequests: requests.length,
+      illegalReports: illegal.length,
+      groupReports: groupReports.reduce((sum, r) => sum + r.count, 0),
+    };
+    if (to == null || Object.values(counts).every((n) => n === 0)) {
       return { ...counts, sent: false };
     }
 
@@ -56,6 +65,7 @@ export async function runOperatorDigestJob(): Promise<{
           reason: r.reason,
         })),
         illegalReports: illegal,
+        groupReports,
       }),
     );
     await sendEmailInTx(ctx, mail);

@@ -842,7 +842,7 @@ describe("the request for a meeting", () => {
 
     // Nothing on arrival: the weekday morning mail carries it.
     expect(outbox.all).toHaveLength(0);
-    expect(await runOperatorDigestJob()).toEqual({ feedback: 0, verificationRequests: 1, illegalReports: 0, sent: true });
+    expect(await runOperatorDigestJob()).toEqual({ feedback: 0, verificationRequests: 1, illegalReports: 0, groupReports: 0, sent: true });
     const alert = outbox.ofKind("operator_digest");
     expect(alert).toHaveLength(1);
     expect(alert[0]!.to).toBe("drift@theta.test");
