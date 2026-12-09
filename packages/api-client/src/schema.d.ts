@@ -6418,7 +6418,7 @@ export interface paths {
         put?: never;
         /**
          * Start bekræftelse med en adgangsnøgle.
-         * @description The WebAuthn request options for `navigator.credentials.get()`, for the two-step screen or a step-up: the account's passkeys only, user verification required. The challenge is good once, for five minutes, from this session; answer it with `POST /two-step/verify` method `passkey`. Answers a pending session. `409 conflict` when the account has no passkey.
+         * @description The WebAuthn request options for `navigator.credentials.get()`, for the two-step screen or a step-up: the account's passkeys only, user verification required. The challenge is good once, for five minutes, from this session; answer it with `POST /two-step/verify` method `passkey`. Answers a pending session. `409 conflict` when the account has no passkey. Rate limited per account (`429`).
          */
         post: {
             parameters: {
@@ -7263,7 +7263,7 @@ export interface paths {
         put?: never;
         /**
          * Start log ind med en adgangsnøgle.
-         * @description The WebAuthn request options for the email field's autofill (`navigator.credentials.get({ mediation: "conditional" })`): no `allowCredentials`, so the device offers any passkey it holds for this site; user verification required. The challenge is good once, for five minutes. Answer it with `POST /sessions/passkey`. No account is named, so nothing here says whether one exists. Not charged to the sign-in limits (every /login asks): the global per-address limit bounds it.
+         * @description The WebAuthn request options for the email field's autofill (`navigator.credentials.get({ mediation: "conditional" })`): no `allowCredentials`, so the device offers any passkey it holds for this site; user verification required. The challenge is good once, for five minutes. Answer it with `POST /sessions/passkey`. No account is named, so nothing here says whether one exists. Rate limited per origin (`429`), generously: every /login asks once.
          */
         post: {
             parameters: {
