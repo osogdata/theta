@@ -92,18 +92,26 @@ function Wizard() {
   const heldCodes = useRef(false);
   const { reset: dropSecret } = start;
 
+  /** The page opened on an entry a visit left at Trin 2 or Færdig. */
+  const openedLate = useRef(false);
   useEffect(() => {
-    // Back from the page after Færdig (or a reload at Trin 2) lands on a finished visit: it is over, leave.
     const was = window.history.state?.twoStepSetup;
-    if (was === "codes" || was === "done") return router.replace(to);
+    openedLate.current = was === "codes" || was === "done";
     // This visit starts at its first step: a reload keeps the entry's state from before.
     const kept = { ...window.history.state };
     delete kept.twoStepSetup;
     delete kept.twoStepPushed;
     window.history.replaceState(kept, "");
-    // Once, for the entry the page opened on.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Back from the page after Færdig lands here again: once it is on, that visit is over, leave.
+  // (A reload at Trin 2 before "Slå til" starts Trin 1 over instead.)
+  const enabled = data?.enabled;
+  useEffect(() => {
+    if (enabled && openedLate.current) {
+      openedLate.current = false;
+      router.replace(to);
+    }
+  }, [enabled, router, to]);
   useEffect(() => {
     const onPop = (e: PopStateEvent) => {
       const next = (e.state?.twoStepSetup as Step | undefined) ?? null;

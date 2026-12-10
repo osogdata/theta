@@ -335,10 +335,19 @@ describe("turning two-step on", () => {
   });
 
   it("leaves when Back from the page after Færdig lands on the wizard again", async () => {
+    state = { ...off, enabled: true, factors: [app], recoveryCodesLeft: 10 };
     nav.params = new URLSearchParams("redirect=/feed");
     window.history.pushState({ twoStepSetup: "done", twoStepPushed: true }, "");
     render(wrap(<TwoStepSetupPage />));
     await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/feed"));
+  });
+
+  it("starts Trin 1 over on a reload at Trin 2 before Slå til, rather than leaving", async () => {
+    window.history.pushState({ twoStepSetup: "codes", twoStepPushed: true }, "");
+    render(wrap(<TwoStepSetupPage />));
+    expect(await screen.findByRole("heading", { name: "Få koder fra en app på din telefon" })).toBeInTheDocument();
+    await waitFor(() => expect(sentTo("/me/two-step/totp")).toHaveLength(1));
+    expect(nav.replace).not.toHaveBeenCalled();
   });
 
   it("says a closed passkey prompt, and stores nothing", async () => {
