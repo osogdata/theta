@@ -91,6 +91,7 @@ function Owner({ me }: { me: Me }) {
       {mine.data?.canCreate && !login && (
         <div className={CARD}>
           <p className="text-sm text-muted-foreground">{t.createHint}</p>
+          <p className="text-sm text-muted-foreground">{t.cprNote}</p>
           <ButtonLink
             href={`/verificer?formaal=${ERHVERV_PURPOSE}&return=${encodeURIComponent(ORGANISATIONS_PATH)}`}
             variant="primary"

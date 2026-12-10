@@ -87,16 +87,39 @@ export function openClaim(secret: string, token: string, now = Date.now()): Erhv
 
 const isTrue = (v: unknown) => v === true || v === "true";
 
+/**
+ * A BUSINESS CLAIM BY ITS LAST NAME. Idura's docs show `cvrNumberIdentifier`
+ * and `2.5.4.10`, but its tokens carry them as
+ * `gov:saml:attribute:CvrNumberIdentifier` and `oid:2.5.4.10` (seen on stage,
+ * 2026-12-10). So a claim is found by the part after its last `:`, without
+ * case: both spellings read, and neither is guessed at twice.
+ */
+export function businessClaim(claims: Record<string, unknown>, name: string): unknown {
+  if (claims[name] !== undefined) return claims[name];
+  const want = name.toLowerCase();
+  for (const [k, v] of Object.entries(claims)) {
+    const tail = k.slice(k.lastIndexOf(":") + 1).toLowerCase();
+    if (tail === want) return v;
+  }
+  return undefined;
+}
+
 /** The business facts of verified claims, or null when they are not a business login. */
 export function erhvervFacts(
   claims: JwtClaims,
 ): { cvr: string; officialName: string; role: ErhvervRole; subject: string } | null {
   const c = claims as Record<string, unknown>;
-  const cvr = typeof c.cvrNumberIdentifier === "string" ? c.cvrNumberIdentifier.trim() : "";
-  const name = typeof c["2.5.4.10"] === "string" ? c["2.5.4.10"].trim() : "";
+  const rawCvr = businessClaim(c, "cvrNumberIdentifier");
+  const rawName = businessClaim(c, "2.5.4.10");
+  const cvr = typeof rawCvr === "string" ? rawCvr.trim() : "";
+  const name = typeof rawName === "string" ? rawName.trim() : "";
   const subject = typeof c.sub === "string" ? c.sub.trim() : "";
   // Signatory first: a person can be both, and a signatory may take an organisation over.
-  const role: ErhvervRole | null = isTrue(c.companySignatory) ? "signatory" : isTrue(c.employee) ? "employee" : null;
+  const role: ErhvervRole | null = isTrue(businessClaim(c, "companySignatory"))
+    ? "signatory"
+    : isTrue(businessClaim(c, "employee"))
+      ? "employee"
+      : null;
   if (!/^[0-9]{8}$/.test(cvr) || subject === "" || role === null) return null;
   return { cvr, officialName: name === "" ? `CVR ${cvr}` : name, role, subject };
 }
@@ -104,7 +127,11 @@ export function erhvervFacts(
 /** Does this token look like a business login? Read by the PERSONAL verification, which refuses one. */
 export function isBusinessLogin(claims: JwtClaims): boolean {
   const c = claims as Record<string, unknown>;
-  return c.cvrNumberIdentifier !== undefined || isTrue(c.employee) || isTrue(c.companySignatory);
+  return (
+    businessClaim(c, "cvrNumberIdentifier") !== undefined ||
+    isTrue(businessClaim(c, "employee")) ||
+    isTrue(businessClaim(c, "companySignatory"))
+  );
 }
 
 /**
@@ -136,9 +163,11 @@ export async function verifyErhvervToken(
           claims: Object.keys(c).sort(),
           acr: typeof c.acr === "string" ? c.acr : null,
           amr: Array.isArray(c.amr) ? c.amr : null,
-          cvrShape: typeof c.cvrNumberIdentifier === "string" ? (/^[0-9]{8}$/.test(c.cvrNumberIdentifier.trim()) ? "8digits" : "other") : typeof c.cvrNumberIdentifier,
-          employee: c.employee === undefined ? null : String(c.employee),
-          companySignatory: c.companySignatory === undefined ? null : String(c.companySignatory),
+          cvrShape: ((v) => (typeof v === "string" ? (/^[0-9]{8}$/.test(v.trim()) ? "8digits" : "other") : typeof v))(
+            businessClaim(c, "cvrNumberIdentifier"),
+          ),
+          employee: ((v) => (v === undefined ? null : String(v)))(businessClaim(c, "employee")),
+          companySignatory: ((v) => (v === undefined ? null : String(v)))(businessClaim(c, "companySignatory")),
         },
       },
       "MitID Erhverv login refused: not a business login",
