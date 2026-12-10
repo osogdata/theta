@@ -12,7 +12,12 @@ export default defineMessages({
     cardSharedBy: (name: string) => `${name} delte et opslag`,
     cardNewEvent: "Ny begivenhed i gruppen",
     /** The member's own switch on a group chat's page: the push for a new post's card. */
-    postCardPush: "Notifikationer om nye opslag",
+    /** A group's own chat: the mute as a switch, on = not muted; off is until turned back on. */
+    chatNotifications: "Notifikationer fra chatten",
+    /** OSO-1610: only the push of a post's card; "Notifikationer fra chatten" is the chat's own. */
+    postCardPush: "Notifikationer om opslag delt i chatten",
+    /** Under the post-card switch while the chat is muted: a muted seat gets no card pushes. */
+    postCardPushNotInEffect: "Gælder, når notifikationer fra chatten er slået til.",
     messages: "Beskeder",
     newMessage: "Ny besked",
     /** A message's ⋮ (OSO-1339): the menu a hold opens. */
@@ -324,7 +329,9 @@ export default defineMessages({
     cardNewPost: "New post in the group",
     cardSharedBy: (name) => `${name} shared a post`,
     cardNewEvent: "New event in the group",
-    postCardPush: "Notifications about new posts",
+    chatNotifications: "Notifications from the chat",
+    postCardPush: "Notifications about posts shared in the chat",
+    postCardPushNotInEffect: "Applies when notifications from the chat are on.",
     messages: "Messages",
     newMessage: "New message",
     messageActions: "Actions for this message",
@@ -582,7 +589,10 @@ export default defineMessages({
     cardSharedBy: (name) => `${name} allagarsiussamik siammarterivoq`,
     // Unreviewed.
     cardNewEvent: "Eqimattami pisussaq nutaaq",
-    postCardPush: "Allagarsiussat nutaat pillugit nalunaarutit",
+    // Unreviewed drafts (klPending).
+    chatNotifications: "Oqaloqatigiinnermit nalunaarutit",
+    postCardPush: "Oqaloqatigiinnermi allagarsiussat siammarterneqartut pillugit nalunaarutit",
+    postCardPushNotInEffect: "Oqaloqatigiinnermit nalunaarutit ikkunneqarsimappata atuuppoq.",
     messages: "Oqariartuutit",
     newMessage: "Oqariartuut nutaaq",
     messageActions: "Oqariartuummut iliuutsit",
@@ -860,5 +870,6 @@ export default defineMessages({
     "reportIntroStaff",
     "requestNotice",
     "joinGroupChat", "joinGroupChatFailed", "joinGroupChatIntro", "leaveGroupChat",
+    "chatNotifications", "postCardPush", "postCardPushNotInEffect",
   ],
 });

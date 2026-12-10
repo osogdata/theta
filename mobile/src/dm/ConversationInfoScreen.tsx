@@ -1,6 +1,6 @@
 import * as Haptics from "../ui/haptics";
 import { useIsFocused, useRouter } from "expo-router";
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { Avatar, ConversationAvatar } from "../ui/Avatar";
@@ -24,6 +24,7 @@ import common from "../i18n/messages/common";
 import { Ionicons } from "../ui/icons";
 import { usePageColor } from "../shell/sides";
 import { useMinute } from "../ui/useMinute";
+import { useAuthMaybe } from "../auth/AuthProvider";
 
 /**
  * Who and what this conversation is — Messenger's and Signal's details page,
@@ -71,6 +72,40 @@ function Info({ id, c }: { id: number; c: NonNullable<ReturnType<typeof useConve
   const onToggleMute = useMuteConversation();
   const now = useMinute(focused);
   const muted = isMuted(c, now);
+  // A group's own chat: the mute as a switch too, since members looked for one and found only the
+  // post-card switch. Off = muted until turned back on (the picker's last choice); on = unmuted.
+  // A failure puts it back and `SwitchRow` says so; the badge is /me's, so it is read again.
+  // ONE WRITE AT A TIME, IN THE ORDER PRESSED: two quick flips sent at once could land the other way
+  // round, leaving the server muted under a switch that shows on. Each write waits for the one before;
+  // the last press is the last write. Only the last one's outcome counts: an earlier failure is
+  // overtaken by it, and the last one failing puts back what the server last took.
+  const refreshMe = useAuthMaybe()?.refreshMe;
+  const muteWrites = useRef<Promise<void>>(Promise.resolve());
+  const muteSaved = useRef<{ muted: boolean; mutedUntil: string | null } | null>(null);
+  const onToggleChatNotifications = async (on: boolean) => {
+    muteSaved.current ??= { muted: c.muted, mutedUntil: c.mutedUntil ?? null };
+    patchConversation(id, { muted: !on, mutedUntil: null });
+    const write = muteWrites.current.then(() => api.setMuted(id, !on, null));
+    const settled = write.then(
+      () => {},
+      () => {},
+    );
+    muteWrites.current = settled;
+    const last = () => muteWrites.current === settled;
+    try {
+      await write;
+      muteSaved.current = { muted: !on, mutedUntil: null };
+    } catch (e) {
+      if (!last()) return;
+      if (muteSaved.current) patchConversation(id, muteSaved.current);
+      throw e;
+    } finally {
+      if (last()) {
+        muteSaved.current = null;
+        refreshMe?.();
+      }
+    }
+  };
   // OSO-1610: the push for a new post's card in this group's chat; off, the card is still unread.
   // A write that fails puts it back, and the row says it was not saved (`SwitchRow`).
   const onTogglePostCardPush = (on: boolean) => {
@@ -233,10 +268,27 @@ function Info({ id, c }: { id: number; c: NonNullable<ReturnType<typeof useConve
           )}
         </View>
 
-        {/* Only where it applies: a group's chat that shares posts, for a member the group's bell does not already cover. */}
-        {c.postCardPush != null && (
+        {/* The chat's own notifications (a group's chat), then the post-card push: only where it applies,
+            a group's chat that shares posts, for a member the group's bell does not already cover. */}
+        {((c.group && c.can.mute) || c.postCardPush != null) && (
           <Section t={t} title="">
-            <SwitchRow label={tm.postCardPush} value={c.postCardPush} onChange={onTogglePostCardPush} />
+            {c.group && c.can.mute && (
+              <SwitchRow
+                label={tm.chatNotifications}
+                hint={muted && c.mutedUntil ? tm.mutedOnUntil(muteEnd(c.mutedUntil, locale, new Date(now))) : undefined}
+                value={!muted}
+                onChange={onToggleChatNotifications}
+              />
+            )}
+            {/* Muted, the chat sends no card pushes either: the hint says so. Still changeable, as on the web, so it can be set for when the mute ends. */}
+            {c.postCardPush != null && (
+              <SwitchRow
+                label={tm.postCardPush}
+                hint={muted ? tm.postCardPushNotInEffect : undefined}
+                value={c.postCardPush}
+                onChange={onTogglePostCardPush}
+              />
+            )}
           </Section>
         )}
 
