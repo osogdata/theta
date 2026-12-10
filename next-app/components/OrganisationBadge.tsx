@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { components } from "@theta/api-client";
-import { Badge } from "./ui/Badge";
+import { Tooltip } from "./ui/Tooltip";
 import { cn } from "./ui/cn";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/organisations";
@@ -10,16 +10,33 @@ import m from "@/lib/i18n/messages/organisations";
 type OrganisationFacts = components["schemas"]["OrganisationFacts"];
 
 /**
- * "Organisation" beside an author's name (backend drizzle/0202): an
+ * Lucide `badge-check` (ISC), the seal #203 draws in blue beside a confirmed
+ * name, here in the organisation's own colour (primary): the same promise
+ * shape, "checked", told apart by colour and by its name.
+ */
+function SealCheck({ size = 14, className }: { size?: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
+      <path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" />
+      <path d="m9 12 2 2 4-4" />
+    </svg>
+  );
+}
+
+/**
+ * THE ORGANISATION'S CHECK beside an author's name (backend drizzle/0202): an
  * organisation's account writes as itself, and a reader should not take it
  * for a person. The summary carries `isOrganisation` only when it is one.
+ * Read out as "Organisation"; the tooltip says what it means.
  */
 export function OrganisationBadge({ className = "" }: { className?: string }) {
   const t = useT(m);
   return (
-    <Badge tone="primary" title={t.badgeTitle} className={`px-1.5 text-[0.625rem] leading-none ${className}`}>
-      {t.badge}
-    </Badge>
+    <Tooltip label={t.badgeTitle} decorative className={cn("shrink-0 align-middle", className)}>
+      <span role="img" aria-label={t.badge} className="inline-flex items-center text-primary">
+        <SealCheck />
+      </span>
+    </Tooltip>
   );
 }
 
@@ -53,23 +70,28 @@ export function OrganisationFactsBlock({ facts, className }: { facts: Organisati
   const t = useT(m);
   return (
     <div className={cn("flex flex-col gap-1", className)}>
-      {facts.verified ? (
-        <span className="inline-flex w-fit items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-success-muted px-2.5 py-1 text-xs font-medium text-success-muted-foreground">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
-          {t.verifiedOrganisation}
-          <span>{facts.verifiedBy === "mitidErhverv" ? t.viaErhverv : t.viaTheta}</span>
+      {/* One chip: what was checked, then the checked facts themselves, set in monospace as a register's. */}
+      <span
+        className={cn(
+          "inline-flex w-fit max-w-full flex-col gap-0.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium",
+          facts.verified ? "border-primary-muted bg-primary-muted text-primary-muted-foreground" : "border-border bg-muted text-muted-foreground",
+        )}
+      >
+        <span className="inline-flex items-center gap-1.5">
+          {/* Read-only for now (no two-step, or nobody verified behind it): no check. */}
+          {facts.verified && <SealCheck size={12} />}
+          {facts.verified ? (
+            <>
+              {t.verifiedOrganisation} <span>{facts.verifiedBy === "mitidErhverv" ? t.viaErhverv : t.viaTheta}</span>
+            </>
+          ) : (
+            t.unverifiedOrganisation
+          )}
         </span>
-      ) : (
-        // Read-only for now (no two-step, or nobody verified behind it): no tick.
-        <span className="inline-flex w-fit items-center whitespace-nowrap rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
-          {t.unverifiedOrganisation}
+        <span className="font-mono font-normal wrap-anywhere">
+          {facts.officialName}
+          {facts.cvr && ` · ${t.cvr(facts.cvr)}`}
         </span>
-      )}
-      <span className="text-sm text-muted-foreground">
-        {facts.officialName}
-        {facts.cvr && <span>{` · ${t.cvr(facts.cvr)}`}</span>}
       </span>
     </div>
   );
