@@ -259,13 +259,12 @@ function Info({ id, c }: { id: number; c: NonNullable<ReturnType<typeof useConve
                 onChange={onToggleChatNotifications}
               />
             )}
-            {/* Muted, the chat sends no card pushes either: faded and still, with why under it. Its value stays as set. */}
+            {/* Muted, the chat sends no card pushes either: the hint says so. Still changeable, as on the web, so it can be set for when the mute ends. */}
             {c.postCardPush != null && (
               <SwitchRow
                 label={tm.postCardPush}
                 hint={muted ? tm.postCardPushNotInEffect : undefined}
                 value={c.postCardPush}
-                disabled={muted}
                 onChange={onTogglePostCardPush}
               />
             )}
