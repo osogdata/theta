@@ -477,8 +477,9 @@ describe("a passkey as a factor", () => {
     });
     expect(res.statusCode, res.body).toBe(201);
     expect(res.json().data.recoveryCodes).toHaveLength(10);
-    // Spent: the same code proves nothing again.
+    // Spent: the same code proves nothing again, once the proof's 15 minutes are over.
     await admin`DELETE FROM two_step_factors WHERE user_id = ${user.id}`;
+    await admin`UPDATE sessions SET setup_proven_at = now() - interval '16 minutes' WHERE user_id = ${user.id}`;
     clearSessionCache();
     expect(errorOf(await askCreate(cookie, { emailCode: code }))?.fields?.[0]?.path).toBe("emailCode");
   });

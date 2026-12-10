@@ -14,7 +14,13 @@
 --    `app_admin_reset_two_step` (same signatures and RETURNS; bodies from
 --    0200 and 0201 otherwise unchanged).
 --
--- 3. `users.two_step_offer_dismissals` / `two_step_offer_dismissed_at`: how
+-- 3. `sessions.setup_proven_at`: when this session last gave the account's
+--    proof (password or mailed code) on a setup route. The setup asks no
+--    proof again within 15 minutes of it or of the session's sign-in, so the
+--    wizard's several calls do not each spend a mailed code. Written only by
+--    an accepted proof.
+--
+-- 4. `users.two_step_offer_dismissals` / `two_step_offer_dismissed_at`: how
 --    often, and when last, the person pressed "Ikke nu" on the offer after
 --    sign-in (`Me.twoStepOffer`): shown again 30 days later, never after two.
 --
@@ -27,6 +33,8 @@ ALTER TABLE "two_step_factors" ADD COLUMN IF NOT EXISTS "setup_session_id" bigin
 ALTER TABLE "two_step_factors" DROP CONSTRAINT IF EXISTS "two_step_factors_setup_session_id_sessions_id_fk";--> statement-breakpoint
 ALTER TABLE "two_step_factors" ADD CONSTRAINT "two_step_factors_setup_session_id_sessions_id_fk" FOREIGN KEY ("setup_session_id") REFERENCES "public"."sessions"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "two_step_factors_setup_session_id_idx" ON "two_step_factors" USING btree ("setup_session_id") WHERE "two_step_factors"."setup_session_id" IS NOT NULL;--> statement-breakpoint
+
+ALTER TABLE "sessions" ADD COLUMN IF NOT EXISTS "setup_proven_at" timestamp with time zone;--> statement-breakpoint
 
 ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "two_step_offer_dismissals" smallint DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "two_step_offer_dismissed_at" timestamp with time zone;--> statement-breakpoint

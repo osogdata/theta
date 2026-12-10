@@ -31,6 +31,7 @@ import {
 import {
   OFFER_AGAIN_AFTER_MS,
   OFFER_MOST_DISMISSALS,
+  SETUP_WINDOW_MS,
   SETUP_WITHOUT_PROOF_MS,
   twoStepLive,
 } from "../../modules/two-step/policy.ts";
@@ -115,11 +116,13 @@ const challengeExpiry = (): Date => new Date(Date.now() + CHALLENGE_TTL_MS);
 
 /**
  * "ER DET DIG?" Turning two-step on asks the account's proof only of a
- * session that signed in more than 15 minutes ago: its OWN sign-in
- * (`sessions.created_at`), which nothing later moves.
+ * session whose OWN sign-in (`sessions.created_at`) and last accepted setup
+ * proof (`sessions.setup_proven_at`) are both more than 15 minutes ago. One
+ * proof covers the wizard's calls for 15 minutes, so a mailed code is not
+ * asked for again on each.
  */
 async function setupNeedsProof(ctx: DataContext, request: FastifyRequest, userId: number): Promise<boolean> {
-  const at = await sessionsRepo.signedInAt(ctx, userId, sessionIdOf(request));
+  const at = await sessionsRepo.setupProvenSince(ctx, userId, sessionIdOf(request));
   return at === null || Date.now() - at.getTime() > SETUP_WITHOUT_PROOF_MS;
 }
 
@@ -258,7 +261,8 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       "from this session (nothing is mailed or changed before). It needs the " +
       "account's proof (`currentPassword`, or `emailCode` for an account with " +
       "no password) when `GET /me/two-step` says `setupProofRequired`, and " +
-      "none (`{}`) otherwise. A factor added while two-step is on is active at " +
+      "none (`{}`) otherwise; an accepted proof covers this session's setup " +
+      "calls for 15 minutes. A factor added while two-step is on is active at " +
       "once, needs a step-up instead, counts this session as verified and " +
       "mails the account. A wrong code or an expired setup is a `422`.",
     status: 201,
@@ -284,10 +288,13 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
 
       const name = body.name ?? t(twoStepMessages).totpName;
       const done = await request.data(async (ctx) => {
+        await twoStepRepo.lockSetup(ctx, user.id);
         // RETURNED, NOT THROWN: a wrong code's count has to commit.
         if (code !== null && !(await spendAccountCode(ctx, user.id, "account_proof", code))) {
           return "wrongProof" as const;
         }
+        if (proof) await sessionsRepo.markSetupProven(ctx, user.id, sessionId);
+        // Read under the lock: an activation elsewhere has committed or waits.
         const first = !(await sessionsRepo.hasTwoStep(ctx, user.id));
         // Two-step came on since the read above (another tab): a step-up, as for any later factor.
         if (!first && !enrolled) requireFreshTwoStep(request);
@@ -325,7 +332,9 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       "for a first factor while `GET /me/two-step` says `setupProofRequired`, " +
       "`currentPassword` (or `emailCode` for an account with no password, " +
       "spent here), each a field-level `422` when wrong; on a session signed " +
-      "in within 15 minutes the body is `{}`. A first factor drops a setup " +
+      "in, or proven here or at the confirm, within 15 minutes the body is " +
+      "`{}`. An accepted proof covers this session's setup calls for 15 " +
+      "minutes. A first factor drops a setup " +
       "left unfinished. While two-step is on: `403 twoStepStepUpRequired` when this " +
       "session has not passed it in 15 minutes, and the body is `{}`. " +
       "`403 forbidden` before `THETA_TWO_STEP_FROM` for anyone but staff. " +
@@ -345,6 +354,7 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       const options = await request.data(async (ctx) => {
         // RETURNED, NOT THROWN: a wrong code's count has to commit.
         if (code !== null && !(await spendAccountCode(ctx, user.id, "account_proof", code))) return null;
+        if (proof) await sessionsRepo.markSetupProven(ctx, user.id, sessionId);
         if (!enrolled) await twoStepRepo.discardSetup(ctx, user.id);
         const existing = await twoStepRepo.listPasskeys(ctx, user.id);
         const created = await registrationOptions({ id: user.id, email: user.email, name: displayName(user) }, existing);
@@ -405,6 +415,8 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
 
       const name = body.name ?? t(twoStepMessages).passkeyName;
       const done = await request.data(async (ctx) => {
+        await twoStepRepo.lockSetup(ctx, user.id);
+        // Read under the lock: an activation elsewhere has committed or waits.
         const first = !(await sessionsRepo.hasTwoStep(ctx, user.id));
         // Two-step came on since the read above (another tab): a step-up, as for any later factor.
         // Untested: the window is between two transactions of one request, which no test can enter.
@@ -437,16 +449,30 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       "session counts as verified (it just proved the factor), every other " +
       "session of the account becomes pending (not signed out), and the " +
       "account is mailed. `409 conflict` when this session has no waiting " +
-      "factor (never made here, or replaced by a newer setup: start again). " +
-      "Answers `GET /me/two-step`.",
+      "factor (never made here, replaced by a newer setup, or made more than " +
+      "15 minutes ago, which is then dropped with its codes: start again), " +
+      "or when two-step is already on. Answers `GET /me/two-step`.",
     response: { data: TwoStepSchema },
     handler: async (request) => {
       const user = request.requireUser();
       if (!mayEnrol(user)) throw new Problem("forbidden", { message: t(twoStepMessages).enrolNotOpen });
       const sessionId = sessionIdOf(request);
       const on = await request.data(async (ctx) => {
-        const [factor] = await twoStepRepo.activateSetup(ctx, user.id, sessionId);
-        if (!factor) return false;
+        await twoStepRepo.lockSetup(ctx, user.id);
+        // On already (another session's setup): nothing to turn on, and no second mail.
+        if (await sessionsRepo.hasTwoStep(ctx, user.id)) return false;
+        /**
+         * Only a factor made within the setup's 15 minutes (the enrolment
+         * token's): its making was the proof. An older one is a setup left
+         * lying, and activating it would hand an old session a fresh stamp
+         * with no proof at all. RETURNED, NOT THROWN, so dropping it commits.
+         */
+        const since = new Date(Date.now() - SETUP_WINDOW_MS);
+        const [factor] = await twoStepRepo.activateSetup(ctx, user.id, sessionId, since);
+        if (!factor) {
+          await twoStepRepo.dropStaleSetup(ctx, user.id, sessionId, since);
+          return false;
+        }
         await turnOnTwoStep(ctx, request, user, sessionId, factor.kind);
         return true;
       });

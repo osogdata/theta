@@ -56,9 +56,10 @@ export const TwoStepSchema = z
     /**
      * Turning it on asks the account's proof first ("Er det dig?":
      * `currentPassword`, or `emailCode` for an account with no password):
-     * this session signed in more than 15 minutes ago. False, the first
-     * factor's setup takes `{}`. Always false while `enabled` (adding a
-     * factor then asks a step-up).
+     * this session signed in, and last gave that proof to a setup route,
+     * more than 15 minutes ago. False, the first factor's setup takes `{}`:
+     * one accepted proof covers the wizard's calls for 15 minutes. Always
+     * false while `enabled` (adding a factor then asks a step-up).
      */
     setupProofRequired: z.boolean(),
   })
