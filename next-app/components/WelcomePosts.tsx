@@ -18,6 +18,8 @@ import { cookedToPlainText } from "@/lib/processCooked";
 import { PROFILE_COVER_ASPECT_CLASS } from "@/lib/coverAspect";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/welcomePosts";
+import orgMessages from "@/lib/i18n/messages/organisations";
+import { TWO_STEP_SETTINGS } from "@/components/VerificationSheet";
 import cGroup from "@/lib/i18n/messages/cGroup";
 import profileMessages from "@/lib/i18n/messages/profile";
 import gate from "@/lib/i18n/messages/verificationGate";
@@ -44,6 +46,8 @@ import { ThetaMark } from "./ThetaMark";
  */
 export function WelcomePosts({ profile, at }: { profile: UserProfile; at: string }) {
   useMarkWelcomedOnShow();
+  // An organisation's account (drizzle/0202): no MitID and no groups to join, so its own post only.
+  if (profile.organisation) return <OrganisationWelcomePost profile={profile} at={at} />;
   return (
     <>
       <WelcomePost profile={profile} at={at} />
@@ -86,6 +90,48 @@ function WelcomePost({ profile, at }: { profile: UserProfile; at: string }) {
         <div className="mt-4 flex flex-col gap-1">
           <ProfileCard profile={profile} />
           {!verified && <MitidAsk />}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+/**
+ * "Kom godt i gang" for an ORGANISATION's own account: its profile, how it
+ * comes to write (a group admin invites it), and two-step in MitID's place,
+ * which is what makes it able to write. Not "Anbefalede grupper": it cannot
+ * be an ordinary member of one.
+ */
+function OrganisationWelcomePost({ profile, at }: { profile: UserProfile; at: string }) {
+  const t = useT(m);
+  const to = useT(orgMessages);
+  const { verification } = useVerificationGate();
+  return (
+    <article className="bg-surface rounded-card border border-border max-sm:border-feed-edge">
+      <div className="px-gutter pt-4 pb-4">
+        <div className="flex items-center gap-2.5">
+          <TeamAvatar />
+          <div className="flex-1 min-w-0 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="font-semibold text-foreground text-sm truncate py-1">{t.team}</span>
+            <TimeAgo date={at} />
+          </div>
+        </div>
+        <h2 className="text-base font-semibold text-foreground mt-2 [font-family:var(--font-inter)]">{t.welcomeTitle}</h2>
+        <div className="text-muted-foreground text-content mt-2 leading-relaxed space-y-[1lh]">
+          <p>{to.welcomeHello(profile.name ?? "")}</p>
+          <p>{to.welcomeHow}</p>
+        </div>
+        <div className="mt-4 flex flex-col gap-1">
+          <ProfileCard profile={profile} />
+          {!verification?.isVerified && (
+            <Link
+              href={TWO_STEP_SETTINGS}
+              className="block rounded-xl bg-highlight-muted p-5 text-sm text-foreground transition-[filter] hover:brightness-95 forced-colors:border forced-colors:border-[color:LinkText]"
+            >
+              <span className="block font-semibold">{to.setUpTwoStep}</span>
+              <span className="block mt-1">{to.twoStepAskBody}</span>
+            </Link>
+          )}
         </div>
       </div>
     </article>

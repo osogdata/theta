@@ -24,6 +24,27 @@ export function OrganisationBadge({ className = "" }: { className?: string }) {
 }
 
 /**
+ * THE HEADER AVATAR'S CORNER for an organisation's own account: a small
+ * building, so whoever is signed in sees at a glance they act as the
+ * organisation. Decorative; the menu's own label says who is signed in.
+ */
+export function OrganisationAvatarCorner() {
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-surface forced-colors:border forced-colors:border-[color:CanvasText]"
+    >
+      <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" />
+        <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" />
+        <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" />
+        <path d="M10 6h4M10 10h4M10 14h4M10 18h4" />
+      </svg>
+    </span>
+  );
+}
+
+/**
  * THE PROFILE'S AND THE HOVER CARD'S BLOCK: "Verificeret organisation" with
  * where it came from, then the official name and the CVR number. The display
  * name is the organisation's own choice; these two are what was checked.
