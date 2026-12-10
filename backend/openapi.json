@@ -20270,6 +20270,60 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 9007199254740991
+                },
+                "groupCount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "dmMessageCount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "totals": {
+                  "type": "object",
+                  "properties": {
+                    "userCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "groupCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "postCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "commentCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "eventCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "dmMessageCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "userCount",
+                    "groupCount",
+                    "postCount",
+                    "commentCount",
+                    "eventCount",
+                    "dmMessageCount"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -20277,7 +20331,10 @@
                 "userCount",
                 "postCount",
                 "commentCount",
-                "eventCount"
+                "eventCount",
+                "groupCount",
+                "dmMessageCount",
+                "totals"
               ],
               "additionalProperties": false
             }

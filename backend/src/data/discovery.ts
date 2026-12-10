@@ -452,29 +452,72 @@ export async function adminTotals(ctx: DataContext): Promise<AdminTotals> {
   };
 }
 
+/** One day of the dashboard's charts: what was new that day, and the total at its end. */
+export interface AdminActivityDay {
+  date: string;
+  users: number;
+  groups: number;
+  posts: number;
+  comments: number;
+  events: number;
+  dmMessages: number;
+  totals: {
+    users: number;
+    groups: number;
+    posts: number;
+    comments: number;
+    events: number;
+    dmMessages: number;
+  };
+}
+
+/**
+ * `app_admin_stat_activity_totals` (drizzle/0195), which replaced
+ * `app_admin_stat_activity`: the day's new rows AND the running total as of
+ * the day's end, per kind, so the dashboard can draw cumulative lines whose
+ * last point is the figure on the card above them.
+ */
 export async function adminActivity(
   ctx: DataContext,
   days: number,
-): Promise<
-  { date: string; users: number; posts: number; comments: number; events: number }[]
-> {
+): Promise<AdminActivityDay[]> {
   const rows = await ctx.tx.execute<{
     day: string;
     user_count: string;
+    group_count: string;
     post_count: string;
     comment_count: string;
     event_count: string;
+    dm_message_count: string;
+    user_total: string;
+    group_total: string;
+    post_total: string;
+    comment_total: string;
+    event_total: string;
+    dm_message_total: string;
   }>(
-    sql`SELECT day::text AS day, user_count, post_count, comment_count, event_count
-          FROM app_admin_stat_activity(${days})`,
+    sql`SELECT day::text AS day,
+               user_count, group_count, post_count, comment_count, event_count, dm_message_count,
+               user_total, group_total, post_total, comment_total, event_total, dm_message_total
+          FROM app_admin_stat_activity_totals(${days})`,
   );
 
   return rows.map((row) => ({
     date: row.day,
     users: Number(row.user_count),
+    groups: Number(row.group_count),
     posts: Number(row.post_count),
     comments: Number(row.comment_count),
     events: Number(row.event_count),
+    dmMessages: Number(row.dm_message_count),
+    totals: {
+      users: Number(row.user_total),
+      groups: Number(row.group_total),
+      posts: Number(row.post_total),
+      comments: Number(row.comment_total),
+      events: Number(row.event_total),
+      dmMessages: Number(row.dm_message_total),
+    },
   }));
 }
 
