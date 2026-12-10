@@ -213,8 +213,11 @@ async function prepareRaster(
   const cap = cfg.UPLOADS_MAX_IMAGE_DIMENSION;
   const oversized = cap > 0 && Math.max(width, pageHeightOf(meta, height)) > cap;
 
+  // `comments` are PNG text chunks, where some tools (ImageMagick's
+  // "Raw profile type exif") put a photo's EXIF, GPS included.
   const hasMetadata = Boolean(
-    meta.exif || meta.icc || meta.iptc || meta.xmp || (meta.orientation ?? 1) !== 1,
+    meta.exif || meta.icc || meta.iptc || meta.xmp || meta.comments?.length ||
+      (meta.orientation ?? 1) !== 1,
   );
 
   // Store the ORIGINAL BYTES unless something actually has to change. A

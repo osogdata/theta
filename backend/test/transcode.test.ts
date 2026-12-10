@@ -394,7 +394,7 @@ describe("ffmpegArgs — the two commands, §3.1", () => {
   it("copies streams and moves the moov atom for a remux", () => {
     const args = ffmpegArgs("/in.mp4", "/out.mp4", "remux");
     expect(args.join(" ")).toBe(
-      "-nostdin -y -i /in.mp4 -c copy -movflags +faststart /out.mp4",
+      "-nostdin -y -i /in.mp4 -map_metadata:g -1 -c copy -movflags +faststart /out.mp4",
     );
   });
 
@@ -419,6 +419,8 @@ describe("ffmpegArgs — the two commands, §3.1", () => {
     expect(line).toContain("-threads 6 -i /in.mov");
     // The `?` is load-bearing: without it a silent clip fails the whole job.
     expect(args).toContain("0:a:0?");
+    // A phone's filming location is a file tag, and ffmpeg copies those.
+    expect(line).toContain("-map_metadata:g -1");
     // An SDR encode is not tone-mapped: only HDR clips pay for that.
     expect(line).not.toContain("tonemap");
   });

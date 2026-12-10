@@ -150,6 +150,33 @@ suite("ffmpeg, for real (skipped when the binary is absent)", () => {
   });
 
   /**
+   * A phone writes where a clip was filmed into the file's own tags (iPhone:
+   * the ISO6709 key; Android: ©xyz, read as `location`), and ffmpeg copies
+   * file tags by default. Neither command may carry them into what we serve.
+   */
+  it("drops the filming location on both commands", async () => {
+    const source = await makeSource("located.mov", [
+      "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+      "-metadata", "location=+55.6761+012.5683/",
+      "-metadata", "com.apple.quicktime.location.ISO6709=+55.6761+012.5683+010.000/",
+      "-movflags", "use_metadata_tags",
+    ]);
+    const tags = async (path: string) => {
+      const { stdout } = await run("ffprobe", [
+        "-v", "error", "-show_entries", "format_tags", "-of", "json", path,
+      ]);
+      return Object.keys(JSON.parse(stdout).format?.tags ?? {});
+    };
+    expect((await tags(source)).some((k) => k.includes("location"))).toBe(true);
+
+    for (const plan of ["remux", "encode"] as const) {
+      const out = join(dir, `located-${plan}.mp4`);
+      await ffmpegTools().transcode(source, out, plan);
+      expect((await tags(out)).filter((k) => k.includes("location"))).toEqual([]);
+    }
+  });
+
+  /**
    * The command from §3.1, run. A source that is deliberately WRONG in three
    * ways at once — MPEG-4 Part 2 video, MP3 audio, and 2560 px wide, over the
    * D5 cap — has to come back H.264/AAC at 1920.
