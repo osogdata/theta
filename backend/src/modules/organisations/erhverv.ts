@@ -126,7 +126,25 @@ export async function verifyErhvervToken(
     : null;
   if (!claims) throw new Problem("validationFailed", { message: t(messages).erhvervUnverifiable });
   const facts = erhvervFacts(claims);
-  if (!facts) throw new Problem("validationFailed", { message: t(messages).erhvervNotBusiness });
+  if (!facts) {
+    // What came, never a person's values: the claim NAMES, the login's kind, and
+    // the shape of the business claims. How a refused business login is debugged.
+    const c = claims as Record<string, unknown>;
+    request.log.warn(
+      {
+        erhverv: {
+          claims: Object.keys(c).sort(),
+          acr: typeof c.acr === "string" ? c.acr : null,
+          amr: Array.isArray(c.amr) ? c.amr : null,
+          cvrShape: typeof c.cvrNumberIdentifier === "string" ? (/^[0-9]{8}$/.test(c.cvrNumberIdentifier.trim()) ? "8digits" : "other") : typeof c.cvrNumberIdentifier,
+          employee: c.employee === undefined ? null : String(c.employee),
+          companySignatory: c.companySignatory === undefined ? null : String(c.companySignatory),
+        },
+      },
+      "MitID Erhverv login refused: not a business login",
+    );
+    throw new Problem("validationFailed", { message: t(messages).erhvervNotBusiness });
+  }
   return {
     cvr: facts.cvr,
     officialName: facts.officialName,
