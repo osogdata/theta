@@ -6,17 +6,16 @@ import type { TwoStep } from "@/lib/api/twoStep";
 import { useOneAtATime, usePasskeyChallenge, useVerifyTwoStep } from "@/lib/hooks/useTwoStep";
 import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
-import { CodeBoxes } from "@/app/login/CodeBoxes";
 import { AUTH_INTRO, buttonClass, ghostButtonClass, secondaryButtonClass } from "@/app/login/AuthCard";
 import { SUPPORT_EMAIL } from "@/lib/support";
-import { keepCodesLeft } from "@/lib/twoStep";
+import { keepCodesLeft, readTwoStepCode } from "@/lib/twoStep";
 import { getPasskey, passkeyCancelled, passkeysSupported } from "@/lib/webauthn";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/twoStep";
 import common from "@/lib/i18n/messages/common";
 
-/** `code`: the authenticator app. `help`: "Kan du ikke bruge …?" and what is left. */
-export type TwoStepView = "passkey" | "code" | "recovery" | "help";
+/** `code`: the app's code or a recovery code, in one field. `help`: "Kan du ikke bruge …?" and what is left. */
+export type TwoStepView = "passkey" | "code" | "help";
 
 /** A challenge is good for five minutes; older than this, a new one is fetched. */
 const CHALLENGE_FRESH_MS = 4.5 * 60_000;
@@ -26,10 +25,10 @@ const canUsePasskey = (methods: TwoStep["methods"]) => methods.passkey && passke
 
 /**
  * Where a challenge starts: a passkey if there is one this browser can use,
- * else the app's code, else a recovery code, else the help.
+ * else the code field (the app's code or a recovery code), else the help.
  */
 export function firstView(methods: TwoStep["methods"]): TwoStepView {
-  return canUsePasskey(methods) ? "passkey" : methods.totp ? "code" : methods.recoveryCode ? "recovery" : "help";
+  return canUsePasskey(methods) ? "passkey" : methods.totp || methods.recoveryCode ? "code" : "help";
 }
 
 /**
@@ -75,6 +74,7 @@ export function TwoStepChallenge({
   const t = useT(m);
   const tc = useT(common);
   const headingId = useId();
+  const hintId = useId();
   const [code, setCode] = useState("");
   const verify = useVerifyTwoStep();
   const once = useOneAtATime();
@@ -135,11 +135,18 @@ export function TwoStepChallenge({
     onView(next);
   };
 
-  const submit = (method: "totp" | "recoveryCode") => {
-    if (verify.isPending) return;
+  /**
+   * ONE FIELD (decision 9): six digits are the app's and go at once; a
+   * recovery code goes with the button. What was typed is read as it is
+   * sent (`readTwoStepCode`).
+   */
+  const submit = (typed: string) => {
+    const read = readTwoStepCode(typed);
+    if (verify.isPending || !read) return;
+    const { method } = read;
     once((done) =>
       verify.mutate(
-        { method, code: code.trim() },
+        { method, code: read.code },
         {
           onSuccess: (passed) => {
             if (method === "recoveryCode" && passed.recoveryCodesLeft !== null) keepCodesLeft(passed.recoveryCodesLeft);
@@ -172,7 +179,7 @@ export function TwoStepChallenge({
           {methods.recoveryCode && (
             <section className="space-y-3">
               <p className={AUTH_INTRO}>{t.helpIntro}</p>
-              <button type="button" onClick={() => go("recovery")} className={secondaryButtonClass}>
+              <button type="button" onClick={() => go("code")} className={secondaryButtonClass}>
                 {t.useRecoveryCode}
               </button>
             </section>
@@ -214,14 +221,9 @@ export function TwoStepChallenge({
           {t.usePasskey}
         </button>
       )}
-      {view !== "code" && methods.totp && (
+      {view !== "code" && (methods.totp || methods.recoveryCode) && (
         <button type="button" onClick={() => go("code")} className={linkButton}>
-          {t.useApp}
-        </button>
-      )}
-      {view !== "recovery" && methods.recoveryCode && (
-        <button type="button" onClick={() => go("recovery")} className={linkButton}>
-          {t.useRecoveryCode}
+          {methods.totp ? t.useApp : t.useRecoveryCode}
         </button>
       )}
       <button type="button" onClick={() => go("help")} className={linkButton}>
@@ -267,39 +269,46 @@ export function TwoStepChallenge({
     );
   }
 
-  const recovery = view === "recovery";
+  const intro =
+    codeIntro ?? (methods.totp && methods.recoveryCode ? t.codeIntroBoth : methods.totp ? t.codeIntro : t.recoveryIntro);
   return (
     <>
-      {heading(recovery ? t.recoveryHeading : codeHeading, headingId)}
-      <p className={AUTH_INTRO}>{recovery ? t.recoveryIntro : (codeIntro ?? t.codeIntro)}</p>
+      {heading(codeHeading, headingId)}
+      <p className={AUTH_INTRO}>{intro}</p>
       <form
-        key={view}
         onSubmit={(e) => {
           e.preventDefault();
-          submit(recovery ? "recoveryCode" : "totp");
+          submit(code);
         }}
         className="mt-6 space-y-6"
       >
-        <Field label={recovery ? t.recoveryLabel : t.codeLabel} error={error}>
-          {(field) =>
-            recovery ? (
+        <Field label={t.codeFieldLabel} error={error}>
+          {(field) => (
+            <>
               <Input
                 {...field}
+                aria-describedby={[field["aria-describedby"], hintId].filter(Boolean).join(" ")}
                 ref={inputRef}
                 type="text"
-                autoComplete="off"
+                autoComplete="one-time-code"
                 autoCapitalize="none"
+                autoCorrect="off"
                 spellCheck={false}
                 maxLength={32}
                 required
                 value={code}
-                onChange={(e) => setCode(e.target.value)}
+                onChange={(e) => {
+                  setCode(e.target.value);
+                  if (readTwoStepCode(e.target.value)?.complete) submit(e.target.value);
+                }}
                 disabled={verify.isPending}
+                className="tracking-[0.15em]"
               />
-            ) : (
-              <CodeBoxes {...field} ref={inputRef} value={code} onChange={setCode} disabled={verify.isPending} />
-            )
-          }
+              <p id={hintId} className="mt-1 text-xs text-muted-foreground">
+                {methods.totp ? t.codeHint : t.recoveryHint}
+              </p>
+            </>
+          )}
         </Field>
         <button type="submit" disabled={verify.isPending} className={buttonClass}>
           {verify.isPending ? t.checking : tc.continue}
