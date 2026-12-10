@@ -80,7 +80,9 @@ async function batch(
   for (let attempt = 1; ; attempt++) {
     const start = performance.now();
     try {
-      const [row] = await sql.begin(async (tx) => {
+      // READ COMMITTED, whatever the role's default: the batch's second
+      // statement must see messages committed after its first (0194).
+      const [row] = await sql.begin("isolation level read committed", async (tx) => {
         // Never queue long behind the serving build while holding seats.
         await tx`SET LOCAL lock_timeout = '2s'`;
         return tx<{ removed: number; told: number; dismissed: number }[]>`
@@ -156,7 +158,11 @@ async function main(): Promise<number> {
   const sql = postgres(url, { max: 1, onnotice: () => {}, ssl: databaseSsl() });
   try {
     const [cutoff] = await sql<{ at: Date }[]>`SELECT app_group_chat_opt_in_cutoff() AS at`;
-    console.log(`group-chat-opt-in-trim: seats from before ${cutoff!.at.toISOString()} (0194's cutoff)`);
+    if (!cutoff?.at) {
+      console.error("group-chat-opt-in-trim: 0194's cutoff is not set (a database that ran an earlier 0194, or 0194 applied by hand without its last statement)");
+      return 1;
+    }
+    console.log(`group-chat-opt-in-trim: seats from before ${cutoff.at.toISOString()} (0194's cutoff)`);
     if (values["dry-run"]) {
       const plan = await trimPlan(sql);
       const seats = plan.reduce((n, c) => n + c.seats, 0);
