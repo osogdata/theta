@@ -32,6 +32,10 @@ import { type JobPool, type PoolOptions, reportJobFailure, startJobPool } from "
 const RETIRED_SCHEDULES: readonly string[] = [
   // Ruling O-23 removed the fediverse feature. This polled every 20 minutes.
   "theta.fediverse-fetch",
+  // Read every open linked feedback's Linear issue every 15 minutes, one
+  // request per issue, and ran into Linear's rate limit. The admin's
+  // "Synkronisér" button still runs the same pass on demand.
+  "theta.feedback-linear-sync",
 ];
 import { notificationsConfig } from "./config.ts";
 import {

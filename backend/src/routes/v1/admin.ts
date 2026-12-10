@@ -1736,7 +1736,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         }),
       );
 
-      // The same pass the 15-minute job runs (modules/feedback/linear-sync.ts):
+      // The same pass the retired 15-minute job ran (modules/feedback/linear-sync.ts):
       // one Linear read per ISSUE however many rows share it, completed →
       // solved + `fixed_at`, canceled → ignored, an unreadable issue skipped.
       const { moved, skipped } = await syncLinearStates({

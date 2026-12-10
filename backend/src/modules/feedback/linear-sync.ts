@@ -18,7 +18,8 @@ import type { LinearClient } from "./linear.ts";
  *   - IN: `syncLinearStates` reads each open row's issue and applies the
  *     terminal states: completed → solved AND `fixed_at` (which opens
  *     "Fikset – mangler svar"), canceled → ignored. Run by the admin's button
- *     and every 15 minutes by `theta.feedback-linear-sync`.
+ *     only: the 15-minute `theta.feedback-linear-sync` schedule is retired
+ *     (it hit Linear's rate limit).
  *
  * `runData` is how a caller opens a transaction: `request.data` in a route
  * (the admin's RLS viewer), `withSystemData` in the job.
