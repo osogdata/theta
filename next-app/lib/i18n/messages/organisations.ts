@@ -89,6 +89,9 @@ export default defineMessages({
     welcomeHow:
       "Organisationen skriver i de grupper, hvor den er administrator. En gruppes administrator inviterer den, og I svarer under Indstillinger → Organisationer. Før den kan skrive, skal totrinsbekræftelse være slået til.",
     twoStepAskBody: "Det tager et par minutter.",
+    // The profile's edit form, for an organisation's own account: one name, no halves.
+    profileName: "Navn",
+    profileNameHint: "Det navn, organisationen vises med. Det officielle navn og CVR-nummeret står altid på profilen.",
     invitesTitle: "Grupper, der spørger",
     invitesNone: "Ingen grupper har bedt organisationen om at blive administrator.",
     inviteFrom: (group: string) => `${group} beder organisationen om at blive administrator.`,
@@ -193,6 +196,8 @@ export default defineMessages({
     welcomeHow:
       "The organisation writes in the groups where it is an admin. A group's admin invites it, and you answer under Settings → Organisations. Before it can write, two-step verification must be on.",
     twoStepAskBody: "It takes a couple of minutes.",
+    profileName: "Name",
+    profileNameHint: "The name the organisation is shown with. The official name and the CVR number always show on the profile.",
     invitesTitle: "Groups asking",
     invitesNone: "No groups have asked the organisation to be an admin.",
     inviteFrom: (group: string) => `${group} asks the organisation to be an admin.`,
@@ -294,6 +299,8 @@ export default defineMessages({
     welcomeHow:
       "The organisation writes in the groups where it is an admin. A group's admin invites it, and you answer under Settings → Organisations. Before it can write, two-step verification must be on.",
     twoStepAskBody: "It takes a couple of minutes.",
+    profileName: "Name",
+    profileNameHint: "The name the organisation is shown with. The official name and the CVR number always show on the profile.",
     invitesTitle: "Groups asking",
     invitesNone: "No groups have asked the organisation to be an admin.",
     inviteFrom: (group: string) => `${group} asks the organisation to be an admin.`,
@@ -386,6 +393,8 @@ export default defineMessages({
     "welcomeHello",
     "welcomeHow",
     "twoStepAskBody",
+    "profileName",
+    "profileNameHint",
     "invitesTitle",
     "invitesNone",
     "inviteFrom",
