@@ -87,6 +87,8 @@ afterEach(() => {
   // A failed test's fake passkeys must not reach the next one.
   Reflect.deleteProperty(window, "PublicKeyCredential");
   Reflect.deleteProperty(navigator, "credentials");
+  // jsdom keeps one history for the file: the next test opens on a fresh entry, not one a wizard left at Trin 2.
+  window.history.replaceState(null, "");
 });
 afterAll(() => server.close());
 
@@ -330,6 +332,13 @@ describe("turning two-step on", () => {
     await screen.findByRole("heading", { name: "Totrinsbekræftelse er slået til" });
     window.history.back();
     await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/admin"));
+  });
+
+  it("leaves when Back from the page after Færdig lands on the wizard again", async () => {
+    nav.params = new URLSearchParams("redirect=/feed");
+    window.history.pushState({ twoStepSetup: "done", twoStepPushed: true }, "");
+    render(wrap(<TwoStepSetupPage />));
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/feed"));
   });
 
   it("says a closed passkey prompt, and stores nothing", async () => {
