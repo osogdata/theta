@@ -55,6 +55,15 @@ vi.mock("@/app/beskeder/ConversationMenu", () => ({
   ),
 }));
 
+// Its own business (LeaveGroupChatButton.test): here, where the bar puts it.
+vi.mock("@/app/beskeder/LeaveGroupChatButton", () => ({
+  LeaveGroupChatButton: ({ conversation }: { conversation: Conversation }) => (
+    <button type="button" data-testid="leave" data-id={conversation.id}>
+      Forlad chatten
+    </button>
+  ),
+}));
+
 import GroupChatPage from "../page";
 
 function group(overrides: Record<string, unknown> = {}) {
@@ -95,18 +104,22 @@ describe("GroupChatPage", () => {
     expect(thread).toHaveAttribute("data-id", "77");
     // The caret stays where the reader put it: this is a page of the group.
     expect(thread).toHaveAttribute("data-autofocus", "false");
-    // The chat's bar: how many are in it, and the ⋯ with Forlad chatten, mute.
+    // The chat's bar: how many are in it, Forlad chatten in view, and the ⋯
+    // (mute, Forlad chatten too) after it.
     expect(screen.getByText("4 deltagere")).toBeInTheDocument();
-    expect(screen.getByTestId("menu")).toHaveAttribute("data-id", "77");
+    const leave = screen.getByTestId("leave");
+    expect(leave).toHaveAttribute("data-id", "77");
+    expect(leave.compareDocumentPosition(screen.getByTestId("menu")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The tab's name, for a screen reader landing here.
     expect(screen.getByRole("heading", { name: "Chat" })).toBeInTheDocument();
   });
 
-  it("has one bar in both states: how many are in it, and the ⋯ only once you are", async () => {
+  it("has one bar in both states: how many are in it, and Forlad chatten and the ⋯ only once you are", async () => {
     state.conversation = preview;
     await renderPage();
     expect(screen.getByText("4 deltagere")).toBeInTheDocument();
     expect(screen.queryByTestId("menu")).toBeNull();
+    expect(screen.queryByTestId("leave")).toBeNull();
   });
 
   /** One place on arrival, whatever came first: the tab row under the site header. */

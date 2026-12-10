@@ -13,7 +13,8 @@ import m from "@/lib/i18n/messages/dms";
  * (group chat opt-in). An active member of the group who has not joined reads
  * the chat; one press seats them, silently and caught up, and the answer puts
  * the composer here in place (`useJoinGroupChat`). Leaving again is "Forlad
- * chatten" in the chat's ⋯, also one press.
+ * chatten" beside the chat's ⋯ and in it (`LeaveGroupChatButton`), also one
+ * press.
  */
 export function JoinGroupChatBar({
   conversation,

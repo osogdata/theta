@@ -157,7 +157,7 @@ export function ConversationThread({
   /**
    * A GROUP CHAT JOINED OR LEFT WHERE IT STANDS (group chat opt-in): the
    * button pressed goes with the change — "Deltag i chatten" for the
-   * composer, "Forlad chatten" in a ⋯ that may have nothing left to offer —
+   * composer, "Forlad chatten" (beside the ⋯ or in it) for the join —
    * so focus goes to what took its place: the message field, or the join.
    * Derived during render, as `focusOnOpen` is, from the seat last seen.
    */

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/Input";
 import { Switch } from "@/components/ui/Switch";
 import {
   useLeaveConversation,
+  useLeaveGroupChat,
   useMuteConversation,
   useSetPostCardPush,
   useRenameConversation,
@@ -190,6 +191,7 @@ export function ConversationMenu({
 
   const mute = useMuteConversation(conversation.id);
   const leave = useLeaveConversation(conversation.id);
+  const leaveGroupChat = useLeaveGroupChat(conversation.id);
   const rename = useRenameConversation(conversation.id);
   const block = useBlockUser(conversation.id);
   const unblock = useUnblockUser();
@@ -286,17 +288,14 @@ export function ConversationMenu({
    * again is one press too, from the preview, so there is nothing to ask. The
    * server answers the preview, which goes in the cache, and the thread turns
    * into it where it stands — so `onGone` is not called: the frame stays.
+   * The same leave as the button beside the ⋯ (`LeaveGroupChatButton`).
    */
   async function handleLeaveGroupChat() {
     setMenuOpen(false);
     // The row pressed goes with the menu: back to ⋮, not to the page.
     triggerRef.current?.focus();
     setError(null);
-    try {
-      await leave.mutateAsync();
-    } catch {
-      setError(t.leaveFailed);
-    }
+    if (!(await leaveGroupChat.leave())) setError(t.leaveFailed);
   }
 
   async function handleRename() {

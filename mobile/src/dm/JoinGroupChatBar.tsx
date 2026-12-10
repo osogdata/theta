@@ -15,8 +15,8 @@ import type { Conversation } from "./types";
  * (group chat opt-in; the web's JoinGroupChatBar). An active member of the
  * group who has not joined reads the chat; one press seats them, silently and
  * caught up, and the answer puts the composer here in place
- * (`useJoinGroupChat`). Leaving again is "Forlad chatten" under Om samtalen,
- * also one press.
+ * (`useJoinGroupChat`). Leaving again is "Forlad chatten" in the chat's bar
+ * (`LeaveGroupChatButton`) and under Om samtalen, also one press.
  */
 export function JoinGroupChatBar({ conversation, bottomInset }: { conversation: Conversation; bottomInset: number }) {
   const t = useTheme();

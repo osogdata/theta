@@ -41,7 +41,7 @@ export function GroupChatExplainer() {
           {bar({ width: "50%", marginTop: 6 })}
           {bar({ width: "66%", marginTop: 6 })}
           <View style={[styles.foot, { borderTopColor: t.cardBorder }]}>
-            <View style={[styles.line, { backgroundColor: t.cardBorder }]} />
+            <View style={[styles.line, styles.half, { backgroundColor: t.switchOff }]} />
             <Text style={[styles.join, { backgroundColor: t.primarySolid, color: t.onPrimarySolid }]}>{tw.groupChatHowJoinButton}</Text>
           </View>
         </>
@@ -53,10 +53,10 @@ export function GroupChatExplainer() {
       frame: (
         <>
           {bar({ width: "66%" })}
-          <View style={[styles.bar, styles.mine, { backgroundColor: t.mineBubble }]} />
+          <View style={[styles.bar, styles.mine, { backgroundColor: t.primary }]} />
           {bar({ width: "50%", marginTop: 6 })}
           <View style={[styles.composer, { borderColor: t.cardBorder, backgroundColor: t.card }]}>
-            <View style={[styles.line, { backgroundColor: t.cardBorder }]} />
+            <View style={[styles.line, { backgroundColor: t.switchOff }]} />
             <View style={[styles.send, { backgroundColor: t.primary }]} />
           </View>
         </>
@@ -97,7 +97,8 @@ const styles = StyleSheet.create({
   bar: { height: 12, borderRadius: 6, opacity: 0.5 },
   mine: { width: "50%", alignSelf: "flex-end", marginTop: 6, opacity: 1 },
   foot: { marginTop: "auto", flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8 },
-  line: { height: 8, borderRadius: 4, flex: 1, maxWidth: "50%" },
+  line: { height: 8, borderRadius: 4, flex: 1, opacity: 0.5 },
+  half: { maxWidth: "50%" },
   join: { fontSize: 11, lineHeight: 16, fontWeight: "600", paddingHorizontal: 8, borderRadius: 8, overflow: "hidden" },
   composer: { marginTop: "auto", flexDirection: "row", alignItems: "center", gap: 8, borderWidth: StyleSheet.hairlineWidth, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4 },
   send: { width: 10, height: 10, borderRadius: 5 },

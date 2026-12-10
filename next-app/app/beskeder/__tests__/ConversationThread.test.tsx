@@ -12,10 +12,11 @@ import { ThetaError } from "@theta/api-client";
 // lib/hooks/__tests__/useConversationThread.test.tsx; this file stubs it, so
 // the hook hands back whatever the test set and `loadOlder` prepends the page
 // the test queued, exactly as the real one does before it resolves.
-const { loadOlderMock, markReadMock, joinMock, joinState, stub } = vi.hoisted(() => ({
+const { loadOlderMock, markReadMock, joinMock, leaveMock, joinState, stub } = vi.hoisted(() => ({
   loadOlderMock: vi.fn(),
   markReadMock: vi.fn(),
   joinMock: vi.fn(),
+  leaveMock: vi.fn(),
   joinState: { isPending: false, error: null as unknown },
   stub: {
     conversation: null as Conversation | null,
@@ -51,6 +52,8 @@ vi.mock("@/lib/hooks/useConversation", () => ({
     isError: joinState.error != null,
     error: joinState.error,
   }),
+  // "Forlad chatten" beside the ⋯ (LeaveGroupChatButton), drawn in the header.
+  useLeaveGroupChat: () => ({ leave: leaveMock, isPending: false }),
 }));
 
 const desktop = vi.hoisted(() => ({ is: false }));
@@ -61,6 +64,7 @@ vi.mock("@/lib/hooks/useIsDesktop", async (importOriginal) => ({
 }));
 
 import { ConversationThread, isNewsFor } from "../ConversationThread";
+import { LeaveGroupChatButton } from "../LeaveGroupChatButton";
 
 // A chat's "Anmeld" and "Om samtalen" go to their pages on a phone through
 // the router (OSO-1532); here there is no app router to ask.
@@ -869,6 +873,33 @@ describe("ConversationThread — a group chat's preview", () => {
     const join = screen.getByRole("button", { name: "Deltag i chatten" });
     expect(document.activeElement).toBe(join);
     expect(screen.queryByRole("textbox", { name: COMPOSER })).toBeNull();
+    expect(screen.getByText("Du har forladt chatten").closest('[role="status"]')).not.toBeNull();
+  });
+
+  it("leaves from the header's Forlad chatten: the preview in place, said, focus on the way back in", async () => {
+    const seated = makeConversation({
+      isGroup: true,
+      group: preview().group,
+      can: { ...makeConversation().can, join: false },
+    });
+    stub.conversation = seated;
+    held([1, 2], null);
+    // What the leave answers: the preview, put in the conversation's cache.
+    leaveMock.mockReset().mockImplementation(async () => {
+      stub.conversation = preview();
+      return true;
+    });
+    const header = (c: Conversation) => <LeaveGroupChatButton conversation={c} />;
+    const { rerender } = render(<ConversationThread conversationId={1} renderHeader={header} />, { wrapper });
+    const leave = screen.getByRole("button", { name: "Forlad chatten" });
+    leave.focus();
+    fireEvent.click(leave);
+    await act(async () => {
+      rerender(<ConversationThread conversationId={1} renderHeader={header} />);
+    });
+    expect(leaveMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Forlad chatten" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Deltag i chatten" }));
     expect(screen.getByText("Du har forladt chatten").closest('[role="status"]')).not.toBeNull();
   });
 

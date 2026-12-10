@@ -1,7 +1,7 @@
 "use client";
 
 import { messageSearchKey } from "./useMessageSearch";
-import { useCallback, useLayoutEffect } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import {
   useMutation,
   useQuery,
@@ -875,6 +875,34 @@ function useConversationWrite(id: number, write: () => Promise<Conversation>) {
 
 export function useLeaveConversation(id: number) {
   return useConversationWrite(id, () => leaveConversation(id));
+}
+
+/**
+ * "Forlad chatten" on a group's own chat (group chat opt-in): one press, one
+ * request, no question, since joining again is one press from the preview.
+ * The server answers with the preview, which goes in the cache, and the thread
+ * turns into it where it stands (`ConversationThread` says so and puts focus
+ * on "Deltag i chatten"). The ⋯'s row and the button beside it
+ * (`LeaveGroupChatButton`) both leave through this. A press while a leave is
+ * on its way is ignored: `isPending` is only seen after the next render, and
+ * a double click lands both presses before it. Resolves `false` on a failure.
+ */
+export function useLeaveGroupChat(id: number) {
+  const { mutateAsync, isPending } = useLeaveConversation(id);
+  const sending = useRef(false);
+  const leave = useCallback(async () => {
+    if (sending.current) return true;
+    sending.current = true;
+    try {
+      await mutateAsync();
+      return true;
+    } catch {
+      return false;
+    } finally {
+      sending.current = false;
+    }
+  }, [mutateAsync]);
+  return { leave, isPending };
 }
 
 export function useRejoinConversation(id: number) {

@@ -15,13 +15,14 @@ import { ConversationThreadLoading } from "@/components/PageLoading";
 import { GROUP_TABS_ID } from "@/components/GroupHeader";
 import { ConversationThread } from "@/app/beskeder/ConversationThread";
 import { ConversationMenu } from "@/app/beskeder/ConversationMenu";
+import { LeaveGroupChatButton } from "@/app/beskeder/LeaveGroupChatButton";
 
 /**
  * THE GROUP'S CHAT TAB (group chat opt-in): the group's own chat, drawn inside
  * the group page, right after Opslag. Being in the group never seats you in
  * it: a member who has not joined reads along, with "Deltag i chatten" where
  * the composer would be (`ConversationThread`, `JoinGroupChatBar`); a member
- * who has joined writes, and "Forlad chatten" in the ⋯ turns the thread back
+ * who has joined writes, and "Forlad chatten" in the bar turns the thread back
  * into the preview where it stands. Joined, it is in Beskeder and the dock
  * too, as every conversation is.
  *
@@ -116,8 +117,9 @@ export default function GroupChatPage({ params }: { params: Promise<{ slug: stri
 
 /**
  * The chat's one bar, the same in both states so the thread under it never
- * moves: how many are in it, and — once you are — the ⋯ with "Forlad
- * chatten". A preview has nothing for a ⋯ to offer (`ConversationMenu`).
+ * moves: how many are in it, and — once you are — "Forlad chatten" and the
+ * ⋯ that has it too. A preview has nothing for either to offer
+ * (`ConversationMenu`, `LeaveGroupChatButton`).
  */
 function ChatBar({ conversationId }: { conversationId: number | null }) {
   const t = useT(dms);
@@ -127,7 +129,12 @@ function ChatBar({ conversationId }: { conversationId: number | null }) {
       <p className="text-xs text-subtle-foreground">
         {conversation && t.participantCount(conversation.participantCount)}
       </p>
-      {conversation && !conversation.preview && <ConversationMenu conversation={conversation} />}
+      {conversation && !conversation.preview && (
+        <div className="flex items-center gap-1">
+          <LeaveGroupChatButton conversation={conversation} />
+          <ConversationMenu conversation={conversation} />
+        </div>
+      )}
     </div>
   );
 }

@@ -3,6 +3,7 @@ import verificationMessages from "../i18n/messages/verification";
 import { gateBlocks } from "../verification/gate";
 import { ReadOnlyReplyBar } from "../verification/GatedField";
 import { JoinGroupChatBar } from "./JoinGroupChatBar";
+import { LeaveGroupChatButton, showsLeaveGroupChat } from "./LeaveGroupChatButton";
 import { useVerificationGate } from "../verification/useVerificationGate";
 import * as Haptics from "../ui/haptics";
 import { useAnnounceArrivals } from "../ui/LiveText";
@@ -201,12 +202,14 @@ export function ThreadScreen({
             <Ionicons name="ellipsis-horizontal-circle" size={26} color={t.primary} />
           </Pressable>
         );
-        // Without calls, exactly the header there was before them.
+        // Without calls or "Forlad chatten", exactly the header there was before them.
         return (
           <HeaderEnd>
-            {callButtons ? (
+            {callButtons || showsLeaveGroupChat(conversation) ? (
               <View style={styles.headerButtons}>
-                <HeaderCallButtons conversation={conversation} />
+                {callButtons && <HeaderCallButtons conversation={conversation} />}
+                {/* A group's own chat, once joined: leaving in view, not only in Om samtalen. */}
+                <LeaveGroupChatButton conversation={conversation} style={styles.headerLeave} />
                 {about}
               </View>
             ) : (
@@ -1060,6 +1063,7 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   time: { textAlign: "center", fontSize: 12, fontWeight: "500", marginTop: 16, marginBottom: 4 },
   headerButtons: { flexDirection: "row", alignItems: "center" },
+  headerLeave: { marginRight: 8 },
   system: { textAlign: "center", fontSize: 13, marginVertical: 10, paddingHorizontal: 32 },
   unreadRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, marginVertical: 10 },
   unreadLine: { flex: 1, height: StyleSheet.hairlineWidth * 2, opacity: 0.4 },
