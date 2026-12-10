@@ -38,6 +38,7 @@ import { StackTabContext } from "../shell/WebScreen";
 import { TabRow, type RowMemory } from "../ui/TabRow";
 import { markTap } from "../loadClock";
 import { HidingHeader, useHidingScroll } from "../ui/HidingHeader";
+import { GroupTile, ROW_TILE_SIZE } from "../groups/GroupTile";
 import { PAGE_HEADER_H, PageHeader } from "../ui/PageHeader";
 import { useOffline } from "../auth/AuthProvider";
 import { Text } from "../ui/Text";
@@ -189,6 +190,13 @@ function GroupPage({ slug, tab: initialTab }: { slug: string; tab: GroupTab }) {
   viewable.current = spec?.onViewableItemsChanged;
   const onViewableItemsChanged = useCallback<NonNullable<TabListSpec["onViewableItemsChanged"]>>((info) => viewable.current?.(info), []);
 
+  // The Chat tab has no list under the page's pop-in bar: the bar goes, as at
+  // the top, or one popped in on Opslag would stay over the compact header.
+  const { atTop } = scroll;
+  useEffect(() => {
+    if (tab === "chat") atTop?.();
+  }, [tab, atTop]);
+
   if (!group) {
     // Nothing for a second, then the loader, where the group will start.
     if (query.isLoading && !offline) {
@@ -209,6 +217,40 @@ function GroupPage({ slug, tab: initialTab }: { slug: string; tab: GroupTab }) {
     );
   }
 
+  // The tab row keeps its sideways scroll between the two headers (`rowMemory`).
+  const tabRow = (
+    <View style={styles.tabRow}>
+      <TabRow<GroupTab>
+        tabs={offered.map(({ key }) => ({ key, label: tm.tab(key), ...(key === "chat" ? { badge: chatUnread } : {}) }))}
+        active={tab}
+        onPick={pick}
+        memory={rowMemory}
+        ground={t.ground}
+      />
+    </View>
+  );
+
+  if (tab === "chat") {
+    // A COMPACT HEADER OVER THE CHAT: the thread does not scroll the page, so
+    // the cover and the card stood over it for good, nearly half the phone,
+    // and with the keyboard up little of the thread was left. Here the bar
+    // the page pops in on the way up elsewhere — "‹", the group's picture and
+    // name, the page's heading — then the tabs; a suspension still says why
+    // there is no composer. Not animated: a tab switch is too frequent for it.
+    return (
+      <View style={{ flex: 1, backgroundColor: t.ground }}>
+        <PageHeader
+          back
+          title={group.name}
+          leading={<GroupTile id={group.id} name={group.name} cover={group.coverSquareUrl2x ?? group.coverImageUrl} size={ROW_TILE_SIZE} fade />}
+        />
+        <SuspensionNotice group={group} />
+        {tabRow}
+        {chatId ? <ChatBody slug={slug} id={chatId} /> : <Loader />}
+      </View>
+    );
+  }
+
   // The group card and the tab row: the top of the one list, drawn once.
   const header = (
     <View style={{ backgroundColor: t.ground }}>
@@ -219,26 +261,9 @@ function GroupPage({ slug, tab: initialTab }: { slug: string; tab: GroupTab }) {
         back
       />
       <SuspensionNotice group={group} />
-      <View style={styles.tabRow}>
-        <TabRow<GroupTab>
-          tabs={offered.map(({ key }) => ({ key, label: tm.tab(key), ...(key === "chat" ? { badge: chatUnread } : {}) }))}
-          active={tab}
-          onPick={pick}
-          memory={rowMemory}
-          ground={t.ground}
-        />
-      </View>
+      {tabRow}
     </View>
   );
-
-  if (tab === "chat") {
-    return (
-      <View style={{ flex: 1, backgroundColor: t.ground }}>
-        {header}
-        {chatId ? <ChatBody slug={slug} id={chatId} /> : <Loader />}
-      </View>
-    );
-  }
 
   const Body = TAB_BODIES[tab]!;
   // A grid (Galleri) is drawn as rows of its columns: the one list cannot change its column count.
