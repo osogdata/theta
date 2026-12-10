@@ -153,14 +153,15 @@ describe("/indstillinger/verificering", () => {
     expect(screen.getByText(/Bekræftet af Theta den 10\. januar 2027/)).toBeInTheDocument();
     expect(screen.queryByText("Verificering uden MitID")).toBeNull();
     expect(screen.getByRole("link", { name: "MitID Verificér med navn" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "MitID Verificér uden navn" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Bekræftet uden navn" }));
+    expect(screen.getByRole("link", { name: "MitID Bekræft uden navn" })).toBeInTheDocument();
   });
 
   it("shows MitID when the person has both, and no request form", async () => {
     state.profile = { id: 7, mitIdVerifiedAt: "2026-05-01T08:00:00Z", thetaVerifiedAt: "2027-01-10T09:00:00Z" };
     state.mine = { ...NONE, isVerified: true, method: "mitid" };
     renderPage();
-    expect(await screen.findByText("Din identitet er verificeret")).toBeInTheDocument();
+    expect(await screen.findByText("Bekræftet med MitID")).toBeInTheDocument();
     expect(screen.queryByText("Verificeret af Theta")).toBeNull();
     expect(screen.queryByText("Verificering uden MitID")).toBeNull();
   });
@@ -180,7 +181,7 @@ describe("/indstillinger/verificering", () => {
   it("offers Bekræftet navn to somebody verified, by MitID with the button and by Theta without, and not to anybody else", async () => {
     state.profile = { id: 7, mitIdVerifiedAt: "2026-05-01T08:00:00Z", thetaVerifiedAt: null };
     const mitid = renderPage();
-    expect(await screen.findByRole("heading", { name: "Bekræftet navn" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Vis bekræftet navn" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Vis bekræftet navn" })).toBeInTheDocument();
     mitid.unmount();
 

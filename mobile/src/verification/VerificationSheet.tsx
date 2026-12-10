@@ -4,6 +4,8 @@ import { ScrollView, StyleSheet } from "react-native";
 
 import { useAuthMaybe } from "../auth/AuthProvider";
 import { useIntlTag, useT } from "../i18n";
+import gate from "../../../next-app/lib/i18n/messages/verificationGate";
+import webSettings from "../../../next-app/lib/i18n/messages/settingsVerification";
 import m from "../i18n/messages/verification";
 import { VerifyChoice } from "./VerifyChoice";
 import { MitidTroubleText } from "../settings/MitidTrouble";
@@ -76,7 +78,7 @@ export function VerificationSheet() {
     [],
   );
   return (
-    // Tall with the two MitID cards: most of the screen, and it scrolls where that is not enough.
+    // Tall with the MitID panel: most of the screen, and it scrolls where that is not enough.
     <Sheet open={!!ask} onClose={closeVerificationSheet} maxHeightRatio={0.9}>
       {ask ? (
         <ScrollView keyboardShouldPersistTaps="handled">
@@ -90,31 +92,41 @@ export function VerificationSheet() {
 function Content({ ask }: { ask: GateAsk }) {
   const t = useTheme();
   const tm = useT(m);
+  const tg = useT(gate);
+  const tw = useT(webSettings);
   const intlTag = useIntlTag();
   const { me, openPath } = useShell();
   const v = me?.verification;
   // The open request, so "Har du ikke MitID?" is not asked of somebody who already answered.
   const mine = useMyVerification(true, { refetchOnMount: "always" });
   const held = ask.heldCreation ? tm.heldCreation : ask.heldConversation ? tm.heldConversationJoin(ask.heldConversation) : ask.heldGroup ? tm.heldJoin(ask.heldGroup) : ask.heldGroup === null ? tm.heldJoinNoName : null;
-  const body = isReadOnly(v) || !v?.requiredFrom ? tm.sheetBody : tm.sheetBodyAnnounced(ruleDate(v.requiredFrom, intlTag));
-  const toRequest = () => {
+  // Before the rule holds: from when. Once it holds, the press that brought the drawer up says it.
+  const announced = v?.requiredFrom && !isReadOnly(v) ? tg.sheetWhyAnnounced(ruleDate(v.requiredFrom, intlTag)) : null;
+  // The request, and why we ask: both on Indstillinger › Verificering.
+  const toSettings = () => {
     closeVerificationSheet();
     openPath("/indstillinger/verificering");
   };
   return (
+    // As the web's dialog (next-app/components/VerificationSheet.tsx): the settings page's words and MitID choice.
     <SheetBody title={tm.sheetTitle}>
       {held ? <Text style={[styles.held, { color: t.text, backgroundColor: t.primaryMuted }]}>{held}</Text> : null}
-      <Text style={[styles.text, { color: t.muted }]}>{body}</Text>
-      <Text style={[styles.text, { color: t.muted }]}>{tm.mitidPromise}</Text>
-      <VerifyChoice onStart={closeVerificationSheet} />
+      {announced ? <Text style={[styles.text, { color: t.muted }]}>{announced}</Text> : null}
+      <Text style={[styles.text, { color: t.muted }]}>
+        {tw.intro}{" "}
+        <Text accessibilityRole="link" onPress={toSettings} style={{ color: t.link }}>
+          {tw.introMore}
+        </Text>
+      </Text>
+      <VerifyChoice compact onStart={closeVerificationSheet} />
       <MitidTroubleText />
       {/* One way on without MitID: the meeting's request, or that it was sent. */}
       {mine.data?.request ? (
-        <Button label={tm.requestSentRow} variant="secondary" icon="checkmark-circle-outline" onPress={toRequest} accessibilityHint={tm.sentBodyNoEmail} />
+        <Button label={tm.requestSentRow} variant="secondary" icon="checkmark-circle-outline" onPress={toSettings} accessibilityHint={tm.sentBodyNoEmail} />
       ) : (
-        <Button label={tm.noMitid} variant="secondary" onPress={toRequest} />
+        <Button label={tm.noMitid} variant="secondary" onPress={toSettings} />
       )}
-      <Button label={tm.later} variant="outline" onPress={closeVerificationSheet} />
+      <Button label={tg.whyLink} variant="secondary" onPress={toSettings} />
     </SheetBody>
   );
 }

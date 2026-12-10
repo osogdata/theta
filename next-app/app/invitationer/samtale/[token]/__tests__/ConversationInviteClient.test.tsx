@@ -130,7 +130,6 @@ describe("a group conversation's invitation link", () => {
     expect(screen.queryByText("Samtalen kræver, at du er verificeret")).toBeNull();
     expect(mitidLinks().map((a) => a.getAttribute("href"))).toEqual([
       "/verificer?return=%2Finvitationer%2Fsamtale%2Ftok&navn=ja",
-      "/verificer?return=%2Finvitationer%2Fsamtale%2Ftok&navn=nej",
     ]);
     expect(screen.queryByRole("button", { name: "Gå med i samtalen" })).toBeNull();
     expect(router.push).not.toHaveBeenCalled();

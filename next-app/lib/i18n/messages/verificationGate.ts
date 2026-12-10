@@ -17,11 +17,8 @@ export default defineMessages({
   da: {
     // The sheet
     sheetTitle: "Bekræft, at du er dig",
-    sheetWhy:
-      "På Theta møder du rigtige mennesker. Derfor skal du være verificeret, før du kan skrive opslag, kommentere, reagere, blive medlem af grupper og sende beskeder. Du kan stadig læse med.",
     sheetWhyAnnounced: (date: string) =>
       `På Theta møder du rigtige mennesker. Fra den ${date} skal du være verificeret for at skrive opslag, kommentere, reagere, blive medlem af grupper og sende beskeder.`,
-    sheetMitidHint: "Det tager under et minut med MitID.",
     noMitid: "Har du ikke MitID?",
     whyLink: "Hvorfor skal jeg verificere mig?",
     mitidPromise:
@@ -93,11 +90,8 @@ export default defineMessages({
   en: {
     // The sheet
     sheetTitle: "Confirm it's really you",
-    sheetWhy:
-      "On Theta you meet real people. That's why you need to be verified before you can post, comment, react, join groups and send messages. You can still read along.",
     sheetWhyAnnounced: (date) =>
       `On Theta you meet real people. From ${date} you need to be verified to post, comment, react, join groups and send messages.`,
-    sheetMitidHint: "It takes less than a minute with MitID.",
     noMitid: "Don't have MitID?",
     whyLink: "Why do I have to verify?",
     mitidPromise:
@@ -170,11 +164,8 @@ export default defineMessages({
   kl: {
     // The sheet
     sheetTitle: "Illiunerit uppernarsaruk",
-    sheetWhy:
-      "Theta-mi inuit piviusut naapittarpatit. Taamaattumik allagarsiussanik allanniaruit, oqaaseqarniaruit, qisuariarniaruit, eqimattanut ilaasortanngorniaruit oqariartuutinilluunniit nassiussiniaruit uppernarsarneqarsimasariaqarputit. Suli atuarsinnaavutit.",
     sheetWhyAnnounced: (date) =>
       `Theta-mi inuit piviusut naapittarpatit. Ulloq ${date} aallarnerfigalugu allagarsiussanik allanniaruit, oqaaseqarniaruit, qisuariarniaruit, eqimattanut ilaasortanngorniaruit oqariartuutinilluunniit nassiussiniaruit uppernarsarneqarsimasariaqarputit.`,
-    sheetMitidHint: "MitID atorlugu minutti ataallugu sivisussuseqarpoq.",
     noMitid: "MitID-mik peqanngilatit?",
     whyLink: "Sooq kinaassusera uppernarsartariaqarpara?",
     mitidPromise:

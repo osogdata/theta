@@ -86,7 +86,7 @@ describe("/indstillinger/verificering", () => {
       render(<VerificeringPage />, { wrapper });
     });
 
-    expect(await screen.findByText("Din identitet er verificeret")).toBeInTheDocument();
+    expect(await screen.findByText("Bekræftet med MitID")).toBeInTheDocument();
     // Served from the shared entry; no second request for a document in cache.
     expect(reads).toBe(0);
   });
@@ -99,7 +99,7 @@ describe("/indstillinger/verificering", () => {
       render(<VerificeringPage />, { wrapper });
     });
 
-    expect(await screen.findByText("Din identitet er verificeret")).toBeInTheDocument();
+    expect(await screen.findByText("Bekræftet med MitID")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Fjern verificering" })).toBeNull();
   });
 });

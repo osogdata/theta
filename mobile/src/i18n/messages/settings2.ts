@@ -1,6 +1,6 @@
 import { defineMessages } from "../core";
 
-/** Indstillinger: Privatliv (the data export) and Verificering (src/settings). MitID is a name, never translated. */
+/** Indstillinger: Privatliv (the data export, src/settings/PrivacyScreen.tsx). */
 export default defineMessages({
   da: {
     downloadHeading: "Download dine data",
@@ -24,18 +24,6 @@ export default defineMessages({
     download: "Hent zip-fil",
     expired: "Eksporten er ikke længere tilgængelig. Bestil en ny.",
     downloadFailed: "Eksporten kunne ikke hentes. Prøv igen.",
-
-    mitidHeading: "MitID-identitetsverificering",
-    badgeExplained: "Dit badge vises på din profil og fortæller andre, at du er en rigtig person.",
-    verified: "Din identitet er verificeret",
-    confirmedWithMitid: (date: string) => `Bekræftet med MitID · ${date}`,
-    moveViaSupport: "Skal dit MitID flyttes til en anden konto, så skriv til support@theta.dk.",
-    intro:
-      "Bekræft med MitID, at du er et rigtigt menneske. Det giver færre falske profiler, én konto per person og tryghed uden overvågning. Dit navn fra MitID bruger vi kun, hvis du selv vælger det.",
-    introMore: "Nederst på siden kan du læse hvorfor, og hvad vi gør med dine oplysninger.",
-    notVerified: "Ikke verificeret endnu",
-    notVerifiedHint: "Verificer din identitet for at få et badge på din profil",
-    verifyWithMitid: "Verificér med MitID",
   },
   en: {
     downloadHeading: "Download your data",
@@ -58,18 +46,6 @@ export default defineMessages({
     download: "Download zip file",
     expired: "The export is no longer available. Request a new one.",
     downloadFailed: "Couldn't download the export. Please try again.",
-
-    mitidHeading: "MitID identity verification",
-    badgeExplained: "Your badge is shown on your profile and tells others you're a real person.",
-    verified: "Your identity is verified",
-    confirmedWithMitid: (date) => `Confirmed with MitID · ${date}`,
-    moveViaSupport: "If your MitID needs to move to another account, write to support@theta.dk.",
-    intro:
-      "Confirm with MitID that you are a real person. It means fewer fake profiles, one account per person and safety without surveillance. We only use your name from MitID if you choose to.",
-    introMore: "At the foot of the page you can read why, and what we do with your information.",
-    notVerified: "Not verified yet",
-    notVerifiedHint: "Verify your identity to get a badge on your profile",
-    verifyWithMitid: "Verify with MitID",
   },
   kl: {
     downloadHeading: "Illit pillutit paasissutissat aakkit",
@@ -92,19 +68,5 @@ export default defineMessages({
     download: "Zip-fili aaguk",
     expired: "Zip-fili pineqarsinnaajunnaarpoq. Nutaamik piniarit.",
     downloadFailed: "Zip-fili aaneqarsinnaanngilaq. Misileeqqigit.",
-
-    mitidHeading: "MitID atorlugu kinaassutsimik uppernarsaaneq",
-    badgeExplained: "Ilisarnaatit profilinni takutinneqarpoq oqaluttuarporlu piviusumik inuusutit.",
-    verified: "Kinaassutsit uppernarsarneqarsimavoq",
-    confirmedWithMitid: (date) => `MitID-imik uppernarsarneqarpoq · ${date}`,
-    moveViaSupport: "Skal dit MitID flyttes til en anden konto, så skriv til support@theta.dk.",
-    intro:
-      "Bekræft med MitID, at du er et rigtigt menneske. Det giver færre falske profiler, én konto per person og tryghed uden overvågning. Dit navn fra MitID bruger vi kun, hvis du selv vælger det.",
-    introMore: "Sooq taamaaliortoqarnersoq paasissutissatillu sumut atornerigut quppernerup naanerani atuarsinnaavat.",
-    notVerified: "Suli uppernarsarneqanngilaq",
-    notVerifiedHint: "Profilinni ilisarnaammik pissaqarniarlutit kinaassutsit uppernarsaruk",
-    verifyWithMitid: "MitID atorlugu uppernarsaagit",
   },
-  // Greenlandic not reviewed for the new wording yet: shown in Danish (OSO-1646).
-  klPending: ["intro", "moveViaSupport"],
 });

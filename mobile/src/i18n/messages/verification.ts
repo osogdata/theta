@@ -25,11 +25,8 @@ export default defineMessages({
     heldButton: "Venter på verificering",
     heldCreation: "Dit fællesskab bliver oprettet, så snart du er verificeret.",
     noMitid: "Har du ikke MitID?",
-    mitidPromise:
-      "Vi bruger MitID til at tjekke, at du er en rigtig person, og at den samme person ikke opretter flere konti. Vi gemmer ikke dit CPR-nummer, og dit navn fra MitID gemmer vi kun, hvis du vælger at verificere med navn.",
     verifyWithMitid: "Verificér med MitID",
     lookAround: "Kig dig omkring først",
-    later: "Ikke nu",
     requestTitle: "Bliv verificeret af Theta",
     requestBody: "Kan du ikke bruge MitID, kan vi verificere dig i et kort videomøde. Du viser et pas eller kørekort med dit CPR-nummer til kameraet. Du sender os ikke noget. Det kan tage op til 7 dage, før vi vender tilbage, men vi prøver at komme igennem anmodningerne så hurtigt som muligt.",
     reasonLabel: "Hvorfor kan du ikke bruge MitID?",
@@ -88,11 +85,8 @@ export default defineMessages({
     heldButton: "Waiting for verification",
     heldCreation: "Your community will be created as soon as you're verified.",
     noMitid: "Don't have MitID?",
-    mitidPromise:
-      "We use MitID to check that you're a real person and that the same person doesn't create several accounts. We don't keep your CPR number, and we only keep your name from MitID if you choose to verify with name.",
     verifyWithMitid: "Verify with MitID",
     lookAround: "Look around first",
-    later: "Not now",
     requestTitle: "Get verified by Theta",
     requestBody: "If you can't use MitID, we can verify you in a short video meeting. You show a passport or driving licence with your CPR number to the camera. You don't send us anything. It can take up to 7 days before you hear from us, but we try to get through the requests as quickly as we can.",
     reasonLabel: "Why can't you use MitID?",
@@ -154,11 +148,8 @@ export default defineMessages({
     heldButton: "Uppernarsaanissamik utaqqivoq",
     heldCreation: "Uppernarsarneqarniariaruit peqatigiinnerit ingerlaannaq pilersinneqassaaq.",
     noMitid: "MitID-qanngilatit?",
-    mitidPromise:
-      "Vi bruger MitID til at tjekke, at du er en rigtig person, og at den samme person ikke opretter flere konti. Vi gemmer ikke dit CPR-nummer, og dit navn fra MitID gemmer vi kun, hvis du vælger at verificere med navn.",
     verifyWithMitid: "MitID atorlugu kinaassutsit uppernarsaruk",
     lookAround: "Misissuigit",
-    later: "Maannakkuunngitsoq",
     requestTitle: "Theta-mit uppernarsarneqarneq",
     requestBody: "MitID atorsinnaanngikkukku videokkut sivikitsumik uppernarsaatissinnaavatsigit. Passinni biilernermulluunniit allagartanni inuttut normut allassimasoq assiliissummut takutissavat. Nassissanngilatsigut. Ullut arfineq-marluk ingerlasinnaapput uterfigeqqinnissannut, sapinngisarpulli tamaat piaartumik qinnuteqaatit suliariniartarpagut.",
     reasonLabel: "Sooq MitID atorsinnaanngiliuk?",
@@ -210,6 +201,5 @@ export default defineMessages({
     "heldConversationJoin", "heldConversation", "joinedConversationToast", "undoConversationJoin",
     "heldCreation",
     "consentLabel",
-    "mitidPromise",
   ],
 });

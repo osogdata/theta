@@ -1,39 +1,43 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { AccessibilityInfo, Alert, Platform, Pressable, StyleSheet, View } from "react-native";
+import { useEffect, useState, type ReactNode } from "react";
+import { AccessibilityInfo, Alert, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { useAuthMaybe, type Me, type VerifiedName } from "../auth/AuthProvider";
 import { serverMessage } from "../comments/hooks";
 import { useApi } from "../dm/hooks";
 import { useT } from "../i18n";
+import webName from "../../../next-app/lib/i18n/messages/verifiedName";
 import vn from "../i18n/messages/verifiedName";
 import { profileKey } from "../profile/hooks";
 import { useConfirm } from "../ui/confirm";
-import { Ionicons } from "../ui/icons";
-import { EDGE } from "../ui/layout";
+import { BadgeCheckIcon, Ionicons } from "../ui/icons";
 import { Button } from "../ui/Button";
-import { ButtonRow, Section, ValueRow } from "../ui/List";
+import { Sheet } from "../ui/Sheet";
+import { SheetBody } from "../ui/SheetRow";
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
 import { useToast } from "../ui/Toast";
 import { useNameOffer, type MitidPurpose } from "./mitid";
+import { CardText, VerificationCard } from "./VerificationCard";
 
 /** The offer's token lasts ten minutes on the server. */
 const OFFER_MS = 10 * 60_000;
 
 /**
  * "BEKRÆFTET NAVN" (tier 2) on Indstillinger › Verificering, for a verified
- * person. Off and MitID-verified: "Vis bekræftet navn" runs MitID for its
- * name (./mitid.ts, purpose "name"), whose words come back as an offer the
- * picker shows. Off and verified by Theta only: Theta confirms the name from
- * an ID, so there is only the sentence saying so. On: the legal name and the
- * shown name, "Skift viste navn" (the picker over the stored legal name, no
- * token), "Har du skiftet navn? Bekræft med MitID igen" (MitID once more; a
- * NEW legal name is put under it and picked for free, the same one is said
- * so and picked as any re-pick) and "Slå fra" (free). A re-pick spends the
- * account's one free name change (`Me.nameChangesLeft`, drizzle/0198): with
- * none left the words are shown read-only with the support sentence. /me is
- * read again after each change.
+ * person, as the web's VerifiedNameSection.tsx and in its words. Off and
+ * MitID-verified: "Vis bekræftet navn" runs MitID for its name (./mitid.ts,
+ * purpose "name"), whose words come back as an offer the picker shows. Off
+ * and verified by Theta only: Theta confirms the name from an ID, so there is
+ * only the sentence saying so. On: the legal name and the shown name, "Skift
+ * viste navn" (the picker over the stored legal name, no token), "Slå fra"
+ * (free) and "Har du skiftet navn? Bekræft med MitID igen" (MitID once more; a
+ * NEW legal name is put under it and picked for free, the same one is said so
+ * and picked as any re-pick). The picker comes up in a drawer, as the web's
+ * dialog; right after "Verificér med navn" it is the page's own (the web's
+ * /verificer). A re-pick spends the account's one free name change
+ * (`Me.nameChangesLeft`, drizzle/0198): with none left the drawer says so and
+ * points to support. /me is read again after each change.
  */
 export function ConfirmedNameSection({
   me,
@@ -51,6 +55,8 @@ export function ConfirmedNameSection({
   mitid: { busy: boolean; start: (web?: undefined, purpose?: MitidPurpose) => Promise<void> };
 }) {
   const tn = useT(vn);
+  const tw = useT(webName);
+  const t = useTheme();
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
@@ -105,68 +111,144 @@ export function ConfirmedNameSection({
   // A re-pick spends the free change: no offer, or MitID's name the same as before. Turning on and a new name are free.
   const counted = !!verifiedName && (!offer || offer.sameLegalName === true);
   const changeUsed = counted && me.nameChangesLeft === 0;
+  const cancel = () => {
+    clear();
+    setRepick(false);
+  };
+  // Right after "Verificér med navn" the picker is the page's (the web's /verificer, 2b); otherwise a drawer, as the web's dialog.
+  const inline = !!offer?.afterVerify;
+
+  let picker: ReactNode = null;
+  let pickerTitle = verifiedName ? tn.change : tn.turnOn;
   if (words) {
-    const cancel = () => {
-      clear();
-      setRepick(false);
-    };
-    if (words.length < 2) {
-      return (
-        <Section title={tn.sectionTitle} footer={tn.tooFewWords}>
-          <ButtonRow label={tn.cancel} onPress={cancel} />
-        </Section>
-      );
-    }
-    // An offer starts with every word kept; a re-pick on the words shown now, when they are found in order.
-    const initial = (!offer && shownIndexes(words, `${shown.firstName ?? ""} ${shown.lastName ?? ""}`)) || words.map((_, i) => i);
-    // Right after "Verificér med navn" the way out is "Spring over": nothing is stored, and Indstillinger offers it again.
-    const cancelLabel = offer?.afterVerify ? tn.skip : tn.cancel;
     const same = offer?.sameLegalName === true ? tn.sameLegalName : null;
-    if (changeUsed) {
-      return (
-        <Section title={tn.sectionTitle} footer={[same, tn.nameChangeUsed].filter(Boolean).join(" ")}>
-          <ValueRow label={tn.shownName} value={me.name ?? ""} />
-          <ButtonRow label={tn.cancel} onPress={cancel} />
-        </Section>
+    if (words.length < 2) {
+      pickerTitle = tn.sectionTitle;
+      picker = (
+        <>
+          <CardText>{tn.tooFewWords}</CardText>
+          <Button label={tn.cancel} variant="secondary" onPress={cancel} />
+        </>
+      );
+    } else if (changeUsed) {
+      // As the web's NoChangeLeft: what happened, and support.
+      pickerTitle = tw.usedTitle;
+      picker = (
+        <>
+          {same ? <CardText>{same}</CardText> : null}
+          <CardText>{tw.usedBody}</CardText>
+          <Button label={tn.cancel} variant="secondary" onPress={cancel} />
+        </>
+      );
+    } else {
+      // An offer starts with every word kept; a re-pick on the words shown now, when they are found in order.
+      const initial = (!offer && shownIndexes(words, `${shown.firstName ?? ""} ${shown.lastName ?? ""}`)) || words.map((_, i) => i);
+      picker = (
+        <NamePicker
+          key={words.join(" ")}
+          words={words}
+          initial={initial}
+          busy={busy}
+          afterVerify={inline}
+          note={[same, counted && me.nameChangesLeft !== undefined ? tn.nameChangeOnce : null].filter(Boolean).join(" ") || null}
+          // Right after "Verificér med navn" the way out is "Spring over": nothing is stored, and Indstillinger offers it again.
+          cancelLabel={inline ? tn.skip : tn.cancel}
+          onSave={(k) => void save(k)}
+          onCancel={cancel}
+        />
       );
     }
-    return (
-      <NamePicker
-        key={words.join(" ")}
-        words={words}
-        initial={initial}
-        busy={busy}
-        afterVerify={!!offer?.afterVerify}
-        note={[same, counted && me.nameChangesLeft !== undefined ? tn.nameChangeOnce : null].filter(Boolean).join(" ") || null}
-        cancelLabel={cancelLabel}
-        onSave={(k) => void save(k)}
-        onCancel={cancel}
-      />
-    );
   }
+  if (inline && picker) return <VerificationCard>{picker}</VerificationCard>;
+
+  const drawer = (
+    <Sheet open={!!picker} onClose={cancel} maxHeightRatio={0.9}>
+      {picker ? (
+        <ScrollView keyboardShouldPersistTaps="handled">
+          <SheetBody title={pickerTitle}>{picker}</SheetBody>
+        </ScrollView>
+      ) : null}
+    </Sheet>
+  );
 
   if (verifiedName) {
+    // As Figma's "App · verificeret".
     return (
       <>
-        <Section title={tn.sectionTitle} footer={tn.onExplained}>
-          <ValueRow icon="id-card-outline" label={tn.legalName} value={verifiedName.legalName} />
-          <ValueRow label={tn.shownName} value={me.name ?? ""} />
-        </Section>
-        <Section footer={me.nameChangesLeft === 0 ? tn.nameChangeUsed : undefined}>
-          {me.nameChangesLeft === 0 ? null : <ButtonRow label={tn.change} disabled={busy} onPress={() => setRepick(true)} />}
-          {/* MitID only: a Theta-confirmed name is changed by Theta from an ID. */}
-          {viaMitid ? <ButtonRow label={tn.reverify} busy={mitid.busy} disabled={busy} onPress={() => void mitid.start(undefined, "name")} /> : null}
-          <ButtonRow label={tn.turnOff} destructive busy={busy} onPress={turnOff} />
-        </Section>
+        <VerificationCard style={styles.cardGap}>
+          <View style={styles.heading}>
+            <BadgeCheckIcon size={16} color={t.blue} />
+            <Text accessibilityRole="header" style={[styles.headingText, { color: t.blue }]}>
+              {viaMitid ? tw.onHeadingMitid : tw.heading}
+            </Text>
+          </View>
+          <CardText>{tw.onIntro}</CardText>
+          <View style={styles.names}>
+            <NameLine label={tn.legalName} value={verifiedName.legalName} />
+            <NameLine label={tn.shownName} value={me.name ?? ""} />
+          </View>
+          <View style={styles.buttons}>
+            <Button label={tn.change} variant="outline" disabled={busy} onPress={() => setRepick(true)} />
+            <Button label={tn.turnOff} variant="outline" busy={busy} onPress={turnOff} />
+          </View>
+          {/* MitID only: a Theta-confirmed name is changed by Theta from an ID. A new legal name is picked from for free. */}
+          {viaMitid ? (
+            <Text
+              accessibilityRole="link"
+              accessibilityState={{ disabled: mitid.busy || busy, busy: mitid.busy }}
+              disabled={mitid.busy || busy}
+              onPress={() => void mitid.start(undefined, "name")}
+              style={[styles.link, { color: t.link }]}
+            >
+              {tn.reverify}
+            </Text>
+          ) : null}
+        </VerificationCard>
+        {drawer}
       </>
     );
   }
 
-  if (!viaMitid) return <Section title={tn.sectionTitle} footer={tn.offTheta} />;
+  if (!viaMitid) {
+    return (
+      <VerificationCard style={styles.cardGap}>
+        <Text accessibilityRole="header" style={[styles.headingText, { color: t.muted }]}>
+          {tw.heading}
+        </Text>
+        <CardText>{tw.offIntro}</CardText>
+        <CardText>{tw.thetaOff}</CardText>
+      </VerificationCard>
+    );
+  }
   return (
-    <Section title={tn.sectionTitle} footer={tn.offExplained}>
-      <ButtonRow label={tn.turnOn} icon="id-card-outline" busy={mitid.busy} onPress={() => void mitid.start(undefined, "name")} />
-    </Section>
+    <>
+      <VerificationCard style={styles.cardGap}>
+        <Text accessibilityRole="header" style={[styles.headingText, { color: t.muted }]}>
+          {tn.turnOn}
+        </Text>
+        <CardText>{tw.offIntro}</CardText>
+        <Button
+          label={tn.turnOn}
+          variant="outline"
+          icon={<BadgeCheckIcon size={16} color={t.blue} />}
+          busy={mitid.busy}
+          onPress={() => void mitid.start(undefined, "name")}
+          style={styles.start}
+        />
+      </VerificationCard>
+      {drawer}
+    </>
+  );
+}
+
+/** "Fulde navn  Anna Marie Holm Jensen": the label muted, the name in bold, as the web's dl. */
+function NameLine({ label, value }: { label: string; value: string }) {
+  const t = useTheme();
+  return (
+    <View style={styles.nameLine}>
+      <Text style={[styles.nameLabel, { color: t.muted }]}>{label}</Text>
+      <Text style={[styles.nameValue, { color: t.text }]}>{value}</Text>
+    </View>
   );
 }
 
@@ -191,9 +273,10 @@ function shownIndexes(words: string[], shownName: string): number[] | null {
  * Choose the shown name: the legal name's words as a row of chips, each one
  * button that leaves the word out or keeps it. At least two stay kept; the
  * last kept word is the last name. Under them, the name as it will read, its
- * last name, then Gem (the filled one) and Annuller or Spring over. Right
- * after "Verificér med navn" (`afterVerify`) the web's sentence comes first:
- * what to do now, and that skipping keeps nothing.
+ * last name, then Gem (the filled one) and Annuller or Spring over, full
+ * width. Right after "Verificér med navn" (`afterVerify`) it has its own
+ * heading and the web's sentence: what to do now, and that skipping keeps
+ * nothing. It has no edges of its own: the card or drawer around it places it.
  */
 function NamePicker({
   words,
@@ -239,22 +322,27 @@ function NamePicker({
   const lastName = words[keep[keep.length - 1]] ?? "";
   return (
     <>
-      {afterVerify ? <Section footer={tn.pickAfterVerify} /> : null}
-      {note ? <Section footer={note} /> : null}
-      <Section title={tn.pickerTitle} footer={tn.pickerExplained} />
+      {/* In the page (right after MitID) it has its own heading; in the drawer the drawer's title says it. */}
+      {afterVerify ? (
+        <Text accessibilityRole="header" style={[styles.headingText, { color: t.text }]}>
+          {tn.pickerTitle}
+        </Text>
+      ) : null}
+      {afterVerify ? <CardText>{tn.pickAfterVerify}</CardText> : null}
+      {note ? <CardText>{note}</CardText> : null}
+      <CardText>{tn.pickerExplained}</CardText>
       <View style={styles.chips}>
         {words.map((w, i) => (
           <WordChip key={i} word={w} kept={kept.has(i)} locked={kept.has(i) && atMinimum} disabled={busy} onPress={() => toggle(i)} />
         ))}
       </View>
-      <View accessibilityLiveRegion="polite">
-        {atMinimum ? <Text style={[styles.hint, { color: t.muted }]}>{tn.keepTwo}</Text> : null}
+      <View accessibilityLiveRegion="polite">{atMinimum ? <CardText>{tn.keepTwo}</CardText> : null}</View>
+      <View accessibilityLiveRegion="polite" accessible style={styles.preview}>
+        <CardText>{tn.preview}</CardText>
+        <Text style={[styles.previewName, { color: t.text }]}>{preview}</Text>
+        <CardText>{tn.lastNameIs(lastName)}</CardText>
       </View>
-      <View accessibilityLiveRegion="polite">
-        <Section footer={tn.lastNameIs(lastName)}>
-          <ValueRow label={tn.preview} value={preview} />
-        </Section>
-      </View>
+      {/* Full width, one under the other (Figma's "2b · vælg ord"). */}
       <View style={styles.actions}>
         <Button label={busy ? tn.saving : tn.save} busy={busy} onPress={() => onSave(keep)} />
         <Button label={cancelLabel} variant="secondary" disabled={busy} onPress={onCancel} />
@@ -299,12 +387,23 @@ function WordChip({ word, kept, locked, disabled, onPress }: { word: string; kep
 }
 
 const styles = StyleSheet.create({
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginHorizontal: EDGE + 16, marginBottom: 12 },
+  cardGap: { gap: 12 },
+  heading: { flexDirection: "row", alignItems: "center", gap: 8 },
+  headingText: { flexShrink: 1, fontSize: 16, lineHeight: 24, fontWeight: "600" },
+  names: { gap: 12 },
+  nameLine: { flexDirection: "row", gap: 16 },
+  nameLabel: { minWidth: 76, fontSize: 14, lineHeight: 20 },
+  nameValue: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: "600" },
+  buttons: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  start: { alignSelf: "flex-start" },
+  link: { fontSize: 14, lineHeight: 20 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingLeft: 14, paddingRight: 10, borderRadius: 22, borderWidth: 1.5 },
   // No × at its end: the word sits in the middle.
   lockedChip: { paddingRight: 14 },
   word: { fontSize: 16, fontWeight: "500" },
   struck: { textDecorationLine: "line-through" },
-  hint: { fontSize: 13, lineHeight: 18, marginHorizontal: EDGE + 16, marginBottom: 12 },
-  actions: { gap: 12, marginHorizontal: EDGE, marginBottom: 24 },
+  preview: { gap: 2 },
+  previewName: { fontSize: 16, lineHeight: 22, fontWeight: "600" },
+  actions: { gap: 8 },
 });

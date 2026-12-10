@@ -188,13 +188,19 @@ describe("VerificationSheetHost", () => {
     wrap(<VerificationSheetHost />);
     act(() => openVerificationSheet());
     const dialog = await screen.findByRole("dialog", { name: "Bekræft, at du er dig" });
-    expect(dialog).toHaveTextContent("Du kan stadig læse med.");
+    expect(dialog).toHaveTextContent("Dit navn fra MitID bruger vi kun, hvis du selv vælger det.");
     expect(screen.getByRole("link", { name: "MitID Verificér med navn" })).toHaveAttribute(
       "href",
       `/verificer?return=${encodeURIComponent("/grupper/haven")}&navn=ja`,
     );
-    // Each choice is described by what it does.
-    expect(screen.getByRole("link", { name: "MitID Verificér uden navn" })).toHaveAccessibleDescription(/Vi bruger ikke dit navn fra MitID/);
+    // Each choice is described by what it does; the one button follows the choice.
+    const without = screen.getByRole("radio", { name: "Bekræftet uden navn" });
+    expect(without).toHaveAccessibleDescription(/Vi bruger ikke dit navn fra MitID/);
+    fireEvent.click(without);
+    expect(screen.getByRole("link", { name: "MitID Bekræft uden navn" })).toHaveAttribute(
+      "href",
+      `/verificer?return=${encodeURIComponent("/grupper/haven")}&navn=nej`,
+    );
   });
 
   it("says a kept join is kept", async () => {

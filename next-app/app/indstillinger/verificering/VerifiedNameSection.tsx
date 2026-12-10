@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/Dialog";
 import { Notice } from "@/components/ui/Notice";
 import { BadgeCheckIcon } from "@/components/NameBadge";
 import { errorText } from "@/lib/errors";
@@ -79,78 +80,100 @@ export function VerifiedNameSection({ method }: { method: "mitid" | "theta" }) {
   // A re-pick spends the free change; turning on and a new legal name do not.
   const repickHint = changesLeft > 0 ? t.nameChangeOnce : null;
 
-  let body;
+  const closePicker = () => {
+    if (offer) dropOffer();
+    setChanging(false);
+    pick.reset();
+  };
+
+  /**
+   * THE PICKER AND "NAVNESKIFT BRUGT" ARE DIALOGS (Figma "Skift viste navn"
+   * and "1j · Navneskift brugt", PR #203), over the section as it stands:
+   * after MitID for the name (`offer`), or from "Skift viste navn".
+   */
+  let dialog = null;
   if (offer) {
     const repick = offer.sameLegalName && !!verifiedName;
     const notice = repick ? t.sameLegalName : verifiedName ? t.newLegalName : null;
-    body =
+    dialog =
       repick && changesLeft <= 0 ? (
         <NoChangeLeft notice={notice} onClose={dropOffer} />
       ) : (
-        <NamePicker
-          words={offer.words}
-          start={repick ? startingPick(offer.words, me ?? undefined) : startingPick(offer.words, undefined)}
-          notice={notice}
-          hint={repick ? repickHint : null}
-          pending={pick.isPending}
-          error={pick.isError ? errorText(pick.error, t.failed) : null}
-          onCancel={dropOffer}
-          onSave={(keep) =>
-            pick.mutate(
-              { token: offer.token, keep },
-              {
-                onSuccess: () => {
-                  clearNameOffer();
-                  setOffer(null);
-                  setSaved(true);
+        <PickerDialog title={verifiedName ? t.change : t.turnOn} pending={pick.isPending} onClose={closePicker}>
+          <NamePicker
+            inDialog
+            words={offer.words}
+            start={repick ? startingPick(offer.words, me ?? undefined) : startingPick(offer.words, undefined)}
+            notice={notice}
+            hint={repick ? repickHint : null}
+            pending={pick.isPending}
+            error={pick.isError ? errorText(pick.error, t.failed) : null}
+            onCancel={dropOffer}
+            onSave={(keep) =>
+              pick.mutate(
+                { token: offer.token, keep },
+                {
+                  onSuccess: () => {
+                    clearNameOffer();
+                    setOffer(null);
+                    setSaved(true);
+                  },
                 },
-              },
-            )
-          }
-        />
+              )
+            }
+          />
+        </PickerDialog>
       );
   } else if (verifiedName && changing) {
     const words = legalNameWords(verifiedName.legalName);
-    body =
+    dialog =
       changesLeft <= 0 ? (
         <NoChangeLeft notice={null} onClose={() => setChanging(false)} />
       ) : (
-        <NamePicker
-          words={words}
-          start={startingPick(words, me ?? undefined)}
-          hint={repickHint}
-          pending={pick.isPending}
-          // No free change left after all (another tab spent it): the server's sentence says so.
-          error={pick.isError ? errorText(pick.error, t.failed) : null}
-          onCancel={() => {
-            setChanging(false);
-            pick.reset();
-          }}
-          onSave={(keep) =>
-            pick.mutate(
-              { keep },
-              {
-                onSuccess: () => {
-                  setChanging(false);
-                  setSaved(true);
+        <PickerDialog title={t.change} pending={pick.isPending} onClose={closePicker}>
+          <NamePicker
+            inDialog
+            words={words}
+            start={startingPick(words, me ?? undefined)}
+            hint={repickHint}
+            pending={pick.isPending}
+            // No free change left after all (another tab spent it): the server's sentence says so.
+            error={pick.isError ? errorText(pick.error, t.failed) : null}
+            onCancel={closePicker}
+            onSave={(keep) =>
+              pick.mutate(
+                { keep },
+                {
+                  onSuccess: () => {
+                    setChanging(false);
+                    setSaved(true);
+                  },
                 },
-              },
-            )
-          }
-        />
+              )
+            }
+          />
+        </PickerDialog>
       );
-  } else if (verifiedName) {
+  }
+
+  let heading;
+  let body;
+  if (verifiedName) {
+    // As Figma's "Slået til · verificeret med MitID".
+    heading = (
+      <h3 id="bekraeftet-navn" className="flex items-center gap-2 text-base font-semibold text-info">
+        <BadgeCheckIcon size={16} className="shrink-0" />
+        {method === "mitid" ? t.onHeadingMitid : t.heading}
+      </h3>
+    );
     body = (
-      <div className="space-y-3">
-        <p className="flex items-center gap-2 text-sm text-foreground">
-          <BadgeCheckIcon size={16} className="shrink-0 text-info" />
-          {t.onIntro}
-        </p>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-          <dt className="text-muted-foreground">{t.legalName}</dt>
-          <dd className="font-medium text-foreground">{verifiedName.legalName}</dd>
-          <dt className="text-muted-foreground">{t.shownName}</dt>
-          <dd className="font-medium text-foreground">{me?.name}</dd>
+      <div className="space-y-4">
+        <p className="text-sm text-muted-foreground">{t.onIntro}</p>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-3 text-sm">
+          <dt className="min-w-[76px] text-muted-foreground">{t.legalName}</dt>
+          <dd className="font-semibold text-foreground">{verifiedName.legalName}</dd>
+          <dt className="min-w-[76px] text-muted-foreground">{t.shownName}</dt>
+          <dd className="font-semibold text-foreground">{me?.name}</dd>
         </dl>
         {saved && (
           <Notice tone="success" role="status">
@@ -174,14 +197,14 @@ export function VerifiedNameSection({ method }: { method: "mitid" | "theta" }) {
           >
             {t.change}
           </Button>
-          <Button type="button" variant="ghost" disabled={remove.isPending} onClick={() => setConfirmingOff(true)}>
+          <Button type="button" variant="outline" disabled={remove.isPending} onClick={() => setConfirmingOff(true)}>
             {t.turnOff}
           </Button>
         </div>
         {/* A new legal name (marriage, a name change) is picked from for free; MitID again tells. */}
         {method === "mitid" && (
           <p className="text-sm">
-            <Link href={NAME_MITID_HREF} className="text-primary underline underline-offset-2 hover:no-underline">
+            <Link href={NAME_MITID_HREF} className="text-primary hover:underline">
               {t.reverify}
             </Link>
           </p>
@@ -200,6 +223,12 @@ export function VerifiedNameSection({ method }: { method: "mitid" | "theta" }) {
       </div>
     );
   } else if (method === "mitid") {
+    // As Figma's "1a · Slået fra · verificeret med MitID".
+    heading = (
+      <h3 id="bekraeftet-navn" className="text-base font-semibold text-muted-foreground">
+        {t.turnOn}
+      </h3>
+    );
     body = (
       <div className="space-y-3">
         <p className="text-sm text-muted-foreground">{t.offIntro}</p>
@@ -212,6 +241,11 @@ export function VerifiedNameSection({ method }: { method: "mitid" | "theta" }) {
       </div>
     );
   } else {
+    heading = (
+      <h3 id="bekraeftet-navn" className="text-base font-semibold text-muted-foreground">
+        {t.heading}
+      </h3>
+    );
     body = (
       <div className="space-y-2">
         <p className="text-sm text-muted-foreground">{t.offIntro}</p>
@@ -221,12 +255,33 @@ export function VerifiedNameSection({ method }: { method: "mitid" | "theta" }) {
   }
 
   return (
-    <section aria-labelledby="bekraeftet-navn" className="bg-surface rounded-2xl border border-border p-6 shadow-sm">
-      <h3 id="bekraeftet-navn" className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-        {t.heading}
-      </h3>
+    <section aria-labelledby="bekraeftet-navn" className="bg-surface rounded-2xl border border-border p-6 shadow-sm space-y-3">
+      {heading}
       {body}
+      {dialog}
     </section>
+  );
+}
+
+/** The picker's dialog: its title, and the ✕ as a way back while nothing is being saved. */
+function PickerDialog({
+  title,
+  pending,
+  onClose,
+  children,
+}: {
+  title: string;
+  pending: boolean;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <Dialog open onClose={pending ? undefined : onClose} className="max-w-lg">
+      <DialogHeader onClose={onClose} closeDisabled={pending}>
+        <DialogTitle>{title}</DialogTitle>
+      </DialogHeader>
+      {children}
+    </Dialog>
   );
 }
 
@@ -247,6 +302,7 @@ export function NamePicker({
   cancelLabel,
   notice = null,
   hint = null,
+  inDialog = false,
 }: {
   words: string[];
   start: number[];
@@ -260,6 +316,8 @@ export function NamePicker({
   onCancel: () => void;
   /** "Spring over" straight after MitID, where leaving stores nothing. */
   cancelLabel?: string;
+  /** In a `Dialog`: the fields in its body, Gem over Annuller in its footer. */
+  inDialog?: boolean;
 }) {
   const t = useT(m);
   const hintId = useId();
@@ -277,14 +335,12 @@ export function NamePicker({
       return next;
     });
 
-  return (
-    <form
-      className="space-y-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (valid && !pending) onSave(keep);
-      }}
-    >
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (valid && !pending) onSave(keep);
+  };
+  const fields = (
+    <>
       {notice && (
         <p role="status" className="text-sm text-foreground">
           {notice}
@@ -341,11 +397,34 @@ export function NamePicker({
           {error}
         </Notice>
       )}
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={!valid || pending}>
+    </>
+  );
+
+  if (inDialog) {
+    return (
+      <form onSubmit={submit}>
+        <DialogBody className="space-y-4">{fields}</DialogBody>
+        <DialogFooter className="flex-col [&>button]:w-full">
+          <Button type="submit" disabled={!valid || pending}>
+            {pending ? t.saving : t.save}
+          </Button>
+          <Button type="button" variant="secondary" disabled={pending} onClick={onCancel}>
+            {cancelLabel ?? t.cancel}
+          </Button>
+        </DialogFooter>
+      </form>
+    );
+  }
+
+  return (
+    <form className="space-y-4" onSubmit={submit}>
+      {fields}
+      {/* Full width, Gem over the way out (Figma "2b · Verificeret · vælg ord"). */}
+      <div className="flex flex-col gap-2">
+        <Button type="submit" className="w-full min-h-10" disabled={!valid || pending}>
           {pending ? t.saving : t.save}
         </Button>
-        <Button type="button" variant="ghost" disabled={pending} onClick={onCancel}>
+        <Button type="button" variant="ghost" className="w-full" disabled={pending} onClick={onCancel}>
           {cancelLabel ?? t.cancel}
         </Button>
       </div>
@@ -353,20 +432,26 @@ export function NamePicker({
   );
 }
 
-/** No free name change left: what MitID showed, if anything, and where to ask for another. */
+/**
+ * No free name change left, as Figma's "1j · Navneskift brugt": what MitID
+ * showed, if anything, and where to ask for another.
+ */
 function NoChangeLeft({ notice, onClose }: { notice: string | null; onClose: () => void }) {
   const t = useT(m);
   return (
-    <div className="space-y-3">
-      {notice && (
-        <p role="status" className="text-sm text-foreground">
-          {notice}
-        </p>
-      )}
-      <p className="text-sm text-foreground">{t.nameChangeUsed}</p>
-      <Button type="button" variant="ghost" onClick={onClose}>
-        {t.cancel}
-      </Button>
-    </div>
+    <Dialog open onClose={onClose}>
+      <DialogHeader onClose={onClose}>
+        <DialogTitle>{t.usedTitle}</DialogTitle>
+      </DialogHeader>
+      <DialogBody className="space-y-4 text-sm text-muted-foreground">
+        {notice && <p role="status">{notice}</p>}
+        <p>{t.usedBody}</p>
+      </DialogBody>
+      <DialogFooter>
+        <Button type="button" variant="secondary" onClick={onClose}>
+          {t.cancel}
+        </Button>
+      </DialogFooter>
+    </Dialog>
   );
 }

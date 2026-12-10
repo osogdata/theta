@@ -9,15 +9,17 @@ export default defineMessages({
   da: {
     verify: "Verificér",
     verifyWithName: "Verificér med navn",
-    verifyWithoutName: "Verificér uden navn",
+    verifyWithoutName: "Bekræft uden navn",
+    choiceTitle: "Vælg med eller uden navn",
     choiceIntro: "Begge veje bekræfter, at du er en rigtig person med én konto. Forskellen er dit navn.",
-    withNameTitle: "Med navn",
-    withoutNameTitle: "Uden navn",
-    previewLabel: "Sådan ser andre det, for eksempel:",
+    withNameTitle: "Verificeret navn fra MitID",
+    withoutNameTitle: "Bekræftet uden navn",
+    previewLabel: "Sådan vises dit navn med verifikation:",
+    previewLabelWithoutName: "Sådan vises dit navn uden verifikation:",
     previewWithName: "Anna Holm",
     previewWithoutName: "Anna H.",
     withNameExplain:
-      "Du vælger, hvilke dele af dit navn fra MitID der vises, og andre ser et blåt flueben ved det.",
+      "Du vælger selv, hvilken del af dit navn fra MitID der vises, og andre ser et blåt flueben ved det.",
     withoutNameExplain:
       "Vi bruger ikke dit navn fra MitID. Du skriver selv dit navn og kan slå bekræftet navn til senere.",
     nicknameNote:
@@ -26,15 +28,17 @@ export default defineMessages({
   en: {
     verify: "Verify",
     verifyWithName: "Verify with name",
-    verifyWithoutName: "Verify without name",
+    verifyWithoutName: "Confirm without name",
+    choiceTitle: "Choose with or without your name",
     choiceIntro: "Both ways confirm that you're a real person with one account. The difference is your name.",
-    withNameTitle: "With name",
-    withoutNameTitle: "Without name",
-    previewLabel: "How others see it, for example:",
+    withNameTitle: "Confirmed name from MitID",
+    withoutNameTitle: "Confirmed without name",
+    previewLabel: "How your name is shown once verified:",
+    previewLabelWithoutName: "How your name is shown without verification:",
     previewWithName: "Anna Holm",
     previewWithoutName: "Anna H.",
     withNameExplain:
-      "You choose which parts of your name from MitID are shown, and others see a blue check by it.",
+      "You choose which part of your name from MitID is shown, and others see a blue check by it.",
     withoutNameExplain:
       "We don't use your name from MitID. You write your own name and can turn on confirmed name later.",
     nicknameNote:
@@ -43,27 +47,31 @@ export default defineMessages({
   kl: {
     verify: "Uppernarsaagit",
     verifyWithName: "Verificér med navn",
-    verifyWithoutName: "Verificér uden navn",
+    verifyWithoutName: "Bekræft uden navn",
+    choiceTitle: "Vælg med eller uden navn",
     choiceIntro: "Begge veje bekræfter, at du er en rigtig person med én konto. Forskellen er dit navn.",
-    withNameTitle: "Med navn",
-    withoutNameTitle: "Uden navn",
-    previewLabel: "Sådan ser andre det, for eksempel:",
+    withNameTitle: "Verificeret navn fra MitID",
+    withoutNameTitle: "Bekræftet uden navn",
+    previewLabel: "Sådan vises dit navn med verifikation:",
+    previewLabelWithoutName: "Sådan vises dit navn uden verifikation:",
     previewWithName: "Anna Holm",
     previewWithoutName: "Anna H.",
     withNameExplain:
-      "Du vælger, hvilke dele af dit navn fra MitID der vises, og andre ser et blåt flueben ved det.",
+      "Du vælger selv, hvilken del af dit navn fra MitID der vises, og andre ser et blåt flueben ved det.",
     withoutNameExplain:
       "Vi bruger ikke dit navn fra MitID. Du skriver selv dit navn og kan slå bekræftet navn til senere.",
     nicknameNote:
       "Har du brug for et andet navn end det i MitID, fx af hensyn til din sikkerhed eller fordi du er i transition? Senere kan du få bekræftet et kaldenavn på en anden måde.",
   },
   klPending: [
+    "choiceTitle",
     "verifyWithName",
     "verifyWithoutName",
     "choiceIntro",
     "withNameTitle",
     "withoutNameTitle",
     "previewLabel",
+    "previewLabelWithoutName",
     "withNameExplain",
     "withoutNameExplain",
     "nicknameNote",

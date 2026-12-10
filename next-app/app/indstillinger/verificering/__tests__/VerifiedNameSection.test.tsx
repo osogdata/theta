@@ -61,7 +61,7 @@ const chips = () =>
 describe("Bekræftet navn, off", () => {
   it("offers MitID for the name to somebody verified with MitID", () => {
     renderSection("mitid");
-    expect(screen.getByRole("heading", { name: "Bekræftet navn" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Vis bekræftet navn" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Vis bekræftet navn" })).toHaveAttribute(
       "href",
       "/verificer?formaal=navn&return=%2Findstillinger%2Fverificering",
@@ -168,9 +168,8 @@ describe("Bekræftet navn, on", () => {
     renderSection();
     fireEvent.click(screen.getByRole("button", { name: "Skift viste navn" }));
     expect(screen.queryByRole("list", { name: "Dit fulde navn" })).toBeNull();
-    expect(
-      screen.getByText("Du har brugt dit gratis navneskift. Skriv til support@theta.dk, hvis du har brug for at skifte navn igen."),
-    ).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", { name: "Du har brugt dit gratis navneskift" });
+    expect(dialog).toHaveTextContent("Skriv til support@theta.dk, hvis du har brug for at skifte navn igen.");
     expect(screen.queryByRole("button", { name: "Gem" })).toBeNull();
   });
 

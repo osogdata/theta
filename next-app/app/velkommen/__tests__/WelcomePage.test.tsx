@@ -110,7 +110,8 @@ describe("/velkommen, once verification has a date", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Bekræft, at du er dig" })).toBeTruthy();
     expect(screen.getByText(/Fra den 15\. januar 2027 skal du være verificeret/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "MitID Verificér med navn" }).getAttribute("href")).toBe("/verificer?return=%2Fvelkommen&navn=ja");
-    expect(screen.getByRole("link", { name: "MitID Verificér uden navn" }).getAttribute("href")).toBe("/verificer?return=%2Fvelkommen&navn=nej");
+    fireEvent.click(screen.getByRole("radio", { name: "Bekræftet uden navn" }));
+    expect(screen.getByRole("link", { name: "MitID Bekræft uden navn" }).getAttribute("href")).toBe("/verificer?return=%2Fvelkommen&navn=nej");
     expect(screen.queryByText("Velkommen til Theta")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Kig dig omkring først" }));

@@ -25,7 +25,6 @@
     "next-app/app/grupper/opret/parts.tsx": 3,
     "next-app/app/indstillinger/konto/page.tsx": 2,
     "next-app/app/indstillinger/notifikationer/page.tsx": 18,
-    "next-app/app/indstillinger/verificering/page.tsx": 8,
     "next-app/app/layout.tsx": 1,
     "next-app/app/notifikationer/NotificationsView.tsx": 1,
     "next-app/app/profil/[id]/ProfileClient.tsx": 20,
