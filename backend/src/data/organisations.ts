@@ -1,0 +1,437 @@
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { forgetSessionsOf } from "../auth/session-cache.ts";
+import { groups, memberships, organisationGroupInvites, organisations, users } from "../db/schema/index.ts";
+import { verificationMethodOf } from "../db/verified.ts";
+import type { DataContext } from "./context.ts";
+
+/**
+ * ============================================================================
+ * ORGANISATIONSKONTI v1 (drizzle/0202): an organisation's own account
+ * ============================================================================
+ *
+ * `organisations` and `organisation_group_invites` have no RLS (see the
+ * schema), so this module is their only reader and writer, and every caller
+ * has checked who may ask before it gets here: the owner for their own
+ * organisations, the organisation's own session for its invitations, a
+ * group's admin for the group's, staff for the rest.
+ *
+ * WHAT THE SESSION CACHE HOLDS. `app_organisation_verified` reads the
+ * owner, the row's `closed_at` and the account's factors, so every write here
+ * that can change it forgets the organisation's cached sessions. A change on
+ * the OWNER's side (losing MitID, a suspension) is not seen until the cache's
+ * TTL runs out, as a bot rename is not.
+ */
+
+export type OrganisationMethod = "mitid_erhverv" | "theta";
+export type ErhvervRole = "employee" | "signatory";
+
+export interface OrganisationRow {
+  id: number;
+  userId: number;
+  /** The account's display name (`users.name`). */
+  name: string | null;
+  email: string;
+  active: boolean;
+  officialName: string;
+  cvr: string | null;
+  method: OrganisationMethod;
+  erhvervRole: ErhvervRole | null;
+  ownerId: number | null;
+  ownerName: string | null;
+  /** The owner is a verified person, not deleted or suspended: somebody stands behind it. */
+  ownerActive: boolean;
+  pendingOwnerId: number | null;
+  verifiedAt: Date;
+  sharedCvrAllowed: boolean;
+  cvrFlaggedAt: Date | null;
+  closedAt: Date | null;
+  createdAt: Date;
+  /** `app_organisation_verified`: may write. */
+  verified: boolean;
+  /** The account has a passkey or an authenticator app. */
+  hasTwoStep: boolean;
+}
+
+function columns() {
+  return {
+    id: organisations.id,
+    userId: organisations.userId,
+    name: users.name,
+    email: users.email,
+    active: users.active,
+    officialName: organisations.officialName,
+    cvr: organisations.cvr,
+    method: sql<OrganisationMethod>`${organisations.method}`,
+    erhvervRole: sql<ErhvervRole | null>`${organisations.erhvervRole}`,
+    ownerId: organisations.ownerId,
+    ownerName: sql<string | null>`(SELECT o.name FROM users o WHERE o.id = ${organisations.ownerId})`,
+    ownerActive: sql<boolean>`COALESCE((
+      SELECT o.deleted_at IS NULL AND (o.suspended_till IS NULL OR o.suspended_till < now())
+        FROM users o WHERE o.id = ${organisations.ownerId}
+    ) AND ${verificationMethodOf(sql`${organisations.ownerId}`)} IN ('mitid', 'theta'), false)`,
+    pendingOwnerId: organisations.pendingOwnerId,
+    verifiedAt: organisations.verifiedAt,
+    sharedCvrAllowed: organisations.sharedCvrAllowed,
+    cvrFlaggedAt: organisations.cvrFlaggedAt,
+    closedAt: organisations.closedAt,
+    createdAt: organisations.createdAt,
+    verified: sql<boolean>`app_organisation_verified(${organisations.userId})`,
+    hasTwoStep: sql<boolean>`app_has_two_step(${organisations.userId})`,
+  };
+}
+
+function base(ctx: DataContext) {
+  return ctx.tx
+    .select(columns())
+    .from(organisations)
+    .innerJoin(users, eq(users.id, organisations.userId))
+    .where(isNull(users.deletedAt))
+    .$dynamic();
+}
+
+export async function findById(ctx: DataContext, id: number): Promise<OrganisationRow | null> {
+  const rows = await base(ctx).where(and(isNull(users.deletedAt), eq(organisations.id, id))).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function findByUserId(ctx: DataContext, userId: number): Promise<OrganisationRow | null> {
+  const rows = await base(ctx).where(and(isNull(users.deletedAt), eq(organisations.userId, userId))).limit(1);
+  return rows[0] ?? null;
+}
+
+/** Is this account an organisation's? One column, for the routes' refusals. */
+export async function isOrganisationAccount(ctx: DataContext, userId: number): Promise<boolean> {
+  const rows = await ctx.tx
+    .select({ is: users.isOrganisation })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return rows[0]?.is === true;
+}
+
+/** The open organisations on a CVR number, oldest first. */
+export async function findLiveByCvr(ctx: DataContext, cvr: string): Promise<OrganisationRow[]> {
+  return base(ctx)
+    .where(and(isNull(users.deletedAt), eq(organisations.cvr, cvr), isNull(organisations.closedAt)))
+    .orderBy(organisations.createdAt);
+}
+
+/** What a person owns, or has been offered to own, newest first. */
+export async function listForOwner(ctx: DataContext, personId: number): Promise<OrganisationRow[]> {
+  return base(ctx)
+    .where(
+      and(
+        isNull(users.deletedAt),
+        isNull(organisations.closedAt),
+        or(eq(organisations.ownerId, personId), eq(organisations.pendingOwnerId, personId)),
+      ),
+    )
+    .orderBy(desc(organisations.createdAt));
+}
+
+/** Staff's list: every organisation, newest first, closed ones included. */
+export async function listAll(ctx: DataContext, limit: number): Promise<OrganisationRow[]> {
+  return base(ctx).orderBy(desc(organisations.createdAt)).limit(limit);
+}
+
+export interface NewOrganisation {
+  /** The account's display name, chosen by the owner. */
+  name: string;
+  email: string;
+  officialName: string;
+  cvr: string | null;
+  method: OrganisationMethod;
+  erhvervRole: ErhvervRole | null;
+  erhvervSubjectHash: string | null;
+  ownerId: number;
+  verifiedById: number;
+  sharedCvrAllowed?: boolean;
+}
+
+export class CvrTakenError extends Error {
+  constructor() {
+    super("an open organisation already holds this CVR number");
+  }
+}
+
+function isUniqueViolation(error: unknown, constraint: string): boolean {
+  const e = error as { code?: string; constraint_name?: string; cause?: { code?: string; constraint_name?: string } };
+  const code = e.code ?? e.cause?.code;
+  const name = e.constraint_name ?? e.cause?.constraint_name;
+  return code === "23505" && name === constraint;
+}
+
+/**
+ * The account and its row, in the caller's transaction. The account is made
+ * INACTIVE and with NO PASSWORD: whoever opens the activation mail at the
+ * organisation's address chooses it (`POST /registrations/activate`), so an
+ * owner cannot hang an organisation on an address they do not hold.
+ */
+export async function insertOrganisation(
+  ctx: DataContext,
+  input: NewOrganisation,
+): Promise<{ id: number; userId: number }> {
+  const user = await ctx.tx
+    .insert(users)
+    .values({
+      firstName: input.name,
+      lastName: null,
+      email: input.email,
+      passwordAlgorithm: null,
+      passwordHash: null,
+      active: false,
+      isOrganisation: true,
+    })
+    .returning({ id: users.id });
+  const userId = user[0]!.id;
+  try {
+    const rows = await ctx.tx
+      .insert(organisations)
+      .values({
+        userId,
+        officialName: input.officialName,
+        cvr: input.cvr,
+        method: input.method,
+        erhvervRole: input.erhvervRole,
+        erhvervSubjectHash: input.erhvervSubjectHash,
+        ownerId: input.ownerId,
+        verifiedById: input.verifiedById,
+        sharedCvrAllowed: input.sharedCvrAllowed ?? false,
+      })
+      .returning({ id: organisations.id });
+    return { id: rows[0]!.id, userId };
+  } catch (error) {
+    if (isUniqueViolation(error, "organisations_live_cvr_key")) throw new CvrTakenError();
+    throw error;
+  }
+}
+
+/**
+ * A NEW OWNER, at once: a signatory's MitID Erhverv login for the CVR
+ * (the recovery path), or staff. A pending handover is dropped with it.
+ * `proof` refreshes how the organisation is vouched for when it changed.
+ */
+export async function setOwner(
+  ctx: DataContext,
+  id: number,
+  ownerId: number,
+  proof?: { erhvervRole: ErhvervRole; erhvervSubjectHash: string; officialName: string },
+): Promise<void> {
+  const rows = await ctx.tx
+    .update(organisations)
+    .set({
+      ownerId,
+      pendingOwnerId: null,
+      ...(proof
+        ? {
+            erhvervRole: proof.erhvervRole,
+            erhvervSubjectHash: proof.erhvervSubjectHash,
+            officialName: proof.officialName,
+            verifiedById: ownerId,
+            verifiedAt: new Date(),
+          }
+        : {}),
+    })
+    .where(eq(organisations.id, id))
+    .returning({ userId: organisations.userId });
+  for (const r of rows) forgetSessionsOf(ctx.tx, r.userId);
+}
+
+/** The owner offers the organisation to somebody; null clears the offer. */
+export async function setPendingOwner(ctx: DataContext, id: number, personId: number | null): Promise<void> {
+  await ctx.tx.update(organisations).set({ pendingOwnerId: personId }).where(eq(organisations.id, id));
+}
+
+/** The offered person accepts: false when the offer is no longer theirs. */
+export async function acceptOwnership(ctx: DataContext, id: number, personId: number): Promise<boolean> {
+  const rows = await ctx.tx
+    .update(organisations)
+    .set({ ownerId: personId, pendingOwnerId: null })
+    .where(and(eq(organisations.id, id), eq(organisations.pendingOwnerId, personId), isNull(organisations.closedAt)))
+    .returning({ userId: organisations.userId });
+  for (const r of rows) forgetSessionsOf(ctx.tx, r.userId);
+  return rows.length > 0;
+}
+
+/** Staff: allow a second organisation on the same CVR, or close one. */
+export async function updateByStaff(
+  ctx: DataContext,
+  id: number,
+  patch: { sharedCvrAllowed?: boolean; closed?: boolean },
+): Promise<void> {
+  const rows = await ctx.tx
+    .update(organisations)
+    .set({
+      ...(patch.sharedCvrAllowed === undefined ? {} : { sharedCvrAllowed: patch.sharedCvrAllowed }),
+      ...(patch.closed === undefined ? {} : { closedAt: patch.closed ? new Date() : null }),
+    })
+    .where(eq(organisations.id, id))
+    .returning({ userId: organisations.userId });
+  for (const r of rows) forgetSessionsOf(ctx.tx, r.userId);
+}
+
+/**
+ * The OWNER takes the account's two-step away (`app_organisation_reset_two_step`
+ * checks it is them). The caller signs the account out everywhere in the same
+ * transaction. Answers how many factors went.
+ */
+export async function resetTwoStepAsOwner(ctx: DataContext, orgUserId: number): Promise<number> {
+  const rows = await ctx.tx.execute<{ n: number }>(sql`SELECT app_organisation_reset_two_step(${orgUserId}) AS n`);
+  forgetSessionsOf(ctx.tx, orgUserId);
+  return Number([...rows][0]?.n ?? 0);
+}
+
+/* --- what other people see ------------------------------------------------ */
+
+export interface OrganisationFacts {
+  officialName: string;
+  cvr: string | null;
+  method: OrganisationMethod;
+  verified: boolean;
+}
+
+/** The organisation behind each account that has one, for profiles and hover cards. */
+export async function factsByUserIds(
+  ctx: DataContext,
+  userIds: readonly number[],
+): Promise<Map<number, OrganisationFacts>> {
+  if (userIds.length === 0) return new Map();
+  const rows = await ctx.tx
+    .select({
+      userId: organisations.userId,
+      officialName: organisations.officialName,
+      cvr: organisations.cvr,
+      method: sql<OrganisationMethod>`${organisations.method}`,
+      verified: sql<boolean>`app_organisation_verified(${organisations.userId})`,
+    })
+    .from(organisations)
+    .where(and(inArray(organisations.userId, [...userIds]), isNull(organisations.closedAt)));
+  return new Map(rows.map(({ userId, ...facts }) => [userId, facts]));
+}
+
+/**
+ * "DREVET AF": the organisations that are an active admin of each group. Only
+ * verified ones, so a closed organisation or one whose owner is gone stops
+ * lending its name.
+ */
+export async function runByForGroups(
+  ctx: DataContext,
+  groupIds: readonly number[],
+): Promise<Map<number, { id: number; name: string }[]>> {
+  const out = new Map<number, { id: number; name: string }[]>();
+  if (groupIds.length === 0) return out;
+  const rows = await ctx.tx
+    .select({ groupId: memberships.groupId, id: users.id, name: users.name })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(
+      and(
+        inArray(memberships.groupId, [...groupIds]),
+        eq(memberships.status, "active"),
+        eq(memberships.role, "admin"),
+        eq(users.isOrganisation, true),
+        isNull(users.deletedAt),
+        sql`app_organisation_verified(${users.id})`,
+      ),
+    )
+    .orderBy(users.name);
+  for (const r of rows) {
+    const list = out.get(r.groupId) ?? [];
+    list.push({ id: r.id, name: r.name ?? "" });
+    out.set(r.groupId, list);
+  }
+  return out;
+}
+
+/* --- a group's admin asks an organisation in ------------------------------ */
+
+export interface GroupInviteRow {
+  id: number;
+  groupId: number;
+  groupName: string;
+  organisationUserId: number;
+  invitedById: number | null;
+  createdAt: Date;
+}
+
+/** Idempotent: a second invitation to the same organisation is the first one. */
+export async function insertGroupInvite(
+  ctx: DataContext,
+  input: { groupId: number; organisationUserId: number; invitedById: number },
+): Promise<GroupInviteRow> {
+  await ctx.tx.insert(organisationGroupInvites).values(input).onConflictDoNothing();
+  const rows = await inviteSelect(ctx)
+    .where(
+      and(
+        eq(organisationGroupInvites.groupId, input.groupId),
+        eq(organisationGroupInvites.organisationUserId, input.organisationUserId),
+      ),
+    )
+    .limit(1);
+  return rows[0]!;
+}
+
+function inviteSelect(ctx: DataContext) {
+  return ctx.tx
+    .select({
+      id: organisationGroupInvites.id,
+      groupId: organisationGroupInvites.groupId,
+      groupName: groups.name,
+      organisationUserId: organisationGroupInvites.organisationUserId,
+      invitedById: organisationGroupInvites.invitedById,
+      createdAt: organisationGroupInvites.createdAt,
+    })
+    .from(organisationGroupInvites)
+    .innerJoin(groups, eq(groups.id, organisationGroupInvites.groupId))
+    .$dynamic();
+}
+
+export async function listGroupInvitesForOrganisation(
+  ctx: DataContext,
+  organisationUserId: number,
+): Promise<GroupInviteRow[]> {
+  return inviteSelect(ctx)
+    .where(eq(organisationGroupInvites.organisationUserId, organisationUserId))
+    .orderBy(desc(organisationGroupInvites.createdAt));
+}
+
+export async function listGroupInvitesForGroup(ctx: DataContext, groupId: number): Promise<GroupInviteRow[]> {
+  return inviteSelect(ctx)
+    .where(eq(organisationGroupInvites.groupId, groupId))
+    .orderBy(desc(organisationGroupInvites.createdAt));
+}
+
+/** Deletes and answers the invitation, when it is this organisation's (or, with `groupId`, this group's). */
+export async function takeGroupInvite(
+  ctx: DataContext,
+  inviteId: number,
+  scope: { organisationUserId: number } | { groupId: number },
+): Promise<Omit<GroupInviteRow, "groupName"> | null> {
+  const rows = await ctx.tx
+    .delete(organisationGroupInvites)
+    .where(
+      and(
+        eq(organisationGroupInvites.id, inviteId),
+        "organisationUserId" in scope
+          ? eq(organisationGroupInvites.organisationUserId, scope.organisationUserId)
+          : eq(organisationGroupInvites.groupId, scope.groupId),
+      ),
+    )
+    .returning();
+  return rows[0] ?? null;
+}
+
+/**
+ * The organisation becomes the group's active admin: a new row, or the one it
+ * had (expelled before, say) made active again. Run with no viewer by the
+ * caller, after it took the invitation: the invitation is the authority.
+ */
+export async function makeGroupAdmin(ctx: DataContext, groupId: number, organisationUserId: number): Promise<void> {
+  await ctx.tx
+    .insert(memberships)
+    .values({ groupId, userId: organisationUserId, role: "admin", status: "active", joinedAt: new Date() })
+    .onConflictDoUpdate({
+      target: [memberships.userId, memberships.groupId],
+      set: { role: "admin", status: "active", joinedAt: new Date() },
+    });
+}

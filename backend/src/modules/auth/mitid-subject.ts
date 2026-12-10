@@ -3,6 +3,8 @@ import type { FastifyRequest } from "fastify";
 import { Problem } from "../../http/problems.ts";
 import { t } from "../../lib/i18n.ts";
 import authMessages from "../../messages/auth.ts";
+import organisationMessages from "../../messages/organisations.ts";
+import { isBusinessLogin } from "../organisations/erhverv.ts";
 import { reportError } from "../../sentry.ts";
 import type { requireMitidConfig } from "./env.ts";
 import { fetchJwks, verifyIdToken } from "./jwt.ts";
@@ -48,6 +50,16 @@ export async function mitidSubjectHash(
     throw new Problem("validationFailed", {
       message: t(authMessages).mitidUnverifiable,
     });
+  }
+
+  /**
+   * A MITID ERHVERV LOGIN IS NOT A PERSON'S MITID (drizzle/0202). Its `sub`
+   * is the business identity, which a person must not bind as their own, nor
+   * use to reset their two-step. The client asks for a private login; this is
+   * the check that it got one.
+   */
+  if (isBusinessLogin(claims)) {
+    throw new Problem("validationFailed", { message: t(organisationMessages).personalNotBusiness });
   }
 
   const subject = typeof claims.sub === "string" ? claims.sub.trim() : "";

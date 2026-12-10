@@ -673,6 +673,7 @@ describe("visibility is required, and enforced", () => {
       boldText: null,
       highContrast: null,
       staffLocked: null,
+      isOrganisation: false,
     };
     local.decorateRequest("optionalUser", function () {
       return this.headers["x-test-user"] ? stubUser : null;

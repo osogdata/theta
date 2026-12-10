@@ -43,6 +43,7 @@ import { loginCodesRoutes } from "./login-codes.ts";
 import { sessionsRoutes } from "./sessions.ts";
 import { twoStepRoutes } from "./two-step.ts";
 import { userRoutes } from "./users.ts";
+import { organisationRoutes } from "./organisations.ts";
 import { dataExportRoutes } from "./data-exports.ts";
 import { uploadRoutes } from "./uploads.ts";
 import { uploadTusRoutes } from "./uploads-tus.ts";
@@ -183,6 +184,7 @@ export async function apiV1Routes(app: FastifyInstance): Promise<void> {
    * different visibility question, answered by a different guard.
    */
   await app.register(userRoutes);
+  await app.register(organisationRoutes);
   await app.register(dataExportRoutes);
   /**
    * Direct messages (§2.10).

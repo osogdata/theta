@@ -70,6 +70,8 @@ export interface AuthUser extends Appearance {
    * passed it recently. `Me.staffLocked` publishes it.
    */
   staffLocked: StaffLock | null;
+  /** An organisation's account (drizzle/0202): no DMs, only a group's admin. */
+  isOrganisation: boolean;
 }
 
 export type StaffLock = "enrol" | "verify";
@@ -122,6 +124,7 @@ function toAuthUser(user: UserRecord, twoStep: TwoStepFacts): AuthUser {
     boldText: user.boldText,
     highContrast: user.highContrast,
     staffLocked,
+    isOrganisation: user.isOrganisation,
   };
 }
 
