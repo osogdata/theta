@@ -476,10 +476,18 @@ export function ConversationMenu({
                 <span id={`post-card-push-${conversation.id}`}>{t.postCardPush}</span>
                 <Switch
                   aria-labelledby={`post-card-push-${conversation.id}`}
+                  aria-describedby={chatOn ? undefined : `post-card-push-hint-${conversation.id}`}
                   checked={postCardPush.isPending ? postCardPush.variables : conversation.postCardPush}
+                  // A muted chat sends no card pushes either: grey, so "on" is not read as working. Its value stays as set.
+                  muted={!chatOn}
                   onChange={(on) => postCardPush.mutate(on)}
                 />
               </div>
+              {!chatOn && (
+                <p id={`post-card-push-hint-${conversation.id}`} className="mt-1 text-xs text-muted-foreground">
+                  {t.postCardPushNotInEffect}
+                </p>
+              )}
               {/* Under its own row: the menu's shared error box opens over the menu. */}
               {postCardPush.isError && (
                 <p role="alert" className="mt-1 text-xs text-destructive">

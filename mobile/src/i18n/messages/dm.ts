@@ -16,6 +16,8 @@ export default defineMessages({
     chatNotifications: "Notifikationer fra chatten",
     /** OSO-1610: only the push of a post's card; "Notifikationer fra chatten" is the chat's own. */
     postCardPush: "Notifikationer om opslag delt i chatten",
+    /** Under the post-card switch while the chat is muted: a muted seat gets no card pushes. */
+    postCardPushNotInEffect: "Gælder, når notifikationer fra chatten er slået til.",
     messages: "Beskeder",
     newMessage: "Ny besked",
     /** A message's ⋮ (OSO-1339): the menu a hold opens. */
@@ -324,6 +326,7 @@ export default defineMessages({
     cardNewEvent: "New event in the group",
     chatNotifications: "Notifications from the chat",
     postCardPush: "Notifications about posts shared in the chat",
+    postCardPushNotInEffect: "Applies when notifications from the chat are on.",
     messages: "Messages",
     newMessage: "New message",
     messageActions: "Actions for this message",
@@ -580,6 +583,7 @@ export default defineMessages({
     // Unreviewed drafts (klPending).
     chatNotifications: "Oqaloqatigiinnermit nalunaarutit",
     postCardPush: "Oqaloqatigiinnermi allagarsiussat siammarterneqartut pillugit nalunaarutit",
+    postCardPushNotInEffect: "Oqaloqatigiinnermit nalunaarutit ikkunneqarsimappata atuuppoq.",
     messages: "Oqariartuutit",
     newMessage: "Oqariartuut nutaaq",
     messageActions: "Oqariartuummut iliuutsit",
@@ -852,6 +856,6 @@ export default defineMessages({
     "disableLink", "disableLinkTitle", "disableLinkBody", "linkDisabled", "disableLinkFailed",
     "reportIntroStaff",
     "requestNotice",
-    "chatNotifications", "postCardPush",
+    "chatNotifications", "postCardPush", "postCardPushNotInEffect",
   ],
 });

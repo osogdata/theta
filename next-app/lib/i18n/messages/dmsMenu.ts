@@ -34,6 +34,8 @@ export default defineMessages({
       `Lyd slået fra til ${weekday ? `${weekday} ` : ""}${time}`,
     /** OSO-1612: only the push of a post's card; "Notifikationer fra chatten" is the chat's own. */
     postCardPush: "Notifikationer om opslag delt i chatten",
+    /** Under the post-card switch while the chat is muted: a muted seat gets no card pushes, whatever the switch says. */
+    postCardPushNotInEffect: "Gælder, når notifikationer fra chatten er slået til.",
     rename: "Ret samtalens navn",
     giveName: "Giv samtalen et navn",
     addParticipants: "Tilføj deltagere",
@@ -91,6 +93,7 @@ export default defineMessages({
     chatNotifications: "Notifications from the chat",
     chatMutedUntil: (time, weekday) => `Muted until ${weekday ? `${weekday} ` : ""}${time}`,
     postCardPush: "Notifications about posts shared in the chat",
+    postCardPushNotInEffect: "Applies when notifications from the chat are on.",
     rename: "Rename the conversation",
     giveName: "Name the conversation",
     addParticipants: "Add participants",
@@ -149,6 +152,7 @@ export default defineMessages({
     chatNotifications: "Oqaloqatigiinnermit nalunaarutit",
     chatMutedUntil: (time, weekday) => `Nipaa ${weekday ? `${weekday} ` : ""}${time} tikillugu qaminngavoq`,
     postCardPush: "Oqaloqatigiinnermi allagarsiussat siammarterneqartut pillugit nalunaarutit",
+    postCardPushNotInEffect: "Oqaloqatigiinnermit nalunaarutit ikkunneqarsimappata atuuppoq.",
     rename: "Oqaloqatigiinnerup aqqa allanngortiguk",
     giveName: "Oqaloqatigiinneq atseruk",
     addParticipants: "Peqataasunik ilanngussigit",
@@ -184,5 +188,5 @@ export default defineMessages({
     leaving: "Qimanneqarpoq…",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: ["chatNotifications", "chatMutedUntil", "postCardPush"],
+  klPending: ["chatNotifications", "chatMutedUntil", "postCardPush", "postCardPushNotInEffect"],
 });
