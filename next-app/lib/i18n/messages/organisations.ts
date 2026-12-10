@@ -81,6 +81,14 @@ export default defineMessages({
     setUpTwoStep: "Slå totrinsbekræftelse til",
     ownerInactive:
       "Ingen verificeret person står bag organisationen lige nu, så den kan kun læse. Kontakt os, eller bed en tegningsberettiget om at overtage den.",
+    // The verification sheet and the welcome post, for an organisation's own account.
+    gateBody:
+      "En organisationskonto bruger ikke MitID. Den kan skrive, når totrinsbekræftelse er slået til, og en verificeret person står bag den som ejer.",
+    welcomeHello: (name: string) =>
+      `Hej ${name} - velkommen til Theta. Udfyld organisationens profil med logo og en kort beskrivelse, så medlemmerne kan genkende jer.`,
+    welcomeHow:
+      "Organisationen skriver i de grupper, hvor den er administrator. En gruppes administrator inviterer den, og I svarer under Indstillinger → Organisationer. Før den kan skrive, skal totrinsbekræftelse være slået til.",
+    twoStepAskBody: "Det tager et par minutter.",
     invitesTitle: "Grupper, der spørger",
     invitesNone: "Ingen grupper har bedt organisationen om at blive administrator.",
     inviteFrom: (group: string) => `${group} beder organisationen om at blive administrator.`,
@@ -178,6 +186,13 @@ export default defineMessages({
     setUpTwoStep: "Turn on two-step verification",
     ownerInactive:
       "No verified person stands behind the organisation right now, so it can only read. Contact us, or ask a signatory to take it over.",
+    gateBody:
+      "An organisation account does not use MitID. It can write once two-step verification is on and a verified person stands behind it as its owner.",
+    welcomeHello: (name: string) =>
+      `Hi ${name} - welcome to Theta. Fill in the organisation's profile with a logo and a short description, so members can recognise you.`,
+    welcomeHow:
+      "The organisation writes in the groups where it is an admin. A group's admin invites it, and you answer under Settings → Organisations. Before it can write, two-step verification must be on.",
+    twoStepAskBody: "It takes a couple of minutes.",
     invitesTitle: "Groups asking",
     invitesNone: "No groups have asked the organisation to be an admin.",
     inviteFrom: (group: string) => `${group} asks the organisation to be an admin.`,
@@ -272,6 +287,13 @@ export default defineMessages({
     setUpTwoStep: "Turn on two-step verification",
     ownerInactive:
       "No verified person stands behind the organisation right now, so it can only read. Contact us, or ask a signatory to take it over.",
+    gateBody:
+      "An organisation account does not use MitID. It can write once two-step verification is on and a verified person stands behind it as its owner.",
+    welcomeHello: (name: string) =>
+      `Hi ${name} - welcome to Theta. Fill in the organisation's profile with a logo and a short description, so members can recognise you.`,
+    welcomeHow:
+      "The organisation writes in the groups where it is an admin. A group's admin invites it, and you answer under Settings → Organisations. Before it can write, two-step verification must be on.",
+    twoStepAskBody: "It takes a couple of minutes.",
     invitesTitle: "Groups asking",
     invitesNone: "No groups have asked the organisation to be an admin.",
     inviteFrom: (group: string) => `${group} asks the organisation to be an admin.`,
@@ -360,6 +382,10 @@ export default defineMessages({
     "needsTwoStep",
     "setUpTwoStep",
     "ownerInactive",
+    "gateBody",
+    "welcomeHello",
+    "welcomeHow",
+    "twoStepAskBody",
     "invitesTitle",
     "invitesNone",
     "inviteFrom",

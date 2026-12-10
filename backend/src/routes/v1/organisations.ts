@@ -266,8 +266,12 @@ export async function organisationRoutes(app: FastifyInstance): Promise<void> {
       const { name, email } = request.body;
       const created = await request.data(async (ctx) => {
         await requireGrant(ctx, user.id);
-        if (await authRepo.findUserByEmail(ctx, email)) {
-          throw new Problem("conflict", { message: t(authMessages).emailTaken });
+        const holder = await authRepo.findUserByEmail(ctx, email);
+        if (holder) {
+          // The owner's own address is the usual slip: say which, and what to do instead.
+          throw new Problem("conflict", {
+            message: holder.id === user.id ? t(messages).ownEmail : t(authMessages).emailTaken,
+          });
         }
         let ids: { id: number; userId: number };
         try {

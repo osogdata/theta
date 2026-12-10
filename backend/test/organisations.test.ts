@@ -208,6 +208,18 @@ describe("MitID Erhverv", () => {
     expect(again.statusCode).toBe(409);
   });
 
+  it("says so when the address is the owner's own", async () => {
+    const owner = await person();
+    const login = await call("POST", "/organisations/erhverv", owner.cookie, { idToken: business(cvrNumber(), "employee") });
+    const res = await call("POST", "/organisations", owner.cookie, {
+      claim: dataOf<{ claim: string }>(login).claim,
+      name: "Min egen",
+      email: owner.email,
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.json<{ error: { message: string } }>().error.message).toContain("din egen kontos adresse");
+  });
+
   it("refuses somebody else's claim", async () => {
     const owner = await person();
     const other = await person();
