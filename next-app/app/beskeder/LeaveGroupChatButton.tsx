@@ -20,17 +20,18 @@ export const showsLeaveGroupChat = (c: Conversation) => c.group != null && c.can
  * question, and the thread turns into the preview where it stands, says so,
  * and puts focus on "Deltag i chatten" (`ConversationThread`).
  *
- * `compact`, the docked window's header: in a window squeezed beside two
- * others the words give way to the icon, its name kept for a screen reader
- * and shown as the tooltip.
+ * `iconOnly`: where the words give way to the icon, its name kept for a
+ * screen reader and shown as the tooltip. `"narrow"`, the docked window's
+ * header, in a window squeezed beside two others; `"phone"`, the thread's
+ * header below `sm`, so the chat's name keeps its room (Niels, 2026-12-10).
  */
 export function LeaveGroupChatButton({
   conversation,
-  compact = false,
+  iconOnly,
   className,
 }: {
   conversation: Conversation;
-  compact?: boolean;
+  iconOnly?: "narrow" | "phone";
   className?: string;
 }) {
   const t = useT(m);
@@ -48,7 +49,7 @@ export function LeaveGroupChatButton({
         size="sm"
         aria-disabled={isPending || undefined}
         aria-busy={isPending || undefined}
-        title={compact ? t.leaveGroupChat : undefined}
+        title={iconOnly ? t.leaveGroupChat : undefined}
         onClick={async () => {
           if (isPending) return;
           setFailed(false);
@@ -57,7 +58,9 @@ export function LeaveGroupChatButton({
         // 44px under a finger (WCAG 2.5.5), as the house's tap targets.
         className={cn(
           "whitespace-nowrap pointer-coarse:min-h-11 aria-disabled:opacity-50 aria-disabled:cursor-default",
-          compact && "@max-md:px-2",
+          iconOnly && "pointer-coarse:min-w-11",
+          iconOnly === "narrow" && "@max-md:px-2",
+          iconOnly === "phone" && "max-sm:px-2",
         )}
       >
         <svg
@@ -70,14 +73,16 @@ export function LeaveGroupChatButton({
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
-          // On a phone the words alone, so the thread's name keeps its room.
-          className={compact ? undefined : "max-sm:hidden"}
+          // Without `iconOnly`, the words alone on a phone: the Chat tab's bar has room for them.
+          className={iconOnly ? undefined : "max-sm:hidden"}
         >
           <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
           <polyline points="16 17 21 12 16 7" />
           <line x1="21" y1="12" x2="9" y2="12" />
         </svg>
-        <span className={compact ? "@max-md:sr-only" : undefined}>{t.leaveGroupChat}</span>
+        <span className={iconOnly === "narrow" ? "@max-md:sr-only" : iconOnly === "phone" ? "max-sm:sr-only" : undefined}>
+          {t.leaveGroupChat}
+        </span>
       </Button>
       {failed && (
         <p

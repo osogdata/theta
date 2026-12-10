@@ -209,7 +209,7 @@ export function ThreadScreen({
               <View style={styles.headerButtons}>
                 {callButtons && <HeaderCallButtons conversation={conversation} />}
                 {/* A group's own chat, once joined: leaving in view, not only in Om samtalen. */}
-                <LeaveGroupChatButton conversation={conversation} style={styles.headerLeave} />
+                <LeaveGroupChatButton conversation={conversation} iconOnly />
                 {about}
               </View>
             ) : (
@@ -1063,7 +1063,6 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   time: { textAlign: "center", fontSize: 12, fontWeight: "500", marginTop: 16, marginBottom: 4 },
   headerButtons: { flexDirection: "row", alignItems: "center" },
-  headerLeave: { marginRight: 8 },
   system: { textAlign: "center", fontSize: 13, marginVertical: 10, paddingHorizontal: 32 },
   unreadRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, marginVertical: 10 },
   unreadLine: { flex: 1, height: StyleSheet.hairlineWidth * 2, opacity: 0.4 },

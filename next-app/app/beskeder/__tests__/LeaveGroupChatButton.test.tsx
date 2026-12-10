@@ -98,9 +98,25 @@ describe("LeaveGroupChatButton", () => {
   });
 
   it("in a docked window keeps its name, as the tooltip too, when its words give way to the icon", () => {
-    render(<LeaveGroupChatButton conversation={groupChat()} compact />, { wrapper });
+    render(<LeaveGroupChatButton conversation={groupChat()} iconOnly="narrow" />, { wrapper });
     const button = screen.getByRole("button", BUTTON);
     expect(button).toHaveAttribute("title", "Forlad chatten");
     expect(screen.getByText("Forlad chatten")).toHaveClass("@max-md:sr-only");
+  });
+
+  it("atop a thread on a phone is the icon alone, named and with its tooltip, 44px under a finger", () => {
+    render(<LeaveGroupChatButton conversation={groupChat()} iconOnly="phone" />, { wrapper });
+    const button = screen.getByRole("button", BUTTON);
+    expect(button).toHaveAttribute("title", "Forlad chatten");
+    expect(button).toHaveClass("pointer-coarse:min-h-11", "pointer-coarse:min-w-11");
+    expect(screen.getByText("Forlad chatten")).toHaveClass("max-sm:sr-only");
+    expect(button.querySelector("svg")).not.toHaveClass("max-sm:hidden");
+  });
+
+  it("on the Chat tab keeps its words at every width", () => {
+    render(<LeaveGroupChatButton conversation={groupChat()} />, { wrapper });
+    const button = screen.getByRole("button", BUTTON);
+    expect(button).not.toHaveAttribute("title");
+    expect(screen.getByText("Forlad chatten")).not.toHaveClass("max-sm:sr-only");
   });
 });

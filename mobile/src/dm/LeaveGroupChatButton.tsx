@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
-import { AccessibilityInfo, type StyleProp, type ViewStyle } from "react-native";
+import { AccessibilityInfo } from "react-native";
 
 import { Button } from "../ui/Button";
+import { HeaderIconButton } from "../ui/HeaderButtons";
 import { useConfirm } from "../ui/confirm";
 import { useT } from "../i18n";
 import m from "../i18n/messages/dm";
@@ -22,8 +23,18 @@ const SLOP = { top: 6, bottom: 6, left: 4, right: 4 };
  * the action. Om samtalen's leave (`useLeaveGroupChat`): one press, no
  * question, and the thread turns into the preview where it stands. The button
  * goes from under the finger, so what happened is said aloud (the web's words).
+ *
+ * `iconOnly`, the thread's navigation bar: the exit glyph alone, named
+ * "Forlad chatten", so the chat's name keeps its room beside it (Niels,
+ * 2026-12-10), as the web's thread header on a phone.
  */
-export function LeaveGroupChatButton({ conversation, style }: { conversation: Conversation; style?: StyleProp<ViewStyle> }) {
+export function LeaveGroupChatButton({
+  conversation,
+  iconOnly = false,
+}: {
+  conversation: Conversation;
+  iconOnly?: boolean;
+}) {
   const tm = useT(m);
   const tdm = useT(dmsWeb);
   const { sayFailed } = useConfirm();
@@ -47,6 +58,7 @@ export function LeaveGroupChatButton({ conversation, style }: { conversation: Co
       setBusy(false);
     }
   };
+  if (iconOnly) return <HeaderIconButton icon="exit-outline" label={tm.leaveGroupChat} onPress={() => void onLeave()} />;
   return (
     <Button
       label={tm.leaveGroupChat}
@@ -55,7 +67,6 @@ export function LeaveGroupChatButton({ conversation, style }: { conversation: Co
       busy={busy}
       onPress={() => void onLeave()}
       hitSlop={SLOP}
-      style={style}
     />
   );
 }

@@ -320,7 +320,7 @@ function ChatWindow({
             {/* A group's own chat, once joined: leaving in view (group chat
                 opt-in). Not on a minimized window's bar: there the reader
                 is not in the chat, and its error would open off the screen. */}
-            {!minimized && <LeaveGroupChatButton conversation={conversation} compact />}
+            {!minimized && <LeaveGroupChatButton conversation={conversation} iconOnly="narrow" />}
             <ConversationMenu
               conversation={conversation}
               compact

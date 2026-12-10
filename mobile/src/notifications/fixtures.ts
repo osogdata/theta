@@ -157,7 +157,7 @@ const all: Notification[] = [
   row({ type: "poll_closed", text: "Afstemningen «Hvornår holder vi høstfest?» er lukket", href: POST, min: 60 * 100, actor: ANNA, group: HAVE }),
 ];
 
-const PAGE = 20; // two pages hold every fixture (scripts/check-notifications.cjs reads two)
+const PAGE = 25; // two pages hold every fixture (scripts/check-notifications.cjs reads two)
 let version = 1;
 const ok = (data: unknown, extra: object = {}): ApiResponse => ({ status: 200, body: { data, meta: { state: `n${version}`, pollAfterMs: 5000 }, ...extra } });
 
