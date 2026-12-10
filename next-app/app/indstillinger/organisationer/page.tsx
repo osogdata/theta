@@ -35,11 +35,13 @@ import {
   type OwnedOrganisation,
 } from "@/lib/api/organisations";
 
-const CARD = "bg-surface rounded-2xl border border-border p-6 shadow-sm space-y-3";
+const CARD =
+  "bg-surface rounded-2xl border border-border p-6 shadow-sm space-y-3";
 const TWO_STEP_SETTINGS = "/indstillinger/konto/totrinsbekraeftelse";
 
 /** The server's sentence when it gave one (they say why), else ours. */
-const reasonOf = (err: unknown, fallback: string) => (isThetaError(err) && err.message ? err.message : fallback);
+const reasonOf = (err: unknown, fallback: string) =>
+  isThetaError(err) && err.message ? err.message : fallback;
 
 /**
  * INDSTILLINGER → ORGANISATIONER (backend drizzle/0202). Two pages in one:
@@ -52,7 +54,11 @@ export default function OrganisationerPage() {
   const { data: me, isLoading } = useMe();
   return (
     <SettingsPage path={ORGANISATIONS_PATH} ready={!isLoading}>
-      {me?.organisation ? <AsOrganisation me={me} organisation={me.organisation} /> : me ? <Owner me={me} /> : null}
+      {me?.organisation ? (
+        <AsOrganisation me={me} organisation={me.organisation} />
+      ) : me ? (
+        <Owner me={me} />
+      ) : null}
     </SettingsPage>
   );
 }
@@ -61,7 +67,10 @@ export default function OrganisationerPage() {
 
 function Owner({ me }: { me: Me }) {
   const t = useT(m);
-  const mine = useQuery({ queryKey: MY_ORGANISATIONS_KEY, queryFn: fetchMyOrganisations });
+  const mine = useQuery({
+    queryKey: MY_ORGANISATIONS_KEY,
+    queryFn: fetchMyOrganisations,
+  });
   /**
    * BACK FROM MITID ERHVERV: `/verificer` kept the login's answer for this
    * tab. Read once after hydration (storage is not there on the server).
@@ -73,7 +82,9 @@ function Owner({ me }: { me: Me }) {
   }, []);
 
   const organisations = mine.data?.organisations ?? [];
-  const offers = organisations.filter((o) => o.pendingOwner?.id === me.id && o.owner?.id !== me.id);
+  const offers = organisations.filter(
+    (o) => o.pendingOwner?.id === me.id && o.owner?.id !== me.id,
+  );
   const owned = organisations.filter((o) => o.owner?.id === me.id);
 
   return (
@@ -87,7 +98,9 @@ function Owner({ me }: { me: Me }) {
       {owned.map((o) => (
         <OrganisationCard key={o.id} organisation={o} />
       ))}
-      {mine.isSuccess && owned.length === 0 && !login && <p className="text-sm text-muted-foreground">{t.noneYet}</p>}
+      {mine.isSuccess && owned.length === 0 && !login && (
+        <p className="text-sm text-muted-foreground">{t.noneYet}</p>
+      )}
       {mine.data?.canCreate && !login && (
         <div className={CARD}>
           <p className="text-sm text-muted-foreground">{t.createHint}</p>
@@ -105,16 +118,28 @@ function Owner({ me }: { me: Me }) {
 }
 
 /** MitID Erhverv answered: name the new account, or take over the one the CVR has. */
-function AfterErhverv({ login, onDone }: { login: ErhvervLogin; onDone: () => void }) {
+function AfterErhverv({
+  login,
+  onDone,
+}: {
+  login: ErhvervLogin;
+  onDone: () => void;
+}) {
   const t = useT(m);
   const queryClient = useQueryClient();
   const [name, setName] = useState(login.officialName.slice(0, 80));
   const [email, setEmail] = useState("");
   const [done, setDone] = useState<string | null>(null);
-  const refresh = () => queryClient.invalidateQueries({ queryKey: MY_ORGANISATIONS_KEY });
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: MY_ORGANISATIONS_KEY });
 
   const create = useMutation({
-    mutationFn: () => createOrganisation({ claim: login.claim, name: name.trim(), email: email.trim() }),
+    mutationFn: () =>
+      createOrganisation({
+        claim: login.claim,
+        name: name.trim(),
+        email: email.trim(),
+      }),
     onSuccess: (org) => {
       setDone(t.created(org.email));
       void refresh();
@@ -131,8 +156,12 @@ function AfterErhverv({ login, onDone }: { login: ErhvervLogin; onDone: () => vo
   if (done) {
     return (
       <div className={CARD}>
-        <Notice tone="success" role="status">{done}</Notice>
-        <Button variant="secondary" onClick={onDone}>{t.cancel}</Button>
+        <Notice tone="success" role="status">
+          {done}
+        </Notice>
+        <Button variant="secondary" onClick={onDone}>
+          {t.cancel}
+        </Button>
       </div>
     );
   }
@@ -140,16 +169,30 @@ function AfterErhverv({ login, onDone }: { login: ErhvervLogin; onDone: () => vo
   if (login.existing) {
     return (
       <div className={CARD}>
-        <h3 className="text-base font-semibold text-foreground">{t.existing(login.officialName)}</h3>
-        <p className="text-sm text-muted-foreground">{login.existing.canTakeOver ? t.existingTakeOver : t.existingAsk}</p>
-        {takeOver.isError && <Notice tone="destructive" role="alert">{reasonOf(takeOver.error, t.failed)}</Notice>}
+        <h3 className="text-base font-semibold text-foreground">
+          {t.existing(login.officialName)}
+        </h3>
+        <p className="text-sm text-muted-foreground">
+          {login.existing.canTakeOver ? t.existingTakeOver : t.existingAsk}
+        </p>
+        {takeOver.isError && (
+          <Notice tone="destructive" role="alert">
+            {reasonOf(takeOver.error, t.failed)}
+          </Notice>
+        )}
         <div className="flex flex-wrap gap-2">
           {login.existing.canTakeOver && (
-            <Button variant="primary" disabled={takeOver.isPending} onClick={() => takeOver.mutate()}>
+            <Button
+              variant="primary"
+              disabled={takeOver.isPending}
+              onClick={() => takeOver.mutate()}
+            >
               {t.takeOver}
             </Button>
           )}
-          <Button variant="secondary" onClick={onDone}>{t.cancel}</Button>
+          <Button variant="secondary" onClick={onDone}>
+            {t.cancel}
+          </Button>
         </div>
       </div>
     );
@@ -161,26 +204,57 @@ function AfterErhverv({ login, onDone }: { login: ErhvervLogin; onDone: () => vo
   };
   return (
     <form className={CARD} onSubmit={submit}>
-      <h3 className="text-base font-semibold text-foreground">{t.createTitle(login.officialName)}</h3>
-      <p className="text-sm text-muted-foreground">{t.createIntro(login.cvr)}</p>
+      <h3 className="text-base font-semibold text-foreground">
+        {t.createTitle(login.officialName)}
+      </h3>
+      <p className="text-sm text-muted-foreground">
+        {t.createIntro(login.cvr)}
+      </p>
       <Field label={t.nameLabel}>
         {(input) => (
-          <Input {...input} value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={80} />
+          <Input
+            {...input}
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (create.isError) create.reset();
+            }}
+            required
+            minLength={2}
+            maxLength={80}
+          />
         )}
       </Field>
       <p className="text-xs text-muted-foreground">{t.nameHint}</p>
       <Field label={t.emailLabel}>
         {(input) => (
-          <Input {...input} type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} />
+          <Input
+            {...input}
+            type="email"
+            autoComplete="off"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (create.isError) create.reset();
+            }}
+            required
+            maxLength={254}
+          />
         )}
       </Field>
       <p className="text-xs text-muted-foreground">{t.emailHint}</p>
-      {create.isError && <Notice tone="destructive" role="alert">{reasonOf(create.error, t.failed)}</Notice>}
+      {create.isError && (
+        <Notice tone="destructive" role="alert">
+          {reasonOf(create.error, t.failed)}
+        </Notice>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="primary" disabled={create.isPending}>
           {create.isPending ? t.creating : t.submit}
         </Button>
-        <Button type="button" variant="secondary" onClick={onDone}>{t.cancel}</Button>
+        <Button type="button" variant="secondary" onClick={onDone}>
+          {t.cancel}
+        </Button>
       </div>
     </form>
   );
@@ -191,13 +265,24 @@ function OfferCard({ organisation }: { organisation: OwnedOrganisation }) {
   const queryClient = useQueryClient();
   const accept = useMutation({
     mutationFn: () => acceptOwnership(organisation.id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: MY_ORGANISATIONS_KEY }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: MY_ORGANISATIONS_KEY }),
   });
   return (
     <div className={CARD}>
-      <p className="text-sm text-foreground">{t.offerToYou(organisation.account.name ?? organisation.officialName)}</p>
-      {accept.isError && <Notice tone="destructive" role="alert">{reasonOf(accept.error, t.failed)}</Notice>}
-      <Button variant="primary" disabled={accept.isPending} onClick={() => accept.mutate()}>
+      <p className="text-sm text-foreground">
+        {t.offerToYou(organisation.account.name ?? organisation.officialName)}
+      </p>
+      {accept.isError && (
+        <Notice tone="destructive" role="alert">
+          {reasonOf(accept.error, t.failed)}
+        </Notice>
+      )}
+      <Button
+        variant="primary"
+        disabled={accept.isPending}
+        onClick={() => accept.mutate()}
+      >
         {t.acceptOffer}
       </Button>
     </div>
@@ -211,16 +296,24 @@ function profileIdOf(text: string): EntityId<"user"> | null {
   return Number.isSafeInteger(id) && id > 0 ? (id as EntityId<"user">) : null;
 }
 
-function OrganisationCard({ organisation: org }: { organisation: OwnedOrganisation }) {
+function OrganisationCard({
+  organisation: org,
+}: {
+  organisation: OwnedOrganisation;
+}) {
   const t = useT(m);
   const queryClient = useQueryClient();
   const [confirmReset, setConfirmReset] = useState(false);
   const [handOver, setHandOver] = useState("");
   const [handOverError, setHandOverError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const refresh = () => queryClient.invalidateQueries({ queryKey: MY_ORGANISATIONS_KEY });
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: MY_ORGANISATIONS_KEY });
 
-  const resend = useMutation({ mutationFn: () => resendActivation(org.id), onSuccess: () => setNote(t.activationSent) });
+  const resend = useMutation({
+    mutationFn: () => resendActivation(org.id),
+    onSuccess: () => setNote(t.activationSent),
+  });
   const reset = useMutation({
     mutationFn: () => resetOrganisationTwoStep(org.id),
     onSuccess: () => {
@@ -237,7 +330,10 @@ function OrganisationCard({ organisation: org }: { organisation: OwnedOrganisati
     },
     onError: (err) => setHandOverError(reasonOf(err, t.failed)),
   });
-  const withdraw = useMutation({ mutationFn: () => withdrawOwnerOffer(org.id), onSuccess: () => void refresh() });
+  const withdraw = useMutation({
+    mutationFn: () => withdrawOwnerOffer(org.id),
+    onSuccess: () => void refresh(),
+  });
 
   const status = org.closedAt
     ? t.statusClosed
@@ -267,15 +363,29 @@ function OrganisationCard({ organisation: org }: { organisation: OwnedOrganisati
           {org.officialName}
           {org.cvr && ` · ${t.cvr(org.cvr)}`}
         </p>
-        <p className="text-sm text-muted-foreground">{org.email} · {status}</p>
+        <p className="text-sm text-muted-foreground">
+          {org.email} · {status}
+        </p>
       </div>
       {org.cvrFlaggedAt && <Notice tone="warning">{t.cvrFlagged}</Notice>}
-      {note && <Notice tone="success" role="status">{note}</Notice>}
-      {failure && <Notice tone="destructive" role="alert">{reasonOf(failure, t.failed)}</Notice>}
+      {note && (
+        <Notice tone="success" role="status">
+          {note}
+        </Notice>
+      )}
+      {failure && (
+        <Notice tone="destructive" role="alert">
+          {reasonOf(failure, t.failed)}
+        </Notice>
+      )}
       {!org.closedAt && (
         <div className="flex flex-wrap gap-2">
           {!org.activated && (
-            <Button variant="secondary" disabled={resend.isPending} onClick={() => resend.mutate()}>
+            <Button
+              variant="secondary"
+              disabled={resend.isPending}
+              onClick={() => resend.mutate()}
+            >
               {t.resendActivation}
             </Button>
           )}
@@ -289,19 +399,37 @@ function OrganisationCard({ organisation: org }: { organisation: OwnedOrganisati
       {!org.closedAt &&
         (org.pendingOwner ? (
           <div className="space-y-2">
-            <p className="text-sm text-muted-foreground">{t.offeredTo(org.pendingOwner.name ?? "")}</p>
-            <Button variant="secondary" disabled={withdraw.isPending} onClick={() => withdraw.mutate()}>
+            <p className="text-sm text-muted-foreground">
+              {t.offeredTo(org.pendingOwner.name ?? "")}
+            </p>
+            <Button
+              variant="secondary"
+              disabled={withdraw.isPending}
+              onClick={() => withdraw.mutate()}
+            >
               {t.withdrawOffer}
             </Button>
           </div>
         ) : (
           <form className="space-y-2" onSubmit={submitOffer}>
-            <h4 className="text-sm font-semibold text-foreground">{t.handOver}</h4>
+            <h4 className="text-sm font-semibold text-foreground">
+              {t.handOver}
+            </h4>
             <Field label={t.handOverLabel} error={handOverError}>
-              {(input) => <Input {...input} value={handOver} onChange={(e) => setHandOver(e.target.value)} />}
+              {(input) => (
+                <Input
+                  {...input}
+                  value={handOver}
+                  onChange={(e) => setHandOver(e.target.value)}
+                />
+              )}
             </Field>
             <p className="text-xs text-muted-foreground">{t.handOverHint}</p>
-            <Button type="submit" variant="secondary" disabled={offer.isPending || handOver.trim() === ""}>
+            <Button
+              type="submit"
+              variant="secondary"
+              disabled={offer.isPending || handOver.trim() === ""}
+            >
               {t.handOverSubmit}
             </Button>
           </form>
@@ -322,22 +450,41 @@ function OrganisationCard({ organisation: org }: { organisation: OwnedOrganisati
 
 /* SIGNED IN AS THE ORGANISATION */
 
-function AsOrganisation({ me, organisation }: { me: Me; organisation: NonNullable<Me["organisation"]> }) {
+function AsOrganisation({
+  me,
+  organisation,
+}: {
+  me: Me;
+  organisation: NonNullable<Me["organisation"]>;
+}) {
   const t = useT(m);
   const queryClient = useQueryClient();
-  const invites = useQuery({ queryKey: MY_ORGANISATION_INVITES_KEY, queryFn: fetchMyOrganisationInvites });
+  const invites = useQuery({
+    queryKey: MY_ORGANISATION_INVITES_KEY,
+    queryFn: fetchMyOrganisationInvites,
+  });
   const settle = () => {
-    void queryClient.invalidateQueries({ queryKey: MY_ORGANISATION_INVITES_KEY });
+    void queryClient.invalidateQueries({
+      queryKey: MY_ORGANISATION_INVITES_KEY,
+    });
     void queryClient.invalidateQueries({ queryKey: ["v1", "group"] });
   };
-  const accept = useMutation({ mutationFn: acceptOrganisationInvite, onSuccess: settle });
-  const decline = useMutation({ mutationFn: declineOrganisationInvite, onSuccess: settle });
+  const accept = useMutation({
+    mutationFn: acceptOrganisationInvite,
+    onSuccess: settle,
+  });
+  const decline = useMutation({
+    mutationFn: declineOrganisationInvite,
+    onSuccess: settle,
+  });
   const failure = accept.error ?? decline.error;
 
   return (
     <div className="space-y-4">
       <div className={CARD}>
-        <h3 className="text-base font-semibold text-foreground">{t.asOrgTitle(me.name ?? organisation.officialName)}</h3>
+        <h3 className="text-base font-semibold text-foreground">
+          {t.asOrgTitle(me.name ?? organisation.officialName)}
+        </h3>
         <p className="text-sm text-muted-foreground">
           {organisation.officialName}
           {organisation.cvr && ` · ${t.cvr(organisation.cvr)}`}
@@ -346,24 +493,46 @@ function AsOrganisation({ me, organisation }: { me: Me; organisation: NonNullabl
         {organisation.needsTwoStep && (
           <>
             <Notice tone="warning">{t.needsTwoStep}</Notice>
-            <ButtonLink href={TWO_STEP_SETTINGS} variant="primary">{t.setUpTwoStep}</ButtonLink>
+            <ButtonLink href={TWO_STEP_SETTINGS} variant="primary">
+              {t.setUpTwoStep}
+            </ButtonLink>
           </>
         )}
-        {!organisation.needsTwoStep && !organisation.ownerActive && <Notice tone="warning">{t.ownerInactive}</Notice>}
+        {!organisation.needsTwoStep && !organisation.ownerActive && (
+          <Notice tone="warning">{t.ownerInactive}</Notice>
+        )}
       </div>
       <div className={CARD}>
-        <h3 className="text-base font-semibold text-foreground">{t.invitesTitle}</h3>
-        {failure && <Notice tone="destructive" role="alert">{reasonOf(failure, t.failed)}</Notice>}
-        {invites.isSuccess && invites.data.length === 0 && <p className="text-sm text-muted-foreground">{t.invitesNone}</p>}
+        <h3 className="text-base font-semibold text-foreground">
+          {t.invitesTitle}
+        </h3>
+        {failure && (
+          <Notice tone="destructive" role="alert">
+            {reasonOf(failure, t.failed)}
+          </Notice>
+        )}
+        {invites.isSuccess && invites.data.length === 0 && (
+          <p className="text-sm text-muted-foreground">{t.invitesNone}</p>
+        )}
         <ul className="space-y-3">
           {invites.data?.map((invite) => (
             <li key={invite.id} className="space-y-2">
-              <p className="text-sm text-foreground">{t.inviteFrom(invite.group.name)}</p>
+              <p className="text-sm text-foreground">
+                {t.inviteFrom(invite.group.name)}
+              </p>
               <div className="flex flex-wrap gap-2">
-                <Button variant="primary" disabled={accept.isPending} onClick={() => accept.mutate(invite.id)}>
+                <Button
+                  variant="primary"
+                  disabled={accept.isPending}
+                  onClick={() => accept.mutate(invite.id)}
+                >
                   {t.accept}
                 </Button>
-                <Button variant="secondary" disabled={decline.isPending} onClick={() => decline.mutate(invite.id)}>
+                <Button
+                  variant="secondary"
+                  disabled={decline.isPending}
+                  onClick={() => decline.mutate(invite.id)}
+                >
                   {t.decline}
                 </Button>
               </div>
