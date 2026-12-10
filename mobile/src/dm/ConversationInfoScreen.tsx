@@ -1,6 +1,6 @@
 import * as Haptics from "../ui/haptics";
 import { useIsFocused, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { Avatar, ConversationAvatar } from "../ui/Avatar";
@@ -10,9 +10,10 @@ import { useTheme, type Theme } from "../ui/theme";
 import { TextField } from "../ui/TextField";
 import { Button } from "../ui/Button";
 import { SwitchRow } from "../ui/List";
-import { useApi, useConversation, usePatchConversation } from "./hooks";
+import { useApi, useConversation, useLeaveGroupChat, usePatchConversation } from "./hooks";
 import { useOpenReport } from "../report/openReport";
 import { useShell } from "../shell/Shell";
+import { StackTabContext } from "../shell/WebScreen";
 import { useConfirm } from "../ui/confirm";
 import { useToast } from "../ui/Toast";
 import { ApiError } from "./transport";
@@ -57,13 +58,16 @@ function Info({ id, c }: { id: number; c: NonNullable<ReturnType<typeof useConve
   const { confirm, sayFailed } = useConfirm();
   const patchConversation = usePatchConversation();
   const focused = useIsFocused();
+  const stack = useContext(StackTabContext);
   // Reported and blocked, or declined: the conversation is gone for the reader — back to the inbox once here again.
   const [reportedAway, setReportedAway] = useState(false);
   useEffect(() => {
     if (!reportedAway || !focused) return;
     patchConversation(id, null);
-    router.dismissTo("/beskeder");
-  }, [reportedAway, focused, patchConversation, id, router]);
+    // From a group's Chat tab (its own stack): back to the group, not to a Beskeder this stack has not got.
+    if (stack === "beskeder") router.dismissTo("/beskeder");
+    else router.back();
+  }, [reportedAway, focused, patchConversation, id, router, stack]);
   // The inbox row's picker (OSO-1640): muted, a tap turns it back on; otherwise the drawer asks for how long.
   const onToggleMute = useMuteConversation();
   const now = useMinute(focused);
@@ -141,13 +145,30 @@ function Info({ id, c }: { id: number; c: NonNullable<ReturnType<typeof useConve
     openReport({ kind: "user", conversationId: id }, (outcome) => {
       if (outcome?.blocked || outcome?.declined) setReportedAway(true);
     });
-  const onLeave = () =>
+  const leaveGroupChat = useLeaveGroupChat();
+  const [leavingChat, setLeavingChat] = useState(false);
+  const onLeave = () => {
+    if (c.group) {
+      // A group's own chat is left in one press (group chat opt-in): joining it again is one
+      // press too, from the preview. Back to the thread, now that preview, where it stands —
+      // in Beskeder, or on the group's Chat tab this page was opened from.
+      if (leavingChat) return;
+      setLeavingChat(true);
+      return void leaveGroupChat(id).then(
+        () => router.back(),
+        () => {
+          setLeavingChat(false);
+          sayFailed(tm.leaveFailed);
+        },
+      );
+    }
     confirm(tm.leaveTitle, c.isGroup ? tm.leaveBody : tm.leaveBodyDirect, tm.leave, async () => {
       // Only once the server agrees: on a failure the reader is still a member, and stays here.
       if (!(await api.leave(id).then(() => true, () => false))) return sayFailed(tm.leaveFailed);
       patchConversation(id, null);
       router.dismissTo("/beskeder");
     });
+  };
   const others = otherUsers(c);
   const shared = c.sharedGroups ?? [];
   const [editing, setEditing] = useState(false);
@@ -354,7 +375,7 @@ function Info({ id, c }: { id: number; c: NonNullable<ReturnType<typeof useConve
           {c.can.leave && (
             <Row t={t} onPress={onLeave}>
               <Ionicons name="exit-outline" size={22} color={t.danger} />
-              <Text style={[styles.rowText, { color: t.danger }]}>{tm.leaveTheConversation}</Text>
+              <Text style={[styles.rowText, { color: t.danger }]}>{c.group ? tm.leaveGroupChat : tm.leaveTheConversation}</Text>
             </Row>
           )}
         </Section>

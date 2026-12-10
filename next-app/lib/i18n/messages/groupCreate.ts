@@ -73,7 +73,7 @@ export default defineMessages({
     tabEmojis: "Emojis",
 
     groupChat: "Gruppechat",
-    groupChatHelp: "Tilføj en chat for alle gruppens medlemmer.",
+    groupChatHelp: "Tilføj en chat, som gruppens medlemmer selv kan deltage i.",
     rules: "Regler",
     ruleTitle: (n: number) => `Regel ${n}`,
     ruleBody: (n: number) => `Uddybning af regel ${n}`,
@@ -180,7 +180,7 @@ export default defineMessages({
     exploreHelp: "Under Udforsk grupper finder man grupper at blive medlem af, som en liste og på et landkort. Med en placering står gruppen som en nål på kortet, så nye i området kan finde den.",
     stepChat: "Gruppechat",
     stepChatQuestion: "Skal gruppen have en chat?",
-    stepChatWhat: 'Gruppechatten er en samtale for alle medlemmer, ved siden af opslagene. Opslag er til det, der skal kunne findes igen. Chatten er til det hurtige, som "Jeg er på vej" eller "Hvem tager kage med?".',
+    stepChatWhat: 'Gruppechatten er en samtale, som gruppens medlemmer selv kan deltage i, ved siden af opslagene. Opslag er til det, der skal kunne findes igen. Chatten er til det hurtige, som "Jeg er på vej" eller "Hvem tager kage med?".',
     stepSubGroup: "Undergrupper",
     subGroupsHelp: "En undergruppe er en fraktion af medlemmer fra gruppen, der samles om et emne, der ikke er relevant for hele gruppen. Det kan for eksempel være festudvalget på arbejdet eller bestyrelsen i en andelsforening. En undergruppe administreres både af egne og gruppens administratorer.",
     addSubGroup: "Tilføj undergruppe",
@@ -364,7 +364,7 @@ export default defineMessages({
     tabEmojis: "Emojis",
 
     groupChat: "Group chat",
-    groupChatHelp: "Add a chat for every member of the group.",
+    groupChatHelp: "Add a chat the group's members can join themselves.",
     rules: "Rules",
     ruleTitle: (n) => `Rule ${n}`,
     ruleBody: (n) => `More about rule ${n}`,
@@ -456,7 +456,7 @@ export default defineMessages({
     exploreHelp: "Explore groups is where people find groups to join, as a list and on a map. With a location, the group shows as a pin on the map, so newcomers in the area can find it.",
     stepChat: "Group chat",
     stepChatQuestion: "Should the group have a chat?",
-    stepChatWhat: 'The group chat is a conversation for all members, alongside the posts. Posts are for what should be easy to find again. The chat is for quick things, like "I\'m on my way" or "Who\'s bringing cake?".',
+    stepChatWhat: 'The group chat is a conversation the group\'s members can join themselves, alongside the posts. Posts are for what should be easy to find again. The chat is for quick things, like "I\'m on my way" or "Who\'s bringing cake?".',
     stepSubGroup: "Subgroups",
     subGroupsHelp: "A subgroup is a set of the group's members who gather around a topic that isn't relevant to the whole group. It could be the party committee at work or the board of a housing cooperative. A subgroup is run by both its own administrators and the group's.",
     addSubGroup: "Add subgroup",
@@ -637,7 +637,7 @@ export default defineMessages({
     tabEmojis: "Emojit",
 
     groupChat: "Eqimattat oqaloqatigiinnerat",
-    groupChatHelp: "Eqimattap ilaasortaasa tamarmik oqaloqatigiinnissaannut chat-imik ilassut.",
+    groupChatHelp: "Chat-imik ilassut, eqimattap ilaasortaasa namminneq peqataaffigisinnaasaannik.",
     rules: "Malittarisassat",
     ruleTitle: (n) => `Malittarisassaq ${n}`,
     ruleBody: (n) => `Malittarisassap ${klNum(n, "-p", "-ip")} nassuiarnera`,
@@ -741,7 +741,7 @@ export default defineMessages({
     exploreHelp: "Eqimattat misissukkit-mi eqimattat ilaasortaaffigisinnaasat nassaarineqarsinnaapput, allattorsimaffimmi nunallu assingani. Inissiiffeqarneratigut eqimattaq nunap assingani takutinneqassaaq, eqqaamiut nutaat nassaarisinnaaqqullugu.",
     stepChat: "Eqimattat oqaloqatigiinnerat",
     stepChatQuestion: "Eqimattaq oqaloqatigiiffeqassava?",
-    stepChatWhat: 'Eqimattat oqaloqatigiinnerat ilaasortat tamarmik oqaloqatigiiffigaat, allagarsiussat saniatigut. Allagarsiussat kingusinnerusukkut nassaariniarneqartussanut atorneqartarput. Oqaloqatigiinneq sukkasuunut atorneqartarpoq, soorlu "Aggiartorpunga" imaluunniit "Kina kaagisiorniarpa?".',
+    stepChatWhat: 'Eqimattat oqaloqatigiinnerat ilaasortat namminneq peqataaffigisinnaasaat, allagarsiussat saniatigut. Allagarsiussat kingusinnerusukkut nassaariniarneqartussanut atorneqartarput. Oqaloqatigiinneq sukkasuunut atorneqartarpoq, soorlu "Aggiartorpunga" imaluunniit "Kina kaagisiorniarpa?".',
     stepSubGroup: "Eqimattat ataaniittut",
     // Unreviewed Greenlandic (OSO-1174)
     subGroupsHelp: "Eqimattaq ataaniittoq eqimattap ilaasortaasa ilaannit sammisamik eqimattamut tamarmut tunngasuunngitsumik katersuuffigineqartarpoq. Soorlu suliffimmi nalliuttorsiornermut ataatsimiititaliaq imaluunniit inissiaatileqatigiiffimmi siulersuisut. Eqimattaq ataaniittoq nammineq aqutsisuinit eqimattallu aqutsisuinit aqunneqarpoq.",

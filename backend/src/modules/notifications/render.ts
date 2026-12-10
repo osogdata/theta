@@ -397,6 +397,11 @@ export function renderNotification(input: RenderInput): RenderedNotification {
       text = removed ? m.contentReportRemoved(storedIsComment, named) : m.contentReportDismissed(storedIsComment, named);
       break;
     }
+    // drizzle/0194: the seat the opt-in cleanup took.
+    case "groupChatOptIn":
+      set("groupName", groupName);
+      text = m.groupChatOptIn(groupName);
+      break;
 
     case "membershipRequest":
       set("actorName", actorName);
@@ -908,6 +913,8 @@ export function notificationHref(input: {
   if (type === "contentRemovedByTheta") return `/afgoerelser/${input.notificationId}`;
   // OSO-1495: the parent's members, where the "Kom ind via" tag is.
   if (type === "joinedViaSubGroup" && group) return `${group}/admin/medlemmer`;
+  // drizzle/0194: the group's chat tab, where they can join again.
+  if (type === "groupChatOptIn" && group) return `${group}/chat`;
   if (type === "membershipRequest" && group) {
     return `${group}/admin/anmodninger`;
   }

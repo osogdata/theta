@@ -72,6 +72,7 @@ function conversation(overrides: Partial<Conversation> = {}): Conversation {
     unreadCount: 0,
     hasUnseenActivity: false,
     lastReadMessageId: null,
+    preview: false,
     can: {
       reply: true,
       accept: true,
@@ -86,6 +87,7 @@ function conversation(overrides: Partial<Conversation> = {}): Conversation {
       call: false,
       rename: true,
       report: true,
+      join: false,
     },
     ...overrides,
   };

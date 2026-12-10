@@ -92,6 +92,7 @@ describe("the type registry", () => {
       groupContentRemovedByTheta: 1036,
       contentReportResolved: 1037,
       thetaMessage: 1038,
+      groupChatOptIn: 1039,
     });
   });
 
@@ -150,6 +151,12 @@ describe("the type registry", () => {
   it("lists groupReportResolved in the bell, on the moderation switch", () => {
     expect(BELL_TYPES).toContain("groupReportResolved");
     expect(PREFERENCE_GROUP.groupReportResolved).toBe("moderation");
+  });
+
+  // drizzle/0194: whose group chat seat the opt-in cleanup took, in the bell only.
+  it("lists groupChatOptIn in the bell, on the groups switch", () => {
+    expect(BELL_TYPES).toContain("groupChatOptIn");
+    expect(PREFERENCE_GROUP.groupChatOptIn).toBe("groups");
   });
 
   it("maps ids back to names", () => {

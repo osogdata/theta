@@ -44,6 +44,8 @@ export default defineMessages({
     reportParticipant: "Anmeld en deltager",
     reportSpam: "Anmeld for spam",
     leaveConversation: "Forlad samtalen",
+    /** A group's own chat (group chat opt-in): left in one press, joined again from the group's Chat tab. */
+    leaveGroupChat: "Forlad chatten",
 
     nameDialog: "Navngiv samtalen",
     nameIntro: "Alle i samtalen ser navnet. Lad feltet stå tomt for at bruge deltagernes navne igen.",
@@ -102,6 +104,7 @@ export default defineMessages({
     reportParticipant: "Report a participant",
     reportSpam: "Report as spam",
     leaveConversation: "Leave the conversation",
+    leaveGroupChat: "Leave the chat",
 
     nameDialog: "Name the conversation",
     nameIntro: "Everyone in the conversation sees the name. Leave it empty to use the participants' names again.",
@@ -161,6 +164,7 @@ export default defineMessages({
     reportParticipant: "Peqataasoq nalunaarutigiuk",
     reportSpam: "Spam pillugu nalunaarutigiuk",
     leaveConversation: "Oqaloqatigiinneq qimaguk",
+    leaveGroupChat: "Oqaloqatigiinneq qimaguk",
 
     nameDialog: "Oqaloqatigiinneq atseruk",
     nameIntro: "Oqaloqatigiinnermi tamarmik ateq takusinnaavaat. Peqataasut atii atoqqinniarlugit immikkoortoq imaqartinnagu qimaguk.",
@@ -188,5 +192,5 @@ export default defineMessages({
     leaving: "Qimanneqarpoq…",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: ["chatNotifications", "chatMutedUntil", "postCardPush", "postCardPushNotInEffect"],
+  klPending: ["leaveGroupChat", "chatNotifications", "chatMutedUntil", "postCardPush", "postCardPushNotInEffect"],
 });

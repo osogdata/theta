@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, type ReactNode } from "react";
+import { Fragment, useState, useCallback, type ReactNode } from "react";
 import { memberCountLabel } from "@/lib/counts";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -14,7 +14,7 @@ import { Facepile } from "./Facepile";
 import { GROUP_ICON_BUTTON, GroupNotificationsDialog } from "./GroupNotificationBell";
 import { GroupParentLink, GroupTopRow } from "./GroupTopRow";
 import { CARD_ACTIONS_ROW } from "./groupCardLayout";
-import { MessagesIcon, ShareIcon } from "./HeaderIcons";
+import { ShareIcon } from "./HeaderIcons";
 import { Notice, useNotice } from "./Notice";
 import { GroupInviteDialog } from "./GroupInvite";
 import { Button } from "./ui/Button";
@@ -142,6 +142,9 @@ export function groupTabs(group: Group): Tab[] {
   return list;
 }
 
+/** The group's tab row, which the Chat tab brings to the top of the screen. */
+export const GROUP_TABS_ID = "gruppens-faner";
+
 /**
  * THE HEADER READS `can`, NOT A ROLE (D11).
  *
@@ -183,8 +186,9 @@ export function GroupHeader({ group }: { group: Group }) {
   );
   const facepile = flatMembers(facepileQuery.data).slice(0, 8);
 
-  // The group's own chat (OSO-1016), once an admin has turned it on: the tab
-  // after the page tabs (before Admin). Without it the header has no message button at all.
+  // The group's own chat (OSO-1016), once an admin has turned it on: a tab
+  // after Opslag, for every member, joined or not (group chat opt-in).
+  // Without it the header has no message button at all.
   const groupChat = useGroupChatLink(group);
 
   // Rejects when the upload or the save fails: the cover stays unchanged,
@@ -249,6 +253,11 @@ export function GroupHeader({ group }: { group: Group }) {
    * never touched.
    */
   const tabRow = useTabRow();
+  // By either address: the opt-in notice links `/grupper/{id}/chat`. On the
+  // wire `slug` IS the id today, but the tab should not depend on it.
+  const chatActive =
+    !!groupChat &&
+    [groupChat.href, `/grupper/${group.id}/chat`].some((href) => tabRow.current.startsWith(href));
 
   const privacyLabel =
     t.privacy(group.privacyLevel) || group.privacyLevel;
@@ -543,7 +552,9 @@ export function GroupHeader({ group }: { group: Group }) {
           Deliberately NOT fewer tabs on a phone behind an overflow menu: that
           hides navigation to fix a hint about navigation. */}
       {tabs.length > 0 && (
-        <TabRow label={t.groupPages} activeKey={tabRow.current}>
+        // Under the sticky site header (`h-14` and its border) when a page
+        // scrolls it to the top: the Chat tab does, on arrival.
+        <TabRow id={GROUP_TABS_ID} className="scroll-mt-[calc(3.5rem+1px)]" label={t.groupPages} activeKey={tabRow.current}>
           {tabs.map((tab) => {
             const href = `${basePath}${tab.path}`;
             // The tapped tab is the current one at once (`useTabRow`).
@@ -552,38 +563,40 @@ export function GroupHeader({ group }: { group: Group }) {
                 ? tabRow.current === basePath
                 : tabRow.current.startsWith(href);
             return (
-              <Link
-                key={tab.path}
-                href={href}
-                scroll={false}
-                onClick={(e) => tabRow.onTabClick(e, href)}
-                data-active={isActive}
-                aria-current={isActive ? "page" : undefined}
-                className={tabClass(isActive)}
-              >
-                <SteadyLabel>{t[tab.label]}</SteadyLabel>
-              </Link>
+              <Fragment key={tab.path}>
+                <Link
+                  href={href}
+                  scroll={false}
+                  onClick={(e) => tabRow.onTabClick(e, href)}
+                  data-active={isActive}
+                  aria-current={isActive ? "page" : undefined}
+                  className={tabClass(isActive)}
+                >
+                  <SteadyLabel>{t[tab.label]}</SteadyLabel>
+                </Link>
+                {/* The group's chat, a page of the group right after Opslag
+                    (group chat opt-in): read along, join, leave — all there.
+                    Not one of `groupTabs`: channel mode's header shares that
+                    list and has no chat tab (yet), so it is left as it was. */}
+                {tab.path === "" && groupChat && (
+                  <Link
+                    href={groupChat.href}
+                    scroll={false}
+                    onClick={(e) => tabRow.onTabClick(e, groupChat.href)}
+                    data-active={chatActive}
+                    aria-current={chatActive ? "page" : undefined}
+                    aria-label={
+                      groupChat.unread > 0 ? `${t.tabGroupChat}, ${t.groupChatUnread(groupChat.unread)}` : undefined
+                    }
+                    className={tabClass(chatActive)}
+                  >
+                    <SteadyLabel>{t.tabGroupChat}</SteadyLabel>
+                    <CountBadge count={groupChat.unread} />
+                  </Link>
+                )}
+              </Fragment>
             );
           })}
-          {/* The group's chat, after its pages (OSO-1016): not a page of the group but
-              the chat itself — the pop-up on a desktop, the conversation on a
-              phone — so never the current tab, no page placeholder for a
-              navigation that never comes, and Beskeder's picture beside it. */}
-          {groupChat && (
-            <Link
-              href={groupChat.href}
-              onClick={groupChat.onClick}
-              data-own-pending
-              aria-label={
-                groupChat.unread > 0 ? `${t.tabGroupChat}, ${t.groupChatUnread(groupChat.unread)}` : undefined
-              }
-              className={tabClass(false)}
-            >
-              <MessagesIcon size={16} />
-              <SteadyLabel>{t.tabGroupChat}</SteadyLabel>
-              <CountBadge count={groupChat.unread} />
-            </Link>
-          )}
           {/* An admin's way into the admin pages, last (OSO-1100). Computers
               only: on a phone "Administration ›" above the card is that way in
               (GroupTopRow). A plain link, not onTabClick: the admin pages have

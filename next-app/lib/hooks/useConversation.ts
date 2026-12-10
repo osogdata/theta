@@ -19,6 +19,7 @@ import {
   editMessage,
   getConversation,
   getMessages,
+  joinGroupChat,
   leaveConversation,
   rejoinConversation,
   markConversationRead,
@@ -37,6 +38,7 @@ import {
 } from "../api/messages";
 import { conversationsKey, meKey } from "./useConversations";
 import { userMessagingKey } from "./useUserMessaging";
+import { groupChatKey } from "./groupChatKeys";
 import type { MuteChoice } from "@/lib/conversationMute";
 
 /** The open conversation's own document. */
@@ -546,8 +548,11 @@ export function useConversationThread(id: number, limit = 50, around: number | n
     // The server owns the cadence (D12): changing it is a backend deploy, not
     // an App Store release. The visibility check is what actually pauses a
     // backgrounded tab — in TanStack v5 `refetchIntervalInBackground: false`
-    // alone does not — so the two must stay together.
-    refetchInterval: () =>
+    // alone does not — so the two must stay together. A 404 is an answer
+    // (the conversation is gone, or the seat): asked again it stays one, so
+    // the poll stops until something else reads it again (a focus, a reload).
+    refetchInterval: (query) =>
+      !isThetaError(query.state.error, "notFound") &&
       typeof document !== "undefined" && document.visibilityState !== "hidden"
         ? (threadStores(queryClient).get(id)?.pollAfterMs ?? FALLBACK_POLL_MS)
         : (false as const),
@@ -848,7 +853,7 @@ export function useSetPostCardPush(id: number) {
   });
 }
 
-/** The three writes that answer with the whole conversation. */
+/** The writes that answer with the whole conversation. */
 function useConversationWrite(id: number, write: () => Promise<Conversation>) {
   const queryClient = useQueryClient();
   const invalidate = useConversationInvalidator();
@@ -857,6 +862,15 @@ function useConversationWrite(id: number, write: () => Promise<Conversation>) {
     onSuccess: (conversation) => {
       queryClient.setQueryData(conversationKey(id), conversation);
       invalidate(true);
+      // A group's own chat: joining or leaving moves the group page's
+      // `joined`, and with it the Chat tab's badge. The page asks by slug,
+      // a link by number; both are the same group.
+      const group = conversation.group;
+      if (group) {
+        for (const ref of new Set([group.slug, String(group.id)])) {
+          void queryClient.invalidateQueries({ queryKey: groupChatKey(ref) });
+        }
+      }
     },
   });
 }
@@ -865,8 +879,49 @@ export function useLeaveConversation(id: number) {
   return useConversationWrite(id, () => leaveConversation(id));
 }
 
+/**
+ * "Forlad chatten" on a group's own chat (group chat opt-in): one press, one
+ * request, no question, since joining again is one press from the preview.
+ * The server answers with the preview, which goes in the cache, and the thread
+ * turns into it where it stands (`ConversationThread` says so and puts focus
+ * on "Deltag i chatten"). The ⋯'s row and the button beside it
+ * (`LeaveGroupChatButton`) both leave through this. A press while a leave is
+ * on its way is ignored: `isPending` is only seen after the next render, and
+ * a double click lands both presses before it. Resolves `false` on a failure.
+ */
+export function useLeaveGroupChat(id: number) {
+  const { mutateAsync, isPending } = useLeaveConversation(id);
+  const leave = useCallback((): Promise<boolean> => {
+    // One leave in flight per chat, shared by every button and menu that offers
+    // it (the Chat tab's button and its ⋯, a row menu): a second press joins
+    // the first instead of sending a POST that 404s on the seat already gone.
+    const going = leavesInFlight.get(id);
+    if (going) return going;
+    const sent = mutateAsync().then(
+      () => true,
+      () => false,
+    );
+    leavesInFlight.set(id, sent);
+    void sent.finally(() => leavesInFlight.delete(id));
+    return sent;
+  }, [id, mutateAsync]);
+  return { leave, isPending };
+}
+
+/** The leaves of group chats on their way, by conversation id (`useLeaveGroupChat`). */
+const leavesInFlight = new Map<number, Promise<boolean>>();
+
 export function useRejoinConversation(id: number) {
   return useConversationWrite(id, () => rejoinConversation(id));
+}
+
+/**
+ * Join a group's own chat from its preview (group chat opt-in). The answer is
+ * the seated view, put in the conversation's cache, so the thread trades
+ * "Deltag i chatten" for the composer in place; the inbox gains the row.
+ */
+export function useJoinGroupChat(id: number) {
+  return useConversationWrite(id, () => joinGroupChat(id));
 }
 
 /** Accepting reveals the thread; the row stays in the inbox, only `can` moves. */

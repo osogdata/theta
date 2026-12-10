@@ -153,13 +153,13 @@ export function ownLink(url: string | null | undefined): string | null {
 
 /**
  * A group's own pages that are native (spec 2026-09-25 §4.1): the group, its
- * tabs, a document, and the admin area: `admin` its overview, the rest its
+ * tabs (Chat too: the opt-in notice's `/grupper/{id}/chat`), a document, and the admin area: `admin` its overview, the rest its
  * pages (Statistik, Massepost and Bot are the web's, drawn in a native
  * screen: AdminWebPage).
  * Groups: 1 the slug, 2 the rest.
  */
 const GROUP_PAGE =
-  /^\/grupper\/([^/]+)(\/(?:om|begivenheder|medlemmer|medier|dokumenter(?:\/\d+)?|undergrupper|emojis|admin(?:\/(?:anmodninger|moderering|spam|medlemmer|invitationer|indstillinger|faner|gruppechat|undergrupper|statistik|massepost|bot))?))?\/?$/;
+  /^\/grupper\/([^/]+)(\/(?:om|chat|begivenheder|medlemmer|medier|dokumenter(?:\/\d+)?|undergrupper|emojis|admin(?:\/(?:anmodninger|moderering|spam|medlemmer|invitationer|indstillinger|faner|gruppechat|undergrupper|statistik|massepost|bot))?))?\/?$/;
 
 function decode(s: string): string {
   try {
@@ -175,7 +175,7 @@ function isGroupSlug(slug: string): boolean {
 }
 
 /** A group's page in a stack: the routes that draw GroupScreen, whose tabs then switch in place. */
-const GROUP_SCREEN = /^grupper\/\[slug\](?:\/(?:index|om|begivenheder|medier|medlemmer|emojis|undergrupper|dokumenter\/index))?$/;
+const GROUP_SCREEN = /^grupper\/\[slug\](?:\/(?:index|om|chat|begivenheder|medier|medlemmer|emojis|undergrupper|dokumenter\/index))?$/;
 
 /**
  * Whether the screen right under the one keyed `key` is `group`'s page (by
