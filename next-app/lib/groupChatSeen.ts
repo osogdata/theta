@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 /**
  * WHEN THIS BROWSER LAST SAW A GROUP'S CHAT, for the Chat tab's dot: the
- * newest message's `createdAt` as it stood when the tab was last open, per
+ * newest message's `createdAt` as it stood when the thread was last in view, per
  * conversation id. A member reading along has no seat and so no read marker
  * on the server; this is theirs, kept per browser in localStorage as
  * the side menu's folds are (menuFolds.ts). Never seen (or storage that
@@ -48,12 +48,17 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** The chat has been seen up to the message sent at `at`. Never moves back. */
+/**
+ * The chat has been seen up to the message sent at `at`. Never moves back, and
+ * each look makes it the chat seen last, so a quiet chat that is read now and
+ * then is not the one the list lets go of.
+ */
 export function markGroupChatSeen(conversationId: number, at: string) {
   const seen = parse(read());
   const before = seen.find(([id]) => id === conversationId)?.[1];
-  if (before !== undefined && Date.parse(before) >= Date.parse(at)) return;
-  const entry: [number, string] = [conversationId, at];
+  const behind = before !== undefined && Date.parse(before) >= Date.parse(at);
+  if (behind && seen[seen.length - 1]?.[0] === conversationId) return;
+  const entry: [number, string] = [conversationId, behind ? before : at];
   const kept: Seen = [...seen.filter(([id]) => id !== conversationId), entry].slice(-MAX_CHATS);
   const raw = JSON.stringify(kept);
   try {

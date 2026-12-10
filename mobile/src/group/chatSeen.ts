@@ -3,37 +3,32 @@ import { useSyncExternalStore } from "react";
 
 /**
  * WHEN THIS PHONE LAST SAW A GROUP'S CHAT, for the Chat tab's dot: the newest
- * message's `createdAt` as it stood when the tab was last open, per
- * conversation id. A member reading along has no seat and so no read marker on
- * the server; this is theirs, kept on the phone as the group folds are
- * (groups/foldState.ts), in SecureStore as a JSON array of
- * `[conversation id, createdAt]`, the chat seen longest ago first. Never seen,
- * or a store that cannot be read (the web preview has none), is `null`, which
- * counts every message as new. The web keeps its own (next-app/lib/groupChatSeen.ts).
+ * message's `createdAt` as it stood when the thread was last in front, per
+ * conversation id. A member reading along has no seat and so no read marker
+ * on the server; this is theirs, kept on the phone in SecureStore as the group
+ * folds are (groups/foldState.ts): one key per chat, so no list can outgrow
+ * SecureStore's 2 KB and drop a chat that was read. Never seen, or a store
+ * that cannot be read (the web preview has none), is `null`, which counts
+ * every message as new. The web keeps its own (next-app/lib/groupChatSeen.ts).
  */
-const KEY = "theta.groupChatSeen";
-/** The most chats kept, so the value stays under SecureStore's 2 KB. */
-const MAX_CHATS = 40;
+const key = (conversationId: number) => `theta.groupChatSeen.${conversationId}`;
 
-type Seen = readonly (readonly [number, string])[];
-
-let seen: Seen | null = null;
+/** Read once per chat, then held: `null` for never seen. */
+const cache = new Map<number, string | null>();
 const listeners = new Set<() => void>();
 
-function stored(): Seen {
-  try {
-    const v: unknown = JSON.parse(SecureStore.getItem(KEY) ?? "[]");
-    return Array.isArray(v)
-      ? v.filter((e): e is [number, string] => Array.isArray(e) && typeof e[0] === "number" && typeof e[1] === "string")
-      : [];
-  } catch {
-    return [];
+function seenAt(conversationId: number): string | null {
+  if (!conversationId) return null;
+  if (!cache.has(conversationId)) {
+    let at: string | null = null;
+    try {
+      at = SecureStore.getItem(key(conversationId));
+    } catch {
+      // Never seen, as far as anybody can tell.
+    }
+    cache.set(conversationId, at);
   }
-}
-
-function current(): Seen {
-  seen ??= stored();
-  return seen;
+  return cache.get(conversationId) ?? null;
 }
 
 function subscribe(listener: () => void) {
@@ -45,13 +40,11 @@ function subscribe(listener: () => void) {
 
 /** The chat has been seen up to the message sent at `at`. Never moves back. */
 export function markChatSeen(conversationId: number, at: string) {
-  const all = current();
-  const before = all.find(([id]) => id === conversationId)?.[1];
-  if (before !== undefined && Date.parse(before) >= Date.parse(at)) return;
-  const next: Seen = [...all.filter(([id]) => id !== conversationId), [conversationId, at] as const].slice(-MAX_CHATS);
-  seen = next;
+  const before = seenAt(conversationId);
+  if (before !== null && Date.parse(before) >= Date.parse(at)) return;
+  cache.set(conversationId, at);
   try {
-    SecureStore.setItem(KEY, JSON.stringify(next));
+    SecureStore.setItem(key(conversationId), at);
   } catch {
     // Held until the app restarts.
   }
@@ -60,6 +53,6 @@ export function markChatSeen(conversationId: number, at: string) {
 
 /** When the chat was last seen, or `null` for never. */
 export function useChatSeen(conversationId: number): string | null {
-  const all = useSyncExternalStore(subscribe, current, current);
-  return all.find(([id]) => id === conversationId)?.[1] ?? null;
+  const get = () => seenAt(conversationId);
+  return useSyncExternalStore(subscribe, get, get);
 }

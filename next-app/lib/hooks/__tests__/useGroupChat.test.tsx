@@ -87,6 +87,17 @@ describe("useGroupChatLink", () => {
     expect(result.current?.fresh).toBe(false);
   });
 
+  it("keeps a quiet chat that is looked at again among the ones it remembers", () => {
+    chat(77, false);
+    reading("2026-12-10T10:00:00.000Z");
+    markGroupChatSeen(77, "2026-12-10T10:00:00.000Z");
+    for (let id = 1000; id < 1099; id++) markGroupChatSeen(id, "2026-12-10T10:00:00.000Z");
+    markGroupChatSeen(77, "2026-12-10T10:00:00.000Z"); // looked again: nothing new
+    for (let id = 2000; id < 2050; id++) markGroupChatSeen(id, "2026-12-10T10:00:00.000Z");
+    const { result } = renderHook(() => useGroupChatLink(group), { wrapper });
+    expect(result.current?.fresh).toBe(false);
+  });
+
   it("does not dot a reader's own last message", () => {
     chat(77, false);
     reading("2026-12-10T10:00:00.000Z", true);

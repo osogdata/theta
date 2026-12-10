@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useCallback, useEffect } from "react";
+import { use, useCallback } from "react";
 import Link from "next/link";
 import { useV1Group } from "@/lib/hooks/useGroupPage";
 import { useGroupChat } from "@/lib/hooks/useGroupChat";
@@ -9,7 +9,6 @@ import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/groups";
 import dms from "@/lib/i18n/messages/dms";
 import { useConversation } from "@/lib/hooks/useConversation";
-import { markGroupChatSeen } from "@/lib/groupChatSeen";
 import { GroupTabHeading } from "@/components/GroupTabHeading";
 import { Card } from "@/components/ui/Card";
 import { ConversationThreadLoading } from "@/components/PageLoading";
@@ -38,18 +37,6 @@ export default function GroupChatPage({ params }: { params: Promise<{ slug: stri
   // Members only — a public group's outsiders read its posts, never its chat.
   const member = group?.viewerMembership?.status === "active";
   const chat = useGroupChat(slug, member);
-  const chatId = chat.data?.conversationId ?? 0;
-  /**
-   * SEEN, WHILE IT IS ON SCREEN: the newest message as it comes, so the tab's
-   * dot for a member reading along (`useGroupChatLink`) is gone when they
-   * leave the tab and back only when somebody writes again. A joined member's
-   * seat keeps their read marker on the server; this is for the dot only.
-   */
-  const { data: conversation } = useConversation(chatId);
-  const newest = conversation?.lastMessage?.createdAt;
-  useEffect(() => {
-    if (chatId && newest) markGroupChatSeen(chatId, newest);
-  }, [chatId, newest]);
   /**
    * THE WAY IN, IN VIEW ON ARRIVAL. The chat sits under the group's cover,
    * card and tabs, and a tab keeps the scroll (`scroll={false}`), so its

@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useFocusEffect, useNavigation, useRouter } from "expo-router";
+import { useFocusEffect, useIsFocused, useNavigation, useRouter } from "expo-router";
 import { createElement, isValidElement, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { FlatList, Pressable, StyleSheet, View } from "react-native";
 
@@ -24,7 +24,7 @@ import { MembersTab } from "../group/MembersTab";
 import { SubGroupsTab } from "../group/SubGroupsTab";
 import { SuspensionNotice } from "../group/SuspensionNotice";
 import { rowTabs, tabsFor, type GroupTab } from "../group/tabs";
-import { markChatSeen, useChatSeen } from "../group/chatSeen";
+import { useChatSeen } from "../group/chatSeen";
 import { groupChatMark } from "../../../next-app/lib/groupChatMark";
 import { TabList, TabListHost, useRefresh, type TabListSpec, type TabProps } from "../group/ui";
 import { PostCard } from "../post/PostCard";
@@ -127,7 +127,10 @@ function GroupPage({ slug, tab: initialTab }: { slug: string; tab: GroupTab }) {
   const member = group?.viewerMembership?.status === "active";
   const groupChat = useGroupChat(slug, member);
   const chatId = groupChat.data?.conversationId ?? 0;
-  const { data: chatConversation } = useConversation(chatId, { refetchMs: 60_000 });
+  // Polled while the group is in front only: a screen kept under another, or
+  // on another tab's stack, would otherwise ask once a minute for good.
+  const focused = useIsFocused();
+  const { data: chatConversation } = useConversation(chatId, { refetchMs: focused ? 60_000 : undefined });
   const chatSeen = useChatSeen(chatId);
   const chatMark = chatConversation ? groupChatMark(chatConversation, isMuted(chatConversation), chatSeen) : { unread: 0, fresh: false };
   // Only an offered tab shows: a link to a hidden one (or to Undergrupper on a
@@ -342,13 +345,6 @@ function ChatBody({ slug, id }: { slug: string; id: number }) {
   const stack = useContext(StackTabContext);
   const { dockSpace } = useShell();
   const { data: conversation } = useConversation(id);
-  // Seen while it is on screen, the newest message as it comes: the tab's dot
-  // for a member reading along (`groupChatMark`) is gone when they leave the
-  // tab, and back only when somebody writes again.
-  const newest = conversation?.lastMessage?.createdAt;
-  useEffect(() => {
-    if (newest) markChatSeen(id, newest);
-  }, [id, newest]);
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <View style={[styles.chatBar, { borderBottomColor: t.border }]}>
