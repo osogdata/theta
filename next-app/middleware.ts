@@ -378,7 +378,9 @@ export const config = {
      * a page that merely starts with the word.
      *
      * `.well-known/` IS THE APP LINK HANDSHAKE (lib/appLinks.ts). Apple's CDN
-     * refuses a redirect, and the files are the same for every caller.
+     * refuses a redirect, and the files are the same for every caller. It also
+     * serves security.txt (lib/securityTxt.ts), which must reach a signed-out
+     * reader, so keep the whole prefix exempt.
      *
      * `emoji/noto/` ARE THE REACTION FACES (OSO-1293, lib/emoji/noto.ts),
      * which the app fetches with expo-image: a cookieless request with no
