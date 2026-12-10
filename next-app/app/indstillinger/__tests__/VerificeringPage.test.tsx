@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, beforeEach, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -24,7 +24,6 @@ import VerificeringPage from "../verificering/page";
 
 let reads = 0;
 let verifiedAt: string | null = "2026-01-01T00:00:00.000Z";
-let removals = 0;
 
 const server = setupServer(
   http.get("*/api/v1/me", () =>
@@ -53,11 +52,6 @@ const server = setupServer(
       { status: 404 },
     ),
   ),
-  http.delete("*/api/v1/me/identity-verification", () => {
-    removals += 1;
-    verifiedAt = null;
-    return new HttpResponse(null, { status: 204 });
-  }),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
@@ -67,7 +61,6 @@ afterAll(() => server.close());
 let queryClient: QueryClient;
 beforeEach(() => {
   reads = 0;
-  removals = 0;
   verifiedAt = "2026-01-01T00:00:00.000Z";
   queryClient = new QueryClient({
     // The app's own default — the whole point is that the entry is SHARED, so
@@ -98,74 +91,15 @@ describe("/indstillinger/verificering", () => {
     expect(reads).toBe(0);
   });
 
-  /**
-   * OSO-566 — and the assertion that matters is the LAST one: the removal has
-   * to drop the same shared entry, or the profile page, the nudge and the
-   * banner all go on showing a badge the account no longer has.
-   */
-  it("removes the verification after a confirmation and re-reads the shared entry", async () => {
-    queryClient.setQueryData(["v1", "user", 4711], {
-      id: 4711,
-      name: "Ida",
-      mitIdVerifiedAt: verifiedAt,
-    });
+  // drizzle/0198: no "Fjern verificering" any more; support moves a MitID.
+  it("offers no way to remove the verification", async () => {
+    queryClient.setQueryData(["v1", "user", 4711], { id: 4711, name: "Ida", mitIdVerifiedAt: verifiedAt });
 
     await act(async () => {
       render(<VerificeringPage />, { wrapper });
     });
 
-    fireEvent.click(await screen.findByRole("button", { name: "Fjern verificering" }));
-    // The dialog's own confirm button, which carries the same label.
-    const buttons = await screen.findAllByRole("button", { name: "Fjern verificering" });
-    await act(async () => {
-      fireEvent.click(buttons[buttons.length - 1]!);
-    });
-
-    await waitFor(() => expect(removals).toBe(1));
-    expect(await screen.findByText("Ikke verificeret endnu")).toBeInTheDocument();
-  });
-
-  /**
-   * A FAILED REMOVAL MUST NOT LOOK LIKE A NO-OP.
-   *
-   * The dialog used to close only `onSuccess`, so a 500 left it standing with
-   * its button flipped back from "Fjerner…" — and the error paragraph renders
-   * in the PAGE BODY, behind `Dialog`'s full-screen backdrop, where nobody
-   * could see it. Asserting the error is VISIBLE is what pins the fix: it is
-   * only reachable once the dialog is gone.
-   */
-  it("closes the dialog and shows the error when the removal fails", async () => {
-    server.use(
-      http.delete("*/api/v1/me/identity-verification", () =>
-        HttpResponse.json(
-          { error: { code: "internalError", message: "nej" }, meta: { requestId: "r" } },
-          { status: 500 },
-        ),
-      ),
-    );
-
-    queryClient.setQueryData(["v1", "user", 4711], {
-      id: 4711,
-      name: "Ida",
-      mitIdVerifiedAt: verifiedAt,
-    });
-
-    await act(async () => {
-      render(<VerificeringPage />, { wrapper });
-    });
-
-    fireEvent.click(await screen.findByRole("button", { name: "Fjern verificering" }));
-    const buttons = await screen.findAllByRole("button", { name: "Fjern verificering" });
-    await act(async () => {
-      fireEvent.click(buttons[buttons.length - 1]!);
-    });
-
-    await waitFor(() =>
-      expect(screen.getByText("Verificeringen kunne ikke fjernes. Prøv igen.")).toBeVisible(),
-    );
-    // The dialog is gone, which is what makes that paragraph reachable at all.
-    expect(screen.queryByRole("dialog")).toBeNull();
-    // And the badge is untouched — nothing was removed.
-    expect(screen.getByText("Din identitet er verificeret")).toBeInTheDocument();
+    expect(await screen.findByText("Din identitet er verificeret")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Fjern verificering" })).toBeNull();
   });
 });

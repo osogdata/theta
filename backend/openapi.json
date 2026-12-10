@@ -3814,29 +3814,14 @@
         },
         "additionalProperties": false
       },
-      "CooldownKindInput": {
-        "type": "string",
-        "enum": [
-          "name",
-          "mitid_move"
-        ]
-      },
-      "ResetCooldownBodyInput": {
+      "SupportActionBodyInput": {
         "type": "object",
         "properties": {
-          "kind": {
-            "$ref": "#/components/schemas/CooldownKindInput"
-          },
           "note": {
             "type": "string",
-            "minLength": 1,
             "maxLength": 1000
           }
         },
-        "required": [
-          "kind",
-          "note"
-        ],
         "additionalProperties": false
       },
       "LoginBodyInput": {
@@ -4260,20 +4245,6 @@
         },
         "required": [
           "idToken"
-        ],
-        "additionalProperties": false
-      },
-      "MitidTakeoverBodyInput": {
-        "type": "object",
-        "properties": {
-          "token": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2048
-          }
-        },
-        "required": [
-          "token"
         ],
         "additionalProperties": false
       },
@@ -5173,22 +5144,6 @@
         ],
         "additionalProperties": false
       },
-      "ErrorTakeover": {
-        "type": "object",
-        "properties": {
-          "maskedEmail": {
-            "type": "string"
-          },
-          "token": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "maskedEmail",
-          "token"
-        ],
-        "additionalProperties": false
-      },
       "ErrorDetail": {
         "type": "object",
         "properties": {
@@ -5295,9 +5250,6 @@
           },
           "provider": {
             "$ref": "#/components/schemas/ErrorProvider"
-          },
-          "takeover": {
-            "$ref": "#/components/schemas/ErrorTakeover"
           },
           "callId": {
             "type": "integer",
@@ -7951,6 +7903,18 @@
         ],
         "additionalProperties": false
       },
+      "VerifiedNameBadge": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/VerifiedNameSource"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "additionalProperties": false
+      },
       "VerifiedNameOffer": {
         "type": "object",
         "properties": {
@@ -7962,11 +7926,15 @@
             "items": {
               "type": "string"
             }
+          },
+          "sameLegalName": {
+            "type": "boolean"
           }
         },
         "required": [
           "token",
-          "words"
+          "words",
+          "sameLegalName"
         ],
         "additionalProperties": false
       },
@@ -8319,17 +8287,10 @@
               }
             ]
           },
-          "nameChangeAvailableAt": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "nameChangesLeft": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           },
           "verifiedName": {
             "anyOf": [
@@ -8457,7 +8418,7 @@
           "name",
           "firstName",
           "lastName",
-          "nameChangeAvailableAt",
+          "nameChangesLeft",
           "verifiedName",
           "email",
           "hasPassword",
@@ -8720,7 +8681,7 @@
           "verifiedName": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/VerifiedName"
+                "$ref": "#/components/schemas/VerifiedNameBadge"
               },
               {
                 "type": "null"
@@ -20163,97 +20124,66 @@
         ],
         "additionalProperties": false
       },
-      "CooldownKind": {
+      "SupportActionKind": {
         "type": "string",
         "enum": [
-          "name",
-          "mitid_move"
+          "name_change",
+          "mitid_release"
         ]
       },
-      "AdminUserCooldowns": {
+      "AdminSupportAction": {
         "type": "object",
         "properties": {
-          "nameAvailableAt": {
+          "kind": {
+            "$ref": "#/components/schemas/SupportActionKind"
+          },
+          "note": {
             "anyOf": [
               {
-                "type": "string",
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ]
           },
-          "mitidMoveAvailableAt": {
+          "by": {
             "anyOf": [
               {
-                "type": "string",
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991,
+                    "x-theta-entity": "user"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
               },
               {
                 "type": "null"
               }
             ]
           },
-          "resets": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "kind": {
-                  "$ref": "#/components/schemas/CooldownKind"
-                },
-                "note": {
-                  "type": "string"
-                },
-                "resetBy": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "id": {
-                          "type": "integer",
-                          "exclusiveMinimum": 0,
-                          "maximum": 9007199254740991,
-                          "x-theta-entity": "user"
-                        },
-                        "name": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "name"
-                      ],
-                      "additionalProperties": false
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "createdAt": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-                }
-              },
-              "required": [
-                "kind",
-                "note",
-                "resetBy",
-                "createdAt"
-              ],
-              "additionalProperties": false
-            }
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
           }
         },
         "required": [
-          "nameAvailableAt",
-          "mitidMoveAvailableAt",
-          "resets"
+          "kind",
+          "note",
+          "by",
+          "createdAt"
         ],
         "additionalProperties": false
       },
@@ -20345,8 +20275,22 @@
               }
             ]
           },
-          "cooldowns": {
-            "$ref": "#/components/schemas/AdminUserCooldowns"
+          "nameChangesLeft": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "mitidBanned": {
+            "type": "boolean"
+          },
+          "mitidReleasable": {
+            "type": "boolean"
+          },
+          "supportLog": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminSupportAction"
+            }
           },
           "verifiedName": {
             "anyOf": [
@@ -20363,7 +20307,10 @@
           "mitIdVerifiedAt",
           "theta",
           "request",
-          "cooldowns",
+          "nameChangesLeft",
+          "mitidBanned",
+          "mitidReleasable",
+          "supportLog",
           "verifiedName"
         ],
         "additionalProperties": false
@@ -27512,7 +27459,7 @@
       },
       "patch": {
         "summary": "Ret din egen profil og dit profilbillede.",
-        "description": "MERGES the avatar (§2.1 #10) and the profile (§2.2 #13) into ONE partial update — §2.14 deletes `avatar/pick.json` in favour of it. §1.7: a key that is absent is untouched, `null` clears. The answer is the full `Me` document, so the settings screens splice instead of refetching. Editing SOMEBODY ELSE'S profile has no route at all: the legacy platform-admin path is deliberately not replaced. Changing a name the account already had starts the 30-day name wait (`409` inside it) and mails the account a link that undoes the change (`POST /name-changes/undo`); naming an unnamed account does neither.",
+        "description": "MERGES the avatar (§2.1 #10) and the profile (§2.2 #13) into ONE partial update — §2.14 deletes `avatar/pick.json` in favour of it. §1.7: a key that is absent is untouched, `null` clears. The answer is the full `Me` document, so the settings screens splice instead of refetching. Editing SOMEBODY ELSE'S profile has no route at all: the legacy platform-admin path is deliberately not replaced. Changing a name the account already had spends its one free name change (`Me.nameChangesLeft`, drizzle/0198; `422` with none left) and mails the account a link that undoes the change and gives it back (`POST /name-changes/undo`); naming an unnamed account does neither.",
         "requestBody": {
           "required": true,
           "content": {
@@ -33513,7 +33460,7 @@
     "/me/identity-verification": {
       "post": {
         "summary": "Bekræft din identitet med MitID.",
-        "description": "Verifies an RS256 id token against the broker's JWKS (src/modules/auth/jwt.ts: `alg` comes from OUR list and never from the token, the issuer is exact, the audience must contain our client id). THE CPR IS NEVER STORED — what is stored is HMAC-SHA256(secret, sub), so the uniqueness constraint that stops one identity backing two accounts works without the service ever holding the identifier. An identity already bound to SOMEBODY ELSE is `409 cprAlreadyBound`; re-verifying an identity already bound to YOU succeeds, because a phone retrying a request it never saw the answer to must not be told it failed. D5 killed the machine-code error body the legacy endpoint had (quirk A5) — every endpoint has codes now. With `withName` (\"Verificér med navn\"), the same token's `name` comes back as `nameOffer` for `PUT /me/verified-name`, so one MitID does both; nothing of it is stored here.",
+        "description": "Verifies an RS256 id token against the broker's JWKS (src/modules/auth/jwt.ts: `alg` comes from OUR list and never from the token, the issuer is exact, the audience must contain our client id). THE CPR IS NEVER STORED — what is stored is HMAC-SHA256(secret, sub), so the uniqueness constraint that stops one identity backing two accounts works without the service ever holding the identifier. An identity already bound to SOMEBODY ELSE, or kept for an account that deleted itself in the last 30 days, is `409 cprAlreadyBound`: a MitID never moves between accounts (drizzle/0198), only support frees one. re-verifying an identity already bound to YOU succeeds, because a phone retrying a request it never saw the answer to must not be told it failed. D5 killed the machine-code error body the legacy endpoint had (quirk A5) — every endpoint has codes now. With `withName` (\"Verificér med navn\"), the same token's `name` comes back as `nameOffer` for `PUT /me/verified-name`, so one MitID does both; nothing of it is stored here.",
         "requestBody": {
           "required": true,
           "content": {
@@ -33548,133 +33495,6 @@
                   ],
                   "additionalProperties": false
                 }
-              }
-            }
-          },
-          "400": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "summary": "Fjern din MitID-verificering.",
-        "description": "Clears `verified_at`, the CPR HMAC and the MitID uuid on the CALLER'S OWN profile, which releases the identity so it can be verified again — here or on another account. There is no admin variant (OSO-566): one account may only ever unbind itself. Idempotent — an account that was never verified gets the same 204, because 'this identity is not bound to me' is the state the caller asked for either way.",
-        "x-theta-visibility": "authenticated",
-        "x-theta-tier": "stable",
-        "x-theta-unverified": "allowed",
-        "responses": {
-          "204": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {}
               }
             }
           },
@@ -34089,164 +33909,10 @@
         }
       }
     },
-    "/me/identity-verification/takeover": {
-      "post": {
-        "summary": "Flyt din MitID-verificering til denne konto.",
-        "description": "OSO-1606. Redeems the `takeover.token` a `409 cprAlreadyBound` from the two MitID routes carried: the caller proved, minutes ago, that they hold the MitID that verifies another account. That account loses its verification and is mailed about it; the caller's is verified, exactly as `POST /me/identity-verification` leaves it. A token that is not ours, is another account's or is older than ten minutes is `422 validationFailed`. `409 cprAlreadyBound`, with no offer, when the identity has moved to a third account since, or the account that holds it is suspended.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MitidTakeoverBodyInput"
-              }
-            }
-          }
-        },
-        "x-theta-visibility": "authenticated",
-        "x-theta-tier": "stable",
-        "x-theta-unverified": "allowed",
-        "responses": {
-          "201": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/IdentityVerification"
-                    },
-                    "meta": {
-                      "$ref": "#/components/schemas/ResponseMeta"
-                    }
-                  },
-                  "required": [
-                    "data",
-                    "meta"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/me/verified-name/mitid": {
       "post": {
         "summary": "Hent dit navn fra MitID til Bekræftet navn.",
-        "description": "Verifies the id token as `POST /me/identity-verification` does, and requires that it is the identity THIS account is verified with. Answers the words of MitID's `name` and a sealed ten-minute token carrying it for `PUT /me/verified-name`. Nothing is stored here.",
+        "description": "Verifies the id token as `POST /me/identity-verification` does, and requires that it is the identity THIS account is verified with. Answers the words of MitID's `name` and a sealed ten-minute token carrying it for `PUT /me/verified-name`. Also while the confirmed name is on (\"Har du skiftet navn?\"): `sameLegalName` says whether MitID's name is the one it already stands on. Nothing is stored here.",
         "requestBody": {
           "required": true,
           "content": {
@@ -34552,7 +34218,7 @@
     "/me/verified-name": {
       "put": {
         "summary": "Slå Bekræftet navn til, eller vis andre dele af dit navn.",
-        "description": "With `token` (from an offer): turns the confirmed name on, or puts a newer legal name under it, and shows the picked words; no 30-day wait is started. Without: shows other words of the legal name already on, which is a name change like any other (`409 conflict` inside the wait; the account is mailed a link that undoes it, `POST /name-changes/undo`). `keep` lists the words shown, at least two, in the name's order; the last is the last name.",
+        "description": "With `token` (from an offer): turns the confirmed name on, free. While it is on, a `token` whose legal name is NEW (MitID shows another name than the one it stands on, `sameLegalName: false`) puts that name under it and shows the picked words, also free; a `token` with the same legal name is a re-pick. Without `token`: shows other words of the legal name already on. A re-pick that changes the shown name spends the account's free name change (`Me.nameChangesLeft`, drizzle/0198; `422` with none left) and mails a link that undoes it (`POST /name-changes/undo`). `keep` lists the words shown, at least two, in the name's order; the last is the last name.",
         "requestBody": {
           "required": true,
           "content": {
@@ -34703,7 +34369,7 @@
       },
       "delete": {
         "summary": "Slå Bekræftet navn fra.",
-        "description": "Deletes the legal name; the shown name stays as it is and becomes free text again, after the 30-day name wait this starts. The account is mailed a link that undoes it (`POST /name-changes/undo`). Idempotent: turning off what is off changes and mails nothing.",
+        "description": "Deletes the legal name; the shown name stays as it is and becomes free text again. Free: no name change is spent (drizzle/0198). The account is mailed a link that undoes it (`POST /name-changes/undo`). Idempotent: turning off what is off changes and mails nothing.",
         "x-theta-visibility": "authenticated",
         "x-theta-tier": "stable",
         "x-theta-unverified": "allowed",
@@ -34832,7 +34498,7 @@
     "/name-changes/undo": {
       "post": {
         "summary": "Fortryd et navneskift med linket fra mailen.",
-        "description": "Spends the link a name change mails the account (drizzle/0197) and puts the name back as it was before the change, with the 30-day name wait as it was too, so the change does not count. EVERY SESSION OF THE ACCOUNT IS SIGNED OUT: whoever made the change at an open browser is likely still signed in there, and the person pressing may not be signed in at all. Undoing a turned-off confirmed name puts the words and the wait back but not the confirmed name (`verifiedNameOff`): its legal name is not kept while it is off. While the confirmed name is on, only words of it can be put back: another name is `409 conflict`. The token is in the BODY and the page sends it only on a press, so a mail scanner opening the link spends nothing. Only the newest name change's link works; an unknown, spent or expired one is the same `410`.",
+        "description": "Spends the link a name change mails the account (drizzle/0197), puts the name back as it was before the change, and gives the free name change back (drizzle/0198), never more than the account had before it. EVERY SESSION OF THE ACCOUNT IS SIGNED OUT: whoever made the change at an open browser is likely still signed in there, and the person pressing may not be signed in at all. Undoing a turned-off confirmed name puts the words back but not the confirmed name (`verifiedNameOff`): its legal name is not kept while it is off. While the confirmed name is on, only words of it can be put back: another name is `409 conflict`. The token is in the BODY and the page sends it only on a press, so a mail scanner opening the link spends nothing. Only the newest name change's link works; an unknown, spent or expired one is the same `410`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -36316,16 +35982,182 @@
         }
       }
     },
-    "/admin/users/{id}/cooldown-resets": {
+    "/admin/users/{id}/name-changes": {
       "post": {
-        "summary": "Ophæv en brugers ventetid på at skifte navn eller flytte MitID.",
-        "description": "Site admins only (drizzle/0193). A person may change their name, and move their MitID to another account, once in 30 days. `kind` `name` lifts the first now, `mitid_move` the second (on the identity the person holds or last held). `note` says why and is kept with who did it, in the person card's `cooldowns.resets`. A wait that is not running on this account is `422` and not recorded. Answers the person's verification as `GET /admin/users/lookup` shows it.",
+        "summary": "Giv en bruger et ekstra navneskift.",
+        "description": "Site admins only (drizzle/0198). Each account may change a name it already has once, for free (`Me.nameChangesLeft`); this gives one more. `note` (optional) says why and is kept with who did it, in the person card's `supportLog`. Answers the person's verification as `GET /admin/users/lookup` shows it.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ResetCooldownBodyInput"
+                "$ref": "#/components/schemas/SupportActionBodyInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "User id"
+          }
+        ],
+        "x-theta-visibility": "staff",
+        "x-theta-tier": "internal",
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AdminUserVerification"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/users/{id}/mitid-release": {
+      "post": {
+        "summary": "Frigiv en brugers MitID, så det kan bruges på en anden konto.",
+        "description": "Site admins only (drizzle/0198). A MitID never moves between accounts by itself; this is support's way to free one, when a person asks to have it on another account. The account loses its MitID verification and, with it, a confirmed name from MitID, and the identity's binding is deleted, so it may verify another account at once. `note` (optional) is kept with who did it, in the person card's `supportLog`. `404` when the account holds no MitID; `409 conflict` for an identity Theta's staff barred by suspending or deleting the person. Answers the person's verification as `GET /admin/users/lookup` shows it.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportActionBodyInput"
               }
             }
           }
@@ -36485,7 +36317,7 @@
     "/admin/users/{id}/verified-name": {
       "put": {
         "summary": "Bekræft navnet på en person, Theta har verificeret.",
-        "description": "Site admins only (drizzle/0196). For a person verified by Theta in a meeting who asked for a confirmed name: `legalName` as it is on the ID shown, at least two words. Turns the confirmed name on at once, showing the first and the last word; the person can pick other words in their settings. A MitID-verified person turns it on themself. Answers the person's verification as `GET /admin/users/lookup` shows it.",
+        "description": "Site admins only (drizzle/0196). For a person verified by Theta in a meeting who asked for a confirmed name: `legalName` as it is on the ID shown, at least two words. Turns the confirmed name on at once, showing the first and the last word; the person can pick other words in their settings. Free: it spends none of the person's name changes. A MitID-verified person turns it on themself. Answers the person's verification as `GET /admin/users/lookup` shows it.",
         "requestBody": {
           "required": true,
           "content": {

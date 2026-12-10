@@ -219,11 +219,9 @@ describe("the write gate", () => {
   const OPEN_TO_UNVERIFIED = [
     // Getting verified, and signing in or out.
     "POST /api/v1/me/identity-verification",
-    "DELETE /api/v1/me/identity-verification",
-    "POST /api/v1/me/identity-verification/takeover",
     "POST /api/v1/me/identity-verification/app-flow",
     "POST /api/v1/me/identity-verification/app-flow/complete",
-    // Turning a confirmed name off (drizzle/0196): a removal, like unbinding.
+    // Turning a confirmed name off (drizzle/0196): a removal.
     "DELETE /api/v1/me/verified-name",
     // A name change undone from its mail (drizzle/0197): from a signed-out browser, too.
     "POST /api/v1/name-changes/undo",

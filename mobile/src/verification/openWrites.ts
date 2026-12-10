@@ -12,8 +12,6 @@
  */
 export const OPEN_TO_UNVERIFIED: readonly string[] = [
   "POST /me/identity-verification",
-  "DELETE /me/identity-verification",
-  "POST /me/identity-verification/takeover",
   "POST /me/identity-verification/app-flow",
   "POST /me/identity-verification/app-flow/complete",
   "POST /me/verification-request",

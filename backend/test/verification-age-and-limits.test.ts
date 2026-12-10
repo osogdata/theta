@@ -12,14 +12,14 @@ import { signIn } from "./groups-factories.ts";
 import { installMailOutbox, restoreMailOutbox } from "./mail-helpers.ts";
 
 /**
- * 18+ AND THE TWO 30-DAY WAITS (drizzle/0193).
+ * 18+, ONE MITID PER ACCOUNT AND ONE FREE NAME CHANGE (drizzle/0193, 0198).
  *
- * Pinned: a MitID token says the holder is 18 or older, or nothing is bound
- * and no takeover is offered; a MitID moves to another account at most once
- * in 30 days, by the takeover and by unbind-then-verify alike, while binding
- * it again to its own account never counts; an account's deletion forgets the
- * identity; a name the account already had changes at most once in 30 days;
- * a platform admin lifts either wait, and it is recorded.
+ * Pinned: a MitID token says the holder is 18 or older, or nothing is bound;
+ * a MitID never moves between accounts: bound to another account, kept for a
+ * self-deleted one (until the purge, 30 days on) or barred by a staff ban, it
+ * is refused, and only support's "Frigiv MitID" frees it, at once; the member
+ * has no route to remove their own; a name the account already had changes
+ * once for free, and support gives another; both support actions are logged.
  */
 
 const CLIENT = { "x-theta-client": "theta-test/1.0" };
@@ -77,7 +77,7 @@ afterAll(async () => {
   await closeFactories();
 });
 
-async function call(method: "GET" | "POST" | "PATCH" | "DELETE", url: string, userId: number, payload?: unknown) {
+async function call(method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", url: string, userId: number, payload?: unknown) {
   return app.inject({
     method,
     url: `/api/v1${url}`,
@@ -101,13 +101,21 @@ async function bindingOf(sub: string) {
   return row ? { userId: row.user_id == null ? null : Number(row.user_id), movedAt: row.moved_at, unboundAt: row.unbound_at } : null;
 }
 
-/** Move the identity from whoever holds it to `to`, through the takeover the 409 offers. */
-async function takeOver(to: number, sub: string) {
-  const refused = await verify(to, sub);
-  expect(refused.statusCode, refused.body).toBe(409);
-  const token = JSON.parse(refused.body).error.takeover?.token as string | undefined;
-  expect(token, refused.body).toBeTruthy();
-  return call("POST", "/me/identity-verification/takeover", to, { token });
+/** The 409 a MitID bound elsewhere gets: the support sentence, and nothing about which account. */
+function expectBoundElsewhere(res: { statusCode: number; body: string }) {
+  expect(res.statusCode, res.body).toBe(409);
+  const error = JSON.parse(res.body).error as { code: string; message: string; takeover?: unknown };
+  expect(error.code).toBe("cprAlreadyBound");
+  expect(error.message).toContain("support@theta.dk");
+  expect(error.takeover).toBeUndefined();
+}
+
+const release = (userId: number, by: number, note?: string) =>
+  call("POST", `/admin/users/${userId}/mitid-release`, by, note === undefined ? {} : { note });
+
+async function changesLeft(userId: number): Promise<number> {
+  const [row] = await admin<{ name_changes_left: number }[]>`SELECT name_changes_left FROM users WHERE id = ${userId}`;
+  return Number(row!.name_changes_left);
 }
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
@@ -141,7 +149,7 @@ describe("age", () => {
 });
 
 describe("18+ at MitID verification", () => {
-  it("refuses an under-18, binds nothing and offers no takeover", async () => {
+  it("refuses an under-18 and binds nothing", async () => {
     const holder = await createUser();
     const sub = `child-${randomUUID()}`;
     expect((await verify(holder.id, sub)).statusCode).toBe(201);
@@ -156,10 +164,9 @@ describe("18+ at MitID verification", () => {
       SELECT count(*)::int AS n FROM user_profiles WHERE user_id = ${child.id} AND mitid_cpr_hash IS NOT NULL`;
     expect(row!.n).toBe(0);
 
-    // The holder's identity, but a token saying under 18: no offer to move it.
+    // The holder's identity, but a token saying under 18: the age is refused first.
     const offer = await verify(child.id, sub, { birthdate });
     expect(offer.statusCode).toBe(403);
-    expect(JSON.parse(offer.body).error.takeover).toBeUndefined();
     expect(await holderOf(sub)).toBe(holder.id);
   });
 
@@ -173,195 +180,166 @@ describe("18+ at MitID verification", () => {
   });
 });
 
-describe("a MitID moves once in 30 days", () => {
-  it("records a first binding as no move, and re-verifying the same account never waits", async () => {
+describe("a MitID never moves between accounts", () => {
+  it("binds a first time, and re-verifying the same account is never refused", async () => {
     const a = await createUser();
     const sub = `first-${randomUUID()}`;
     expect((await verify(a.id, sub)).statusCode).toBe(201);
-    expect(await bindingOf(sub)).toMatchObject({ userId: a.id, movedAt: null, unboundAt: null });
+    expect(await bindingOf(sub)).toMatchObject({ userId: a.id, unboundAt: null });
     expect((await verify(a.id, sub)).statusCode).toBe(201);
-    expect(await bindingOf(sub)).toMatchObject({ userId: a.id, movedAt: null });
+    expect(await holderOf(sub)).toBe(a.id);
   });
 
-  it("lets the first move through, then refuses the next by takeover and by unbind-then-verify", async () => {
-    const [a, b, c] = [await createUser(), await createUser(), await createUser()];
-    const sub = `mover-${randomUUID()}`;
+  it("refuses an identity bound to another account, with the support sentence and no takeover", async () => {
+    const [a, b] = [await createUser(), await createUser()];
+    const sub = `held-${randomUUID()}`;
     expect((await verify(a.id, sub)).statusCode).toBe(201);
-
-    const moved = await takeOver(b.id, sub);
-    expect(moved.statusCode, moved.body).toBe(201);
-    expect(await holderOf(sub)).toBe(b.id);
-    expect((await bindingOf(sub))?.movedAt).toBeInstanceOf(Date);
-
-    // A third account: refused with the date, and no takeover offer.
-    const again = await verify(c.id, sub);
-    expect(again.statusCode).toBe(409);
-    expect(JSON.parse(again.body).error.code).toBe("conflict");
-    expect(JSON.parse(again.body).error.message).toContain("30 dage");
-    expect(JSON.parse(again.body).error.takeover).toBeUndefined();
-
-    // Unbinding and verifying elsewhere is the same move.
-    expect((await call("DELETE", "/me/identity-verification", b.id)).statusCode).toBe(204);
-    expect((await bindingOf(sub))?.unboundAt).toBeInstanceOf(Date);
-    expect((await verify(c.id, sub)).statusCode).toBe(409);
-    expect(await holderOf(sub)).toBeNull();
-
-    // Back on the account it left last: not a move.
-    expect((await verify(b.id, sub)).statusCode).toBe(201);
-
-    // 30 days on, it may move again.
-    await admin`UPDATE mitid_bindings SET moved_at = ${daysAgo(31)} WHERE cpr_hash = ${mitidHash(sub)}`;
-    expect((await takeOver(c.id, sub)).statusCode).toBe(201);
-    expect(await holderOf(sub)).toBe(c.id);
+    expectBoundElsewhere(await verify(b.id, sub));
+    expect(await holderOf(sub)).toBe(a.id);
+    // The takeover is gone, and so is the member's own unbind.
+    expect((await call("POST", "/me/identity-verification/takeover", b.id, { token: "x" })).statusCode).toBe(404);
+    expect((await call("DELETE", "/me/identity-verification", a.id)).statusCode).toBe(404);
+    expect(await holderOf(sub)).toBe(a.id);
   });
 
   it("is kept by the database too: a bind that skips the routes' check is refused", async () => {
-    const [a, b, c] = [await createUser(), await createUser(), await createUser()];
+    const [a, b] = [await createUser(), await createUser()];
     const sub = `raw-${randomUUID()}`;
     expect((await verify(a.id, sub)).statusCode).toBe(201);
-    expect((await takeOver(b.id, sub)).statusCode).toBe(201);
-    await admin`UPDATE user_profiles SET mitid_cpr_hash = NULL WHERE user_id = ${b.id}`;
+    // Unbound behind the routes' back: the row still names A.
+    await admin`UPDATE user_profiles SET mitid_cpr_hash = NULL WHERE user_id = ${a.id}`;
     await expect(
       admin`INSERT INTO user_profiles (user_id, mitid_cpr_hash, verified_at)
-            VALUES (${c.id}, ${mitidHash(sub)}, now())
+            VALUES (${b.id}, ${mitidHash(sub)}, now())
             ON CONFLICT (user_id) DO UPDATE SET mitid_cpr_hash = EXCLUDED.mitid_cpr_hash`,
-    ).rejects.toMatchObject({ code: "23514", constraint_name: "mitid_move_cooldown" });
-    // Back to the account it moved to is not a move.
-    await admin`UPDATE user_profiles SET mitid_cpr_hash = ${mitidHash(sub)} WHERE user_id = ${b.id}`;
-    expect(await holderOf(sub)).toBe(b.id);
+    ).rejects.toMatchObject({ code: "23514", constraint_name: "mitid_bound_elsewhere" });
+    expectBoundElsewhere(await verify(b.id, sub));
+    // Back to the account it was bound to is not a move.
+    await admin`UPDATE user_profiles SET mitid_cpr_hash = ${mitidHash(sub)} WHERE user_id = ${a.id}`;
+    expect(await holderOf(sub)).toBe(a.id);
   });
 
-  it("refuses a takeover token redeemed after a move elsewhere started the wait", async () => {
-    const [a, b, c] = [await createUser(), await createUser(), await createUser()];
-    const sub = `race-${randomUUID()}`;
-    expect((await verify(a.id, sub)).statusCode).toBe(201);
-    const offerToC = JSON.parse((await verify(c.id, sub)).body).error.takeover.token as string;
-    expect((await takeOver(b.id, sub)).statusCode).toBe(201);
-    const late = await call("POST", "/me/identity-verification/takeover", c.id, { token: offerToC });
-    expect(late.statusCode).toBe(409);
-    expect(await holderOf(sub)).toBe(b.id);
-  });
-
-  it("keeps the wait when the holder deletes itself, and forgets the identity 30 days later", async () => {
-    const [a, b, c] = [await createUser(), await createUser(), await createUser()];
+  it("refuses a self-deleted holder's identity until the purge forgets it, 30 days later", async () => {
+    const [a, b] = [await createUser(), await createUser()];
     const sub = `gone-${randomUUID()}`;
     expect((await verify(a.id, sub)).statusCode).toBe(201);
-    expect((await takeOver(b.id, sub)).statusCode).toBe(201);
-    await admin`DELETE FROM users WHERE id = ${b.id}`;
+    await admin`DELETE FROM users WHERE id = ${a.id}`;
     const kept = await bindingOf(sub);
     expect(kept!.userId).toBeNull();
-    expect(kept!.movedAt).not.toBeNull();
     expect(kept!.unboundAt).not.toBeNull();
-    // A fresh account cannot pick it up inside the wait.
-    const refused = await verify(c.id, sub);
-    expect(refused.statusCode).toBe(409);
+    expectBoundElsewhere(await verify(b.id, sub));
     expect(await holderOf(sub)).toBeNull();
     // Gone 31 days: the purge forgets it, and it binds as new.
-    await admin`UPDATE mitid_bindings SET unbound_at = ${daysAgo(31)}, moved_at = ${daysAgo(31)} WHERE cpr_hash = ${mitidHash(sub)}`;
-    await runPurgeExpiredDataJob();
-    expect(await bindingOf(sub)).toBeNull();
-    expect((await verify(c.id, sub)).statusCode).toBe(201);
-  });
-
-  it("counts binding a deleted holder's never-moved identity elsewhere as a move", async () => {
-    const [a, b, c] = [await createUser(), await createUser(), await createUser()];
-    const sub = `never-${randomUUID()}`;
-    expect((await verify(a.id, sub)).statusCode).toBe(201);
-    await admin`DELETE FROM users WHERE id = ${a.id}`;
-    expect((await verify(b.id, sub)).statusCode).toBe(201);
-    expect((await bindingOf(sub))!.movedAt).not.toBeNull();
-    // So the next account waits.
-    expect((await call("DELETE", "/me/identity-verification", b.id)).statusCode).toBe(204);
-    expect((await verify(c.id, sub)).statusCode).toBe(409);
-  });
-
-  it("forgets an identity 30 days after an unbind", async () => {
-    const c = await createUser();
-    const other = `unbound-${randomUUID()}`;
-    expect((await verify(c.id, other)).statusCode).toBe(201);
-    expect((await call("DELETE", "/me/identity-verification", c.id)).statusCode).toBe(204);
-    await admin`UPDATE mitid_bindings SET unbound_at = ${daysAgo(31)} WHERE cpr_hash = ${mitidHash(other)}`;
+    await admin`UPDATE mitid_bindings SET unbound_at = ${daysAgo(31)} WHERE cpr_hash = ${mitidHash(sub)}`;
     const result = await runPurgeExpiredDataJob();
     expect(result.mitidBindings).toBeGreaterThanOrEqual(1);
-    expect(await bindingOf(other)).toBeNull();
+    expect(await bindingOf(sub)).toBeNull();
+    expect((await verify(b.id, sub)).statusCode).toBe(201);
+  });
+
+  it("refuses a staff-banned identity, and support cannot release it", async () => {
+    const [a, b] = [await createUser(), await createUser()];
+    const sub = `banned-${randomUUID()}`;
+    expect((await verify(a.id, sub)).statusCode).toBe(201);
+    await admin`INSERT INTO banned_identities (kind, hash, action) VALUES ('mitid', ${mitidHash(sub)}, 'suspended')`;
+    expect((await verify(b.id, sub)).statusCode).toBe(403);
+    const card = await call("GET", `/admin/users/lookup?q=${a.id}`, staff.id);
+    expect(JSON.parse(card.body).data.verification).toMatchObject({ mitidBanned: true, mitidReleasable: false });
+    const refused = await release(a.id, staff.id);
+    expect(refused.statusCode).toBe(409);
+    expect(await holderOf(sub)).toBe(a.id);
+    expect(await bindingOf(sub)).toMatchObject({ userId: a.id });
   });
 });
 
-describe("a name changes once in 30 days", () => {
-  it("lets a first name be given freely, then allows one change, and says when the next may come", async () => {
+describe("support releases a MitID", () => {
+  it("frees the identity at once, clears the account's verification and confirmed name, and logs it", async () => {
+    const [a, b] = [await createUser(), await createUser()];
+    const sub = `release-${randomUUID()}`;
+    expect((await verify(a.id, sub)).statusCode).toBe(201);
+    await admin`INSERT INTO verified_names (user_id, legal_name, source) VALUES (${a.id}, 'Bo Testesen', 'mitid')`;
+    expectBoundElsewhere(await verify(b.id, sub));
+
+    // Platform admins only.
+    expect((await release(a.id, b.id)).statusCode).toBe(403);
+
+    const released = await release(a.id, staff.id, "Ny konto efter mail til support");
+    expect(released.statusCode, released.body).toBe(201);
+    const card = JSON.parse(released.body).data;
+    expect(card).toMatchObject({ mitIdVerifiedAt: null, verifiedName: null, mitidReleasable: false });
+    expect(card.supportLog[0]).toMatchObject({
+      kind: "mitid_release",
+      note: "Ny konto efter mail til support",
+      by: { id: staff.id },
+    });
+    expect(await holderOf(sub)).toBeNull();
+    expect(await bindingOf(sub)).toBeNull();
+    const [user] = await admin<{ name_verified: boolean }[]>`SELECT name_verified FROM users WHERE id = ${a.id}`;
+    expect(user!.name_verified).toBe(false);
+
+    // Free for another account at once, and then it stays there.
+    expect((await verify(b.id, sub)).statusCode).toBe(201);
+    expect(await holderOf(sub)).toBe(b.id);
+    expectBoundElsewhere(await verify(a.id, sub));
+
+    // Nothing left to release on A.
+    expect((await release(a.id, staff.id)).statusCode).toBe(404);
+  });
+});
+
+describe("one free name change", () => {
+  it("names an unnamed account freely, allows one change, then refuses with the support sentence", async () => {
     const user = await createUser();
     await admin`UPDATE users SET first_name = NULL, last_name = NULL WHERE id = ${user.id}`;
-    expect((await call("PATCH", "/me", user.id, { firstName: "Ny", lastName: "Person" })).statusCode).toBe(200);
+    const named = await call("PATCH", "/me", user.id, { firstName: "Ny", lastName: "Person" });
+    expect(named.statusCode).toBe(200);
+    expect(JSON.parse(named.body).data.nameChangesLeft).toBe(1);
     // The same name again is not a change.
     expect((await call("PATCH", "/me", user.id, { firstName: "Ny" })).statusCode).toBe(200);
     // Nor is the same name stored with a stray space.
     await admin`UPDATE users SET last_name = ${"Person "} WHERE id = ${user.id}`;
     expect((await call("PATCH", "/me", user.id, { firstName: "Ny", lastName: "Person" })).statusCode).toBe(200);
-    const [unspent] = await admin<{ name_changed_at: Date | null }[]>`
-      SELECT name_changed_at FROM users WHERE id = ${user.id}`;
-    expect(unspent!.name_changed_at).toBeNull();
+    expect(await changesLeft(user.id)).toBe(1);
 
     const changed = await call("PATCH", "/me", user.id, { firstName: "Anden" });
     expect(changed.statusCode, changed.body).toBe(200);
-    const availableAt = JSON.parse(changed.body).data.nameChangeAvailableAt as string;
-    expect(new Date(availableAt).getTime()).toBeGreaterThan(Date.now() + 29 * 86_400_000);
+    expect(JSON.parse(changed.body).data.nameChangesLeft).toBe(0);
 
     // Refused whole: what came with the name is not written either.
     const refused = await call("PATCH", "/me", user.id, { firstName: "Tredje", dmSharedGroupsOnly: true });
-    expect(refused.statusCode).toBe(409);
-    expect(JSON.parse(refused.body).error.message).toContain("én gang om måneden");
+    expect(refused.statusCode).toBe(422);
+    expect(JSON.parse(refused.body).error.message).toContain("gratis navneskift");
+    expect(JSON.parse(refused.body).error.message).toContain("support@theta.dk");
     const [row] = await admin<{ first_name: string }[]>`SELECT first_name FROM users WHERE id = ${user.id}`;
     expect(row!.first_name).toBe("Anden");
     const [profile] = await admin<{ dm_shared_groups_only: boolean }[]>`
       SELECT dm_shared_groups_only FROM user_profiles WHERE user_id = ${user.id}`;
     expect(profile?.dm_shared_groups_only ?? false).toBe(false);
-
-    await admin`UPDATE users SET name_changed_at = ${daysAgo(31)} WHERE id = ${user.id}`;
-    expect((await call("PATCH", "/me", user.id, { firstName: "Tredje" })).statusCode).toBe(200);
   });
 });
 
-describe("a platform admin lifts a wait", () => {
-  it("lifts the name and the MitID wait, records who and why, and is staff only", async () => {
-    const [a, b, c] = [await createUser(), await createUser({ name: "Bo Navn" }), await createUser()];
-    const sub = `reset-${randomUUID()}`;
-    expect((await verify(a.id, sub)).statusCode).toBe(201);
-    expect((await takeOver(b.id, sub)).statusCode).toBe(201);
-    expect((await call("PATCH", "/me", b.id, { firstName: "Skiftet" })).statusCode).toBe(200);
+describe("support gives an extra name change", () => {
+  it("adds one, logs who and why, and is staff only", async () => {
+    const user = await createUser({ name: "Bo Navn" });
+    expect((await call("PATCH", "/me", user.id, { firstName: "Skiftet" })).statusCode).toBe(200);
+    expect((await call("PATCH", "/me", user.id, { firstName: "Igen" })).statusCode).toBe(422);
 
-    expect(
-      (await call("POST", `/admin/users/${b.id}/cooldown-resets`, b.id, { kind: "name", note: "selv" })).statusCode,
-    ).toBe(403);
+    expect((await call("POST", `/admin/users/${user.id}/name-changes`, user.id, { note: "selv" })).statusCode).toBe(403);
 
-    const lookup = await call("POST", `/admin/users/${b.id}/cooldown-resets`, staff.id, {
-      kind: "mitid_move",
-      note: "Hacket konto, flyttes nu",
-    });
-    expect(lookup.statusCode, lookup.body).toBe(201);
-    const card = JSON.parse(lookup.body).data.cooldowns;
-    expect(card.mitidMoveAvailableAt).toBeNull();
-    expect(card.nameAvailableAt).not.toBeNull();
-    expect(card.resets[0]).toMatchObject({
-      kind: "mitid_move",
-      note: "Hacket konto, flyttes nu",
-      resetBy: { id: staff.id },
-    });
-    expect((await takeOver(c.id, sub)).statusCode).toBe(201);
+    const granted = await call("POST", `/admin/users/${user.id}/name-changes`, staff.id, { note: "Stavefejl" });
+    expect(granted.statusCode, granted.body).toBe(201);
+    const card = JSON.parse(granted.body).data;
+    expect(card.nameChangesLeft).toBe(1);
+    expect(card.supportLog[0]).toMatchObject({ kind: "name_change", note: "Stavefejl", by: { id: staff.id } });
+    expect((await call("PATCH", "/me", user.id, { firstName: "Rettet" })).statusCode).toBe(200);
+    expect(await changesLeft(user.id)).toBe(0);
 
-    const named = await call("POST", `/admin/users/${b.id}/cooldown-resets`, staff.id, { kind: "name", note: "Stavefejl" });
-    expect(JSON.parse(named.body).data.cooldowns.nameAvailableAt).toBeNull();
-    expect((await call("PATCH", "/me", b.id, { firstName: "Rettet" })).statusCode).toBe(200);
-
-    const empty = await call("POST", `/admin/users/${b.id}/cooldown-resets`, staff.id, { kind: "name", note: " " });
-    expect(empty.statusCode).toBe(422);
-
-    // Nothing to lift (C never changed its name; C holds the MitID, so A has no wait): refused, and not recorded.
-    const again = await call("POST", `/admin/users/${c.id}/cooldown-resets`, staff.id, { kind: "name", note: "Igen" });
-    expect(again.statusCode).toBe(422);
-    const onA = await call("POST", `/admin/users/${a.id}/cooldown-resets`, staff.id, { kind: "mitid_move", note: "Forkert konto" });
-    expect(onA.statusCode).toBe(422);
+    // The note is optional.
+    const bare = await call("POST", `/admin/users/${user.id}/name-changes`, staff.id, {});
+    expect(bare.statusCode).toBe(201);
+    expect(JSON.parse(bare.body).data.supportLog[0]).toMatchObject({ kind: "name_change", note: null });
     const [logged] = await admin<{ n: number }[]>`
-      SELECT count(*)::int AS n FROM cooldown_resets WHERE user_id IN (${a.id}, ${b.id}, ${c.id})`;
+      SELECT count(*)::int AS n FROM cooldown_resets WHERE user_id = ${user.id} AND kind = 'name'`;
     expect(logged!.n).toBe(2);
   });
 });

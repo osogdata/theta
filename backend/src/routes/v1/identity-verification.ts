@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { config } from "../../config.ts";
 import type { DataContext } from "../../data/context.ts";
-import { bannedIdentitiesRepo, cooldownsRepo, identityVerificationRepo, usersRepo, verifiedNamesRepo } from "../../data/index.ts";
+import { bannedIdentitiesRepo, identityVerificationRepo, supportActionsRepo, usersRepo, verifiedNamesRepo } from "../../data/index.ts";
 import { AUTHENTICATED, defineRoute, STAFF } from "../../http/define-route.ts";
 import { ok } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
@@ -26,8 +26,8 @@ import {
   AdminVerificationStatusSchema,
   CreateVerificationRequestBodySchema,
   GrantThetaVerificationBodySchema,
-  ResetCooldownBodySchema,
   MyIdentityVerificationSchema,
+  SupportActionBodySchema,
   VerificationAnnouncementSchema,
   VerificationCompletedSchema,
   VerificationRequestSchema,
@@ -112,19 +112,21 @@ export async function adminUserVerification(
   ctx: DataContext,
   userId: number,
 ): Promise<z.infer<typeof AdminUserVerificationSchema>> {
-  const [mitIdVerifiedAt, grant, request, cooldowns, verifiedName] = await Promise.all([
+  const [mitIdVerifiedAt, grant, request, support, verifiedName, mitidHash] = await Promise.all([
     identityVerificationRepo.mitIdVerifiedAt(ctx, userId),
     identityVerificationRepo.findLiveGrant(ctx, userId),
     identityVerificationRepo.findOpenRequest(ctx, userId),
-    cooldownsRepo.cooldownsOf(ctx, userId),
+    supportActionsRepo.supportStateOf(ctx, userId),
     verifiedNamesRepo.verifiedNameOf(ctx, userId),
+    supportActionsRepo.mitidHashHeldBy(ctx, userId),
   ]);
   const granter =
     grant?.grantedById == null ? null : await usersRepo.findUserById(ctx, grant.grantedById);
-  // A handful of staff at most (the last 20 resets).
-  const resetterIds = [...new Set(cooldowns.resets.flatMap((r) => (r.resetById == null ? [] : [r.resetById])))];
-  const resetters = new Map(
-    (await Promise.all(resetterIds.map((id) => usersRepo.findUserById(ctx, id))))
+  const mitidBanned = mitidHash != null && (await bannedIdentitiesRepo.isIdentityBanned(ctx, "mitid", mitidHash));
+  // A handful of staff at most (the last 20 actions).
+  const staffIds = [...new Set(support.log.flatMap((r) => (r.byId == null ? [] : [r.byId])))];
+  const staff = new Map(
+    (await Promise.all(staffIds.map((id) => usersRepo.findUserById(ctx, id))))
       .flatMap((u) => (u ? [[u.id, u] as const] : [])),
   );
   return {
@@ -139,19 +141,18 @@ export async function adminUserVerification(
       : null,
     request: request ? wireRequest(request) : null,
     verifiedName: verifiedName ? { legalName: verifiedName.legalName, source: verifiedName.source } : null,
-    cooldowns: {
-      nameAvailableAt: iso(cooldowns.nameAvailableAt),
-      mitidMoveAvailableAt: iso(cooldowns.mitidMoveAvailableAt),
-      resets: cooldowns.resets.map((r) => {
-        const by = r.resetById == null ? undefined : resetters.get(r.resetById);
-        return {
-          kind: r.kind,
-          note: r.note,
-          resetBy: by ? { id: by.id, name: displayName(by) } : null,
-          createdAt: r.createdAt.toISOString(),
-        };
-      }),
-    },
+    nameChangesLeft: support.nameChangesLeft,
+    mitidBanned,
+    mitidReleasable: mitidHash != null && !mitidBanned,
+    supportLog: support.log.map((r) => {
+      const by = r.byId == null ? undefined : staff.get(r.byId);
+      return {
+        kind: r.kind,
+        note: r.note,
+        by: by ? { id: by.id, name: displayName(by) } : null,
+        createdAt: r.createdAt.toISOString(),
+      };
+    }),
   };
 }
 
@@ -521,20 +522,18 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
 
   defineRoute(app, {
     method: "POST",
-    url: "/admin/users/:id/cooldown-resets",
+    url: "/admin/users/:id/name-changes",
     visibility: STAFF,
     tier: "internal",
     status: 201,
-    summary: "Ophæv en brugers ventetid på at skifte navn eller flytte MitID.",
+    summary: "Giv en bruger et ekstra navneskift.",
     description:
-      "Site admins only (drizzle/0193). A person may change their name, and " +
-      "move their MitID to another account, once in 30 days. `kind` `name` " +
-      "lifts the first now, `mitid_move` the second (on the identity the " +
-      "person holds or last held). `note` says why and is kept with who did " +
-      "it, in the person card's `cooldowns.resets`. A wait that is not " +
-      "running on this account is `422` and not recorded. Answers the person's " +
-      "verification as `GET /admin/users/lookup` shows it.",
-    schema: { params: AdminUserIdParams, body: ResetCooldownBodySchema },
+      "Site admins only (drizzle/0198). Each account may change a name it " +
+      "already has once, for free (`Me.nameChangesLeft`); this gives one " +
+      "more. `note` (optional) says why and is kept with who did it, in the " +
+      "person card's `supportLog`. Answers the person's verification as " +
+      "`GET /admin/users/lookup` shows it.",
+    schema: { params: AdminUserIdParams, body: SupportActionBodySchema },
     response: { data: AdminUserVerificationSchema },
     handler: async (request) => {
       const admin = requireAdmin(request);
@@ -542,18 +541,55 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
       const result = await request.data(async (ctx) => {
         const user = await usersRepo.findUserById(ctx, userId);
         if (!user) throw new Problem("notFound");
-        const lifted = await cooldownsRepo.resetCooldown(ctx, {
+        await supportActionsRepo.grantNameChange(ctx, {
           userId,
-          kind: request.body.kind,
-          note: request.body.note,
-          resetById: admin.id,
+          note: request.body.note?.trim() || null,
+          byId: admin.id,
         });
-        if (!lifted) {
-          throw new Problem("validationFailed", {
-            message: t(adminMessages).cooldownNothingToLift,
-            expected: true,
-          });
+        return adminUserVerification(ctx, userId);
+      });
+      return ok(result);
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/admin/users/:id/mitid-release",
+    visibility: STAFF,
+    tier: "internal",
+    status: 201,
+    summary: "Frigiv en brugers MitID, så det kan bruges på en anden konto.",
+    description:
+      "Site admins only (drizzle/0198). A MitID never moves between " +
+      "accounts by itself; this is support's way to free one, when a person " +
+      "asks to have it on another account. The account loses its MitID " +
+      "verification and, with it, a confirmed name from MitID, and the " +
+      "identity's binding is deleted, so it may verify another account at " +
+      "once. `note` (optional) is kept with who did it, in the person card's " +
+      "`supportLog`. `404` when the account holds no MitID; `409 conflict` " +
+      "for an identity Theta's staff barred by suspending or deleting the " +
+      "person. Answers the person's verification as `GET /admin/users/lookup` " +
+      "shows it.",
+    schema: { params: AdminUserIdParams, body: SupportActionBodySchema },
+    response: { data: AdminUserVerificationSchema },
+    handler: async (request) => {
+      const admin = requireAdmin(request);
+      const userId = request.params.id;
+      const result = await request.data(async (ctx) => {
+        const user = await usersRepo.findUserById(ctx, userId);
+        if (!user) throw new Problem("notFound");
+        const hash = await supportActionsRepo.mitidHashHeldBy(ctx, userId);
+        if (hash == null) throw new Problem("notFound", { message: t(adminMessages).mitidNothingToRelease });
+        if (await bannedIdentitiesRepo.isIdentityBanned(ctx, "mitid", hash)) {
+          throw new Problem("conflict", { message: t(adminMessages).mitidReleaseBanned, expected: true });
         }
+        const released = await supportActionsRepo.releaseMitid(ctx, {
+          userId,
+          cprHash: hash,
+          note: request.body.note?.trim() || null,
+          byId: admin.id,
+        });
+        if (!released) throw new Problem("notFound", { message: t(adminMessages).mitidNothingToRelease });
         return adminUserVerification(ctx, userId);
       });
       return ok(result);
@@ -571,7 +607,8 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
       "meeting who asked for a confirmed name: `legalName` as it is on the " +
       "ID shown, at least two words. Turns the confirmed name on at once, " +
       "showing the first and the last word; the person can pick other words " +
-      "in their settings. A MitID-verified person turns it on themself. " +
+      "in their settings. Free: it spends none of the person's name changes. " +
+      "A MitID-verified person turns it on themself. " +
       "Answers the person's verification as `GET /admin/users/lookup` shows it.",
     schema: { params: AdminUserIdParams, body: AdminVerifiedNameBodySchema },
     response: { data: AdminUserVerificationSchema },

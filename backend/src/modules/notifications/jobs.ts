@@ -9,8 +9,9 @@ import { currentLinearClient } from "../feedback/linear.ts";
 import { withData, type DataContext } from "../../data/context.ts";
 import {
   authRepo,
+  bannedIdentitiesRepo,
   botTracesRepo,
-  cooldownsRepo,
+  supportActionsRepo,
   contentRepo,
   dailyStatsRepo,
   discoveryRepo,
@@ -2257,6 +2258,7 @@ export async function runPurgeExpiredDataJob(
   securityEvents: number;
   twoStepChallenges: number;
   mitidBindings: number;
+  carriedBans: number;
 }> {
   const inviteeCutoff = new Date(now.getTime() - EVENT_INVITEE_RETENTION_DAYS * 86_400_000);
   const cutoff = new Date(now.getTime() - LOGIN_DATA_RETENTION_DAYS * 86_400_000);
@@ -2342,13 +2344,17 @@ export async function runPurgeExpiredDataJob(
     twoStepChallenges: await drain((ctx) =>
       twoStepRepo.deleteExpiredChallengesForJob(ctx, now, batchSize),
     ),
-    // drizzle/0193: a MitID identity unbound 30 days ago is forgotten (its move wait is over too).
+    // drizzle/0193, 0198: a MitID identity unbound 30 days ago is forgotten, and may verify a new account.
     mitidBindings: await drain((ctx) =>
-      cooldownsRepo.deleteUnboundMitidBindingsForJob(
+      supportActionsRepo.deleteUnboundMitidBindingsForJob(
         ctx,
-        new Date(now.getTime() - cooldownsRepo.MITID_MOVE_COOLDOWN_DAYS * 86_400_000),
+        new Date(now.getTime() - supportActionsRepo.MITID_BINDING_KEPT_DAYS * 86_400_000),
         batchSize,
       ),
+    ),
+    // drizzle/0199: a timed group ban kept past its account's own deletion ends.
+    carriedBans: await drain((ctx) =>
+      bannedIdentitiesRepo.deleteEndedCarriedBansForJob(ctx, now, batchSize),
     ),
   };
 

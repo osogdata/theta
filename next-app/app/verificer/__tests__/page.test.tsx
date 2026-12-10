@@ -21,10 +21,8 @@ vi.mock("@criipto/verify-react", () => ({
 }));
 
 const verifyIdentity = vi.fn();
-const takeOverIdentityVerification = vi.fn();
 vi.mock("@/lib/api/session", () => ({
   verifyIdentity: (...args: unknown[]) => verifyIdentity(...args),
-  takeOverIdentityVerification: (t: string) => takeOverIdentityVerification(t),
 }));
 
 const fetchNameOffer = vi.fn();
@@ -53,7 +51,6 @@ beforeEach(() => {
   goToNamePicker.mockReset();
   captureMessage.mockClear();
   verifyIdentity.mockReset();
-  takeOverIdentityVerification.mockReset();
   pickName.mockReset();
   window.history.replaceState(null, "", "/verificer?code=c&state=s");
 });
@@ -128,34 +125,19 @@ describe("/verificer reports failures to Sentry", () => {
   });
 });
 
-/** OSO-1606: a MitID that verifies another account may be moved to this one. */
-describe("/verificer, when the MitID already verifies another account", () => {
-  const offer = () => {
+/** drizzle/0198: a MitID bound to another account never moves here; support moves it. */
+describe("/verificer, when the MitID is bound to another account", () => {
+  it("says to sign in to that account or write to support, offers no move, and does not report it", async () => {
     result = { id_token: "tok" };
-    verifyIdentity.mockRejectedValue(
-      new ThetaError({ code: "cprAlreadyBound", message: "x", status: 409, takeover: { maskedEmail: "a•••@e•••.dk", token: "sealed" } }),
-    );
-  };
-
-  it("shows a masked address and moves the verification on the press", async () => {
-    offer();
-    takeOverIdentityVerification.mockResolvedValue({ verifiedAt: "2027-01-16T10:00:00Z", completed: { joins: [], createdGroups: [] } });
+    verifyIdentity.mockRejectedValue(new ThetaError({ code: "cprAlreadyBound", message: "x", status: 409 }));
     renderPage();
-    expect(await screen.findByText("Dit MitID verificerer allerede en anden konto: a•••@e•••.dk.")).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "Dit MitID er allerede knyttet til en anden konto på Theta. Log ind på den konto i stedet. Har du brug for at flytte det, så skriv til support@theta.dk.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Flyt/ })).toBeNull();
     expect(captureMessage).not.toHaveBeenCalled();
-    // The way back to the old account instead, without the address move that would hit this account's own.
-    expect(screen.getByText(/slet først denne konto/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Flyt verificeringen hertil" }));
-    expect(await screen.findByText("Identitet verificeret")).toBeTruthy();
-    expect(takeOverIdentityVerification).toHaveBeenCalledWith("sealed");
-  });
-
-  it("says so when the offer has run out", async () => {
-    offer();
-    takeOverIdentityVerification.mockRejectedValue(new ThetaError({ code: "validationFailed", message: "x", status: 422 }));
-    renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Flyt verificeringen hertil" }));
-    expect(await screen.findByText("MitID-svaret kunne ikke bekræftes. Prøv igen.")).toBeTruthy();
   });
 });
 
@@ -259,12 +241,12 @@ describe("/verificer, for the confirmed name", () => {
   it("trades the id token for an offer, keeps it for the picker and goes back to the settings", async () => {
     sessionStorage.setItem("mitid_purpose", "navn");
     result = { id_token: "tok" };
-    fetchNameOffer.mockResolvedValue({ token: "sealed", words: ["Anna", "Marie", "Larsen"] });
+    fetchNameOffer.mockResolvedValue({ token: "sealed", words: ["Anna", "Marie", "Larsen"], sameLegalName: false });
     renderPage();
     await waitFor(() => expect(goToNamePicker).toHaveBeenCalledTimes(1));
     expect(fetchNameOffer).toHaveBeenCalledWith("tok");
     expect(verifyIdentity).not.toHaveBeenCalled();
-    expect(JSON.parse(sessionStorage.getItem("theta_verified_name_offer")!)).toEqual({ token: "sealed", words: ["Anna", "Marie", "Larsen"] });
+    expect(JSON.parse(sessionStorage.getItem("theta_verified_name_offer")!)).toEqual({ token: "sealed", words: ["Anna", "Marie", "Larsen"], sameLegalName: false });
     expect(sessionStorage.getItem("mitid_purpose")).toBeNull();
   });
 
@@ -309,7 +291,7 @@ describe("/verificer, for the confirmed name", () => {
  * skipped.
  */
 describe("/verificer, verifying with the name", () => {
-  const offer = { token: "sealed", words: ["Anna", "Marie", "Larsen"] };
+  const offer = { token: "sealed", words: ["Anna", "Marie", "Larsen"], sameLegalName: false };
 
   it("asks for the name with the verification, then shows the picker; skipping goes on", async () => {
     sessionStorage.setItem("mitid_with_name", "ja");

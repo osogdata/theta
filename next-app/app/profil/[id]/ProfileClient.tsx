@@ -30,7 +30,6 @@ import { PROFILE_COVER_ASPECT, PROFILE_COVER_ASPECT_CLASS } from "@/lib/coverAsp
 import { ProfileLoading, useKnownPerson } from "@/components/ProfileLoading";
 import { useLoadGate } from "@/components/ui/Loading";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { formatShortDateTime } from "@/lib/dates";
 import m from "@/lib/i18n/messages/profile";
 import common from "@/lib/i18n/messages/common";
 import strangerMessages from "@/lib/i18n/messages/strangerDms";
@@ -288,18 +287,20 @@ export default function ProfileClient({
   }, [mitidParam]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateMe = useUpdateMe();
-  /** A name already given changes once in 30 days (`Me.nameChangeAvailableAt`); until then the fields are locked. */
-  const nameChangeAvailableAt = me?.nameChangeAvailableAt ?? null;
-  // The page's own clock, read once: a wait ending while the page is open shows on the next visit.
-  const [openedAt] = useState(Date.now);
+  /**
+   * A name already given changes once per account, for free
+   * (`Me.nameChangesLeft`, drizzle/0198); with none left the fields are
+   * read-only. Naming an unnamed account is free and always open.
+   */
+  const hasName = me?.firstName != null || me?.lastName != null;
   /**
    * A confirmed name ("Navn bekræftet") is words of the legal name: it is
    * changed under Indstillinger › Verificering, never typed here, and the
    * server refuses a typed one while it is on.
    */
   const nameConfirmed = me?.verifiedName != null;
-  const nameWaiting = nameChangeAvailableAt != null && Date.parse(nameChangeAvailableAt) > openedAt;
-  const nameLocked = nameConfirmed || nameWaiting;
+  const nameUsedUp = hasName && (me?.nameChangesLeft ?? 1) <= 0;
+  const nameLocked = nameConfirmed || nameUsedUp;
   const tv = useT(vn);
 
   // Save profile mutation. §1.7: an absent key is untouched, `null` clears.
@@ -694,10 +695,12 @@ export default function ProfileClient({
                       </Link>
                       .
                     </>
-                  ) : nameWaiting ? (
-                    t.nameLockedUntil(formatShortDateTime(nameChangeAvailableAt!, locale, "Europe/Copenhagen"))
+                  ) : nameUsedUp ? (
+                    tv.nameChangeUsed
+                  ) : hasName ? (
+                    `${t.realNameHint}. ${tv.nameChangeOnce}`
                   ) : (
-                    `${t.realNameHint}. ${t.nameOncePerMonth}`
+                    `${t.realNameHint}.`
                   )}
                 </p>
               </div>

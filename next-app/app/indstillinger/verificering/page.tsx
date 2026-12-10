@@ -1,15 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { thetaApi } from "@/lib/api/theta";
-import { removeIdentityVerification } from "@/lib/api/session";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { useMe } from "@/lib/hooks/useCurrentUser";
 import { MitidChoice } from "@/components/MitidChoice";
 import { Button } from "@/components/ui/Button";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { retryUnlessRefused } from "@/lib/hooks/queryRetry";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { INTL_TAG } from "@/lib/i18n/core";
@@ -86,43 +84,6 @@ export default function VerificeringPage() {
     completeHeld();
   }, [stillHeld, completeHeld]);
 
-  const [confirmingRemoval, setConfirmingRemoval] = useState(false);
-  const queryClient = useQueryClient();
-
-  /**
-   * OSO-566 — remove my own verification.
-   *
-   * INVALIDATES THE SHARED `["v1","user", id]` ENTRY, the one this page reads
-   * on purpose (see the comment on the query above): the profile page, the
-   * completion nudge and this page all render off it, so the
-   * badge has to disappear from all three at once or the next screen the user
-   * opens still claims they are verified.
-   */
-  const removal = useMutation({
-    mutationFn: removeIdentityVerification,
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["v1", "user", me?.id] });
-    },
-    /**
-     * CLOSED WHICHEVER WAY IT WENT, and `onSettled` rather than `onSuccess`
-     * is the whole of that.
-     *
-     * Closing only on success left a FAILED removal looking like a no-op: the
-     * dialog stayed up, its confirm button flipped back from "Fjerner…" to
-     * "Fjern verificering", and the error paragraph rendered in the page body
-     * BEHIND `Dialog`'s full-screen backdrop — so a 500 or an offline confirm
-     * was invisible until the user gave up and pressed Annullér.
-     *
-     * The alternative was an error slot inside the dialog. `ConfirmDialog` is
-     * the app's one "are you sure?" primitive and has no such slot; adding one
-     * for a single caller is a change to a shared component to solve a problem
-     * that closes instead. The question the dialog asks has been answered
-     * either way — what is left is the OUTCOME, and it belongs beside the
-     * button that produced it, which is also where the retry is.
-     */
-    onSettled: () => setConfirmingRemoval(false),
-  });
-
   return (
     <SettingsPage path="/indstillinger/verificering" ready={!isLoading}>
 
@@ -162,34 +123,8 @@ export default function VerificeringPage() {
               {t.badgeExplained}
             </p>
 
-            <div className="border-t border-border pt-4 space-y-2">
-              <p className="text-sm text-muted-foreground">
-                {t.removeExplained}
-              </p>
-              {removal.isError && (
-                <p className="text-sm text-destructive">
-                  {t.removeFailed}
-                </p>
-              )}
-              <Button
-                variant="outline"
-                onClick={() => setConfirmingRemoval(true)}
-                disabled={removal.isPending}
-              >
-                {t.remove}
-              </Button>
-            </div>
-
-            <ConfirmDialog
-              open={confirmingRemoval}
-              title={t.removeConfirmTitle}
-              description={t.removeConfirmBody}
-              confirmLabel={t.remove}
-              pending={removal.isPending}
-              pendingLabel={t.removing}
-              onConfirm={() => removal.mutate()}
-              onCancel={() => setConfirmingRemoval(false)}
-            />
+            {/* A MitID never moves between accounts by itself (drizzle/0198); support moves it. */}
+            <p className="border-t border-border pt-4 text-sm text-muted-foreground">{t.moveViaSupport}</p>
           </div>
         ) : thetaVerifiedAt ? (
           <div className="space-y-4">

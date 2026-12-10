@@ -365,8 +365,16 @@ describe("barred identities (drizzle/0187)", () => {
     const comeback = await createUser();
     expect((await verifyWithMitid(comeback.id, sub)).statusCode).toBe(403);
 
-    // Once the suspension's end has passed, the identity is free again.
+    // Once the suspension's end has passed, the ban no longer bars it, but a
+    // MitID never moves (drizzle/0198): the deleted account still holds it
+    // until the nightly purge forgets it, 30 days on.
     await admin`UPDATE banned_identities SET until = now() - interval '1 minute' WHERE hash = ${mitidHash(sub)}`;
+    const held = await verifyWithMitid(comeback.id, sub);
+    expect(held.statusCode, held.body).toBe(409);
+    expect(JSON.parse(held.body).error.code).toBe("cprAlreadyBound");
+
+    // Purged: free for the new account.
+    await admin`DELETE FROM mitid_bindings WHERE cpr_hash = ${mitidHash(sub)}`;
     const res = await verifyWithMitid(comeback.id, sub);
     expect(res.statusCode, res.body).toBe(201);
   });

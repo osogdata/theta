@@ -251,13 +251,13 @@ export async function buildMeProfile(
   };
 }
 
-/** The profile row's confirmed name, as the wire has it. */
+/** The profile row's confirmed name, as others see it: the source, never the legal name. */
 function wireVerifiedName(row: {
   verifiedLegalName: string | null;
   verifiedNameSource: string | null;
-}): { legalName: string; source: "mitid" | "theta" } | null {
+}): { source: "mitid" | "theta" } | null {
   if (row.verifiedLegalName == null) return null;
-  return { legalName: row.verifiedLegalName, source: row.verifiedNameSource === "theta" ? "theta" : "mitid" };
+  return { source: row.verifiedNameSource === "theta" ? "theta" : "mitid" };
 }
 
 /**

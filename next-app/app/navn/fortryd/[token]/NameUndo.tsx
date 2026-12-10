@@ -17,7 +17,7 @@ import m from "@/lib/i18n/messages/nameUndo";
  * mail scanner opens every link before the person does, and a page that
  * undid on load would undo on the scanner's behalf.
  *
- * The press puts the previous name and the 30-day wait back and signs every
+ * The press puts the previous name and the free name change back and signs every
  * session of the account out, this browser's too if it held one; so the
  * answer says so, with the way to log in again. Undoing a turned-off
  * confirmed name brings back the words, not the blue check, which MitID turns

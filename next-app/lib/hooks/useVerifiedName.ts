@@ -32,14 +32,21 @@ export function readNameOffer(): VerifiedNameOffer | null {
     if (!raw) return null;
     const offer = JSON.parse(raw) as Partial<VerifiedNameOffer>;
     if (typeof offer.token !== "string" || !Array.isArray(offer.words)) return null;
-    return { token: offer.token, words: offer.words.filter((w): w is string => typeof w === "string") };
+    return {
+      token: offer.token,
+      words: offer.words.filter((w): w is string => typeof w === "string"),
+      sameLegalName: offer.sameLegalName === true,
+    };
   } catch {
     return null;
   }
 }
 
 export function storeNameOffer(offer: VerifiedNameOffer) {
-  sessionStorage.setItem(NAME_OFFER_KEY, JSON.stringify({ token: offer.token, words: offer.words }));
+  sessionStorage.setItem(
+    NAME_OFFER_KEY,
+    JSON.stringify({ token: offer.token, words: offer.words, sameLegalName: offer.sameLegalName }),
+  );
 }
 
 export function clearNameOffer() {
@@ -51,7 +58,7 @@ export function legalNameWords(legalName: string): string[] {
   return legalName.trim().split(/\s+/).filter(Boolean);
 }
 
-/** Me, and every profile read: the badge, the name and its 30-day wait all move. */
+/** Me, and every profile read: the badge, the name and the name changes left all move. */
 function refresh(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: meKey });
   void queryClient.invalidateQueries({ queryKey: ["v1", "user"] });
@@ -64,9 +71,10 @@ export async function fetchNameOffer(idToken: string): Promise<VerifiedNameOffer
 
 /**
  * Pick the shown words (`keep`: indexes into the words, at least two, in
- * order; the last kept is the last name). With the
- * offer's `token` this turns the confirmed name on; without, it re-picks words
- * of the stored name, which is a name change (`409` inside the 30-day wait).
+ * order; the last kept is the last name). With the offer's `token` this turns
+ * the confirmed name on, or puts a new legal name under it, for free; without
+ * (or with a `sameLegalName` offer) it re-picks words of the stored name,
+ * which spends the free name change (`422` with none left, drizzle/0198).
  */
 export function usePickVerifiedName() {
   const queryClient = useQueryClient();
@@ -77,7 +85,7 @@ export function usePickVerifiedName() {
   });
 }
 
-/** Turn it off: the name becomes free text again, and its 30-day wait starts. */
+/** Turn it off: the name becomes free text again. Free: no name change is spent. */
 export function useRemoveVerifiedName() {
   const queryClient = useQueryClient();
   return useMutation({

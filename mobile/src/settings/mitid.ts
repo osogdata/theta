@@ -56,9 +56,9 @@ import { mitidEarlier, mitidFailure, mitidLinkDetail, mitidOlderLink, mitidRefus
  * TabWebView). Closing the session, or Afbryd inside MitID, is the member's
  * own choice: no message, no report.
  *
- * A MITID THAT VERIFIES ANOTHER ACCOUNT (OSO-1606) comes back as an offer: a
- * masked address of that account and a token. The member is asked, and a yes
- * moves the verification here (`move`); the outcome is shown as any other.
+ * A MITID THAT VERIFIES ANOTHER ACCOUNT is refused (`409 cprAlreadyBound`):
+ * a MitID never moves between accounts (drizzle/0198); the member is told to
+ * sign in to that account, or to write to support to have it moved.
  *
  * TWO PURPOSES, ONE FLOW. "Navn bekræftet" reads the legal name from the same
  * MitID: `start(web, "name")` starts it as verifying does, and the purpose
@@ -72,17 +72,17 @@ import { mitidEarlier, mitidFailure, mitidLinkDetail, mitidOlderLink, mitidRefus
  * "VERIFICÉR MED NAVN" (VerifyChoice.tsx). Verifying can bring the name in
  * the same run: `start(web, "verify", true)` keeps `withName` on the record,
  * and the code goes to `/me/identity-verification/app-flow/complete` with it.
- * The answer's `nameOffer` (or the takeover's, OSO-1606) is handed to the
+ * The answer's `nameOffer` is handed to the
  * same picker, as the name purpose's is; with no name in it the member is
  * told so, and can try again from Indstillinger.
  */
 export type MitidPurpose = "verify" | "name";
 /** The words of MitID's name and the sealed token for `PUT /me/verified-name`; `at`: when it came (it lasts ten minutes). */
 /** `afterVerify`: it came with verifying ("Verificér med navn"), so the picker's way out is "Spring over". */
-export type NameOffer = { token: string; words: string[]; at: number; afterVerify?: boolean };
-type Takeover = { maskedEmail: string; token: string };
+/** `sameLegalName`: the confirmed name is on and MitID's legal name is the one it stands on (drizzle/0198). */
+export type NameOffer = { token: string; words: string[]; at: number; afterVerify?: boolean; sameLegalName?: boolean };
 /** `again`: the link came from an older attempt's tab and cannot answer; `start` opens MitID once more (logic.ts `mitidOlderLink`). */
-/** `text`: the server's own words for a refusal it explains (under 18, a MitID moved too recently), shown instead of `failed`'s. */
+/** `text`: the server's own words for a refusal it explains (under 18, no birthdate), shown instead of `failed`'s. */
 /** `{ verifiedWithName }`: verified, having asked for the name; null when MitID's answer had none to offer. */
 type Outcome =
   | "verified"
@@ -90,7 +90,6 @@ type Outcome =
   | "unavailable"
   | "again"
   | { failed: MitidMessage; text?: string }
-  | { takeover: Takeover; withName: boolean }
   | { name: NameOffer }
   | { verifiedWithName: NameOffer | null };
 /** A flow started by a page's MitID button: its path (the fallback), and its WebView's reload. */
@@ -217,7 +216,9 @@ export function useMitidFlow(
           : rec!.purpose === "name"
             ? // Nothing is stored by this call: no profile to read again.
               exchangeOnceMore(() => api.completeVerifiedNameAppFlow(back.code, back.state)).then(
-                (res): Outcome => ({ name: { token: res.data.token, words: res.data.words, at: Date.now() } }),
+                (res): Outcome => ({
+                  name: { token: res.data.token, words: res.data.words, at: Date.now(), sameLegalName: res.data.sameLegalName === true },
+                }),
                 (err) => nameRefusal(err) ?? apiFailed("complete", err),
               )
             : exchangeOnceMore(() => api.completeMitidAppFlow(back.code, back.state, rec!.withName)).then(
@@ -226,34 +227,12 @@ export function useMitidFlow(
                 completed = res.data?.completed ?? null;
                 return rec!.withName ? { verifiedWithName: offerOf(res.data?.nameOffer) } : "verified";
               },
-              (err) => takeoverOf(err, !!rec!.withName) ?? apiFailed("complete", err),
+              (err) => apiFailed("complete", err),
             ).finally(reread);
       setRecord({ ...rec!, outcome, outcomeState: state });
       return { outcome, created: true, web: rec!.web };
     },
     [api, meId, reread],
-  );
-
-  // `show` asks, and `move` shows what came of it.
-  const showRef = useRef<(r: Outcome, web?: WebStart) => void>(() => {});
-  const moving = useRef(false);
-  const move = useCallback(
-    async (token: string, web: WebStart | undefined, withName: boolean) => {
-      if (moving.current) return;
-      moving.current = true;
-      const r = await api.takeOverMitid(token).then(
-        (res): Outcome => {
-          completed = res.data?.completed ?? null;
-          return withName ? { verifiedWithName: offerOf(res.data?.nameOffer) } : "verified";
-        },
-        // An offer that ran out (ten minutes) is "try again": MitID once more makes a new one.
-        (err) => apiFailed("takeover", err),
-      );
-      reread();
-      moving.current = false;
-      showRef.current(r, web);
-    },
-    [api, reread],
   );
 
   const show = useCallback(
@@ -293,20 +272,10 @@ export function useMitidFlow(
         const shown = nameSubs.size > 0;
         setNameOffer(r.name);
         if (!shown) openPath(MITID_RESUME_PATH);
-      } else if ("takeover" in r) {
-        const text = [tm.takeoverBody(r.takeover.maskedEmail), tm.takeoverConsequence, tm.takeoverOtherAccount, tm.takeoverOtherEmail];
-        Alert.alert(tm.takeoverTitle, text.join("\n\n"), [
-          { text: tc.cancel, style: "cancel" },
-          { text: tm.takeoverConfirm, onPress: () => void move(r.takeover.token, web, r.withName) },
-        ]);
       } else Alert.alert(tm.failed, r.text ?? tm[r.failed]);
     },
-    [toast, openWeb, openPath, meId, tm, tp, tv, tdm, tc, tn, qc, move],
+    [toast, openWeb, openPath, meId, tm, tp, tv, tdm, tn, qc],
   );
-  useEffect(() => {
-    showRef.current = show;
-  }, [show]);
-
   // `start` again from the prompt below, which `start` itself shows.
   const startRef = useRef<(web?: WebStart, purpose?: MitidPurpose, withName?: boolean) => Promise<void>>(async () => {});
 
@@ -468,16 +437,11 @@ function tabTestUrl(state: string): string {
   return attempt ? `${THETA_URL}/verificer?code=fixture&state=${encodeURIComponent(state)}` : `${THETA_URL}/om`;
 }
 
-/** `409 cprAlreadyBound` with an offer to move the verification here (OSO-1606), or null. */
-function takeoverOf(err: unknown, withName: boolean): Outcome | null {
-  if (!(err instanceof ApiError) || errorCode(err.body) !== "cprAlreadyBound") return null;
-  const t = (err.body as { error?: { takeover?: Partial<Takeover> } }).error?.takeover;
-  return typeof t?.maskedEmail === "string" && typeof t.token === "string" ? { takeover: { maskedEmail: t.maskedEmail, token: t.token }, withName } : null;
-}
-
 /** Verifying's `nameOffer` as the picker takes it; null for none (or a server from before it). */
-function offerOf(o: { token: string; words: string[] } | null | undefined): NameOffer | null {
-  return o && typeof o.token === "string" && Array.isArray(o.words) ? { token: o.token, words: o.words, at: Date.now(), afterVerify: true } : null;
+function offerOf(o: { token: string; words: string[]; sameLegalName?: boolean } | null | undefined): NameOffer | null {
+  return o && typeof o.token === "string" && Array.isArray(o.words)
+    ? { token: o.token, words: o.words, at: Date.now(), afterVerify: true, sameLegalName: o.sameLegalName === true }
+    : null;
 }
 
 /**
@@ -530,8 +494,8 @@ function apiFailed(step: string, err: unknown): Outcome {
   if (err.status === 0 && step === "complete") return failed("complete_offline", String(err.body), err);
   if (err.status === 0) return failed("offline");
   const code = errorCode(err.body);
-  // Refusals the server words itself: 403 under 18, 409 a MitID moved to another account within 30 days
-  // (the member's own circumstances, not reported), 422 no birthdate in MitID's answer (reported).
+  // Refusals the server words itself: 403 under 18 (the member's own circumstances, not reported),
+  // 422 no birthdate in MitID's answer (reported). 409 cprAlreadyBound is the app's own copy (mitidFailure).
   const said = serverMessage(err, "");
   if (said && (code === "forbidden" || code === "conflict")) return { failed: "unexpected", text: said };
   const f = failed(code ?? `${step}_http${err.status}`, undefined, err);

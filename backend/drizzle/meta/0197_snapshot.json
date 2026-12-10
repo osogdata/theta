@@ -3721,12 +3721,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "prev_name_changed_at": {
-          "name": "prev_name_changed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "confirmed_at": {
           "name": "confirmed_at",
           "type": "timestamp with time zone",

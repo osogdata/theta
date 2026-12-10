@@ -30,11 +30,10 @@ export default defineMessages({
     identityBanned: "Dette MitID kan ikke bruges på Theta.",
     mitidUnderage: "Du skal være fyldt 18 år for at blive verificeret på Theta.",
     mitidNoBirthdate: "MitID-svaret indeholder ingen fødselsdato, så vi kan ikke se, om du er fyldt 18. Prøv igen.",
-    mitidMoveCooldown: (day: string) =>
-      `Dette MitID er flyttet til en anden konto inden for de sidste 30 dage. Du kan flytte det igen fra ${day}.`,
+    mitidBoundElsewhere:
+      "Dit MitID er allerede knyttet til en anden konto på Theta. Log ind på den konto i stedet. " +
+      "Har du brug for at flytte det, så skriv til support@theta.dk.",
     mitidNotConfigured: "MitID er ikke sat op på denne installation.",
-    mitidTakeoverOffer: (email: string) =>
-      `Dette MitID verificerer allerede en anden konto (${email}). Du kan flytte verificeringen hertil.`,
     mitidFlowExpired: "MitID-forløbet er udløbet. Prøv igen.",
     mitidFlowUnrecognised: "MitID-forløbet kunne ikke genkendes. Prøv igen.",
     alreadyVerified: "Du er allerede verificeret.",
@@ -74,11 +73,10 @@ export default defineMessages({
     identityBanned: "This MitID cannot be used on Theta.",
     mitidUnderage: "You must be 18 or older to be verified on Theta.",
     mitidNoBirthdate: "The MitID response has no date of birth, so we can't tell whether you're 18. Try again.",
-    mitidMoveCooldown: (day) =>
-      `This MitID was moved to another account in the last 30 days. You can move it again from ${day}.`,
+    mitidBoundElsewhere:
+      "Your MitID is already linked to another account on Theta. Sign in to that account instead. " +
+      "If you need to move it, write to support@theta.dk.",
     mitidNotConfigured: "MitID isn't set up on this installation.",
-    mitidTakeoverOffer: (email) =>
-      `This MitID already verifies another account (${email}). You can move the verification here.`,
     mitidFlowExpired: "The MitID session has expired. Try again.",
     mitidFlowUnrecognised: "The MitID session wasn't recognised. Try again.",
     alreadyVerified: "You're already verified.",
@@ -112,11 +110,10 @@ export default defineMessages({
     identityBanned: "Dette MitID kan ikke bruges på Theta.",
     mitidUnderage: "Du skal være fyldt 18 år for at blive verificeret på Theta.",
     mitidNoBirthdate: "MitID-svaret indeholder ingen fødselsdato, så vi kan ikke se, om du er fyldt 18. Prøv igen.",
-    mitidMoveCooldown: (day) =>
-      `Dette MitID er flyttet til en anden konto inden for de sidste 30 dage. Du kan flytte det igen fra ${day}.`,
+    mitidBoundElsewhere:
+      "Dit MitID er allerede knyttet til en anden konto på Theta. Log ind på den konto i stedet. " +
+      "Har du brug for at flytte det, så skriv til support@theta.dk.",
     mitidNotConfigured: "MitID uani aaqqissuunneqarsimanngilaq.",
-    mitidTakeoverOffer: (email) =>
-      `MitID-kinaassuseq una konto alla uppernarsarniarlugu atorneqareerpoq (${email}). Uppernarsaaneq maanga nuussinnaavat.`,
     mitidFlowExpired: "MitID-kkut ingerlatsineq atorunnaareerpoq. Misileeqqigit.",
     mitidFlowUnrecognised: "MitID-kkut ingerlatsineq ilisarineqarsinnaanngilaq. Misileeqqigit.",
     // English until translated: no guessed Greenlandic.
@@ -140,7 +137,7 @@ export default defineMessages({
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
     "emailChangeNeedsCode", "emailChangeNeedsPassword", "identityBanned", "loginCodeInvalid",
-    "mitidTakeoverOffer", "mitidUnderage", "mitidNoBirthdate", "mitidMoveCooldown",
+    "mitidUnderage", "mitidNoBirthdate", "mitidBoundElsewhere",
     "signupCodeExpired", "signupCodeTooManyTries", "signupCodeWrong",
   ],
 });

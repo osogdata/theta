@@ -117,19 +117,18 @@ describe("NameBadgeMark", () => {
 });
 
 describe("NameConfirmedPill", () => {
-  it("shows the full legal name and where it came from, only once pressed", async () => {
-    const { container } = render(<NameConfirmedPill verifiedName={{ legalName: "Anna Marie Holm Larsen", source: "theta" }} />);
+  it("says where the name was checked once pressed, and never shows a legal name", async () => {
+    const { container } = render(<NameConfirmedPill verifiedName={{ source: "theta" }} />);
     const pill = screen.getByRole("button", { name: "Navn bekræftet" });
     expect(pill).toHaveAccessibleDescription("Navnet er bekræftet af Theta ud fra legitimation.");
-    expect(screen.queryByText(/Anna Marie Holm Larsen/)).toBeNull();
     fireEvent.click(pill);
-    expect(screen.getByText("Fulde navn: Anna Marie Holm Larsen")).toBeInTheDocument();
+    expect(screen.queryByText(/Fulde navn/)).toBeNull();
     expect(screen.getByRole("link", { name: "Læs mere" })).toBeInTheDocument();
     expect(await axeViolations(container)).toEqual([]);
   });
 
   it("says MitID for a name from MitID, and is nothing without one", () => {
-    const { rerender, container } = render(<NameConfirmedPill verifiedName={{ legalName: "Ib Ek", source: "mitid" }} />);
+    const { rerender, container } = render(<NameConfirmedPill verifiedName={{ source: "mitid" }} />);
     expect(screen.getByRole("button", { name: "Navn bekræftet" })).toHaveAccessibleDescription("Navnet er bekræftet med MitID.");
     rerender(<NameConfirmedPill verifiedName={null} />);
     expect(container).toBeEmptyDOMElement();
