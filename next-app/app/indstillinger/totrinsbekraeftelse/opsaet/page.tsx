@@ -104,14 +104,12 @@ function Wizard() {
     window.history.replaceState(kept, "");
   }, []);
   // Back from the page after Færdig lands here again: once it is on, that visit is over, leave.
-  // (A reload at Trin 2 before "Slå til" starts Trin 1 over instead.)
-  const enabled = data?.enabled;
+  // (A reload at Trin 2 before "Slå til" starts Trin 1 over instead.) Decided once, on the first settings.
   useEffect(() => {
-    if (enabled && openedLate.current) {
-      openedLate.current = false;
-      router.replace(to);
-    }
-  }, [enabled, router, to]);
+    if (data === undefined || !openedLate.current) return;
+    openedLate.current = false;
+    if (data.enabled) router.replace(to);
+  }, [data, router, to]);
   useEffect(() => {
     const onPop = (e: PopStateEvent) => {
       const next = (e.state?.twoStepSetup as Step | undefined) ?? null;

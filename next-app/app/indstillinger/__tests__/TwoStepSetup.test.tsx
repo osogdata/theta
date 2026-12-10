@@ -348,6 +348,12 @@ describe("turning two-step on", () => {
     expect(await screen.findByRole("heading", { name: "Få koder fra en app på din telefon" })).toBeInTheDocument();
     await waitFor(() => expect(sentTo("/me/two-step/totp")).toHaveLength(1));
     expect(nav.replace).not.toHaveBeenCalled();
+    // Run to the end: turning it on now is this visit's own, so Færdig shows.
+    fireEvent.change(screen.getByLabelText("Kode fra appen"), { target: { value: "123456" } });
+    fireEvent.click(await screen.findByLabelText("Jeg har gemt koderne et sikkert sted"));
+    fireEvent.click(screen.getByRole("button", { name: "Slå totrinsbekræftelse til" }));
+    expect(await screen.findByRole("heading", { name: "Totrinsbekræftelse er slået til" })).toBeInTheDocument();
+    expect(nav.replace).not.toHaveBeenCalled();
   });
 
   it("says a closed passkey prompt, and stores nothing", async () => {
