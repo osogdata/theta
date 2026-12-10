@@ -193,9 +193,10 @@ function OrganisationSheet({ ownerActive }: { ownerActive: boolean }) {
   const t = useT(orgMessages);
   return (
     <Dialog open onClose={closeVerificationSheet} className="max-w-md">
-      <DialogHeader onClose={closeVerificationSheet} />
+      <DialogHeader onClose={closeVerificationSheet}>
+        <DialogTitle>{t.setUpTwoStep}</DialogTitle>
+      </DialogHeader>
       <DialogBody className="space-y-6">
-        <DialogTitle className="-mb-4 text-xl leading-7 text-foreground">{t.setUpTwoStep}</DialogTitle>
         <DialogDescription as="div" className="space-y-2">
           <p>{t.gateBody}</p>
           {!ownerActive && <p>{t.ownerInactive}</p>}
