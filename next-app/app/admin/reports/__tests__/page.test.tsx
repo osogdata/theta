@@ -41,6 +41,7 @@ function groupReport() {
     handledAt: null,
     note: null,
     can: { resolve: groupStatus === "pending" },
+    admins: [{ id: 31, name: "Svend Svindler", username: null, avatar }],
   };
 }
 const puts: unknown[] = [];
@@ -276,6 +277,16 @@ describe("AdminReportsPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Afvis anmeldelse" }));
     await waitFor(() => expect(groupPatches).toEqual([{ status: "dismissed", note: "Ikke svindel" }]));
     await waitFor(() => expect(within(groups).queryByText("De sælger falske billetter")).toBeNull());
+  });
+
+  it("lists a reported group's admins, each a link to suspend them on /admin/brugere (OSO-1596)", async () => {
+    renderPage();
+    const groups = screen.getByRole("region", { name: "Grupper" });
+    expect(await within(groups).findByText("Gruppens administratorer")).toBeInTheDocument();
+    expect(within(groups).getByText("Svend Svindler")).toBeInTheDocument();
+    const link = within(groups).getByRole("link", { name: "Se på Brugere: Svend Svindler" });
+    expect(link).toHaveTextContent("Se på Brugere");
+    expect(link).toHaveAttribute("href", "/admin/brugere?id=31");
   });
 
   it("shows one card per reported comment, with every report on it: who, the category, their words", async () => {

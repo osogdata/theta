@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { isThetaError, ThetaError } from "@theta/api-client";
 import { AdminCard as Card, AdminUsersLoading } from "@/components/AdminSection";
 import { PHONE_HIDDEN_TITLE } from "@/components/SectionPageTitle";
@@ -28,7 +29,8 @@ import common from "@/lib/i18n/messages/common";
 
 /**
  * `/admin/brugere`: a platform admin looks a person up by email or id and
- * suspends or deletes their account. Never a platform admin's, never your own:
+ * suspends or deletes their account. `?id=` looks the person up at once: a
+ * reported group's admin on /admin/reports links here so. Never a platform admin's, never your own:
  * the server refuses both (409), and the page does not offer them.
  */
 export default function AdminUsersPage() {
@@ -55,8 +57,9 @@ export default function AdminUsersPage() {
 function UserAccount({ myId }: { myId: number }) {
   const t = useT(m);
   const tc = useT(common);
-  const [input, setInput] = useState("");
-  const [query, setQuery] = useState("");
+  const fromUrl = useSearchParams()?.get("id")?.trim() ?? "";
+  const [input, setInput] = useState(fromUrl);
+  const [query, setQuery] = useState(fromUrl);
   const [deletedName, setDeletedName] = useState<string | null>(null);
   const lookup = useUserLookup(query);
   const user = lookup.data;

@@ -2754,7 +2754,10 @@ export async function deliveryContextForJob(
   const [user] = await ctx.tx
     .select({
       lastSeenAt: users.lastSeenAt,
-      email: users.email,
+      // None for an account Theta's staff suspended (OSO-1596): the bundled
+      // mail and the digest carry post and message text, and the person is
+      // shut out. The suspension mail itself is not sent from here.
+      email: sql<string | null>`CASE WHEN ${users.suspendedTill} > now() THEN NULL ELSE ${users.email} END`,
       name: users.name,
       isBot: users.isBot,
       locale: users.locale,
@@ -2774,7 +2777,11 @@ export async function deliveryContextForJob(
   };
 }
 
-/** Every live device for one user. */
+/**
+ * Every live device for one user. None for an account suspended by Theta's
+ * staff (OSO-1596): signed out everywhere, its phones and browsers stay quiet
+ * too. The registrations are kept, so lifting it brings push back.
+ */
 export async function pushTargetsForJob(
   ctx: DataContext,
   userId: number,
@@ -2795,6 +2802,7 @@ export async function pushTargetsForJob(
   const rows = await ctx.tx
     .select({
       locale: users.locale,
+      suspended: sql<boolean>`(${users.suspendedTill} IS NOT NULL AND ${users.suspendedTill} > now())`,
       id: expoPushSubscriptions.id,
       expoToken: expoPushSubscriptions.expoToken,
       platform: expoPushSubscriptions.platform,
@@ -2803,13 +2811,15 @@ export async function pushTargetsForJob(
     .from(users)
     .leftJoin(expoPushSubscriptions, eq(expoPushSubscriptions.userId, users.id))
     .where(eq(users.id, userId));
+  const locale = rows[0]?.locale ?? null;
+  if (rows[0]?.suspended) return { web: [], expo: [], locale };
   const expo = rows.flatMap(({ id, expoToken, platform, capabilities }) =>
     id != null && expoToken != null
       ? [{ id, expoToken, platform, capabilities: capabilities ?? [] }]
       : [],
   );
 
-  return { web, expo, locale: rows[0]?.locale ?? null };
+  return { web, expo, locale };
 }
 
 /**

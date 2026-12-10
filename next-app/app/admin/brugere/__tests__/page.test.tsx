@@ -13,6 +13,8 @@ import AdminUsersPage from "../page";
  */
 
 vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
+let searchParams = new URLSearchParams();
+vi.mock("next/navigation", () => ({ useSearchParams: () => searchParams }));
 let administerSite = true;
 vi.mock("@/lib/hooks/useCurrentUser", () => ({
   meKey: ["v1", "me"],
@@ -80,6 +82,7 @@ afterEach(() => {
   server.resetHandlers();
   cleanup();
   administerSite = true;
+  searchParams = new URLSearchParams();
   suspension = null;
   suspendPuts.length = 0;
   lifts = 0;
@@ -133,6 +136,14 @@ describe("/admin/brugere", () => {
     expect(await screen.findByText("Suspensionen er ophævet.")).toBeInTheDocument();
     expect(await screen.findByText("Aktiv")).toBeInTheDocument();
     expect(lifts).toBe(1);
+  });
+
+  it("looks the person in ?id= up at once, as /admin/reports links to them (OSO-1596)", async () => {
+    searchParams = new URLSearchParams("id=42");
+    renderPage();
+    expect(await screen.findByText("Anna Holm")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Person \(e-mail eller id\)/)).toHaveValue("42");
+    expect(screen.getByRole("button", { name: "Suspender" })).toBeInTheDocument();
   });
 
   it("says 'until lifted' for a suspension with no end", async () => {

@@ -77,7 +77,7 @@ export default defineMessages({
     userIsSiteAdmin: "Platformadministrator. Kan ikke suspenderes eller slettes herfra.",
     userIsYou: "Det er dig. Din egen konto sletter du under Indstillinger.",
     suspendHeading: "Suspender",
-    suspendHint: "Personen logges ud med det samme, på nettet og i appen, og kan ikke logge ind, før suspensionen slutter. Deres indhold bliver stående.",
+    suspendHint: "Personen logges ud med det samme, på nettet og i appen, og kan ikke logge ind, før suspensionen slutter. Deres indhold bliver stående. Personen får en mail om, hvor længe den varer.",
     suspendLength: "Hvor længe",
     suspend7d: "7 dage",
     suspend30d: "30 dage",
@@ -101,6 +101,10 @@ export default defineMessages({
     deleting: "Sletter …",
     deleted: (name: string) => `Kontoen for ${name} er slettet.`,
     deletePreviewFailed: "Kunne ikke hente, hvad sletningen omfatter.",
+    // /admin/reports: a reported group's admins, each opened on /admin/brugere.
+    groupAdmins: "Gruppens administratorer",
+    openInUsers: "Se på Brugere",
+    openInUsersFor: (name: string) => `Se på Brugere: ${name}`,
     channelsFeature: "Kanal-visning",
     channelsFeatureIntro:
       "Grupperne som kanaler i en liste i venstre side, som i Slack, i stedet for det fælles feed. Kun på hjemmesiden.",
@@ -198,7 +202,7 @@ export default defineMessages({
     userIsSiteAdmin: "Platform admin. Cannot be suspended or deleted from here.",
     userIsYou: "This is you. You delete your own account under Settings.",
     suspendHeading: "Suspend",
-    suspendHint: "The person is signed out at once, on the web and in the app, and cannot sign in until the suspension ends. Their content stays.",
+    suspendHint: "The person is signed out at once, on the web and in the app, and cannot sign in until the suspension ends. Their content stays. They get an email saying how long it lasts.",
     suspendLength: "How long",
     suspend7d: "7 days",
     suspend30d: "30 days",
@@ -221,6 +225,9 @@ export default defineMessages({
     deleting: "Deleting …",
     deleted: (name) => `The account of ${name} is deleted.`,
     deletePreviewFailed: "Couldn't fetch what the deletion covers.",
+    groupAdmins: "The group's admins",
+    openInUsers: "View in Users",
+    openInUsersFor: (name) => `View in Users: ${name}`,
     channelsFeature: "Channel view",
     channelsFeatureIntro:
       "Groups as channels in a list on the left, as in Slack, instead of the shared feed. Website only.",
@@ -321,7 +328,7 @@ export default defineMessages({
     userIsSiteAdmin: "Platformadministrator. Kan ikke suspenderes eller slettes herfra.",
     userIsYou: "Det er dig. Din egen konto sletter du under Indstillinger.",
     suspendHeading: "Suspender",
-    suspendHint: "Personen logges ud med det samme, på nettet og i appen, og kan ikke logge ind, før suspensionen slutter. Deres indhold bliver stående.",
+    suspendHint: "Personen logges ud med det samme, på nettet og i appen, og kan ikke logge ind, før suspensionen slutter. Deres indhold bliver stående. Personen får en mail om, hvor længe den varer.",
     suspendLength: "Hvor længe",
     suspend7d: "7 dage",
     suspend30d: "30 dage",
@@ -345,6 +352,10 @@ export default defineMessages({
     deleting: "Sletter …",
     deleted: (name) => `Kontoen for ${name} er slettet.`,
     deletePreviewFailed: "Kunne ikke hente, hvad sletningen omfatter.",
+    // /admin/reports: a reported group's admins, each opened on /admin/brugere.
+    groupAdmins: "Gruppens administratorer",
+    openInUsers: "Se på Brugere",
+    openInUsersFor: (name) => `Se på Brugere: ${name}`,
     channelsFeature: "Kanalitut takutitsineq",
     channelsFeatureIntro:
       "Eqimattat kanalitut saamerlermi allattorsimaffimmi, Slack-itut, saqqaata ataatsimoortup taarsiullugu. Nittartakkami kisimi.",
@@ -406,5 +417,8 @@ export default defineMessages({
     "deleting",
     "deleted",
     "deletePreviewFailed",
+    "groupAdmins",
+    "openInUsers",
+    "openInUsersFor",
   ],
 });

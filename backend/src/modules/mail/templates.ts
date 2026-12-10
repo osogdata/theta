@@ -1506,6 +1506,36 @@ export function buildAccountDeletedEmail(args: { to: string }): ComposedEmail {
 }
 
 /**
+ * "Din konto er suspenderet" (OSO-1596): to the person, when Theta's staff
+ * suspend the account, or change how long for. No reason and no name of who
+ * did it; a reply reaches the shared inbox (the default Reply-To), where staff
+ * answer by hand. `until` is `null` for "until lifted".
+ */
+export function buildAccountSuspendedEmail(args: { to: string; until: Date | null }): ComposedEmail {
+  const m = t(mailMessages);
+  const until =
+    args.until == null
+      ? m.accountSuspendedUntilLifted
+      : m.accountSuspendedUntil(
+          new Intl.DateTimeFormat(INTL_TAG[currentLocale()], {
+            day: "numeric",
+            month: "long",
+            hour: "2-digit",
+            minute: "2-digit",
+            timeZone: "Europe/Copenhagen",
+          }).format(args.until),
+        );
+  const lines = [m.accountSuspendedBody, until, m.accountSuspendedReply];
+  return {
+    kind: "account_suspended",
+    to: args.to,
+    subject: m.accountSuspendedSubject,
+    text: [m.accountSuspendedHeading, ...lines].join("\n\n"),
+    html: layout(heading(m.accountSuspendedHeading) + lines.map(paragraph).join(""), { settingsFooter: false }),
+  };
+}
+
+/**
  * "Dine data er klar" — the export a member asked for is built (OSO-693).
  *
  * The link goes to the settings page, not to the file: the download needs the

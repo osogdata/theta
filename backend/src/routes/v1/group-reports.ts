@@ -194,11 +194,22 @@ export async function groupReportRoutes(app: FastifyInstance): Promise<void> {
 }
 
 async function serialize(ctx: DataContext, rows: GroupReportRow[]): Promise<AdminGroupReport[]> {
-  const users = await usersRepo.userSummariesByIds(
+  const admins = await groupReportsRepo.adminsOfGroups(
     ctx,
-    rows.flatMap((r) => [r.reportedById, r.handledById].filter((id): id is number => id != null)),
+    rows.filter((r) => r.groupName != null).map((r) => r.groupId),
   );
+  const users = await usersRepo.userSummariesByIds(ctx, [
+    ...rows.flatMap((r) => [r.reportedById, r.handledById].filter((id): id is number => id != null)),
+    ...admins.map((a) => a.userId),
+  ]);
   const person = (id: number | null) => (id == null ? null : (users.get(id) ?? null));
+  const adminsOf = (row: GroupReportRow) =>
+    row.groupName == null
+      ? []
+      : admins.flatMap(({ groupId, userId }) => {
+          const user = groupId === row.groupId ? users.get(userId) : undefined;
+          return user ? [user] : [];
+        });
   return rows.map((row) => ({
     id: row.id,
     group: row.groupName == null ? null : { id: row.groupId, slug: String(row.groupId), name: row.groupName },
@@ -211,5 +222,6 @@ async function serialize(ctx: DataContext, rows: GroupReportRow[]): Promise<Admi
     handledAt: row.handledAt?.toISOString() ?? null,
     note: row.note,
     can: { resolve: row.status === "pending" },
+    admins: adminsOf(row),
   }));
 }

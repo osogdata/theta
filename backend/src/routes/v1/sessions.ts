@@ -544,6 +544,9 @@ export async function sessionsRoutes(app: FastifyInstance): Promise<void> {
          * an account somebody else's email was used to create.
          */
         if (!candidate || !candidate.active) return null;
+        // Nor does a SUSPENDED one: it could not sign in with the new
+        // password (createSession refuses it). Still 202, like any address.
+        if (usersRepo.isSuspended(candidate)) return null;
         known = true;
 
         const token = mintEmailToken();

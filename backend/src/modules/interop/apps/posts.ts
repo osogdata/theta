@@ -6,6 +6,7 @@ import {
   groupsRepo,
   interopRepo,
   oidcRepo,
+  usersRepo,
   withData,
   type Viewer,
 } from "../../../data/index.ts";
@@ -105,6 +106,8 @@ export async function requireAppConsent(ctx: DataContext, app: ConnectedAppRow, 
   const consent = person ? await oidcRepo.findActiveConsent(ctx, userId, app.id) : null;
   // Signing in with the app is not leave to write as the person: that is its own scope.
   if (!(consent?.scopes.includes(POSTS_SCOPE) ?? false)) throw new Problem("userNotEligible");
+  // Suspended by Theta's staff (OSO-1596): signed out everywhere, an app's hands included.
+  if (await usersRepo.isSuspendedNow(ctx, userId)) throw new Problem("userNotEligible");
   /**
    * OSO-1577: an app writes as a person only what the person could write
    * themselves, and an unverified account is read-only once verification is
