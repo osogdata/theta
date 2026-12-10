@@ -263,7 +263,7 @@ describe("ConversationMenu — naming the conversation", () => {
 });
 
 // OSO-1612: a group chat member's own switch for the push of a post's card.
-describe("ConversationMenu — Notifikationer om nye opslag", () => {
+describe("ConversationMenu — Notifikationer om opslag delt i chatten", () => {
   it("is a switch that shows the seat's setting and writes the other one", async () => {
     setPostCardPushMock.mockReset();
     setPostCardPushMock.mockResolvedValue({ ...conversation(), postCardPush: false });
@@ -271,7 +271,7 @@ describe("ConversationMenu — Notifikationer om nye opslag", () => {
     render(<ConversationMenu conversation={conversation({ postCardPush: true })} />, { wrapper });
 
     openMenu();
-    const toggle = screen.getByRole("switch", { name: "Notifikationer om nye opslag" });
+    const toggle = screen.getByRole("switch", { name: "Notifikationer om opslag delt i chatten" });
     expect(toggle).toBeChecked();
     fireEvent.click(toggle);
 
@@ -288,7 +288,7 @@ describe("ConversationMenu — Notifikationer om nye opslag", () => {
     render(<ConversationMenu conversation={conversation({ postCardPush: true })} />, { wrapper });
 
     openMenu();
-    const toggle = screen.getByRole("switch", { name: "Notifikationer om nye opslag" });
+    const toggle = screen.getByRole("switch", { name: "Notifikationer om opslag delt i chatten" });
     fireEvent.click(toggle);
 
     const alert = await screen.findByRole("alert");
@@ -309,7 +309,7 @@ describe("ConversationMenu — Notifikationer om nye opslag", () => {
     render(<ConversationMenu conversation={conversation({ postCardPush: true })} />, { wrapper });
 
     openMenu();
-    const toggle = screen.getByRole("switch", { name: "Notifikationer om nye opslag" });
+    const toggle = screen.getByRole("switch", { name: "Notifikationer om opslag delt i chatten" });
     fireEvent.click(toggle);
     await waitFor(() => expect(toggle).not.toBeChecked());
     fireEvent.click(toggle);
@@ -326,6 +326,83 @@ describe("ConversationMenu — Notifikationer om nye opslag", () => {
 
     openMenu();
     expect(screen.queryByRole("switch")).toBeNull();
+  });
+});
+
+// A group's own chat: the mute as a switch, above the post-card one. Members
+// flipped the post-card switch thinking it silenced the chat.
+describe("ConversationMenu — Notifikationer fra chatten", () => {
+  const groupChat = (overrides: Partial<Conversation> = {}) =>
+    conversation({
+      group: { id: 7 as NonNullable<Conversation["group"]>["id"], slug: "7", name: "Haveklubben" },
+      postCardPush: true,
+      ...overrides,
+    });
+  const seat = (muted: boolean) => ({ ...groupChat(), muted, mutedUntil: null });
+
+  it("is there in a group's chat, on while not muted, above the post-card switch", () => {
+    render(<ConversationMenu conversation={groupChat()} />, { wrapper });
+    openMenu();
+    const switches = screen.getAllByRole("switch");
+    expect(switches.map((s) => s.getAttribute("aria-labelledby"))).toEqual([
+      "chat-notifications-1",
+      "post-card-push-1",
+    ]);
+    expect(screen.getByRole("switch", { name: "Notifikationer fra chatten" })).toBeChecked();
+  });
+
+  it("is not there in a group conversation that is not a group's chat, nor where muting is not allowed", () => {
+    const { unmount } = render(<ConversationMenu conversation={conversation()} />, { wrapper });
+    openMenu();
+    expect(screen.queryByRole("switch", { name: "Notifikationer fra chatten" })).toBeNull();
+    unmount();
+
+    render(
+      <ConversationMenu conversation={groupChat({ can: { ...conversation().can, mute: false } })} />,
+      { wrapper },
+    );
+    openMenu();
+    expect(screen.queryByRole("switch", { name: "Notifikationer fra chatten" })).toBeNull();
+  });
+
+  it("off mutes until turned back on, and the menu stays open", async () => {
+    setMutedMock.mockResolvedValue(seat(true));
+    render(<ConversationMenu conversation={groupChat()} />, { wrapper });
+    openMenu();
+    fireEvent.click(screen.getByRole("switch", { name: "Notifikationer fra chatten" }));
+    await waitFor(() => expect(setMutedMock).toHaveBeenCalledWith(1, null));
+    expect(screen.getByRole("switch", { name: "Notifikationer fra chatten" })).toBeInTheDocument();
+  });
+
+  it("on unmutes", async () => {
+    setMutedMock.mockResolvedValue(seat(false));
+    render(<ConversationMenu conversation={groupChat({ muted: true, mutedUntil: null })} />, { wrapper });
+    openMenu();
+    const toggle = screen.getByRole("switch", { name: "Notifikationer fra chatten" });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    await waitFor(() => expect(setMutedMock).toHaveBeenCalledWith(1, false));
+  });
+
+  it("a timed mute shows off, with its end under the switch", () => {
+    const until = new Date(Date.now() + 3_600_000).toISOString();
+    render(<ConversationMenu conversation={groupChat({ muted: true, mutedUntil: until })} />, { wrapper });
+    openMenu();
+    const toggle = screen.getByRole("switch", { name: "Notifikationer fra chatten" });
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveAccessibleDescription(/^Lyd slået fra til /);
+  });
+
+  it("says a failed save under the switch", async () => {
+    setMutedMock.mockRejectedValue(new Error("nope"));
+    render(<ConversationMenu conversation={groupChat()} />, { wrapper });
+    openMenu();
+    const toggle = screen.getByRole("switch", { name: "Notifikationer fra chatten" });
+    fireEvent.click(toggle);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Indstillingen kunne ikke gemmes. Prøv igen.");
+    expect(menuPanel().contains(alert)).toBe(true);
+    expect(toggle).toBeChecked();
   });
 });
 

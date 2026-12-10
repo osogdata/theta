@@ -823,6 +823,8 @@ export function useMuteConversation(id: number) {
   const patch = useConversationPatch(id);
   const invalidate = useConversationInvalidator();
   return useMutation({
+    // One at a time, in the order pressed: the thread menu's switch can be flipped twice quickly.
+    scope: { id: `mute-${id}` },
     mutationFn: (choice: MuteChoice | false) => setMuted(id, choice),
     onSuccess: (seat) => {
       patch(seatOf(seat));
@@ -831,7 +833,7 @@ export function useMuteConversation(id: number) {
   });
 }
 
-/** A group chat's "Notifikationer om nye opslag" (OSO-1612): the push of a post's card, on or off. */
+/** A group chat's "Notifikationer om opslag delt i chatten" (OSO-1612): the push of a post's card, on or off. */
 export function useSetPostCardPush(id: number) {
   const patch = useConversationPatch(id);
   const invalidate = useConversationInvalidator();

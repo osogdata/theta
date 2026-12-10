@@ -23,6 +23,7 @@ import common from "../i18n/messages/common";
 import { Ionicons } from "../ui/icons";
 import { usePageColor } from "../shell/sides";
 import { useMinute } from "../ui/useMinute";
+import { useAuthMaybe } from "../auth/AuthProvider";
 
 /**
  * Who and what this conversation is — Messenger's and Signal's details page,
@@ -67,6 +68,21 @@ function Info({ id, c }: { id: number; c: NonNullable<ReturnType<typeof useConve
   const onToggleMute = useMuteConversation();
   const now = useMinute(focused);
   const muted = isMuted(c, now);
+  // A group's own chat: the mute as a switch too, since members looked for one and found only the
+  // post-card switch. Off = muted until turned back on (the picker's last choice); on = unmuted.
+  // A failure puts it back and `SwitchRow` says so; the badge is /me's, so it is read again.
+  const refreshMe = useAuthMaybe()?.refreshMe;
+  const onToggleChatNotifications = async (on: boolean) => {
+    const before = { muted: c.muted, mutedUntil: c.mutedUntil ?? null };
+    patchConversation(id, { muted: !on, mutedUntil: null });
+    try {
+      await api.setMuted(id, !on, null);
+    } catch (e) {
+      patchConversation(id, before);
+      throw e;
+    }
+    refreshMe?.();
+  };
   // OSO-1610: the push for a new post's card in this group's chat; off, the card is still unread.
   // A write that fails puts it back, and the row says it was not saved (`SwitchRow`).
   const onTogglePostCardPush = (on: boolean) => {
@@ -212,10 +228,19 @@ function Info({ id, c }: { id: number; c: NonNullable<ReturnType<typeof useConve
           )}
         </View>
 
-        {/* Only where it applies: a group's chat that shares posts, for a member the group's bell does not already cover. */}
-        {c.postCardPush != null && (
+        {/* The chat's own notifications (a group's chat), then the post-card push: only where it applies,
+            a group's chat that shares posts, for a member the group's bell does not already cover. */}
+        {((c.group && c.can.mute) || c.postCardPush != null) && (
           <Section t={t} title="">
-            <SwitchRow label={tm.postCardPush} value={c.postCardPush} onChange={onTogglePostCardPush} />
+            {c.group && c.can.mute && (
+              <SwitchRow
+                label={tm.chatNotifications}
+                hint={muted && c.mutedUntil ? tm.mutedOnUntil(muteEnd(c.mutedUntil, locale, new Date(now))) : undefined}
+                value={!muted}
+                onChange={onToggleChatNotifications}
+              />
+            )}
+            {c.postCardPush != null && <SwitchRow label={tm.postCardPush} value={c.postCardPush} onChange={onTogglePostCardPush} />}
           </Section>
         )}
 

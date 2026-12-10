@@ -26,7 +26,7 @@ import m from "@/lib/i18n/messages/dmsMenu";
 import mc from "@/lib/i18n/messages/common";
 import { AddParticipantsDialog, canAddAnyone } from "./AddParticipantsDialog";
 import { useReportPerson } from "./ReportDialog";
-import { MUTE_CHOICES, useUnmuteLabel, type MuteChoice } from "@/lib/conversationMute";
+import { MUTE_CHOICES, isMuted, mutedUntilParts, useUnmuteLabel, type MuteChoice } from "@/lib/conversationMute";
 import { DropdownHeader } from "@/components/ui/DropdownHeader";
 
 /** Which "are you sure?" prompt is currently open, if any. */
@@ -141,6 +141,8 @@ export function ConversationMenu({
    */
   const triggerRef = useRef<HTMLButtonElement>(null);
   const postCardPush = useSetPostCardPush(conversation.id);
+  // "Notifikationer fra chatten": the mute as a switch, its own mutation so its pending state and failure stay on its row.
+  const chatMute = useMuteConversation(conversation.id);
   // Armed only while something of it is on screen: an error under the rename
   // or add dialog is covered by it, and an Escape there is the dialog's.
   const menuRef = useDismissable<HTMLDivElement>(
@@ -149,8 +151,9 @@ export function ConversationMenu({
       setMenuOpen(false);
       setPickingMute(false);
       setError(null);
-      // The switch's own failure line goes with the menu: left on the mutation, it would be announced again on every reopen.
+      // The switches' own failure lines go with the menu: left on the mutation, they would be announced again on every reopen.
       postCardPush.reset();
+      chatMute.reset();
     },
     { returnFocus: triggerRef },
   );
@@ -230,6 +233,13 @@ export function ConversationMenu({
   const canRename = conversation.can.rename;
 
   const unmuteLabel = useUnmuteLabel(conversation);
+  // A GROUP'S OWN CHAT shows the mute as a switch too: members looked for a
+  // slider and found only the post-card one, which left every message ringing.
+  // On = not muted; off = muted until turned back on. A timed mute shows off,
+  // with its end under the switch.
+  const showChatSwitch = conversation.group !== null && conversation.can.mute;
+  const chatOn = chatMute.isPending ? chatMute.variables === false : !isMuted(conversation);
+  const chatMuteEnd = isMuted(conversation) ? mutedUntilParts(conversation.mutedUntil, locale) : null;
   // The row pressed has gone with the step: focus goes to the first duration, once.
   const focusFirstChoice = useCallback((el: HTMLButtonElement | null) => el?.focus(), []);
 
@@ -428,6 +438,32 @@ export function ConversationMenu({
             </svg>
             {unmuteLabel ?? t.mute}
           </button>
+          )}
+
+          {/* The chat's own notifications, as a switch (a group's chat only).
+              The menu stays open: the switch is its own receipt. */}
+          {showChatSwitch && (
+            <div className="px-4 py-2.5 text-sm text-foreground">
+              <div className="flex items-center justify-between gap-3">
+                <span id={`chat-notifications-${conversation.id}`}>{t.chatNotifications}</span>
+                <Switch
+                  aria-labelledby={`chat-notifications-${conversation.id}`}
+                  aria-describedby={chatMuteEnd && !chatMute.isPending ? `chat-muted-until-${conversation.id}` : undefined}
+                  checked={chatOn}
+                  onChange={(on) => chatMute.mutate(on ? false : null)}
+                />
+              </div>
+              {chatMuteEnd && !chatMute.isPending && (
+                <p id={`chat-muted-until-${conversation.id}`} className="mt-1 text-xs text-muted-foreground">
+                  {t.chatMutedUntil(chatMuteEnd.time, chatMuteEnd.weekday)}
+                </p>
+              )}
+              {chatMute.isError && (
+                <p role="alert" className="mt-1 text-xs text-destructive">
+                  {t.muteFailed}
+                </p>
+              )}
+            </div>
           )}
 
           {/* A group chat's own switch for the push of a post's card (OSO-1612).
