@@ -68,9 +68,10 @@ export async function recordTwoStepChange(
 
 /**
  * A FACTOR WAS JUST STORED (`insertTotp`, `insertPasskey`), in the same
- * transaction: this session passed it. The FIRST factor turns two-step on:
- * ten recovery codes (answered, shown once), every other session pending,
- * the "on" mail. Otherwise the "added" mail. Answers the codes or null.
+ * transaction. While two-step is on (`first` false) it is active at once:
+ * this session passed it, and the "added" mail. The FIRST factor was stored
+ * WAITING: it answers the ten recovery codes (shown once) and nothing else
+ * changes until `turnOnTwoStep`. Answers the codes or null.
  */
 export async function afterFactorAdded(
   ctx: DataContext,
@@ -79,24 +80,38 @@ export async function afterFactorAdded(
   factor: FactorRow,
   first: boolean,
 ): Promise<string[] | null> {
+  if (first) {
+    const minted = mintRecoveryCodes();
+    await twoStepRepo.replaceRecoveryCodes(ctx, user.id, minted.hashes);
+    return minted.codes;
+  }
   const sessionId = request.authSession?.id ?? null;
   if (sessionId !== null) await sessionsRepo.stampTwoStep(ctx, user.id, sessionId);
-  const factorKind: FactorKind = factor.kind;
-  if (!first) {
-    await recordTwoStepChange(ctx, request, user, "factor_added", {
-      detail: { factor: factorKind, factorId: factor.id },
-      mail: { kind: "factorAdded", name: factor.name },
-    });
-    return null;
-  }
-  const minted = mintRecoveryCodes();
-  await twoStepRepo.replaceRecoveryCodes(ctx, user.id, minted.hashes);
-  if (sessionId !== null) await sessionsRepo.clearOtherTwoStep(ctx, user.id, sessionId);
+  await recordTwoStepChange(ctx, request, user, "factor_added", {
+    detail: { factor: factor.kind, factorId: factor.id },
+    mail: { kind: "factorAdded", name: factor.name },
+  });
+  return null;
+}
+
+/**
+ * "SLÅ TOTRINSBEKRÆFTELSE TIL" (`activateSetup` just made the waiting factor
+ * active), in the same transaction: this session passed it when it was made,
+ * every other session is pending from now (D4), the log and the "on" mail.
+ */
+export async function turnOnTwoStep(
+  ctx: DataContext,
+  request: FastifyRequest,
+  user: AuthUser,
+  sessionId: number,
+  factorKind: FactorKind,
+): Promise<void> {
+  await sessionsRepo.stampTwoStep(ctx, user.id, sessionId);
+  await sessionsRepo.clearOtherTwoStep(ctx, user.id, sessionId);
   await recordTwoStepChange(ctx, request, user, "two_step_enabled", {
     detail: { factor: factorKind },
     mail: { kind: "enabled" },
   });
-  return minted.codes;
 }
 
 /**

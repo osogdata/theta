@@ -493,7 +493,31 @@ export async function clearOtherTwoStep(
   forgetSessionsOf(ctx.tx, userId);
 }
 
-/** Does the account have a factor? The definer, so any viewer may ask (`startSession`). */
+/**
+ * Since when this session counts as having proved the account, for the
+ * two-step setup's "Er det dig?": its sign-in (`created_at`) or its last
+ * accepted setup proof (`setup_proven_at`), whichever is later. Null for a
+ * session that is not the account's.
+ */
+export async function setupProvenSince(ctx: DataContext, userId: number, sessionId: number): Promise<Date | null> {
+  const rows = await ctx.tx
+    .select({ signedIn: sessions.createdAt, proven: sessions.setupProvenAt })
+    .from(sessions)
+    .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId)));
+  const row = rows[0];
+  if (!row) return null;
+  return row.proven && row.proven > row.signedIn ? row.proven : row.signedIn;
+}
+
+/** The account's proof was ACCEPTED on a setup route, on this session (and only then). */
+export async function markSetupProven(ctx: DataContext, userId: number, sessionId: number): Promise<void> {
+  await ctx.tx
+    .update(sessions)
+    .set({ setupProvenAt: new Date() })
+    .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId)));
+}
+
+/** Does the account have an active factor? The definer, so any viewer may ask (`startSession`). */
 export async function hasTwoStep(ctx: DataContext, userId: number): Promise<boolean> {
   const rows = await ctx.tx.execute<{ on: boolean }>(
     sql`SELECT app_has_two_step(${userId}::bigint) AS on`,
