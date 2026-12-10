@@ -4,12 +4,12 @@ import * as Device from "expo-device";
 import { Image } from "expo-image";
 import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { AccessibilityInfo, Alert, BackHandler, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
+import { Alert, BackHandler, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAuthMaybe } from "../auth/AuthProvider";
 import { biometry, makePasskey, passkeysAvailable, type Biometry } from "../auth/passkeys";
-import { offerSettled, TWO_STEP_KEY, useOfferDue, type TwoStep } from "../auth/twoStep";
+import { offerAfterSignIn, offerSettled, TWO_STEP_KEY, useOfferDue, type TwoStep } from "../auth/twoStep";
 import { serverMessage } from "../comments/hooks";
 import { FormScroll } from "../dm/keyboard";
 import { useApi } from "../dm/hooks";
@@ -63,14 +63,23 @@ const OPTIONS_FRESH_MS = 4.5 * 60 * 1000;
 /* ── what the screens hand on: the proof, the codes. Emptied when the wizard's first screen goes. ── */
 
 type SetupState = {
-  /** "Er det dig?"'s answer, sent with the first method; undefined when none is asked. */
+  /**
+   * "Er det dig?"'s answer, sent until a call accepts it: the server then counts
+   * the session as proven for 15 minutes, and `{}` goes from there on.
+   */
   proof: AccountProof | undefined;
-  /** The server refused the proof: the first screen asks again, saying why. */
+  /** The server asked for the proof again: the first screen is "Er det dig?". */
+  proofNeeded: boolean;
+  /** Why, when the proof sent was refused; null when it was asked for anew (the 15 minutes passed). */
   proofError: string | null;
+  /** The authenticator app's secret and setup token, kept while the token lives: a proof asked again does not lose what the app holds. */
+  totp: { setup: TotpSetup; at: number } | null;
   /** The ten codes the first method answered, for Trin 2. */
   codes: string[] | null;
 };
-const EMPTY: SetupState = { proof: undefined, proofError: null, codes: null };
+const EMPTY: SetupState = { proof: undefined, proofNeeded: false, proofError: null, totp: null, codes: null };
+/** How long a setup token is used: under the server's 15 minutes. */
+const ENROLMENT_FRESH_MS = 14 * 60 * 1000;
 let setup = EMPTY;
 const listeners = new Set<() => void>();
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
@@ -124,7 +133,9 @@ function proofRefusal(e: unknown): string | null {
 
 /**
  * One write at a time (a ref: a second tap before the next render is refused
- * too), its refusal shown and said. A refused proof goes back to "Er det dig?".
+ * too), its refusal shown (and said, by ErrorLine's LiveText). A refused proof
+ * goes back to "Er det dig?": with the server's reason when a proof was sent,
+ * without one when `{}` was (the session's 15 proven minutes ran out).
  */
 function useStep() {
   const tm = useT(m);
@@ -141,16 +152,14 @@ function useStep() {
     try {
       await work();
     } catch (e) {
-      const proof = proofRefusal(e);
-      if (proof !== null) {
-        patchSetup({ proof: undefined, proofError: proof || tm.failed });
+      const refused = proofRefusal(e);
+      if (refused !== null) {
+        patchSetup({ proof: undefined, proofNeeded: true, proofError: setup.proof ? refused || tm.failed : null });
         void qc.invalidateQueries({ queryKey: TWO_STEP_KEY });
         nav.toFirst();
         return;
       }
-      const said = e instanceof ApiError && (e.status === 422 || e.status === 409 || e.status === 429) ? serverMessage(e, tm.failed) : tm.failed;
-      setError(said);
-      AccessibilityInfo.announceForAccessibility(said);
+      setError(e instanceof ApiError && (e.status === 422 || e.status === 409 || e.status === 429) ? serverMessage(e, tm.failed) : tm.failed);
     } finally {
       running.current = false;
       setBusy(false);
@@ -166,8 +175,10 @@ function useAdded() {
   /** True when it went on to Trin 2: back from there, the method's screen starts over (the server drops what waits). */
   return (res: FactorAdded): boolean => {
     void qc.invalidateQueries({ queryKey: TWO_STEP_KEY });
+    // The proof went with it and was taken: the session is proven, `{}` from here.
+    patchSetup({ proof: undefined, proofNeeded: false, proofError: null, totp: null });
     if (res.recoveryCodes) {
-      patchSetup({ codes: res.recoveryCodes, proofError: null });
+      patchSetup({ codes: res.recoveryCodes });
       nav.push("2");
       return true;
     }
@@ -207,8 +218,9 @@ export function TwoStepSetupScreen() {
 /** The proof when it is asked (or was refused), else Trin 1. */
 function FirstStep({ doc }: { doc: TwoStep }) {
   const state = useSetup();
-  const asked = !doc.enabled && ((doc.setupProofRequired ?? true) || state.proofError !== null);
-  if (asked) return <ProofStep />;
+  // Decided as the wizard opens: once the proof is taken the server says it is not needed, and this screen stays what it was.
+  const [askedAtStart] = useState(() => !doc.enabled && (doc.setupProofRequired ?? true));
+  if (askedAtStart || state.proofNeeded) return <ProofStep />;
   return passkeysAvailable() ? <PasskeyStep doc={doc} /> : <AppStep doc={doc} />;
 }
 
@@ -230,7 +242,7 @@ function SetupPage({ step, done, children }: { step?: 1 | 2; done?: boolean; chi
           title: "",
           headerStyle: { backgroundColor: t.bg },
           // Færdig: two-step is on, and the way out is its button (Android's Back too), not back into the setup.
-          ...(done ? { headerLeft: () => null, gestureEnabled: false } : {}),
+          ...(done ? { headerLeft: () => null, headerBackVisible: false, gestureEnabled: false } : {}),
         }}
       />
       {step && (
@@ -309,6 +321,7 @@ function ProofStep() {
     });
   const next = () => {
     patchSetup({ proof: hasPassword ? { currentPassword: password } : { emailCode: code.trim() }, proofError: null });
+    // Not `proofNeeded: false` yet: that waits for a call to take the proof.
     nav.push(passkeysAvailable() ? "adgangsnoegle" : "app");
   };
   const ready = hasPassword ? password.length > 0 : sent && code.trim().length > 0;
@@ -381,25 +394,19 @@ function PasskeyStep({ doc }: { doc: TwoStep }) {
    * code is spent by it), so a sheet closed without a passkey tries again on
    * the same options while their challenge lives (five minutes on the server).
    */
-  const issued = useRef<{ options: unknown; at: number; first: boolean; code: string } | null>(null);
+  const issued = useRef<{ options: unknown; at: number; first: boolean } | null>(null);
 
   const make = () =>
     step.act(async () => {
-      const proof = first ? setup.proof : undefined;
-      const code = proof && "emailCode" in proof ? proof.emailCode : "";
       const kept = issued.current;
       let options = kept && kept.first === first && Date.now() - kept.at < OPTIONS_FRESH_MS ? kept.options : null;
       if (!options) {
         issued.current = null;
-        // The mailed code went with options now too old: a new code is needed.
-        if (kept?.first && first && code && code === kept.code) {
-          patchSetup({ proof: undefined, proofError: tm.codeUsed });
-          nav.toFirst();
-          return;
-        }
         // The account's proof first: the phone makes no passkey the server would then refuse.
-        options = (await api.passkeyOptions(proof)).data;
-        issued.current = { options, at: Date.now(), first, code };
+        options = (await api.passkeyOptions(first ? setup.proof : undefined)).data;
+        issued.current = { options, at: Date.now(), first };
+        // Taken: the session is proven for 15 minutes, and a mailed code is spent.
+        if (first) patchSetup({ proof: undefined, proofNeeded: false, proofError: null });
       }
       const made = await makePasskey(options);
       if ("error" in made) {
@@ -436,6 +443,10 @@ const iconFor = (b: Biometry) => (b === "faceId" ? "scan-outline" : b === "touch
 
 type TotpSetup = { secret: string; otpauthUri: string; enrolment: string };
 
+/** The setup token itself is refused (`422` on `enrolment`: its 15 minutes are over). */
+const enrolmentExpired = (e: unknown) =>
+  e instanceof ApiError && e.status === 422 && (e.body as { error?: { fields?: { path?: string }[] } } | null)?.error?.fields?.[0]?.path === "enrolment";
+
 function AppStep({ doc }: { doc: TwoStep }) {
   const t = useTheme();
   const tm = useT(m);
@@ -446,21 +457,25 @@ function AppStep({ doc }: { doc: TwoStep }) {
   const toast = useToast();
   const first = !doc.enabled;
   const ios = Platform.OS === "ios";
-  /** This screen's secret and setup token; kept while it is on the stack (back from Trin 2 too). */
-  const [totp, setTotp] = useState<TotpSetup | null>(null);
+  /** The secret and setup token: the setup's, so a screen opened again (after "Er det dig?") goes on with the one the app has. */
+  const kept = useSetup().totp;
+  const totp = kept?.setup ?? null;
   const [code, setCode] = useState("");
+  /** The token's 15 minutes are over: "Start forfra" gets a new secret. */
+  const [expired, setExpired] = useState(false);
   const asked = useRef(false);
   /** Its secret went into a method waiting on Trin 2: coming back here is a new start. */
   const spent = useRef(false);
 
   const start = () =>
     step.act(async () => {
-      setTotp((await api.startTotp()).data);
+      setExpired(false);
+      patchSetup({ totp: { setup: (await api.startTotp()).data, at: Date.now() } });
     });
   useEffect(() => {
     if (asked.current) return;
     asked.current = true;
-    void start();
+    if (!kept || Date.now() - kept.at > ENROLMENT_FRESH_MS) void start();
     // Once, as the screen opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -468,7 +483,7 @@ function AppStep({ doc }: { doc: TwoStep }) {
     useCallback(() => {
       if (!spent.current) return;
       spent.current = false;
-      setTotp(null);
+      patchSetup({ totp: null });
       void start();
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []),
@@ -479,6 +494,9 @@ function AppStep({ doc }: { doc: TwoStep }) {
       if (!totp) return;
       try {
         spent.current = added((await api.confirmTotp(totp.enrolment, typed, first ? setup.proof : undefined)).data);
+      } catch (e) {
+        if (enrolmentExpired(e)) setExpired(true);
+        throw e;
       } finally {
         setCode("");
       }
@@ -536,13 +554,23 @@ function AppStep({ doc }: { doc: TwoStep }) {
                 textContentType="oneTimeCode"
                 autoComplete="one-time-code"
                 maxLength={7}
-                editable={!step.busy}
+                editable={!step.busy && !expired}
                 invalid={!!step.error}
                 accessibilityLabel={tm.codeLabel}
               />
             </View>
             <ErrorLine text={step.error} />
-            <Button label={step.busy ? tm.checking : tm.confirm} onPress={() => void confirm(code)} busy={step.busy} disabled={code.length !== 6} />
+            {expired ? (
+              <Button
+                label={tm.startOver}
+                onPress={() => {
+                  patchSetup({ totp: null });
+                  void start();
+                }}
+              />
+            ) : (
+              <Button label={step.busy ? tm.checking : tm.confirm} onPress={() => void confirm(code)} busy={step.busy} disabled={code.length !== 6} />
+            )}
           </Numbered>
         </>
       )}
@@ -587,8 +615,14 @@ function CodesStep() {
       try {
         qc.setQueryData(TWO_STEP_KEY, (await api.activateTwoStep()).data);
       } catch (e) {
-        if (e instanceof ApiError && e.status === 409) setExpired(true);
-        throw e;
+        if (!(e instanceof ApiError && e.status === 409)) throw e;
+        // On already (an answer lost on the way, a second tap): Færdig. Else the waiting method expired.
+        const now = (await api.twoStep()).data;
+        qc.setQueryData(TWO_STEP_KEY, now);
+        if (!now.enabled) {
+          setExpired(true);
+          throw e;
+        }
       }
       void auth?.refreshMe();
       nav.replace("faerdig");
@@ -695,7 +729,8 @@ function DoneStep({ doc }: { doc: TwoStep }) {
 
 /**
  * "Beskyt din konto", once per sign-in, when the server offers it
- * (`Me.twoStepOffer`): over the app, in the sign-in's look. "Slå … til" opens
+ * (`Me.twoStepOffer`), and once after a MitID verification in the app: over
+ * the app, in the sign-in's look. "Slå … til" opens
  * the setup; "Ikke nu" tells the server (shown again in 30 days, once).
  * Android's Back closes it as not decided: the next sign-in asks again.
  */
@@ -706,6 +741,14 @@ export function TwoStepOfferHost() {
   const tm = useT(m);
   const due = useOfferDue();
   const open = due && me?.twoStepOffer === true;
+  // A newcomer is not verified at the sign-in, so it offers nothing then: verified with MitID in this
+  // app's session, the offer is due once more (the welcome's last step offers it too).
+  const mitidVerified = me?.verification?.isVerified === true && me.verification.method === "mitid";
+  const wasVerified = useRef(mitidVerified);
+  useEffect(() => {
+    if (mitidVerified && !wasVerified.current) offerAfterSignIn();
+    wasVerified.current = mitidVerified;
+  }, [mitidVerified]);
   // The sign-in's `Me` says no (a server without the field says nothing): not until the next sign-in.
   useEffect(() => {
     if (due && me?.twoStepOffer === false) offerSettled();
@@ -760,9 +803,10 @@ export function OfferPage({ intro, noLabel, onYes, onNo, inScreen = false }: { i
 function OfferPoints() {
   const t = useTheme();
   const tm = useT(m);
+  const [unlock] = useState(biometry);
   return (
     <View style={styles.methods}>
-      {[tm.offerPoint1, tm.offerPoint2, tm.offerPoint3].map((point) => (
+      {[tm.offerPoint1, tm.offerPoint2(unlock), tm.offerPoint3].map((point) => (
         <View key={point} style={styles.method}>
           <Ionicons name="checkmark-circle" size={20} color={t.green} />
           <Text style={[styles.methodText, { color: t.text }]}>{point}</Text>
