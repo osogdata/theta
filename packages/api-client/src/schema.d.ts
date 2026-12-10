@@ -4186,7 +4186,7 @@ export interface paths {
         head?: never;
         /**
          * Ret din egen profil og dit profilbillede.
-         * @description MERGES the avatar (§2.1 #10) and the profile (§2.2 #13) into ONE partial update — §2.14 deletes `avatar/pick.json` in favour of it. §1.7: a key that is absent is untouched, `null` clears. The answer is the full `Me` document, so the settings screens splice instead of refetching. Editing SOMEBODY ELSE'S profile has no route at all: the legacy platform-admin path is deliberately not replaced. Changing a name the account already had starts the 30-day name wait (`409` inside it) and mails the account a link that undoes the change (`POST /name-changes/undo`); naming an unnamed account does neither.
+         * @description MERGES the avatar (§2.1 #10) and the profile (§2.2 #13) into ONE partial update — §2.14 deletes `avatar/pick.json` in favour of it. §1.7: a key that is absent is untouched, `null` clears. The answer is the full `Me` document, so the settings screens splice instead of refetching. Editing SOMEBODY ELSE'S profile has no route at all: the legacy platform-admin path is deliberately not replaced. Changing a name the account already had spends its one free name change (`Me.nameChangesLeft`, drizzle/0198; `422` with none left) and mails the account a link that undoes the change and gives it back (`POST /name-changes/undo`); naming an unnamed account does neither.
          */
         patch: {
             parameters: {
@@ -6901,7 +6901,7 @@ export interface paths {
         put?: never;
         /**
          * Bekræft din identitet med MitID.
-         * @description Verifies an RS256 id token against the broker's JWKS (src/modules/auth/jwt.ts: `alg` comes from OUR list and never from the token, the issuer is exact, the audience must contain our client id). THE CPR IS NEVER STORED — what is stored is HMAC-SHA256(secret, sub), so the uniqueness constraint that stops one identity backing two accounts works without the service ever holding the identifier. An identity already bound to SOMEBODY ELSE is `409 cprAlreadyBound`; re-verifying an identity already bound to YOU succeeds, because a phone retrying a request it never saw the answer to must not be told it failed. D5 killed the machine-code error body the legacy endpoint had (quirk A5) — every endpoint has codes now. With `withName` ("Verificér med navn"), the same token's `name` comes back as `nameOffer` for `PUT /me/verified-name`, so one MitID does both; nothing of it is stored here.
+         * @description Verifies an RS256 id token against the broker's JWKS (src/modules/auth/jwt.ts: `alg` comes from OUR list and never from the token, the issuer is exact, the audience must contain our client id). THE CPR IS NEVER STORED — what is stored is HMAC-SHA256(secret, sub), so the uniqueness constraint that stops one identity backing two accounts works without the service ever holding the identifier. An identity already bound to SOMEBODY ELSE, or kept for an account that deleted itself in the last 30 days, is `409 cprAlreadyBound`: a MitID never moves between accounts (drizzle/0198), only support frees one. re-verifying an identity already bound to YOU succeeds, because a phone retrying a request it never saw the answer to must not be told it failed. D5 killed the machine-code error body the legacy endpoint had (quirk A5) — every endpoint has codes now. With `withName` ("Verificér med navn"), the same token's `name` comes back as `nameOffer` for `PUT /me/verified-name`, so one MitID does both; nothing of it is stored here.
          */
         post: {
             parameters: {
@@ -7029,129 +7029,7 @@ export interface paths {
                 };
             };
         };
-        /**
-         * Fjern din MitID-verificering.
-         * @description Clears `verified_at`, the CPR HMAC and the MitID uuid on the CALLER'S OWN profile, which releases the identity so it can be verified again — here or on another account. There is no admin variant (OSO-566): one account may only ever unbind itself. Idempotent — an account that was never verified gets the same 204, because 'this identity is not bound to me' is the state the caller asked for either way.
-         */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Default Response */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": unknown;
-                    };
-                };
-                /** @description Default Response */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                413: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                415: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                502: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                503: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -7443,151 +7321,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/me/identity-verification/takeover": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Flyt din MitID-verificering til denne konto.
-         * @description OSO-1606. Redeems the `takeover.token` a `409 cprAlreadyBound` from the two MitID routes carried: the caller proved, minutes ago, that they hold the MitID that verifies another account. That account loses its verification and is mailed about it; the caller's is verified, exactly as `POST /me/identity-verification` leaves it. A token that is not ours, is another account's or is older than ten minutes is `422 validationFailed`. `409 cprAlreadyBound`, with no offer, when the identity has moved to a third account since, or the account that holds it is suspended.
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["MitidTakeoverBodyInput"];
-                };
-            };
-            responses: {
-                /** @description Default Response */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            data: components["schemas"]["IdentityVerification"];
-                            meta: components["schemas"]["ResponseMeta"];
-                        };
-                    };
-                };
-                /** @description Default Response */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                413: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                415: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                502: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                503: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/me/verified-name/mitid": {
         parameters: {
             query?: never;
@@ -7599,7 +7332,7 @@ export interface paths {
         put?: never;
         /**
          * Hent dit navn fra MitID til Bekræftet navn.
-         * @description Verifies the id token as `POST /me/identity-verification` does, and requires that it is the identity THIS account is verified with. Answers the words of MitID's `name` and a sealed ten-minute token carrying it for `PUT /me/verified-name`. Nothing is stored here.
+         * @description Verifies the id token as `POST /me/identity-verification` does, and requires that it is the identity THIS account is verified with. Answers the words of MitID's `name` and a sealed ten-minute token carrying it for `PUT /me/verified-name`. Also while the confirmed name is on ("Har du skiftet navn?"): `sameLegalName` says whether MitID's name is the one it already stands on. Nothing is stored here.
          */
         post: {
             parameters: {
@@ -7888,7 +7621,7 @@ export interface paths {
         get?: never;
         /**
          * Slå Bekræftet navn til, eller vis andre dele af dit navn.
-         * @description With `token` (from an offer): turns the confirmed name on, or puts a newer legal name under it, and shows the picked words; no 30-day wait is started. Without: shows other words of the legal name already on, which is a name change like any other (`409 conflict` inside the wait; the account is mailed a link that undoes it, `POST /name-changes/undo`). `keep` lists the words shown, at least two, in the name's order; the last is the last name.
+         * @description With `token` (from an offer): turns the confirmed name on, free. While it is on, a `token` whose legal name is NEW (MitID shows another name than the one it stands on, `sameLegalName: false`) puts that name under it and shows the picked words, also free; a `token` with the same legal name is a re-pick. Without `token`: shows other words of the legal name already on. A re-pick that changes the shown name spends the account's free name change (`Me.nameChangesLeft`, drizzle/0198; `422` with none left) and mails a link that undoes it (`POST /name-changes/undo`). `keep` lists the words shown, at least two, in the name's order; the last is the last name.
          */
         put: {
             parameters: {
@@ -8019,7 +7752,7 @@ export interface paths {
         post?: never;
         /**
          * Slå Bekræftet navn fra.
-         * @description Deletes the legal name; the shown name stays as it is and becomes free text again, after the 30-day name wait this starts. The account is mailed a link that undoes it (`POST /name-changes/undo`). Idempotent: turning off what is off changes and mails nothing.
+         * @description Deletes the legal name; the shown name stays as it is and becomes free text again. Free: no name change is spent (drizzle/0198). The account is mailed a link that undoes it (`POST /name-changes/undo`). Idempotent: turning off what is off changes and mails nothing.
          */
         delete: {
             parameters: {
@@ -8156,7 +7889,7 @@ export interface paths {
         put?: never;
         /**
          * Fortryd et navneskift med linket fra mailen.
-         * @description Spends the link a name change mails the account (drizzle/0197) and puts the name back as it was before the change, with the 30-day name wait as it was too, so the change does not count. EVERY SESSION OF THE ACCOUNT IS SIGNED OUT: whoever made the change at an open browser is likely still signed in there, and the person pressing may not be signed in at all. Undoing a turned-off confirmed name puts the words and the wait back but not the confirmed name (`verifiedNameOff`): its legal name is not kept while it is off. While the confirmed name is on, only words of it can be put back: another name is `409 conflict`. The token is in the BODY and the page sends it only on a press, so a mail scanner opening the link spends nothing. Only the newest name change's link works; an unknown, spent or expired one is the same `410`.
+         * @description Spends the link a name change mails the account (drizzle/0197), puts the name back as it was before the change, and gives the free name change back (drizzle/0198), never more than the account had before it. EVERY SESSION OF THE ACCOUNT IS SIGNED OUT: whoever made the change at an open browser is likely still signed in there, and the person pressing may not be signed in at all. Undoing a turned-off confirmed name puts the words back but not the confirmed name (`verifiedNameOff`): its legal name is not kept while it is off. While the confirmed name is on, only words of it can be put back: another name is `409 conflict`. The token is in the BODY and the page sends it only on a press, so a mail scanner opening the link spends nothing. Only the newest name change's link works; an unknown, spent or expired one is the same `410`.
          */
         post: {
             parameters: {
@@ -9555,7 +9288,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/users/{id}/cooldown-resets": {
+    "/admin/users/{id}/name-changes": {
         parameters: {
             query?: never;
             header?: never;
@@ -9565,8 +9298,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Ophæv en brugers ventetid på at skifte navn eller flytte MitID.
-         * @description Site admins only (drizzle/0193). A person may change their name, and move their MitID to another account, once in 30 days. `kind` `name` lifts the first now, `mitid_move` the second (on the identity the person holds or last held). `note` says why and is kept with who did it, in the person card's `cooldowns.resets`. A wait that is not running on this account is `422` and not recorded. Answers the person's verification as `GET /admin/users/lookup` shows it.
+         * Giv en bruger et ekstra navneskift.
+         * @description Site admins only (drizzle/0198). Each account may change a name it already has once, for free (`Me.nameChangesLeft`); this gives one more. `note` (optional) says why and is kept with who did it, in the person card's `supportLog`. Answers the person's verification as `GET /admin/users/lookup` shows it.
          */
         post: {
             parameters: {
@@ -9580,7 +9313,155 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["ResetCooldownBodyInput"];
+                    "application/json": components["schemas"]["SupportActionBodyInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AdminUserVerification"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{id}/mitid-release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Frigiv en brugers MitID, så det kan bruges på en anden konto.
+         * @description Site admins only (drizzle/0198). A MitID never moves between accounts by itself; this is support's way to free one, when a person asks to have it on another account. The account loses its MitID verification and, with it, a confirmed name from MitID, and the identity's binding is deleted, so it may verify another account at once. `note` (optional) is kept with who did it, in the person card's `supportLog`. `404` when the account holds no MitID; `409 conflict` for an identity Theta's staff barred by suspending or deleting the person. Answers the person's verification as `GET /admin/users/lookup` shows it.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description User id */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SupportActionBodyInput"];
                 };
             };
             responses: {
@@ -9713,7 +9594,7 @@ export interface paths {
         get?: never;
         /**
          * Bekræft navnet på en person, Theta har verificeret.
-         * @description Site admins only (drizzle/0196). For a person verified by Theta in a meeting who asked for a confirmed name: `legalName` as it is on the ID shown, at least two words. Turns the confirmed name on at once, showing the first and the last word; the person can pick other words in their settings. A MitID-verified person turns it on themself. Answers the person's verification as `GET /admin/users/lookup` shows it.
+         * @description Site admins only (drizzle/0196). For a person verified by Theta in a meeting who asked for a confirmed name: `legalName` as it is on the ID shown, at least two words. Turns the confirmed name on at once, showing the first and the last word; the person can pick other words in their settings. Free: it spends none of the person's name changes. A MitID-verified person turns it on themself. Answers the person's verification as `GET /admin/users/lookup` shows it.
          */
         put: {
             parameters: {
@@ -51187,11 +51068,8 @@ export interface components {
             note?: string;
             confirmedAdult?: boolean;
         };
-        /** @enum {string} */
-        CooldownKindInput: "name" | "mitid_move";
-        ResetCooldownBodyInput: {
-            kind: components["schemas"]["CooldownKindInput"];
-            note: string;
+        SupportActionBodyInput: {
+            note?: string;
         };
         LoginBodyInput: {
             login: string;
@@ -51278,9 +51156,6 @@ export interface components {
         VerifyIdentityBodyInput: {
             idToken: string;
             withName?: boolean;
-        };
-        MitidTakeoverBodyInput: {
-            token: string;
         };
         MitidAppFlowCompleteBodyInput: {
             code: string;
@@ -51412,10 +51287,6 @@ export interface components {
             verifyLabel: string;
             signupLabel: string | null;
         };
-        ErrorTakeover: {
-            maskedEmail: string;
-            token: string;
-        };
         ErrorDetail: {
             /** @enum {string} */
             code: "badRequest" | "unknownParameter" | "cursorMismatch" | "scopeRequired" | "readOnlyField" | "unauthenticated" | "forbidden" | "membershipRequired" | "parentMembershipRequired" | "approvalRequired" | "verificationRequired" | "identityVerificationRequired" | "joinHeld" | "groupCreationHeld" | "userNotEligible" | "invalidCredentials" | "signupCodeWrong" | "signupCodeExpired" | "signupCodeTooManyTries" | "clientHeaderRequired" | "notFound" | "conflict" | "alreadyMember" | "lastAdmin" | "audienceChangeRemovesMembers" | "shortcodeTaken" | "eventAtCapacity" | "callInProgress" | "alreadyInCall" | "callAlreadyAnswered" | "callFull" | "idempotencyKeyReused" | "linearIssueInFlight" | "cprAlreadyBound" | "appRefused" | "gone" | "callEnded" | "versionMismatch" | "payloadTooLarge" | "unsupportedMediaType" | "validationFailed" | "groupTooDeep" | "groupCycle" | "bodyEmpty" | "attachmentNotOwned" | "anonymousNotAllowed" | "pinOutsideDenmark" | "notOwned" | "integrationNotConfigured" | "nothingToTranscribe" | "noRecipientAddress" | "emailDisabled" | "linearUnavailable" | "mediaUnreadable" | "audioTranscodeFailed" | "transcriptionUnavailable" | "videoHostUnavailable" | "appUnavailable" | "dmUnavailable" | "searchTimedOut" | "placesUnavailable" | "rateLimited" | "internalError" | "notImplemented";
@@ -51423,7 +51294,6 @@ export interface components {
             fields: components["schemas"]["ErrorField"][] | null;
             retryAfter: number | null;
             provider?: components["schemas"]["ErrorProvider"];
-            takeover?: components["schemas"]["ErrorTakeover"];
             callId?: EntityId<"call">;
         };
         BodyInline: {
@@ -51914,6 +51784,7 @@ export interface components {
         VerifiedNameOffer: {
             token: string;
             words: string[];
+            sameLegalName: boolean;
         };
         NameUndone: {
             firstName: string | null;
@@ -51977,7 +51848,7 @@ export interface components {
             name: string | null;
             firstName: string | null;
             lastName: string | null;
-            nameChangeAvailableAt: string | null;
+            nameChangesLeft: number;
             verifiedName: components["schemas"]["VerifiedName"] | null;
             email: string;
             hasPassword: boolean;
@@ -53933,20 +53804,16 @@ export interface components {
             } | null;
         };
         /** @enum {string} */
-        CooldownKind: "name" | "mitid_move";
-        AdminUserCooldowns: {
-            nameAvailableAt: string | null;
-            mitidMoveAvailableAt: string | null;
-            resets: {
-                kind: components["schemas"]["CooldownKind"];
-                note: string;
-                resetBy: {
-                    id: EntityId<"user">;
-                    name: string;
-                } | null;
-                /** Format: date-time */
-                createdAt: string;
-            }[];
+        SupportActionKind: "name_change" | "mitid_release";
+        AdminSupportAction: {
+            kind: components["schemas"]["SupportActionKind"];
+            note: string | null;
+            by: {
+                id: EntityId<"user">;
+                name: string;
+            } | null;
+            /** Format: date-time */
+            createdAt: string;
         };
         AdminUserVerification: {
             mitIdVerifiedAt: string | null;
@@ -53961,7 +53828,10 @@ export interface components {
                 hasCpr: boolean;
             } | null;
             request: components["schemas"]["VerificationRequest"] | null;
-            cooldowns: components["schemas"]["AdminUserCooldowns"];
+            nameChangesLeft: number;
+            mitidBanned: boolean;
+            mitidReleasable: boolean;
+            supportLog: components["schemas"]["AdminSupportAction"][];
             verifiedName: components["schemas"]["VerifiedName"] | null;
         };
         VerificationAnnouncement: {

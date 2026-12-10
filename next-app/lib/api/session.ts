@@ -461,29 +461,6 @@ export async function verifyIdentity(idToken: string, withName = false): Promise
 }
 
 /**
- * Move a MitID verification here from the account that has it (OSO-1606).
- * `token` is the `takeover.token` a `409 cprAlreadyBound` carried; it is good
- * for ten minutes and for this account only. The other account is mailed.
- */
-export async function takeOverIdentityVerification(token: string): Promise<IdentityVerification> {
-  return dataOf<IdentityVerification>(
-    await thetaApi.http.POST("/me/identity-verification/takeover", { body: { token } }),
-  );
-}
-
-/**
- * Unbind it again — OSO-566.
- *
- * Clears the badge AND releases the identity, so the same MitID can be
- * verified afterwards, here or on another account. Own profile only; there is
- * no admin variant. Idempotent: an account that was never verified gets the
- * same 204.
- */
-export async function removeIdentityVerification(): Promise<void> {
-  unwrapV1<null>(await thetaApi.http.DELETE("/me/identity-verification", {}));
-}
-
-/**
  * What an invitation is for, before there is an account to check it against.
  *
  * The group's name and slug and the address it was sent to — nothing else. A

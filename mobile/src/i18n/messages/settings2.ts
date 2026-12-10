@@ -29,13 +29,7 @@ export default defineMessages({
     badgeExplained: "Dit badge vises på din profil og fortæller andre, at du er en rigtig person.",
     verified: "Din identitet er verificeret",
     confirmedWithMitid: (date: string) => `Bekræftet med MitID · ${date}`,
-    removeExplained:
-      "Vil du ikke længere være verificeret, kan du fjerne verificeringen igen. Badget forsvinder fra din profil, og du kan verificere dig på ny med MitID bagefter — også på en anden konto.",
-    remove: "Fjern verificering",
-    removing: "Fjerner…",
-    removeConfirmTitle: "Fjern din MitID-verificering?",
-    removeConfirmBody: "Dit verificerede badge forsvinder fra din profil. Du kan altid verificere dig igen med MitID.",
-    removeFailed: "Verificeringen kunne ikke fjernes. Prøv igen.",
+    moveViaSupport: "Skal dit MitID flyttes til en anden konto, så skriv til support@theta.dk.",
     intro:
       "Bekræft med MitID, at du er et rigtigt menneske. Det giver færre falske profiler, én konto per person og tryghed uden overvågning. Dit navn fra MitID bruger vi kun, hvis du selv vælger det.",
     introMore: "Nederst på siden kan du læse hvorfor, og hvad vi gør med dine oplysninger.",
@@ -69,13 +63,7 @@ export default defineMessages({
     badgeExplained: "Your badge is shown on your profile and tells others you're a real person.",
     verified: "Your identity is verified",
     confirmedWithMitid: (date) => `Confirmed with MitID · ${date}`,
-    removeExplained:
-      "If you no longer want to be verified, you can remove the verification. The badge disappears from your profile, and you can verify again with MitID afterwards — on another account too.",
-    remove: "Remove verification",
-    removing: "Removing…",
-    removeConfirmTitle: "Remove your MitID verification?",
-    removeConfirmBody: "Your verified badge disappears from your profile. You can always verify again with MitID.",
-    removeFailed: "Couldn't remove the verification. Please try again.",
+    moveViaSupport: "If your MitID needs to move to another account, write to support@theta.dk.",
     intro:
       "Confirm with MitID that you are a real person. It means fewer fake profiles, one account per person and safety without surveillance. We only use your name from MitID if you choose to.",
     introMore: "At the foot of the page you can read why, and what we do with your information.",
@@ -109,13 +97,7 @@ export default defineMessages({
     badgeExplained: "Ilisarnaatit profilinni takutinneqarpoq oqaluttuarporlu piviusumik inuusutit.",
     verified: "Kinaassutsit uppernarsarneqarsimavoq",
     confirmedWithMitid: (date) => `MitID-imik uppernarsarneqarpoq · ${date}`,
-    removeExplained:
-      "Uppernarsagaajunnaarusukkuit uppernarsaaneq piiaqqissinnaavat. Ilisarnaat profilinnit peerneqassaaq, kingornalu MitID atorlugu uppernarsaaqqissinnaavutit — kontomi allamiluunniit.",
-    remove: "Uppernarsaaneq peeruk",
-    removing: "Peerneqarpoq…",
-    removeConfirmTitle: "MitID-imik uppernarsaanerit peerniarpiuk?",
-    removeConfirmBody: "Ilisarnaatit uppernarsagaq profilinnit peerneqassaaq. MitID atorlugu qaqugukkulluunniit uppernarsaaqqissinnaavutit.",
-    removeFailed: "Uppernarsaaneq peerneqarsinnaanngilaq. Misileeqqigit.",
+    moveViaSupport: "Skal dit MitID flyttes til en anden konto, så skriv til support@theta.dk.",
     intro:
       "Bekræft med MitID, at du er et rigtigt menneske. Det giver færre falske profiler, én konto per person og tryghed uden overvågning. Dit navn fra MitID bruger vi kun, hvis du selv vælger det.",
     introMore: "Sooq taamaaliortoqarnersoq paasissutissatillu sumut atornerigut quppernerup naanerani atuarsinnaavat.",
@@ -124,5 +106,5 @@ export default defineMessages({
     verifyWithMitid: "MitID atorlugu uppernarsaagit",
   },
   // Greenlandic not reviewed for the new wording yet: shown in Danish (OSO-1646).
-  klPending: ["intro"],
+  klPending: ["intro", "moveViaSupport"],
 });

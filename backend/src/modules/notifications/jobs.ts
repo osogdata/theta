@@ -10,7 +10,7 @@ import { withData, type DataContext } from "../../data/context.ts";
 import {
   authRepo,
   botTracesRepo,
-  cooldownsRepo,
+  supportActionsRepo,
   contentRepo,
   dailyStatsRepo,
   discoveryRepo,
@@ -2325,11 +2325,11 @@ export async function runPurgeExpiredDataJob(
         batchSize,
       ),
     ),
-    // drizzle/0193: a MitID identity unbound 30 days ago is forgotten (its move wait is over too).
+    // drizzle/0193, 0198: a MitID identity unbound 30 days ago is forgotten, and may verify a new account.
     mitidBindings: await drain((ctx) =>
-      cooldownsRepo.deleteUnboundMitidBindingsForJob(
+      supportActionsRepo.deleteUnboundMitidBindingsForJob(
         ctx,
-        new Date(now.getTime() - cooldownsRepo.MITID_MOVE_COOLDOWN_DAYS * 86_400_000),
+        new Date(now.getTime() - supportActionsRepo.MITID_BINDING_KEPT_DAYS * 86_400_000),
         batchSize,
       ),
     ),

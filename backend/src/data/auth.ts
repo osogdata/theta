@@ -21,7 +21,6 @@ import type { DataContext } from "./context.ts";
 import type { Privacy } from "./groups.ts";
 import type { Locale } from "../lib/i18n.ts";
 import type { Appearance } from "../lib/theme.ts";
-import { nameChangeAvailableAt } from "../modules/auth/name-cooldown.ts";
 
 /**
  * THE AUTH DOMAIN'S REPOSITORY — accounts, email tokens, invites, profiles,
@@ -176,13 +175,13 @@ export async function findUserByEmail(
  * person removes theirs (§1.7 — `null` clears). Each half is written only
  * when the caller sent it, so the two stay independently patchable.
  *
- * ONE CHANGE IN 30 DAYS (drizzle/0193). Changing a name the account already
- * had stamps `name_changed_at`, and another change before the wait is over
- * writes nothing and answers when it may: `{ availableAt }`. Naming an
- * unnamed account, or sending the name it already has, is not a change.
- * While a confirmed name is on, free text is refused: `{ verifiedNameOn }`.
+ * ONE FREE CHANGE PER ACCOUNT (drizzle/0198). Changing a name the account
+ * already had spends one of `users.name_changes_left`; with none left it
+ * writes nothing and answers `{ noChangesLeft }`. Naming an unnamed account,
+ * or sending the name it already has, is not a change. While a confirmed
+ * name is on, free text is refused: `{ verifiedNameOn }`.
  *
- * A change that stamps the wait answers `previous`: the name and the stamp
+ * A change that spends one answers `previous`: the name and the count
  * before it, which the caller mails as the change's "Fortryd" link
  * (`modules/users/name-undo.ts`, drizzle/0197).
  */
@@ -190,14 +189,13 @@ export async function setUserName(
   ctx: DataContext,
   userId: number,
   parts: { firstName?: string | null | undefined; lastName?: string | null | undefined },
-  now: Date = new Date(),
   options: { allowWhileVerified?: boolean } = {},
-): Promise<{ changed: boolean; previous?: PreviousName } | { availableAt: Date } | { verifiedNameOn: true }> {
+): Promise<{ changed: boolean; previous?: PreviousName } | { noChangesLeft: true } | { verifiedNameOn: true }> {
   const [current] = await ctx.tx
     .select({
       firstName: users.firstName,
       lastName: users.lastName,
-      nameChangedAt: users.nameChangedAt,
+      nameChangesLeft: users.nameChangesLeft,
       nameVerified: users.nameVerified,
     })
     .from(users)
@@ -206,7 +204,7 @@ export async function setUserName(
   if (!current) return { changed: false };
   const patch: { firstName?: string | null; lastName?: string | null } = {};
   // Compared as a reader sees them: a stored half with a stray space, or "",
-  // is the same name, and re-saving it must not spend the month's change.
+  // is the same name, and re-saving it must not spend the free change.
   const same = (a: string | null | undefined, b: string | null) => (a?.trim() || null) === (b?.trim() || null);
   if (parts.firstName !== undefined && !same(parts.firstName, current.firstName)) patch.firstName = parts.firstName;
   if (parts.lastName !== undefined && !same(parts.lastName, current.lastName)) patch.lastName = parts.lastName;
@@ -216,37 +214,34 @@ export async function setUserName(
   if (current.nameVerified && !options.allowWhileVerified) return { verifiedNameOn: true };
 
   const hadName = current.firstName != null || current.lastName != null;
-  if (hadName) {
-    const availableAt = nameChangeAvailableAt(current.nameChangedAt, now);
-    if (availableAt) return { availableAt };
-  }
+  if (hadName && current.nameChangesLeft <= 0) return { noChangesLeft: true };
   await ctx.tx
     .update(users)
-    .set({ ...patch, ...(hadName ? { nameChangedAt: now } : {}) })
+    .set({ ...patch, ...(hadName ? { nameChangesLeft: current.nameChangesLeft - 1 } : {}) })
     .where(eq(users.id, userId));
   forgetSessionsOf(ctx.tx, userId);
   if (!hadName) return { changed: true };
   return {
     changed: true,
-    previous: { firstName: current.firstName, lastName: current.lastName, nameChangedAt: current.nameChangedAt },
+    previous: { firstName: current.firstName, lastName: current.lastName, nameChangesLeft: current.nameChangesLeft },
   };
 }
 
-/** A shown name and the wait as they were before a change: what its undo puts back. */
+/** A shown name and the free changes left before a change: what its undo puts back. */
 export interface PreviousName {
   firstName: string | null;
   lastName: string | null;
-  nameChangedAt: Date | null;
+  nameChangesLeft: number;
 }
 
-/** `nameChangeAvailableAt` for this account, read from its row. */
-export async function nameChangeAvailableAtOf(ctx: DataContext, userId: number): Promise<Date | null> {
+/** How many free name changes this account has left (`Me.nameChangesLeft`). */
+export async function nameChangesLeftOf(ctx: DataContext, userId: number): Promise<number> {
   const [row] = await ctx.tx
-    .select({ at: users.nameChangedAt })
+    .select({ left: users.nameChangesLeft })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
-  return nameChangeAvailableAt(row?.at ?? null);
+  return row?.left ?? 0;
 }
 
 /**
@@ -420,8 +415,8 @@ export interface EmailTokenRow {
   lastName: string | null;
   /** An invite-only event's request note, used if the click lands as a request. */
   eventNote: string | null;
-  /** A 'name_undo' token's wait to put back (drizzle/0197); `firstName`/`lastName` are the name. */
-  prevNameChangedAt: Date | null;
+  /** A 'name_undo' token's free name changes before the change (drizzle/0198); `firstName`/`lastName` are the name. */
+  prevNameChangesLeft: number | null;
 }
 
 export async function createEmailToken(
@@ -442,8 +437,8 @@ export async function createEmailToken(
     firstName?: string | null;
     lastName?: string | null;
     eventNote?: string | null;
-    /** A name change's undo (drizzle/0197). */
-    prevNameChangedAt?: Date | null;
+    /** A name change's undo (drizzle/0198). */
+    prevNameChangesLeft?: number | null;
   },
 ): Promise<number> {
   const rows = await ctx.tx
@@ -479,7 +474,7 @@ export async function findSpendableEmailToken(
       firstName: emailTokens.firstName,
       lastName: emailTokens.lastName,
       eventNote: emailTokens.eventNote,
-      prevNameChangedAt: emailTokens.prevNameChangedAt,
+      prevNameChangesLeft: emailTokens.prevNameChangesLeft,
     })
     .from(emailTokens)
     .where(
@@ -1459,29 +1454,6 @@ export async function findUserIdByCprHash(
 }
 
 /**
- * The account a MitID identity verifies, as the takeover reads it (OSO-1606):
- * where to write to it, and whether its verification may be moved at all.
- * NOT MOVABLE from a suspended account: "one person, one account" means a
- * person Theta has shut out cannot carry their verification to a fresh one.
- * `null` for a deleted account.
- */
-export async function findMitidHolder(
-  ctx: DataContext,
-  userId: number,
-): Promise<{ email: string; locale: Locale | null; movable: boolean } | null> {
-  const rows = await ctx.tx
-    .select({
-      email: users.email,
-      locale: users.locale,
-      movable: sql<boolean>`(${users.suspendedTill} IS NULL OR ${users.suspendedTill} < now())`,
-    })
-    .from(users)
-    .where(and(eq(users.id, userId), isNull(users.deletedAt)))
-    .limit(1);
-  return rows[0] ?? null;
-}
-
-/**
  * AN UPSERT, AND IT HAS TO BE.
  *
  * This used to be a bare UPDATE on `user_profiles WHERE user_id = …`, which
@@ -1523,19 +1495,6 @@ export class CprAlreadyBoundError extends Error {
 const CPR_HASH_INDEX = "user_profiles_mitid_cpr_hash_key";
 
 /**
- * The identity moved to another account less than 30 days ago, and the
- * trigger on `user_profiles` (drizzle/0194) refused the bind. The routes'
- * pre-check gives the same refusal in the ordinary case; this is the race it
- * cannot see, where the other move committed between the check and the write.
- */
-export class MitidMoveCooldownError extends Error {
-  constructor() {
-    super("mitid moved to another account less than 30 days ago");
-    this.name = "MitidMoveCooldownError";
-  }
-}
-
-/**
  * THE CHAIN IS WALKED, not just the top error, because who wraps a driver
  * error is a fact about a dependency version rather than about this code:
  * drizzle re-throws the `postgres.js` error verbatim today and wraps it in a
@@ -1575,7 +1534,9 @@ export async function setMitidVerification(
     // Thrown from INSIDE the caller's transaction, which therefore rolls back
     // — the losing writer leaves nothing behind.
     if (isCprHashConflict(error)) throw new CprAlreadyBoundError();
-    if (checkViolationConstraint(error) === "mitid_move_cooldown") throw new MitidMoveCooldownError();
+    // The identity's binding row names another account, or a deleted one
+    // (drizzle/0198): it never moves, so the same refusal.
+    if (checkViolationConstraint(error) === "mitid_bound_elsewhere") throw new CprAlreadyBoundError();
     throw error;
   }
   forgetSessionsOf(ctx.tx, userId);
@@ -1586,41 +1547,6 @@ export async function setMitidVerification(
    * finish the flow at once, and it is the same value either way.
    */
   return verification.verifiedAt;
-}
-
-/**
- * UNBIND THE IDENTITY AGAIN — `DELETE /me/identity-verification` (OSO-566).
- *
- * A plain UPDATE and not the upsert above, because there is nothing to create:
- * an account with no profile row has no verification to clear, and inserting
- * an empty profile to say so would be a write with no reader.
- *
- * ALL THREE COLUMNS GO AT ONCE. `mitid_cpr_hash` is the one that matters —
- * while it is set, `user_profiles_mitid_cpr_hash_key` keeps that identity
- * bound to THIS account, so leaving it behind would mean the person had
- * "removed" their verification and still could not verify anywhere else.
- * `verified_at` alone is what the badge reads, and clearing only it would
- * leave a silently unusable identity behind it.
- *
- * THE PREDICATE NARROWS TO A ROW THAT ACTUALLY HOLDS SOMETHING, so an
- * unverified account writes nothing at all rather than re-writing three nulls
- * over three nulls. The route answers 204 either way — removing what is not
- * there is precisely what the caller asked for.
- */
-export async function clearMitidVerification(
-  ctx: DataContext,
-  userId: number,
-): Promise<void> {
-  await ctx.tx
-    .update(userProfiles)
-    .set({ verifiedAt: null, mitidCprHash: null, mitidUuid: null })
-    .where(
-      and(
-        eq(userProfiles.userId, userId),
-        sql`(${userProfiles.verifiedAt} IS NOT NULL OR ${userProfiles.mitidCprHash} IS NOT NULL)`,
-      ),
-    );
-  forgetSessionsOf(ctx.tx, userId);
 }
 
 // /api/v1 — INVITES (spec §2.5)

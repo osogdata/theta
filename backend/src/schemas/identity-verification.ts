@@ -161,9 +161,10 @@ export const GrantThetaVerificationBodySchema = z
   })
   .meta({ id: "GrantThetaVerificationBody" });
 
-/** The `verification` stanza of the admin's person card. */
-export const CooldownKindSchema = z.enum(["name", "mitid_move"]).meta({ id: "CooldownKind" });
+/** What Theta's support did for a person on /admin (drizzle/0198). */
+export const SupportActionKindSchema = z.enum(["name_change", "mitid_release"]).meta({ id: "SupportActionKind" });
 
+/** The `verification` stanza of the admin's person card. */
 export const AdminUserVerificationSchema = z
   .object({
     mitIdVerifiedAt: timestamp().nullable(),
@@ -180,36 +181,42 @@ export const AdminUserVerificationSchema = z
     /** Their open request for the meeting, if any. */
     request: VerificationRequestSchema.nullable(),
     /**
-     * The two 30-day waits (drizzle/0193): when the person may next change
-     * their name, and when their MitID may next move to another account.
-     * `null`: now. `resets`: staff lifting either early, newest first.
+     * The person's free name changes left (drizzle/0198): one per account,
+     * and "Giv et ekstra navneskift" adds one.
      */
-    cooldowns: z
-      .object({
-        nameAvailableAt: timestamp().nullable(),
-        mitidMoveAvailableAt: timestamp().nullable(),
-        resets: z.array(
-          z.object({
-            kind: CooldownKindSchema,
-            note: z.string(),
-            resetBy: AdminPersonSchema.pick({ id: true, name: true }).nullable(),
-            createdAt: timestamp(),
-          }),
-        ),
-      })
-      .meta({ id: "AdminUserCooldowns" }),
+    nameChangesLeft: z.number().int(),
+    /**
+     * The MitID this account holds (or last held) is barred by a staff
+     * suspension or deletion: "Frigiv MitID" is refused for it.
+     */
+    mitidBanned: z.boolean(),
+    /**
+     * Whether the account holds a MitID identity "Frigiv MitID" would free:
+     * bound now, or still named by its binding row.
+     */
+    mitidReleasable: z.boolean(),
+    /** What support did for the person (an extra name change, a released MitID), newest first, the last 20. */
+    supportLog: z.array(
+      z
+        .object({
+          kind: SupportActionKindSchema,
+          note: z.string().nullable(),
+          by: AdminPersonSchema.pick({ id: true, name: true }).nullable(),
+          createdAt: timestamp(),
+        })
+        .meta({ id: "AdminSupportAction" }),
+    ),
     /** The confirmed name, when on (drizzle/0196): the legal name and whose ID it was checked against. */
     verifiedName: VerifiedNameSchema.nullable(),
   })
   .meta({ id: "AdminUserVerification" });
 
-export const ResetCooldownBodySchema = z
+/** "Giv et ekstra navneskift" and "Frigiv MitID": why, kept with who did it. Optional. */
+export const SupportActionBodySchema = z
   .strictObject({
-    kind: CooldownKindSchema,
-    /** Why the wait is lifted: kept with who did it. */
-    note: z.string().trim().min(1).max(1000),
+    note: z.string().trim().max(1000).optional(),
   })
-  .meta({ id: "ResetCooldownBody" });
+  .meta({ id: "SupportActionBody" });
 
 export const VerificationAnnouncementSchema = z
   .object({

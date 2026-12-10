@@ -50,7 +50,12 @@ function startingPick(words: string[], current: { firstName?: string | null; las
  *    words, and the picker;
  *  - off, verified by Theta: Theta confirms the name from an ID, so text only;
  *  - on: the legal name and the shown one, "Skift viste navn" (the picker over
- *    the stored name, a name change with its 30-day wait) and "Slå fra".
+ *    the stored name, which spends the one free name change, drizzle/0198),
+ *    "Har du skiftet navn?" (MitID again: a NEW legal name is picked from for
+ *    free, the same one says so and is a re-pick), and "Slå fra" (free).
+ *
+ * With no free name change left (`Me.nameChangesLeft` 0) a re-pick is not
+ * offered: the words are shown read-only with where to ask for another.
  */
 export function VerifiedNameSection({ method }: { method: "mitid" | "theta" }) {
   const t = useT(m);
@@ -70,55 +75,70 @@ export function VerifiedNameSection({ method }: { method: "mitid" | "theta" }) {
     pick.reset();
   };
 
+  const changesLeft = me?.nameChangesLeft ?? 1;
+  // A re-pick spends the free change; turning on and a new legal name do not.
+  const repickHint = changesLeft > 0 ? t.nameChangeOnce : null;
+
   let body;
   if (offer) {
-    body = (
-      <NamePicker
-        words={offer.words}
-        start={startingPick(offer.words, undefined)}
-        pending={pick.isPending}
-        error={pick.isError ? errorText(pick.error, t.failed) : null}
-        onCancel={dropOffer}
-        onSave={(keep) =>
-          pick.mutate(
-            { token: offer.token, keep },
-            {
-              onSuccess: () => {
-                clearNameOffer();
-                setOffer(null);
-                setSaved(true);
+    const repick = offer.sameLegalName && !!verifiedName;
+    const notice = repick ? t.sameLegalName : verifiedName ? t.newLegalName : null;
+    body =
+      repick && changesLeft <= 0 ? (
+        <NoChangeLeft notice={notice} onClose={dropOffer} />
+      ) : (
+        <NamePicker
+          words={offer.words}
+          start={repick ? startingPick(offer.words, me ?? undefined) : startingPick(offer.words, undefined)}
+          notice={notice}
+          hint={repick ? repickHint : null}
+          pending={pick.isPending}
+          error={pick.isError ? errorText(pick.error, t.failed) : null}
+          onCancel={dropOffer}
+          onSave={(keep) =>
+            pick.mutate(
+              { token: offer.token, keep },
+              {
+                onSuccess: () => {
+                  clearNameOffer();
+                  setOffer(null);
+                  setSaved(true);
+                },
               },
-            },
-          )
-        }
-      />
-    );
+            )
+          }
+        />
+      );
   } else if (verifiedName && changing) {
     const words = legalNameWords(verifiedName.legalName);
-    body = (
-      <NamePicker
-        words={words}
-        start={startingPick(words, me ?? undefined)}
-        pending={pick.isPending}
-        // A re-pick inside the name's 30-day wait: the server's sentence has the date.
-        error={pick.isError ? errorText(pick.error, t.failed) : null}
-        onCancel={() => {
-          setChanging(false);
-          pick.reset();
-        }}
-        onSave={(keep) =>
-          pick.mutate(
-            { keep },
-            {
-              onSuccess: () => {
-                setChanging(false);
-                setSaved(true);
+    body =
+      changesLeft <= 0 ? (
+        <NoChangeLeft notice={null} onClose={() => setChanging(false)} />
+      ) : (
+        <NamePicker
+          words={words}
+          start={startingPick(words, me ?? undefined)}
+          hint={repickHint}
+          pending={pick.isPending}
+          // No free change left after all (another tab spent it): the server's sentence says so.
+          error={pick.isError ? errorText(pick.error, t.failed) : null}
+          onCancel={() => {
+            setChanging(false);
+            pick.reset();
+          }}
+          onSave={(keep) =>
+            pick.mutate(
+              { keep },
+              {
+                onSuccess: () => {
+                  setChanging(false);
+                  setSaved(true);
+                },
               },
-            },
-          )
-        }
-      />
-    );
+            )
+          }
+        />
+      );
   } else if (verifiedName) {
     body = (
       <div className="space-y-3">
@@ -158,6 +178,14 @@ export function VerifiedNameSection({ method }: { method: "mitid" | "theta" }) {
             {t.turnOff}
           </Button>
         </div>
+        {/* A new legal name (marriage, a name change) is picked from for free; MitID again tells. */}
+        {method === "mitid" && (
+          <p className="text-sm">
+            <Link href={NAME_MITID_HREF} className="text-primary underline underline-offset-2 hover:no-underline">
+              {t.reverify}
+            </Link>
+          </p>
+        )}
         <ConfirmDialog
           open={confirmingOff}
           title={t.turnOffTitle}
@@ -217,9 +245,15 @@ export function NamePicker({
   onSave,
   onCancel,
   cancelLabel,
+  notice = null,
+  hint = null,
 }: {
   words: string[];
   start: number[];
+  /** Above the words: what MitID showed ("det samme som før", a new name). */
+  notice?: string | null;
+  /** Under the intro: the one free name change, when this pick spends it. */
+  hint?: string | null;
   pending: boolean;
   error: string | null;
   onSave: (keep: number[]) => void;
@@ -251,7 +285,13 @@ export function NamePicker({
         if (valid && !pending) onSave(keep);
       }}
     >
+      {notice && (
+        <p role="status" className="text-sm text-foreground">
+          {notice}
+        </p>
+      )}
       <p className="text-sm text-muted-foreground">{t.pickerIntro}</p>
+      {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
       <ul aria-label={t.pickerWords} className="flex flex-wrap gap-2">
         {words.map((word, i) => {
           const on = kept.has(i);
@@ -310,5 +350,23 @@ export function NamePicker({
         </Button>
       </div>
     </form>
+  );
+}
+
+/** No free name change left: what MitID showed, if anything, and where to ask for another. */
+function NoChangeLeft({ notice, onClose }: { notice: string | null; onClose: () => void }) {
+  const t = useT(m);
+  return (
+    <div className="space-y-3">
+      {notice && (
+        <p role="status" className="text-sm text-foreground">
+          {notice}
+        </p>
+      )}
+      <p className="text-sm text-foreground">{t.nameChangeUsed}</p>
+      <Button type="button" variant="ghost" onClick={onClose}>
+        {t.cancel}
+      </Button>
+    </div>
   );
 }

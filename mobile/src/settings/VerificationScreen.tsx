@@ -10,10 +10,9 @@ import { ApiError } from "../dm/transport";
 import { useIntlTag, useT } from "../i18n";
 import settings from "../i18n/messages/settings";
 import m from "../i18n/messages/settings2";
-import { profileKey, useProfile } from "../profile/hooks";
+import { useProfile } from "../profile/hooks";
 import { useShell } from "../shell/Shell";
 import { SettingsTabs } from "./SettingsTabs";
-import { useConfirm } from "../ui/confirm";
 import { MitidTroubleSection } from "./MitidTrouble";
 import { ConfirmedNameSection } from "./ConfirmedName";
 import { useNameOffer } from "./mitid";
@@ -33,7 +32,8 @@ import { useToast } from "../ui/Toast";
 /**
  * Verificering (next-app/app/indstillinger/verificering/page.tsx). Verifying
  * runs MitID in the system's auth session (./mitid.ts, OSO-846), which
- * refreshes the profile when it succeeds; removing it is one call.
+ * refreshes the profile when it succeeds. A MitID is never removed or moved
+ * here (drizzle/0198): the page says to write to support.
  * The status is on the profile document (`mitIdVerifiedAt`), not on /me.
  *
  * VERIFICATION IS REQUIRED TO TAKE PART (OSO-1577). Once the server names a
@@ -52,8 +52,6 @@ export function VerificationScreen() {
   const tm = useT(m);
   const ts = useT(settings);
   const intlTag = useIntlTag();
-  const { confirm } = useConfirm();
-  const [removing, setRemoving] = useState(false);
   const profile = useProfile(me?.id ?? 0);
   const tv = useT(v);
   const tdm = useT(dm);
@@ -137,24 +135,6 @@ export function VerificationScreen() {
   // A server from before the rule has no such document (404): the page is as it was. Any other failure is said.
   const statusFailed = mine.isError && !(mine.error instanceof ApiError && mine.error.status === 404);
 
-  const remove = () =>
-    confirm(
-      tm.removeConfirmTitle,
-      tm.removeConfirmBody,
-      tm.remove,
-      async () => {
-        setRemoving(true);
-        try {
-          await api.removeIdentityVerification();
-          await qc.invalidateQueries({ queryKey: profileKey(me.id) });
-        } catch {
-          toast(tm.removeFailed);
-        } finally {
-          setRemoving(false);
-        }
-      },
-    );
-
   return (
     <ListScreen dockSpace={dockSpace}>
       <Stack.Screen options={{ title: ts.title }} />
@@ -174,9 +154,8 @@ export function VerificationScreen() {
             />
           </Section>
           {confirmedName}
-          <Section footer={tm.removeExplained}>
-            <ButtonRow label={removing ? tm.removing : tm.remove} destructive busy={removing} onPress={remove} />
-          </Section>
+          {/* A member does not remove their MitID (drizzle/0198): support moves it. */}
+          <Section footer={tm.moveViaSupport} />
         </>
       ) : (
         <>

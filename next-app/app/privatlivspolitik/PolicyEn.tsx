@@ -54,9 +54,9 @@ export function PolicyEn({ updated }: { updated: string }) {
               Name, email, password (stored as a hash we cannot read), profile
               and cover picture, description, and the area you live in, if you
               fill it in yourself. So you can log in and take part. We also
-              store when you last changed your name, as you can change it once
-              a month. When you change your name, we keep your previous name
-              for 30 days, so you can undo the change from the email we send.
+              store whether you have used your one free name change. When you
+              change your name, we keep your previous name for 30 days, so you
+              can undo the change from the email we send.
             </Item>
             <Item basisLabel={basis} title="What you share" basis="contract">
               Posts, comments, messages, reactions, polls, event sign-ups,
@@ -75,10 +75,10 @@ export function PolicyEn({ updated }: { updated: string }) {
               id the MitID service gives you, a one-way code (hash) of it, so
               the same person cannot verify several accounts, and when you were
               verified. We read your date of birth from MitID to check that you
-              are 18 or older, but we do not store it. A MitID can move to
-              another account once a month, so we also store which account the
-              code was last on and when it last moved. You can remove the
-              verification yourself under Settings → Verification.
+              are 18 or older, but we do not store it. A MitID belongs to the
+              account it verified, so we also store which account the code
+              belongs to. If your MitID needs to move to another account, write
+              to support@theta.dk.
             </Item>
             <Item
               basisLabel={basis}
@@ -91,9 +91,9 @@ export function PolicyEn({ updated }: { updated: string }) {
               verification meeting. Your shown name is one of your first names
               and a later name. Everyone who is logged in sees a blue badge by
               your name and your full name on your profile. We store the name
-              while Confirmed name is on. If you turn it off, remove your MitID
-              verification, or a verification from Theta is withdrawn, we
-              delete it at once.
+              while Confirmed name is on. If you turn it off, support moves your
+              MitID to another account, or a verification from Theta is
+              withdrawn, we delete it at once.
             </Item>
             <Item
               basisLabel={basis}
@@ -341,12 +341,11 @@ export function PolicyEn({ updated }: { updated: string }) {
               <strong>Confirmed name:</strong> while it is on.
             </li>
             <li>
-              <strong>MitID information:</strong> until you remove the
-              verification. The code and when your MitID last moved, for 30
-              days after that, so the wait before it can move again holds. The
-              same if you delete your account: we then keep them for 30 days,
-              tied to no account, so the wait cannot be dodged by deleting the
-              account and making a new one.
+              <strong>MitID information:</strong> as long as your account
+              exists, and until support moves your MitID to another account. If
+              you delete your account, we keep the code for 30 days, tied to no
+              account, so it cannot be used on a new account straight away, and
+              then we delete it.
             </li>
             <li>
               <strong>Verification without MitID:</strong> the request, until it

@@ -49,7 +49,7 @@ import {
   UserSearchResultSchema,
 } from "../../schemas/user.ts";
 import { cookieLocale } from "../../http/locale.ts";
-import { DEFAULT_LOCALE, formatWhen, t, withLocale } from "../../lib/i18n.ts";
+import { DEFAULT_LOCALE, t, withLocale } from "../../lib/i18n.ts";
 import { syncBadge } from "../../modules/notifications/badge-sync.ts";
 import { mailNameUndo } from "../../modules/users/name-undo.ts";
 import userMessages from "../../messages/users.ts";
@@ -471,8 +471,9 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       "the full `Me` document, so the settings screens splice instead of " +
       "refetching. Editing SOMEBODY ELSE'S profile has no route at all: the " +
       "legacy platform-admin path is deliberately not replaced. Changing a " +
-      "name the account already had starts the 30-day name wait (`409` " +
-      "inside it) and mails the account a link that undoes the change " +
+      "name the account already had spends its one free name change " +
+      "(`Me.nameChangesLeft`, drizzle/0198; `422` with none left) and mails " +
+      "the account a link that undoes the change and gives it back " +
       "(`POST /name-changes/undo`); naming an unnamed account does neither.",
     schema: { body: UpdateMeBodySchema },
     response: { data: MeSchema },
@@ -561,12 +562,9 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
               firstName: body.firstName,
               lastName: body.lastName,
             });
-            // Once in 30 days (`Me.nameChangeAvailableAt`); the whole patch is refused.
-            if ("availableAt" in named) {
-              throw new Problem("conflict", {
-                message: t(userMessages).nameChangeCooldown(formatWhen(named.availableAt)),
-                expected: true,
-              });
+            // One free change per account (`Me.nameChangesLeft`); the whole patch is refused.
+            if ("noChangesLeft" in named) {
+              throw new Problem("validationFailed", { message: t(userMessages).nameChangeUsed, expected: true });
             }
             if ("verifiedNameOn" in named) {
               throw new Problem("validationFailed", {

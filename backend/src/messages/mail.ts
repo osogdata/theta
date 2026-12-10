@@ -148,12 +148,6 @@ export default defineMessages({
     emailChangeFine:
       "Har du ikke bedt om det, kan du roligt ignorere denne e-mail. Intet ændres uden koden.",
 
-    mitidMovedSubject: "Din MitID-verificering på Theta er flyttet",
-    mitidMovedHeading: "Din verificering er flyttet",
-    mitidMovedBody:
-      "MitID-verificeringen på denne Theta-konto er flyttet til en anden konto. Det er sket med det " +
-      "samme MitID, som kontoen blev verificeret med. Denne konto er derfor ikke længere verificeret.",
-    mitidMovedNotYou: "Var det ikke dig, der flyttede verificeringen, så skriv til support@theta.dk.",
     contentRemovedSubject: (isComment: boolean): string =>
       isComment ? "Theta har fjernet din kommentar" : "Theta har fjernet dit opslag",
     contentRemovedHeading: (isComment: boolean, removal: string) =>
@@ -182,7 +176,8 @@ export default defineMessages({
     nameChangedBody: (from: string, to: string) => `Dit navn på Theta er ændret fra ${from} til ${to}.`,
     nameChangedVerifiedOffBody: (to: string) => `Bekræftet navn er slået fra, og dit navn er nu ${to}.`,
     nameChangedNotYou:
-      "Var det ikke dig? Så kan du fortryde ændringen. Det tæller ikke med i de 30 dage, før du kan skifte navn igen.",
+      "Var det ikke dig? Så kan du fortryde ændringen. Så får du også dit navneskift tilbage.",
+    nameChangedNotYouOff: "Var det ikke dig? Så kan du fortryde ændringen.",
     nameChangedCta: "Fortryd ændringen",
     nameChangedFine: "Linket virker i 30 dage, eller indtil du skifter navn igen.",
 
@@ -395,12 +390,6 @@ export default defineMessages({
     emailChangeFine:
       "If you didn't ask for this, you can safely ignore this email. Nothing changes without the code.",
 
-    mitidMovedSubject: "Your MitID verification on Theta has been moved",
-    mitidMovedHeading: "Your verification has been moved",
-    mitidMovedBody:
-      "The MitID verification on this Theta account has been moved to another account. It was done with " +
-      "the same MitID the account was verified with. This account is therefore no longer verified.",
-    mitidMovedNotYou: "If you didn't move the verification, write to support@theta.dk.",
     contentRemovedSubject: (isComment) => (isComment ? "Theta has removed your comment" : "Theta has removed your post"),
     contentRemovedHeading: (isComment, removal) =>
       `${isComment ? "Your comment" : "Your post"} has been ${removal === "deleted" ? "deleted" : "hidden"}`,
@@ -426,7 +415,8 @@ export default defineMessages({
     nameChangedBody: (from, to) => `Your name on Theta has been changed from ${from} to ${to}.`,
     nameChangedVerifiedOffBody: (to) => `Confirmed name has been turned off, and your name is now ${to}.`,
     nameChangedNotYou:
-      "Wasn't it you? Then you can undo the change. It doesn't count towards the 30 days before you can change your name again.",
+      "Wasn't it you? Then you can undo the change. You also get your name change back.",
+    nameChangedNotYouOff: "Wasn't it you? Then you can undo the change.",
     nameChangedCta: "Undo the change",
     nameChangedFine: "The link works for 30 days, or until you change your name again.",
 
@@ -667,12 +657,6 @@ export default defineMessages({
     emailChangeFine:
       "Qinnuteqarsimanngikkuit e-mail una soqutiginnginnarsinnaavat. Kodi atorneqanngippat allannguuteqassanngilaq.",
 
-    mitidMovedSubject: "Theta-mi MitID-ikkut uppernarsaanerit nuunneqarpoq",
-    mitidMovedHeading: "Uppernarsaanerit nuunneqarpoq",
-    mitidMovedBody:
-      "Theta-mi kontomi uani MitID-ikkut uppernarsaaneq kontomut allamut nuunneqarpoq. MitID kontop uppernarsarneqarnerani " +
-      "atorneqartoq taannarpiaq atorlugu nuunneqarpoq. Taamaattumik konto una uppernarsagaajunnaarpoq.",
-    mitidMovedNotYou: "Uppernarsaaneq illit nuussimanngikkukku uunga allagit: support@theta.dk.",
     contentRemovedSubject: (isComment) => (isComment ? "Theta-p oqaaseqaatit peerpaa" : "Theta-p allagarsiussat peerpaa"),
     contentRemovedHeading: (isComment, removal) =>
       `${isComment ? "Oqaaseqaatit" : "Allagarsiussat"} ${removal === "deleted" ? "peerneqarpoq" : "isertorneqarpoq"}`,
@@ -699,7 +683,8 @@ export default defineMessages({
     nameChangedBody: (from, to) => `Dit navn på Theta er ændret fra ${from} til ${to}.`,
     nameChangedVerifiedOffBody: (to) => `Bekræftet navn er slået fra, og dit navn er nu ${to}.`,
     nameChangedNotYou:
-      "Var det ikke dig? Så kan du fortryde ændringen. Det tæller ikke med i de 30 dage, før du kan skifte navn igen.",
+      "Var det ikke dig? Så kan du fortryde ændringen. Så får du også dit navneskift tilbage.",
+    nameChangedNotYouOff: "Var det ikke dig? Så kan du fortryde ændringen.",
     nameChangedCta: "Fortryd ændringen",
     nameChangedFine: "Linket virker i 30 dage, eller indtil du skifter navn igen.",
 
@@ -778,8 +763,7 @@ export default defineMessages({
     "conversationLinkActivationBody", "conversationLinkActivationSubject",
     "contentRemovedBody", "contentRemovedCategory", "contentRemovedCta", "contentRemovedExcerpt", "contentRemovedHeading", "contentRemovedNote", "contentRemovedReply", "contentRemovedSubject",
     "conversationLinkExistingBody", "conversationLinkExistingCta", "conversationLinkExistingFine",
-    "conversationLinkExistingSubject", "loginBody", "loginFine", "mitidMovedBody",
-    "mitidMovedHeading", "mitidMovedNotYou", "mitidMovedSubject",
+    "conversationLinkExistingSubject", "loginBody", "loginFine",
     "verificationAnnouncementPassedAdmins", "verificationAnnouncementPassedBody",
     "verificationAnnouncementPassedHeading", "verificationAnnouncementPassedSubject",
     "staffDmReportBody",
@@ -792,6 +776,6 @@ export default defineMessages({
     "signupCodeBody",
     "signupCodeSubject", "signupCodeTrouble", "signupCodeHelp",
     "nameChangedSubject", "nameChangedHeading", "nameChangedBody", "nameChangedVerifiedOffBody",
-    "nameChangedNotYou", "nameChangedCta", "nameChangedFine",
+    "nameChangedNotYou", "nameChangedNotYouOff", "nameChangedCta", "nameChangedFine",
   ],
 });

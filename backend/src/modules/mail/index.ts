@@ -70,7 +70,6 @@ export {
   buildEmailChangeCodeEmail,
   buildEmailChangedEmail,
   buildNameChangedEmail,
-  buildMitidMovedEmail,
   chat,
   cta,
   escapeHtml,

@@ -16,15 +16,18 @@ import { installMailOutbox, restoreMailOutbox, type MailOutbox } from "./mail-he
  *
  * Pinned: MitID's legal name comes back as words and a sealed token, for
  * THIS account's own identity only, and nothing is stored until the pick is
- * saved; the shown name is a word and a later word; turning on starts no
- * wait, re-picking and turning off do; free text is refused while on; the
- * legal name goes with its MitID (unbind, takeover) or Theta grant (revoke);
- * staff confirm a Theta-verified person's name; every name carries the flag,
- * and the legal name is only on the profile and `Me`.
+ * saved; the shown name is a word and a later word; turning on and off is
+ * free, re-picking spends the one free name change (drizzle/0198); MitID run
+ * again while on puts a NEW legal name under it for free, and says so when the
+ * name is the same; free text is refused while on; the legal name goes with
+ * its MitID (support's release) or Theta grant (revoke); staff confirm a
+ * Theta-verified person's name, for free; every name carries the flag, and
+ * the legal name is only on the profile and `Me`.
  *
  * And "Fortryd" (drizzle/0197): every real name change mails the account a
- * link that puts the name and the wait back and signs every session out;
- * naming an unnamed account and turning the confirmed name on mail nothing.
+ * link that puts the name back, gives the change back (never more than
+ * before) and signs every session out; naming an unnamed account and turning
+ * the confirmed name on mail nothing.
  */
 
 const CLIENT = { "x-theta-client": "theta-test/1.0" };
@@ -99,9 +102,9 @@ const offer = (userId: number, sub: string, claims?: Record<string, unknown>) =>
   call("POST", "/me/verified-name/mitid", userId, { idToken: idToken(sub, claims) });
 
 async function nameOf(userId: number) {
-  const [row] = await admin<{ first_name: string | null; last_name: string | null; name_verified: boolean; name_changed_at: Date | null }[]>`
-    SELECT first_name, last_name, name_verified, name_changed_at FROM users WHERE id = ${userId}`;
-  return row!;
+  const [row] = await admin<{ first_name: string | null; last_name: string | null; name_verified: boolean; name_changes_left: number }[]>`
+    SELECT first_name, last_name, name_verified, name_changes_left FROM users WHERE id = ${userId}`;
+  return { ...row!, name_changes_left: Number(row!.name_changes_left) };
 }
 async function legalNameOf(userId: number): Promise<string | null> {
   const [row] = await admin<{ legal_name: string }[]>`SELECT legal_name FROM verified_names WHERE user_id = ${userId}`;
@@ -167,11 +170,13 @@ describe("words and picks", () => {
     expect(openVerifiedName("other", token)).toBeNull();
     expect(openVerifiedName("s", token.slice(0, -2) + "xx")).toBeNull();
     expect(openVerifiedName("s", token, Date.now() + 11 * 60_000)).toBeNull();
+    const renamed = sealVerifiedName("s", { userId: 7, legalName: "A C", newLegalName: true });
+    expect(openVerifiedName("s", renamed)).toEqual({ userId: 7, legalName: "A C", newLegalName: true });
   });
 });
 
 describe("turning a confirmed name on with MitID", () => {
-  it("stores nothing until the pick, then shows the kept words with no wait", async () => {
+  it("stores nothing until the pick, then shows the kept words for free", async () => {
     const user = await createUser({ name: "Ditlev Testesen" });
     const sub = `vn-${randomUUID()}`;
     expect((await verify(user.id, sub)).statusCode).toBe(201);
@@ -179,12 +184,13 @@ describe("turning a confirmed name on with MitID", () => {
     expect(got.statusCode, got.body).toBe(201);
     expect(await legalNameOf(user.id)).toBeNull();
 
-    const { token } = JSON.parse(got.body).data as { token: string };
+    const { token, sameLegalName } = JSON.parse(got.body).data as { token: string; sameLegalName: boolean };
+    expect(sameLegalName).toBe(false);
     expect((await put(user.id, { token, keep: [2, 1] })).statusCode).toBe(422);
     const on = await put(user.id, { token, keep: [0, 1, 2] });
     expect(on.statusCode, on.body).toBe(200);
     expect(JSON.parse(on.body).data).toEqual({ legalName: "Ditlev Von Testesen", source: "mitid" });
-    expect(await nameOf(user.id)).toMatchObject({ first_name: "Ditlev Von", last_name: "Testesen", name_verified: true, name_changed_at: null });
+    expect(await nameOf(user.id)).toMatchObject({ first_name: "Ditlev Von", last_name: "Testesen", name_verified: true, name_changes_left: 1 });
   });
 
   it("refuses another identity's token, an account with no MitID, another account's token, and a name of one word", async () => {
@@ -219,7 +225,7 @@ describe("\"Verificér med navn\": one MitID for both", () => {
 
     const on = await put(user.id, { token: data.nameOffer!.token, keep: [0, 2] });
     expect(on.statusCode, on.body).toBe(200);
-    expect(await nameOf(user.id)).toMatchObject({ first_name: "Ditlev", last_name: "Testesen", name_verified: true, name_changed_at: null });
+    expect(await nameOf(user.id)).toMatchObject({ first_name: "Ditlev", last_name: "Testesen", name_verified: true, name_changes_left: 1 });
   });
 
   it("offers nothing without withName, and still verifies when the name is missing or one word", async () => {
@@ -239,54 +245,92 @@ describe("\"Verificér med navn\": one MitID for both", () => {
     expect(JSON.parse(missing.body).data.nameOffer).toBeNull();
   });
 
-  it("carries the name through a takeover, and offers it only once the move is made", async () => {
+  it("offers no name for a MitID bound to another account, and binds nothing", async () => {
     const sub = `vn-${randomUUID()}`;
     const old = await createUser();
     expect((await verify(old.id, sub)).statusCode).toBe(201);
     const fresh = await createUser();
     const refused = await verifyWithName(fresh.id, sub);
     expect(refused.statusCode, refused.body).toBe(409);
-    const body = JSON.parse(refused.body) as { error: { takeover?: { token: string } } };
-    expect(JSON.stringify(body)).not.toContain("Testesen");
-    const moved = await call("POST", "/me/identity-verification/takeover", fresh.id, { token: body.error.takeover!.token });
-    expect(moved.statusCode, moved.body).toBe(201);
-    expect(JSON.parse(moved.body).data.nameOffer?.words).toEqual(["Ditlev", "Von", "Testesen"]);
+    expect(refused.body).not.toContain("Testesen");
+    expect(JSON.parse(refused.body).error.takeover).toBeUndefined();
+    expect(await legalNameOf(fresh.id)).toBeNull();
   });
 });
 
 describe("while a confirmed name is on", () => {
-  it("refuses free text, lets other words be picked once in 30 days, and turning off starts the wait", async () => {
+  it("refuses free text, lets other words be picked with the one free change, and turning off is free", async () => {
     const { user } = await confirmedPerson();
     const free = await call("PATCH", "/me", user.id, { firstName: "Hr" });
     expect(free.statusCode).toBe(422);
+    expect((await nameOf(user.id)).name_changes_left).toBe(1);
 
     const repicked = await put(user.id, { keep: [0, 2] });
     expect(repicked.statusCode, repicked.body).toBe(200);
-    expect(await nameOf(user.id)).toMatchObject({ first_name: "Ditlev", last_name: "Testesen" });
-    expect((await put(user.id, { keep: [0, 1] })).statusCode).toBe(409);
+    expect(await nameOf(user.id)).toMatchObject({ first_name: "Ditlev", last_name: "Testesen", name_changes_left: 0 });
+    // PATCH /me and the re-pick share the one change.
+    const again = await put(user.id, { keep: [0, 1] });
+    expect(again.statusCode).toBe(422);
+    expect(JSON.parse(again.body).error.message).toContain("gratis navneskift");
 
-    await admin`UPDATE users SET name_changed_at = NULL WHERE id = ${user.id}`;
     expect((await call("DELETE", "/me/verified-name", user.id)).statusCode).toBe(204);
     const off = await nameOf(user.id);
-    expect(off).toMatchObject({ first_name: "Ditlev", last_name: "Testesen", name_verified: false });
-    expect(off.name_changed_at).not.toBeNull();
+    expect(off).toMatchObject({ first_name: "Ditlev", last_name: "Testesen", name_verified: false, name_changes_left: 0 });
     expect(await legalNameOf(user.id)).toBeNull();
     expect((await put(user.id, { keep: [0, 1] })).statusCode).toBe(422);
   });
 
-  it("goes with its MitID: unbound or taken over, the legal name is deleted and the shown name kept", async () => {
+  it("goes with its MitID: released by support, the legal name is deleted and the shown name kept", async () => {
     const { user } = await confirmedPerson();
-    expect((await call("DELETE", "/me/identity-verification", user.id)).statusCode).toBe(204);
+    const released = await call("POST", `/admin/users/${user.id}/mitid-release`, staff.id, {});
+    expect(released.statusCode, released.body).toBe(201);
     expect(await legalNameOf(user.id)).toBeNull();
-    expect(await nameOf(user.id)).toMatchObject({ first_name: "Von", last_name: "Testesen", name_verified: false, name_changed_at: null });
+    expect(await nameOf(user.id)).toMatchObject({ first_name: "Von", last_name: "Testesen", name_verified: false, name_changes_left: 1 });
+  });
+});
 
-    const second = await confirmedPerson();
-    const taker = await createUser();
-    const refused = await verify(taker.id, second.sub);
-    const token = JSON.parse(refused.body).error.takeover.token as string;
-    expect((await call("POST", "/me/identity-verification/takeover", taker.id, { token })).statusCode).toBe(201);
-    expect(await legalNameOf(second.user.id)).toBeNull();
-    expect((await nameOf(second.user.id)).name_verified).toBe(false);
+describe("MitID again while on: \"Har du skiftet navn?\"", () => {
+  const renamed = { birthdate: "1980-01-01", name: "Ditlev Von Nyborg" };
+
+  it("puts a new legal name under it, and the pick is free", async () => {
+    const { user, sub } = await confirmedPerson();
+    await admin`UPDATE users SET name_changes_left = 0 WHERE id = ${user.id}`;
+    const got = await offer(user.id, sub, renamed);
+    expect(got.statusCode, got.body).toBe(201);
+    const data = JSON.parse(got.body).data as { token: string; words: string[]; sameLegalName: boolean };
+    expect(data).toMatchObject({ words: ["Ditlev", "Von", "Nyborg"], sameLegalName: false });
+
+    const picked = await put(user.id, { token: data.token, keep: [0, 2] });
+    expect(picked.statusCode, picked.body).toBe(200);
+    expect(JSON.parse(picked.body).data).toEqual({ legalName: "Ditlev Von Nyborg", source: "mitid" });
+    expect(await nameOf(user.id)).toMatchObject({ first_name: "Ditlev", last_name: "Nyborg", name_verified: true, name_changes_left: 0 });
+  });
+
+  it("says when MitID's name is the same, spacing aside, and the re-pick then spends the change", async () => {
+    const { user, sub } = await confirmedPerson();
+    const got = await offer(user.id, sub, { birthdate: "1980-01-01", name: " Ditlev  Von Testesen " });
+    expect(got.statusCode, got.body).toBe(201);
+    const data = JSON.parse(got.body).data as { token: string; sameLegalName: boolean };
+    expect(data.sameLegalName).toBe(true);
+
+    expect((await put(user.id, { token: data.token, keep: [0, 2] })).statusCode).toBe(200);
+    expect(await nameOf(user.id)).toMatchObject({ first_name: "Ditlev", last_name: "Testesen", name_changes_left: 0 });
+    expect(await legalNameOf(user.id)).toBe("Ditlev Von Testesen");
+
+    const { token } = JSON.parse((await offer(user.id, sub)).body).data as { token: string };
+    const refused = await put(user.id, { token, keep: [1, 2] });
+    expect(refused.statusCode).toBe(422);
+    expect(JSON.parse(refused.body).error.message).toContain("gratis navneskift");
+  });
+
+  it("does not trust a token whose new name was already put under it", async () => {
+    const { user, sub } = await confirmedPerson();
+    const first = JSON.parse((await offer(user.id, sub, renamed)).body).data as { token: string };
+    const second = JSON.parse((await offer(user.id, sub, renamed)).body).data as { token: string };
+    expect((await put(user.id, { token: first.token, keep: [0, 2] })).statusCode).toBe(200);
+    await admin`UPDATE users SET name_changes_left = 0 WHERE id = ${user.id}`;
+    // The same new name is not new any more: a re-pick, with no change left.
+    expect((await put(user.id, { token: second.token, keep: [1, 2] })).statusCode).toBe(422);
   });
 });
 
@@ -307,10 +351,12 @@ describe("a Theta-verified person's name, typed by staff", () => {
     const set = await call("PUT", route, staff.id, { legalName: " Bo  Erik Hansen " });
     expect(set.statusCode, set.body).toBe(200);
     expect(JSON.parse(set.body).data.verifiedName).toEqual({ legalName: "Bo Erik Hansen", source: "theta" });
-    expect(await nameOf(person.id)).toMatchObject({ first_name: "Bo", last_name: "Hansen", name_verified: true });
+    // Free: staff setting it spends none of the person's changes.
+    expect(await nameOf(person.id)).toMatchObject({ first_name: "Bo", last_name: "Hansen", name_verified: true, name_changes_left: 1 });
 
-    // The person picks other words themself.
+    // The person picks other words themself, with their one change.
     expect((await put(person.id, { keep: [1, 2] })).statusCode).toBe(200);
+    expect((await nameOf(person.id)).name_changes_left).toBe(0);
 
     expect((await call("DELETE", `/admin/users/${person.id}/theta-verification`, staff.id)).statusCode).toBe(200);
     expect(await legalNameOf(person.id)).toBeNull();
@@ -340,9 +386,9 @@ describe("what others see", () => {
 });
 
 describe("a name change can be undone from its mail (drizzle/0197)", () => {
-  it("mails the old and the new name, and the undo puts the name back with no wait, so a change is allowed again", async () => {
+  it("mails the old and the new name, and the undo puts the name back and gives the change back", async () => {
     const user = await createUser({ name: "Bo Hansen" });
-    expect((await nameOf(user.id)).name_changed_at).toBeNull();
+    expect((await nameOf(user.id)).name_changes_left).toBe(1);
 
     expect((await call("PATCH", "/me", user.id, { firstName: "Prank" })).statusCode).toBe(200);
     const mails = nameMails(user.email);
@@ -350,8 +396,9 @@ describe("a name change can be undone from its mail (drizzle/0197)", () => {
     expect(mails[0]!.subject).toBe("Dit navn på Theta er ændret");
     expect(mails[0]!.text).toContain("Dit navn på Theta er ændret fra Bo Hansen til Prank Hansen.");
     expect(mails[0]!.text).toContain("Fortryd ændringen");
-    // The wait has started: the owner cannot simply change it back.
-    expect((await call("PATCH", "/me", user.id, { firstName: "Bo" })).statusCode).toBe(409);
+    expect(mails[0]!.text).toContain("Så får du også dit navneskift tilbage.");
+    // The change is spent: the owner cannot simply change it back.
+    expect((await call("PATCH", "/me", user.id, { firstName: "Bo" })).statusCode).toBe(422);
 
     const token = undoTokenOf(user.email);
     // Stored hashed, like every mailed link.
@@ -365,29 +412,27 @@ describe("a name change can be undone from its mail (drizzle/0197)", () => {
     const res = await undo(token);
     expect(res.statusCode, res.body).toBe(200);
     expect(JSON.parse(res.body).data).toEqual({ firstName: "Bo", lastName: "Hansen", verifiedNameOff: false });
-    expect(await nameOf(user.id)).toMatchObject({ first_name: "Bo", last_name: "Hansen", name_changed_at: null });
+    expect(await nameOf(user.id)).toMatchObject({ first_name: "Bo", last_name: "Hansen", name_changes_left: 1 });
 
     // It did not count: the owner may change the name now.
     expect((await call("PATCH", "/me", user.id, { firstName: "Bodil" })).statusCode).toBe(200);
+    expect((await nameOf(user.id)).name_changes_left).toBe(0);
   });
 
-  it("puts back the wait that ran before the change, not none", async () => {
+  it("never gives back more than the account had before the change", async () => {
     const user = await createUser({ name: "Bo Hansen" });
-    const earlier = new Date(Date.now() - 40 * 86_400_000);
-    await admin`UPDATE users SET name_changed_at = ${earlier} WHERE id = ${user.id}`;
     expect((await call("PATCH", "/me", user.id, { lastName: "Prank" })).statusCode).toBe(200);
-
+    // Support gave one more in the meantime: the undo adds nothing to it.
+    expect((await call("POST", `/admin/users/${user.id}/name-changes`, staff.id, {})).statusCode).toBe(201);
     expect((await undo(undoTokenOf(user.email))).statusCode).toBe(200);
-    const after = await nameOf(user.id);
-    expect(after).toMatchObject({ first_name: "Bo", last_name: "Hansen" });
-    expect(after.name_changed_at?.getTime()).toBe(earlier.getTime());
+    expect(await nameOf(user.id)).toMatchObject({ first_name: "Bo", last_name: "Hansen", name_changes_left: 1 });
   });
 
   it("works for the newest change only, once, and not after it runs out", async () => {
     const user = await createUser({ name: "Bo Hansen" });
     expect((await call("PATCH", "/me", user.id, { firstName: "Første" })).statusCode).toBe(200);
     const first = undoTokenOf(user.email);
-    await admin`UPDATE users SET name_changed_at = NULL WHERE id = ${user.id}`;
+    await admin`UPDATE users SET name_changes_left = 1 WHERE id = ${user.id}`;
     expect((await call("PATCH", "/me", user.id, { firstName: "Anden" })).statusCode).toBe(200);
     const second = undoTokenOf(user.email);
     expect(second).not.toBe(first);
@@ -403,6 +448,7 @@ describe("a name change can be undone from its mail (drizzle/0197)", () => {
 
     expect((await call("PATCH", "/me", user.id, { firstName: "Tredje" })).statusCode).toBe(200);
     const third = undoTokenOf(user.email);
+    expect((await nameOf(user.id)).name_changes_left).toBe(0);
     await admin`UPDATE email_tokens SET expires_at = now() - interval '1 second'
                  WHERE user_id = ${user.id} AND scope = 'name_undo' AND confirmed_at IS NULL`;
     expect((await undo(third)).statusCode).toBe(410);
@@ -450,12 +496,12 @@ describe("a name change can be undone from its mail (drizzle/0197)", () => {
       first_name: "Von",
       last_name: "Testesen",
       name_verified: true,
-      name_changed_at: null,
+      name_changes_left: 1,
     });
     expect(await legalNameOf(user.id)).toBe("Ditlev Von Testesen");
   });
 
-  it("undoes turning it off: the words and the wait come back, the confirmed name does not, and no legal name was kept", async () => {
+  it("undoes turning it off: the words come back, the confirmed name does not, no legal name was kept, and nothing is given back", async () => {
     const { user } = await confirmedPerson();
     expect((await call("DELETE", "/me/verified-name", user.id)).statusCode).toBe(204);
     // Off again is no change, and mails nothing more.
@@ -464,6 +510,8 @@ describe("a name change can be undone from its mail (drizzle/0197)", () => {
     expect(mails).toHaveLength(1);
     expect(mails[0]!.text).toContain("Bekræftet navn er slået fra, og dit navn er nu Von Testesen.");
     expect(mails[0]!.text).not.toContain("Ditlev");
+    // Turning off was free, so the mail promises no change back.
+    expect(mails[0]!.text).not.toContain("navneskift tilbage");
     const rows = await admin<{ first_name: string | null; last_name: string | null }[]>`
       SELECT first_name, last_name FROM email_tokens WHERE user_id = ${user.id} AND scope = 'name_undo'`;
     expect(rows).toEqual([{ first_name: "Von", last_name: "Testesen" }]);
@@ -475,7 +523,7 @@ describe("a name change can be undone from its mail (drizzle/0197)", () => {
       first_name: "Von",
       last_name: "Testesen",
       name_verified: false,
-      name_changed_at: null,
+      name_changes_left: 1,
     });
     expect(await legalNameOf(user.id)).toBeNull();
   });

@@ -2,15 +2,15 @@ import { defineMessages } from "../core";
 
 /**
  * "Fortryd navneskift" (`/navn/fortryd/<token>`): the page a name change's
- * mail links to, whose button puts the previous name and the 30-day wait
- * back (backend drizzle/0197). "For mange forsøg" and "Noget gik galt" are
+ * mail links to, whose button puts the previous name back and gives the free
+ * name change back (backend drizzle/0197, 0198). "For mange forsøg" and "Noget gik galt" are
  * `auth`'s.
  */
 export default defineMessages({
   da: {
     title: "Fortryd navneskift",
     intro:
-      "Var det ikke dig, der skiftede dit navn? Så kan du sætte det gamle navn tilbage her. Det tæller ikke med i de 30 dage, før du kan skifte navn igen.",
+      "Var det ikke dig, der skiftede dit navn? Så kan du sætte det gamle navn tilbage her. Så får du også dit navneskift tilbage.",
     undo: "Fortryd ændringen",
     undoing: "Fortryder …",
     doneHeading: "Dit navn er sat tilbage",
@@ -24,7 +24,7 @@ export default defineMessages({
   en: {
     title: "Undo name change",
     intro:
-      "Wasn't it you who changed your name? Then you can put the old name back here. It doesn't count towards the 30 days before you can change your name again.",
+      "Wasn't it you who changed your name? Then you can put the old name back here. You also get your name change back.",
     undo: "Undo the change",
     undoing: "Undoing …",
     doneHeading: "Your name has been put back",
@@ -39,7 +39,7 @@ export default defineMessages({
     // Danish until the translator has a draft (klPending).
     title: "Fortryd navneskift",
     intro:
-      "Var det ikke dig, der skiftede dit navn? Så kan du sætte det gamle navn tilbage her. Det tæller ikke med i de 30 dage, før du kan skifte navn igen.",
+      "Var det ikke dig, der skiftede dit navn? Så kan du sætte det gamle navn tilbage her. Så får du også dit navneskift tilbage.",
     undo: "Fortryd ændringen",
     undoing: "Fortryder …",
     doneHeading: "Dit navn er sat tilbage",

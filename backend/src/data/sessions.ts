@@ -168,8 +168,8 @@ function toDate(value: string | Date | null): Date | null {
  * with the old value for up to THETA_SESSION_CACHE_TTL_MS. Today they are:
  * the revokes in this file; `setUserName`, `setUserNameIfUnnamed`,
  * `setUserLocale`, `setUserAppearance`, `setUserEmail`,
- * `setMitidVerification` and `clearMitidVerification` (auth.ts);
- * `setReviewAccount` and `deleteAccount` (users.ts); `setAvatar`
+ * `setMitidVerification` (auth.ts); `releaseMitid` and `grantNameChange`
+ * (support-actions.ts); `setReviewAccount` and `deleteAccount` (users.ts); `setAvatar`
  * (uploads.ts); `insertGrant` and `revokeGrant` (identity-verification.ts);
  * the bot renames in bots.ts and interop.ts. Nothing in the service writes
  * `admin`, `moderator`, `suspended_till` or `is_bot` after the row exists;

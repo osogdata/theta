@@ -282,11 +282,13 @@ export const MeSchema = z
     firstName: z.string().nullable(),
     lastName: z.string().nullable(),
     /**
-     * When the name may be changed again: a person changes a name they
-     * already have at most once in 30 days (`PATCH /me` answers `409
-     * conflict` before then). `null`: it may be changed now.
+     * How many more times the person may change a name they already have
+     * (drizzle/0198): one per account. `0`: `PATCH /me` with another name,
+     * and picking other words of a confirmed name, are `422` until support
+     * gives another. Naming an unnamed account, and turning a confirmed name
+     * on or off, are free.
      */
-    nameChangeAvailableAt: timestamp().nullable(),
+    nameChangesLeft: z.number().int(),
     /**
      * "Navn bekræftet" (drizzle/0196): the legal name the shown name is
      * picked from, and whose ID it was checked against. `null` when off;

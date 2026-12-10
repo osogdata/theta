@@ -30,8 +30,8 @@ export default defineMessages({
     searchTypesEmpty: "Angiv mindst én type, eller udelad parameteren.",
     searchUnknownType: (type: string) => `Ukendt type: ${type}.`,
     searchPerTypeNoCursor: "perType giver én side og kan ikke bladres med cursor.",
-    nameChangeCooldown: (day: string) =>
-      `Du kan kun ændre dit navn én gang om måneden. Du kan ændre det igen fra ${day}.`,
+    nameChangeUsed:
+      "Du har brugt dit gratis navneskift. Skriv til support@theta.dk, hvis du har brug for at skifte navn igen.",
     nameIsVerified:
       "Dit navn er bekræftet. Du skifter det ved at vælge andre dele af dit navn under Indstillinger › Verificering, eller ved at slå Bekræftet navn fra.",
     verifiedNameNotOn: "Bekræftet navn er ikke slået til.",
@@ -75,8 +75,8 @@ export default defineMessages({
     searchTypesEmpty: "Provide at least one type, or leave the parameter out.",
     searchUnknownType: (type) => `Unknown type: ${type}.`,
     searchPerTypeNoCursor: "perType returns a single page and cannot be paged with a cursor.",
-    nameChangeCooldown: (day) =>
-      `You can only change your name once a month. You can change it again from ${day}.`,
+    nameChangeUsed:
+      "You have used your free name change. Write to support@theta.dk if you need to change your name again.",
     nameIsVerified:
       "Your name is confirmed. You change it by picking other parts of your name under Settings › Verification, or by turning Confirmed name off.",
     verifiedNameNotOn: "Confirmed name is not turned on.",
@@ -120,8 +120,8 @@ export default defineMessages({
     searchTypesEmpty: "Suussuseq minnerpaamik ataaseq taaguk, imaluunniit uuttuut ilanngunnagu.",
     searchUnknownType: (type) => `Suussuseq ilisimaneqanngitsoq: ${type}.`,
     searchPerTypeNoCursor: "perType quppernermik ataatsimik tunniussivoq, cursor atorlugu qupperneqarsinnaanngilaq.",
-    nameChangeCooldown: (day) =>
-      `Du kan kun ændre dit navn én gang om måneden. Du kan ændre det igen fra ${day}.`,
+    nameChangeUsed:
+      "Du har brugt dit gratis navneskift. Skriv til support@theta.dk, hvis du har brug for at skifte navn igen.",
     nameIsVerified:
       "Dit navn er bekræftet. Du skifter det ved at vælge andre dele af dit navn under Indstillinger › Verificering, eller ved at slå Bekræftet navn fra.",
     verifiedNameNotOn: "Bekræftet navn er ikke slået til.",
@@ -140,5 +140,5 @@ export default defineMessages({
   // Greenlandic not yet reviewed: shown in Danish.
   klPending: [
     "nameIsVerified", "verifiedNameNotOn", "verifiedNameBadPick", "verifiedNameOneWord", "verifiedNameExpired", "verifiedNameOtherMitid", "verifiedNameNotMitidVerified", "verifiedNameNoName", "verifiedNameNotThetaVerified", "verifiedNameLegalNameInvalid",
-    "nameChangeCooldown", "soleGroupAdmin", "soleAdminGroupHasSubGroups", "nameUndoGone", "nameUndoNotConfirmedWords"],
+    "nameChangeUsed", "soleGroupAdmin", "soleAdminGroupHasSubGroups", "nameUndoGone", "nameUndoNotConfirmedWords"],
 });

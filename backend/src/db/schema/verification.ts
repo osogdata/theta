@@ -254,31 +254,31 @@ export const bannedIdentities = pgTable(
 );
 
 /**
- * WHERE EACH MITID IDENTITY WAS LAST BOUND, AND WHEN IT LAST MOVED (drizzle/0193).
+ * WHICH ACCOUNT EACH MITID IDENTITY IS BOUND TO (drizzle/0193, 0198).
  *
- * A MitID may move to another account once in 30 days, by the takeover or by
- * unbinding and verifying elsewhere. `user_profiles.mitid_cpr_hash` forgets an
- * identity on unbind, so this row outlives it: written only by the trigger on
- * `user_profiles` (every path that binds goes through it), read only through
- * `app_mitid_move_available_at`. `moved_at` is set when the identity lands on a
- * DIFFERENT account than the row names; a first binding leaves it NULL.
- * Gone with the account (`ON DELETE CASCADE`: self-deletion keeps nothing),
- * and 30 days after an unbind (`unbound_at`, the nightly purge). RLS admits
- * platform admins alone.
+ * A MitID never moves between accounts: binding an identity whose row names
+ * another account, or one that deleted itself (`userId` NULL), is refused by
+ * the trigger on `user_profiles`, which alone writes this table. Only support
+ * frees an identity, by deleting its row ("Frigiv MitID"). The row outlives
+ * its account's own deletion and is forgotten by the nightly purge 30 days
+ * after `unboundAt`. `movedAt` is the 30-day move wait of 0193, no longer
+ * written. RLS admits platform admins alone; the routes ask
+ * `app_mitid_bound_elsewhere`.
  */
 export const mitidBindings = pgTable("mitid_bindings", {
   cprHash: text().primaryKey(),
-  // NULL once the account that last held it deleted itself (drizzle/0195):
-  // the row stays 30 days so the move wait survives the deletion.
+  // NULL once the account that last held it deleted itself (drizzle/0195).
   userId: fk().references(() => users.id, { onDelete: "set null" }),
   movedAt: ts(),
   unboundAt: ts(),
 });
 
 /**
- * A STAFF MEMBER LIFTED A PERSON'S 30-DAY WAIT EARLY (drizzle/0193): the name
- * change (`users.name_changed_at`) or the MitID move (`mitid_bindings.moved_at`).
- * The audit row, with the reason. Platform admins only.
+ * WHAT SUPPORT DID FOR A PERSON on /admin, and why (drizzle/0193, 0198):
+ * `kind` 'name' gave an extra name change (before 0198: lifted the name
+ * wait), 'mitid_release' freed their MitID for another account, and
+ * 'mitid_move' (0193 only) lifted the move wait. Who did it, and an
+ * optional note. Platform admins only.
  */
 export const cooldownResets = pgTable(
   "cooldown_resets",
@@ -288,13 +288,13 @@ export const cooldownResets = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     kind: text().notNull(),
-    note: text().notNull(),
+    note: text(),
     resetById: fk().references(() => users.id, { onDelete: "set null" }),
     ...createdAtOnly,
   },
   (t) => [
     index("cooldown_resets_user_id_idx").on(t.userId),
-    check("cooldown_resets_kind_check", sql`${t.kind} IN ('name', 'mitid_move')`),
+    check("cooldown_resets_kind_check", sql`${t.kind} IN ('name', 'mitid_move', 'mitid_release')`),
   ],
 );
 

@@ -18,6 +18,12 @@ export interface VerifiedNameClaim {
   /** The account that proved the identity, and the only one that may redeem. */
   userId: number;
   legalName: string;
+  /**
+   * MitID's legal name differs from the one the account's confirmed name
+   * already stands on (drizzle/0198): the pick that follows replaces it and
+   * is free. Absent (false) when the confirmed name was off, or the same.
+   */
+  newLegalName?: boolean;
 }
 
 function key(secret: string): Buffer {
@@ -27,7 +33,12 @@ function key(secret: string): Buffer {
 export function sealVerifiedName(secret: string, claim: VerifiedNameClaim, now = Date.now()): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key(secret), iv);
-  const body = JSON.stringify({ u: claim.userId, n: claim.legalName, e: Math.floor(now / 1000) + VERIFIED_NAME_TTL_S });
+  const body = JSON.stringify({
+    u: claim.userId,
+    n: claim.legalName,
+    ...(claim.newLegalName ? { c: true } : {}),
+    e: Math.floor(now / 1000) + VERIFIED_NAME_TTL_S,
+  });
   const sealed = Buffer.concat([cipher.update(body, "utf8"), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), sealed]).toString("base64url");
 }
@@ -41,10 +52,10 @@ export function openVerifiedName(secret: string, token: string, now = Date.now()
     decipher.setAuthTag(raw.subarray(12, 28));
     const body: unknown = JSON.parse(Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString("utf8"));
     if (typeof body !== "object" || body === null) return null;
-    const { u, n, e } = body as Record<string, unknown>;
+    const { u, n, c, e } = body as Record<string, unknown>;
     if (typeof u !== "number" || typeof n !== "string" || typeof e !== "number") return null;
     if (e < Math.floor(now / 1000)) return null;
-    return { userId: u, legalName: n };
+    return c === true ? { userId: u, legalName: n, newLegalName: true } : { userId: u, legalName: n };
   } catch {
     return null;
   }

@@ -508,19 +508,14 @@ export const IdentityVerificationSchema = z
      */
     completed: VerificationCompletedSchema,
     /**
-     * With `withName` (or a takeover offered from such a request): the legal
-     * name's words and a sealed ten-minute token for `PUT /me/verified-name`.
+     * With `withName`: the legal name's words and a sealed ten-minute token
+     * for `PUT /me/verified-name`.
      * `null` when not asked for, or when MitID sent no usable name (the
      * verification itself still stands).
      */
     nameOffer: VerifiedNameOfferSchema.nullable(),
   })
   .meta({ id: "IdentityVerification" });
-
-/** OSO-1606: the `takeover.token` a `409 cprAlreadyBound` carried. */
-export const MitidTakeoverBodySchema = z
-  .strictObject({ token: z.string().min(1).max(2048) })
-  .meta({ id: "MitidTakeoverBody" });
 
 /** OSO-846: where the app sends the member to start MitID, and the state to hand back. */
 export const MitidAppFlowSchema = z

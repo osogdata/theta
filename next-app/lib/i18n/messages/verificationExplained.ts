@@ -54,7 +54,7 @@ const en = {
     "A badge on your profile showing that you are verified. If you turn on Confirmed name, others also see a blue badge by your name, and your full name on your profile.",
   data6Title: "If you change your mind",
   data6Body:
-    "If you remove your MitID verification under Settings › Verification, we delete the code after 30 days, so the wait before your MitID can move to another account holds. The same goes if you delete your account. If a verification from Theta is withdrawn, we delete that code at once.",
+    "Your MitID belongs to the account you verified, and doesn't move to another account by itself. If it needs to move, write to support@theta.dk. If you delete your account, we keep the code for 30 days, so it can't be used on a new account straight away, and then we delete it. If a verification from Theta is withdrawn, we delete that code at once.",
 };
 
 export default defineMessages({
@@ -92,7 +92,7 @@ export default defineMessages({
       "Et mærke på din profil, der viser, at du er verificeret. Slår du Bekræftet navn til, ser andre også et blåt mærke ved dit navn, og dit fulde navn på din profil.",
     data6Title: "Hvis du fortryder",
     data6Body:
-      "Fjerner du din MitID-verificering under Indstillinger › Verificering, sletter vi koden efter 30 dage, så ventetiden på at flytte din MitID til en anden konto gælder. Det samme gælder, hvis du sletter din konto. Bliver en verificering fra Theta trukket tilbage, sletter vi den kode med det samme.",
+      "Dit MitID hører til den konto, du verificerede, og kan ikke flyttes til en anden konto af sig selv. Skal det flyttes, så skriv til support@theta.dk. Sletter du din konto, gemmer vi koden i 30 dage, så den ikke kan bruges på en ny konto med det samme, og derefter sletter vi den. Bliver en verificering fra Theta trukket tilbage, sletter vi den kode med det samme.",
   },
   en,
   // A first draft (2026-11-30) for the translator; Danish to readers until she has reviewed it.
@@ -119,7 +119,7 @@ export default defineMessages({
     data5Title: "Allat suna takusinnaavaat?",
     data5Body: "Et mærke på din profil, der viser, at du er verificeret. Slår du Bekræftet navn til, ser andre også et blåt mærke ved dit navn, og dit fulde navn på din profil.",
     data6Title: "Peqqissimiguit",
-    data6Body: "Fjerner du din MitID-verificering under Indstillinger › Verificering, sletter vi koden efter 30 dage, så ventetiden på at flytte din MitID til en anden konto gælder. Det samme gælder, hvis du sletter din konto. Bliver en verificering fra Theta trukket tilbage, sletter vi den kode med det samme.",
+    data6Body: "Dit MitID hører til den konto, du verificerede, og kan ikke flyttes til en anden konto af sig selv. Skal det flyttes, så skriv til support@theta.dk. Sletter du din konto, gemmer vi koden i 30 dage, så den ikke kan bruges på en ny konto med det samme, og derefter sletter vi den. Bliver en verificering fra Theta trukket tilbage, sletter vi den kode med det samme.",
   },
   klPending: [
     "why4Body",

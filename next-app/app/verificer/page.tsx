@@ -7,7 +7,7 @@ import * as Sentry from "@sentry/nextjs";
 import { CriiptoVerifyProvider, useCriiptoVerify } from "@criipto/verify-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { isThetaError, type ProblemCode } from "@theta/api-client";
-import { takeOverIdentityVerification, verifyIdentity } from "@/lib/api/session";
+import { verifyIdentity } from "@/lib/api/session";
 import { meKey } from "@/lib/hooks/useCurrentUser";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { useT } from "@/lib/i18n/client";
@@ -32,11 +32,10 @@ import vn from "@/lib/i18n/messages/verifiedName";
 import type { VerifiedNameOffer } from "@/lib/hooks/useVerifiedName";
 import { NamePicker } from "@/app/indstillinger/verificering/VerifiedNameSection";
 
-type Status = "loading" | "success" | "error" | "takeover";
+type Status = "loading" | "success" | "error";
 
 /** "Verificér med navn" (`?navn=ja`), kept through the MitID redirect as `returnTo` is. */
 const WITH_NAME_KEY = "mitid_with_name";
-type Takeover = { maskedEmail: string; token: string };
 
 export default function VerificerPage() {
   const t = useT(m);
@@ -74,7 +73,7 @@ function VerificationFlow() {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<Status>("loading");
   const [errorReason, setErrorReason] = useState<string | null>(null);
-  /** The server's own sentence, for the refusals only it can word (under 18, a banned MitID, a move too soon). */
+  /** The server's own sentence, for the refusals only it can word (under 18, a banned MitID). */
   const [serverMessage, setServerMessage] = useState<string | null>(null);
   const fail = (err: unknown) => {
     setErrorReason(isThetaError(err) ? err.code : "internalError");
@@ -119,8 +118,6 @@ function VerificationFlow() {
   const [nameOffer, setNameOffer] = useState<VerifiedNameOffer | null>(null);
   const [nameMissing, setNameMissing] = useState(false);
   const [completed, setCompleted] = useState<VerificationCompleted | null>(null);
-  const [takeover, setTakeover] = useState<Takeover | null>(null);
-  const [moving, setMoving] = useState(false);
 
   // Preserve returnTo through the OAuth redirect via sessionStorage.
   // On the initial visit (?return=...) we save it; on the callback (?code=...)
@@ -241,32 +238,12 @@ function VerificationFlow() {
            * vocabulary now, so this is `isThetaError`, never a string match on
            * a message.
            */
-          // OSO-1606: the MitID verifies another account, and may be moved here.
-          if (isThetaError(err, "cprAlreadyBound") && err.takeover) {
-            setTakeover(err.takeover);
-            setStatus("takeover");
-            return;
-          }
+          // A MitID bound to another account never moves here (drizzle/0198): `cprAlreadyBound` says so.
           fail(err);
         });
     }
   }, [result]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const move = () => {
-    if (!takeover || moving) return;
-    setMoving(true);
-    takeOverIdentityVerification(takeover.token)
-      .then(onVerified)
-      .catch((err: unknown) => {
-        // An offer that ran out (ten minutes) is "try again": MitID once more makes a new one.
-        fail(err);
-      })
-      .finally(() => setMoving(false));
-  };
-
-  if (status === "takeover" && takeover) {
-    return <TakeoverState maskedEmail={takeover.maskedEmail} moving={moving} onMove={move} returnTo={returnTo} />;
-  }
   if (status === "success" && nameOffer) {
     return <NameStep offer={nameOffer} onDone={() => setNameOffer(null)} />;
   }
@@ -384,43 +361,12 @@ function SuccessState({
 }
 
 /**
- * OSO-1606: THE MITID VERIFIES ANOTHER ACCOUNT. The person has just proved
- * they hold it, so they may move the verification to this account. Only a
- * masked address of the other account is shown, never its name or profile:
- * MitID proves the credential, not whose hands it is in.
- */
-function TakeoverState({ maskedEmail, moving, onMove, returnTo }: { maskedEmail: string; moving: boolean; onMove: () => void; returnTo: string }) {
-  const t = useT(m);
-  return (
-    <div className="space-y-6">
-      <div className="space-y-2">
-        <h1 className="text-xl font-semibold text-foreground">{t.takeoverTitle}</h1>
-        <p className="text-sm text-foreground">{t.takeoverBody(maskedEmail)}</p>
-        <p className="text-sm text-muted-foreground">{t.takeoverConsequence}</p>
-      </div>
-      <div className="flex flex-col gap-2">
-        <Button type="button" className="w-full" onClick={onMove} disabled={moving}>
-          {moving ? t.takeoverMoving : t.takeoverConfirm}
-        </Button>
-        <Button asChild variant="ghost" className="w-full">
-          <Link href={returnTo}>{t.abort}</Link>
-        </Button>
-      </div>
-      {/* The other way round: keep the old account. Its address cannot move here while this account holds it. */}
-      <div className="space-y-2 border-t border-border pt-4 text-sm text-muted-foreground">
-        <p>{t.takeoverOtherAccount}</p>
-        <p>{t.takeoverOtherEmail}</p>
-      </div>
-    </div>
-  );
-}
-
-/**
  * The sentence for each refusal this flow can produce.
  *
  * KEYED ON THE PROBLEM CODE, not on a message. `cprAlreadyBound` is the only
  * one that says anything about another account, and it is the one case a user
- * genuinely has to act on. Re-verifying an identity already bound to YOURSELF
+ * genuinely has to act on: a MitID never moves between accounts, so they sign
+ * in to the other one, or write to support (drizzle/0198). Re-verifying an identity already bound to YOURSELF
  * SUCCEEDS — deliberately, so a phone retrying a request it never saw the
  * answer to is not told it failed — so there is no "already verified" arm any
  * more; that path now reaches `SuccessState`.
@@ -435,7 +381,7 @@ function TakeoverState({ maskedEmail, moving, onMove, returnTo }: { maskedEmail:
  * is how a MitID outage would show.
  */
 type BrokerReason = "user_aborted" | "server_error" | "temporarily_unavailable" | "name_refused";
-const VERIFY_MESSAGES: Partial<Record<ProblemCode | BrokerReason, Exclude<keyof (typeof m)["da"], "takeoverBody">>> = {
+const VERIFY_MESSAGES: Partial<Record<ProblemCode | BrokerReason, keyof (typeof m)["da"]>> = {
   cprAlreadyBound: "cprAlreadyBound",
   validationFailed: "notConfirmed",
   badRequest: "notConfirmed",
@@ -448,9 +394,8 @@ const VERIFY_MESSAGES: Partial<Record<ProblemCode | BrokerReason, Exclude<keyof 
 
 /**
  * Refusals the server words itself, because the sentence carries what only it
- * knows: under 18, a MitID Theta has shut out (`forbidden`), a MitID moved to
- * another account less than 30 days ago, with the date it may move again
- * (`conflict`). The member's own situation, so not reported.
+ * knows: under 18, a MitID Theta has shut out (`forbidden`), or a conflict
+ * only it can explain (`conflict`). The member's own situation, so not reported.
  */
 const SERVER_WORDED = new Set(["forbidden", "conflict"]);
 // `name_refused`: MitID for the confirmed name, refused in the server's words (another MitID, a one-word name).

@@ -99,10 +99,9 @@ export default async function PrivatlivspolitikPage() {
               Navn, e-mail, adgangskode (gemt som et hash, vi ikke kan læse),
               profil- og coverbillede, beskrivelse, og det område du bor i, hvis
               du selv udfylder det. Så du kan logge ind og være med. Vi gemmer
-              også, hvornår du sidst skiftede navn, for du kan kun skifte navn
-              én gang om måneden. Når du skifter navn, gemmer vi dit tidligere
-              navn i 30 dage, så du kan fortryde skiftet fra den mail, vi
-              sender.
+              også, om du har brugt dit ene gratis navneskift. Når du skifter
+              navn, gemmer vi dit tidligere navn i 30 dage, så du kan fortryde
+              skiftet fra den mail, vi sender.
             </Item>
             <Item basisLabel="Grundlag" title="Det du deler" basis="aftale">
               Opslag, kommentarer, beskeder, reaktioner, afstemninger,
@@ -122,10 +121,9 @@ export default async function PrivatlivspolitikPage() {
               envejs-kode (hash) af det, så samme person ikke kan verificere
               flere konti, og hvornår du blev verificeret. Vi læser din
               fødselsdato fra MitID for at se, at du er fyldt 18 år, men vi
-              gemmer den ikke. En MitID kan kun flyttes til en anden konto én
-              gang om måneden, så vi gemmer også, hvilken konto koden sidst var
-              på, og hvornår den sidst blev flyttet. Du kan selv fjerne
-              verificeringen under Indstillinger → Verificering.
+              gemmer den ikke. Et MitID hører til den konto, det verificerede,
+              så vi gemmer også, hvilken konto koden hører til. Skal dit MitID
+              flyttes til en anden konto, så skriv til support@theta.dk.
             </Item>
             <Item
               basisLabel="Grundlag"
@@ -138,8 +136,8 @@ export default async function PrivatlivspolitikPage() {
               verificeringsmødet. Dit viste navn er et af dine fornavne og et
               senere navn. Alle, der er logget ind, ser et blåt mærke ved dit
               navn og dit fulde navn på din profil. Vi gemmer navnet, så længe
-              Bekræftet navn er slået til. Slår du det fra, fjerner du din
-              MitID-verificering, eller trækkes en verificering fra Theta
+              Bekræftet navn er slået til. Slår du det fra, flytter support dit
+              MitID til en anden konto, eller trækkes en verificering fra Theta
               tilbage, sletter vi det med det samme.
             </Item>
             <Item
@@ -383,12 +381,11 @@ export default async function PrivatlivspolitikPage() {
               <strong>Bekræftet navn:</strong> så længe det er slået til.
             </li>
             <li>
-              <strong>MitID-oplysninger:</strong> indtil du fjerner
-              verificeringen. Koden og hvornår din MitID sidst blev flyttet, i
-              30 dage efter, så ventetiden på at flytte den gælder. Det samme,
-              hvis du sletter din konto: så gemmer vi dem i 30 dage uden
-              forbindelse til nogen konto, så ventetiden ikke kan undgås ved at
-              slette kontoen og oprette en ny.
+              <strong>MitID-oplysninger:</strong> så længe din konto findes, og
+              indtil support flytter dit MitID til en anden konto. Sletter du
+              din konto, gemmer vi koden i 30 dage uden forbindelse til nogen
+              konto, så den ikke kan bruges på en ny konto med det samme, og
+              derefter sletter vi den.
             </li>
             <li>
               <strong>Verificering uden MitID:</strong> anmodningen, til den er
