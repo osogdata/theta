@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import { Button } from "@/components/ui/Button";
 import * as Sentry from "@sentry/nextjs";
 import { CriiptoVerifyProvider, useCriiptoVerify } from "@criipto/verify-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -352,13 +353,13 @@ function SuccessState({
 
   return (
     <div className="space-y-6">
-      <div className="w-16 h-16 rounded-full bg-havgroen-100 dark:bg-havgroen-800/30 flex items-center justify-center mx-auto">
-        <svg className="w-8 h-8 text-havgroen-500 dark:text-havgroen-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+      <div className="w-16 h-16 rounded-full bg-success-muted flex items-center justify-center mx-auto">
+        <svg aria-hidden="true" className="w-8 h-8 text-success-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
         </svg>
       </div>
       <div className="space-y-1">
-        <h1 className="text-xl font-semibold text-gray-900 dark:text-white">
+        <h1 className="text-xl font-semibold text-foreground">
           {t.verified}
         </h1>
         <p className="text-sm text-muted-foreground">
@@ -374,12 +375,10 @@ function SuccessState({
             ),
         )}
       </div>
-      <Link
-        href={continueHref}
-        className="block w-full bg-[#0060e6] hover:bg-[#0050c8] text-white rounded-lg py-2.5 text-sm font-medium transition-colors"
-      >
-        {t.continue}
-      </Link>
+      {/* Theta's own button: going on is not a MitID step, so not MitID's blue. */}
+      <Button asChild className="w-full">
+        <Link href={continueHref}>{t.continue}</Link>
+      </Button>
     </div>
   );
 }
@@ -395,24 +394,17 @@ function TakeoverState({ maskedEmail, moving, onMove, returnTo }: { maskedEmail:
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <h1 className="text-xl font-semibold text-gray-900 dark:text-white">{t.takeoverTitle}</h1>
+        <h1 className="text-xl font-semibold text-foreground">{t.takeoverTitle}</h1>
         <p className="text-sm text-foreground">{t.takeoverBody(maskedEmail)}</p>
         <p className="text-sm text-muted-foreground">{t.takeoverConsequence}</p>
       </div>
       <div className="flex flex-col gap-2">
-        <button
-          onClick={onMove}
-          disabled={moving}
-          className="w-full bg-[#0060e6] hover:bg-[#0050c8] disabled:opacity-60 text-white rounded-lg py-2.5 text-sm font-medium transition-colors"
-        >
+        <Button type="button" className="w-full" onClick={onMove} disabled={moving}>
           {moving ? t.takeoverMoving : t.takeoverConfirm}
-        </button>
-        <Link
-          href={returnTo}
-          className="block w-full text-center text-sm text-muted-foreground hover:text-gray-700 dark:hover:text-gray-200 py-2"
-        >
-          {t.abort}
-        </Link>
+        </Button>
+        <Button asChild variant="ghost" className="w-full">
+          <Link href={returnTo}>{t.abort}</Link>
+        </Button>
       </div>
       {/* The other way round: keep the old account. Its address cannot move here while this account holds it. */}
       <div className="space-y-2 border-t border-border pt-4 text-sm text-muted-foreground">
@@ -501,30 +493,24 @@ function ErrorState({
 
   return (
     <div className="space-y-6">
-      <div className="w-16 h-16 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center mx-auto">
-        <svg className="w-8 h-8 text-destructive" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+      <div className="w-16 h-16 rounded-full bg-destructive-muted flex items-center justify-center mx-auto">
+        <svg aria-hidden="true" className="w-8 h-8 text-destructive" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
         </svg>
       </div>
       <div className="space-y-1">
-        <h1 className="text-xl font-semibold text-gray-900 dark:text-white">
+        <h1 className="text-xl font-semibold text-foreground">
           {t.failed}
         </h1>
         <p className="text-sm text-muted-foreground">{message}</p>
       </div>
       <div className="flex flex-col gap-2">
-        <button
-          onClick={() => { window.location.href = retryHref ?? window.location.pathname; }}
-          className="w-full bg-[#0060e6] hover:bg-[#0050c8] text-white rounded-lg py-2.5 text-sm font-medium transition-colors"
-        >
+        <Button type="button" className="w-full" onClick={() => { window.location.href = retryHref ?? window.location.pathname; }}>
           {t.tryAgain}
-        </button>
-        <Link
-          href={returnTo}
-          className="block w-full text-center text-sm text-muted-foreground hover:text-gray-700 dark:hover:text-gray-200 py-2"
-        >
-          {t.abort}
-        </Link>
+        </Button>
+        <Button asChild variant="ghost" className="w-full">
+          <Link href={returnTo}>{t.abort}</Link>
+        </Button>
       </div>
     </div>
   );
@@ -547,7 +533,7 @@ function LoadingState({ forName = false }: { forName?: boolean }) {
   const tn = useT(vn);
   return (
     <div className="space-y-4">
-      <div className="w-12 h-12 rounded-full border-2 border-[#0060e6] border-t-transparent animate-spin mx-auto" />
+      <div className="w-12 h-12 rounded-full border-2 border-primary border-t-transparent animate-spin mx-auto" />
       <p className="text-sm text-muted-foreground" role="status">
         {forName ? tn.fetching : t.redirecting}
       </p>

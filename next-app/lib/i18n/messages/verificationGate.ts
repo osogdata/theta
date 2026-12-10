@@ -25,7 +25,7 @@ export default defineMessages({
     noMitid: "Har du ikke MitID?",
     whyLink: "Hvorfor skal jeg verificere mig?",
     mitidPromise:
-      "Vi bruger kun MitID til at tjekke, at den samme person ikke opretter flere konti. Vi gemmer hverken dit CPR-nummer eller andre oplysninger, der kan bruges til at identificere dig personligt.",
+      "Vi bruger MitID til at tjekke, at du er en rigtig person, og at den samme person ikke opretter flere konti. Vi gemmer ikke dit CPR-nummer, og dit navn fra MitID gemmer vi kun, hvis du vælger at verificere med navn.",
     // True for a group you join straight into and for one whose admins must say yes.
     heldTitle: "Dit ønske om at blive medlem er gemt",
     heldBody:
@@ -101,7 +101,7 @@ export default defineMessages({
     noMitid: "Don't have MitID?",
     whyLink: "Why do I have to verify?",
     mitidPromise:
-      "We only use MitID to check that the same person doesn't create several accounts. We keep neither your CPR number nor anything else that can be used to identify you personally.",
+      "We use MitID to check that you're a real person and that the same person doesn't create several accounts. We don't keep your CPR number, and we only keep your name from MitID if you choose to verify with name.",
     heldTitle: "Your request to join is saved",
     heldBody:
       "We'll remember it for you. As soon as you're verified you become a member, or your request is sent to the group's admins.",
@@ -178,7 +178,7 @@ export default defineMessages({
     noMitid: "MitID-mik peqanngilatit?",
     whyLink: "Sooq kinaassusera uppernarsartariaqarpara?",
     mitidPromise:
-      "MitID taamaallaat atorparput inuk ataaseq kontonik arlalinnik pilersitsinnginnersoq misissorniarlugu. CPR-normut toqqorneq ajorparput, paasissutissallu allat inuttut ilisarineqarnissannut atorneqarsinnaasut toqqorneq ajorpavut.",
+      "Vi bruger MitID til at tjekke, at du er en rigtig person, og at den samme person ikke opretter flere konti. Vi gemmer ikke dit CPR-nummer, og dit navn fra MitID gemmer vi kun, hvis du vælger at verificere med navn.",
     heldTitle: "Ilaasortanngorusunnerit toqqorneqarpoq",
     heldBody:
       "Sinnerlutit eqqaamassavarput. Uppernarsarneqarniariaruit ilaasortanngussaatit imaluunniit qinnuteqaatit eqimattami aqutsisunut nassiunneqassaaq.",
@@ -242,5 +242,5 @@ export default defineMessages({
     dmVerify: "Uppernarsartigit",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: ["consentLabel"],
+  klPending: ["consentLabel", "mitidPromise"],
 });

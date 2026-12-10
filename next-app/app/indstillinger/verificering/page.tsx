@@ -208,9 +208,7 @@ export default function VerificeringPage() {
             </div>
             <p className="text-sm text-muted-foreground">{tg.byThetaExplained}</p>
             {me && (
-              <div className="max-w-xs">
-                <MitidChoice returnTo={`/profil/${me.id}?mitid=verified`} />
-              </div>
+              <MitidChoice returnTo={`/profil/${me.id}?mitid=verified`} />
             )}
           </div>
         ) : (
@@ -243,7 +241,7 @@ export default function VerificeringPage() {
               </p>
 
               {me && (
-                <div className="pt-2 max-w-xs">
+                <div className="pt-2">
                   <MitidChoice returnTo={`/profil/${me.id}?mitid=verified`} />
                 </div>
               )}

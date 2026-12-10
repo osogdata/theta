@@ -343,8 +343,8 @@ describe("/opret-faellesskab, once verification is mandatory", () => {
 
     expect(screen.getByRole("heading", { level: 1, name: "Ét skridt mangler: bekræft, at du er dig" })).toBeDefined();
     expect(screen.getByText(/Vi har gemt Familien\./)).toBeDefined();
-    expect(screen.getByRole("link", { name: "Verificér med navn" }).getAttribute("href")).toBe("/verificer?return=%2Ffeed&navn=ja");
-    expect(screen.getByRole("link", { name: "Verificér uden navn" }).getAttribute("href")).toBe("/verificer?return=%2Ffeed&navn=nej");
+    expect(screen.getByRole("link", { name: "MitID Verificér med navn" }).getAttribute("href")).toBe("/verificer?return=%2Ffeed&navn=ja");
+    expect(screen.getByRole("link", { name: "MitID Verificér uden navn" }).getAttribute("href")).toBe("/verificer?return=%2Ffeed&navn=nej");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(push).not.toHaveBeenCalled();
     // The way for somebody without MitID: the meeting, and what happens to the community.

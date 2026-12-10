@@ -153,8 +153,8 @@ describe("/indstillinger/verificering", () => {
     expect(await screen.findByText("Verificeret af Theta")).toBeInTheDocument();
     expect(screen.getByText(/Bekræftet af Theta den 10\. januar 2027/)).toBeInTheDocument();
     expect(screen.queryByText("Verificering uden MitID")).toBeNull();
-    expect(screen.getByRole("link", { name: "Verificér med navn" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Verificér uden navn" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "MitID Verificér med navn" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "MitID Verificér uden navn" })).toBeInTheDocument();
   });
 
   it("shows MitID when the person has both, and no request form", async () => {

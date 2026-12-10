@@ -298,7 +298,7 @@ describe("/verificer, for the confirmed name", () => {
     result = { id_token: "tok" };
     verifyIdentity.mockResolvedValue({ completed: null });
     renderPage();
-    await waitFor(() => expect(verifyIdentity).toHaveBeenCalledWith("tok"));
+    await waitFor(() => expect(verifyIdentity).toHaveBeenCalledWith("tok", false));
     expect(fetchNameOffer).not.toHaveBeenCalled();
   });
 });

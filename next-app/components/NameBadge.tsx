@@ -13,30 +13,6 @@ type VerifiedName = components["schemas"]["VerifiedName"];
 /** Where every badge's "Læs mere" goes: the user guide's part on verification. */
 export const VERIFICATION_GUIDE = "/om/brugervejledning#verificering";
 
-/** Lucide `id-card` (ISC), drawn as `HeaderIcons` draws its icons. */
-export function IdCardIcon({ size = 14, className }: { size?: number; className?: string }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={className}
-    >
-      <path d="M16 10h2" />
-      <path d="M16 14h2" />
-      <path d="M6.17 15a3 3 0 0 1 5.66 0" />
-      <circle cx="9" cy="11" r="2" />
-      <rect x="2" y="5" width="20" height="14" rx="2" />
-    </svg>
-  );
-}
-
 /**
  * Lucide `badge-check` (ISC): the small BLUE CHECK beside a confirmed name.
  * A seal, not the green circle of "Bekræftet person", so the two differ in
@@ -129,7 +105,7 @@ export function NameConfirmedPill({ verifiedName, className }: { verifiedName: V
       panel={
         <>
           <span className="flex items-center gap-1.5 font-semibold">
-            <IdCardIcon className="text-info" />
+            <BadgeCheckIcon className="text-info" />
             {t.nameConfirmed}
           </span>
           <span className="mt-1 block text-muted-foreground">{t.namePromise}</span>
@@ -139,7 +115,7 @@ export function NameConfirmedPill({ verifiedName, className }: { verifiedName: V
         </>
       }
     >
-      <IdCardIcon size={12} />
+      <BadgeCheckIcon size={12} />
       {t.nameConfirmed}
     </BadgePopover>
   );

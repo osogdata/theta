@@ -129,12 +129,12 @@ const da = {
   // 7. Bliv verificeret
   verifyTitle: "Sådan bliver du verificeret",
   verifyIntro:
-    "Når du er verificeret, ved vi, at du er et rigtigt menneske med én konto. Det tager under et minut med MitID, og vi får ikke at vide, hvem du er.",
+    "Når du er verificeret, ved vi, at du er et rigtigt menneske med én konto. Det tager under et minut med MitID. Vi får kun dit navn at vide, hvis du vælger at verificere med navn.",
   verifyWeb1: "Klik på dit billede øverst til højre, vælg **Indstillinger**, og vælg **Verificering** i menuen.",
   verifyApp1: "Tryk på **Profil** nederst, og tryk på **Indstillinger**.",
   verifyAppTab: "Vælg fanen **Verificering**. Den er den sidste, så du skal måske skubbe fanerne til siden for at se den.",
-  verifyWeb2: "Klik på **Verificér**, og log ind med MitID, som du plejer.",
-  verifyApp2: "Tryk på **Verificér med MitID**, og log ind med MitID, som du plejer.",
+  verifyWeb2: "Klik på **Verificér med navn** eller **Verificér uden navn**, og log ind med MitID, som du plejer.",
+  verifyApp2: "Tryk på **Verificér med navn** eller **Verificér uden navn**, og log ind med MitID, som du plejer.",
   verifyStep3: "Når du kommer tilbage til Theta, er du verificeret.",
   verifyNote: "Har du ikke MitID? På siden **Verificering** kan du bede om at blive verificeret af Theta i et kort videomøde, hvor du viser dit pas eller kørekort.",
   verifyWhy: "Hvorfor skal man verificere sig, og hvad gør vi med dine oplysninger?",
@@ -250,12 +250,12 @@ const en: typeof da = {
 
   verifyTitle: "How to get verified",
   verifyIntro:
-    "Once you are verified, we know you are a real person with one account. It takes less than a minute with MitID, and we don't learn who you are.",
+    "Once you are verified, we know you are a real person with one account. It takes less than a minute with MitID. We only learn your name if you choose to verify with name.",
   verifyWeb1: "Click your picture at the top right, choose **Settings**, and choose **Verification** in the menu.",
   verifyApp1: "Tap **Profile** at the bottom, then tap **Settings**.",
   verifyAppTab: "Choose the **Verification** tab. It is the last one, so you may need to swipe the tabs to see it.",
-  verifyWeb2: "Click **Verify** and log in with MitID as usual.",
-  verifyApp2: "Tap **Verify with MitID** and log in with MitID as usual.",
+  verifyWeb2: "Click **Verify with name** or **Verify without name** and log in with MitID as usual.",
+  verifyApp2: "Tap **Verify with name** or **Verify without name** and log in with MitID as usual.",
   verifyStep3: "When you come back to Theta, you are verified.",
   verifyNote: "No MitID? On the **Verification** page you can ask to be verified by Theta in a short video meeting, where you show your passport or driving licence.",
   verifyWhy: "Why verify, and what do we do with your information?",
