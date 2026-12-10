@@ -130,7 +130,8 @@ function GroupPage({ slug, tab: initialTab }: { slug: string; tab: GroupTab }) {
   // Polled while the group is in front only: a screen kept under another, or
   // on another tab's stack, would otherwise ask once a minute for good.
   const focused = useIsFocused();
-  const { data: chatConversation } = useConversation(chatId, { refetchMs: focused ? 60_000 : undefined });
+  const chatQuery = useConversation(chatId, { refetchMs: focused ? 60_000 : undefined });
+  const chatConversation = chatQuery.data;
   const chatSeen = useChatSeen(chatId);
   const chatMark = chatConversation ? groupChatMark(chatConversation, isMuted(chatConversation), chatSeen) : { unread: 0, fresh: false };
   // Only an offered tab shows: a link to a hidden one (or to Undergrupper on a
@@ -179,6 +180,10 @@ function GroupPage({ slug, tab: initialTab }: { slug: string; tab: GroupTab }) {
   const returned = useRef(false);
   const latest = useRef(query);
   latest.current = query;
+  // The chat's tab too: its poll stops out of sight, and a new interval only
+  // starts a timer, so the dot or count would be a minute late on return.
+  const latestChat = useRef({ id: chatId, query: chatQuery });
+  latestChat.current = { id: chatId, query: chatQuery };
   useFocusEffect(
     useCallback(() => {
       if (!returned.current) {
@@ -186,6 +191,7 @@ function GroupPage({ slug, tab: initialTab }: { slug: string; tab: GroupTab }) {
         return;
       }
       void latest.current.refetch();
+      if (latestChat.current.id) void latestChat.current.query.refetch();
     }, []),
   );
 

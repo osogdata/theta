@@ -41,10 +41,19 @@ function parse(raw: string): Seen {
   }
 }
 
+/** Another tab of this browser marked a chat seen: its dot goes here too. */
+function onStorage(e: StorageEvent) {
+  if (e.key !== KEY) return;
+  memory = null;
+  for (const listener of listeners) listener();
+}
+
 function subscribe(listener: () => void) {
+  if (listeners.size === 0) window.addEventListener("storage", onStorage);
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
+    if (listeners.size === 0) window.removeEventListener("storage", onStorage);
   };
 }
 

@@ -98,6 +98,19 @@ describe("useGroupChatLink", () => {
     expect(result.current?.fresh).toBe(false);
   });
 
+  it("drops the dot when another tab of this browser saw the chat", () => {
+    chat(77, false);
+    reading("2026-12-10T10:00:00.000Z");
+    const { result } = renderHook(() => useGroupChatLink(group), { wrapper });
+    expect(result.current?.fresh).toBe(true);
+    const value = JSON.stringify([[77, "2026-12-10T10:00:00.000Z"]]);
+    localStorage.setItem("theta.groupChatSeen", value);
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "theta.groupChatSeen", newValue: value }));
+    });
+    expect(result.current?.fresh).toBe(false);
+  });
+
   it("does not dot a reader's own last message", () => {
     chat(77, false);
     reading("2026-12-10T10:00:00.000Z", true);
