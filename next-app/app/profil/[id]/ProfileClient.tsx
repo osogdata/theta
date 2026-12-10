@@ -31,6 +31,7 @@ import { ProfileLoading, useKnownPerson } from "@/components/ProfileLoading";
 import { useLoadGate } from "@/components/ui/Loading";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/profile";
+import orgMessages from "@/lib/i18n/messages/organisations";
 import common from "@/lib/i18n/messages/common";
 import strangerMessages from "@/lib/i18n/messages/strangerDms";
 import inviterMessages from "@/lib/i18n/messages/inviter";
@@ -107,6 +108,7 @@ export default function ProfileClient({
   const { data: me } = useMe();
   const tr = useT(roleMessages);
   const t = useT(m);
+  const to = useT(orgMessages);
   const ts = useT(strangerMessages);
   const queryClient = useQueryClient();
   const logout = useLogout();
@@ -295,7 +297,7 @@ export default function ProfileClient({
       return updateMe.mutateAsync({
         // §1.7: null clears — an emptied field really removes that half.
         firstName: firstName.trim() === "" ? null : firstName.trim(),
-        lastName: lastName.trim() === "" ? null : lastName.trim(),
+        lastName: profile?.organisation || lastName.trim() === "" ? null : lastName.trim(),
         bioText: bio,
         baseLocation,
         // Only when edited (`linksDiffer` says why).
@@ -626,6 +628,25 @@ export default function ProfileClient({
           {editing ? (
             <div className="space-y-3 mb-4">
               <div>
+                {profile.organisation ? (
+                  <>
+                {/* An organisation's account: one name, kept as the first name, no last name. */}
+                <div className="max-w-sm">
+                  <label htmlFor="profil-navn" className="block text-xs font-medium text-muted-foreground mb-1">
+                    {to.profileName}
+                  </label>
+                  <Input
+                    id="profil-navn"
+                    type="text"
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-border rounded-xl bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:border-transparent"
+                  />
+                </div>
+                <p className="mt-1 text-xs text-subtle-foreground">{to.profileNameHint}</p>
+                  </>
+                ) : (
+                  <>
                 <div className="flex gap-2 max-w-sm">
                   <div className="flex-1 min-w-0">
                     <label
@@ -661,6 +682,8 @@ export default function ProfileClient({
                 <p className="mt-1 text-xs text-subtle-foreground">
                   {t.realNameHint}
                 </p>
+                  </>
+                )}
               </div>
               <div>
                 <label htmlFor="profil-om-dig" className="block text-xs font-medium text-muted-foreground mb-1">
