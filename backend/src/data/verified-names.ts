@@ -61,17 +61,6 @@ export async function turnOnVerifiedName(
 }
 
 /**
- * Is `legalName` (from MitID) another name than the one the confirmed name
- * stands on? Compared after the same normalisation `legalNameWords` uses, so
- * spacing is not a new name. `false` when it is off: there is nothing to
- * differ from, and turning it on is free anyway.
- */
-export function legalNameChanged(current: VerifiedName | null, legalName: string): boolean {
-  if (!current) return false;
-  return legalNameWords(current.legalName).join(" ") !== legalNameWords(legalName).join(" ");
-}
-
-/**
  * Show other words of the same legal name. Through `setUserName`, so it
  * spends the free name change as any name change does. `null`: the
  * confirmed name is not on, or the pick is not valid for it.

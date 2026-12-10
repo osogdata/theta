@@ -61,7 +61,7 @@ import { announceAfterSignup, joinParentChain } from "../../modules/groups/paren
 import { currentLocale, t } from "../../lib/i18n.ts";
 import userMessages from "../../messages/users.ts";
 import authMessages from "../../messages/auth.ts";
-import { isValidPick, legalNameWords, normaliseLegalName } from "../../modules/users/legal-name.ts";
+import { isValidPick, legalNameChanged, legalNameWords, normaliseLegalName } from "../../modules/users/legal-name.ts";
 
 type MitidConfig = ReturnType<typeof requireMitidConfig>;
 
@@ -844,7 +844,7 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
             throw new Problem("validationFailed", { message: t(userMessages).verifiedNameExpired, expected: true });
           }
           // On, and MitID showed the same name: nothing new to put under it.
-          repick = on !== null && !(claim.newLegalName === true && verifiedNamesRepo.legalNameChanged(on, claim.legalName));
+          repick = on !== null && !(claim.newLegalName === true && legalNameChanged(on, claim.legalName));
           if (!repick) {
             const words = legalNameWords(claim.legalName);
             if (!isValidPick(words, keep)) {
@@ -1028,7 +1028,7 @@ async function nameOfferFor(
   legalName: string,
 ): Promise<{ token: string; words: string[]; sameLegalName: boolean }> {
   const current = await request.data((ctx) => verifiedNamesRepo.verifiedNameOf(ctx, viewerId));
-  const newLegalName = verifiedNamesRepo.legalNameChanged(current, legalName);
+  const newLegalName = legalNameChanged(current, legalName);
   return {
     token: sealVerifiedName(cfg.cprHmacSecret, { userId: viewerId, legalName, ...(newLegalName ? { newLegalName } : {}) }),
     words: legalNameWords(legalName),
