@@ -19,15 +19,16 @@ import type { TwoStep, TwoStepMethod, VerifyRefusal } from "./twoStep";
 const RECOVERY_LENGTH = 10;
 
 /**
- * What was typed, as sent (decision 9): spaces never count. Six digits (with a
- * space or a hyphen in them, as some apps show them) are the app's code; the
- * rest is a recovery code, which the server reads generously.
+ * What was typed, as sent (decision 9). Six digits, or three and three with a
+ * space or a hyphen between (as some apps show them), are the app's code, when
+ * the account has the app. Anything else of a recovery code's length is one,
+ * spaces dropped (the server reads it generously).
  */
-export function readCode(typed: string): { method: "totp" | "recoveryCode"; code: string } | null {
-  const code = typed.replace(/\s+/g, "");
-  const bare = code.replace(/-/g, "");
-  if (/^\d{6}$/.test(bare)) return { method: "totp", code: bare };
-  return bare.length === RECOVERY_LENGTH ? { method: "recoveryCode", code } : null;
+export function readCode(typed: string, totp = true): { method: "totp" | "recoveryCode"; code: string } | null {
+  const raw = typed.trim();
+  if (totp && /^\d{3}[\s-]?\d{3}$/.test(raw)) return { method: "totp", code: raw.replace(/\D/g, "") };
+  const code = raw.replace(/\s+/g, "");
+  return code.replace(/-/g, "").length === RECOVERY_LENGTH ? { method: "recoveryCode", code } : null;
 }
 
 /**
@@ -99,8 +100,10 @@ export function TwoStepForm({
     }
   };
 
+  // Before the server has said (a slow line): the app's code, as most will have.
+  const hasApp = methods?.totp !== false;
   const submit = (typed: string) => {
-    const read = readCode(typed);
+    const read = readCode(typed, hasApp);
     if (read) void run(read.method, read.code);
   };
 
@@ -109,14 +112,14 @@ export function TwoStepForm({
     setCode(typed);
     setError(null);
     // Six digits go by themselves (the keyboard's suggested code too); a recovery code waits for Bekræft.
-    if (readCode(typed)?.method === "totp") submit(typed);
+    if (readCode(typed, hasApp)?.method === "totp") submit(typed);
   };
 
   const paste = async () => {
     const text = (await Clipboard.getStringAsync().catch(() => "")).trim();
     if (!text) return;
     change(text);
-    if (readCode(text)?.method === "recoveryCode") submit(text);
+    if (readCode(text, hasApp)?.method === "recoveryCode") submit(text);
   };
 
   const codeBusy = busy === "totp" || busy === "recoveryCode";
@@ -149,12 +152,11 @@ export function TwoStepForm({
             onSubmitEditing={() => submit(code)}
             editable={busy === null}
             accessibilityLabel={tm.codeLabel}
-            accessibilityHint={tm.codeHint}
             autoFocus={!passkeyFirst}
             style={styles.input}
           />
           {canPaste && (
-            <Button label={tm.paste} variant="secondary" onPress={() => void paste()} disabled={busy !== null} accessibilityLabel={tm.pasteLabel} />
+            <Button label={tm.paste} variant="secondary" onPress={() => void paste()} disabled={busy !== null} />
           )}
         </View>
         <Text style={[styles.hint, { color: t.muted }]}>{tm.codeHint}</Text>
@@ -165,7 +167,7 @@ export function TwoStepForm({
         variant={passkeyFirst ? "secondary" : "primary"}
         onPress={() => submit(code)}
         busy={codeBusy}
-        disabled={!readCode(code) || (busy !== null && !codeBusy)}
+        disabled={!readCode(code, hasApp) || (busy !== null && !codeBusy)}
       />
       {passkey && !passkeyFirst && (
         <TextButton
