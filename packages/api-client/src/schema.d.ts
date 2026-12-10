@@ -56584,7 +56584,7 @@ export interface components {
             affiliation: components["schemas"]["GroupSummary"] | null;
             can: components["schemas"]["UserProfileCapabilities"];
             isBot: boolean;
-            organisation: components["schemas"]["OrganisationFacts"] | null;
+            organisation?: components["schemas"]["OrganisationFacts"] | null;
         };
         UserMessaging: {
             canMessage: boolean;

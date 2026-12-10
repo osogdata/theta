@@ -16,6 +16,7 @@ import { HiddenChip } from "./HiddenChip";
 import { EventFeedCard } from "./EventFeedCard";
 import { GroupTab } from "./GroupTab";
 import { BotBadge } from "./BotBadge";
+import { OrganisationBadge } from "./OrganisationBadge";
 import { BotTranscriptButton } from "./BotTranscriptButton";
 import { TimeAgo, EditedLabel } from "./TimeAgo";
 import { ReactionChips } from "./ReactionChips";
@@ -1250,6 +1251,7 @@ function PostCardBody({
                 )}
               </ProfileHoverCard>
             )}
+            {post.author?.isOrganisation && !byApp && <OrganisationBadge className="shrink-0" />}
             {post.author?.isBot && !byApp && (
               <>
                 <BotBadge className="shrink-0" />

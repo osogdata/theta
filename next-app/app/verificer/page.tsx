@@ -21,6 +21,14 @@ import { safeRedirect } from "@/app/login/redirect";
 import { fetchTwoStep, mitidResetNonce, resetTwoStepWithMitid } from "@/lib/api/twoStep";
 import { forgetResume, markMitidReset, MITID_RESET_PURPOSE, mitidResetUnderWay } from "@/lib/twoStep";
 import { TwoStepResetState, type ResetOutcome } from "./TwoStepResetState";
+import {
+  ERHVERV_PURPOSE,
+  ORGANISATIONS_PATH,
+  erhvervLogin,
+  erhvervUnderWay,
+  keepErhvervLogin,
+  markErhverv,
+} from "@/lib/api/organisations";
 
 type Status = "loading" | "success" | "error" | "takeover";
 type Takeover = { maskedEmail: string; token: string };
@@ -65,6 +73,28 @@ function VerificationFlow() {
   const [takeover, setTakeover] = useState<Takeover | null>(null);
   const [moving, setMoving] = useState(false);
   const [resetOutcome, setResetOutcome] = useState<ResetOutcome | null>(null);
+  /** The server's own sentence, for a refused MitID Erhverv login (it says why). */
+  const [errorDetail, setErrorDetail] = useState<string | null>(null);
+
+  /**
+   * MITID ERHVERV FOR AN ORGANISATION ACCOUNT (backend drizzle/0202), not a
+   * verification of this person: started from Indstillinger → Organisationer
+   * with `?formaal=organisation`, remembered for this tab through the trip to
+   * MitID as the two-step reset below is. The answer goes back to that page.
+   */
+  const [erhverv] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("formaal") === ERHVERV_PURPOSE) {
+      markErhverv(true);
+      return true;
+    }
+    if (!params.has("code") && !params.has("error")) {
+      markErhverv(false);
+      return false;
+    }
+    return erhvervUnderWay();
+  });
 
   /**
    * A TWO-STEP RESET (OSO-2225, spec D7.2), not a verification: started from
@@ -133,6 +163,10 @@ function VerificationFlow() {
     if (result) return;
     const hasCode = new URLSearchParams(window.location.search).has("code");
     if (hasCode) return;
+    if (erhverv) {
+      loginWithRedirect({ acrValues: "urn:grn:authn:dk:mitid:business" });
+      return;
+    }
     const acrValues = "urn:grn:authn:dk:mitid:substantial";
     if (!resetting) {
       loginWithRedirect({ acrValues });
@@ -172,8 +206,26 @@ function VerificationFlow() {
         setResetOutcome({ kind: "failed" });
         return;
       }
+      if (erhverv) markErhverv(false);
       setErrorReason(reason);
       setStatus("error");
+      return;
+    }
+
+    if (result.id_token && erhverv) {
+      erhvervLogin(result.id_token)
+        .then((login) => {
+          markErhverv(false);
+          keepErhvervLogin(login);
+          window.location.replace(ORGANISATIONS_PATH);
+        })
+        .catch((err: unknown) => {
+          markErhverv(false);
+          // 403/422: not granted, not verified, a private login; the server's sentence says which.
+          if (isThetaError(err) && (err.status === 403 || err.status === 422)) setErrorDetail(err.message);
+          setErrorReason(isThetaError(err) ? err.code : "internalError");
+          setStatus("error");
+        });
       return;
     }
 
@@ -250,7 +302,9 @@ function VerificationFlow() {
     return <TakeoverState maskedEmail={takeover.maskedEmail} moving={moving} onMove={move} returnTo={returnTo} />;
   }
   if (status === "success") return <SuccessState returnTo={returnTo} completed={completed} />;
-  if (status === "error") return <ErrorState reason={errorReason} returnTo={returnTo} />;
+  if (status === "error") {
+    return <ErrorState reason={errorReason} detail={errorDetail} returnTo={erhverv ? ORGANISATIONS_PATH : returnTo} />;
+  }
   return <LoadingState />;
 }
 
@@ -395,10 +449,10 @@ const KNOWN_REASONS = new Set([
   "invalid_scope", "server_error", "temporarily_unavailable",
 ]);
 
-function ErrorState({ reason, returnTo }: { reason: string | null; returnTo: string }) {
+function ErrorState({ reason, detail, returnTo }: { reason: string | null; detail?: string | null; returnTo: string }) {
   const t = useT(m);
   const key = VERIFY_MESSAGES[(reason ?? "") as ProblemCode | BrokerReason];
-  const message = key ? t[key] : t.unexpected;
+  const message = detail ?? (key ? t[key] : t.unexpected);
 
   // Every unexpected failure reaches Sentry, tagged with why — not the
   // member's own situations (an abort, an identity on another account, too

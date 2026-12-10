@@ -619,8 +619,11 @@ export const UserProfileSchema = z
     can: UserProfileCapabilitiesSchema,
     /** A group's bot, not a person — `users.is_bot`. Drives the AI badge here too (see `UserSummarySchema`). */
     isBot: z.boolean(),
-    /** The organisation behind the account (drizzle/0202), or null for a person. */
-    organisation: OrganisationFactsSchema.nullable(),
+    /**
+     * The organisation behind the account (drizzle/0202), or null for a
+     * person. OPTIONAL on the wire so fixtures that predate it still match.
+     */
+    organisation: OrganisationFactsSchema.nullable().optional(),
   })
   .meta({ id: "UserProfile" });
 

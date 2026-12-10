@@ -15,6 +15,7 @@ import { Avatar } from "./ui/Avatar";
 import { cn } from "./ui/cn";
 import { AffiliationChip } from "./AffiliationChip";
 import { BotBadge } from "./BotBadge";
+import { OrganisationFactsBlock } from "./OrganisationBadge";
 import { VerifiedBadge } from "./MitidBadge";
 import { SignInToSee } from "./SignInToSee";
 import { retryUnlessRefused } from "@/lib/hooks/queryRetry";
@@ -405,6 +406,8 @@ export function ProfileHoverCardPanel({
                 <span className="truncate">{profile.name}</span>
                 {profile.isBot && <BotBadge />}
               </h3>
+              {/* An organisation: what was checked, under the name it chose itself. */}
+              {profile.organisation && <OrganisationFactsBlock facts={profile.organisation} className="mt-1.5" />}
               {(profile.mitIdVerifiedAt || profile.thetaVerifiedAt || roleBadge) && (
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   {roleBadge && (
