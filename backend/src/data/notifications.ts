@@ -15,7 +15,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import type { SQL } from "drizzle-orm";
+import type { SQL, SQLWrapper } from "drizzle-orm";
 import { descendantIds } from "../db/tree.ts";
 import { withAfterCommit } from "../db/after-commit.ts";
 import { adminClient } from "../db/client.ts";
@@ -3508,6 +3508,19 @@ function digestReadable(viewerId: number): SQL[] {
 }
 
 /**
+ * NOTHING BY SOMEBODY THE VIEWER BLOCKED (OSO-2231). The digest is built from
+ * posts and events, not from notification rows, so the chokepoint's block
+ * filter (`withoutBlocked`, modules/notifications/service.ts) never sees it:
+ * the same rule, here. An anonymous post stays in: leaving it out would say
+ * who wrote it.
+ */
+function digestNotBlocked(viewerId: number, authorId: SQLWrapper, isAnonymous?: SQLWrapper): SQL {
+  const notBlocked = sql`NOT EXISTS (SELECT 1 FROM dm_blocks b
+                                      WHERE b.user_id = ${viewerId} AND b.blocked_user_id = ${authorId})`;
+  return isAnonymous ? sql`(${isAnonymous} OR ${notBlocked})` : notBlocked;
+}
+
+/**
  * What has happened in the viewer's groups since `since`.
  *
  * Runs as the USER (`withData({id: userId})`), not as the system — so the
@@ -3528,6 +3541,7 @@ export async function digestPostsFor(
     ...digestReadable(viewerId),
     gt(posts.createdAt, input.since),
     ne(posts.authorId, viewerId),
+    digestNotBlocked(viewerId, posts.authorId, posts.isAnonymous),
     // OSO-1209: an event's feed card is not news of its own; the event was
     // announced by its own notification.
     isNull(posts.eventId),
@@ -3654,7 +3668,14 @@ export async function digestRootPostsFor(
     .from(posts)
     .leftJoin(groups, eq(groups.id, posts.groupId))
     .leftJoin(users, eq(users.id, posts.authorId))
-    .where(and(...digestReadable(viewerId), inArray(posts.id, ids)));
+    .where(
+      and(
+        ...digestReadable(viewerId),
+        inArray(posts.id, ids),
+        // Not as context either (OSO-2231): the builder drops a cluster with no root.
+        digestNotBlocked(viewerId, posts.authorId, posts.isAnonymous),
+      ),
+    );
 
   return rows as DigestRootRow[];
 }
@@ -3758,6 +3779,7 @@ export async function digestClusterCommentsFor(
        WHERE ${sql.join(digestReadable(viewerId), sql` AND `)}
          AND posts.created_at > ${input.since.toISOString()}::timestamptz
          AND posts.author_id <> ${viewerId}
+         AND ${digestNotBlocked(viewerId, posts.authorId, posts.isAnonymous)}
     )
     SELECT * FROM new_comments
      WHERE rn <= ${input.perRoot}
@@ -3867,6 +3889,7 @@ export async function digestEventsFor(
     // OSO-1228: an event the member switched off is not listed to them either.
     sql`NOT EXISTS (SELECT 1 FROM event_mutes dmu
                      WHERE dmu.event_id = ${events.id} AND dmu.user_id = ${viewerId})`,
+    digestNotBlocked(viewerId, events.authorId),
   ];
 
   const columns = {
