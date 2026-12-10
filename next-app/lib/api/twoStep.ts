@@ -11,26 +11,19 @@ import type { AssertionJSON, CreationOptionsJSON, RegistrationJSON, RequestOptio
  */
 
 type Schemas = components["schemas"];
-/**
- * `setupProofRequired` (the setup redo, PR #227): this session signed in
- * more than 15 minutes ago, so turning two-step on asks "Er det dig?" first.
- * Typed here until PR #227's schema is merged in.
- */
-export type TwoStep = Schemas["TwoStep"] & { setupProofRequired: boolean };
+/** `setupProofRequired`: this session signed in more than 15 minutes ago, so turning two-step on asks "Er det dig?" first. */
+export type TwoStep = Schemas["TwoStep"];
 
 /**
  * `Me.twoStepOffer` (PR #227): offer two-step right after this sign-in, and
  * at the end of the welcome. The server decides (two-step open, none yet,
  * verified with MitID, not put off twice, the last "Ikke nu" 30+ days ago).
  */
-export const twoStepOffered = (me: Me | null | undefined): boolean =>
-  (me as { twoStepOffer?: boolean } | null | undefined)?.twoStepOffer === true;
+export const twoStepOffered = (me: Me | null | undefined): boolean => me?.twoStepOffer === true;
 
 /** The account's proof before its first factor (`setupProofRequired`), or nothing. */
 export type SetupProof = { currentPassword: string } | { emailCode: string } | Record<string, never>;
 
-/** The routes PR #227 adds, until its schema is merged in. */
-const untyped = thetaApi.http as unknown as { POST: (path: string, init: object) => Promise<Parameters<typeof unwrapV1>[0]> };
 export type TwoStepFactor = Schemas["TwoStepFactor"];
 export type TotpEnrolment = Schemas["TotpEnrolment"];
 export type TotpConfirmed = Schemas["TotpConfirmed"];
@@ -119,12 +112,12 @@ export async function confirmTotp(body: Schemas["TotpConfirmBodyInput"]): Promis
  * session as passed. Leaving the setup before it leaves two-step off.
  */
 export async function activateTwoStep(): Promise<void> {
-  unwrapV1<unknown>(await untyped.POST("/me/two-step/activate", {}));
+  unwrapV1<TwoStep>(await thetaApi.http.POST("/me/two-step/activate", {}));
 }
 
 /** "Ikke nu" or "Spring over" on the offer: asked again in 30 days, once. */
 export async function dismissTwoStepOffer(): Promise<void> {
-  unwrapV1<null>(await untyped.POST("/me/two-step/offer/dismiss", {}));
+  unwrapV1<null>(await thetaApi.http.POST("/me/two-step/offer/dismiss", {}));
 }
 
 export async function renameFactor(id: number, name: string): Promise<TwoStepFactor> {
