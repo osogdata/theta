@@ -191,6 +191,36 @@ describe("\"Er det dig?\" (setupProofRequired)", () => {
     expect(proven.statusCode, proven.body).toBe(201);
   });
 
+  it("lets one accepted proof cover this session's setup calls for 15 minutes, and nothing else does", async () => {
+    // An account with no password, on an old session: the mailed code, spent once.
+    const user = await createUser({ name: "Uden Kode", active: true });
+    const cookie = await signIn(user.id);
+    const elsewhere = await signIn(user.id);
+    await signedInLongAgo(user.id);
+    expect((await twoStep(cookie)).setupProofRequired).toBe(true);
+    const options = (payload: unknown) => call("POST", "/me/two-step/passkeys/options", { cookie, payload });
+
+    // A missing or wrong proof proves nothing.
+    expect(errorOf(await options({}))?.fields?.[0]?.path).toBe("emailCode");
+    expect((await call("POST", "/me/account-code", { cookie })).statusCode).toBeLessThan(300);
+    const code = /^(\d{6})$/m.exec(outbox.to(user.email).at(-1)!.text)![1]!;
+    const wrong = ((Number(code) + 1) % 1_000_000).toString().padStart(6, "0");
+    expect(errorOf(await options({ emailCode: wrong }))?.fields?.[0]?.path).toBe("emailCode");
+    expect((await twoStep(cookie)).setupProofRequired).toBe(true);
+
+    expect((await options({ emailCode: code })).statusCode).toBe(200);
+    expect((await twoStep(cookie)).setupProofRequired).toBe(false);
+    // The wizard's next calls send {}: options again, then the app instead.
+    expect((await options({})).statusCode).toBe(200);
+    const { res } = await storeApp({ id: user.id, cookie });
+    expect(res.statusCode, res.body).toBe(201);
+    // Bound to this session: the account's other session still has to prove it.
+    expect((await twoStep(elsewhere)).setupProofRequired).toBe(true);
+
+    await admin`UPDATE sessions SET setup_proven_at = now() - interval '16 minutes' WHERE user_id = ${user.id}`;
+    expect((await twoStep(cookie)).setupProofRequired).toBe(true);
+  });
+
   it("takes {} on a fresh session, for the app and for a passkey's options", async () => {
     const user = await account();
     const { res } = await storeApp(user);
