@@ -45,7 +45,7 @@ describe("app links", () => {
     expect(sharing("dev")).toEqual(["dk.theta.app.dev"]);
     expect(sharing("other")).toEqual(["dk.theta.app"]);
     expect(appleAppSiteAssociation("real").webcredentials.apps).toEqual(["7Y6NFV2L2R.dk.theta.app"]);
-    expect(appleAppSiteAssociation("other").webcredentials.apps).toEqual([]);
+    expect(appleAppSiteAssociation("other").webcredentials.apps).toEqual(["7Y6NFV2L2R.dk.theta.app.dev"]);
     // The real site's statements are what they were (Play and upload key, links and logins together).
     expect(assetLinks("real")).toEqual([
       {

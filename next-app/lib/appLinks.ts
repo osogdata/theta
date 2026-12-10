@@ -70,7 +70,7 @@ const ANDROID_CERT_SHA256 = [
  * dev-box.theta.dk) with its dev build. `other` is every host that is
  * neither (a stage, a preview, localhost, a proxy that hides the host): no
  * store app there, only an Android build signed with the EAS upload key on
- * Android (`assetLinks`), and nothing on iOS. So a real password is never
+ * Android (`assetLinks`), and the iPhone dev client on iOS. So a real password is never
  * offered in a dev app and sent to a dev server, nor the other way round.
  */
 export type SiteWorld = "real" | "dev" | "other";
@@ -96,7 +96,10 @@ export function appleAppSiteAssociation(world: SiteWorld = "real") {
     // (`webcredentials:` in its associatedDomains) — the store app
     // app.theta.dk, the dev box's iPhone build (same bundle id) its box
     // (app.config.js) — so the store app never takes a dev box's logins.
-    webcredentials: { apps: world === "other" ? [] : [`${APPLE_TEAM_ID}.dk.theta.app`] },
+    // Every other host (stage) names the iPhone dev client
+    // (`APP_VARIANT=development`, webcredentials:stage.theta.dk), so a
+    // passkey made on stage works in it (OSO-2226); no store app talks there.
+    webcredentials: { apps: [`${APPLE_TEAM_ID}.${world === "other" ? "dk.theta.app.dev" : "dk.theta.app"}`] },
     applinks: {
       details: [
         {
