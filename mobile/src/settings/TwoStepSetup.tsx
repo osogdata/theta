@@ -80,8 +80,10 @@ type SetupState = {
   totp: { setup: TotpSetup; at: number; userId: number } | null;
   /** The ten codes the first method answered, for Trin 2. */
   codes: string[] | null;
+  /** The method's screen a proof was refused on: "Er det dig?" goes back to it. */
+  refusedOn: "adgangsnoegle" | "app" | null;
 };
-const EMPTY: SetupState = { proof: undefined, proofAsked: false, proofError: null, totp: null, codes: null };
+const EMPTY: SetupState = { proof: undefined, proofAsked: false, proofError: null, totp: null, codes: null, refusedOn: null };
 /** How long a setup token is used: under the server's 15 minutes. */
 const ENROLMENT_FRESH_MS = 14 * 60 * 1000;
 let setup = EMPTY;
@@ -141,7 +143,8 @@ function proofRefusal(e: unknown): string | null {
  * goes back to "Er det dig?": with the server's reason when a proof was sent,
  * without one when `{}` was (the session's 15 proven minutes ran out).
  */
-function useStep() {
+/** `on`: the method's screen this is, for the way back after "Er det dig?". */
+function useStep(on?: "adgangsnoegle" | "app") {
   const tm = useT(m);
   const qc = useQueryClient();
   const nav = useSetupNav();
@@ -158,7 +161,7 @@ function useStep() {
     } catch (e) {
       const refused = proofRefusal(e);
       if (refused !== null) {
-        patchSetup({ proof: undefined, proofAsked: true, proofError: setup.proof ? refused || tm.failed : null });
+        patchSetup({ proof: undefined, proofAsked: true, proofError: setup.proof ? refused || tm.failed : null, refusedOn: on ?? null });
         void qc.invalidateQueries({ queryKey: TWO_STEP_KEY });
         nav.toFirst();
         return;
@@ -326,7 +329,7 @@ function ProofStep() {
     });
   const next = () => {
     patchSetup({ proof: hasPassword ? { currentPassword: password } : { emailCode: code.trim() }, proofError: null });
-    nav.push(passkeysAvailable() ? "adgangsnoegle" : "app");
+    nav.push(setup.refusedOn ?? (passkeysAvailable() ? "adgangsnoegle" : "app"));
   };
   const ready = hasPassword ? password.length > 0 : sent && code.trim().length > 0;
 
@@ -390,7 +393,7 @@ function PasskeyStep({ doc }: { doc: TwoStep }) {
   const api = useApi();
   const nav = useSetupNav();
   const added = useAdded();
-  const step = useStep();
+  const step = useStep("adgangsnoegle");
   const [unlock] = useState(biometry);
   const first = !doc.enabled;
   /**
@@ -457,7 +460,7 @@ function AppStep({ doc }: { doc: TwoStep }) {
   const tc = useT(common);
   const api = useApi();
   const added = useAdded();
-  const step = useStep();
+  const step = useStep("app");
   const toast = useToast();
   const first = !doc.enabled;
   const ios = Platform.OS === "ios";
