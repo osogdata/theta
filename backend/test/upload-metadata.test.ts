@@ -68,6 +68,17 @@ describe("location metadata never reaches the stored file", () => {
     expect(out.bytes.includes("55.6761")).toBe(false);
   });
 
+  it("keeps a palette PNG a palette PNG when the text chunk comes off", async () => {
+    const palette = await red().png({ palette: true }).toBuffer();
+    expect((await sharp(palette).metadata()).isPalette).toBe(true);
+    const bytes = withTextChunk(palette, "Software", "an editor");
+
+    const out = await prepareUpload({ filename: "icon.png", bytes });
+
+    expect(out.bytes.equals(bytes)).toBe(false);
+    expect((await sharp(out.bytes).metadata()).isPalette).toBe(true);
+  });
+
   it("still stores a clean PNG byte for byte", async () => {
     const bytes = await red().png().toBuffer();
     const out = await prepareUpload({ filename: "clean.png", bytes });

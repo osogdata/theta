@@ -247,7 +247,7 @@ async function prepareRaster(
   }
 
   const outExtension = toJpeg ? "jpg" : extension;
-  pipeline = encodeAs(pipeline, outExtension);
+  pipeline = encodeAs(pipeline, outExtension, meta.isPalette === true);
 
   let out: { data: Buffer; info: OutputInfo };
   try {
@@ -313,13 +313,14 @@ function pageHeightOf(meta: Metadata, height: number): number {
  * chosen to be visually lossless rather than small: this pipeline runs because
  * metadata had to come off, not because we were asked to compress anything.
  */
-function encodeAs(pipeline: Sharp, extension: string): Sharp {
+function encodeAs(pipeline: Sharp, extension: string, isPalette = false): Sharp {
   switch (extension) {
     case "jpg":
     case "jpeg":
       return pipeline.jpeg({ quality: 92, mozjpeg: true });
     case "png":
-      return pipeline.png({ compressionLevel: 9 });
+      // A palette PNG stays one: re-encoded as truecolor it grew by a third.
+      return pipeline.png({ compressionLevel: 9, palette: isPalette });
     case "webp":
       return pipeline.webp({ quality: 92 });
     case "avif":
