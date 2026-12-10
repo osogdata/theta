@@ -9,9 +9,9 @@ import vn from "../i18n/messages/verifiedName";
 import { useShell } from "../shell/Shell";
 import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
-import { SheetTitle } from "../ui/SheetRow";
+import { SHEET_TEXT, SheetBody } from "../ui/SheetRow";
 import { Text } from "../ui/Text";
-import { Ionicons } from "../ui/icons";
+import { BadgeCheckIcon, Ionicons } from "../ui/icons";
 
 /** Where "Læs mere" goes: the user guide's step on verification (`/om/brugervejledning`). */
 const GUIDE_PATH = "/om/brugervejledning#verificering";
@@ -21,7 +21,7 @@ const GUIDE_PATH = "/om/brugervejledning#verificering";
  * requester's row). Tier 1, "Bekræftet person": one green check pill however
  * the person is verified (OSO-1577); pressed, a drawer says what it does and
  * does not mean, and how (MitID, or Theta in a video meeting). Tier 2, "Navn
- * bekræftet": a blue id-card pill when
+ * bekræftet": a blue pill with the badge check (BadgeCheckIcon) when
  * `verifiedName` is set; pressed, the promise, the source and the full legal
  * name, which is shown nowhere but here and on the profile card. Nothing for
  * somebody not verified. `thetaVerifiedAt` is optional: a server from before
@@ -45,8 +45,8 @@ export function VerifiedBadge({
   const close = () => setOpen(null);
   return (
     <View style={styles.pills}>
-      <Pill icon="checkmark-circle" label={tn.confirmedPerson} ink={t.green} ground={t.greenBg} edge={t.greenBorder} onPress={() => setOpen("person")} />
-      {verifiedName ? <Pill icon="id-card" label={tn.badge} ink={t.blue} ground={t.blueBg} edge={t.blueBorder} onPress={() => setOpen("name")} /> : null}
+      <Pill icon={<Ionicons name="checkmark-circle" size={13} color={t.green} />} label={tn.confirmedPerson} ink={t.green} ground={t.greenBg} edge={t.greenBorder} onPress={() => setOpen("person")} />
+      {verifiedName ? <Pill icon={<BadgeCheckIcon size={13} color={t.blue} />} label={tn.badge} ink={t.blue} ground={t.blueBg} edge={t.blueBorder} onPress={() => setOpen("name")} /> : null}
       <Sheet open={open !== null} onClose={close}>
         {open === "person" ? <PersonSheet source={source} onClose={close} /> : open === "name" && verifiedName ? <NameSheet name={verifiedName} onClose={close} /> : null}
       </Sheet>
@@ -68,7 +68,7 @@ export function NameBadge({ size = 14 }: { size?: number }) {
   return (
     <>
       <Pressable onPress={() => setOpen(true)} hitSlop={Math.max(8, (44 - size) / 2)} accessibilityRole="button" accessibilityLabel={tn.badge}>
-        <Ionicons name="checkmark-circle" size={size} color={t.blue} />
+        <BadgeCheckIcon size={size} color={t.blue} />
       </Pressable>
       <Sheet open={open} onClose={() => setOpen(false)}>
         {open ? <NameSheet onClose={() => setOpen(false)} /> : null}
@@ -78,10 +78,10 @@ export function NameBadge({ size = 14 }: { size?: number }) {
 }
 
 /** A pill to press: its colour pair, and an edge in its own colour so it reads as a control in every look. */
-function Pill({ icon, label, ink, ground, edge, onPress }: { icon: "checkmark-circle" | "id-card"; label: string; ink: string; ground: string; edge: string; onPress: () => void }) {
+function Pill({ icon, label, ink, ground, edge, onPress }: { icon: ReactNode; label: string; ink: string; ground: string; edge: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button" accessibilityLabel={label} style={[styles.pill, { backgroundColor: ground, borderColor: edge }]}>
-      <Ionicons name={icon} size={13} color={ink} />
+      {icon}
       <Text style={{ color: ink, fontSize: 13, fontWeight: "500" }}>{label}</Text>
     </Pressable>
   );
@@ -92,10 +92,10 @@ function PersonSheet({ source, onClose }: { source: "mitid" | "theta"; onClose: 
   const t = useTheme();
   const tn = useT(vn);
   return (
-    <SheetBody title={tn.confirmedPerson} onClose={onClose}>
+    <BadgeSheet title={tn.confirmedPerson} onClose={onClose}>
       <Text style={[styles.text, { color: t.text }]}>{tn.personPromise}</Text>
       <SourceLine icon={source === "mitid" ? "checkmark" : "shield-checkmark"} text={source === "mitid" ? tn.withMitid : tn.byThetaMeeting} />
-    </SheetBody>
+    </BadgeSheet>
   );
 }
 
@@ -104,7 +104,7 @@ function NameSheet({ name, onClose }: { name?: VerifiedName; onClose: () => void
   const t = useTheme();
   const tn = useT(vn);
   return (
-    <SheetBody title={tn.badge} onClose={onClose}>
+    <BadgeSheet title={tn.badge} onClose={onClose}>
       <Text style={[styles.text, { color: t.text }]}>{tn.namePromise}</Text>
       {name ? (
         <>
@@ -114,7 +114,7 @@ function NameSheet({ name, onClose }: { name?: VerifiedName; onClose: () => void
           </Text>
         </>
       ) : null}
-    </SheetBody>
+    </BadgeSheet>
   );
 }
 
@@ -128,35 +128,30 @@ function SourceLine({ icon, text }: { icon: "checkmark" | "shield-checkmark"; te
   );
 }
 
-/** The drawer's frame: title, the words, "Læs mere" (the user guide) and Luk. Drawn at the app's top, where the shell reaches. */
-function SheetBody({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/** The drawer's words, then "Læs mere" (the user guide) and Luk. Drawn at the app's top, where the shell reaches. */
+function BadgeSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const tn = useT(vn);
   const tc = useT(common);
   const { openPath } = useShell();
   return (
-    <View style={styles.sheet}>
-      <SheetTitle>{title}</SheetTitle>
-      <View style={styles.body}>
-        {children}
-        <Button
-          label={tn.readMore}
-          variant="secondary"
-          onPress={() => {
-            onClose();
-            openPath(GUIDE_PATH);
-          }}
-        />
-        <Button label={tc.close} variant="outline" onPress={onClose} />
-      </View>
-    </View>
+    <SheetBody title={title}>
+      {children}
+      <Button
+        label={tn.readMore}
+        variant="secondary"
+        onPress={() => {
+          onClose();
+          openPath(GUIDE_PATH);
+        }}
+      />
+      <Button label={tc.close} variant="outline" onPress={onClose} />
+    </SheetBody>
   );
 }
 
 const styles = StyleSheet.create({
   pills: { flexDirection: "row", flexWrap: "wrap", gap: 6, alignSelf: "flex-start" },
   pill: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12, borderWidth: 1 },
-  sheet: { paddingBottom: 12 },
-  body: { paddingHorizontal: 32, gap: 12 },
-  text: { fontSize: 15, lineHeight: 21 },
+  text: SHEET_TEXT,
   source: { flexDirection: "row", alignItems: "center", gap: 8 },
 });

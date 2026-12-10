@@ -266,14 +266,14 @@ export function useMitidFlow(
         // Memberships, and what every row allows, have changed.
         const chat = done?.conversationJoins?.[0]?.conversation;
         if (done && (done.joins.length > 0 || done.createdGroups.length > 0 || chat)) void qc.invalidateQueries();
-        toast(completedLine(done, tv, tdm.aGroupConversation) ?? tp.mitidVerified);
+        const line = completedLine(done, tv, tdm.aGroupConversation);
+        // No name came with "Verificér med navn": said in the same toast ("Du er verificeret, men ..."), as success is.
+        toast(offer === null ? [line, tn.nameNotFetched].filter(Boolean).join(" ") : line ?? tp.mitidVerified);
         if (offer) {
           // "Verificér med navn": on to the picker, before anything else (the conversation is a tap away).
           const shown = nameSubs.size > 0;
           setNameOffer(offer);
           if (!shown) openPath(MITID_RESUME_PATH);
-        } else if (offer === null) {
-          Alert.alert(tn.sectionTitle, tn.nameNotFetched);
         }
         // The link was followed to get into the conversation: that is where verifying ends (OSO-1713, D18).
         if (chat && !offer) openPath(`/beskeder/${chat.id}`);

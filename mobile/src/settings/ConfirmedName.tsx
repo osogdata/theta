@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { Alert, Pressable, StyleSheet, View } from "react-native";
+import { useEffect, useState } from "react";
+import { AccessibilityInfo, Alert, Platform, Pressable, StyleSheet, View } from "react-native";
 
 import { useAuthMaybe, type Me, type VerifiedName } from "../auth/AuthProvider";
 import { serverMessage } from "../comments/hooks";
@@ -11,6 +11,7 @@ import { profileKey } from "../profile/hooks";
 import { useConfirm } from "../ui/confirm";
 import { Ionicons } from "../ui/icons";
 import { EDGE } from "../ui/layout";
+import { Button } from "../ui/Button";
 import { ButtonRow, Section, ValueRow } from "../ui/List";
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
@@ -113,7 +114,18 @@ export function ConfirmedNameSection({
     const initial = (!offer && shownIndexes(words, `${shown.firstName ?? ""} ${shown.lastName ?? ""}`)) || words.map((_, i) => i);
     // Right after "Verificér med navn" the way out is "Spring over": nothing is stored, and Indstillinger offers it again.
     const cancelLabel = offer?.afterVerify ? tn.skip : tn.cancel;
-    return <NamePicker key={words.join(" ")} words={words} initial={initial} busy={busy} cancelLabel={cancelLabel} onSave={(k) => void save(k)} onCancel={cancel} />;
+    return (
+      <NamePicker
+        key={words.join(" ")}
+        words={words}
+        initial={initial}
+        busy={busy}
+        afterVerify={!!offer?.afterVerify}
+        cancelLabel={cancelLabel}
+        onSave={(k) => void save(k)}
+        onCancel={cancel}
+      />
+    );
   }
 
   if (verifiedName) {
@@ -160,12 +172,15 @@ function shownIndexes(words: string[], shownName: string): number[] | null {
  * Choose the shown name: the legal name's words as a row of chips, each one
  * button that leaves the word out or keeps it. At least two stay kept; the
  * last kept word is the last name. Under them, the name as it will read, its
- * last name, then Gem or Annuller.
+ * last name, then Gem (the filled one) and Annuller or Spring over. Right
+ * after "Verificér med navn" (`afterVerify`) the web's sentence comes first:
+ * what to do now, and that skipping keeps nothing.
  */
 function NamePicker({
   words,
   initial,
   busy,
+  afterVerify,
   cancelLabel,
   onSave,
   onCancel,
@@ -173,6 +188,7 @@ function NamePicker({
   words: string[];
   initial: number[];
   busy: boolean;
+  afterVerify: boolean;
   cancelLabel: string;
   onSave: (keep: number[]) => void;
   onCancel: () => void;
@@ -192,26 +208,34 @@ function NamePicker({
       return next;
     });
   };
+  // "Du skal beholde mindst to ord." appears as the second-last word is left out: said, not only shown.
+  // Android reads it from its live region; iOS has none, so it is announced.
+  useEffect(() => {
+    if (atMinimum && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(tn.keepTwo);
+  }, [atMinimum, tn.keepTwo]);
   const preview = keep.map((i) => words[i]).join(" ");
   const lastName = words[keep[keep.length - 1]] ?? "";
   return (
     <>
+      {afterVerify ? <Section footer={tn.pickAfterVerify} /> : null}
       <Section title={tn.pickerTitle} footer={tn.pickerExplained} />
       <View style={styles.chips}>
         {words.map((w, i) => (
           <WordChip key={i} word={w} kept={kept.has(i)} locked={kept.has(i) && atMinimum} disabled={busy} onPress={() => toggle(i)} />
         ))}
       </View>
-      {atMinimum ? <Text style={[styles.hint, { color: t.muted }]}>{tn.keepTwo}</Text> : null}
+      <View accessibilityLiveRegion="polite">
+        {atMinimum ? <Text style={[styles.hint, { color: t.muted }]}>{tn.keepTwo}</Text> : null}
+      </View>
       <View accessibilityLiveRegion="polite">
         <Section footer={tn.lastNameIs(lastName)}>
           <ValueRow label={tn.preview} value={preview} />
         </Section>
       </View>
-      <Section>
-        <ButtonRow label={busy ? tn.saving : tn.save} busy={busy} onPress={() => onSave(keep)} />
-        <ButtonRow label={cancelLabel} disabled={busy} onPress={onCancel} />
-      </Section>
+      <View style={styles.actions}>
+        <Button label={busy ? tn.saving : tn.save} busy={busy} onPress={() => onSave(keep)} />
+        <Button label={cancelLabel} variant="secondary" disabled={busy} onPress={onCancel} />
+      </View>
     </>
   );
 }
@@ -220,12 +244,21 @@ function NamePicker({
  * One word of the legal name. Kept: a solid edge, the blue ground and a ×.
  * Left out: a dashed edge, no ground, the word struck through and a +. So
  * the state is told by edge, strike-through and icon, not colour alone.
- * `locked`: one of the last two kept, which cannot be removed.
+ * `locked`: one of the last two kept, which cannot be removed: not a
+ * button then, and without its ×, so nothing offers a press that does nothing.
  */
 function WordChip({ word, kept, locked, disabled, onPress }: { word: string; kept: boolean; locked: boolean; disabled: boolean; onPress: () => void }) {
   const t = useTheme();
   const tn = useT(vn);
   const ink = kept ? t.blue : t.muted;
+  const look = kept ? { borderStyle: "solid" as const, borderColor: t.blue, backgroundColor: t.blueBg } : { borderStyle: "dashed" as const, borderColor: t.subtle, backgroundColor: "transparent" };
+  if (locked) {
+    return (
+      <View accessible accessibilityLabel={word} accessibilityHint={tn.keepTwo} style={[styles.chip, styles.lockedChip, look, disabled && { opacity: 0.5 }]}>
+        <Text style={[styles.word, { color: ink }]}>{word}</Text>
+      </View>
+    );
+  }
   return (
     <Pressable
       onPress={onPress}
@@ -233,13 +266,8 @@ function WordChip({ word, kept, locked, disabled, onPress }: { word: string; kep
       hitSlop={4}
       accessibilityRole="button"
       accessibilityLabel={kept ? tn.removeWord(word) : tn.showWordAgain(word)}
-      accessibilityState={{ disabled: locked || disabled }}
-      style={({ pressed }) => [
-        styles.chip,
-        kept ? { borderStyle: "solid", borderColor: t.blue, backgroundColor: t.blueBg } : { borderStyle: "dashed", borderColor: t.subtle, backgroundColor: "transparent" },
-        pressed && !locked && { opacity: 0.7 },
-        disabled && { opacity: 0.5 },
-      ]}
+      accessibilityState={{ disabled }}
+      style={({ pressed }) => [styles.chip, look, pressed && { opacity: 0.7 }, disabled && { opacity: 0.5 }]}
     >
       <Text style={[styles.word, { color: ink }, !kept && styles.struck]}>{word}</Text>
       <Ionicons name={kept ? "close" : "add"} size={18} color={ink} />
@@ -248,9 +276,12 @@ function WordChip({ word, kept, locked, disabled, onPress }: { word: string; kep
 }
 
 const styles = StyleSheet.create({
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: -12, marginHorizontal: EDGE + 16, marginBottom: 12 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginHorizontal: EDGE + 16, marginBottom: 12 },
   chip: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingLeft: 14, paddingRight: 10, borderRadius: 22, borderWidth: 1.5 },
+  // No × at its end: the word sits in the middle.
+  lockedChip: { paddingRight: 14 },
   word: { fontSize: 16, fontWeight: "500" },
   struck: { textDecorationLine: "line-through" },
   hint: { fontSize: 13, lineHeight: 18, marginHorizontal: EDGE + 16, marginBottom: 12 },
+  actions: { gap: 12, marginHorizontal: EDGE, marginBottom: 24 },
 });

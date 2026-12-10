@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -9,18 +9,17 @@ import welcome from "../../../next-app/lib/i18n/messages/welcomePosts";
 import gate from "../../../next-app/lib/i18n/messages/verificationGate";
 import { FEED_PROMPTS_KEY as KEY } from "../cachePolicy";
 import type { UserProfile } from "../dm/types";
-import { useApi } from "../dm/hooks";
 import { useT } from "../i18n";
-import { isReadOnly, verificationKey } from "../verification/gate";
+import { isReadOnly, openVerificationSheet } from "../verification/gate";
+import { useMyVerification } from "../verification/useMyVerification";
 import { VerifiedBadge } from "../profile/MitidBadge";
 import { useShell } from "../shell/Shell";
 import { AvatarImage } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { mediaUrl } from "../ui/mediaUrl";
+import { MitidLogo } from "../ui/MitidButton";
 import { Text } from "../ui/Text";
 import type { Theme } from "../ui/theme";
-
-const mitidLogo = require("../../assets/mitid-logo.png");
 
 /**
  * THE MEMBER'S PROFILE CARD AND THE MITID ASK — the two boxes of a new
@@ -91,26 +90,25 @@ export function ProfileCard({ t, profile }: { t: Theme; profile: UserProfile }) 
 }
 
 /**
- * "Bekræft, at du er dig, med MitID": the whole box is the way to
- * Indstillinger → Verificering, which says why and offers MitID and the
- * meeting without it — the web's box (components/WelcomePosts.tsx), on the
- * feed's card and on your own profile alike.
+ * "Bekræft, at du er dig, med MitID": the whole box opens the verification
+ * sheet (VerificationSheet.tsx), which says why, offers MitID with or without
+ * the name, and the way on without MitID. The web's box is
+ * components/WelcomePosts.tsx; on the feed's card and on your own profile alike.
  */
 export function MitidAsk({ t }: { t: Theme }) {
   const tw = useT(welcome);
   const tg = useT(gate);
-  const api = useApi();
-  const { me, openPath } = useShell();
+  const { me } = useShell();
   // A group an invitation led to is kept until the member is verified (the web's MitidAsk): the box names it.
   // Joins are only kept while verification is enforced; the same query as the verification sheet's.
   const readOnly = isReadOnly(me?.verification);
-  const mine = useQuery({ queryKey: verificationKey(me?.id), queryFn: async () => (await api.myVerification()).data, enabled: !!me && readOnly, retry: false });
+  const mine = useMyVerification(readOnly);
   const kept = readOnly ? (mine.data?.heldJoins ?? []).map((h) => h.group.name) : [];
   const body = kept.length > 0 ? tg.signupKept(joinList(kept, tw.and)) : tw.mitidBody;
   return (
     <Pressable
-      onPress={() => openPath("/indstillinger/verificering")}
-      accessibilityRole="link"
+      onPress={() => openVerificationSheet()}
+      accessibilityRole="button"
       accessibilityLabel={`${tw.mitidTitle}. ${body}`}
       style={({ pressed }) => [styles.mitid, { backgroundColor: t.highlight, opacity: pressed ? 0.85 : 1 }]}
     >
@@ -120,7 +118,7 @@ export function MitidAsk({ t }: { t: Theme }) {
       </View>
       {/* MitID's own blue on white, in dark too: the brand's button, not a token. */}
       <View style={styles.mitidChip}>
-        <Image source={mitidLogo} style={styles.mitidLogo} contentFit="contain" tintColor="#0060e6" />
+        <MitidLogo height={12} />
       </View>
     </Pressable>
   );
@@ -140,5 +138,4 @@ const styles = StyleSheet.create({
   mitid: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 12, padding: 20 },
   grow: { flex: 1, minWidth: 0 },
   mitidChip: { backgroundColor: "#ffffff", borderRadius: 8, height: 32, paddingHorizontal: 16, alignItems: "center", justifyContent: "center" },
-  mitidLogo: { height: 12, width: (12 * 606) / 159 },
 });

@@ -26,7 +26,7 @@ import { Loader } from "../ui/Loading";
 import { heldJoin, isAnnounced, ruleDate } from "../verification/gate";
 import { useHeldJoins } from "../verification/VerificationSheet";
 import verification from "../i18n/messages/verification";
-import { VerifyChoice } from "../verification/VerifyChoice";
+import { LIST_PLACE, VerifyChoice } from "../verification/VerifyChoice";
 
 type RecommendedGroup = components["schemas"]["RecommendedGroup"];
 
@@ -92,11 +92,10 @@ export function WelcomeScreen() {
         <Section title={tv.sheetTitle} footer={rule.enforced ? tv.sheetBody : tv.sheetBodyAnnounced(ruleDate(rule.requiredFrom!, intlTag))} />
       )}
       {/* With or without the name from MitID, each with what it means. */}
-      {rule && <VerifyChoice variant="rows" />}
+      {rule && <VerifyChoice style={LIST_PLACE} />}
       {rule && (
         <Section>
           <NavRow icon="videocam-outline" label={tv.noMitid} onPress={() => openPath("/indstillinger/verificering")} />
-          <NavRow icon="help-circle-outline" label={tv.whyLink} onPress={() => openPath("/indstillinger/verificering")} />
         </Section>
       )}
       {rule && <MitidTroubleSection />}

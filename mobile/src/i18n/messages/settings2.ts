@@ -37,7 +37,7 @@ export default defineMessages({
     removeConfirmBody: "Dit verificerede badge forsvinder fra din profil. Du kan altid verificere dig igen med MitID.",
     removeFailed: "Verificeringen kunne ikke fjernes. Prøv igen.",
     intro:
-      "Bekræft med MitID, at du er et rigtigt menneske. Det giver færre falske profiler, én konto per person og tryghed uden overvågning, uden at vi får at vide, hvem du er.",
+      "Bekræft med MitID, at du er et rigtigt menneske. Det giver færre falske profiler, én konto per person og tryghed uden overvågning. Dit navn fra MitID bruger vi kun, hvis du selv vælger det.",
     introMore: "Nederst på siden kan du læse hvorfor, og hvad vi gør med dine oplysninger.",
     notVerified: "Ikke verificeret endnu",
     notVerifiedHint: "Verificer din identitet for at få et badge på din profil",
@@ -77,7 +77,7 @@ export default defineMessages({
     removeConfirmBody: "Your verified badge disappears from your profile. You can always verify again with MitID.",
     removeFailed: "Couldn't remove the verification. Please try again.",
     intro:
-      "Confirm with MitID that you are a real person. It means fewer fake profiles, one account per person and safety without surveillance, without us learning who you are.",
+      "Confirm with MitID that you are a real person. It means fewer fake profiles, one account per person and safety without surveillance. We only use your name from MitID if you choose to.",
     introMore: "At the foot of the page you can read why, and what we do with your information.",
     notVerified: "Not verified yet",
     notVerifiedHint: "Verify your identity to get a badge on your profile",
@@ -117,10 +117,12 @@ export default defineMessages({
     removeConfirmBody: "Ilisarnaatit uppernarsagaq profilinnit peerneqassaaq. MitID atorlugu qaqugukkulluunniit uppernarsaaqqissinnaavutit.",
     removeFailed: "Uppernarsaaneq peerneqarsinnaanngilaq. Misileeqqigit.",
     intro:
-      "Illiunerit MitID atorlugu uppernarsaruk. Taamaaliornikkut profilini salloqittaatit ikinnerulissapput, konto ataaseq inummut ataatsimut taavalu nakkutigineqarani toqqissisimanerulerneq, kinaanerit uagut paasinngikkaluarlugu.",
+      "Bekræft med MitID, at du er et rigtigt menneske. Det giver færre falske profiler, én konto per person og tryghed uden overvågning. Dit navn fra MitID bruger vi kun, hvis du selv vælger det.",
     introMore: "Sooq taamaaliortoqarnersoq paasissutissatillu sumut atornerigut quppernerup naanerani atuarsinnaavat.",
     notVerified: "Suli uppernarsarneqanngilaq",
     notVerifiedHint: "Profilinni ilisarnaammik pissaqarniarlutit kinaassutsit uppernarsaruk",
     verifyWithMitid: "MitID atorlugu uppernarsaagit",
   },
+  // Greenlandic not reviewed for the new wording yet: shown in Danish (OSO-1646).
+  klPending: ["intro"],
 });

@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -25,7 +25,8 @@ import { ruleDate } from "../verification/gate";
 import { serverMessage } from "../comments/hooks";
 import { useVerificationGate } from "../verification/useVerificationGate";
 import { verificationKey } from "../verification/gate";
-import { VerifyChoice } from "../verification/VerifyChoice";
+import { useMyVerification } from "../verification/useMyVerification";
+import { LIST_PLACE, VerifyChoice } from "../verification/VerifyChoice";
 import { Loader } from "../ui/Loading";
 import { useToast } from "../ui/Toast";
 
@@ -63,7 +64,7 @@ export function VerificationScreen() {
   // Read only when there is something of the rule to show, as the web: a date is set, or the account holds
   // Theta's verification (its status shows with no date too). Otherwise the page is the MitID page it was.
   const ruled = !!gate.verification?.requiredFrom || gate.verification?.method === "theta" || !!profile.data?.thetaVerifiedAt;
-  const mine = useQuery({ queryKey: verificationKey(me?.id), queryFn: async () => (await api.myVerification()).data, enabled: !!me && ruled, retry: false });
+  const mine = useMyVerification(ruled);
   const [reason, setReason] = useState("");
   const [consent, setConsent] = useState(false);
   const [sending, setSending] = useState(false);
@@ -195,7 +196,7 @@ export function VerificationScreen() {
             </Section>
           )}
           {/* With or without the name from MitID (VerifyChoice.tsx). */}
-          <VerifyChoice variant="rows" />
+          <VerifyChoice style={LIST_PLACE} />
           <MitidTroubleSection />
           {/* The meeting, for somebody who cannot use MitID: only once the rule is announced, and not for the verified. */}
           {rule && !thetaAt && statusFailed ? (

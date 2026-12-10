@@ -53,13 +53,20 @@ export default defineMessages({
     lockedHint: "Dit navn er bekræftet, så du skifter det under Indstillinger › Verificering.",
     withName: "Verificér med navn",
     withNameA11y: "Verificér med navn, med MitID",
-    withNameExplained:
-      "Du bliver bekræftet som person, og bagefter vælger du, hvilke dele af dit navn fra MitID der vises. Andre ser et blåt flueben ved dit navn, og dit fulde navn står på din profil.",
     withoutName: "Verificér uden navn",
     withoutNameA11y: "Verificér uden navn, med MitID",
-    withoutNameExplained:
-      "Du bliver bekræftet som person. Vi bruger ikke dit navn fra MitID, og du skriver selv dit navn. Du kan altid slå bekræftet navn til senere under Indstillinger.",
     skip: "Spring over",
+    withNameExplain: "Du vælger, hvilke dele af dit navn fra MitID der vises, og andre ser et blåt flueben ved det. Dit fulde navn står på din profil.",
+    withoutNameExplain: "Vi bruger ikke dit navn fra MitID. Du skriver selv dit navn og kan slå bekræftet navn til senere.",
+    choiceIntro: "Begge veje bekræfter, at du er en rigtig person med én konto. Forskellen er dit navn.",
+    withNameTitle: "Med navn",
+    withoutNameTitle: "Uden navn",
+    nicknameNote:
+      "Har du brug for et andet navn end det i MitID, fx af hensyn til din sikkerhed eller fordi du er i transition? Senere kan du få bekræftet et kaldenavn på en anden måde.",
+    // A made-up name, the same in every language: how the two choices look to others.
+    previewWithName: "Anna Holm",
+    previewWithoutName: "Anna H.",
+    pickAfterVerify: "Vælg nu, hvilke dele af dit navn fra MitID der skal vises. Du kan også springe over; så gemmer vi ikke dit navn.",
     nameNotFetched: "Du er verificeret, men vi kunne ikke hente dit navn fra MitID. Du kan prøve igen under Indstillinger.",
   },
   en: {
@@ -104,13 +111,20 @@ export default defineMessages({
     lockedHint: "Your name is confirmed, so you change it under Settings › Verification.",
     withName: "Verify with name",
     withNameA11y: "Verify with name, with MitID",
-    withNameExplained:
-      "You are confirmed as a person, and then you choose which parts of your name from MitID are shown. Others see a blue check next to your name, and your full name is on your profile.",
     withoutName: "Verify without name",
     withoutNameA11y: "Verify without name, with MitID",
-    withoutNameExplained:
-      "You are confirmed as a person. We do not use your name from MitID, and you write your name yourself. You can always turn on confirmed name later under Settings.",
     skip: "Skip",
+    withNameExplain: "You choose which parts of your name from MitID are shown, and others see a blue check by it. Your full name is on your profile.",
+    withoutNameExplain: "We don't use your name from MitID. You write your own name and can turn on confirmed name later.",
+    choiceIntro: "Both ways confirm that you're a real person with one account. The difference is your name.",
+    withNameTitle: "With name",
+    withoutNameTitle: "Without name",
+    nicknameNote:
+      "Need a name other than the one in MitID, for example for your safety or because you're transitioning? Later you'll be able to get a chosen name confirmed another way.",
+    // A made-up name, the same in every language: how the two choices look to others.
+    previewWithName: "Anna Holm",
+    previewWithoutName: "Anna H.",
+    pickAfterVerify: "Now choose which parts of your name from MitID to show. You can also skip; then we don't keep your name.",
     nameNotFetched: "You are verified, but we could not get your name from MitID. You can try again under Settings.",
   },
   kl: {
@@ -155,13 +169,20 @@ export default defineMessages({
     lockedHint: "Dit navn er bekræftet, så du skifter det under Indstillinger › Verificering.",
     withName: "Verificér med navn",
     withNameA11y: "Verificér med navn, med MitID",
-    withNameExplained:
-      "Du bliver bekræftet som person, og bagefter vælger du, hvilke dele af dit navn fra MitID der vises. Andre ser et blåt flueben ved dit navn, og dit fulde navn står på din profil.",
     withoutName: "Verificér uden navn",
     withoutNameA11y: "Verificér uden navn, med MitID",
-    withoutNameExplained:
-      "Du bliver bekræftet som person. Vi bruger ikke dit navn fra MitID, og du skriver selv dit navn. Du kan altid slå bekræftet navn til senere under Indstillinger.",
     skip: "Spring over",
+    withNameExplain: "Du vælger, hvilke dele af dit navn fra MitID der vises, og andre ser et blåt flueben ved det. Dit fulde navn står på din profil.",
+    withoutNameExplain: "Vi bruger ikke dit navn fra MitID. Du skriver selv dit navn og kan slå bekræftet navn til senere.",
+    choiceIntro: "Begge veje bekræfter, at du er en rigtig person med én konto. Forskellen er dit navn.",
+    withNameTitle: "Med navn",
+    withoutNameTitle: "Uden navn",
+    nicknameNote:
+      "Har du brug for et andet navn end det i MitID, fx af hensyn til din sikkerhed eller fordi du er i transition? Senere kan du få bekræftet et kaldenavn på en anden måde.",
+    // A made-up name, the same in every language: how the two choices look to others.
+    previewWithName: "Anna Holm",
+    previewWithoutName: "Anna H.",
+    pickAfterVerify: "Vælg nu, hvilke dele af dit navn fra MitID der skal vises. Du kan også springe over; så gemmer vi ikke dit navn.",
     nameNotFetched: "Du er verificeret, men vi kunne ikke hente dit navn fra MitID. Du kan prøve igen under Indstillinger.",
   },
   // Greenlandic not written yet: shown in Danish (OSO-1646).
@@ -169,7 +190,8 @@ export default defineMessages({
     "badge", "confirmedPerson", "withMitid", "byThetaMeeting", "personPromise", "namePromise", "sourceMitid", "sourceTheta", "fullName", "readMore",
     "sectionTitle", "offExplained", "turnOn", "offTheta", "pickerTitle", "pickerExplained", "removeWord", "showWordAgain", "keepTwo", "lastNameIs",
     "preview", "save", "saving", "cancel", "legalName", "shownName", "onExplained", "change", "turnOff", "turnOffTitle",
-    "turnOffBody", "saved", "turnedOff", "failed", "expired", "tooFewWords", "lockedHint", "withName", "withNameA11y", "withNameExplained",
-    "withoutName", "withoutNameA11y", "withoutNameExplained", "skip", "nameNotFetched",
+    "turnOffBody", "saved", "turnedOff", "failed", "expired", "tooFewWords", "lockedHint", "withName", "withNameA11y",
+    "withoutName", "withoutNameA11y", "withNameExplain", "withoutNameExplain", "skip", "nameNotFetched",
+    "choiceIntro", "withNameTitle", "withoutNameTitle", "nicknameNote", "previewWithName", "previewWithoutName", "pickAfterVerify",
   ],
 });
