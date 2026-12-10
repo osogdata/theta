@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   confirmTotp,
@@ -16,8 +16,10 @@ import {
   passkeyRegistration,
   addPasskey,
   adminResetTwoStep,
+  activateTwoStep,
+  dismissTwoStepOffer,
 } from "@/lib/api/twoStep";
-import type { AssertionJSON, RegistrationJSON } from "@/lib/webauthn";
+import { platformPasskeyAvailable, type AssertionJSON, type RegistrationJSON } from "@/lib/webauthn";
 import { listSessions, revokeOtherSessions, revokeSession } from "@/lib/api/session";
 import { meKey } from "@/lib/hooks/useConversations";
 import { retryUnlessRefused } from "@/lib/hooks/queryRetry";
@@ -84,6 +86,29 @@ export const useRenameFactor = () =>
 export const useRemoveFactor = () => useTwoStepWrite(removeFactor);
 export const useTurnOffTwoStep = () => useTwoStepWrite(turnOffTwoStep);
 export const useNewRecoveryCodes = () => useTwoStepWrite(newRecoveryCodes, { secret: true });
+/** "Slå totrinsbekræftelse til" after the recovery codes: `/me` is read again (the offer, the staff lock). */
+export const useActivateTwoStep = () => useTwoStepWrite(activateTwoStep);
+/** "Ikke nu" / "Spring over" on the offer; `/me` is read again, so it says no more. */
+export const useDismissTwoStepOffer = () => useTwoStepWrite(dismissTwoStepOffer);
+
+/**
+ * This device can make a passkey of its own (Touch ID, Windows Hello, a
+ * phone's screen lock), so the setup suggests one. `undefined` until the
+ * browser has answered.
+ */
+export function usePlatformPasskey(): boolean | undefined {
+  const [available, setAvailable] = useState<boolean>();
+  useEffect(() => {
+    let live = true;
+    void platformPasskeyAvailable().then((yes) => {
+      if (live) setAvailable(yes);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  return available;
+}
 
 /**
  * A PASSKEY IN TWO PRESSES' WORTH (Safari wants `create()` called in the

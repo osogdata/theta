@@ -1,22 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMutation, type UseMutationResult } from "@tanstack/react-query";
 import { isThetaError } from "@theta/api-client";
 import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/Dialog";
 import { Field } from "@/components/ui/Field";
 import { PasswordInput } from "@/components/ui/PasswordInput";
-import { AccountCodeField } from "@/components/AccountCodeField";
 import { CodeBoxes } from "@/app/login/CodeBoxes";
-import {
-  useConfirmTotp,
-  useFocusOnError,
-  useOneAtATime,
-  usePasskeyOptions,
-  useStartTotp,
-  useStorePasskey,
-} from "@/lib/hooks/useTwoStep";
-import { Input } from "@/components/ui/Input";
+import { AUTH_HEADING, AUTH_INTRO, buttonClass, ghostButtonClass, secondaryButtonClass } from "@/app/login/AuthCard";
+import { useConfirmTotp, useOneAtATime, usePasskeyOptions, useStorePasskey, useActivateTwoStep } from "@/lib/hooks/useTwoStep";
+import type { SetupProof, TotpEnrolment, TwoStep } from "@/lib/api/twoStep";
+import { requestAccountCode } from "@/lib/api/session";
 import { deviceOf } from "@/lib/deviceName";
 import { createPasskey, passkeyCancelled, passkeyExists } from "@/lib/webauthn";
 import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
@@ -27,71 +23,214 @@ import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/twoStepSettings";
 import common from "@/lib/i18n/messages/common";
 
+/**
+ * THE SETUP'S STEPS (the setup redo, 2026-12-10), drawn in the sign-in
+ * steps' frame by `/indstillinger/totrinsbekraeftelse/opsaet`, which keeps
+ * what passes between them: "Er det dig?" (`ProofStep`), Trin 1 (a passkey,
+ * `PasskeyStep`, or an authenticator app, `AppStep`), Trin 2 (the recovery
+ * codes and "Slå totrinsbekræftelse til", `CodesStep`), then `DoneStep`.
+ * Adding a method while two-step is on is Trin 1 alone, then `DoneStep`.
+ */
+
+export type SetupMethod = "passkey" | "app";
+/** A step's own heading: the page focuses it as the step changes. */
+export const SETUP_HEADING_ID = "two-step-setup-heading";
+/** A proof the server refused: which field, and its sentence. */
+export type ProofRefusal = { field: "currentPassword" | "emailCode"; message: string };
+
+const linkButton = `${ghostButtonClass} h-auto min-h-11 text-primary`;
+
 /** The secret in groups of four, as authenticator apps print it: easier to type. */
 const grouped = (secret: string) => secret.replace(/(.{4})(?=.)/g, "$1 ");
 
+/** The field a refusal names, when it is the account's proof. */
+function refusedProof(error: unknown): ProofRefusal | null {
+  if (!isThetaError(error)) return null;
+  const field = error.fields[0]?.path;
+  return field === "currentPassword" || field === "emailCode" ? { field, message: error.message } : null;
+}
+
+function Heading({ children }: { children: ReactNode }) {
+  return (
+    <h1 id={SETUP_HEADING_ID} tabIndex={-1} className={AUTH_HEADING}>
+      {children}
+    </h1>
+  );
+}
+
+/** "Trin 1 af 2" and its thin bar, over the steps of turning two-step on. */
+export function StepCount({ n, of }: { n: number; of: number }) {
+  const t = useT(m);
+  return (
+    <div className="mb-4">
+      <p className="text-sm font-medium text-muted-foreground">{t.stepOf(n, of)}</p>
+      <div aria-hidden="true" className="mt-2 h-1 w-full overflow-hidden rounded-full bg-muted forced-colors:border forced-colors:border-[color:CanvasText]">
+        <div className="h-full rounded-full bg-primary-solid forced-colors:bg-[color:CanvasText]" style={{ width: `${(n / of) * 100}%` }} />
+      </div>
+    </div>
+  );
+}
+
+/** An error the server or the browser gave, said as an alert. */
+function Alert({ children }: { children: ReactNode }) {
+  return (
+    <p role="alert" className="text-sm text-destructive">
+      {children}
+    </p>
+  );
+}
+
 /**
- * ADD AN AUTHENTICATOR APP (OSO-2225, spec D2/D6): the QR code and the key to
- * type instead, then the app's first code. The FIRST factor turns two-step on
- * and proves the account first (`first`): the password, or a code mailed to
- * the account when it has none. Adding one while it is on needs a step-up,
- * which the transport asks for. Nothing is stored until the code is right.
+ * "ER DET DIG?" (decision 2): only when this session signed in more than 15
+ * minutes ago. A code goes to the account's mail as the step opens (once:
+ * `mailed`), or the password instead. Nothing is checked here: the proof
+ * goes with the first factor, and a refusal brings the reader back here
+ * (`refusal`).
  */
-export function TotpSetupDialog({
-  first,
+export function ProofStep({
   hasPassword,
   email,
-  onClose,
-  onEnabled,
+  refusal,
+  mailed,
+  onMailed,
+  onProof,
 }: {
-  first: boolean;
   hasPassword: boolean;
   email: string;
-  onClose: () => void;
-  /** Two-step was turned on: the ten recovery codes, shown once. */
-  onEnabled: (codes: string[]) => void;
+  refusal: ProofRefusal | null;
+  mailed: boolean;
+  onMailed: () => void;
+  onProof: (proof: { currentPassword: string } | { emailCode: string }) => void;
 }) {
   const t = useT(m);
   const tc = useT(common);
-  const start = useStartTotp();
-  const confirm = useConfirmTotp();
-  const { status, copy } = useCopyToClipboard();
+  const [by, setBy] = useState<"mail" | "password">(hasPassword && refusal?.field === "currentPassword" ? "password" : "mail");
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
-  const [proofCode, setProofCode] = useState("");
+  const send = useMutation({ mutationFn: requestAccountCode, onSuccess: onMailed });
+  const { mutate: mail } = send;
+  // Once per opening, also where React runs an effect twice.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (by !== "mail" || mailed || asked.current) return;
+    asked.current = true;
+    mail();
+  }, [by, mailed, mail]);
+  const error = refusal && (refusal.field === "emailCode") === (by === "mail") ? refusal.message : undefined;
+
+  return (
+    <>
+      <Heading>{t.proofHeading}</Heading>
+      <p className={AUTH_INTRO}>{by === "password" ? t.proofPassword : send.isPending ? t.proofSending : t.proofMailIntro(email)}</p>
+      <form
+        className="mt-6 space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onProof(by === "mail" ? { emailCode: code } : { currentPassword: password });
+        }}
+      >
+        {by === "mail" ? (
+          <>
+            <Field label={t.proofMailLabel} error={error}>
+              {(f) => <CodeBoxes {...f} value={code} onChange={setCode} autoFocus />}
+            </Field>
+            {send.isError && <Alert>{t.proofSendFailed}</Alert>}
+            <button type="button" onClick={() => mail()} disabled={send.isPending} className={linkButton}>
+              {t.proofSendAgain}
+            </button>
+          </>
+        ) : (
+          <Field label={t.passwordLabel} error={error}>
+            {(f) => <PasswordInput {...f} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus />}
+          </Field>
+        )}
+        <button type="submit" className={buttonClass}>
+          {tc.continue}
+        </button>
+      </form>
+      {hasPassword && (
+        <button type="button" onClick={() => setBy(by === "mail" ? "password" : "mail")} className={`${linkButton} mt-2 w-full`}>
+          {by === "mail" ? t.proofUsePassword : t.proofUseMail}
+        </button>
+      )}
+    </>
+  );
+}
+
+/** A passkey's first name: the kind of device it was made on, renamed at will in the settings. */
+function deviceLabel(fallback: string): string {
+  return deviceOf(navigator.userAgent).system ?? fallback;
+}
+
+/** Creation options are good for five minutes; older than this, they are asked for again. */
+const OPTIONS_FRESH_MS = 4.5 * 60_000;
+
+type StepProps = {
+  /** Trin 1 of 2 while turning it on; nothing while adding to it. */
+  counted: boolean;
+  proof: SetupProof;
+  /** Stored: the recovery codes when this was the first method, else null. */
+  onAdded: (recoveryCodes: string[] | null) => void;
+  onProofRefused: (refusal: ProofRefusal) => void;
+  /** The link to the other method, where there is one. */
+  other?: { label: string; onClick: () => void };
+};
+
+/**
+ * TRIN 1 WITH A PASSKEY (decision 3): the options are asked for as the step
+ * opens (with the proof, checked before the device makes anything), so the
+ * press starts the browser's prompt itself, before any await: Safari makes a
+ * passkey only in a user's gesture.
+ */
+export function PasskeyStep({ counted, proof, onAdded, onProofRefused, other }: StepProps) {
+  const t = useT(m);
+  const tc = useT(common);
+  const prepare = usePasskeyOptions();
+  const store = useStorePasskey();
+  const preparedAt = useRef(0);
+  const [expired, setExpired] = useState(false);
   const once = useOneAtATime();
-  const form = useFocusOnError<HTMLFormElement>(confirm.isError);
+  const hintId = useId();
 
-  const { mutate: begin } = start;
-  useEffect(() => begin(), [begin]);
-  const enrolment = start.data;
-  const qr = useMemo(() => (enrolment ? qrFor(enrolment.otpauthUri) : null), [enrolment]);
+  const { mutate: ask, reset: dropOptions } = prepare;
+  const fetchOptions = useCallback(() => {
+    dropOptions();
+    ask(proof, {
+      onSuccess: () => (preparedAt.current = Date.now()),
+      onError: (err) => {
+        const refused = refusedProof(err);
+        if (refused) onProofRefused(refused);
+      },
+    });
+  }, [ask, dropOptions, proof, onProofRefused]);
+  // Once per proof: a mailed code is spent by the first ask, and a second would be refused.
+  const askedWith = useRef<SetupProof | null>(null);
+  useEffect(() => {
+    if (askedWith.current === proof) return;
+    askedWith.current = proof;
+    fetchOptions();
+  }, [proof, fetchOptions]);
 
-  const failure = confirm.error ?? start.error;
-  const field = isThetaError(failure) ? failure.fields[0]?.path : undefined;
-  const message = failure ? (isThetaError(failure) ? failure.message : tc.somethingWentWrongTryAgain) : null;
-  const proofError = field === "currentPassword" || field === "emailCode" ? message : undefined;
-  const codeError = field === "code" ? message : undefined;
-  const otherError = message && !proofError && !codeError ? message : null;
-
-  const submit = () => {
-    if (!enrolment || confirm.isPending) return;
+  const busy = prepare.isPending || store.isPending;
+  const press = () => {
+    if (busy) return;
+    setExpired(false);
+    const options = prepare.data;
+    if (!options) return fetchOptions();
+    if (Date.now() - preparedAt.current > OPTIONS_FRESH_MS) {
+      store.reset();
+      setExpired(true);
+      return fetchOptions();
+    }
+    // In the press itself, before any await.
     once((done) =>
-      confirm.mutate(
+      store.mutate(
+        { made: createPasskey(options), name: deviceLabel(t.kindPasskey) },
         {
-          enrolment: enrolment.enrolment,
-          code,
-          ...(first ? (hasPassword ? { currentPassword: password } : { emailCode: proofCode.trim() }) : {}),
-        },
-        {
-          onSuccess: ({ recoveryCodes }) => {
-            if (recoveryCodes) onEnabled(recoveryCodes);
-            else onClose();
-          },
+          onSuccess: ({ recoveryCodes }) => onAdded(recoveryCodes),
+          // The server saw these options' challenge: the next press needs new ones.
           onError: (err) => {
-            setCode("");
-            // An expired setup: a fresh secret, scanned again.
-            if (isThetaError(err) && err.fields[0]?.path === "enrolment") begin();
+            if (isThetaError(err)) fetchOptions();
           },
           onSettled: done,
         },
@@ -99,215 +238,7 @@ export function TotpSetupDialog({
     );
   };
 
-  return (
-    <Dialog open onClose={confirm.isPending ? undefined : onClose} className="max-w-md">
-      <form
-        ref={form}
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
-        <DialogHeader onClose={onClose} closeDisabled={confirm.isPending}>
-          <DialogTitle>{t.setupTitle}</DialogTitle>
-        </DialogHeader>
-        <DialogBody className="space-y-4">
-          {enrolment && qr ? (
-            <>
-              <p className="text-sm text-foreground">{t.setupScan}</p>
-              {/* Dark on white in either theme: a scanner wants the contrast. */}
-              <svg
-                role="img"
-                aria-label={t.qrAlt}
-                viewBox={`${qr.x} ${qr.y} ${qr.width} ${qr.height}`}
-                className="mx-auto block w-48 h-auto rounded-lg border border-border bg-white"
-                fill={QR_INK}
-              >
-                <path shapeRendering="crispEdges" d={qr.modules} />
-              </svg>
-              <div className="space-y-2">
-                <p className="text-sm text-foreground">{t.setupKey}</p>
-                <p className="rounded-lg bg-surface-2 px-3 py-2 font-mono text-sm text-foreground [overflow-wrap:anywhere]">
-                  {grouped(enrolment.secret)}
-                </p>
-                <Button type="button" variant="secondary" size="sm" onClick={() => void copy(enrolment.secret)}>
-                  {status === "copied" ? t.copied : t.copyKey}
-                </Button>
-                <span role="status" className="sr-only">
-                  {status === "copied" ? t.copied : ""}
-                </span>
-              </div>
-              {first && (
-                <ProofFields
-                  hasPassword={hasPassword}
-                  email={email}
-                  password={password}
-                  onPassword={setPassword}
-                  code={proofCode}
-                  onCode={setProofCode}
-                  error={proofError ?? undefined}
-                  onSent={() => confirm.reset()}
-                />
-              )}
-              <Field label={t.codeLabel} error={codeError}>
-                {(f) => (
-                  <>
-                    <p className="mb-2 text-sm text-muted-foreground">{t.setupCode}</p>
-                    <CodeBoxes {...f} value={code} onChange={setCode} disabled={confirm.isPending} />
-                  </>
-                )}
-              </Field>
-            </>
-          ) : start.isError ? null : (
-            <p role="status" className="text-sm text-muted-foreground">
-              {tc.loading}
-            </p>
-          )}
-          {otherError && (
-            <p role="alert" className="text-sm text-destructive">
-              {otherError}
-            </p>
-          )}
-        </DialogBody>
-        <DialogFooter>
-          {start.isError ? (
-            <Button type="button" onClick={() => begin()}>
-              {tc.tryAgain}
-            </Button>
-          ) : (
-            <Button type="submit" disabled={!enrolment || confirm.isPending}>
-              {confirm.isPending ? t.saving : first ? t.enable : t.add}
-            </Button>
-          )}
-        </DialogFooter>
-      </form>
-    </Dialog>
-  );
-}
-
-/**
- * THE ACCOUNT'S PROOF before its first factor (D6, `requireAccountProof`):
- * the password, or a code mailed to the account when it has none.
- */
-function ProofFields({
-  hasPassword,
-  email,
-  password,
-  onPassword,
-  code,
-  onCode,
-  error,
-  onSent,
-}: {
-  hasPassword: boolean;
-  email: string;
-  password: string;
-  onPassword: (value: string) => void;
-  code: string;
-  onCode: (value: string) => void;
-  error?: string;
-  onSent: () => void;
-}) {
-  const t = useT(m);
-  return hasPassword ? (
-    <Field label={t.passwordLabel} error={error}>
-      {(f) => (
-        <>
-          <p className="mb-2 text-sm text-muted-foreground">{t.proofPassword}</p>
-          <PasswordInput {...f} autoComplete="current-password" value={password} onChange={(e) => onPassword(e.target.value)} required />
-        </>
-      )}
-    </Field>
-  ) : (
-    <div>
-      <AccountCodeField id="two-step-proof" email={email} intro={t.proofCode} value={code} onChange={onCode} onSent={onSent} />
-      {error && (
-        <p role="alert" className="mt-1 text-xs text-destructive">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
-/** A passkey's first name: the kind of device it was made on, renamed at will. */
-function deviceLabel(fallback: string): string {
-  const { system } = deviceOf(navigator.userAgent);
-  return system ?? fallback;
-}
-
-/** Creation options are good for five minutes; older than this, they are asked for again. */
-const OPTIONS_FRESH_MS = 4.5 * 60_000;
-
-/**
- * ADD A PASSKEY (OSO-2225 phase B, spec D2). Two steps, so the device makes
- * nothing the server would refuse, and Safari sees `create()` called in a
- * press: first the options (turning two-step on, with the account's
- * password or a mailed code, checked before anything is made; while it is
- * on, asked for as the dialog opens, so any step-up comes first), then
- * "Opret adgangsnøgle" starts the browser's prompt itself. As for the app,
- * the first one turns two-step on and answers the recovery codes.
- */
-export function PasskeySetupDialog({
-  first,
-  hasPassword,
-  email,
-  onClose,
-  onEnabled,
-}: {
-  first: boolean;
-  hasPassword: boolean;
-  email: string;
-  onClose: () => void;
-  onEnabled: (recoveryCodes: string[]) => void;
-}) {
-  const t = useT(m);
-  const tc = useT(common);
-  const prepare = usePasskeyOptions();
-  const store = useStorePasskey();
-  const [name, setName] = useState(() => deviceLabel(t.kindPasskey));
-  const [password, setPassword] = useState("");
-  const [proofCode, setProofCode] = useState("");
-  const preparedAt = useRef(0);
-  const [expired, setExpired] = useState(false);
-  const once = useOneAtATime();
-  const form = useFocusOnError<HTMLFormElement>(prepare.isError || store.isError);
-
-  const { mutate: ask, reset: dropPrepared } = prepare;
-  const { reset: resetStore } = store;
-  const fetchOptions = useCallback(
-    (proof: { currentPassword?: string; emailCode?: string }) =>
-      ask(proof, { onSuccess: () => (preparedAt.current = Date.now()) }),
-    [ask],
-  );
-  /** New options, and the last store's error goes: what is said next is about these. */
-  const askForOptions = useCallback(
-    (proof: { currentPassword?: string; emailCode?: string }) => {
-      resetStore();
-      fetchOptions(proof);
-    },
-    [fetchOptions, resetStore],
-  );
-  /**
-   * The options are spent (a store the server refused) or ran out: drop
-   * them. A mailed code went with them and is spent too, so it is cleared
-   * and a new one must be asked for; while two-step is on, new options are
-   * asked for at once (a refused store's error stays said).
-   */
-  const dropOptions = () => {
-    dropPrepared();
-    setProofCode("");
-    if (!first) fetchOptions({});
-  };
-  // While two-step is on there is nothing to type first: ask now, so a step-up comes before the press.
-  useEffect(() => {
-    if (!first) askForOptions({});
-  }, [first, askForOptions]);
-  const options = prepare.data;
-  const busy = prepare.isPending || store.isPending;
-
-  const failure = store.error ?? prepare.error;
-  const field = isThetaError(failure) ? failure.fields[0]?.path : undefined;
+  const failure = store.error ?? (refusedProof(prepare.error) ? null : prepare.error);
   const message = failure
     ? passkeyCancelled(failure)
       ? t.passkeyCancelled
@@ -317,42 +248,93 @@ export function PasskeySetupDialog({
           ? failure.message
           : tc.somethingWentWrongTryAgain
     : null;
-  const proofError = field === "currentPassword" || field === "emailCode" ? (message ?? undefined) : undefined;
-  const nameError = field === "name" ? (message ?? undefined) : undefined;
-  const otherError = message && !proofError && !nameError ? message : null;
 
-  const proof = () => (hasPassword ? { currentPassword: password } : { emailCode: proofCode.trim() });
+  return (
+    <>
+      {counted && <StepCount n={1} of={2} />}
+      <Heading>{t.passkeyHeading}</Heading>
+      <p className={AUTH_INTRO}>{t.passkeyStepIntro}</p>
+      <details className="mt-4 text-sm text-foreground">
+        <summary className="cursor-pointer rounded-sm font-medium text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          {t.passkeyWhat}
+        </summary>
+        <p className="mt-2">{t.passkeyWhatBody}</p>
+      </details>
+      <div className="mt-6 space-y-3">
+        {expired && (
+          <p role="status" className="text-sm text-foreground">
+            {t.passkeyExpired}
+          </p>
+        )}
+        {message && <Alert>{message}</Alert>}
+        <button type="button" disabled={busy} onClick={press} aria-describedby={hintId} className={buttonClass}>
+          {store.isPending ? t.saving : prepare.isError && !prepare.data ? tc.tryAgain : t.passkeyUse}
+        </button>
+        <p id={hintId} className="text-center text-sm text-muted-foreground">
+          {t.passkeyUseHint}
+        </p>
+      </div>
+      {other && (
+        <button type="button" onClick={other.onClick} className={`${linkButton} mt-2 w-full`}>
+          {other.label}
+        </button>
+      )}
+    </>
+  );
+}
 
-  const submit = () => {
-    if (busy) return;
-    setExpired(false);
-    if (!options) {
-      // Once: a mailed code is spent by the first ask, and a second would be refused.
-      once((done) => {
-        resetStore();
-        ask(first ? proof() : {}, { onSuccess: () => (preparedAt.current = Date.now()), onSettled: done });
-      });
-      return;
-    }
-    if (Date.now() - preparedAt.current > OPTIONS_FRESH_MS) {
-      // Run out: new options (the first factor's proof is asked for again), then press again.
-      resetStore();
-      dropOptions();
-      setExpired(true);
-      return;
-    }
-    // In the press itself, before any await: Safari makes a passkey only from a user's gesture.
+/** A phone opens `otpauth://` in its own app: Adgangskoder on iOS, the chosen app on Android. */
+export type PhoneKind = "ios" | "android" | null;
+
+/**
+ * TRIN 1 WITH AN AUTHENTICATOR APP (decision 3). On a phone: a button that
+ * opens the app with the key ("Bruger du en anden app? Vis nøglen" for one
+ * that does not take the link), then the code. On a computer: the QR code
+ * for the phone, the key folded under "Kan du ikke scanne?", then the code.
+ * Six digits are sent at once. The secret (`start`) is the page's, so a
+ * refused proof and back again does not make the reader scan anew.
+ */
+export function AppStep({
+  start,
+  phone,
+  counted,
+  proof,
+  onAdded,
+  onProofRefused,
+  other,
+}: StepProps & { start: UseMutationResult<TotpEnrolment, Error, void>; phone: PhoneKind }) {
+  const t = useT(m);
+  const tc = useT(common);
+  const confirm = useConfirmTotp();
+  const once = useOneAtATime();
+  const { status, copy } = useCopyToClipboard();
+  const [code, setCode] = useState("");
+  const [showKey, setShowKey] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const { mutate: begin, isIdle } = start;
+  useEffect(() => {
+    if (isIdle) begin();
+  }, [isIdle, begin]);
+  const enrolment = start.data;
+  const qr = useMemo(() => (enrolment && !phone ? qrFor(enrolment.otpauthUri) : null), [enrolment, phone]);
+  useEffect(() => {
+    if (confirm.isError) inputRef.current?.focus();
+  }, [confirm.isError]);
+
+  const submit = (typed: string) => {
+    if (!enrolment || confirm.isPending) return;
     once((done) =>
-      store.mutate(
-        { made: createPasskey(options), name: name.trim() },
+      confirm.mutate(
+        { enrolment: enrolment.enrolment, code: typed, ...proof },
         {
-          onSuccess: ({ recoveryCodes }) => {
-            if (recoveryCodes) onEnabled(recoveryCodes);
-            else onClose();
-          },
+          onSuccess: ({ recoveryCodes }) => onAdded(recoveryCodes),
           onError: (err) => {
-            // The server saw these options' challenge: the next try needs new ones.
-            if (isThetaError(err)) dropOptions();
+            setCode("");
+            const refused = refusedProof(err);
+            if (refused) onProofRefused(refused);
+            // An expired setup: a fresh secret, added again.
+            else if (isThetaError(err) && err.fields[0]?.path === "enrolment") begin();
           },
           onSettled: done,
         },
@@ -360,73 +342,270 @@ export function PasskeySetupDialog({
     );
   };
 
+  const failure = confirm.error && !refusedProof(confirm.error) ? confirm.error : start.error;
+  const message = failure ? (isThetaError(failure) ? failure.message : tc.somethingWentWrongTryAgain) : null;
+  const codeError = isThetaError(confirm.error) && confirm.error.fields[0]?.path === "code" ? confirm.error.message : undefined;
+
+  const key = enrolment && (
+    <div className="space-y-2">
+      <p className="text-sm text-foreground">{t.typeKey}</p>
+      <p className="rounded-lg bg-surface-2 px-3 py-2 font-mono text-sm text-foreground [overflow-wrap:anywhere]">{grouped(enrolment.secret)}</p>
+      <Button type="button" variant="secondary" size="sm" onClick={() => void copy(enrolment.secret)}>
+        {status === "copied" ? t.copied : t.copyKey}
+      </Button>
+      <span role="status" className="sr-only">
+        {status === "copied" ? t.copied : ""}
+      </span>
+    </div>
+  );
+
+  const codeField = (
+    <Field label={t.codeLabel} error={codeError}>
+      {(f) => (
+        <CodeBoxes
+          {...f}
+          ref={inputRef}
+          value={code}
+          disabled={confirm.isPending || !enrolment}
+          onChange={(typed) => {
+            setCode(typed);
+            if (typed.length === 6) submit(typed);
+          }}
+        />
+      )}
+    </Field>
+  );
+
+  const NUMBER = "flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-muted text-sm font-semibold text-primary";
+
   return (
-    <Dialog open onClose={busy ? undefined : onClose} className="max-w-md">
-      <form
-        ref={form}
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
-        <DialogHeader onClose={onClose} closeDisabled={busy}>
-          <DialogTitle>{t.passkeyTitle}</DialogTitle>
-        </DialogHeader>
-        <DialogBody className="space-y-4">
-          <p className="text-sm text-foreground">{t.passkeyIntro}</p>
-          <Field label={t.nameLabel} error={nameError}>
-            {(f) => <Input {...f} value={name} onChange={(e) => setName(e.target.value)} maxLength={64} />}
-          </Field>
-          {first && !options && (
-            <ProofFields
-              hasPassword={hasPassword}
-              email={email}
-              password={password}
-              onPassword={setPassword}
-              code={proofCode}
-              onCode={setProofCode}
-              error={proofError}
-              onSent={() => prepare.reset()}
-            />
-          )}
-          {expired && (
-            <p role="status" className="text-sm text-foreground">
-              {t.passkeyExpired}
-            </p>
-          )}
-          {otherError && (
-            <p role="alert" className="text-sm text-destructive">
-              {otherError}
-            </p>
-          )}
-        </DialogBody>
-        <DialogFooter>
-          <Button type="submit" disabled={busy || (!first && !options && !prepare.isError)}>
-            {store.isPending
-              ? t.saving
-              : options
-                ? t.passkeyCreate
-                : !first && prepare.isError
-                  ? tc.tryAgain
-                  : first
-                    ? tc.continue
-                    : tc.loading}
-          </Button>
-        </DialogFooter>
-      </form>
-    </Dialog>
+    <>
+      {counted && <StepCount n={1} of={2} />}
+      <Heading>{phone ? t.appHeadingPhone : t.appHeadingComputer}</Heading>
+      <p className={AUTH_INTRO}>{phone ? t.appIntroPhone : t.appIntroComputer}</p>
+      {!enrolment ? (
+        start.isError ? (
+          <div className="mt-6 space-y-3">
+            {message && <Alert>{message}</Alert>}
+            <button type="button" onClick={() => begin()} className={secondaryButtonClass}>
+              {tc.tryAgain}
+            </button>
+          </div>
+        ) : (
+          <p role="status" className="mt-6 text-sm text-muted-foreground">
+            {tc.loading}
+          </p>
+        )
+      ) : (
+        <form
+          className="mt-6"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit(code);
+          }}
+        >
+          <ol className="space-y-6">
+            <li className="flex gap-3">
+              <span aria-hidden="true" className={NUMBER}>
+                1
+              </span>
+              <div className="min-w-0 flex-1 space-y-3">
+                {phone ? (
+                  <>
+                    <p className="text-sm text-foreground">{phone === "ios" ? t.appPhoneStep1Ios : t.appPhoneStep1}</p>
+                    <a href={enrolment.otpauthUri} className={secondaryButtonClass}>
+                      {phone === "ios" ? t.openInPasswords : t.openInApp}
+                    </a>
+                    <button type="button" aria-expanded={showKey} onClick={() => setShowKey(!showKey)} className={`${linkButton} w-full`}>
+                      {t.showKey}
+                    </button>
+                    {showKey && key}
+                  </>
+                ) : (
+                  <>
+                    <p className="text-sm text-foreground">{t.appComputerStep1}</p>
+                    {qr && (
+                      // Dark on white in either theme: a scanner wants the contrast.
+                      <svg
+                        role="img"
+                        aria-label={t.qrAlt}
+                        viewBox={`${qr.x} ${qr.y} ${qr.width} ${qr.height}`}
+                        className="block w-44 h-auto rounded-lg border border-border bg-white"
+                        fill={QR_INK}
+                      >
+                        <path shapeRendering="crispEdges" d={qr.modules} />
+                      </svg>
+                    )}
+                    <details className="text-sm text-foreground">
+                      <summary className="cursor-pointer rounded-sm font-medium text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                        {t.cantScan}
+                      </summary>
+                      <div className="mt-2">{key}</div>
+                    </details>
+                  </>
+                )}
+              </div>
+            </li>
+            <li className="flex gap-3">
+              <span aria-hidden="true" className={NUMBER}>
+                2
+              </span>
+              <div className="min-w-0 flex-1 space-y-3">
+                <p className="text-sm text-foreground">{phone ? t.appPhoneStep2 : t.appComputerStep2}</p>
+                {codeField}
+              </div>
+            </li>
+          </ol>
+          <div className="mt-6 space-y-3">
+            {message && <Alert>{message}</Alert>}
+            <button type="submit" disabled={confirm.isPending} className={buttonClass}>
+              {confirm.isPending ? t.saving : tc.continue}
+            </button>
+          </div>
+        </form>
+      )}
+      {other && (
+        <button type="button" onClick={other.onClick} className={`${linkButton} mt-2 w-full`}>
+          {other.label}
+        </button>
+      )}
+    </>
   );
 }
 
 /**
- * THE TEN RECOVERY CODES, ONCE (D2): after two-step was turned on, or new
- * ones were made. They are stored hashed, so this is the only time they are
- * seen: copy them, or save them as a text file.
+ * THE TEN RECOVERY CODES, AND WAYS TO KEEP THEM: copy, a text file, print.
+ * They are stored hashed, so this is the only time they are seen.
  */
-export function RecoveryCodesDialog({ codes, email, onClose }: { codes: string[]; email: string; onClose: () => void }) {
+export function RecoveryCodeList({ codes, email }: { codes: string[]; email: string }) {
   const t = useT(m);
   const { status, copy } = useCopyToClipboard();
   const text = `${t.codesFile(email)}\n${codes.join("\n")}\n`;
+  return (
+    <>
+      <ul
+        aria-label={t.codesListLabel}
+        className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg bg-surface-2 px-4 py-3 font-mono text-sm text-foreground"
+      >
+        {codes.map((c) => (
+          <li key={c}>{c}</li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap gap-2 print:hidden">
+        <Button type="button" variant="secondary" size="sm" onClick={() => void copy(codes.join("\n"))}>
+          {status === "copied" ? t.copied : t.copyCodes}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={() => saveBlob(new Blob([text], { type: "text/plain;charset=utf-8" }), "theta-reservekoder.txt")}
+        >
+          {t.saveFile}
+        </Button>
+        <Button type="button" variant="secondary" size="sm" onClick={() => window.print()}>
+          {t.print}
+        </Button>
+        <span role="status" className="sr-only">
+          {status === "copied" ? t.copied : ""}
+        </span>
+      </div>
+    </>
+  );
+}
+
+/**
+ * TRIN 2 (decision 4): the recovery codes, "Jeg har gemt koderne et sikkert
+ * sted", and "Slå totrinsbekræftelse til", which is what turns it on.
+ * Leaving before that press leaves two-step off.
+ */
+export function CodesStep({ codes, email, onActivated }: { codes: string[]; email: string; onActivated: () => void }) {
+  const t = useT(m);
+  const tc = useT(common);
+  const [saved, setSaved] = useState(false);
+  const activate = useActivateTwoStep();
+  const once = useOneAtATime();
+  return (
+    <>
+      <div className="print:hidden">
+        <StepCount n={2} of={2} />
+      </div>
+      <Heading>{t.codesTitle}</Heading>
+      <p className={AUTH_INTRO}>{t.codesStepIntro}</p>
+      <div className="mt-6 space-y-4">
+        <RecoveryCodeList codes={codes} email={email} />
+        <div className="print:hidden space-y-4">
+          <Checkbox label={t.codesSaved} checked={saved} onChange={(e) => setSaved(e.target.checked)} />
+          {activate.isError && (
+            <Alert>{isThetaError(activate.error) ? activate.error.message : tc.somethingWentWrongTryAgain}</Alert>
+          )}
+          <button
+            type="button"
+            disabled={!saved || activate.isPending}
+            onClick={() => once((done) => activate.mutate(undefined, { onSuccess: onActivated, onSettled: done }))}
+            className={buttonClass}
+          >
+            {activate.isPending ? t.activating : t.activate}
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/**
+ * DONE (decision 5): what the account now signs in with, a card for one
+ * more method where this device can add one, and "Færdig".
+ */
+export function DoneStep({
+  twoStep,
+  turnedOn,
+  onAddMore,
+  onDone,
+}: {
+  twoStep: TwoStep;
+  /** Turned on just now, rather than a method added to it. */
+  turnedOn: boolean;
+  onAddMore?: () => void;
+  onDone: () => void;
+}) {
+  const t = useT(m);
+  const left = twoStep.recoveryCodesLeft ?? 0;
+  return (
+    <>
+      <Heading>{turnedOn ? t.doneHeading : t.addedHeading}</Heading>
+      <p className={AUTH_INTRO}>{t.doneIntro}</p>
+      <ul className="mt-4 space-y-1 text-sm text-foreground">
+        {twoStep.factors.map((f) => {
+          const kind = f.kind === "totp" ? t.kindTotp : t.kindPasskey;
+          return <li key={f.id}>{f.name === kind ? kind : `${kind}: ${f.name}`}</li>;
+        })}
+        {left > 0 && <li>{t.recoveryLeftShort(left)}</li>}
+      </ul>
+      {onAddMore && (
+        <section aria-labelledby="two-step-add-more" className="mt-6 space-y-2 rounded-card border border-border bg-surface p-4">
+          <h2 id="two-step-add-more" className="text-base font-semibold text-foreground">
+            {t.addMoreHeading}
+          </h2>
+          <p className="text-sm text-foreground">{t.addMoreBody}</p>
+          <button type="button" onClick={onAddMore} className={secondaryButtonClass}>
+            {t.addMethod}
+          </button>
+        </section>
+      )}
+      <button type="button" onClick={onDone} className={`${buttonClass} mt-6`}>
+        {t.done}
+      </button>
+    </>
+  );
+}
+
+/**
+ * NEW RECOVERY CODES FROM THE SETTINGS PAGE, ONCE: "Lav nye reservekoder"
+ * (two-step is on, so nothing more to press than "Jeg har gemt dem").
+ */
+export function RecoveryCodesDialog({ codes, email, onClose }: { codes: string[]; email: string; onClose: () => void }) {
+  const t = useT(m);
   return (
     <Dialog open onClose={onClose} className="max-w-md">
       <DialogHeader onClose={onClose}>
@@ -434,30 +613,7 @@ export function RecoveryCodesDialog({ codes, email, onClose }: { codes: string[]
       </DialogHeader>
       <DialogBody className="space-y-4">
         <p className="text-sm text-foreground">{t.codesIntro}</p>
-        <ul
-          aria-label={t.codesListLabel}
-          className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg bg-surface-2 px-4 py-3 font-mono text-sm text-foreground"
-        >
-          {codes.map((c) => (
-            <li key={c}>{c}</li>
-          ))}
-        </ul>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="secondary" size="sm" onClick={() => void copy(codes.join("\n"))}>
-            {status === "copied" ? t.copied : t.copyCodes}
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => saveBlob(new Blob([text], { type: "text/plain;charset=utf-8" }), "theta-reservekoder.txt")}
-          >
-            {t.downloadCodes}
-          </Button>
-          <span role="status" className="sr-only">
-            {status === "copied" ? t.copied : ""}
-          </span>
-        </div>
+        <RecoveryCodeList codes={codes} email={email} />
       </DialogBody>
       <DialogFooter>
         <Button type="button" onClick={onClose}>
