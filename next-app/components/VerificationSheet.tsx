@@ -102,7 +102,7 @@ export function VerificationWall({ children }: { children?: ReactNode }) {
   const t = useT(m);
   return (
     <div className="mx-auto max-w-md space-y-3 p-8 text-center">
-      <h1 className="text-lg font-semibold text-foreground">{t.enforcedTitle}</h1>
+      <h1 className="text-base font-semibold text-foreground">{t.enforcedTitle}</h1>
       <p className="text-sm text-muted-foreground">{t.enforcedBody}</p>
       <Button type="button" onClick={() => openVerificationSheet()}>
         {t.dmVerify}
@@ -219,7 +219,7 @@ function Sheet({ held }: { held: boolean }) {
       </DialogHeader>
       <DialogBody className="space-y-6">
         {!asking && (
-          <DialogTitle id={titleId} tabIndex={-1} className="-mb-4 text-xl leading-7 text-foreground outline-none">
+          <DialogTitle id={titleId} tabIndex={-1} className="mb-2 text-xl leading-7 text-foreground outline-none">
             {held ? t.heldTitle : t.sheetTitle}
           </DialogTitle>
         )}
@@ -246,12 +246,16 @@ function Sheet({ held }: { held: boolean }) {
                 {t.noMitid}
               </Button>
               <Button asChild variant="ghost">
-                {/* On the settings page itself the address does not change, so close and move the view by hand. */}
+                {/* On the settings page itself the page does not change: setting the
+                    hash fires `hashchange`, which opens the fold and scrolls to it. */}
                 <Link
                   href="/indstillinger/verificering#hvorfor"
-                  onClick={() => {
+                  onClick={(e) => {
                     closeVerificationSheet();
-                    document.getElementById("hvorfor")?.scrollIntoView();
+                    if (window.location.pathname !== "/indstillinger/verificering") return;
+                    e.preventDefault();
+                    if (window.location.hash === "#hvorfor") window.dispatchEvent(new HashChangeEvent("hashchange"));
+                    else window.location.hash = "hvorfor";
                   }}
                 >
                   {t.whyLink}
@@ -303,6 +307,50 @@ export function HeldJoinNotice({ className, fresh = true }: { className?: string
         <p>{t.heldBody}</p>
       </div>
       <Button type="button" className="w-full" onClick={() => openVerificationSheet("held")}>
+        {t.dmVerify}
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * WHERE SOMETHING WAITS ON MITID, IN ITS PLACE (OSO-1821, Figma "OSO-1821 —
+ * in context"): MitID's mark, what it waits for, and "Bliv verificeret",
+ * which opens the sheet (not MitID itself: the sheet says why first), on the
+ * light-blue ground. A conversation's reply field (`MessageComposer`), under
+ * it; a group whose join is kept (`GroupHeader`), beside it (`beside`).
+ */
+export function MitidPrompt({
+  title,
+  body,
+  view,
+  beside = false,
+}: {
+  title: string;
+  body: string;
+  view?: "held";
+  beside?: boolean;
+}) {
+  const t = useT(m);
+  return (
+    <div
+      className={cn(
+        "flex gap-3 rounded-xl bg-highlight-muted p-5 text-sm text-foreground",
+        beside ? "flex-col sm:flex-row sm:items-center" : "flex-col",
+      )}
+    >
+      <div className="min-w-0 flex-1 space-y-2">
+        {/* MitID's own blue (#0060e6, as `MitidButton`): a brand colour, no token. */}
+        <span
+          aria-hidden="true"
+          className="block h-2.5 aspect-[606/159] bg-[#0060e6] [mask:url(/mitid-logo.png)_center/contain_no-repeat] forced-colors:forced-color-adjust-none forced-colors:bg-[color:CanvasText]"
+        />
+        <div className="space-y-1">
+          <p className="font-semibold">{title}</p>
+          <p>{body}</p>
+        </div>
+      </div>
+      <Button type="button" className={cn("shrink-0", !beside && "w-full")} onClick={() => openVerificationSheet(view)}>
         {t.dmVerify}
       </Button>
     </div>

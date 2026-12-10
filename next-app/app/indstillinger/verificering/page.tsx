@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { thetaApi } from "@/lib/api/theta";
@@ -16,6 +16,7 @@ import { INTL_TAG } from "@/lib/i18n/core";
 import m from "@/lib/i18n/messages/settingsVerification";
 import { SettingsPage } from "@/components/SettingsSidebar";
 import { MembershipSettings } from "@/components/interop/MembershipSettings";
+import { Fold } from "@/components/ui/Fold";
 import { VerificationRequestForm, formatDay, formatRuleDate } from "@/components/VerificationSheet";
 import { VerificationData, VerificationWhy } from "@/components/VerificationWhy";
 import { useCompleteHeld, useMyVerification, useVerificationGate, useWithdrawHeld } from "@/lib/hooks/useVerification";
@@ -122,238 +123,263 @@ export default function VerificeringPage() {
     onSettled: () => setConfirmingRemoval(false),
   });
 
+  /**
+   * WHICH FOLD IS OPEN (OSO-1821). "Hvorfor skal jeg verificere mig?" in the
+   * sheet and on the launch page lands on `#hvorfor`: that fold opens and is
+   * scrolled to, on arrival and when the sheet is used on this page itself
+   * (it sets the hash, so `hashchange` says so).
+   */
+  const [open, setOpen] = useState<Folded | null>(null);
+  useEffect(() => {
+    const follow = () => {
+      if (window.location.hash !== "#hvorfor") return;
+      setOpen("why");
+      requestAnimationFrame(() => document.getElementById("hvorfor")?.scrollIntoView());
+    };
+    follow();
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, [isLoading]);
+  const toggle = (fold: Folded) => setOpen((now) => (now === fold ? null : fold));
+
+  // The sheet's own sentences (OSO-1821), so the page and the sheet say the same thing.
+  const why =
+    rule?.requiredFrom && !rule.enforced ? tg.sheetWhyAnnounced(formatRuleDate(rule.requiredFrom, locale)) : tg.sheetWhy;
+
   return (
     <SettingsPage path="/indstillinger/verificering" ready={!isLoading}>
+      <div className="space-y-2">
+        <div className="bg-surface rounded-2xl border border-border p-6 shadow-sm space-y-6">
+          <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
+            {t.mitidHeading}
+          </h3>
 
-      <div className="bg-surface rounded-2xl border border-border p-6 shadow-sm">
-        <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-4">
-          {t.mitidHeading}
-        </h3>
-
-        {isVerified ? (
-          <div className="space-y-4">
-            <div className="flex items-center gap-3 p-4 rounded-xl bg-success-muted border border-havgroen-200 dark:border-havgroen-700">
-              <span className="shrink-0 w-9 h-9 flex items-center justify-center rounded-full border border-success-border bg-success text-success-foreground">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-              </span>
-              <div>
-                <p className="text-sm font-semibold text-success-muted-foreground">
-                  {t.verified}
-                </p>
-                <p className="text-xs text-success-muted-foreground mt-0.5">
-                  {t.confirmedWithMitid}
-                  {verifiedAt && (
-                    <>
-                      {" "}·{" "}
-                      {new Date(verifiedAt).toLocaleDateString(INTL_TAG[locale], {
-                        day: "numeric",
-                        month: "long",
-                        year: "numeric",
-                      })}
-                    </>
-                  )}
-                </p>
+          {isVerified || thetaVerifiedAt ? (
+            <div className="space-y-4">
+              <div className="flex items-center gap-3">
+                <span className="shrink-0 size-9 flex items-center justify-center rounded-full border border-success bg-success text-success-foreground">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                </span>
+                <div className="min-w-0 text-success-muted-foreground">
+                  <p className="text-sm font-semibold">{isVerified ? t.verified : tg.verifiedByTheta}</p>
+                  <p className="text-xs">
+                    {isVerified
+                      ? `${t.confirmedWithMitid} · ${new Date(verifiedAt!).toLocaleDateString(INTL_TAG[locale], {
+                          day: "numeric",
+                          month: "long",
+                          year: "numeric",
+                        })}`
+                      : tg.confirmedByTheta(formatDay(thetaVerifiedAt!, locale))}
+                  </p>
+                </div>
               </div>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              {t.badgeExplained}
-            </p>
+              <div className="space-y-5 text-sm text-muted-foreground">
+                <p>{isVerified ? t.badgeExplained : tg.byThetaExplained}</p>
+                <p>{t.canTakePart}</p>
+              </div>
 
-            <div className="border-t border-border pt-4 space-y-2">
-              <p className="text-sm text-muted-foreground">
-                {t.removeExplained}
-              </p>
-              {removal.isError && (
-                <p className="text-sm text-destructive">
-                  {t.removeFailed}
-                </p>
+              {isVerified ? (
+                <div className="border-t border-border pt-4 space-y-2">
+                  <p className="text-sm text-muted-foreground">{t.removeExplained}</p>
+                  {removal.isError && <p className="text-sm text-destructive">{t.removeFailed}</p>}
+                  <Button variant="outline" onClick={() => setConfirmingRemoval(true)} disabled={removal.isPending}>
+                    {t.remove}
+                  </Button>
+                  <ConfirmDialog
+                    open={confirmingRemoval}
+                    title={t.removeConfirmTitle}
+                    description={t.removeConfirmBody}
+                    confirmLabel={t.remove}
+                    pending={removal.isPending}
+                    pendingLabel={t.removing}
+                    onConfirm={() => removal.mutate()}
+                    onCancel={() => setConfirmingRemoval(false)}
+                  />
+                </div>
+              ) : (
+                // Verified by Theta: MitID may still be added, and then the badge says MitID.
+                me && (
+                  <div className="max-w-xs">
+                    <MitidButton returnTo={`/profil/${me.id}?mitid=verified`} />
+                  </div>
+                )
               )}
-              <Button
-                variant="outline"
-                onClick={() => setConfirmingRemoval(true)}
-                disabled={removal.isPending}
-              >
-                {t.remove}
-              </Button>
             </div>
-
-            <ConfirmDialog
-              open={confirmingRemoval}
-              title={t.removeConfirmTitle}
-              description={t.removeConfirmBody}
-              confirmLabel={t.remove}
-              pending={removal.isPending}
-              pendingLabel={t.removing}
-              onConfirm={() => removal.mutate()}
-              onCancel={() => setConfirmingRemoval(false)}
-            />
-          </div>
-        ) : thetaVerifiedAt ? (
-          <div className="space-y-4">
-            <div className="flex items-center gap-3 p-4 rounded-xl bg-success-muted border border-havgroen-200 dark:border-havgroen-700">
-              <span className="shrink-0 w-9 h-9 flex items-center justify-center rounded-full border border-success-border bg-success text-success-foreground">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-              </span>
-              <div>
-                <p className="text-sm font-semibold text-success-muted-foreground">{tg.verifiedByTheta}</p>
-                <p className="text-xs text-success-muted-foreground mt-0.5">
-                  {tg.confirmedByTheta(formatDay(thetaVerifiedAt, locale))}
-                </p>
+          ) : (
+            <div className="space-y-4">
+              <div className="flex items-center gap-2">
+                <span className="shrink-0 size-9 flex items-center justify-center rounded-full border border-warning bg-warning-muted text-warning-muted-foreground">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  </svg>
+                </span>
+                <p className="text-sm font-semibold text-warning-muted-foreground">{t.notVerified}</p>
               </div>
-            </div>
-            <p className="text-sm text-muted-foreground">{tg.byThetaExplained}</p>
-            {me && (
-              <div className="max-w-xs">
-                <MitidButton returnTo={`/profil/${me.id}?mitid=verified`} />
+              <h4 className="text-xl font-semibold text-foreground">{tg.sheetTitle}</h4>
+              <div className="space-y-5 text-sm text-muted-foreground">
+                <p>{why}</p>
+                <p>{tg.sheetMitidHint}</p>
+                <p>{tg.mitidPromise}</p>
               </div>
-            )}
-          </div>
-        ) : (
-          <div className="space-y-4">
-            <div className="flex items-center gap-3 p-4 rounded-xl bg-warning-muted border border-amber-200 dark:border-amber-800">
-              <span className="shrink-0 w-9 h-9 flex items-center justify-center rounded-full bg-amber-100 dark:bg-amber-900/60 text-warning-muted-foreground">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                </svg>
-              </span>
-              <div>
-                <p className="text-sm font-semibold text-warning-muted-foreground">
-                  {t.notVerified}
-                </p>
-                <p className="text-xs text-warning-muted-foreground mt-0.5">
-                  {/* OSO-1577: once verification has a date, what it means for them. */}
-                  {rule?.enforced
-                    ? tg.enforcedBody
-                    : rule?.requiredFrom
-                      ? tg.announcedBody(formatRuleDate(rule.requiredFrom, locale))
-                      : t.notVerifiedHint}
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <p className="text-sm text-muted-foreground">
-                {t.intro}{" "}
-                <a href="#hvorfor" className="text-primary hover:underline">{t.introMore}</a>
-              </p>
-
               {me && (
-                <div className="pt-2 max-w-xs">
+                <div className="max-w-xs">
                   <MitidButton returnTo={`/profil/${me.id}?mitid=verified`} />
                 </div>
               )}
             </div>
+          )}
+        </div>
+
+        {(heldJoins.length > 0 || heldGroups.length > 0 || heldChats.length > 0) && (
+          <div className="bg-surface rounded-2xl border border-border p-6 shadow-sm space-y-3">
+            <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">{tg.heldHeading}</h3>
+            {/* Fortryd: so being verified later does not do what they no longer want. */}
+            {withdraw.isError && <p role="alert" className="text-sm text-destructive">{tg.withdrawFailed}</p>}
+            {heldJoins.length > 0 && (
+              <div>
+                <p className="text-sm text-muted-foreground">{tg.heldJoinsIntro}</p>
+                <ul className="mt-1 list-disc pl-5 text-sm">
+                  {heldJoins.map((h) => (
+                    <li key={h.group.id}>
+                      <Link href={`/grupper/${h.group.slug}`} className="text-primary hover:underline">
+                        {h.group.name}
+                      </Link>{" "}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={tg.withdrawJoin(h.group.name)}
+                        disabled={withdraw.isPending}
+                        onClick={() => withdraw.mutate({ join: h.group.slug })}
+                      >
+                        {tg.withdraw}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {heldChats.length > 0 && (
+              <div>
+                <p className="text-sm text-muted-foreground">{ti.heldConversationsIntro}</p>
+                <ul className="mt-1 list-disc pl-5 text-sm text-foreground">
+                  {heldChats.map((h) => (
+                    <li key={h.conversation.id}>
+                      {h.conversation.name ?? ti.aGroupChat}{" "}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={ti.withdrawConversation(h.conversation.name ?? ti.aGroupChat)}
+                        disabled={withdraw.isPending}
+                        onClick={() => withdraw.mutate({ conversationJoin: h.conversation.id })}
+                      >
+                        {tg.withdraw}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {heldGroups.length > 0 && (
+              <div>
+                <p className="text-sm text-muted-foreground">{tg.heldGroupsIntro}</p>
+                <ul className="mt-1 list-disc pl-5 text-sm text-foreground">
+                  {heldGroups.map((g) => (
+                    <li key={g.id}>
+                      {g.groupName}{" "}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={tg.withdrawGroup(g.groupName)}
+                        disabled={withdraw.isPending}
+                        onClick={() => withdraw.mutate({ groupCreation: g.id })}
+                      >
+                        {tg.withdraw}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         )}
+
+        {/* The meeting with Theta, for somebody without MitID: the request, or that it is sent. */}
+        {dated && !isLoading && me && !isVerified && !thetaVerifiedAt && (
+          <FoldCard label={tg.noMitid} open={open === "meeting"} onToggle={() => toggle("meeting")}>
+            <VerificationRequestForm />
+          </FoldCard>
+        )}
+        {/* Why we ask, and what we keep: every sentence a promise about the code (see the messages file). */}
+        <FoldCard id="hvorfor" label={tg.whyLink} open={open === "why"} onToggle={() => toggle("why")}>
+          <VerificationWhy />
+        </FoldCard>
+        <FoldCard label={te.dataHeading} open={open === "data"} onToggle={() => toggle("data")}>
+          <VerificationData />
+        </FoldCard>
       </div>
-
-      {(heldJoins.length > 0 || heldGroups.length > 0 || heldChats.length > 0) && (
-        <div className="bg-surface rounded-2xl border border-border p-6 shadow-sm space-y-3">
-          <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">{tg.heldHeading}</h3>
-          {/* Fortryd: so being verified later does not do what they no longer want. */}
-          {withdraw.isError && <p role="alert" className="text-sm text-destructive">{tg.withdrawFailed}</p>}
-          {heldJoins.length > 0 && (
-            <div>
-              <p className="text-sm text-muted-foreground">{tg.heldJoinsIntro}</p>
-              <ul className="mt-1 list-disc pl-5 text-sm">
-                {heldJoins.map((h) => (
-                  <li key={h.group.id}>
-                    <Link href={`/grupper/${h.group.slug}`} className="text-primary hover:underline">
-                      {h.group.name}
-                    </Link>{" "}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-label={tg.withdrawJoin(h.group.name)}
-                      disabled={withdraw.isPending}
-                      onClick={() => withdraw.mutate({ join: h.group.slug })}
-                    >
-                      {tg.withdraw}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {heldChats.length > 0 && (
-            <div>
-              <p className="text-sm text-muted-foreground">{ti.heldConversationsIntro}</p>
-              <ul className="mt-1 list-disc pl-5 text-sm text-foreground">
-                {heldChats.map((h) => (
-                  <li key={h.conversation.id}>
-                    {h.conversation.name ?? ti.aGroupChat}{" "}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-label={ti.withdrawConversation(h.conversation.name ?? ti.aGroupChat)}
-                      disabled={withdraw.isPending}
-                      onClick={() => withdraw.mutate({ conversationJoin: h.conversation.id })}
-                    >
-                      {tg.withdraw}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {heldGroups.length > 0 && (
-            <div>
-              <p className="text-sm text-muted-foreground">{tg.heldGroupsIntro}</p>
-              <ul className="mt-1 list-disc pl-5 text-sm text-foreground">
-                {heldGroups.map((g) => (
-                  <li key={g.id}>
-                    {g.groupName}{" "}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-label={tg.withdrawGroup(g.groupName)}
-                      disabled={withdraw.isPending}
-                      onClick={() => withdraw.mutate({ groupCreation: g.id })}
-                    >
-                      {tg.withdraw}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* The meeting with Theta, for somebody without MitID: the request, or that it is sent. */}
-      {dated && !isLoading && me && !isVerified && !thetaVerifiedAt && (
-        <div className="bg-surface rounded-2xl border border-border p-6 shadow-sm">
-          <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">{tg.meetingHeading}</h3>
-          <VerificationRequestForm />
-        </div>
-      )}
 
       {/* Contracts §6: memberships confirmed by an organisation. Draws
           nothing on an instance with no verification providers. */}
       <MembershipSettings />
-
-      {/* Why we ask, and what we keep: every sentence a promise about the code (see the messages file). */}
-      <div
-        id="hvorfor"
-        // The banner's "Hvorfor skal jeg verificere mig?" lands here. The box is
-        // drawn after the page has its data, so the browser's own jump to the
-        // hash has already missed it: jump when it arrives.
-        ref={(el) => {
-          if (el && window.location.hash === "#hvorfor") el.scrollIntoView();
-        }}
-        className="scroll-mt-24 bg-surface rounded-2xl border border-border p-6 shadow-sm">
-        <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">{te.whyHeading}</h3>
-        <VerificationWhy />
-      </div>
-
-      <div className="bg-surface rounded-2xl border border-border p-6 shadow-sm">
-        <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">{te.dataHeading}</h3>
-        <VerificationData />
-      </div>
     </SettingsPage>
+  );
+}
+
+type Folded = "meeting" | "why" | "data";
+
+/**
+ * A CARD THAT FOLDS OUT (OSO-1821): the row is the button, its text the
+ * question, and the answer slides open under it (`ui/Fold`, shut and out of
+ * the tab order while closed).
+ */
+function FoldCard({
+  id,
+  label,
+  open,
+  onToggle,
+  children,
+}: {
+  id?: string;
+  label: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const panel = useId();
+  return (
+    <div id={id} className="scroll-mt-24 bg-surface rounded-2xl border border-border shadow-sm">
+      <h3>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={panel}
+          onClick={onToggle}
+          className="flex w-full items-center gap-4 rounded-2xl p-6 text-left text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="min-w-0 flex-1">{label}</span>
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            className={`shrink-0 text-foreground transition-transform duration-300 motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+      </h3>
+      <Fold open={open}>
+        <span id={panel} className="block px-6 pb-6">
+          {children}
+        </span>
+      </Fold>
+    </div>
   );
 }

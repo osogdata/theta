@@ -104,6 +104,7 @@ function Content({ ask }: { ask: GateAsk }) {
       <View style={styles.body}>
         {held ? <Text style={[styles.held, { color: t.text, backgroundColor: t.primaryMuted }]}>{held}</Text> : null}
         <Text style={[styles.text, { color: t.muted }]}>{body}</Text>
+        <Text style={[styles.text, { color: t.muted }]}>{tm.sheetMitidHint}</Text>
         <Text style={[styles.text, { color: t.muted }]}>{tm.mitidPromise}</Text>
         <MitidStartButton onStart={closeVerificationSheet} />
         <MitidTroubleText />

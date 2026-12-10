@@ -16,10 +16,9 @@ import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/dms";
 import mc from "@/lib/i18n/messages/common";
 import { FIELD_EDGE } from "@/components/ui/forcedColors";
-import { Button } from "@/components/ui/Button";
 import { useVerificationGate } from "@/lib/hooks/useVerification";
 import gate from "@/lib/i18n/messages/verificationGate";
-import { openVerificationSheet } from "@/lib/verificationSheet";
+import { MitidPrompt } from "@/components/VerificationSheet";
 
 /**
  * The DM composer. A close cousin of CommentComposer with three deliberate
@@ -197,14 +196,7 @@ export function MessageComposer({
    * the field's place says what answering takes.
    */
   if (readOnly) {
-    return (
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-muted px-4 py-2.5">
-        <p className="text-sm text-muted-foreground">{tg.dmReadOnly}</p>
-        <Button type="button" size="sm" onClick={() => openVerificationSheet()}>
-          {tg.dmVerify}
-        </Button>
-      </div>
-    );
+    return <MitidPrompt title={tg.dmReadOnly} body={tg.confirmWithMitid} />;
   }
 
   return (

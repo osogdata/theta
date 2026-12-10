@@ -36,12 +36,9 @@ export default defineMessages({
     removeConfirmTitle: "Fjern din MitID-verificering?",
     removeConfirmBody: "Dit verificerede badge forsvinder fra din profil. Du kan altid verificere dig igen med MitID.",
     removeFailed: "Verificeringen kunne ikke fjernes. Prøv igen.",
-    intro:
-      "Bekræft med MitID, at du er et rigtigt menneske. Det giver færre falske profiler, én konto per person og tryghed uden overvågning, uden at vi får at vide, hvem du er.",
-    introMore: "Nederst på siden kan du læse hvorfor, og hvad vi gør med dine oplysninger.",
+    canTakePart: "Du kan skrive opslag, kommentere, reagere, blive medlem af grupper og sende beskeder.",
     notVerified: "Ikke verificeret endnu",
-    notVerifiedHint: "Verificer din identitet for at få et badge på din profil",
-    verifyWithMitid: "Verificér med MitID",
+    noMitidOrTrouble: "Har du ikke MitID eller driller det?",
   },
   en: {
     downloadHeading: "Download your data",
@@ -76,12 +73,9 @@ export default defineMessages({
     removeConfirmTitle: "Remove your MitID verification?",
     removeConfirmBody: "Your verified badge disappears from your profile. You can always verify again with MitID.",
     removeFailed: "Couldn't remove the verification. Please try again.",
-    intro:
-      "Confirm with MitID that you are a real person. It means fewer fake profiles, one account per person and safety without surveillance, without us learning who you are.",
-    introMore: "At the foot of the page you can read why, and what we do with your information.",
+    canTakePart: "You can post, comment, react, join groups and send messages.",
     notVerified: "Not verified yet",
-    notVerifiedHint: "Verify your identity to get a badge on your profile",
-    verifyWithMitid: "Verify with MitID",
+    noMitidOrTrouble: "No MitID, or trouble with it?",
   },
   kl: {
     downloadHeading: "Illit pillutit paasissutissat aakkit",
@@ -116,11 +110,9 @@ export default defineMessages({
     removeConfirmTitle: "MitID-imik uppernarsaanerit peerniarpiuk?",
     removeConfirmBody: "Ilisarnaatit uppernarsagaq profilinnit peerneqassaaq. MitID atorlugu qaqugukkulluunniit uppernarsaaqqissinnaavutit.",
     removeFailed: "Uppernarsaaneq peerneqarsinnaanngilaq. Misileeqqigit.",
-    intro:
-      "Illiunerit MitID atorlugu uppernarsaruk. Taamaaliornikkut profilini salloqittaatit ikinnerulissapput, konto ataaseq inummut ataatsimut taavalu nakkutigineqarani toqqissisimanerulerneq, kinaanerit uagut paasinngikkaluarlugu.",
-    introMore: "Sooq taamaaliortoqarnersoq paasissutissatillu sumut atornerigut quppernerup naanerani atuarsinnaavat.",
+    canTakePart: "Allagarsiussanik allassinnaavutit, oqaaseqarsinnaavutit, qisuariarsinnaavutit, eqimattanut ilaasortanngorsinnaavutit oqariartuutinillu nassiussisinnaavutit.",
     notVerified: "Suli uppernarsarneqanngilaq",
-    notVerifiedHint: "Profilinni ilisarnaammik pissaqarniarlutit kinaassutsit uppernarsaruk",
-    verifyWithMitid: "MitID atorlugu uppernarsaagit",
+    noMitidOrTrouble: "MitID-mik peqanngilatit imaluunniit ajornartorsiuteqarpit?",
   },
+  klPending: ["canTakePart", "noMitidOrTrouble"],
 });
