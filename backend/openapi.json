@@ -29193,7 +29193,7 @@
     "/me/two-step/totp/confirm": {
       "post": {
         "summary": "Gem godkendelsesappen med den første kode.",
-        "description": "Checks `code` against the secret in `enrolment` and stores the app. The FIRST factor is stored WAITING and answers the ten recovery codes (shown once); two-step comes on only with `POST /me/two-step/activate` from this session (nothing is mailed or changed before). It needs the account's proof (`currentPassword`, or `emailCode` for an account with no password) when `GET /me/two-step` says `setupProofRequired`, and none (`{}`) otherwise. A factor added while two-step is on is active at once, needs a step-up instead, counts this session as verified and mails the account. A wrong code or an expired setup is a `422`.",
+        "description": "Checks `code` against the secret in `enrolment` and stores the app. The FIRST factor is stored WAITING and answers the ten recovery codes (shown once); two-step comes on only with `POST /me/two-step/activate` from this session (nothing is mailed or changed before). It needs the account's proof (`currentPassword`, or `emailCode` for an account with no password) when `GET /me/two-step` says `setupProofRequired`, and none (`{}`) otherwise; an accepted proof covers this session's setup calls for 15 minutes. A factor added while two-step is on is active at once, needs a step-up instead, counts this session as verified and mails the account. A wrong code or an expired setup is a `422`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -29347,7 +29347,7 @@
     "/me/two-step/passkeys/options": {
       "post": {
         "summary": "Start oprettelse af en adgangsnøgle.",
-        "description": "The WebAuthn creation options for `navigator.credentials.create()`: a discoverable credential with user verification, the account's own passkeys excluded. The challenge is good once, for five minutes, from this session. Then `POST /me/two-step/passkeys`. THE ACCOUNT'S PROOF IS ASKED HERE, before the device makes a passkey: for a first factor while `GET /me/two-step` says `setupProofRequired`, `currentPassword` (or `emailCode` for an account with no password, spent here), each a field-level `422` when wrong; on a session signed in within 15 minutes the body is `{}`. A first factor drops a setup left unfinished. While two-step is on: `403 twoStepStepUpRequired` when this session has not passed it in 15 minutes, and the body is `{}`. `403 forbidden` before `THETA_TWO_STEP_FROM` for anyone but staff. Rate limited per account (`429`).",
+        "description": "The WebAuthn creation options for `navigator.credentials.create()`: a discoverable credential with user verification, the account's own passkeys excluded. The challenge is good once, for five minutes, from this session. Then `POST /me/two-step/passkeys`. THE ACCOUNT'S PROOF IS ASKED HERE, before the device makes a passkey: for a first factor while `GET /me/two-step` says `setupProofRequired`, `currentPassword` (or `emailCode` for an account with no password, spent here), each a field-level `422` when wrong; on a session signed in, or proven here or at the confirm, within 15 minutes the body is `{}`. An accepted proof covers this session's setup calls for 15 minutes. A first factor drops a setup left unfinished. While two-step is on: `403 twoStepStepUpRequired` when this session has not passed it in 15 minutes, and the body is `{}`. `403 forbidden` before `THETA_TWO_STEP_FROM` for anyone but staff. Rate limited per account (`429`).",
         "requestBody": {
           "required": true,
           "content": {
@@ -29655,7 +29655,7 @@
     "/me/two-step/activate": {
       "post": {
         "summary": "Slå totrinsbekræftelse til.",
-        "description": "The setup's last step, once the recovery codes are saved: the first factor THIS session stored waiting (`POST /me/two-step/totp/confirm`, `POST /me/two-step/passkeys`) becomes active. Two-step is on: this session counts as verified (it just proved the factor), every other session of the account becomes pending (not signed out), and the account is mailed. `409 conflict` when this session has no waiting factor (never made here, or replaced by a newer setup: start again). Answers `GET /me/two-step`.",
+        "description": "The setup's last step, once the recovery codes are saved: the first factor THIS session stored waiting (`POST /me/two-step/totp/confirm`, `POST /me/two-step/passkeys`) becomes active. Two-step is on: this session counts as verified (it just proved the factor), every other session of the account becomes pending (not signed out), and the account is mailed. `409 conflict` when this session has no waiting factor (never made here, replaced by a newer setup, or made more than 15 minutes ago, which is then dropped with its codes: start again), or when two-step is already on. Answers `GET /me/two-step`.",
         "x-theta-visibility": "authenticated",
         "x-theta-tier": "stable",
         "x-theta-unverified": "allowed",

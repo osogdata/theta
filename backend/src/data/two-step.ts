@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { type CursorPosition, timestampKey } from "../http/cursor.ts";
 import {
   securityEvents,
@@ -174,17 +174,59 @@ export async function discardSetup(ctx: DataContext, userId: number): Promise<vo
 
 /**
  * "SLÅ TOTRINSBEKRÆFTELSE TIL": the factors this session's setup left
- * waiting become active. Answers them; none = nothing to turn on (another
- * setup replaced it, or it was never made here).
+ * waiting, made at or after `since`, become active. Answers them; none =
+ * nothing to turn on (another setup replaced it, it was never made here, or
+ * it is older than `since`: the caller drops it with `discardSetup`).
  */
-export async function activateSetup(ctx: DataContext, userId: number, sessionId: number): Promise<FactorRow[]> {
+export async function activateSetup(
+  ctx: DataContext,
+  userId: number,
+  sessionId: number,
+  since: Date,
+): Promise<FactorRow[]> {
   const rows = await ctx.tx
     .update(twoStepFactors)
     .set({ setupSessionId: null })
-    .where(and(eq(twoStepFactors.userId, userId), eq(twoStepFactors.setupSessionId, sessionId)))
+    .where(
+      and(
+        eq(twoStepFactors.userId, userId),
+        eq(twoStepFactors.setupSessionId, sessionId),
+        gte(twoStepFactors.createdAt, since),
+      ),
+    )
     .returning(FACTOR_COLUMNS);
   forgetSessionsOf(ctx.tx, userId);
   return rows;
+}
+
+/**
+ * THIS SESSION'S waiting factor made before `since` (too old to turn on),
+ * and with it the codes it was shown with. Another session's setup is left
+ * alone. Only while two-step is off (the caller holds `lockSetup`).
+ */
+export async function dropStaleSetup(ctx: DataContext, userId: number, sessionId: number, since: Date): Promise<void> {
+  const dropped = await ctx.tx
+    .delete(twoStepFactors)
+    .where(
+      and(
+        eq(twoStepFactors.userId, userId),
+        eq(twoStepFactors.setupSessionId, sessionId),
+        lt(twoStepFactors.createdAt, since),
+      ),
+    )
+    .returning({ id: twoStepFactors.id });
+  if (dropped.length > 0) await ctx.tx.delete(twoStepRecoveryCodes).where(eq(twoStepRecoveryCodes.userId, userId));
+}
+
+/**
+ * THE ACCOUNT'S SETUP LOCK: storing a first factor and turning two-step on
+ * take the account's row first, so "is it on?" read after it cannot change
+ * under them (a setup in another session committing in between). `NO KEY
+ * UPDATE`: it waits only for other holders of this lock and writes to the
+ * row, never for a row that merely references the account.
+ */
+export async function lockSetup(ctx: DataContext, userId: number): Promise<void> {
+  await ctx.tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("no key update");
 }
 
 /** The account's factors, counted (the delete above's "was it the last?"). */

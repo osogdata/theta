@@ -293,6 +293,13 @@ export const sessions = pgTable(
      */
     twoStepAt: ts(),
     /**
+     * When this session last gave the account's proof (password or mailed
+     * code) to turn two-step on (drizzle/0202). Within 15 minutes of it, or
+     * of signing in, the setup asks no proof again. Written only by an
+     * accepted proof on the setup routes.
+     */
+    setupProvenAt: ts(),
+    /**
      * Minted for the app (its token went out in the body): the staff gate's
      * 30 days rather than the web's 7, whichever carrier sends it (OSO-2223).
      */

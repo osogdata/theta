@@ -191,6 +191,36 @@ describe("\"Er det dig?\" (setupProofRequired)", () => {
     expect(proven.statusCode, proven.body).toBe(201);
   });
 
+  it("lets one accepted proof cover this session's setup calls for 15 minutes, and nothing else does", async () => {
+    // An account with no password, on an old session: the mailed code, spent once.
+    const user = await createUser({ name: "Uden Kode", active: true });
+    const cookie = await signIn(user.id);
+    const elsewhere = await signIn(user.id);
+    await signedInLongAgo(user.id);
+    expect((await twoStep(cookie)).setupProofRequired).toBe(true);
+    const options = (payload: unknown) => call("POST", "/me/two-step/passkeys/options", { cookie, payload });
+
+    // A missing or wrong proof proves nothing.
+    expect(errorOf(await options({}))?.fields?.[0]?.path).toBe("emailCode");
+    expect((await call("POST", "/me/account-code", { cookie })).statusCode).toBeLessThan(300);
+    const code = /^(\d{6})$/m.exec(outbox.to(user.email).at(-1)!.text)![1]!;
+    const wrong = ((Number(code) + 1) % 1_000_000).toString().padStart(6, "0");
+    expect(errorOf(await options({ emailCode: wrong }))?.fields?.[0]?.path).toBe("emailCode");
+    expect((await twoStep(cookie)).setupProofRequired).toBe(true);
+
+    expect((await options({ emailCode: code })).statusCode).toBe(200);
+    expect((await twoStep(cookie)).setupProofRequired).toBe(false);
+    // The wizard's next calls send {}: options again, then the app instead.
+    expect((await options({})).statusCode).toBe(200);
+    const { res } = await storeApp({ id: user.id, cookie });
+    expect(res.statusCode, res.body).toBe(201);
+    // Bound to this session: the account's other session still has to prove it.
+    expect((await twoStep(elsewhere)).setupProofRequired).toBe(true);
+
+    await admin`UPDATE sessions SET setup_proven_at = now() - interval '16 minutes' WHERE user_id = ${user.id}`;
+    expect((await twoStep(cookie)).setupProofRequired).toBe(true);
+  });
+
   it("takes {} on a fresh session, for the app and for a passkey's options", async () => {
     const user = await account();
     const { res } = await storeApp(user);
@@ -268,6 +298,40 @@ describe("POST /me/two-step/activate", () => {
     expect(await events(user.id)).toEqual(["two_step_enabled"]);
     // Once: there is nothing left to turn on.
     expect((await call("POST", "/me/two-step/activate", { cookie: user.cookie })).statusCode).toBe(409);
+  });
+
+  it("turns on nothing made more than 15 minutes ago, and drops it: no stamp, no mail", async () => {
+    const user = await account();
+    await storeApp(user);
+    await admin`UPDATE two_step_factors SET created_at = now() - interval '16 minutes' WHERE user_id = ${user.id}`;
+    const late = await call("POST", "/me/two-step/activate", { cookie: user.cookie });
+    expect(late.statusCode).toBe(409);
+    expect(await rows(user.id)).toEqual({ factors: [], codes: 0 });
+    const [session] = await admin<{ at: Date | null }[]>`SELECT two_step_at AS at FROM sessions WHERE user_id = ${user.id}`;
+    expect(session!.at).toBeNull();
+    expect(outbox.ofKind("two_step_changed")).toHaveLength(0);
+    expect(await events(user.id)).toEqual([]);
+    expect((await twoStep(user.cookie)).enabled).toBe(false);
+  });
+
+  it("refuses once two-step is on from another session: no second mail, nobody made pending", async () => {
+    const user = await account();
+    await storeApp(user);
+    expect((await call("POST", "/me/two-step/activate", { cookie: user.cookie })).statusCode).toBe(200);
+    // What a race could leave: another session's waiting factor beside the active one.
+    const other = await signIn(user.id);
+    await admin`UPDATE sessions SET two_step_at = now() WHERE user_id = ${user.id}`;
+    clearSessionCache();
+    const [session] = await admin<{ id: string }[]>`
+      SELECT id FROM sessions WHERE user_id = ${user.id} ORDER BY created_at DESC, id DESC LIMIT 1`;
+    await admin`
+      INSERT INTO two_step_factors (user_id, kind, name, credential_id, public_key, setup_session_id)
+      VALUES (${user.id}, 'passkey', 'Nøgle', ${randomBytes(16)}, ${randomBytes(32)}, ${session!.id})`;
+    outbox.clear();
+    expect((await call("POST", "/me/two-step/activate", { cookie: other })).statusCode).toBe(409);
+    expect(outbox.ofKind("two_step_changed")).toHaveLength(0);
+    expect(await events(user.id)).toEqual(["two_step_enabled"]);
+    expect((await call("GET", "/me", { cookie: user.cookie })).statusCode).toBe(200);
   });
 
   it("answers 409 with no setup", async () => {
