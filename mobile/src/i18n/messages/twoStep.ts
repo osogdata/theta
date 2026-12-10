@@ -120,8 +120,11 @@ const da = {
   offerIntro: "Med totrinsbekræftelse kan ingen logge ind som dig med din mail alene. De skal også have din telefon eller computer.",
   welcomeOfferIntro: "Sidste trin. Med totrinsbekræftelse kan ingen logge ind som dig med din mail alene.",
   offerPoint1: "Det tager omkring et minut.",
-  /** How this phone would do it: its biometry, else a passkey; or a code from an app. */
-  offerPoint2: (b: Biometry) => `Du bruger ${b === "fingerprint" ? "dit fingeraftryk" : b ? DA_UNLOCK[b] : "en adgangsnøgle"} eller en kode fra en app. Ingen sms.`,
+  /** How this phone would do it: its biometry, else a passkey; a code from an app alone where it makes no passkeys. */
+  offerPoint2: (b: Biometry, passkeys: boolean) =>
+    passkeys
+      ? `Du bruger ${b === "fingerprint" ? "dit fingeraftryk" : b ? DA_UNLOCK[b] : "en adgangsnøgle"} eller en kode fra en app. Ingen sms.`
+      : "Du bruger en kode fra en app. Ingen sms.",
   offerPoint3: "Mister du telefonen, kommer du ind med MitID eller en reservekode.",
   notNow: "Ikke nu",
   skip: "Spring over",
@@ -258,7 +261,8 @@ const en: typeof da = {
   offerIntro: "With two-step verification nobody can sign in as you with your email alone. They also need your phone or computer.",
   welcomeOfferIntro: "Last step. With two-step verification nobody can sign in as you with your email alone.",
   offerPoint1: "It takes about a minute.",
-  offerPoint2: (b) => `You use ${b === "fingerprint" ? "your fingerprint" : b ? EN_UNLOCK[b] : "a passkey"} or a code from an app. No text messages.`,
+  offerPoint2: (b, passkeys) =>
+    passkeys ? `You use ${b === "fingerprint" ? "your fingerprint" : b ? EN_UNLOCK[b] : "a passkey"} or a code from an app. No text messages.` : "You use a code from an app. No text messages.",
   offerPoint3: "If you lose your phone, you get in with MitID or a recovery code.",
   notNow: "Not now",
   skip: "Skip",

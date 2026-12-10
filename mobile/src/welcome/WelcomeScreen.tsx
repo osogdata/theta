@@ -27,8 +27,7 @@ import { heldJoin, isAnnounced, ruleDate } from "../verification/gate";
 import { useHeldJoins } from "../verification/VerificationSheet";
 import verification from "../i18n/messages/verification";
 import twoStepMessages from "../i18n/messages/twoStep";
-import { useAuthMaybe } from "../auth/AuthProvider";
-import { OfferPage, SETUP_PATH } from "../settings/TwoStepSetup";
+import { OfferPage, offerDeclined, SETUP_PATH, useDismissOffer } from "../settings/TwoStepSetup";
 
 type RecommendedGroup = components["schemas"]["RecommendedGroup"];
 
@@ -53,7 +52,6 @@ export function WelcomeScreen() {
   const { me, openPath, dockSpace, mitid } = useShell();
   const tv = useT(verification);
   const tt = useT(twoStepMessages);
-  const auth = useAuthMaybe();
   const intlTag = useIntlTag();
   // Verification is required from a date (OSO-1577): the first thing a new account is offered, and free to skip.
   const rule = isAnnounced(me?.verification) ? me!.verification! : null;
@@ -73,7 +71,8 @@ export function WelcomeScreen() {
   // nu" does; "Slå … til" opens the setup, and the feed follows when the setup is left.
   const [lastStep, setLastStep] = useState(false);
   const toFeedAfterSetup = useRef(false);
-  const leave = () => (me?.twoStepOffer ? setLastStep(true) : openPath("/feed"));
+  const dismiss = useDismissOffer();
+  const leave = () => (me?.twoStepOffer && !offerDeclined() ? setLastStep(true) : openPath("/feed"));
   useFocusEffect(
     useCallback(() => {
       if (!toFeedAfterSetup.current) return;
@@ -104,10 +103,7 @@ export function WelcomeScreen() {
           openPath(SETUP_PATH);
         }}
         onNo={() => {
-          void api.dismissTwoStepOffer().then(
-            () => auth?.refreshMe(),
-            () => {},
-          );
+          dismiss();
           openPath("/feed");
         }}
       />

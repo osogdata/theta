@@ -68,16 +68,20 @@ type SetupState = {
    * the session as proven for 15 minutes, and `{}` goes from there on.
    */
   proof: AccountProof | undefined;
-  /** The server asked for the proof again: the first screen is "Er det dig?". */
-  proofNeeded: boolean;
+  /**
+   * The server asked for the proof (again): the first screen is "Er det dig?" for the
+   * wizard's life. Never back to false: a first screen that turned into Trin 1 would
+   * start a new setup, and the server would drop the method waiting on Trin 2.
+   */
+  proofAsked: boolean;
   /** Why, when the proof sent was refused; null when it was asked for anew (the 15 minutes passed). */
   proofError: string | null;
   /** The authenticator app's secret and setup token, kept while the token lives: a proof asked again does not lose what the app holds. */
-  totp: { setup: TotpSetup; at: number } | null;
+  totp: { setup: TotpSetup; at: number; userId: number } | null;
   /** The ten codes the first method answered, for Trin 2. */
   codes: string[] | null;
 };
-const EMPTY: SetupState = { proof: undefined, proofNeeded: false, proofError: null, totp: null, codes: null };
+const EMPTY: SetupState = { proof: undefined, proofAsked: false, proofError: null, totp: null, codes: null };
 /** How long a setup token is used: under the server's 15 minutes. */
 const ENROLMENT_FRESH_MS = 14 * 60 * 1000;
 let setup = EMPTY;
@@ -154,7 +158,7 @@ function useStep() {
     } catch (e) {
       const refused = proofRefusal(e);
       if (refused !== null) {
-        patchSetup({ proof: undefined, proofNeeded: true, proofError: setup.proof ? refused || tm.failed : null });
+        patchSetup({ proof: undefined, proofAsked: true, proofError: setup.proof ? refused || tm.failed : null });
         void qc.invalidateQueries({ queryKey: TWO_STEP_KEY });
         nav.toFirst();
         return;
@@ -176,7 +180,7 @@ function useAdded() {
   return (res: FactorAdded): boolean => {
     void qc.invalidateQueries({ queryKey: TWO_STEP_KEY });
     // The proof went with it and was taken: the session is proven, `{}` from here.
-    patchSetup({ proof: undefined, proofNeeded: false, proofError: null, totp: null });
+    patchSetup({ proof: undefined, proofError: null, totp: null });
     if (res.recoveryCodes) {
       patchSetup({ codes: res.recoveryCodes });
       nav.push("2");
@@ -199,7 +203,8 @@ export function TwoStepSetupScreen() {
   useEffect(() => (isFirst ? () => patchSetup(EMPTY) : undefined), [isFirst]);
 
   if (trin === "2") return <CodesStep />;
-  if (!doc.data) {
+  // The first screen decides from a read made now, not a kept one: whether "Er det dig?" is asked.
+  if (!doc.data || (isFirst && !doc.isFetchedAfterMount)) {
     return <SetupPage>{doc.isError ? <Titled heading={tm.settingsHeading} intro={ts.loadFailed} /> : <Loader fill={false} label={ts.loading} />}</SetupPage>;
   }
   if (trin === "faerdig") return <DoneStep doc={doc.data} />;
@@ -220,7 +225,7 @@ function FirstStep({ doc }: { doc: TwoStep }) {
   const state = useSetup();
   // Decided as the wizard opens: once the proof is taken the server says it is not needed, and this screen stays what it was.
   const [askedAtStart] = useState(() => !doc.enabled && (doc.setupProofRequired ?? true));
-  if (askedAtStart || state.proofNeeded) return <ProofStep />;
+  if (askedAtStart || state.proofAsked) return <ProofStep />;
   return passkeysAvailable() ? <PasskeyStep doc={doc} /> : <AppStep doc={doc} />;
 }
 
@@ -321,7 +326,6 @@ function ProofStep() {
     });
   const next = () => {
     patchSetup({ proof: hasPassword ? { currentPassword: password } : { emailCode: code.trim() }, proofError: null });
-    // Not `proofNeeded: false` yet: that waits for a call to take the proof.
     nav.push(passkeysAvailable() ? "adgangsnoegle" : "app");
   };
   const ready = hasPassword ? password.length > 0 : sent && code.trim().length > 0;
@@ -406,7 +410,7 @@ function PasskeyStep({ doc }: { doc: TwoStep }) {
         options = (await api.passkeyOptions(first ? setup.proof : undefined)).data;
         issued.current = { options, at: Date.now(), first };
         // Taken: the session is proven for 15 minutes, and a mailed code is spent.
-        if (first) patchSetup({ proof: undefined, proofNeeded: false, proofError: null });
+        if (first) patchSetup({ proof: undefined, proofError: null });
       }
       const made = await makePasskey(options);
       if ("error" in made) {
@@ -458,7 +462,11 @@ function AppStep({ doc }: { doc: TwoStep }) {
   const first = !doc.enabled;
   const ios = Platform.OS === "ios";
   /** The secret and setup token: the setup's, so a screen opened again (after "Er det dig?") goes on with the one the app has. */
-  const kept = useSetup().totp;
+  const { me } = useShell();
+  const userId = me?.id ?? 0;
+  // Another account's (signed out and in again within the app's life): not this one's.
+  const stored = useSetup().totp;
+  const kept = stored?.userId === userId ? stored : null;
   const totp = kept?.setup ?? null;
   const [code, setCode] = useState("");
   /** The token's 15 minutes are over: "Start forfra" gets a new secret. */
@@ -470,7 +478,7 @@ function AppStep({ doc }: { doc: TwoStep }) {
   const start = () =>
     step.act(async () => {
       setExpired(false);
-      patchSetup({ totp: { setup: (await api.startTotp()).data, at: Date.now() } });
+      patchSetup({ totp: { setup: (await api.startTotp()).data, at: Date.now(), userId } });
     });
   useEffect(() => {
     if (asked.current) return;
@@ -736,8 +744,6 @@ function DoneStep({ doc }: { doc: TwoStep }) {
  */
 export function TwoStepOfferHost() {
   const { me, openPath } = useShell();
-  const api = useApi();
-  const auth = useAuthMaybe();
   const tm = useT(m);
   const due = useOfferDue();
   const open = due && me?.twoStepOffer === true;
@@ -749,6 +755,15 @@ export function TwoStepOfferHost() {
     if (mitidVerified && !wasVerified.current) offerAfterSignIn();
     wasVerified.current = mitidVerified;
   }, [mitidVerified]);
+  // Mounted while signed in: signing out leaves nothing of the setup (a secret) for the next account.
+  useEffect(
+    () => () => {
+      patchSetup(EMPTY);
+      declined = false;
+    },
+    [],
+  );
+  const dismiss = useDismissOffer();
   // The sign-in's `Me` says no (a server without the field says nothing): not until the next sign-in.
   useEffect(() => {
     if (due && me?.twoStepOffer === false) offerSettled();
@@ -765,14 +780,28 @@ export function TwoStepOfferHost() {
         }}
         onNo={() => {
           offerSettled();
-          void api.dismissTwoStepOffer().then(
-            () => auth?.refreshMe(),
-            () => {},
-          );
+          dismiss();
         }}
       />
     </AppModal>
   );
+}
+
+/** Turned down in this session, before `/me` has said so: the welcome does not offer it again meanwhile. */
+let declined = false;
+export const offerDeclined = () => declined;
+
+/** "Ikke nu" / "Spring over": the server counts it, and `/me` is read again. */
+export function useDismissOffer() {
+  const api = useApi();
+  const auth = useAuthMaybe();
+  return () => {
+    declined = true;
+    void api.dismissTwoStepOffer().then(
+      () => auth?.refreshMe(),
+      () => {},
+    );
+  };
 }
 
 /** "Beskyt din konto": the offer's page, over the app after a sign-in or as the welcome's last step (`inScreen`, under its header). */
@@ -803,10 +832,10 @@ export function OfferPage({ intro, noLabel, onYes, onNo, inScreen = false }: { i
 function OfferPoints() {
   const t = useTheme();
   const tm = useT(m);
-  const [unlock] = useState(biometry);
+  const [unlock] = useState(() => (passkeysAvailable() ? biometry() : null));
   return (
     <View style={styles.methods}>
-      {[tm.offerPoint1, tm.offerPoint2(unlock), tm.offerPoint3].map((point) => (
+      {[tm.offerPoint1, tm.offerPoint2(unlock, passkeysAvailable()), tm.offerPoint3].map((point) => (
         <View key={point} style={styles.method}>
           <Ionicons name="checkmark-circle" size={20} color={t.green} />
           <Text style={[styles.methodText, { color: t.text }]}>{point}</Text>

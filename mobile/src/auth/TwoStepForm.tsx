@@ -19,15 +19,14 @@ import type { TwoStep, TwoStepMethod, VerifyRefusal } from "./twoStep";
 const RECOVERY_LENGTH = 10;
 
 /**
- * What was typed, as sent (decision 9). Six digits, or three and three with a
- * space or a hyphen between (as some apps show them), are the app's code, when
+ * What was typed, as sent (decision 9), spaces dropped. Six digits, or three and
+ * three with a hyphen between (as some apps show them), are the app's code, when
  * the account has the app. Anything else of a recovery code's length is one,
  * spaces dropped (the server reads it generously).
  */
 export function readCode(typed: string, totp = true): { method: "totp" | "recoveryCode"; code: string } | null {
-  const raw = typed.trim();
-  if (totp && /^\d{3}[\s-]?\d{3}$/.test(raw)) return { method: "totp", code: raw.replace(/\D/g, "") };
-  const code = raw.replace(/\s+/g, "");
+  const code = typed.replace(/\s+/g, "");
+  if (totp && /^\d{3}-?\d{3}$/.test(code)) return { method: "totp", code: code.replace(/-/g, "") };
   return code.replace(/-/g, "").length === RECOVERY_LENGTH ? { method: "recoveryCode", code } : null;
 }
 
