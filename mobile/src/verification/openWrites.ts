@@ -25,6 +25,7 @@ export const OPEN_TO_UNVERIFIED: readonly string[] = [
   "POST /login-codes",
   "POST /login-codes/redeem",
   "POST /login-links/redeem",
+  "POST /name-changes/undo",
   "POST /registrations",
   "POST /registrations/activate",
   "POST /registrations/activation-status",
