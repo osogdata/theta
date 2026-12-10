@@ -24,6 +24,8 @@ import { MembersTab } from "../group/MembersTab";
 import { SubGroupsTab } from "../group/SubGroupsTab";
 import { SuspensionNotice } from "../group/SuspensionNotice";
 import { rowTabs, tabsFor, type GroupTab } from "../group/tabs";
+import { markChatSeen, useChatSeen } from "../group/chatSeen";
+import { groupChatMark } from "../../../next-app/lib/groupChatMark";
 import { TabList, TabListHost, useRefresh, type TabListSpec, type TabProps } from "../group/ui";
 import { PostCard } from "../post/PostCard";
 import type { Group, UserSummary } from "../post/types";
@@ -118,16 +120,16 @@ function GroupPage({ slug, tab: initialTab }: { slug: string; tab: GroupTab }) {
    * THE GROUP'S OWN CHAT, A TAB RIGHT AFTER OPSLAG (group chat opt-in): the
    * thread itself, drawn here under the group's header. Being in the group
    * never seats you in it: a member who has not joined reads along, with
-   * "Deltag i chatten" where the composer would be. Only a member who has
-   * JOINED gets its unread count on the tab (none when muted), and only theirs
-   * is asked for here — the thread asks for its own when it shows.
+   * "Deltag i chatten" where the composer would be. The tab says what waits
+   * there (`groupChatMark`, as the web's): the unread count for a member who
+   * JOINED and listens, a quiet dot for one who reads along or muted it.
    */
   const member = group?.viewerMembership?.status === "active";
   const groupChat = useGroupChat(slug, member);
   const chatId = groupChat.data?.conversationId ?? 0;
-  const joined = groupChat.data?.joined === true;
-  const { data: chatConversation } = useConversation(joined ? chatId : 0, { refetchMs: 60_000 });
-  const chatUnread = joined && chatConversation && !isMuted(chatConversation) ? chatConversation.unreadCount : 0;
+  const { data: chatConversation } = useConversation(chatId, { refetchMs: 60_000 });
+  const chatSeen = useChatSeen(chatId);
+  const chatMark = chatConversation ? groupChatMark(chatConversation, isMuted(chatConversation), chatSeen) : { unread: 0, fresh: false };
   // Only an offered tab shows: a link to a hidden one (or to Undergrupper on a
   // sub-group) lands on the first — Opslag, or Om for a reader who may not see
   // the content.
@@ -222,7 +224,7 @@ function GroupPage({ slug, tab: initialTab }: { slug: string; tab: GroupTab }) {
   const tabRow = (
     <View style={styles.tabRow}>
       <TabRow<GroupTab>
-        tabs={offered.map(({ key }) => ({ key, label: tm.tab(key), ...(key === "chat" ? { badge: chatUnread } : {}) }))}
+        tabs={offered.map(({ key }) => ({ key, label: tm.tab(key), ...(key === "chat" ? { badge: chatMark.unread, dot: chatMark.fresh, dotLabel: tm.chatNew } : {}) }))}
         active={tab}
         onPick={pick}
         memory={rowMemory}
@@ -340,6 +342,13 @@ function ChatBody({ slug, id }: { slug: string; id: number }) {
   const stack = useContext(StackTabContext);
   const { dockSpace } = useShell();
   const { data: conversation } = useConversation(id);
+  // Seen while it is on screen, the newest message as it comes: the tab's dot
+  // for a member reading along (`groupChatMark`) is gone when they leave the
+  // tab, and back only when somebody writes again.
+  const newest = conversation?.lastMessage?.createdAt;
+  useEffect(() => {
+    if (newest) markChatSeen(id, newest);
+  }, [id, newest]);
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <View style={[styles.chatBar, { borderBottomColor: t.border }]}>

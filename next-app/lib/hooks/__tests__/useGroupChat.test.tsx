@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { Group } from "@theta/api-client";
@@ -7,8 +7,10 @@ import type { Conversation } from "@/lib/api/messages";
 
 /**
  * THE GROUP PAGE'S CHAT TAB (group chat opt-in): where it goes — the group's
- * own page for its chat — and what its badge counts: a joined, unmuted
- * member's unread messages, and nothing for anybody else.
+ * own page for its chat — and what it shows: a joined, unmuted member's
+ * unread count; a quiet dot for a member reading along when somebody wrote
+ * since this browser last saw the tab, and for a muted member with unread
+ * messages.
  */
 
 const seat = vi.hoisted(() => ({ conversation: undefined as Partial<Conversation> | undefined, asked: [] as number[] }));
@@ -20,6 +22,7 @@ vi.mock("@/lib/hooks/useConversation", () => ({
 }));
 
 import { groupChatKey, useGroupChatLink } from "../useGroupChat";
+import { markGroupChatSeen } from "@/lib/groupChatSeen";
 
 let queryClient: QueryClient;
 function wrapper({ children }: { children: ReactNode }) {
@@ -34,29 +37,75 @@ function chat(conversationId: number | null, joined: boolean) {
 
 beforeEach(() => {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  seat.conversation = { unreadCount: 4, muted: false, mutedUntil: null };
+  seat.conversation = { preview: false, unreadCount: 4, muted: false, mutedUntil: null, lastMessage: null };
   seat.asked = [];
+  localStorage.clear();
 });
 
 describe("useGroupChatLink", () => {
+  const reading = (createdAt: string, isMine = false) => {
+    seat.conversation = {
+      preview: true,
+      unreadCount: 0,
+      muted: false,
+      mutedUntil: null,
+      lastMessage: { createdAt, isMine } as Conversation["lastMessage"],
+    };
+  };
+
   it("is the group's own chat page, with the unread count of a joined member", () => {
     chat(77, true);
     const { result } = renderHook(() => useGroupChatLink(group), { wrapper });
-    expect(result.current).toEqual({ href: "/grupper/alfa/chat", unread: 4 });
+    expect(result.current).toEqual({ href: "/grupper/alfa/chat", unread: 4, fresh: false });
   });
 
-  it("counts nothing for a member who has not joined, and does not ask for the chat", () => {
+  it("dots a chat a member reads along in when nobody has looked from here yet", () => {
     chat(77, false);
+    reading("2026-12-10T10:00:00.000Z");
     const { result } = renderHook(() => useGroupChatLink(group), { wrapper });
-    expect(result.current).toEqual({ href: "/grupper/alfa/chat", unread: 0 });
-    expect(seat.asked.every((id) => id === 0)).toBe(true);
+    expect(result.current).toEqual({ href: "/grupper/alfa/chat", unread: 0, fresh: true });
+    expect(seat.asked).toContain(77);
   });
 
-  it("counts nothing for a muted chat", () => {
-    chat(77, true);
-    seat.conversation = { unreadCount: 4, muted: true, mutedUntil: null };
+  it("drops the dot once the newest message was seen, and brings it back for a newer one", () => {
+    chat(77, false);
+    reading("2026-12-10T10:00:00.000Z");
+    const { result, rerender } = renderHook(() => useGroupChatLink(group), { wrapper });
+    act(() => markGroupChatSeen(77, "2026-12-10T10:00:00.000Z"));
+    expect(result.current?.fresh).toBe(false);
+    reading("2026-12-10T10:05:00.000Z");
+    rerender();
+    expect(result.current?.fresh).toBe(true);
+  });
+
+  it("never moves the seen mark back", () => {
+    chat(77, false);
+    reading("2026-12-10T10:00:00.000Z");
+    markGroupChatSeen(77, "2026-12-10T10:00:00.000Z");
+    markGroupChatSeen(77, "2026-12-10T09:00:00.000Z");
     const { result } = renderHook(() => useGroupChatLink(group), { wrapper });
-    expect(result.current?.unread).toBe(0);
+    expect(result.current?.fresh).toBe(false);
+  });
+
+  it("does not dot a reader's own last message", () => {
+    chat(77, false);
+    reading("2026-12-10T10:00:00.000Z", true);
+    const { result } = renderHook(() => useGroupChatLink(group), { wrapper });
+    expect(result.current?.fresh).toBe(false);
+  });
+
+  it("counts nothing for a muted chat, and dots it while it has unread messages", () => {
+    chat(77, true);
+    seat.conversation = { preview: false, unreadCount: 4, muted: true, mutedUntil: null, lastMessage: null };
+    const { result } = renderHook(() => useGroupChatLink(group), { wrapper });
+    expect(result.current).toEqual({ href: "/grupper/alfa/chat", unread: 0, fresh: true });
+  });
+
+  it("neither counts nor dots a muted chat that is read", () => {
+    chat(77, true);
+    seat.conversation = { preview: false, unreadCount: 0, muted: true, mutedUntil: null, lastMessage: null };
+    const { result } = renderHook(() => useGroupChatLink(group), { wrapper });
+    expect(result.current).toEqual({ href: "/grupper/alfa/chat", unread: 0, fresh: false });
   });
 
   it("is no tab while the group has no chat", () => {
