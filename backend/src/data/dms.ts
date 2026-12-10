@@ -456,9 +456,19 @@ async function loadUserRefs(
 async function reactionTotals(
   ctx: DataContext,
   messageIds: number[],
-  /** A group chat's preview (`threadReadable`): membership, not a seat, admits the rows. */
-  preview = false,
+  opts: {
+    /** A group chat's preview (`threadReadable`): membership, not a seat, admits the rows. */
+    preview?: boolean;
+    /**
+     * The one conversation every id is in, when the caller knows it. Without
+     * it a previewer's plan started from their memberships and read every
+     * message of all their groups' chats (627 ms on a 17k-message chat);
+     * with it, the one chat's rows.
+     */
+    conversationId?: number;
+  } = {},
 ): Promise<Map<number, ReactionTotal[]>> {
+  const { preview = false, conversationId } = opts;
   const viewer = ctx.viewer.id;
   if (viewer == null || messageIds.length === 0) return new Map();
 
@@ -475,6 +485,7 @@ async function reactionTotals(
     .where(
       and(
         inArray(messageReactions.messageId, messageIds),
+        conversationId === undefined ? undefined : eq(messages.conversationId, conversationId),
         preview
           ? conversationPreviewable(messages.conversationId, viewer)
           : conversationVisible(messages.conversationId, viewer),
@@ -3145,7 +3156,7 @@ export async function messagesRange(
   // ONE key for the whole page — every row is this conversation's.
   const key = (await conversationKeys(ctx, [conversationId])).get(conversationId);
   const [reactions, previews, calls] = await Promise.all([
-    reactionTotals(ctx, ids, preview),
+    reactionTotals(ctx, ids, { preview, conversationId }),
     replyPreviewsV1(ctx, conversationId, targets, key, preview),
     callsForMessages(
       ctx,

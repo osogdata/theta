@@ -243,9 +243,10 @@ export const NOTIFICATION_TYPES = {
   thetaMessage: 1038,
   /**
    * YOUR SEAT IN A GROUP'S CHAT WAS TAKEN WHEN IT BECAME OPT-IN — drizzle/0194.
-   * Written once, by the migration's `app_group_chat_keep_writers()`, never
-   * by `notify()`: one row per group chat a member was seated in by the old
-   * rule and never wrote in. BELL ONLY, never pushed or mailed. No actor;
+   * Written once, by `app_group_chat_keep_writers` (run by
+   * tools/group-chat-opt-in-trim.ts after the deploy), never by `notify()`:
+   * one row per group chat a member was seated in by the old rule and never
+   * wrote in. BELL ONLY, never pushed or mailed. No actor;
    * `group_id` is the chat's group, `data.conversation_id` the chat. Links to
    * the group's chat tab, where they can join again.
    */
@@ -486,7 +487,7 @@ export const BELL_TYPES: readonly NotificationTypeName[] = [
   "contentRemovedByTheta",
   "groupContentRemovedByTheta",
   "contentReportResolved",
-  // drizzle/0194: written only by the migration, never pushed: the bell is its one surface.
+  // drizzle/0194: written only by the one-time trim, never pushed: the bell is its one surface.
   "groupChatOptIn",
   // OSO-991: pushed, so findable again. Sign-ups collapse by event
   // (GROUPABLE_BY_EVENT_TYPES).

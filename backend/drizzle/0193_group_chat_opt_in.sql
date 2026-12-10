@@ -33,7 +33,8 @@
 -- a member and nothing else). 0194 keeps bot seats for the same reason.
 --
 -- The seats members already have, given to them by the old rule, are not
--- touched here: 0194 trims them, one-time.
+-- touched here: 0194's `app_group_chat_keep_writers`, run once after the
+-- deploy by tools/group-chat-opt-in-trim.ts, trims them.
 --
 -- `app_delete_account` keeps a group's chat's key when its last seated person
 -- goes (end of file): an opt-in chat can have one seat, or none.
@@ -275,8 +276,7 @@ BEGIN
   END IF;
 END $$;--> statement-breakpoint
 
--- THE PREVIEW'S SELECT POLICIES are created at the end of 0194, after its
--- one-time cleanup: see there.
+-- THE PREVIEW'S SELECT POLICIES are created at the end of 0194: see there.
 
 -- ---------------------------------------------------------------------------
 -- A GROUP'S CHAT OUTLIVES ITS LAST SEATED PERSON

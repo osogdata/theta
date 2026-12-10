@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { NOTIFICATION_TYPES } from "../src/modules/notifications/types.ts";
+import { trimGroupChats, trimPlan } from "../tools/group-chat-opt-in-trim.ts";
 import {
   admin,
   closeFactories,
@@ -13,11 +14,16 @@ import {
 /**
  * THE ONE-TIME TRIM OF GROUP CHAT SEATS (drizzle/0194). Under the old rule
  * (0097) every active member was seated in their group's chat; from 0193 a
- * member joins it themselves. `app_group_chat_keep_writers()` keeps the seats
- * of those who ever wrote a message there and takes the rest, telling each
- * person whose seat it took with one bell row. 0194 runs it once; the test
- * runs it again on seeded data through the admin connection (the function is
- * not granted to the app role).
+ * member joins it themselves. `app_group_chat_keep_writers(chat, limit)`
+ * keeps the seats of those who ever wrote a message there and takes the rest,
+ * a batch at a time, telling each person whose seat it took with one bell
+ * row. tools/group-chat-opt-in-trim.ts runs it once in prod after the deploy;
+ * the test runs the tool's loop on seeded data through the admin connection
+ * (the functions are not granted to the app role).
+ *
+ * Only a seat from before 0194's cutoff is a candidate, so the seeded "old
+ * rule" seats are dated before it; a seat taken through `joinAs` and left as
+ * it is stands for a "Deltag" pressed after the deploy.
  */
 
 afterAll(async () => {
@@ -43,6 +49,12 @@ async function oldStyleChat(people: SeededUser[], admins: SeededUser[] = []) {
     if (p.id === creator.id) continue;
     await joinAs(p, conversationId);
   }
+  // Seated by the old rule: before the deploy, so before the cutoff.
+  await admin`
+    UPDATE conversation_participants
+       SET created_at = app_group_chat_opt_in_cutoff() - interval '30 days',
+           state_changed_at = app_group_chat_opt_in_cutoff() - interval '30 days'
+     WHERE conversation_id = ${conversationId}`;
   return { creator, group, conversationId };
 }
 
@@ -65,8 +77,17 @@ async function write(
             ${opts.deleted ? new Date() : null})`;
 }
 
-async function keepWriters(): Promise<void> {
-  await admin`SELECT app_group_chat_keep_writers()`;
+/** The tool's whole run, as in prod: every group chat, batch by batch. */
+async function keepWriters(batchSize = 500) {
+  const result = await trimGroupChats(admin, { batchSize, pauseMs: 0 });
+  expect(result.left).toBe(0);
+  return result;
+}
+
+async function batch(conversationId: number, limit: number): Promise<number> {
+  const [row] = await admin<{ removed: number }[]>`
+    SELECT removed FROM app_group_chat_keep_writers(${conversationId}, ${limit})`;
+  return row!.removed;
 }
 
 interface NoticeRow {
@@ -89,7 +110,7 @@ async function notices(userIds: number[]): Promise<NoticeRow[]> {
 
 const sorted = (ids: number[]) => [...ids].sort((a, b) => a - b);
 
-describe("app_group_chat_keep_writers", () => {
+describe("app_group_chat_keep_writers and the trim tool", () => {
   it("marks a removed member's message notifications for that chat read, and no one else's", async () => {
     const [silent, writer] = [await createUser(), await createUser()];
     const { conversationId } = await oldStyleChat([silent, writer]);
@@ -258,9 +279,73 @@ describe("app_group_chat_keep_writers", () => {
     expect(await notices([ada.id, bo.id])).toEqual([]);
   });
 
+  it("never takes a seat taken after the cutoff: a Deltag since the deploy", async () => {
+    const [silent, fresh, revived] = [await createUser(), await createUser(), await createUser()];
+    const { creator, conversationId } = await oldStyleChat([silent, revived]);
+    // `revived` had LEFT under the old rule and joins again after the deploy:
+    // the join makes the old row over, stamping state_changed_at.
+    await admin`
+      UPDATE conversation_participants SET state = 'left', left_at = now()
+       WHERE conversation_id = ${conversationId} AND user_id = ${revived.id}`;
+    await joinAs(revived, conversationId);
+    // `fresh` presses Deltag after the deploy: a new seat, no message yet.
+    const [group] = await admin<{ group_id: string }[]>`
+      SELECT group_id FROM conversations WHERE id = ${conversationId}`;
+    await createMembership(fresh.id, Number(group!.group_id));
+    await joinAs(fresh, conversationId);
+
+    await keepWriters();
+
+    expect(await seats(conversationId)).toEqual(sorted([fresh.id, revived.id]));
+    expect((await notices([silent.id, creator.id, fresh.id, revived.id])).map((n) => Number(n.user_id))).toEqual(
+      sorted([silent.id, creator.id]),
+    );
+  });
+
+  it("takes a chat larger than the batch a batch at a time, and every seat once", async () => {
+    const people: SeededUser[] = [];
+    for (let i = 0; i < 6; i++) people.push(await createUser());
+    const writer = await createUser();
+    const { creator, conversationId } = await oldStyleChat([...people, writer]);
+    await write(conversationId, writer.id);
+
+    // Seven to take (the six and the creator), three at most per call.
+    expect(await batch(conversationId, 3)).toBe(3);
+    expect(await batch(conversationId, 3)).toBe(3);
+    expect(await batch(conversationId, 3)).toBe(1);
+    expect(await batch(conversationId, 3)).toBe(0);
+
+    expect(await seats(conversationId)).toEqual([writer.id]);
+    const told = await notices([creator.id, writer.id, ...people.map((p) => p.id)]);
+    expect(told.map((n) => Number(n.user_id))).toEqual(sorted([creator.id, ...people.map((p) => p.id)]));
+  });
+
+  it("the tool's loop: chunks, counts, and a second run takes and tells nothing", async () => {
+    const [a, b, c, writer] = [await createUser(), await createUser(), await createUser(), await createUser()];
+    const { creator, conversationId } = await oldStyleChat([a, b, c, writer]);
+    await write(conversationId, writer.id);
+
+    const planned = (await trimPlan(admin)).find((p) => p.conversationId === conversationId);
+    expect(planned).toEqual({ conversationId, seats: 4, notices: 4 });
+    // Counting changes nothing.
+    expect(await seats(conversationId)).toHaveLength(5);
+
+    const first = await keepWriters(2);
+    expect(first.seats).toBeGreaterThanOrEqual(4);
+    expect(first.notices).toBeGreaterThanOrEqual(4);
+    expect(await seats(conversationId)).toEqual([writer.id]);
+    expect((await trimPlan(admin)).find((p) => p.conversationId === conversationId)).toBeUndefined();
+
+    const second = await keepWriters(2);
+    expect(second).toMatchObject({ seats: 0, notices: 0, dismissed: 0 });
+    expect(await notices([creator.id, a.id, b.id, c.id, writer.id])).toHaveLength(4);
+  });
+
   it("is not callable by the app role", async () => {
-    const [row] = await admin<{ may: boolean }[]>`
-      SELECT has_function_privilege('theta_app', 'app_group_chat_keep_writers()', 'EXECUTE') AS may`;
-    expect(row!.may).toBe(false);
+    const [row] = await admin<{ keep: boolean; candidates: boolean; cutoff: boolean }[]>`
+      SELECT has_function_privilege('theta_app', 'app_group_chat_keep_writers(bigint, integer)', 'EXECUTE') AS keep,
+             has_function_privilege('theta_app', 'app_group_chat_trim_candidates(bigint)', 'EXECUTE') AS candidates,
+             has_function_privilege('theta_app', 'app_group_chat_opt_in_cutoff()', 'EXECUTE') AS cutoff`;
+    expect(row).toEqual({ keep: false, candidates: false, cutoff: false });
   });
 });
