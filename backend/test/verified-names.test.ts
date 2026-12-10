@@ -34,7 +34,7 @@ const JWKS = {
 };
 const b64 = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString("base64url");
 
-function idToken(sub: string, claims: Record<string, unknown> = { birthdate: "1980-01-01", name: "Niels Ørbæk Chemnitz" }): string {
+function idToken(sub: string, claims: Record<string, unknown> = { birthdate: "1980-01-01", name: "Ditlev Von Testesen" }): string {
   const head = b64({ alg: "RS256", typ: "JWT", kid: KID });
   const now = Math.floor(Date.now() / 1000);
   const body = b64({ iss: `https://${DOMAIN}`, aud: CLIENT_ID, sub, exp: now + 300, iat: now, ...claims });
@@ -103,14 +103,14 @@ async function legalNameOf(userId: number): Promise<string | null> {
   return row?.legal_name ?? null;
 }
 
-/** A MitID-verified account with its confirmed name on: "Ørbæk Chemnitz" shown. */
+/** A MitID-verified account with its confirmed name on: "Von Testesen" shown. */
 async function confirmedPerson(sub = `vn-${randomUUID()}`) {
-  const user = await createUser({ name: "Niels Chemnitz" });
+  const user = await createUser({ name: "Ditlev Testesen" });
   expect((await verify(user.id, sub)).statusCode).toBe(201);
   const got = await offer(user.id, sub);
   expect(got.statusCode, got.body).toBe(201);
   const { token, words } = JSON.parse(got.body).data as { token: string; words: string[] };
-  expect(words).toEqual(["Niels", "Ørbæk", "Chemnitz"]);
+  expect(words).toEqual(["Ditlev", "Von", "Testesen"]);
   const on = await put(user.id, { token, keep: [1, 2] });
   expect(on.statusCode, on.body).toBe(200);
   return { user, sub };
@@ -144,7 +144,7 @@ describe("words and picks", () => {
 
 describe("turning a confirmed name on with MitID", () => {
   it("stores nothing until the pick, then shows the kept words with no wait", async () => {
-    const user = await createUser({ name: "Niels Chemnitz" });
+    const user = await createUser({ name: "Ditlev Testesen" });
     const sub = `vn-${randomUUID()}`;
     expect((await verify(user.id, sub)).statusCode).toBe(201);
     const got = await offer(user.id, sub);
@@ -155,8 +155,8 @@ describe("turning a confirmed name on with MitID", () => {
     expect((await put(user.id, { token, keep: [2, 1] })).statusCode).toBe(422);
     const on = await put(user.id, { token, keep: [0, 1, 2] });
     expect(on.statusCode, on.body).toBe(200);
-    expect(JSON.parse(on.body).data).toEqual({ legalName: "Niels Ørbæk Chemnitz", source: "mitid" });
-    expect(await nameOf(user.id)).toMatchObject({ first_name: "Niels Ørbæk", last_name: "Chemnitz", name_verified: true, name_changed_at: null });
+    expect(JSON.parse(on.body).data).toEqual({ legalName: "Ditlev Von Testesen", source: "mitid" });
+    expect(await nameOf(user.id)).toMatchObject({ first_name: "Ditlev Von", last_name: "Testesen", name_verified: true, name_changed_at: null });
   });
 
   it("refuses another identity's token, an account with no MitID, another account's token, and a name of one word", async () => {
@@ -181,17 +181,17 @@ describe("\"Verificér med navn\": one MitID for both", () => {
     call("POST", "/me/identity-verification", userId, { idToken: idToken(sub, claims), withName: true });
 
   it("verifies and offers the name from the same token, storing nothing until the pick", async () => {
-    const user = await createUser({ name: "Niels Chemnitz" });
+    const user = await createUser({ name: "Ditlev Testesen" });
     const got = await verifyWithName(user.id, `vn-${randomUUID()}`);
     expect(got.statusCode, got.body).toBe(201);
     const data = JSON.parse(got.body).data as { verifiedAt: string; nameOffer: { token: string; words: string[] } | null };
     expect(data.verifiedAt).toBeTruthy();
-    expect(data.nameOffer?.words).toEqual(["Niels", "Ørbæk", "Chemnitz"]);
+    expect(data.nameOffer?.words).toEqual(["Ditlev", "Von", "Testesen"]);
     expect(await legalNameOf(user.id)).toBeNull();
 
     const on = await put(user.id, { token: data.nameOffer!.token, keep: [0, 2] });
     expect(on.statusCode, on.body).toBe(200);
-    expect(await nameOf(user.id)).toMatchObject({ first_name: "Niels", last_name: "Chemnitz", name_verified: true, name_changed_at: null });
+    expect(await nameOf(user.id)).toMatchObject({ first_name: "Ditlev", last_name: "Testesen", name_verified: true, name_changed_at: null });
   });
 
   it("offers nothing without withName, and still verifies when the name is missing or one word", async () => {
@@ -219,10 +219,10 @@ describe("\"Verificér med navn\": one MitID for both", () => {
     const refused = await verifyWithName(fresh.id, sub);
     expect(refused.statusCode, refused.body).toBe(409);
     const body = JSON.parse(refused.body) as { error: { takeover?: { token: string } } };
-    expect(JSON.stringify(body)).not.toContain("Chemnitz");
+    expect(JSON.stringify(body)).not.toContain("Testesen");
     const moved = await call("POST", "/me/identity-verification/takeover", fresh.id, { token: body.error.takeover!.token });
     expect(moved.statusCode, moved.body).toBe(201);
-    expect(JSON.parse(moved.body).data.nameOffer?.words).toEqual(["Niels", "Ørbæk", "Chemnitz"]);
+    expect(JSON.parse(moved.body).data.nameOffer?.words).toEqual(["Ditlev", "Von", "Testesen"]);
   });
 });
 
@@ -234,13 +234,13 @@ describe("while a confirmed name is on", () => {
 
     const repicked = await put(user.id, { keep: [0, 2] });
     expect(repicked.statusCode, repicked.body).toBe(200);
-    expect(await nameOf(user.id)).toMatchObject({ first_name: "Niels", last_name: "Chemnitz" });
+    expect(await nameOf(user.id)).toMatchObject({ first_name: "Ditlev", last_name: "Testesen" });
     expect((await put(user.id, { keep: [0, 1] })).statusCode).toBe(409);
 
     await admin`UPDATE users SET name_changed_at = NULL WHERE id = ${user.id}`;
     expect((await call("DELETE", "/me/verified-name", user.id)).statusCode).toBe(204);
     const off = await nameOf(user.id);
-    expect(off).toMatchObject({ first_name: "Niels", last_name: "Chemnitz", name_verified: false });
+    expect(off).toMatchObject({ first_name: "Ditlev", last_name: "Testesen", name_verified: false });
     expect(off.name_changed_at).not.toBeNull();
     expect(await legalNameOf(user.id)).toBeNull();
     expect((await put(user.id, { keep: [0, 1] })).statusCode).toBe(422);
@@ -250,7 +250,7 @@ describe("while a confirmed name is on", () => {
     const { user } = await confirmedPerson();
     expect((await call("DELETE", "/me/identity-verification", user.id)).statusCode).toBe(204);
     expect(await legalNameOf(user.id)).toBeNull();
-    expect(await nameOf(user.id)).toMatchObject({ first_name: "Ørbæk", last_name: "Chemnitz", name_verified: false, name_changed_at: null });
+    expect(await nameOf(user.id)).toMatchObject({ first_name: "Von", last_name: "Testesen", name_verified: false, name_changed_at: null });
 
     const second = await confirmedPerson();
     const taker = await createUser();
@@ -297,15 +297,16 @@ describe("what others see", () => {
 
     const profile = await call("GET", `/users/${user.id}`, viewer.id);
     expect(profile.statusCode, profile.body).toBe(200);
-    expect(JSON.parse(profile.body).data.verifiedName).toEqual({ legalName: "Niels Ørbæk Chemnitz", source: "mitid" });
+    expect(JSON.parse(profile.body).data.verifiedName).toEqual({ legalName: "Ditlev Von Testesen", source: "mitid" });
 
     const me = JSON.parse((await call("GET", "/me", user.id)).body).data;
-    expect(me.verifiedName).toEqual({ legalName: "Niels Ørbæk Chemnitz", source: "mitid" });
+    expect(me.verifiedName).toEqual({ legalName: "Ditlev Von Testesen", source: "mitid" });
 
-    const found = await call("GET", `/users?q=${encodeURIComponent("Ørbæk")}&messageableBy=me`, viewer.id);
+    const found = await call("GET", `/users?q=${encodeURIComponent("Von")}&messageableBy=me`, viewer.id);
     expect(found.statusCode, found.body).toBe(200);
     const hit = (JSON.parse(found.body).data as { id: number; nameVerified: boolean }[]).find((u) => u.id === user.id);
     expect(hit?.nameVerified).toBe(true);
-    expect(found.body).not.toContain("Niels Ørbæk Chemnitz");
+    // Only this person's row: other tests here leave people showing all three words.
+    expect(JSON.stringify(hit)).not.toContain("Ditlev Von Testesen");
   });
 });
