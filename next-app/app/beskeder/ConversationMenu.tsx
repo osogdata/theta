@@ -331,9 +331,10 @@ export function ConversationMenu({
           setPickingMute(false);
         }}
         aria-label={t.menuLabel}
+        // 44px under a finger (WCAG 2.5.5), as the house's tap targets.
         className={`${
           compact ? "p-1" : "p-2"
-        } text-subtle-foreground hover:text-gray-900 dark:hover:text-gray-100 hover:bg-muted rounded-lg transition-colors`}
+        } flex items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11 text-subtle-foreground hover:text-gray-900 dark:hover:text-gray-100 hover:bg-muted rounded-lg transition-colors`}
       >
         <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="5" r="1" />

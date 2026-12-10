@@ -19,6 +19,7 @@ const { loadOlderMock, markReadMock, joinMock, joinState, stub } = vi.hoisted(()
   joinState: { isPending: false, error: null as unknown },
   stub: {
     conversation: null as Conversation | null,
+    error: null as unknown,
     messages: [] as Message[],
     frontCursor: null as string | null,
     isLoading: false,
@@ -30,7 +31,7 @@ vi.mock("@/lib/hooks/useConversation", () => ({
   useConversationThread: () => ({
     messages: stub.messages,
     frontCursor: stub.frontCursor,
-    error: null,
+    error: stub.error,
     isLoading: stub.isLoading,
     loadOlder: loadOlderMock,
     patchReactions: vi.fn(),
@@ -146,12 +147,15 @@ afterAll(() => {
 // link cards all measure late). jsdom never fires it on its own.
 
 let resizeCallbacks: ResizeObserverCallback[] = [];
+let resizeObserved: Element[] = [];
 
 class CapturingResizeObserver {
   constructor(private callback: ResizeObserverCallback) {
     resizeCallbacks.push(callback);
   }
-  observe() {}
+  observe(el: Element) {
+    resizeObserved.push(el);
+  }
   unobserve() {}
   disconnect() {
     resizeCallbacks = resizeCallbacks.filter((cb) => cb !== this.callback);
@@ -307,6 +311,7 @@ function maxScroll(el: HTMLElement) {
 
 beforeEach(() => {
   resizeCallbacks = [];
+  resizeObserved = [];
   loadOlderMock.mockReset();
   loadOlderMock.mockResolvedValue(undefined);
   markReadMock.mockReset();
@@ -316,6 +321,7 @@ beforeEach(() => {
   viewportHeight = 400;
   extraContentHeight = 0;
   stub.conversation = makeConversation();
+  stub.error = null;
   stub.messages = [];
   stub.frontCursor = null;
   stub.isLoading = false;
@@ -344,6 +350,16 @@ describe("ConversationThread scrolling", () => {
     fireContentResize();
 
     expect(scroller.scrollTop).toBeGreaterThan(beforeGrowth);
+    expect(scroller.scrollTop).toBe(maxScroll(scroller));
+  });
+
+  it("stays at the bottom when the room for it shrinks: the composer grew under it", () => {
+    held([1, 2, 3, 4], null);
+    const { scroller } = renderThread();
+    // The scroller itself is watched, not only what it holds.
+    expect(resizeObserved).toContain(scroller);
+    viewportHeight = 300;
+    fireContentResize();
     expect(scroller.scrollTop).toBe(maxScroll(scroller));
   });
 
@@ -856,6 +872,32 @@ describe("ConversationThread — a group chat's preview", () => {
     expect(screen.getByText("Du har forladt chatten").closest('[role="status"]')).not.toBeNull();
   });
 
+  it("an empty preview asks for the first message", () => {
+    stub.conversation = preview();
+    renderThread();
+    expect(screen.getByText("Ingen har skrevet endnu. Deltag og skriv den første besked.")).toBeInTheDocument();
+    expect(screen.queryByText("Ingen beskeder endnu")).toBeNull();
+  });
+
+  it("a failed tick leaves the thread, and the focus in it, where they are", async () => {
+    stub.conversation = preview();
+    held([1, 2], null);
+    const { rerender } = renderThread();
+    screen.getByRole("button", { name: "Deltag i chatten" }).focus();
+    stub.error = new ThetaError({ code: "internalError", message: "x", status: 500 });
+    await act(async () => {
+      rerender(<ConversationThread conversationId={1} />);
+    });
+    expect(screen.getByText("Besked 2")).toBeInTheDocument();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Deltag i chatten" }));
+    // A 404 is an answer, and is said.
+    stub.error = new ThetaError({ code: "notFound", message: "x", status: 404 });
+    await act(async () => {
+      rerender(<ConversationThread conversationId={1} />);
+    });
+    expect(screen.getByText("Samtalen findes ikke")).toBeInTheDocument();
+  });
+
   it("a double click on Deltag i chatten joins once", () => {
     stub.conversation = preview();
     held([1], null);
@@ -879,8 +921,10 @@ describe("ConversationThread — a group chat's preview", () => {
     held([1], null);
     joinState.isPending = true;
     renderThread();
-    const button = screen.getByRole("button", { name: "Deltager …" });
+    // Its words stay, so the bar does not re-wrap: busy is said, not written.
+    const button = screen.getByRole("button", { name: "Deltag i chatten" });
     expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveAttribute("aria-busy", "true");
     expect(button).not.toBeDisabled();
     fireEvent.click(button);
     expect(joinMock).not.toHaveBeenCalled();

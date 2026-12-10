@@ -7,9 +7,12 @@ import { useGroupChat } from "@/lib/hooks/useGroupChat";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/groups";
+import dms from "@/lib/i18n/messages/dms";
+import { useConversation } from "@/lib/hooks/useConversation";
 import { GroupTabHeading } from "@/components/GroupTabHeading";
 import { Card } from "@/components/ui/Card";
-import { Loader } from "@/components/ui/Loading";
+import { ConversationThreadLoading } from "@/components/PageLoading";
+import { GROUP_TABS_ID } from "@/components/GroupHeader";
 import { ConversationThread } from "@/app/beskeder/ConversationThread";
 import { ConversationMenu } from "@/app/beskeder/ConversationMenu";
 
@@ -34,16 +37,21 @@ export default function GroupChatPage({ params }: { params: Promise<{ slug: stri
   const member = group?.viewerMembership?.status === "active";
   const chat = useGroupChat(slug, member);
   /**
-   * THE WAY IN, IN VIEW ON ARRIVAL. The card sits under the group's cover,
+   * THE WAY IN, IN VIEW ON ARRIVAL. The chat sits under the group's cover,
    * card and tabs, and a tab keeps the scroll (`scroll={false}`), so its
-   * bottom, where "Deltag i chatten" or the composer stands, opened below
-   * the fold. Sizing the card from where it starts left a strip on a
-   * computer (cover, card and tabs fill most of the screen); so the page is scrolled
-   * once, as the chat arrives, until the card's bottom meets the screen's;
-   * at its `100dvh - 14rem` its top, with the ⋯, is in view as well.
+   * bottom, where "Deltag i chatten" or the composer stands, opened below the
+   * fold. So the page brings the TAB ROW up under the site header as soon as
+   * the chat's frame is drawn, its loading state included, and the frame fills
+   * the rest of the screen (tab row 2.5rem, the gaps above and below the frame
+   * 1rem each, the site header 3.5rem and its border): the same place every
+   * time, the tab just pressed still in view, whether the messages came at
+   * once or later. It glides there, unless the reader asked for less motion.
+   * Scrolled once, when the frame mounts: never again under a reader.
    */
-  const intoView = useCallback((card: HTMLDivElement | null) => {
-    card?.scrollIntoView({ block: "end" });
+  const intoView = useCallback((frame: HTMLDivElement | null) => {
+    if (!frame) return;
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById(GROUP_TABS_ID)?.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
   }, []);
 
   if (!group) return null;
@@ -55,8 +63,6 @@ export default function GroupChatPage({ params }: { params: Promise<{ slug: stri
       <GroupTabHeading tab="tabGroupChat" />
       {!member ? (
         <Empty>{t.groupChatMembersOnly}</Empty>
-      ) : chat.isLoading ? (
-        <Loader />
       ) : chat.isError && !chat.data ? (
         // A failed read is not "no chat": said as a failure, with the way to ask again.
         <Empty>
@@ -69,7 +75,7 @@ export default function GroupChatPage({ params }: { params: Promise<{ slug: stri
             {t.tryAgain}
           </button>
         </Empty>
-      ) : conversationId == null ? (
+      ) : !chat.isLoading && conversationId == null ? (
         <Empty>
           {t.groupChatNone}
           {chat.data?.can.create && (
@@ -83,23 +89,45 @@ export default function GroupChatPage({ params }: { params: Promise<{ slug: stri
         </Empty>
       ) : (
         // The thread is shell-less: it needs a bounded flex column to scroll
-        // in, as the dock's window gives it — here the room under the group's
-        // tabs, never less than a usable strip and never taller than reads well.
-        <Card ref={intoView} className="flex flex-col h-[calc(100dvh-14rem)] min-h-96 max-h-[48rem]">
-          <ConversationThread
-            conversationId={conversationId}
-            // A page of the group: the caret stays where the reader put it.
-            autoFocus={false}
-            renderHeader={(conversation) =>
-              conversation.preview ? null : (
-                <div className="flex items-center justify-end px-2 py-1 border-b border-border shrink-0">
-                  <ConversationMenu conversation={conversation} />
-                </div>
-              )
-            }
-          />
+        // in, as the dock's window gives it. One frame from the first paint,
+        // loading or not, so nothing under the tab row moves as the chat
+        // comes; never less than a usable strip and never taller than reads
+        // well. `overflow-anchor: none`: the composer growing inside it must
+        // not scroll the page.
+        <Card
+          ref={intoView}
+          className="flex flex-col h-[calc(100dvh-8rem-1px)] min-h-96 max-h-[48rem] [overflow-anchor:none]"
+        >
+          <ChatBar conversationId={conversationId} />
+          {conversationId == null ? (
+            <ConversationThreadLoading header={false} />
+          ) : (
+            <ConversationThread
+              conversationId={conversationId}
+              // A page of the group: the caret stays where the reader put it.
+              autoFocus={false}
+            />
+          )}
         </Card>
       )}
+    </div>
+  );
+}
+
+/**
+ * The chat's one bar, the same in both states so the thread under it never
+ * moves: how many are in it, and — once you are — the ⋯ with "Forlad
+ * chatten". A preview has nothing for a ⋯ to offer (`ConversationMenu`).
+ */
+function ChatBar({ conversationId }: { conversationId: number | null }) {
+  const t = useT(dms);
+  const { data: conversation } = useConversation(conversationId ?? 0);
+  return (
+    <div className="flex items-center justify-between gap-2 min-h-11 pl-4 pr-1 border-b border-border shrink-0">
+      <p className="text-xs text-subtle-foreground">
+        {conversation && t.participantCount(conversation.participantCount)}
+      </p>
+      {conversation && !conversation.preview && <ConversationMenu conversation={conversation} />}
     </div>
   );
 }

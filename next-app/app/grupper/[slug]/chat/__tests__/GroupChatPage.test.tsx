@@ -15,6 +15,8 @@ const state = vi.hoisted(() => ({
   chat: undefined as { conversationId: number | null; joined: boolean; can: { create: boolean } } | undefined,
   chatEnabled: [] as boolean[],
   chatFailed: false,
+  chatLoading: false,
+  conversation: undefined as Conversation | undefined,
   refetch: vi.fn(),
 }));
 
@@ -23,31 +25,26 @@ vi.mock("@/lib/hooks/useGroupPage", () => ({ useV1Group: () => ({ data: state.gr
 vi.mock("@/lib/hooks/useGroupChat", () => ({
   useGroupChat: (_ref: string, enabled: boolean) => {
     state.chatEnabled.push(enabled);
-    return state.chatFailed
-      ? { data: undefined, isLoading: false, isError: true, refetch: state.refetch }
-      : { data: enabled ? state.chat : undefined, isLoading: false, isError: false, refetch: state.refetch };
+    if (state.chatFailed) return { data: undefined, isLoading: false, isError: true, refetch: state.refetch };
+    if (state.chatLoading) return { data: undefined, isLoading: enabled, isError: false, refetch: state.refetch };
+    return { data: enabled ? state.chat : undefined, isLoading: false, isError: false, refetch: state.refetch };
   },
 }));
+vi.mock("@/lib/hooks/useConversation", () => ({
+  useConversation: (id: number) => ({ data: id > 0 ? state.conversation : undefined }),
+}));
+vi.mock("@/components/GroupHeader", () => ({ GROUP_TABS_ID: "gruppens-faner" }));
 vi.mock("next/link", () => ({
   __esModule: true,
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
     <a href={href} {...rest}>{children}</a>
   ),
 }));
-const seated = { id: 77, preview: false } as unknown as Conversation;
+const seated = { id: 77, preview: false, participantCount: 4 } as unknown as Conversation;
+const preview = { id: 77, preview: true, participantCount: 4 } as unknown as Conversation;
 vi.mock("@/app/beskeder/ConversationThread", () => ({
-  ConversationThread: ({
-    conversationId,
-    autoFocus,
-    renderHeader,
-  }: {
-    conversationId: number;
-    autoFocus?: boolean;
-    renderHeader?: (c: Conversation) => React.ReactNode;
-  }) => (
-    <div data-testid="thread" data-id={conversationId} data-autofocus={String(autoFocus)}>
-      {renderHeader?.(seated)}
-    </div>
+  ConversationThread: ({ conversationId, autoFocus }: { conversationId: number; autoFocus?: boolean }) => (
+    <div data-testid="thread" data-id={conversationId} data-autofocus={String(autoFocus)} />
   ),
 }));
 vi.mock("@/app/beskeder/ConversationMenu", () => ({
@@ -86,6 +83,8 @@ beforeEach(() => {
   state.chat = { conversationId: 77, joined: false, can: { create: false } };
   state.chatEnabled = [];
   state.chatFailed = false;
+  state.chatLoading = false;
+  state.conversation = seated;
   state.refetch.mockReset();
 });
 
@@ -96,21 +95,54 @@ describe("GroupChatPage", () => {
     expect(thread).toHaveAttribute("data-id", "77");
     // The caret stays where the reader put it: this is a page of the group.
     expect(thread).toHaveAttribute("data-autofocus", "false");
-    // The chat's ⋯ in its header: Forlad chatten, mute.
+    // The chat's bar: how many are in it, and the ⋯ with Forlad chatten, mute.
+    expect(screen.getByText("4 deltagere")).toBeInTheDocument();
     expect(screen.getByTestId("menu")).toHaveAttribute("data-id", "77");
     // The tab's name, for a screen reader landing here.
     expect(screen.getByRole("heading", { name: "Chat" })).toBeInTheDocument();
   });
 
-  it("scrolls the page once, so the chat's bottom (the join bar or the composer) is in view", async () => {
-    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+  it("has one bar in both states: how many are in it, and the ⋯ only once you are", async () => {
+    state.conversation = preview;
+    await renderPage();
+    expect(screen.getByText("4 deltagere")).toBeInTheDocument();
+    expect(screen.queryByTestId("menu")).toBeNull();
+  });
+
+  /** One place on arrival, whatever came first: the tab row under the site header. */
+  function tabRow() {
+    const row = document.createElement("div");
+    row.id = "gruppens-faner";
+    document.body.append(row);
+    return row;
+  }
+
+  it("brings the tab row to the top once, so the chat's bottom (the join bar or the composer) is in view", async () => {
+    const row = tabRow();
+    const scroll = vi.fn();
+    row.scrollIntoView = scroll;
     try {
       await renderPage();
       expect(scroll).toHaveBeenCalledTimes(1);
-      expect(scroll).toHaveBeenCalledWith({ block: "end" });
-      expect(scroll.mock.contexts[0]).toBe(screen.getByTestId("thread").parentElement);
+      expect(scroll).toHaveBeenCalledWith({ block: "start", behavior: "smooth" });
     } finally {
-      scroll.mockRestore();
+      row.remove();
+    }
+  });
+
+  it("draws the chat's frame, and scrolls, while the chat is still on its way", async () => {
+    state.chatLoading = true;
+    const row = tabRow();
+    const scroll = vi.fn();
+    row.scrollIntoView = scroll;
+    try {
+      await renderPage();
+      expect(screen.queryByTestId("thread")).toBeNull();
+      expect(screen.queryByText("Gruppen har ingen chat.")).toBeNull();
+      expect(document.querySelector("[data-loader]")).not.toBeNull();
+      expect(scroll).toHaveBeenCalledTimes(1);
+    } finally {
+      row.remove();
     }
   });
 

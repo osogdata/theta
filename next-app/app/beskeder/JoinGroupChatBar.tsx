@@ -41,10 +41,13 @@ export function JoinGroupChatBar({
       <p className="flex-1 min-w-48 text-sm text-muted-foreground">{t.joinGroupChatIntro}</p>
       {/* `aria-disabled`, not `disabled`, while the join is on its way: a
           disabled button drops the focus it holds, and the reader would land
-          on the page with nothing said. A second press is ignored instead. */}
+          on the page with nothing said. A second press is ignored instead.
+          Its words stay: a shorter "Deltager …" re-wrapped the bar on a
+          phone, and the composer takes its place a moment later anyway. */}
       <Button
         ref={button}
         aria-disabled={join.isPending || undefined}
+        aria-busy={join.isPending || undefined}
         onClick={() => {
           if (join.isPending || sending.current) return;
           sending.current = true;
@@ -57,7 +60,7 @@ export function JoinGroupChatBar({
         // 44px under a finger (WCAG 2.5.5), as the house's tap targets.
         className="aria-disabled:opacity-50 aria-disabled:cursor-default max-sm:min-h-11 pointer-coarse:min-h-11"
       >
-        {join.isPending ? t.joiningGroupChat : t.joinGroupChat}
+        {t.joinGroupChat}
       </Button>
       {/* Not for an unverified account (OSO-1577): the transport has opened
           the verification sheet, which says why and how — a "failed" line

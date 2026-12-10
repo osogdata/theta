@@ -14,7 +14,7 @@ import { Facepile } from "./Facepile";
 import { GROUP_ICON_BUTTON, GroupNotificationsDialog } from "./GroupNotificationBell";
 import { GroupParentLink, GroupTopRow } from "./GroupTopRow";
 import { CARD_ACTIONS_ROW } from "./groupCardLayout";
-import { MessagesIcon, ShareIcon } from "./HeaderIcons";
+import { ShareIcon } from "./HeaderIcons";
 import { Notice, useNotice } from "./Notice";
 import { GroupInviteDialog } from "./GroupInvite";
 import { Button } from "./ui/Button";
@@ -141,6 +141,9 @@ export function groupTabs(group: Group): Tab[] {
   }
   return list;
 }
+
+/** The group's tab row, which the Chat tab brings to the top of the screen. */
+export const GROUP_TABS_ID = "gruppens-faner";
 
 /**
  * THE HEADER READS `can`, NOT A ROLE (D11).
@@ -549,7 +552,9 @@ export function GroupHeader({ group }: { group: Group }) {
           Deliberately NOT fewer tabs on a phone behind an overflow menu: that
           hides navigation to fix a hint about navigation. */}
       {tabs.length > 0 && (
-        <TabRow label={t.groupPages} activeKey={tabRow.current}>
+        // Under the sticky site header (`h-14` and its border) when a page
+        // scrolls it to the top: the Chat tab does, on arrival.
+        <TabRow id={GROUP_TABS_ID} className="scroll-mt-[calc(3.5rem+1px)]" label={t.groupPages} activeKey={tabRow.current}>
           {tabs.map((tab) => {
             const href = `${basePath}${tab.path}`;
             // The tapped tab is the current one at once (`useTabRow`).
@@ -585,7 +590,6 @@ export function GroupHeader({ group }: { group: Group }) {
                     }
                     className={tabClass(chatActive)}
                   >
-                    <MessagesIcon size={16} />
                     <SteadyLabel>{t.tabGroupChat}</SteadyLabel>
                     <CountBadge count={groupChat.unread} />
                   </Link>

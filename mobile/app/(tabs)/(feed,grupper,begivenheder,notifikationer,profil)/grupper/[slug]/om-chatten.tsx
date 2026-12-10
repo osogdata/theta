@@ -4,6 +4,7 @@ import { ConversationInfoScreen } from "../../../../../src/dm/ConversationInfoSc
 import { useGroupChat } from "../../../../../src/group/hooks";
 import { useT } from "../../../../../src/i18n";
 import m from "../../../../../src/i18n/messages/dm";
+import { Loader } from "../../../../../src/ui/Loading";
 
 /**
  * "Om samtalen" for the group's chat, from its Chat tab (group chat opt-in):
@@ -17,7 +18,7 @@ export default function GroupChatInfo() {
   return (
     <>
       <Stack.Screen options={{ title: tm.aboutConversation }} />
-      {chat?.conversationId ? <ConversationInfoScreen id={chat.conversationId} /> : null}
+      {chat?.conversationId ? <ConversationInfoScreen id={chat.conversationId} /> : <Loader />}
     </>
   );
 }

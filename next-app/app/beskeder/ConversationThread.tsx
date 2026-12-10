@@ -493,6 +493,10 @@ export function ConversationThread({
       else if (atBottomRef.current) el.scrollTop = el.scrollHeight;
     });
     observer.observe(node);
+    // The scroller itself, too: it shrinks when the composer under it grows
+    // (a reply quoted, a picture added, the composer taking the join bar's
+    // place), and the newest message must not end up behind it.
+    if (node.parentElement) observer.observe(node.parentElement);
     contentResizeObserverRef.current = observer;
   }, [holdAnchor]);
 
@@ -645,7 +649,12 @@ export function ConversationThread({
   );
 
   const error = conversationQuery.error ?? thread.error;
-  if (error) {
+  // A tick that failed is not a thread gone: what is on screen stays, and the
+  // next tick tries again. Swapped for the failure line, the thread went
+  // blank and took the focus with it (the join button, just after leaving a
+  // group chat). A 404 is an answer, and is said, below.
+  const held = !!conversation && messages.length > 0 && gate.show;
+  if (error && (isThetaError(error, "notFound") || !held)) {
     // A 404 IS THE ANSWER, not a failure: a non-participant, a left seat and a
     // conversation that never existed are told the same thing on purpose (D7).
     const isNotFound = isThetaError(error, "notFound");
@@ -753,7 +762,7 @@ export function ConversationThread({
 
           {messages.length === 0 && (
             <p className="text-center text-subtle-foreground text-sm py-12">
-              {t.noMessagesYet}
+              {conversation.preview ? t.previewEmpty : t.noMessagesYet}
             </p>
           )}
 

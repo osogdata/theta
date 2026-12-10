@@ -32,6 +32,7 @@ import { useCardActions } from "./useCardActions";
 import { Ionicons } from "../ui/icons";
 import { ThreadScreen } from "../dm/ThreadScreen";
 import dm from "../i18n/messages/dm";
+import dmsWeb from "../../../next-app/lib/i18n/messages/dms";
 import { stackHref } from "../shell/routes";
 import { StackTabContext } from "../shell/WebScreen";
 import { TabRow, type RowMemory } from "../ui/TabRow";
@@ -299,20 +300,26 @@ const chunk = <T,>(items: T[], size: number): T[][] => Array.from({ length: Math
 /**
  * Chat: the group's own chat under the tab row (group chat opt-in) — the
  * thread as Beskeder draws it, its composer (or "Deltag i chatten") above the
- * dock, which this page keeps. Seated, a "…" over it leads to Om samtalen on
- * this stack — mute, "Forlad chatten" — and back here.
+ * dock, which this page keeps. Over it one bar, the same in both states so
+ * the thread does not move: how many are in it (the web's words), and once
+ * seated a "…" to Om samtalen on this stack — mute, "Forlad chatten" — and
+ * back here. The group's page has no navigation bar to put the "…" in.
  */
 function ChatBody({ slug, id }: { slug: string; id: number }) {
   const t = useTheme();
   const tdm = useT(dm);
+  const tdw = useT(dmsWeb);
   const router = useRouter();
   const stack = useContext(StackTabContext);
   const { dockSpace } = useShell();
   const { data: conversation } = useConversation(id);
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
-      {conversation && !conversation.preview && (
-        <View style={[styles.chatBar, { borderBottomColor: t.border }]}>
+      <View style={[styles.chatBar, { borderBottomColor: t.border }]}>
+        <Text style={[styles.chatCount, { color: t.muted }]}>
+          {conversation ? tdw.participantCount(conversation.participantCount) : ""}
+        </Text>
+        {conversation && !conversation.preview && (
           <Pressable
             onPress={() => router.push(stackHref(stack, `/grupper/${encodeURIComponent(slug)}/om-chatten`) as never)}
             hitSlop={10}
@@ -322,8 +329,8 @@ function ChatBody({ slug, id }: { slug: string; id: number }) {
           >
             <Ionicons name="ellipsis-horizontal-circle" size={26} color={t.primary} />
           </Pressable>
-        </View>
-      )}
+        )}
+      </View>
       <ThreadScreen id={id} embedded inGroupTab bottomInset={dockSpace} />
     </View>
   );
@@ -476,7 +483,9 @@ const styles = StyleSheet.create({
   sortRow: { flexDirection: "row", justifyContent: "flex-end", paddingHorizontal: CARD_INSET },
   sortRowAlone: { marginTop: 12 },
   footer: { paddingVertical: 24 },
-  chatBar: { flexDirection: "row", justifyContent: "flex-end", paddingHorizontal: CARD_INSET, paddingVertical: 2, borderBottomWidth: StyleSheet.hairlineWidth },
+  // As tall with the "…" as without it: the thread under it stays where it is.
+  chatBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 48, paddingLeft: CARD_INSET + GUTTER, paddingRight: CARD_INSET, paddingVertical: 2, borderBottomWidth: StyleSheet.hairlineWidth },
+  chatCount: { fontSize: 13 },
   chatMenu: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   write: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: CARD_INSET + GUTTER, paddingTop: 12, paddingBottom: 4, minHeight: 52 },
   writeField: { flex: 1, minHeight: 40, borderWidth: 1, borderRadius: 20, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 8 },

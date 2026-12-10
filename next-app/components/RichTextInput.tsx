@@ -62,7 +62,7 @@ export interface RichTextInputHandle {
   /** Clear internal state — called after a successful submit. */
   clearMentions: () => void;
   /** Focus the input. */
-  focus: () => void;
+  focus: (options?: FocusOptions) => void;
   /** Take focus off the input, leaving its text alone. */
   blur: () => void;
   /**
@@ -721,7 +721,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
         // No-op: with contenteditable, mention state is in the DOM and clears
         // when the editor is reset to "".
       },
-      focus: () => editorRef.current?.focus(),
+      focus: (options) => editorRef.current?.focus(options),
       blur: () => editorRef.current?.blur(),
       insertEmoji: (text) => {
         const el = editorRef.current;

@@ -127,8 +127,9 @@ export default defineMessages({
     threadFailed: "Samtalen kunne ikke hentes. Prøv igen.",
     /** A group chat's preview (group chat opt-in): where the composer would be. */
     joinGroupChat: "Deltag i chatten",
-    joiningGroupChat: "Deltager …",
-    joinGroupChatIntro: "Du kan læse med. Deltag for at skrive og få besked om nye beskeder.",
+    joinGroupChatIntro: "Du kan læse med. Deltag for at skrive med og få besked, når der kommer nyt.",
+    /** An empty group chat's preview, where "Ingen beskeder endnu" would be. */
+    previewEmpty: "Ingen har skrevet endnu. Deltag og skriv den første besked.",
     joinGroupChatFailed: "Du kunne ikke komme med i chatten. Prøv igen.",
     /** Read out once the seat has moved: joined, or left. */
     joinedGroupChat: "Du er med i chatten",
@@ -259,8 +260,8 @@ export default defineMessages({
     notFound: "This conversation doesn't exist",
     threadFailed: "Couldn't load the conversation. Please try again.",
     joinGroupChat: "Join the chat",
-    joiningGroupChat: "Joining …",
-    joinGroupChatIntro: "You can read along. Join to write and to hear about new messages.",
+    joinGroupChatIntro: "You can read along. Join to write too and to hear when there is something new.",
+    previewEmpty: "Nobody has written yet. Join and write the first message.",
     joinGroupChatFailed: "Couldn't join the chat. Please try again.",
     joinedGroupChat: "You're in the chat",
     leftGroupChat: "You left the chat",
@@ -389,8 +390,8 @@ export default defineMessages({
     notFound: "Oqaloqatigiinneq pinngilaq",
     threadFailed: "Oqaloqatigiinneq aaneqarsinnaanngilaq. Misileeqqigit.",
     joinGroupChat: "Oqaloqatigiinnermut peqataagit",
-    joiningGroupChat: "Peqataalersoq …",
     joinGroupChatIntro: "Atuarsinnaavutit. Allassaguit oqariartuutinillu nutaanik ilisimatinneqassaguit peqataagit.",
+    previewEmpty: "Suli kianaluunniit allanngilaq. Peqataagit oqariartuullu siulleq allassallugu.",
     joinGroupChatFailed: "Oqaloqatigiinnermut peqataasinnaanngilatit. Misileeqqigit.",
     joinedGroupChat: "Oqaloqatigiinnermut peqataavutit",
     leftGroupChat: "Oqaloqatigiinneq qimavat",
@@ -428,7 +429,7 @@ export default defineMessages({
     "replyingTo", "replyingToSelf", "quoteGone", "quoteNoWords", "repliedYouTo", "repliedToYou",
     "repliedTo", "repliedYouSelf", "repliedSelf", "repliedGoneYou", "repliedGone", "quoteLabel",
     "quoteLabelYou",
-    "joinGroupChat", "joinGroupChatFailed", "joinGroupChatIntro", "joiningGroupChat",
+    "joinGroupChat", "joinGroupChatFailed", "joinGroupChatIntro", "previewEmpty",
     "joinedGroupChat", "leftGroupChat",
   ],
 });

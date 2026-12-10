@@ -47,7 +47,8 @@ export function JoinGroupChatBar({ conversation, bottomInset }: { conversation: 
     <View style={[styles.bar, { backgroundColor: t.bg, borderTopColor: t.border, paddingBottom: bottomInset + 8 }]}>
       <View style={styles.row}>
         <Text style={[styles.intro, { color: t.muted }]}>{tm.joinGroupChatIntro}</Text>
-        <Button label={busy ? tm.joiningGroupChat : tm.joinGroupChat} size="small" busy={busy} onPress={onJoin} style={styles.join} />
+        {/* Its words stay while it works (the spinner says so): a shorter label moved the bar. */}
+        <Button label={tm.joinGroupChat} size="small" busy={busy} onPress={onJoin} style={styles.join} />
       </View>
       {failed && (
         // Said as it appears, without moving the focus (WCAG 4.1.3).

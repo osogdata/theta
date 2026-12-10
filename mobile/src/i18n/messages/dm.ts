@@ -79,8 +79,7 @@ export default defineMessages({
     /** A group's own chat (group chat opt-in): read along, then join; left in one press. The web's words (dms). */
     leaveGroupChat: "Forlad chatten",
     joinGroupChat: "Deltag i chatten",
-    joiningGroupChat: "Deltager …",
-    joinGroupChatIntro: "Du kan læse med. Deltag for at skrive og få besked om nye beskeder.",
+    joinGroupChatIntro: "Du kan læse med. Deltag for at skrive med og få besked, når der kommer nyt.",
     joinGroupChatFailed: "Du kunne ikke komme med i chatten. Prøv igen.",
     unmuteShort: "Lyd til",
     /** "Slå lyd fra"'s choices (OSO-1640): the row's menu, its swipe and Om samtalen. */
@@ -377,8 +376,7 @@ export default defineMessages({
     leaveTheConversation: "Leave the conversation",
     leaveGroupChat: "Leave the chat",
     joinGroupChat: "Join the chat",
-    joiningGroupChat: "Joining …",
-    joinGroupChatIntro: "You can read along. Join to write and to hear about new messages.",
+    joinGroupChatIntro: "You can read along. Join to write too and to hear when there is something new.",
     joinGroupChatFailed: "Couldn't join the chat. Please try again.",
     unmuteShort: "Unmute",
     muteFor: (hours) => (hours === 1 ? "For 1 hour" : `For ${hours} hours`),
@@ -638,7 +636,6 @@ export default defineMessages({
     leaveTheConversation: "Oqaloqatigiinneq qimaguk",
     leaveGroupChat: "Oqaloqatigiinneq qimaguk",
     joinGroupChat: "Oqaloqatigiinnermut peqataagit",
-    joiningGroupChat: "Peqataalersoq …",
     joinGroupChatIntro: "Atuarsinnaavutit. Allassaguit oqariartuutinillu nutaanik ilisimatinneqassaguit peqataagit.",
     joinGroupChatFailed: "Oqaloqatigiinnermut peqataasinnaanngilatit. Misileeqqigit.",
     unmuteShort: "Nippaguk",
@@ -862,6 +859,6 @@ export default defineMessages({
     "disableLink", "disableLinkTitle", "disableLinkBody", "linkDisabled", "disableLinkFailed",
     "reportIntroStaff",
     "requestNotice",
-    "joinGroupChat", "joinGroupChatFailed", "joinGroupChatIntro", "joiningGroupChat", "leaveGroupChat",
+    "joinGroupChat", "joinGroupChatFailed", "joinGroupChatIntro", "leaveGroupChat",
   ],
 });
