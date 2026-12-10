@@ -493,7 +493,16 @@ export async function clearOtherTwoStep(
   forgetSessionsOf(ctx.tx, userId);
 }
 
-/** Does the account have a factor? The definer, so any viewer may ask (`startSession`). */
+/** When this session signed in (`created_at`): the setup's "Er det dig?" reads it. Null for none of the account's. */
+export async function signedInAt(ctx: DataContext, userId: number, sessionId: number): Promise<Date | null> {
+  const rows = await ctx.tx
+    .select({ at: sessions.createdAt })
+    .from(sessions)
+    .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId)));
+  return rows[0]?.at ?? null;
+}
+
+/** Does the account have an active factor? The definer, so any viewer may ask (`startSession`). */
 export async function hasTwoStep(ctx: DataContext, userId: number): Promise<boolean> {
   const rows = await ctx.tx.execute<{ on: boolean }>(
     sql`SELECT app_has_two_step(${userId}::bigint) AS on`,

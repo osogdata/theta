@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { AuthUser } from "../../auth/session.ts";
 import type { DataContext } from "../../data/context.ts";
 import type { VerificationMethod } from "../../data/identity-verification.ts";
-import { authRepo, dmsRepo, groupsRepo, identityVerificationRepo, notificationsRepo, personalInvitesRepo, userFeaturesRepo, usersRepo } from "../../data/index.ts";
+import { authRepo, dmsRepo, groupsRepo, identityVerificationRepo, notificationsRepo, personalInvitesRepo, twoStepRepo, userFeaturesRepo, usersRepo } from "../../data/index.ts";
 import { AUTHENTICATED, defineRoute, VIEWER_SCOPED } from "../../http/define-route.ts";
 import { ok, unchanged } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
@@ -10,6 +10,7 @@ import { prefillNewsPrefs } from "../../experiments/news/areas.ts";
 import { avatarObject } from "../../http/serialize.ts";
 import { canAdministerSite } from "../../modules/discovery/capabilities.ts";
 import { verificationPolicy } from "../../modules/verification/policy.ts";
+import { twoStepOffered } from "../../modules/two-step/policy.ts";
 import { displayName } from "../../modules/users/display-name.ts";
 import { stateHit, stateOfPayload, stateWithMedia } from "../../http/state.ts";
 import { MeSchema, type Me } from "../../schemas/user.ts";
@@ -165,6 +166,7 @@ export function pendingMe(user: AuthUser): Me {
     groupActivity: null,
     verification: { isVerified: false, method: null, ...verificationPolicy() },
     staffLocked: null,
+    twoStepOffer: false,
   };
 }
 
@@ -192,7 +194,7 @@ export async function buildMe(
    */
   verification?: VerificationMethod | null,
 ): Promise<Me> {
-  const [unreadNotifications, dm, grants, invitation, groupActivity, hasPassword, dmSharedGroupsOnly, verified] =
+  const [unreadNotifications, dm, grants, invitation, groupActivity, hasPassword, dmSharedGroupsOnly, verified, offer] =
     await Promise.all([
       notificationsRepo.unreadNotificationCount(ctx, user.id),
       dmsRepo.unreadSummary(ctx),
@@ -202,6 +204,7 @@ export async function buildMe(
       authRepo.hasPassword(ctx, user.id),
       usersRepo.findDmSharedGroupsOnly(ctx, user.id),
       verification === undefined ? identityVerificationRepo.methodOf(ctx, user.id) : verification,
+      twoStepRepo.offerState(ctx, user.id),
     ]);
 
   return {
@@ -260,5 +263,6 @@ export async function buildMe(
       ...verificationPolicy(),
     },
     staffLocked: user.staffLocked,
+    twoStepOffer: twoStepOffered(offer, verified),
   };
 }
