@@ -15,6 +15,21 @@ export function passkeysAvailable(): boolean {
   return ThetaCredentials.passkeysSupported?.() ?? true;
 }
 
+export type Biometry = "faceId" | "touchId" | "fingerprint" | null;
+
+/**
+ * How this phone unlocks a passkey, for the buttons that name it ("Brug Face
+ * ID"). Null when it has none set up, or on a build from before the module
+ * could say: the buttons then say "Brug adgangsnøgle".
+ */
+export function biometry(): Biometry {
+  try {
+    return ThetaCredentials?.biometry?.() ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** The credential's JSON as the server reads it, or null when it is not one. */
 export function credentialOf(json: string): Record<string, unknown> | null {
   let c: Record<string, unknown>;

@@ -1,6 +1,7 @@
 package dk.theta.credentials
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.CancellationSignal
 import android.os.Handler
@@ -105,6 +106,14 @@ class ThetaCredentialsModule : Module() {
         Build.VERSION.SDK_INT >= 34 -> true
         else -> playServicesReady(appContext.reactContext)
       }
+    }
+
+    // The way this phone unlocks a passkey, for the setup's button ("Brug
+    // fingeraftryk"): "fingerprint" on a phone with a fingerprint reader, else
+    // null (the button then says "Brug adgangsnøgle"). The reader alone, not
+    // whether a finger is enrolled: that would need the USE_BIOMETRIC permission.
+    Function("biometry") {
+      if (appContext.reactContext?.packageManager?.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT) == true) "fingerprint" else null
     }
 
     // Resolves { id, password } for the login picked, or null: none saved,

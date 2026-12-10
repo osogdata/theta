@@ -12,7 +12,7 @@ Pod::Spec.new do |s|
   s.static_framework = true
 
   s.dependency 'ExpoModulesCore'
-  s.frameworks = 'AuthenticationServices', 'UIKit'
+  s.frameworks = 'AuthenticationServices', 'LocalAuthentication', 'UIKit'
 
   s.source_files = "**/*.{h,m,swift}"
   s.pod_target_xcconfig = {

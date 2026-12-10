@@ -1,5 +1,6 @@
 import AuthenticationServices
 import ExpoModulesCore
+import LocalAuthentication
 import UIKit
 
 /**
@@ -45,6 +46,20 @@ public class ThetaCredentialsModule: Module {
       self.autofill = PasskeyRequest.assertion(requestJson, promise: promise, securityKeys: false)
       self.autofill?.start(autoFill: true)
     }.runOnQueue(.main)
+
+    // The way this phone unlocks a passkey, for the setup's button ("Brug Face
+    // ID"): "faceId" or "touchId" when it is set up, else nil (the button then
+    // says "Brug adgangsnøgle"). Only asks whether it could; no prompt.
+    Function("biometry") { () -> String? in
+      let context = LAContext()
+      var error: NSError?
+      guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else { return nil }
+      switch context.biometryType {
+      case .faceID: return "faceId"
+      case .touchID: return "touchId"
+      default: return nil
+      }
+    }
 
     Function("cancelPasskeyAutofill") {
       DispatchQueue.main.async {

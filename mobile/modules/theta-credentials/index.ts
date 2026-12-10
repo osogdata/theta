@@ -34,6 +34,8 @@ type ThetaCredentials = {
   cancelPick?(): void;
   /** Android: this phone can use passkeys (API 28+, and Google Play services before Android 14). Absent: assume so. */
   passkeysSupported?(): boolean;
+  /** How this phone unlocks a passkey, when it has a biometry set up: the setup's button names it ("Brug Face ID"). */
+  biometry?(): "faceId" | "touchId" | "fingerprint" | null;
   createPasskey?(creationOptionsJson: string): Promise<PasskeyAnswer>;
   getPasskey?(requestOptionsJson: string): Promise<PasskeyAnswer>;
   /** iOS: offered in the keyboard over a `username` field until picked or cancelled. */
