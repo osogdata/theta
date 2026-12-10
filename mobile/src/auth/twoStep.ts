@@ -30,6 +30,12 @@ export type TwoStep = {
   mayEnrol: boolean;
   /** `THETA_TWO_STEP_FROM` has passed: offered to members, not only staff. */
   live?: boolean;
+  /**
+   * The session signed in more than 15 minutes ago: setting up the first method
+   * asks "Er det dig?" (the password, or a mailed code). Older servers omit it
+   * and always ask.
+   */
+  setupProofRequired?: boolean;
 };
 
 export type TwoStepMethod = "totp" | "recoveryCode" | "passkey";
@@ -164,4 +170,27 @@ export function hostStepUp(): () => void {
     hosts--;
     if (hosts === 0) settleStepUp(false);
   };
+}
+
+/* ── the offer after a sign-in (spec decision 6): once per sign-in ── */
+
+let offerDue = false;
+const offerListeners = new Set<() => void>();
+const subscribeOffer = (l: () => void) => (offerListeners.add(l), () => void offerListeners.delete(l));
+
+/** A sign-in (not an app start on a kept session): the shell may offer two-step once, if `Me.twoStepOffer` says so. */
+export function offerAfterSignIn(): void {
+  offerDue = true;
+  offerListeners.forEach((l) => l());
+}
+
+/** The offer was shown, or the server said no: not again until the next sign-in. */
+export function offerSettled(): void {
+  if (!offerDue) return;
+  offerDue = false;
+  offerListeners.forEach((l) => l());
+}
+
+export function useOfferDue(): boolean {
+  return useSyncExternalStore(subscribeOffer, () => offerDue);
 }

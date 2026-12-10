@@ -9,7 +9,7 @@ import { forgetVoipSubscription } from "../experiments/calls/voip";
 import { forgetDmNotifications, getPushToken, pushCapabilities, pushProblem } from "../push";
 import { takeOldLoginLinks } from "../shell/routes";
 import { apiFetch, errorCode } from "./http";
-import { isTwoStepRequired, serverSentence, verifyTwoStep, type TwoStep, type TwoStepMethod, type VerifyRefusal } from "./twoStep";
+import { isTwoStepRequired, offerAfterSignIn, serverSentence, verifyTwoStep, type TwoStep, type TwoStepMethod, type VerifyRefusal } from "./twoStep";
 import { afterRead, readStoredSession } from "./storedSession";
 import { noSavedLoginsSheet } from "./savedLogins";
 import { forgetDockCounts, freshCounts, waitForFreshCounts } from "../shell/dockCounts";
@@ -59,6 +59,11 @@ export type Me = {
    * (src/verification/gate.ts). Optional: older servers omit it.
    */
   verification?: { isVerified: boolean; method: "mitid" | "theta" | null; requiredFrom: string | null; enforced: boolean };
+  /**
+   * Offer two-step after a sign-in and in the welcome (the server decides: live, none on, MitID-verified,
+   * not turned down twice, the last time 30+ days ago). Optional: older servers omit it.
+   */
+  twoStepOffer?: boolean;
 };
 
 /** Why the login screen is showing, when it is not a plain launch: worded in src/i18n/messages/auth.ts. */
@@ -510,7 +515,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loggingOut.current = false;
         // One factor of two (OSO-2226): its `user` is the identity alone; `/me` is read once it passes.
         if (data.twoStepRequired) setState({ status: "pending", token: data.token, email: data.user.email ?? null });
-        else setState({ status: "signedIn", token: data.token, me: data.user });
+        else {
+          offerAfterSignIn();
+          setState({ status: "signedIn", token: data.token, me: data.user });
+        }
         return null;
       }
       return refusal(res.status, res.body);

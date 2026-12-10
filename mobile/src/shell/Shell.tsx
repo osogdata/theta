@@ -19,6 +19,7 @@ import { gateBlocks } from "../verification/gate";
 import "../verification/quietAlerts";
 import { VerificationSheet } from "../verification/VerificationSheet";
 import { StepUpSheet } from "../auth/StepUpSheet";
+import { TwoStepOfferHost } from "../settings/TwoStepSetup";
 import { apiFetch } from "../auth/http";
 import { isTwoStepRequired } from "../auth/twoStep";
 import type { TabWebViewHandle } from "../TabWebView";
@@ -479,6 +480,8 @@ export function ShellProvider({ me, token, children }: { me: Me | null; token: s
       <VerificationSheet />
       {/* Totrinsbekræftelse (OSO-2226): an act that needs a fresh second factor asks here. */}
       <StepUpSheet />
+      {/* "Beskyt din konto" once after a sign-in, when the server offers two-step (OSO-2226, decision 6). */}
+      {signedIn && <TwoStepOfferHost />}
       {/* After a call that connected: "Hvordan var opkaldet?" (calls telemetry). Nothing without the native module. */}
       {signedIn && <CallFeedbackSheet />}
       {/* EAS Updates while the app stays alive (OSO-1683). */}

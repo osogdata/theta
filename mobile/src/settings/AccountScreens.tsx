@@ -402,7 +402,7 @@ export function DeleteAccountScreen() {
  * first password, deleting the account and changing its address each take it
  * in place of the password, and the act the screen saves spends it.
  */
-export function AccountCodeSection({ intro, sendLabel, code, onCode, error }: {
+function AccountCodeSection({ intro, sendLabel, code, onCode, error }: {
   intro: string;
   sendLabel?: string;
   code: string;

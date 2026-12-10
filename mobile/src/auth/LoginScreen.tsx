@@ -109,17 +109,18 @@ const MIN_PASSWORD = 10;
 type Card = "login" | "askCode" | "loginSent" | "reset" | "resetSent" | "signup" | "signupSent" | TwoStepCard | null;
 /**
  * TOTRINSBEKRÆFTELSE (OSO-2226): the steps after a sign-in whose session is
- * pending (AuthProvider's `pending`): the factor (passkey, the app's code),
- * one recovery code, and "Kan du ikke …?" (a recovery code, MitID, Kontakt os).
+ * pending (AuthProvider's `pending`): the factor (one field for the app's code
+ * and a recovery code, and the passkey), and "Jeg kan ikke …" (a recovery
+ * code, MitID, Kontakt os).
  */
-type TwoStepCard = "twoStep" | "twoStepRecovery" | "twoStepHelp";
+type TwoStepCard = "twoStep" | "twoStepHelp";
 /** How long Android's sheet of saved logins waits for the passkey options before it opens with passwords alone. */
 const OPTIONS_WAIT_MS = 1500;
 /** iOS's passkey autofill asks for fresh options this often (their challenge lives five minutes). */
 const AUTOFILL_REFRESH_MS = 4 * 60 * 1000;
-const TWO_STEP_CARDS: readonly Card[] = ["twoStep", "twoStepRecovery", "twoStepHelp"];
+const TWO_STEP_CARDS: readonly Card[] = ["twoStep", "twoStepHelp"];
 /** How far in each step is: on Android a step further in slides in from the right, one back from the left (AuthSheet). */
-const STEP_DEPTH: Record<NonNullable<Card>, number> = { login: 0, signup: 0, askCode: 1, reset: 1, signupSent: 1, loginSent: 2, resetSent: 2, twoStep: 3, twoStepHelp: 4, twoStepRecovery: 5 };
+const STEP_DEPTH: Record<NonNullable<Card>, number> = { login: 0, signup: 0, askCode: 1, reset: 1, signupSent: 1, loginSent: 2, resetSent: 2, twoStep: 3, twoStepHelp: 4 };
 type FieldError = { field: "firstName" | "lastName" | "email" | "password" | null; message: string };
 
 /**
@@ -210,8 +211,6 @@ export function LoginScreen() {
   const pendingRef = useRef(pendingToken);
   pendingRef.current = pendingToken;
   const [twoStep, setTwoStep] = useState<TwoStep | null>(null);
-  /** Where the recovery code's step goes back to: the factor, or "Kan du ikke …?". */
-  const [recoveryFrom, setRecoveryFrom] = useState<"twoStep" | "twoStepHelp">("twoStep");
   const [resetting, setResetting] = useState(false);
   const twoStepRead = useRef(false);
   twoStepRead.current = twoStep !== null;
@@ -219,7 +218,6 @@ export function LoginScreen() {
     // A new pending session (or none) starts from nothing: the last one's methods are not this one's.
     setTwoStep(null);
     twoStepRead.current = false;
-    setRecoveryFrom("twoStep");
     if (!pendingToken) {
       if (TWO_STEP_CARDS.includes(openCard.current)) show("login");
       return;
@@ -509,9 +507,7 @@ export function LoginScreen() {
           ? () => show("signup")
           : card === "twoStepHelp"
             ? () => show("twoStep")
-            : card === "twoStepRecovery"
-              ? () => show(recoveryFrom)
-              : undefined;
+            : undefined;
 
   /**
    * Out of the two-step card, by its "Log ud" only (no ×, and Android's Back
@@ -528,11 +524,6 @@ export function LoginScreen() {
         show("login");
       })
       .finally(() => (leaving.current = false));
-  };
-
-  const toRecovery = (from: "twoStep" | "twoStepHelp") => {
-    setRecoveryFrom(from);
-    show("twoStepRecovery");
   };
 
   const resetWithMitid = async () => {
@@ -559,7 +550,7 @@ export function LoginScreen() {
 
   // A new two-step step is said by its heading: the screen reader's focus stays where it was otherwise.
   useEffect(() => {
-    const said = card === "twoStep" ? tt.heading : card === "twoStepHelp" ? tt.helpHeading : card === "twoStepRecovery" ? tt.recoveryHeading : null;
+    const said = card === "twoStep" ? tt.heading : card === "twoStepHelp" ? tt.helpHeading : null;
     if (said) AccessibilityInfo.announceForAccessibility(said);
   }, [card, tt]);
 
@@ -852,26 +843,10 @@ export function LoginScreen() {
           {heading(tt.heading)}
           {intro(said)}
         </View>
-        <TwoStepForm kind="factor" methods={twoStep?.methods ?? null} verify={checkTwoStep} />
+        <TwoStepForm methods={twoStep?.methods ?? null} verify={checkTwoStep} />
         {errorLine}
         <View style={styles.links}>
-          {twoStep?.methods.recoveryCode !== false && (
-            <TextButton label={tt.useRecoveryCode} onPress={() => toRecovery("twoStep")} hitSlop={12} style={styles.link} />
-          )}
           <TextButton label={tt.cantUse} onPress={() => show("twoStepHelp")} hitSlop={12} style={styles.link} />
-          <TextButton label={tt.signOut} onPress={leaveTwoStep} hitSlop={12} style={styles.link} />
-        </View>
-      </>
-    );
-  } else if (card === "twoStepRecovery") {
-    content = (
-      <>
-        <View style={styles.titled}>
-          {heading(tt.recoveryHeading)}
-          {intro(tt.recoveryIntro)}
-        </View>
-        <TwoStepForm kind="recovery" methods={twoStep?.methods ?? null} verify={checkTwoStep} />
-        <View style={styles.links}>
           <TextButton label={tt.signOut} onPress={leaveTwoStep} hitSlop={12} style={styles.link} />
         </View>
       </>
@@ -884,7 +859,7 @@ export function LoginScreen() {
           {twoStep?.methods.recoveryCode !== false && intro(tt.helpIntro)}
         </View>
         {twoStep?.methods.recoveryCode !== false && (
-          <Button label={tt.useRecoveryCode} variant="secondary" onPress={() => toRecovery("twoStepHelp")} disabled={resetting} />
+          <Button label={tt.useRecoveryCode} variant="secondary" onPress={() => show("twoStep")} disabled={resetting} />
         )}
         {twoStep?.methods.mitid && (
           <View style={styles.titled}>

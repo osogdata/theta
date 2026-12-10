@@ -1,35 +1,51 @@
-import { useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import * as Clipboard from "expo-clipboard";
+import { useEffect, useRef, useState } from "react";
+import { AppState, StyleSheet, View } from "react-native";
 
 import { useT } from "../i18n";
 import authMessages from "../i18n/messages/auth";
 import m from "../i18n/messages/twoStep";
 import { Button } from "../ui/Button";
 import { LiveText } from "../ui/LiveText";
-import { FieldName } from "../ui/Text";
+import { FieldName, Text } from "../ui/Text";
+import { TextButton } from "../ui/TextButton";
 import { TextField } from "../ui/TextField";
 import { useTheme } from "../ui/theme";
 import * as Haptics from "../ui/haptics";
-import { CODE_LENGTH, CodeBoxes } from "./CodeBoxes";
-import { passkeysAvailable } from "./passkeys";
+import { biometry, passkeysAvailable } from "./passkeys";
 import type { TwoStep, TwoStepMethod, VerifyRefusal } from "./twoStep";
 
+/** A recovery code without its hyphen (backend recovery-codes.ts): ten characters. */
+const RECOVERY_LENGTH = 10;
+
 /**
- * THE SECOND FACTOR, ASKED (OSO-2226): the login's two-step card and the
- * step-up sheet both draw this. `kind` "factor": the passkey (when the account
- * has one and this build can use it) and the authenticator app's six digits in
- * boxes; "recovery": one recovery code. `verify` asks the server and answers
- * why it did not pass; the caller moves on when it did.
+ * What was typed, as sent (decision 9): spaces never count. Six digits (with a
+ * space or a hyphen in them, as some apps show them) are the app's code; the
+ * rest is a recovery code, which the server reads generously.
+ */
+export function readCode(typed: string): { method: "totp" | "recoveryCode"; code: string } | null {
+  const code = typed.replace(/\s+/g, "");
+  const bare = code.replace(/-/g, "");
+  if (/^\d{6}$/.test(bare)) return { method: "totp", code: bare };
+  return bare.length === RECOVERY_LENGTH ? { method: "recoveryCode", code } : null;
+}
+
+/**
+ * THE SECOND FACTOR, ASKED (OSO-2226, decision 9): the login's two-step card
+ * and the step-up sheet both draw this. ONE field takes the code from the
+ * authenticator app and a recovery code alike: six digits go by themselves, a
+ * recovery code with Bekræft. "Sæt ind" is there only while the clipboard
+ * holds text (`hasStringAsync`, which does not raise iOS's paste prompt); it
+ * reads and sends. The account's passkey, when this build can use it, is a
+ * link under the field, or the main button when the account has no app.
  *
  * One check at a time: a ref, not `busy`, so a second tap before the next
  * render is refused too. A refusal is said aloud (LiveText) and felt.
  */
 export function TwoStepForm({
-  kind,
   methods,
   verify,
 }: {
-  kind: "factor" | "recovery";
   methods: TwoStep["methods"] | null;
   verify: (method: TwoStepMethod, code?: string) => Promise<VerifyRefusal | null>;
 }) {
@@ -39,19 +55,36 @@ export function TwoStepForm({
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState<TwoStepMethod | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [canPaste, setCanPaste] = useState(false);
+  const [unlock] = useState(biometry);
   const running = useRef(false);
-  // Before the server has said which (an older answer, the line slow): the app's code, as most will have.
-  const totp = kind === "factor" && (methods?.totp ?? true);
-  const passkey = kind === "factor" && !!methods?.passkey && passkeysAvailable();
+  const passkey = !!methods?.passkey && passkeysAvailable();
+  // Only passkeys (and the recovery codes): the passkey is the way, the field the way out.
+  const passkeyFirst = passkey && methods?.totp === false;
 
-  const run = async (method: TwoStepMethod) => {
+  // Whether there is anything to paste: now, and each time the app comes back (from the authenticator app).
+  useEffect(() => {
+    let gone = false;
+    const look = () =>
+      void Clipboard.hasStringAsync().then(
+        (has) => !gone && setCanPaste(has),
+        () => {},
+      );
+    look();
+    const sub = AppState.addEventListener("change", (now) => now === "active" && look());
+    return () => {
+      gone = true;
+      sub.remove();
+    };
+  }, []);
+
+  const run = async (method: TwoStepMethod, typed?: string) => {
     if (running.current) return;
-    if (method !== "passkey" && !code.trim()) return;
     running.current = true;
     setBusy(method);
     setError(null);
     try {
-      const refused = await verify(method, method === "passkey" ? undefined : code);
+      const refused = await verify(method, typed);
       if (!refused || refused.kind === "cancelled") return;
       // Not the code's fault (the line, or the passed check's `/me`): kept for Bekræft again.
       if (method !== "passkey" && refused.kind !== "offline") setCode("");
@@ -66,67 +99,83 @@ export function TwoStepForm({
     }
   };
 
-  const errorLine = error && <LiveText style={[styles.error, { color: t.danger, backgroundColor: t.dangerBg }]}>{error}</LiveText>;
-  const codeMethod: TwoStepMethod = kind === "recovery" ? "recoveryCode" : "totp";
-  const ready = kind === "recovery" ? code.trim().length >= 10 : code.length === CODE_LENGTH;
+  const submit = (typed: string) => {
+    const read = readCode(typed);
+    if (read) void run(read.method, read.code);
+  };
+
+  const change = (text: string) => {
+    const typed = text.replace(/\s+/g, "");
+    setCode(typed);
+    setError(null);
+    // Six digits go by themselves (the keyboard's suggested code too); a recovery code waits for Bekræft.
+    if (readCode(typed)?.method === "totp") submit(typed);
+  };
+
+  const paste = async () => {
+    const text = (await Clipboard.getStringAsync().catch(() => "")).trim();
+    if (!text) return;
+    change(text);
+    if (readCode(text)?.method === "recoveryCode") submit(text);
+  };
+
+  const codeBusy = busy === "totp" || busy === "recoveryCode";
+  const passkeyButton = passkey && (
+    <Button
+      label={busy === "passkey" ? tm.checking : tm.usePasskey(unlock)}
+      icon="key-outline"
+      onPress={() => void run("passkey")}
+      busy={busy === "passkey"}
+      disabled={busy !== null && busy !== "passkey"}
+    />
+  );
 
   return (
     <View style={styles.stack}>
-      {passkey && (
-        <Button
-          label={busy === "passkey" ? tm.checking : tm.usePasskey}
-          icon="key-outline"
-          variant={totp ? "secondary" : "primary"}
+      {passkeyFirst && passkeyButton}
+      <View style={styles.field}>
+        <FieldName style={[styles.label, { color: t.text }]}>{tm.codeLabel}</FieldName>
+        <View style={styles.row}>
+          <TextField
+            value={code}
+            onChangeText={change}
+            autoCapitalize="none"
+            autoCorrect={false}
+            spellCheck={false}
+            textContentType="oneTimeCode"
+            autoComplete="one-time-code"
+            maxLength={24}
+            returnKeyType="go"
+            onSubmitEditing={() => submit(code)}
+            editable={busy === null}
+            accessibilityLabel={tm.codeLabel}
+            accessibilityHint={tm.codeHint}
+            autoFocus={!passkeyFirst}
+            style={styles.input}
+          />
+          {canPaste && (
+            <Button label={tm.paste} variant="secondary" onPress={() => void paste()} disabled={busy !== null} accessibilityLabel={tm.pasteLabel} />
+          )}
+        </View>
+        <Text style={[styles.hint, { color: t.muted }]}>{tm.codeHint}</Text>
+      </View>
+      {error && <LiveText style={[styles.error, { color: t.danger, backgroundColor: t.dangerBg }]}>{error}</LiveText>}
+      <Button
+        label={codeBusy ? tm.checking : tm.confirm}
+        variant={passkeyFirst ? "secondary" : "primary"}
+        onPress={() => submit(code)}
+        busy={codeBusy}
+        disabled={!readCode(code) || (busy !== null && !codeBusy)}
+      />
+      {passkey && !passkeyFirst && (
+        <TextButton
+          label={busy === "passkey" ? tm.checking : tm.usePasskeyInstead(unlock)}
           onPress={() => void run("passkey")}
-          busy={busy === "passkey"}
-          disabled={busy !== null && busy !== "passkey"}
+          disabled={busy !== null}
+          hitSlop={12}
+          style={styles.link}
         />
       )}
-      {(totp || kind === "recovery") && (
-        <>
-          <View style={styles.field}>
-            <FieldName style={[styles.label, { color: t.text }]}>{kind === "recovery" ? tm.recoveryLabel : tm.codeLabel}</FieldName>
-            {kind === "recovery" ? (
-              <TextField
-                value={code}
-                onChangeText={(text) => {
-                  setCode(text);
-                  setError(null);
-                }}
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="off"
-                spellCheck={false}
-                maxLength={32}
-                returnKeyType="go"
-                onSubmitEditing={() => void run(codeMethod)}
-                editable={busy === null}
-                accessibilityLabel={tm.recoveryLabel}
-                autoFocus
-              />
-            ) : (
-              <CodeBoxes
-                value={code}
-                onChangeText={(text) => {
-                  setCode(text);
-                  setError(null);
-                }}
-                onSubmit={() => void run(codeMethod)}
-                label={tm.codeLabel}
-                disabled={busy !== null}
-              />
-            )}
-          </View>
-          {errorLine}
-          <Button
-            label={busy === codeMethod ? tm.checking : tm.confirm}
-            onPress={() => void run(codeMethod)}
-            busy={busy === codeMethod}
-            disabled={!ready || (busy !== null && busy !== codeMethod)}
-          />
-        </>
-      )}
-      {!totp && kind === "factor" && errorLine}
     </View>
   );
 }
@@ -134,6 +183,10 @@ export function TwoStepForm({
 const styles = StyleSheet.create({
   stack: { gap: 16 },
   field: { gap: 4 },
+  row: { flexDirection: "row", gap: 8, alignItems: "stretch" },
+  input: { flex: 1 },
   label: { fontSize: 14, lineHeight: 20, fontWeight: "500" },
+  hint: { fontSize: 12, lineHeight: 16 },
   error: { fontSize: 14, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, overflow: "hidden" },
+  link: { minHeight: 32, justifyContent: "center", alignSelf: "flex-start" },
 });

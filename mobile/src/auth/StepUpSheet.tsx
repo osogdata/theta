@@ -7,19 +7,17 @@ import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
 import { SheetTitle } from "../ui/SheetRow";
 import { Text } from "../ui/Text";
-import { TextButton } from "../ui/TextButton";
 import { useTheme } from "../ui/theme";
 import { useAuthMaybe } from "./AuthProvider";
 import { TwoStepForm } from "./TwoStepForm";
-import { passkeysAvailable } from "./passkeys";
 import { hostStepUp, readTwoStep, settleStepUp, useStepUpAsked, verifyTwoStep, type TwoStep, type TwoStepMethod } from "./twoStep";
 
 /**
  * THE STEP-UP (OSO-2226, spec D6), one sheet for the whole app, mounted by the
  * shell: an act that needs two-step passed within 15 minutes was refused
  * (`403 twoStepStepUpRequired`), the native transport asked (`requestStepUp`),
- * and this asks for the factor: the passkey, the app's code, or a recovery
- * code. Passed, the transport sends the act once more; closed, the act stays
+ * and this asks for the factor: the app's code or a recovery code in one
+ * field, or the passkey. Passed, the transport sends the act once more; closed, the act stays
  * refused and its screen says so as for any refusal.
  *
  * A page in a WebView (/admin) is refused through the cookie and asks with the
@@ -41,7 +39,6 @@ function Content({ token }: { token: string }) {
   const t = useTheme();
   const tm = useT(m);
   const [doc, setDoc] = useState<TwoStep | null>(null);
-  const [recovery, setRecovery] = useState(false);
   const [read, setRead] = useState(0);
   useEffect(() => {
     let gone = false;
@@ -59,21 +56,12 @@ function Content({ token }: { token: string }) {
     else if (!doc) setRead((n) => n + 1);
     return refused;
   };
-  const backLabel = doc?.methods.totp !== false ? tm.codeLabel : doc.methods.passkey && passkeysAvailable() ? tm.usePasskey : null;
   return (
     <View style={styles.wrap}>
-      <SheetTitle>{recovery ? tm.recoveryHeading : tm.stepUpTitle}</SheetTitle>
+      <SheetTitle>{tm.stepUpTitle}</SheetTitle>
       <View style={styles.body}>
-        <Text style={[styles.text, { color: t.muted }]}>{recovery ? tm.recoveryIntro : tm.stepUpIntro}</Text>
-        <TwoStepForm key={recovery ? "recovery" : "factor"} kind={recovery ? "recovery" : "factor"} methods={doc?.methods ?? null} verify={verify} />
-        {doc?.methods.recoveryCode !== false && (recovery ? backLabel : true) && (
-          <TextButton
-            label={recovery ? backLabel! : tm.useRecoveryCode}
-            onPress={() => setRecovery(!recovery)}
-            hitSlop={12}
-            style={styles.link}
-          />
-        )}
+        <Text style={[styles.text, { color: t.muted }]}>{tm.stepUpIntro}</Text>
+        <TwoStepForm methods={doc?.methods ?? null} verify={verify} />
         <Button label={tm.cancel} variant="outline" onPress={() => settleStepUp(false)} />
       </View>
     </View>
@@ -84,5 +72,4 @@ const styles = StyleSheet.create({
   wrap: { paddingBottom: 12 },
   body: { marginHorizontal: 24, gap: 16 },
   text: { fontSize: 15, lineHeight: 21 },
-  link: { minHeight: 32, justifyContent: "center", alignSelf: "flex-start" },
 });

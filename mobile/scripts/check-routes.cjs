@@ -80,6 +80,8 @@ eq(r.nativeRouteFor("/indstillinger/notifikationer#grupper"), "/indstillinger/no
 eq(r.nativeRouteFor("/indstillinger/konto/totrinsbekraeftelse"), "/indstillinger/totrinsbekraeftelse");
 eq(r.nativeRouteFor("/indstillinger/konto/sessioner/"), "/indstillinger/sessioner");
 eq(r.nativeRouteFor("/indstillinger/konto/x"), null);
+eq(r.nativeRouteFor("/indstillinger/totrinsbekraeftelse/opsaet"), "/indstillinger/totrinsbekraeftelse/opsaet");
+eq(r.nativeRouteFor("/indstillinger/totrinsbekraeftelse"), null);
 eq(r.nativeRouteFor("/soeg?q=nabo"), "/soeg?q=nabo"); // search is native (OSO-973)
 eq(r.nativeRouteFor("/soeg?q=sokker&gruppe=42"), "/soeg?q=sokker&gruppe=42"); // "Søg i {gruppe}" (OSO-1282)
 
@@ -373,7 +375,7 @@ const samples = [
   "/grupper/haven/admin/undergrupper", "/grupper/haven/admin/statistik", "/grupper/haven/admin/massepost",
   "/grupper/haven/admin/bot", "/grupper/haven/admin/x", "/begivenheder", "/begivenheder/", "/indstillinger/konto",
   "/indstillinger/notifikationer", "/indstillinger/privatliv", "/indstillinger/udseende", "/indstillinger/verificering",
-  "/indstillinger/eksperimentelt", "/indstillinger/konto/totrinsbekraeftelse", "/indstillinger/konto/sessioner", "/indstillinger/konto/x", "/profil", "/profil/x", "/grupper/opret/medlemmer", "/grupper/mine/admin",
+  "/indstillinger/eksperimentelt", "/indstillinger/konto/totrinsbekraeftelse", "/indstillinger/konto/sessioner", "/indstillinger/konto/x", "/indstillinger/totrinsbekraeftelse/opsaet", "/indstillinger/totrinsbekraeftelse", "/profil", "/profil/x", "/grupper/opret/medlemmer", "/grupper/mine/admin",
   "/velkommen", "/velkommen/", "/velkommen/x", "/om", "/om/greatest-feedback", "/om/greatest-feedback/", "/om/nyheder", "/inviter", "/inviter/", "/inviter/x", "/inviter/nyt-link",
   "/begivenheder/opret", "/begivenheder/opret/", "/begivenheder/opret/x", "/begivenheder/4/rediger",
   "/afgoerelser/12", "/afgoerelser/12/", "/begivenheder/4/opslag/9", "/begivenheder/4/opslag/9/", "/begivenheder/4/opslag", "/begivenheder/4/opslag/x", "/afgoerelser", "/afgoerelser/x",

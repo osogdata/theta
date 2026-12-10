@@ -26,6 +26,9 @@ import { Loader } from "../ui/Loading";
 import { heldJoin, isAnnounced, ruleDate } from "../verification/gate";
 import { useHeldJoins } from "../verification/VerificationSheet";
 import verification from "../i18n/messages/verification";
+import twoStepMessages from "../i18n/messages/twoStep";
+import { useAuthMaybe } from "../auth/AuthProvider";
+import { SETUP_PATH } from "../settings/TwoStepSetup";
 
 type RecommendedGroup = components["schemas"]["RecommendedGroup"];
 
@@ -95,6 +98,8 @@ export function WelcomeScreen() {
         </Section>
       )}
       {rule && <MitidTroubleSection />}
+      {/* After the MitID card, for an account the server offers two-step (OSO-2226, decision 7). */}
+      {me?.twoStepOffer && <TwoStepOfferSection />}
 
       {welcome.isPending && <Loader />}
       {inviter && groups.length > 0 && (
@@ -114,6 +119,34 @@ export function WelcomeScreen() {
         <ButtonRow label={rule ? tv.lookAround : tm.continue} onPress={() => openPath("/feed")} />
       </Section>
     </ListScreen>
+  );
+}
+
+/**
+ * "Beskyt din konto" as the welcome's last step: the offer after a sign-in,
+ * with "Spring over" for its "Ikke nu" (the same answer to the server).
+ */
+function TwoStepOfferSection() {
+  const tt = useT(twoStepMessages);
+  const api = useApi();
+  const auth = useAuthMaybe();
+  const { openPath } = useShell();
+  const [skipped, setSkipped] = useState(false);
+  if (skipped) return null;
+  return (
+    <Section title={tt.offerHeading} footer={[tt.welcomeOfferIntro, ...[tt.offerPoint1, tt.offerPoint2, tt.offerPoint3].map((p) => `• ${p}`)].join("\n")}>
+      <ButtonRow label={tt.turnOn} icon="shield-checkmark-outline" onPress={() => openPath(SETUP_PATH)} />
+      <ButtonRow
+        label={tt.skip}
+        onPress={() => {
+          setSkipped(true);
+          void api.dismissTwoStepOffer().then(
+            () => auth?.refreshMe(),
+            () => {},
+          );
+        }}
+      />
+    </Section>
   );
 }
 
