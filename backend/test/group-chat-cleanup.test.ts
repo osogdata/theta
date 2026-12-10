@@ -1,4 +1,7 @@
+import postgres from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
+import { withData } from "../src/data/context.ts";
+import { dmsRepo } from "../src/data/index.ts";
 import { NOTIFICATION_TYPES } from "../src/modules/notifications/types.ts";
 import { trimGroupChats, trimPlan } from "../tools/group-chat-opt-in-trim.ts";
 import {
@@ -26,7 +29,11 @@ import {
  * it is stands for a "Deltag" pressed after the deploy.
  */
 
+// A second owner connection, to hold a batch's transaction open.
+const held = postgres(process.env.DATABASE_ADMIN_URL!, { max: 1, prepare: false, onnotice: () => {} });
+
 afterAll(async () => {
+  await held.end();
   await closeFactories();
 });
 
@@ -339,6 +346,45 @@ describe("app_group_chat_keep_writers and the trim tool", () => {
     const second = await keepWriters(2);
     expect(second).toMatchObject({ seats: 0, notices: 0, dismissed: 0 });
     expect(await notices([creator.id, a.id, b.id, c.id, writer.id])).toHaveLength(4);
+  });
+
+  it("a first message sent while its batch holds the seat fails, rather than outlive the seat", async () => {
+    const sender = await createUser();
+    const { conversationId } = await oldStyleChat([sender]);
+
+    let sending!: Promise<number>;
+    await held.begin(async (tx) => {
+      // The batch has locked and deleted the seat, uncommitted.
+      await tx`SELECT * FROM app_group_chat_keep_writers(${conversationId}, 500)`;
+      // The send's INSERT still sees the seat and passes RLS; its read-pointer
+      // UPDATE then waits on the batch's lock.
+      sending = withData({ id: sender.id, isStaff: false }, (ctx) =>
+        dmsRepo.appendMessage(ctx, conversationId, sender.id, {
+          bodyRaw: "første besked",
+          bodyHtml: "<p>første besked</p>",
+          bodyBlocks: [],
+        }),
+      );
+      sending.catch(() => {});
+      const deadline = Date.now() + 10_000;
+      for (;;) {
+        const [row] = await admin<{ waiting: boolean }[]>`
+          SELECT count(*) > 0 AS waiting FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock'
+             AND query ILIKE 'update "conversation_participants"%'`;
+        if (row!.waiting) break;
+        if (Date.now() > deadline) throw new Error("the send never waited on the batch");
+        await new Promise((r) => setTimeout(r, 20));
+      }
+    });
+
+    await expect(sending).rejects.toMatchObject({ code: "notFound" });
+    const [written] = await admin<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM messages
+       WHERE conversation_id = ${conversationId} AND author_id = ${sender.id}`;
+    expect(written!.n).toBe(0);
+    expect(await seats(conversationId)).toEqual([]);
+    expect((await notices([sender.id])).map((n) => Number(n.user_id))).toEqual([sender.id]);
   });
 
   it("is not callable by the app role", async () => {

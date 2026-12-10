@@ -23,14 +23,22 @@
 --
 -- THE CUTOFF GUARD. Between the deploy and the tool's run, members press
 -- "Deltag" (`app_join_group_chat`) and take seats they have not written from
--- yet. The trim must never take those. So this migration records its own
--- `now()` as `app_group_chat_opt_in_cutoff()`, and only a seat whose row was
+-- yet. The trim must never take those. So this migration records the moment
+-- it ends as `app_group_chat_opt_in_cutoff()`, and only a seat whose row was
 -- created AND whose state last changed before it is a candidate:
 -- `greatest(created_at, state_changed_at) < cutoff`. A fresh join inserts a
 -- seat (`created_at`, `state_changed_at` = now()); a join that revives an old
 -- `left` seat stamps `state_changed_at` = now(); the trigger's bot seat and
 -- `app_create_group_chat`'s creator seat do the same. Either way the seat is
 -- newer than the cutoff and is left alone.
+--
+-- `clock_timestamp()`, baked in by the LAST statement of this file, not
+-- `now()`: drizzle runs the deploy's migrations in one transaction and `now()`
+-- is its start. The previous build, still serving until the commit, seats
+-- members the old way (its trigger, an admin turning a chat on seats the
+-- whole group); a seat it made after `now()` would escape the trim forever.
+-- Taken last, the cutoff misses at most what commits in the instant between
+-- it and the commit.
 --
 -- Each person whose seat is taken gets ONE bell row per chat (type 1039,
 -- `groupChatOptIn`): "Chatten i <gruppe> er nu frivillig. Deltag igen, når du
@@ -66,24 +74,24 @@
 --
 -- IDEMPOTENT. A seat taken is gone, and its notice was written in the same
 -- statement, so a second run (or a run resumed after a crash) finds nothing
--- more to take and tells nobody twice. Which messages count is BEST EFFORT
--- under READ COMMITTED: a member whose first message commits while their
--- batch runs may still lose the seat. They are told like everyone else, and
--- can rejoin.
+-- more to take and tells nobody twice.
+--
+-- A FIRST MESSAGE RACING ITS BATCH NEVER LOSES ITS SEAT, from either side.
+-- The batch locks its seats first and only then deletes, in a second
+-- statement with a fresh snapshot that asks again whether the member wrote:
+-- a message committed by then keeps the seat. A send still in flight finds
+-- the seat locked when it moves its read pointer (`appendMessage`), waits,
+-- and if the batch took the seat, fails and rolls back its message.
 --
 -- NOBODY BUT THE OWNER RUNS THESE: revoked from PUBLIC and never granted to
 -- `theta_app`. The tool connects as the owner (DATABASE_ADMIN_URL), as does
 -- the test's admin connection.
 
--- The moment this migration ran, baked into a function: a seat older than
--- this was given by the old rule; a newer one was taken on purpose.
-DO $$
-BEGIN
-  EXECUTE format(
-    'CREATE OR REPLACE FUNCTION app_group_chat_opt_in_cutoff() RETURNS timestamptz
-       LANGUAGE sql IMMUTABLE PARALLEL SAFE AS %L',
-    format('SELECT %L::timestamptz', now()));
-END $$;--> statement-breakpoint
+-- The cutoff. NULL until the last statement of this file bakes in the real
+-- one (the functions below need it to exist), and NULL takes nothing:
+-- `x < NULL` is never true.
+CREATE OR REPLACE FUNCTION app_group_chat_opt_in_cutoff() RETURNS timestamptz
+  LANGUAGE sql IMMUTABLE PARALLEL SAFE AS 'SELECT NULL::timestamptz';--> statement-breakpoint
 REVOKE ALL ON FUNCTION app_group_chat_opt_in_cutoff() FROM PUBLIC;--> statement-breakpoint
 
 -- The seats of ONE group chat the trim would take, and whether each one's
@@ -92,7 +100,7 @@ REVOKE ALL ON FUNCTION app_group_chat_opt_in_cutoff() FROM PUBLIC;--> statement-
 --
 -- PER CHAT, INDEX-FRIENDLY: the chat's seats through
 -- `conversation_participants_conversation_id_idx`, the chat's writers
--- through `messages_conversation_id_id_idx`, read once into a hashed set
+-- through `messages_conversation_id_seq_key`, read once into a hashed set
 -- (`NOT IN` over a non-null column) instead of a probe per seat.
 CREATE OR REPLACE FUNCTION app_group_chat_trim_candidates(p_conversation_id bigint)
 RETURNS TABLE (seat_id bigint, user_id bigint, group_id bigint, notify boolean)
@@ -120,59 +128,84 @@ REVOKE ALL ON FUNCTION app_group_chat_trim_candidates(bigint) FROM PUBLIC;--> st
 -- ONE BATCH: takes at most `p_limit` seats of one group chat, tells their
 -- members, marks their 1016s for the chat read, and answers how many seats it
 -- took (`removed`), notices it wrote (`told`) and 1016s it marked read
--- (`dismissed`). Called until it answers 0 removed. ONE STATEMENT: the
--- DELETE's RETURNING feeds the INSERT, so a seat taken and its notice are one
--- atomic act.
+-- (`dismissed`). Called until it answers 0 removed.
 --
--- SKIP LOCKED, TWICE, SO IT NEVER WAITS ON THE SERVING BUILD AND CANNOT
--- DEADLOCK WITH IT. A seat the app is writing to right now (a mark-read, a
--- mute) is left for a later batch (the tool counts again at the end and goes
--- back for any seat skipped that way). A 1016 the app has locked is left
--- alone: a mark-read (`markReadThrough`) locks the member's 1016s for the chat
--- FIRST and their seat SECOND, the opposite order to this statement, and it
--- is marking those same rows read itself. Waiting on them here, holding the
--- seat it waits for, would be a deadlock.
+-- TWO STATEMENTS. The first LOCKS the batch's seats; the second DELETES those
+-- whose member still has written nothing, with a fresh snapshot (READ
+-- COMMITTED), so a first message that committed in between keeps its seat.
+-- The DELETE's RETURNING feeds the notices, so a seat taken and its notice
+-- are one atomic act, and only a seat actually taken is told.
 --
--- The cutoff is checked again on the locked row itself (`cp` below): a seat
--- revived by a join that committed after the candidates were read is re-read
--- at lock time and no longer qualifies.
+-- IT NEVER WAITS ON THE SERVING BUILD, SO IT CANNOT DEADLOCK WITH IT:
+--   * a seat the app is writing to right now (a mark-read, a mute, a send) is
+--     skipped (SKIP LOCKED) and left for a later batch; the tool counts again
+--     at the end and goes back for any seat skipped that way;
+--   * so is a seat whose member's users row is locked (`FOR KEY SHARE … SKIP
+--     LOCKED`): the notice's foreign key needs that lock, and an account
+--     deletion holding the row while its cascade waits for this seat would
+--     otherwise be a deadlock. Held from the first statement, the notice's
+--     check then never waits;
+--   * a 1016 the app has locked is left alone: a mark-read (`markReadThrough`)
+--     locks the member's 1016s for the chat FIRST and their seat SECOND, the
+--     opposite order, and it is marking those same rows read itself.
+--
+-- The cutoff is checked again on the locked row itself (`cp` in the first
+-- statement): a seat revived by a join that committed after the candidates
+-- were read is re-read at lock time and no longer qualifies.
 CREATE OR REPLACE FUNCTION app_group_chat_keep_writers(p_conversation_id bigint, p_limit integer)
 RETURNS TABLE (removed integer, told integer, dismissed integer)
-  LANGUAGE sql VOLATILE SECURITY DEFINER
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER
   SET search_path = public, pg_temp
 AS $$
-  WITH picked AS (
-    SELECT cp.id, t.user_id, t.group_id, t.notify
-      FROM (SELECT * FROM app_group_chat_trim_candidates(p_conversation_id)
-             ORDER BY seat_id LIMIT p_limit) t
-      JOIN conversation_participants cp ON cp.id = t.seat_id
-     WHERE greatest(cp.created_at, cp.state_changed_at) < app_group_chat_opt_in_cutoff()
-       FOR UPDATE OF cp SKIP LOCKED
-  ), removed AS (
+DECLARE
+  locked bigint[];
+BEGIN
+  SELECT array_agg(x.id) INTO locked
+    FROM (SELECT cp.id
+            FROM (SELECT c.seat_id FROM app_group_chat_trim_candidates(p_conversation_id) c
+                   ORDER BY c.seat_id LIMIT p_limit) t
+            JOIN conversation_participants cp ON cp.id = t.seat_id
+            JOIN users u ON u.id = cp.user_id
+           WHERE greatest(cp.created_at, cp.state_changed_at) < app_group_chat_opt_in_cutoff()
+             FOR UPDATE OF cp SKIP LOCKED
+             FOR KEY SHARE OF u SKIP LOCKED) x;
+
+  RETURN QUERY
+  WITH gone AS (
     DELETE FROM conversation_participants cp
-     USING picked p
-     WHERE cp.id = p.id
-    RETURNING p.user_id, p.group_id, p.notify
-  ), told AS (
+     USING users u, conversations c LEFT JOIN groups g ON g.id = c.group_id
+     WHERE cp.id = ANY (locked)
+       AND u.id = cp.user_id
+       AND c.id = cp.conversation_id
+       AND (cp.state <> 'accepted'
+            OR NOT EXISTS (
+              SELECT 1 FROM messages m
+               WHERE m.conversation_id = p_conversation_id
+                 AND m.author_id = cp.user_id
+                 AND m.kind = 'regular'))
+    RETURNING cp.user_id, c.group_id,
+              (cp.state = 'accepted' AND u.deleted_at IS NULL AND g.deleted_at IS NULL) AS notify
+  ), notices AS (
     INSERT INTO notifications (user_id, notification_type, group_id, data, in_bell)
     SELECT r.user_id, 1039, r.group_id,
            jsonb_build_object('conversation_id', p_conversation_id), true
-      FROM removed r
+      FROM gone r
      WHERE r.notify
     RETURNING 1
-  ), dismissed AS (
+  ), read_1016s AS (
     UPDATE notifications n SET read = true
      WHERE n.id IN (
-       SELECT n2.id FROM notifications n2 JOIN removed r ON n2.user_id = r.user_id
+       SELECT n2.id FROM notifications n2 JOIN gone r ON n2.user_id = r.user_id
         WHERE n2.notification_type = 1016
           AND n2.read = false
           AND n2.data->>'conversation_id' = p_conversation_id::text
           FOR UPDATE OF n2 SKIP LOCKED)
     RETURNING 1
   )
-  SELECT (SELECT count(*)::integer FROM removed),
-         (SELECT count(*)::integer FROM told),
-         (SELECT count(*)::integer FROM dismissed)
+  SELECT (SELECT count(*)::integer FROM gone),
+         (SELECT count(*)::integer FROM notices),
+         (SELECT count(*)::integer FROM read_1016s);
+END
 $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION app_group_chat_keep_writers(bigint, integer) FROM PUBLIC;--> statement-breakpoint
 
@@ -225,4 +258,15 @@ DROP POLICY IF EXISTS conversation_participants_group_chat_preview ON conversati
 CREATE POLICY conversation_participants_group_chat_preview ON conversation_participants FOR SELECT
   USING (user_id = app_current_user_id() OR app_is_participant(conversation_id)
          OR app_can_preview_group_chat(conversation_id));--> statement-breakpoint
-SET LOCAL lock_timeout TO DEFAULT;
+SET LOCAL lock_timeout TO DEFAULT;--> statement-breakpoint
+
+-- LAST: the cutoff, as close to the commit as this transaction can get (see
+-- the header). A seat older than this was given by the old rule; a newer one
+-- was taken on purpose.
+DO $$
+BEGIN
+  EXECUTE format(
+    'CREATE OR REPLACE FUNCTION app_group_chat_opt_in_cutoff() RETURNS timestamptz
+       LANGUAGE sql IMMUTABLE PARALLEL SAFE AS %L',
+    format('SELECT %L::timestamptz', clock_timestamp()));
+END $$;

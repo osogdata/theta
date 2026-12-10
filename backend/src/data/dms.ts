@@ -63,6 +63,7 @@ import { reservePublicId } from "./public-ids.ts";
 import { customEmojiMap } from "./reactions.ts";
 import type { UploadHost, UploadStatus } from "./uploads.ts";
 import { featureOnSql } from "../db/feature-flags.ts";
+import { Problem } from "../http/problems.ts";
 
 /**
  * DIRECT MESSAGES — the repository.
@@ -1002,7 +1003,7 @@ export async function appendMessage(
   });
 
   // The sender's own message must never count as unread for them.
-  await ctx.tx
+  const seat = await ctx.tx
     .update(conversationParticipants)
     .set({ lastReadMessageId: messageId })
     .where(
@@ -1010,7 +1011,17 @@ export async function appendMessage(
         eq(conversationParticipants.conversationId, conversationId),
         eq(conversationParticipants.userId, authorId),
       ),
-    );
+    )
+    .returning({ id: conversationParticipants.id });
+  /**
+   * NO SEAT ANY MORE: refused like a non-participant, and the message rolls
+   * back with the transaction. The seat was there when the INSERT above
+   * passed RLS, and went before this UPDATE could take it: the one-time
+   * opt-in trim (drizzle/0194) held it locked and deleted it, and this
+   * UPDATE waited, then found nothing. Committing would leave a message
+   * from a member with no seat, who was just told the chat is optional.
+   */
+  if (seat.length === 0) throw new Problem("notFound");
 
   await insertMessageAttachments(ctx, messageId, conversationId, key, attachments);
   return messageId;
