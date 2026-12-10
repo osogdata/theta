@@ -929,6 +929,8 @@ export interface NewGroup {
  * `created_at` (`now()`, fixed per transaction) is exactly the group's.
  * Feeds the per-day caps on `POST /groups`.
  */
+const listedGroup = sql`${groups.privacyLevel} <> 'secret_group' and (${groups.parentId} is null or ${groups.audience} = 'open')`;
+
 export async function countGroupsCreatedSince(
   ctx: DataContext,
   userId: number,
@@ -936,8 +938,9 @@ export async function countGroupsCreatedSince(
 ): Promise<{ listed: number; hidden: number }> {
   const rows = await ctx.tx
     .select({
-      listed: sql<number>`count(*) filter (where ${groups.privacyLevel} <> 'secret_group')::int`,
-      hidden: sql<number>`count(*) filter (where ${groups.privacyLevel} = 'secret_group')::int`,
+      // `isListed` in routes/v1/groups.ts: a members-only sub-group is not in the lists.
+      listed: sql<number>`count(*) filter (where ${listedGroup})::int`,
+      hidden: sql<number>`count(*) filter (where not (${listedGroup}))::int`,
     })
     .from(memberships)
     .innerJoin(groups, eq(groups.id, memberships.groupId))
