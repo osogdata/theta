@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { StyleSheet, View, type ViewStyle } from "react-native";
+import { Text } from "../../ui/Text";
 import { useTheme } from "../../ui/theme";
 import { EDGE } from "../../ui/layout";
 import { useT } from "../../i18n";
@@ -53,11 +54,11 @@ export function GroupChatExplainer() {
       frame: (
         <>
           {bar({ width: "66%" })}
-          <View style={[styles.bar, styles.mine, { backgroundColor: t.primary }]} />
+          <View style={[styles.bar, styles.mine, { backgroundColor: t.mineBubble }]} />
           {bar({ width: "50%", marginTop: 6 })}
           <View style={[styles.composer, { borderColor: t.cardBorder, backgroundColor: t.card }]}>
             <View style={[styles.line, { backgroundColor: t.switchOff }]} />
-            <View style={[styles.send, { backgroundColor: t.primary }]} />
+            <View style={[styles.send, { backgroundColor: t.mineBubble }]} />
           </View>
         </>
       ),
