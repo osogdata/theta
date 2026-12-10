@@ -294,15 +294,15 @@ describe("ProfileClient", () => {
         name: "Anna Larsen",
         firstName: "Anna",
         lastName: "Larsen",
-        verifiedName: { legalName: "Anna Marie Larsen", source: "mitid" },
+        verifiedName: { source: "mitid" },
         can: { edit: true, message: false, block: false, unblock: false },
       }),
     );
     renderProfile(181);
 
-    // The profile's own pill, with the full legal name only once pressed.
+    // The profile's own pill: the promise and the source, never the legal name.
     fireEvent.click(await screen.findByRole("button", { name: "Navn bekræftet" }));
-    expect(screen.getByText("Fulde navn: Anna Marie Larsen")).toBeInTheDocument();
+    expect(screen.queryByText(/Anna Marie Larsen/)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Redigér profil" }));
     expect(screen.getByLabelText("Fornavn(e)")).toHaveAttribute("readonly");

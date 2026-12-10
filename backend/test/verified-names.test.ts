@@ -364,14 +364,16 @@ describe("a Theta-verified person's name, typed by staff", () => {
 });
 
 describe("what others see", () => {
-  it("every name carries the flag; the legal name is on the profile and Me only", async () => {
+  it("every name carries the flag; the legal name is on Me only, never on a profile", async () => {
     const { user } = await confirmedPerson();
     const viewer = await createUser();
     await admin`INSERT INTO user_profiles (user_id, verified_at) VALUES (${viewer.id}, now()) ON CONFLICT DO NOTHING`;
 
     const profile = await call("GET", `/users/${user.id}`, viewer.id);
     expect(profile.statusCode, profile.body).toBe(200);
-    expect(JSON.parse(profile.body).data.verifiedName).toEqual({ legalName: "Ditlev Von Testesen", source: "mitid" });
+    // Others see whose check it was, never the legal name (2026-12-10).
+    expect(JSON.parse(profile.body).data.verifiedName).toEqual({ source: "mitid" });
+    expect(profile.body).not.toContain("Ditlev Von Testesen");
 
     const me = JSON.parse((await call("GET", "/me", user.id)).body).data;
     expect(me.verifiedName).toEqual({ legalName: "Ditlev Von Testesen", source: "mitid" });

@@ -84,11 +84,11 @@ export function VerificationScreen() {
   const thetaAt = profile.data?.thetaVerifiedAt ?? mine.data?.thetaVerifiedAt ?? null;
   const day = (iso: string) => new Intl.DateTimeFormat(intlTag, { day: "numeric", month: "long", year: "numeric" }).format(new Date(iso));
   const rule = gate.verification?.requiredFrom && !gate.verification.isVerified ? gate.verification : null;
-  // "Bekræftet navn" (tier 2), for the verified: /me's, else the profile's (a server where /me has none yet).
+  // "Bekræftet navn" (tier 2), for the verified: from /me, the only place the legal name is.
   const confirmedName = (
     <ConfirmedNameSection
       me={me}
-      verifiedName={me.verifiedName ?? profile.data?.verifiedName ?? null}
+      verifiedName={me.verifiedName ?? null}
       viaMitid={!!verifiedAt}
       shown={{ firstName: profile.data?.firstName ?? null, lastName: profile.data?.lastName ?? null }}
       mitid={mitid}

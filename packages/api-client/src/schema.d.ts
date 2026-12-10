@@ -51781,6 +51781,9 @@ export interface components {
             legalName: string;
             source: components["schemas"]["VerifiedNameSource"];
         };
+        VerifiedNameBadge: {
+            source: components["schemas"]["VerifiedNameSource"];
+        };
         VerifiedNameOffer: {
             token: string;
             words: string[];
@@ -51904,7 +51907,7 @@ export interface components {
             createdAt: string | null;
             mitIdVerifiedAt: string | null;
             thetaVerifiedAt: string | null;
-            verifiedName: components["schemas"]["VerifiedName"] | null;
+            verifiedName: components["schemas"]["VerifiedNameBadge"] | null;
             verificationBadges?: components["schemas"]["VerificationBadge"][];
             postCount: number;
             commentCount: number;

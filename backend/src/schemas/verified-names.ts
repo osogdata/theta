@@ -18,6 +18,17 @@ export const VerifiedNameSchema = z
   .meta({ id: "VerifiedName" });
 
 /**
+ * A confirmed name as OTHERS see it, on a profile: only whose check it was.
+ * The legal name stays with its owner (`Me.verifiedName`), never on a profile
+ * (product owner, 2026-12-10).
+ */
+export const VerifiedNameBadgeSchema = z
+  .object({
+    source: VerifiedNameSourceSchema,
+  })
+  .meta({ id: "VerifiedNameBadge" });
+
+/**
  * MitID's legal name, for the person to pick from: its words, and the sealed
  * `token` (ten minutes, this account only) that carries the name to
  * `PUT /me/verified-name`. Nothing is stored until then.

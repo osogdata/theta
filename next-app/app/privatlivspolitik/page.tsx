@@ -135,7 +135,7 @@ export default async function PrivatlivspolitikPage() {
               medarbejder hos Theta skriver det af fra dit pas eller kørekort i
               verificeringsmødet. Dit viste navn er et af dine fornavne og et
               senere navn. Alle, der er logget ind, ser et blåt mærke ved dit
-              navn og dit fulde navn på din profil. Vi gemmer navnet, så længe
+              navn. Dit fulde navn ser kun du og Thetas support. Vi gemmer navnet, så længe
               Bekræftet navn er slået til. Slår du det fra, flytter support dit
               MitID til en anden konto, eller trækkes en verificering fra Theta
               tilbage, sletter vi det med det samme.

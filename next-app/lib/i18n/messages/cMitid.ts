@@ -17,7 +17,7 @@ export default defineMessages({
     previewWithName: "Anna Holm",
     previewWithoutName: "Anna H.",
     withNameExplain:
-      "Du vælger, hvilke dele af dit navn fra MitID der vises, og andre ser et blåt flueben ved det. Dit fulde navn står på din profil.",
+      "Du vælger, hvilke dele af dit navn fra MitID der vises, og andre ser et blåt flueben ved det.",
     withoutNameExplain:
       "Vi bruger ikke dit navn fra MitID. Du skriver selv dit navn og kan slå bekræftet navn til senere.",
     nicknameNote:
@@ -34,7 +34,7 @@ export default defineMessages({
     previewWithName: "Anna Holm",
     previewWithoutName: "Anna H.",
     withNameExplain:
-      "You choose which parts of your name from MitID are shown, and others see a blue check by it. Your full name is on your profile.",
+      "You choose which parts of your name from MitID are shown, and others see a blue check by it.",
     withoutNameExplain:
       "We don't use your name from MitID. You write your own name and can turn on confirmed name later.",
     nicknameNote:
@@ -51,7 +51,7 @@ export default defineMessages({
     previewWithName: "Anna Holm",
     previewWithoutName: "Anna H.",
     withNameExplain:
-      "Du vælger, hvilke dele af dit navn fra MitID der vises, og andre ser et blåt flueben ved det. Dit fulde navn står på din profil.",
+      "Du vælger, hvilke dele af dit navn fra MitID der vises, og andre ser et blåt flueben ved det.",
     withoutNameExplain:
       "Vi bruger ikke dit navn fra MitID. Du skriver selv dit navn og kan slå bekræftet navn til senere.",
     nicknameNote:

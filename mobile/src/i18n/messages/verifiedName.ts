@@ -21,7 +21,6 @@ export default defineMessages({
     namePromise: "Navnet er tjekket mod MitID eller legitimation. Det viste navn er en del af personens fulde navn.",
     sourceMitid: "Navnet er bekræftet med MitID.",
     sourceTheta: "Navnet er bekræftet af Theta ud fra legitimation.",
-    fullName: (name: string) => `Fulde navn: ${name}`,
     readMore: "Læs mere",
     sectionTitle: "Bekræftet navn",
     offExplained:
@@ -56,7 +55,7 @@ export default defineMessages({
     withoutName: "Verificér uden navn",
     withoutNameA11y: "Verificér uden navn, med MitID",
     skip: "Spring over",
-    withNameExplain: "Du vælger, hvilke dele af dit navn fra MitID der vises, og andre ser et blåt flueben ved det. Dit fulde navn står på din profil.",
+    withNameExplain: "Du vælger, hvilke dele af dit navn fra MitID der vises, og andre ser et blåt flueben ved det.",
     withoutNameExplain: "Vi bruger ikke dit navn fra MitID. Du skriver selv dit navn og kan slå bekræftet navn til senere.",
     choiceIntro: "Begge veje bekræfter, at du er en rigtig person med én konto. Forskellen er dit navn.",
     withNameTitle: "Med navn",
@@ -83,7 +82,6 @@ export default defineMessages({
     namePromise: "The name was checked against MitID or ID. The name shown is part of the person's full name.",
     sourceMitid: "The name was confirmed with MitID.",
     sourceTheta: "The name was confirmed by Theta from ID.",
-    fullName: (name: string) => `Full name: ${name}`,
     readMore: "Read more",
     sectionTitle: "Confirmed name",
     offExplained:
@@ -118,7 +116,7 @@ export default defineMessages({
     withoutName: "Verify without name",
     withoutNameA11y: "Verify without name, with MitID",
     skip: "Skip",
-    withNameExplain: "You choose which parts of your name from MitID are shown, and others see a blue check by it. Your full name is on your profile.",
+    withNameExplain: "You choose which parts of your name from MitID are shown, and others see a blue check by it.",
     withoutNameExplain: "We don't use your name from MitID. You write your own name and can turn on confirmed name later.",
     choiceIntro: "Both ways confirm that you're a real person with one account. The difference is your name.",
     withNameTitle: "With name",
@@ -145,7 +143,6 @@ export default defineMessages({
     namePromise: "Navnet er tjekket mod MitID eller legitimation. Det viste navn er en del af personens fulde navn.",
     sourceMitid: "Navnet er bekræftet med MitID.",
     sourceTheta: "Navnet er bekræftet af Theta ud fra legitimation.",
-    fullName: (name: string) => `Fulde navn: ${name}`,
     readMore: "Læs mere",
     sectionTitle: "Bekræftet navn",
     offExplained:
@@ -180,7 +177,7 @@ export default defineMessages({
     withoutName: "Verificér uden navn",
     withoutNameA11y: "Verificér uden navn, med MitID",
     skip: "Spring over",
-    withNameExplain: "Du vælger, hvilke dele af dit navn fra MitID der vises, og andre ser et blåt flueben ved det. Dit fulde navn står på din profil.",
+    withNameExplain: "Du vælger, hvilke dele af dit navn fra MitID der vises, og andre ser et blåt flueben ved det.",
     withoutNameExplain: "Vi bruger ikke dit navn fra MitID. Du skriver selv dit navn og kan slå bekræftet navn til senere.",
     choiceIntro: "Begge veje bekræfter, at du er en rigtig person med én konto. Forskellen er dit navn.",
     withNameTitle: "Med navn",
@@ -199,7 +196,7 @@ export default defineMessages({
   },
   // Greenlandic not written yet: shown in Danish (OSO-1646).
   klPending: [
-    "badge", "confirmedPerson", "withMitid", "byThetaMeeting", "personPromise", "namePromise", "sourceMitid", "sourceTheta", "fullName", "readMore",
+    "badge", "confirmedPerson", "withMitid", "byThetaMeeting", "personPromise", "namePromise", "sourceMitid", "sourceTheta", "readMore",
     "sectionTitle", "offExplained", "turnOn", "offTheta", "pickerTitle", "pickerExplained", "removeWord", "showWordAgain", "keepTwo", "lastNameIs",
     "preview", "save", "saving", "cancel", "legalName", "shownName", "onExplained", "change", "turnOff", "turnOffTitle",
     "turnOffBody", "saved", "turnedOff", "failed", "expired", "tooFewWords", "lockedHint", "withName", "withNameA11y",

@@ -22,8 +22,8 @@ const GUIDE_PATH = "/om/brugervejledning#verificering";
  * the person is verified (OSO-1577); pressed, a drawer says what it does and
  * does not mean, and how (MitID, or Theta in a video meeting). Tier 2, "Navn
  * bekræftet": a blue pill with the badge check (BadgeCheckIcon) when
- * `verifiedName` is set; pressed, the promise, the source and the full legal
- * name, which is shown nowhere but here and on the profile card. Nothing for
+ * `verifiedName` is set; pressed, the promise and the source (never the legal
+ * name, which is the owner's alone). Nothing for
  * somebody not verified. `thetaVerifiedAt` is optional: a server from before
  * the rule does not send it.
  */
@@ -35,7 +35,7 @@ export function VerifiedBadge({
   mitIdVerifiedAt?: string | null;
   thetaVerifiedAt?: string | null;
   /** Only the profile and its card have it (optional: older servers omit it). */
-  verifiedName?: VerifiedName | null;
+  verifiedName?: { source: VerifiedName["source"] } | null;
 }) {
   const t = useTheme();
   const tn = useT(vn);
@@ -99,20 +99,15 @@ function PersonSheet({ source, onClose }: { source: "mitid" | "theta"; onClose: 
   );
 }
 
-/** Tier 2's drawer: the promise; on the profile also the source and the full name. */
-function NameSheet({ name, onClose }: { name?: VerifiedName; onClose: () => void }) {
+/** Tier 2's drawer: the promise; on the profile also the source. Never the legal name (2026-12-10). */
+function NameSheet({ name, onClose }: { name?: { source: VerifiedName["source"] }; onClose: () => void }) {
   const t = useTheme();
   const tn = useT(vn);
   return (
     <BadgeSheet title={tn.badge} onClose={onClose}>
       <Text style={[styles.text, { color: t.text }]}>{tn.namePromise}</Text>
       {name ? (
-        <>
-          <SourceLine icon={name.source === "mitid" ? "checkmark" : "shield-checkmark"} text={name.source === "mitid" ? tn.sourceMitid : tn.sourceTheta} />
-          <Text selectable style={[styles.text, { color: t.text, fontWeight: "600" }]}>
-            {tn.fullName(name.legalName)}
-          </Text>
-        </>
+        <SourceLine icon={name.source === "mitid" ? "checkmark" : "shield-checkmark"} text={name.source === "mitid" ? tn.sourceMitid : tn.sourceTheta} />
       ) : null}
     </BadgeSheet>
   );

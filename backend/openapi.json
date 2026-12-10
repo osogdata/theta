@@ -7662,6 +7662,18 @@
         ],
         "additionalProperties": false
       },
+      "VerifiedNameBadge": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/VerifiedNameSource"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "additionalProperties": false
+      },
       "VerifiedNameOffer": {
         "type": "object",
         "properties": {
@@ -8413,7 +8425,7 @@
           "verifiedName": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/VerifiedName"
+                "$ref": "#/components/schemas/VerifiedNameBadge"
               },
               {
                 "type": "null"

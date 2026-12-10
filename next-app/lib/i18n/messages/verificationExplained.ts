@@ -51,7 +51,7 @@ const en = {
     "In the meeting a member of Theta's staff sees the CPR number on your passport or driving licence. The number is turned into a one-way code straight away, and we keep only the code. The number itself is not kept, and you don't send us a picture of your ID. We also keep your reason for not using MitID and the time you gave your consent.",
   data5Title: "What can other people see?",
   data5Body:
-    "A badge on your profile showing that you are verified. If you turn on Confirmed name, others also see a blue badge by your name, and your full name on your profile.",
+    "A badge on your profile showing that you are verified. If you turn on Confirmed name, others also see a blue badge by your name. Only you see your full name.",
   data6Title: "If you change your mind",
   data6Body:
     "Your MitID belongs to the account you verified, and doesn't move to another account by itself. If it needs to move, write to support@theta.dk. If you delete your account, we keep the code for 30 days, so it can't be used on a new account straight away, and then we delete it. If a verification from Theta is withdrawn, we delete that code at once.",
@@ -89,7 +89,7 @@ export default defineMessages({
       "I mødet ser en medarbejder hos Theta CPR-nummeret på dit pas eller kørekort. Nummeret bliver lavet om til en envejskode med det samme, og vi gemmer kun koden. Selve nummeret bliver ikke gemt, og du sender os ikke et billede af din legitimation. Vi gemmer også din begrundelse for ikke at bruge MitID og tidspunktet for dit samtykke.",
     data5Title: "Hvad kan andre se?",
     data5Body:
-      "Et mærke på din profil, der viser, at du er verificeret. Slår du Bekræftet navn til, ser andre også et blåt mærke ved dit navn, og dit fulde navn på din profil.",
+      "Et mærke på din profil, der viser, at du er verificeret. Slår du Bekræftet navn til, ser andre også et blåt mærke ved dit navn. Dit fulde navn ser kun du.",
     data6Title: "Hvis du fortryder",
     data6Body:
       "Dit MitID hører til den konto, du verificerede, og kan ikke flyttes til en anden konto af sig selv. Skal det flyttes, så skriv til support@theta.dk. Sletter du din konto, gemmer vi koden i 30 dage, så den ikke kan bruges på en ny konto med det samme, og derefter sletter vi den. Bliver en verificering fra Theta trukket tilbage, sletter vi den kode med det samme.",
@@ -117,7 +117,7 @@ export default defineMessages({
     data4Title: "Videokkut ataatsimiinnermi uppernarsarneqaruit",
     data4Body: "Sulisup Thetameersup naapinnerani taassuma passinniittoq biilernermulluunniit allagartanniittoq inuup normua takussavaa. Normu ingerlaannaq kodimut utertinneqarsinnaanngitsumut allanngortinneqassaaq, kodilu kisiat toqqussavarput. Normutaa toqqorneqassanngilaq aamma kinaassutsimut ilisarnaatinni asseq nassiutissanngilat. Aamma sooq MitID-mik atuinnginninnut peqqutit toqqussavarput akuersissuteqarnerpillu ullua.",
     data5Title: "Allat suna takusinnaavaat?",
-    data5Body: "Et mærke på din profil, der viser, at du er verificeret. Slår du Bekræftet navn til, ser andre også et blåt mærke ved dit navn, og dit fulde navn på din profil.",
+    data5Body: "Et mærke på din profil, der viser, at du er verificeret. Slår du Bekræftet navn til, ser andre også et blåt mærke ved dit navn. Dit fulde navn ser kun du.",
     data6Title: "Peqqissimiguit",
     data6Body: "Dit MitID hører til den konto, du verificerede, og kan ikke flyttes til en anden konto af sig selv. Skal det flyttes, så skriv til support@theta.dk. Sletter du din konto, gemmer vi koden i 30 dage, så den ikke kan bruges på en ny konto med det samme, og derefter sletter vi den. Bliver en verificering fra Theta trukket tilbage, sletter vi den kode med det samme.",
   },

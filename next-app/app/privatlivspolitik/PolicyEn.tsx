@@ -90,7 +90,7 @@ export function PolicyEn({ updated }: { updated: string }) {
               staff copies it from your passport or driving licence in the
               verification meeting. Your shown name is one of your first names
               and a later name. Everyone who is logged in sees a blue badge by
-              your name and your full name on your profile. We store the name
+              your name. Only you and Theta&apos;s support see your full name. We store the name
               while Confirmed name is on. If you turn it off, support moves your
               MitID to another account, or a verification from Theta is
               withdrawn, we delete it at once.
