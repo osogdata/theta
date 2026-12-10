@@ -9,6 +9,7 @@ import {
   CodesStep,
   DoneStep,
   PasskeyStep,
+  PROOF_FORM_ID,
   ProofStep,
   SETUP_HEADING_ID,
   type PhoneKind,
@@ -86,6 +87,8 @@ function Wizard() {
   const on = useRef(false);
 
   const heldCodes = useRef(false);
+  /** "Er det dig?" pushed the method step: Back from a refusal returns to it rather than stacking another. */
+  const fromProof = useRef(false);
   const { reset: dropSecret } = start;
 
   useEffect(() => {
@@ -99,6 +102,7 @@ function Wizard() {
       const next = (e.state?.twoStepSetup as Step | undefined) ?? null;
       // Turned on: the steps before Færdig are done with.
       if (on.current && next !== "done" && next !== "method") return router.replace(to);
+      fromProof.current = false;
       // Back from Trin 2 starts Trin 1 over: the server drops the waiting method with a new secret or new options.
       if (heldCodes.current && next !== "codes") {
         heldCodes.current = false;
@@ -125,11 +129,14 @@ function Wizard() {
       setRefusal(refused);
       // A mailed code is spent or wrong: a new one goes.
       setMailed(false);
-      if (Object.keys(proof).length > 0) window.history.back();
+      if (fromProof.current) window.history.back();
       else go("proof");
+      fromProof.current = false;
     },
-    [proof, go],
+    [go],
   );
+  // Accepted once, the session is proven for 15 minutes: no proof is sent again (nor a mailed code spent twice).
+  const proofAccepted = useCallback(() => setProof({}), []);
   const added = useCallback(
     (recoveryCodes: string[] | null) => {
       setCodes(recoveryCodes);
@@ -147,10 +154,17 @@ function Wizard() {
   const suggested: SetupMethod | null = platform && canPasskey ? "passkey" : !hasApp ? "app" : canPasskey ? "passkey" : null;
   const chosen = method === "app" ? (hasApp ? suggested : "app") : method === "passkey" ? (canPasskey ? "passkey" : suggested) : suggested;
 
-  // A new step, or the other method: its heading takes the focus, as a sign-in step's does.
+  // A new step, or the other method: its heading takes the focus, as a sign-in step's does;
+  // "Er det dig?" its field, so a phone opens its keyboard.
   const view = ready ? `${current}:${chosen}` : null;
   useEffect(() => {
-    if (view) requestAnimationFrame(() => document.getElementById(SETUP_HEADING_ID)?.focus());
+    if (!view) return;
+    requestAnimationFrame(() =>
+      (view.startsWith("proof:")
+        ? document.querySelector<HTMLElement>(`#${PROOF_FORM_ID} input:not([disabled])`)
+        : document.getElementById(SETUP_HEADING_ID)
+      )?.focus(),
+    );
   }, [view]);
 
   const leave = { href: to };
@@ -174,7 +188,9 @@ function Wizard() {
   }
 
   const initial = step === null;
-  const back: AuthBackTarget | undefined = current === "done" ? undefined : initial ? leave : { onClick: () => window.history.back() };
+  // "Er det dig?" leaves: the step before it would only ask for it again.
+  const back: AuthBackTarget | undefined =
+    current === "done" ? undefined : initial || current === "proof" ? leave : { onClick: () => window.history.back() };
 
   if (first && !data.mayEnrol) {
     return (
@@ -184,7 +200,7 @@ function Wizard() {
     );
   }
 
-  const stepProps = { counted: first, proof, onAdded: added, onProofRefused: proofRefused };
+  const stepProps = { counted: first, proof, onAdded: added, onProofRefused: proofRefused, onProofAccepted: proofAccepted };
   return (
     <AuthCard back={back}>
       {current === "proof" ? (
@@ -198,6 +214,7 @@ function Wizard() {
             setProof(given);
             setRefusal(null);
             go("method");
+            fromProof.current = true;
           }}
         />
       ) : current === "codes" && codes ? (
@@ -209,6 +226,8 @@ function Wizard() {
             setTurnedOn(true);
             go("done");
           }}
+          // Trin 2's entry was pushed by Trin 1: Back there starts it over (see the popstate handler).
+          onStartOver={() => window.history.back()}
         />
       ) : current === "done" ? (
         <DoneStep

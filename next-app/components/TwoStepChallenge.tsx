@@ -299,7 +299,8 @@ export function TwoStepChallenge({
                 value={code}
                 onChange={(e) => {
                   setCode(e.target.value);
-                  if (readTwoStepCode(e.target.value)?.complete) submit(e.target.value);
+                  // Only an account with an app has six-digit codes to send by themselves.
+                  if (methods.totp && readTwoStepCode(e.target.value)?.complete) submit(e.target.value);
                 }}
                 disabled={verify.isPending}
                 className="tracking-[0.15em]"

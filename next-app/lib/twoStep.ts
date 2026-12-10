@@ -38,17 +38,18 @@ export const setupPath = (back: string) => `${SETUP_PATH}?redirect=${encodeURICo
 export const OFFER_PATH = "/login/beskyt-din-konto";
 
 /**
- * ONE FIELD FOR THE APP'S CODE AND A RECOVERY CODE (decision 9): spaces go
- * ("123 456" as an app shows it); six digits are the app's and are sent at
- * once (`complete`); anything else is a recovery code (`xxxxx-xxxxx`, which
- * the server reads generously), sent with the button. A hyphen makes it a
- * recovery code even while its first six are digits.
+ * ONE FIELD FOR THE APP'S CODE AND A RECOVERY CODE (decision 9): the app's
+ * code is six digits, as an app shows it ("123456", "123 456", "123-456"),
+ * and `complete` (sent at once) when all six are there; up to six digits is
+ * one on its way. Anything else is a recovery code (`xxxxx-xxxxx`, read
+ * generously by the server), sent with the button, its spaces dropped.
  */
 export function readTwoStepCode(typed: string): { method: "totp" | "recoveryCode"; code: string; complete: boolean } | null {
-  const code = typed.replace(/\s+/g, "");
-  if (!code) return null;
-  if (/^\d{1,6}$/.test(code)) return { method: "totp", code, complete: code.length === 6 };
-  return { method: "recoveryCode", code, complete: false };
+  const trimmed = typed.trim();
+  if (!trimmed) return null;
+  if (/^\d{3}[-\s]?\d{3}$/.test(trimmed)) return { method: "totp", code: trimmed.replace(/\D/g, ""), complete: true };
+  if (/^\d{1,6}$/.test(trimmed)) return { method: "totp", code: trimmed, complete: false };
+  return { method: "recoveryCode", code: trimmed.replace(/\s+/g, ""), complete: false };
 }
 
 /* THE OFFER AFTER A SIGN-IN (decision 6) */
@@ -67,6 +68,22 @@ export function noteOfferDue(due: boolean): void {
   } catch {
     // No storage: no offer this time; the next sign-in asks.
   }
+}
+
+/** Pages the offer waits behind: a sign-in step, the welcome (which has its own), the setup, MitID, an app's consent. */
+const OFFER_WAITS = ["/login", "/adgang", "/velkommen", SETUP_PATH, "/verificer", "/u/", "/forbind"];
+export const offerWaits = (path: string) => OFFER_WAITS.some((p) => path.startsWith(p));
+
+/**
+ * Where a sign-in form goes on to: the offer first, when the sign-in noted
+ * one (and the page is not one it waits behind), so the page after it is
+ * not drawn first. `TwoStepOfferHost` covers the sign-ins that route
+ * themselves (the redeems).
+ */
+export function afterSignIn(to: string): string {
+  if (!offerDue() || offerWaits(to)) return to;
+  noteOfferDue(false);
+  return `${OFFER_PATH}?redirect=${encodeURIComponent(to)}`;
 }
 
 export function offerDue(): boolean {

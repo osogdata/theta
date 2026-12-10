@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { isThetaError } from "@theta/api-client";
 import {
   confirmTotp,
   fetchSecurityEvents,
@@ -86,8 +87,31 @@ export const useRenameFactor = () =>
 export const useRemoveFactor = () => useTwoStepWrite(removeFactor);
 export const useTurnOffTwoStep = () => useTwoStepWrite(turnOffTwoStep);
 export const useNewRecoveryCodes = () => useTwoStepWrite(newRecoveryCodes, { secret: true });
-/** "Slå totrinsbekræftelse til" after the recovery codes: `/me` is read again (the offer, the staff lock). */
-export const useActivateTwoStep = () => useTwoStepWrite(activateTwoStep);
+/**
+ * "Slå totrinsbekræftelse til" after the recovery codes. Its answer is the
+ * settings document, kept at once (Færdig lists the methods from it), and
+ * `/me` is read again (the offer, the staff lock).
+ */
+export function useActivateTwoStep() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      try {
+        return await activateTwoStep();
+      } catch (err) {
+        // A `409` may be the retry of a press whose answer was lost after the server turned it on.
+        if (!isThetaError(err) || err.status !== 409) throw err;
+        const now = await fetchTwoStep();
+        if (now.enabled) return now;
+        throw err;
+      }
+    },
+    onSuccess: (twoStep) => {
+      queryClient.setQueryData(twoStepKey, twoStep);
+      void queryClient.invalidateQueries({ queryKey: meKey, exact: true });
+    },
+  });
+}
 /** "Ikke nu" / "Spring over" on the offer; `/me` is read again, so it says no more. */
 export const useDismissTwoStepOffer = () => useTwoStepWrite(dismissTwoStepOffer);
 

@@ -169,7 +169,8 @@ describe("turning two-step on", () => {
     browser.remove();
   });
 
-  it("asks Er det dig? for an older session: a mailed code goes with the first method, and a refused one brings the step back without a new secret", async () => {
+  it("asks Er det dig? for an older session of an account with no password: a mailed code goes with the first method, and a refused one brings the step back without a new secret", async () => {
+    me.hasPassword = false;
     state = { ...off, setupProofRequired: true };
     const refused = "Koden passer ikke.";
     let confirms = 0;
@@ -237,23 +238,80 @@ describe("turning two-step on", () => {
     );
     render(wrap(<TwoStepSetupPage />));
     expect(await screen.findByRole("heading", { name: "Først: er det dig?" })).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Din adgangskode"), { target: { value: "hemmelig" } });
+    // Nothing was typed, so nothing is said to be wrong; the field has the focus.
+    const password = screen.getByLabelText("Din adgangskode");
+    expect(password).not.toHaveAccessibleDescription();
+    await waitFor(() => expect(password).toHaveFocus());
+    fireEvent.change(password, { target: { value: "hemmelig" } });
     fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
     await screen.findByRole("heading", { name: "Brug en adgangsnøgle som dit andet trin" });
     await waitFor(() => expect(sentTo("/me/two-step/passkeys/options")).toEqual([{}, { currentPassword: "hemmelig" }]));
     browser.remove();
   });
 
-  it("takes the password instead of a mailed code", async () => {
+  it("asks an account with a password for it, mails nothing, and sends it once: the session is proven after", async () => {
     const browser = installFakePasskeys();
     state = { ...off, setupProofRequired: true };
     render(wrap(<TwoStepSetupPage />));
-    fireEvent.click(await screen.findByRole("button", { name: "Brug din adgangskode i stedet" }));
+    expect(await screen.findByText("Skriv din adgangskode, så vi ved, det er dig.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Kode fra mailen")).toBeNull();
     fireEvent.change(screen.getByLabelText("Din adgangskode"), { target: { value: "hemmelig" } });
     fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
+    const press = await screen.findByRole("button", { name: "Brug adgangsnøgle" });
+    await waitFor(() => expect(press).toBeEnabled());
+    fireEvent.click(press);
+    await screen.findByRole("heading", { name: "Gem dine reservekoder" });
+    // Back from Trin 2 starts over: new options, and no password this time.
+    fireEvent.click(screen.getByRole("button", { name: "Tilbage" }));
     await screen.findByRole("heading", { name: "Brug en adgangsnøgle som dit andet trin" });
-    await waitFor(() => expect(sentTo("/me/two-step/passkeys/options")).toEqual([{ currentPassword: "hemmelig" }]));
+    await waitFor(() => expect(sentTo("/me/two-step/passkeys/options")).toEqual([{ currentPassword: "hemmelig" }, {}]));
+    expect(sentTo("/me/account-code")).toEqual([]);
     browser.remove();
+  });
+
+  it("offers Start forfra when the waiting method ran out, and starts Trin 1 over", async () => {
+    server.use(
+      http.post("/api/v1/me/two-step/activate", () =>
+        HttpResponse.json({ error: { code: "conflict", message: "Opsætningen er udløbet. Start forfra." }, meta }, { status: 409 }),
+      ),
+    );
+    render(wrap(<TwoStepSetupPage />));
+    fireEvent.change(await screen.findByLabelText("Kode fra appen"), { target: { value: "123456" } });
+    fireEvent.click(await screen.findByLabelText("Jeg har gemt koderne et sikkert sted"));
+    fireEvent.click(screen.getByRole("button", { name: "Slå totrinsbekræftelse til" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Opsætningen er udløbet. Start forfra.");
+    expect(screen.queryByRole("button", { name: "Slå totrinsbekræftelse til" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Start forfra" }));
+    expect(await screen.findByRole("heading", { name: "Få koder fra en app på din telefon" })).toBeInTheDocument();
+    await waitFor(() => expect(sentTo("/me/two-step/totp")).toHaveLength(2));
+  });
+
+  it("shows Færdig when a 409 answers a press whose first answer was lost, because it is on", async () => {
+    server.use(
+      http.post("/api/v1/me/two-step/activate", () => {
+        // The server turned it on; the answer never arrived, and the retry is refused.
+        state = { ...state, enabled: true, factors: [app], recoveryCodesLeft: 10 };
+        return HttpResponse.json({ error: { code: "conflict", message: "Opsætningen er udløbet. Start forfra." }, meta }, { status: 409 });
+      }),
+    );
+    render(wrap(<TwoStepSetupPage />));
+    fireEvent.change(await screen.findByLabelText("Kode fra appen"), { target: { value: "123456" } });
+    fireEvent.click(await screen.findByLabelText("Jeg har gemt koderne et sikkert sted"));
+    fireEvent.click(screen.getByRole("button", { name: "Slå totrinsbekræftelse til" }));
+    expect(await screen.findByRole("heading", { name: "Totrinsbekræftelse er slået til" })).toBeInTheDocument();
+    expect(screen.getByText("Godkendelsesapp")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start forfra" })).toBeNull();
+  });
+
+  it("leaves on Back once it is on, rather than showing the codes again", async () => {
+    nav.params = new URLSearchParams("redirect=/admin");
+    render(wrap(<TwoStepSetupPage />));
+    fireEvent.change(await screen.findByLabelText("Kode fra appen"), { target: { value: "123456" } });
+    fireEvent.click(await screen.findByLabelText("Jeg har gemt koderne et sikkert sted"));
+    fireEvent.click(screen.getByRole("button", { name: "Slå totrinsbekræftelse til" }));
+    await screen.findByRole("heading", { name: "Totrinsbekræftelse er slået til" });
+    window.history.back();
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/admin"));
   });
 
   it("says a closed passkey prompt, and stores nothing", async () => {

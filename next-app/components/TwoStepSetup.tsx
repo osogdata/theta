@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, type UseMutationResult } from "@tanstack/react-query";
 import { isThetaError } from "@theta/api-client";
 import { Button } from "@/components/ui/Button";
@@ -35,7 +35,11 @@ import common from "@/lib/i18n/messages/common";
 export type SetupMethod = "passkey" | "app";
 /** A step's own heading: the page focuses it as the step changes. */
 export const SETUP_HEADING_ID = "two-step-setup-heading";
-/** A proof the server refused: which field, and its sentence. */
+/**
+ * A proof the server refused: which field, and its sentence. `message` is
+ * empty when no proof was sent (the session turned 15 minutes old): there
+ * is nothing wrong to say about a field the reader has not filled in.
+ */
 export type ProofRefusal = { field: "currentPassword" | "emailCode"; message: string };
 
 const linkButton = `${ghostButtonClass} h-auto min-h-11 text-primary`;
@@ -43,12 +47,15 @@ const linkButton = `${ghostButtonClass} h-auto min-h-11 text-primary`;
 /** The secret in groups of four, as authenticator apps print it: easier to type. */
 const grouped = (secret: string) => secret.replace(/(.{4})(?=.)/g, "$1 ");
 
-/** The field a refusal names, when it is the account's proof. */
-function refusedProof(error: unknown): ProofRefusal | null {
+/** The field a refusal names, when it is the account's proof; its sentence only when one was `sent`. */
+function refusedProof(error: unknown, sent: SetupProof = {}): ProofRefusal | null {
   if (!isThetaError(error)) return null;
   const field = error.fields[0]?.path;
-  return field === "currentPassword" || field === "emailCode" ? { field, message: error.message } : null;
+  if (field !== "currentPassword" && field !== "emailCode") return null;
+  return { field, message: hasProof(sent) ? error.message : "" };
 }
+
+const hasProof = (proof: SetupProof) => Object.keys(proof).length > 0;
 
 function Heading({ children }: { children: ReactNode }) {
   return (
@@ -82,11 +89,14 @@ function Alert({ children }: { children: ReactNode }) {
 
 /**
  * "ER DET DIG?" (decision 2): only when this session signed in more than 15
- * minutes ago. A code goes to the account's mail as the step opens (once:
- * `mailed`), or the password instead. Nothing is checked here: the proof
- * goes with the first factor, and a refusal brings the reader back here
- * (`refusal`).
+ * minutes ago, and not again for 15 minutes after a proof was accepted. The
+ * password for an account that has one; a code to the account's mail for
+ * one without (the server mails no code to an account with a password),
+ * sent as the step opens (once: `mailed`). Nothing is checked here: the
+ * proof goes with the first method, and a refusal brings the reader back
+ * here (`refusal`, with the server's sentence when a proof was sent).
  */
+export const PROOF_FORM_ID = "two-step-proof";
 export function ProofStep({
   hasPassword,
   email,
@@ -104,7 +114,6 @@ export function ProofStep({
 }) {
   const t = useT(m);
   const tc = useT(common);
-  const [by, setBy] = useState<"mail" | "password">(hasPassword && refusal?.field === "currentPassword" ? "password" : "mail");
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const send = useMutation({ mutationFn: requestAccountCode, onSuccess: onMailed });
@@ -112,47 +121,51 @@ export function ProofStep({
   // Once per opening, also where React runs an effect twice.
   const asked = useRef(false);
   useEffect(() => {
-    if (by !== "mail" || mailed || asked.current) return;
+    if (hasPassword || mailed || asked.current) return;
     asked.current = true;
     mail();
-  }, [by, mailed, mail]);
-  const error = refusal && (refusal.field === "emailCode") === (by === "mail") ? refusal.message : undefined;
+  }, [hasPassword, mailed, mail]);
+  const error = refusal?.message || undefined;
 
   return (
     <>
       <Heading>{t.proofHeading}</Heading>
-      <p className={AUTH_INTRO}>{by === "password" ? t.proofPassword : send.isPending ? t.proofSending : t.proofMailIntro(email)}</p>
+      <p className={AUTH_INTRO}>
+        {hasPassword
+          ? t.proofPassword
+          : mailed || send.isSuccess
+            ? t.proofMailIntro(email)
+            : send.isError
+              ? t.proofMailNeeded
+              : t.proofSending}
+      </p>
       <form
+        id={PROOF_FORM_ID}
         className="mt-6 space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          onProof(by === "mail" ? { emailCode: code } : { currentPassword: password });
+          onProof(hasPassword ? { currentPassword: password } : { emailCode: code });
         }}
       >
-        {by === "mail" ? (
+        {hasPassword ? (
+          <Field label={t.passwordLabel} error={error}>
+            {(f) => <PasswordInput {...f} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />}
+          </Field>
+        ) : (
           <>
             <Field label={t.proofMailLabel} error={error}>
-              {(f) => <CodeBoxes {...f} value={code} onChange={setCode} autoFocus />}
+              {(f) => <CodeBoxes {...f} value={code} onChange={setCode} />}
             </Field>
             {send.isError && <Alert>{t.proofSendFailed}</Alert>}
             <button type="button" onClick={() => mail()} disabled={send.isPending} className={linkButton}>
               {t.proofSendAgain}
             </button>
           </>
-        ) : (
-          <Field label={t.passwordLabel} error={error}>
-            {(f) => <PasswordInput {...f} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus />}
-          </Field>
         )}
         <button type="submit" className={buttonClass}>
           {tc.continue}
         </button>
       </form>
-      {hasPassword && (
-        <button type="button" onClick={() => setBy(by === "mail" ? "password" : "mail")} className={`${linkButton} mt-2 w-full`}>
-          {by === "mail" ? t.proofUsePassword : t.proofUseMail}
-        </button>
-      )}
     </>
   );
 }
@@ -172,6 +185,8 @@ type StepProps = {
   /** Stored: the recovery codes when this was the first method, else null. */
   onAdded: (recoveryCodes: string[] | null) => void;
   onProofRefused: (refusal: ProofRefusal) => void;
+  /** A proof went and was accepted: the server counts this session as proven for 15 minutes, so `{}` from now on. */
+  onProofAccepted: () => void;
   /** The link to the other method, where there is one. */
   other?: { label: string; onClick: () => void };
 };
@@ -182,7 +197,7 @@ type StepProps = {
  * press starts the browser's prompt itself, before any await: Safari makes a
  * passkey only in a user's gesture.
  */
-export function PasskeyStep({ counted, proof, onAdded, onProofRefused, other }: StepProps) {
+export function PasskeyStep({ counted, proof, onAdded, onProofRefused, onProofAccepted, other }: StepProps) {
   const t = useT(m);
   const tc = useT(common);
   const prepare = usePasskeyOptions();
@@ -193,23 +208,28 @@ export function PasskeyStep({ counted, proof, onAdded, onProofRefused, other }: 
   const hintId = useId();
 
   const { mutate: ask, reset: dropOptions } = prepare;
-  const fetchOptions = useCallback(() => {
+  const fetchOptions = () => {
     dropOptions();
-    ask(proof, {
-      onSuccess: () => (preparedAt.current = Date.now()),
+    const sent = proof;
+    ask(sent, {
+      onSuccess: () => {
+        preparedAt.current = Date.now();
+        if (hasProof(sent)) onProofAccepted();
+      },
       onError: (err) => {
-        const refused = refusedProof(err);
+        const refused = refusedProof(err, sent);
         if (refused) onProofRefused(refused);
       },
     });
-  }, [ask, dropOptions, proof, onProofRefused]);
-  // Once per proof: a mailed code is spent by the first ask, and a second would be refused.
-  const askedWith = useRef<SetupProof | null>(null);
+  };
+  // As the step opens, once (also where React runs an effect twice): later asks are the press's.
+  const opened = useRef(fetchOptions);
+  const asked = useRef(false);
   useEffect(() => {
-    if (askedWith.current === proof) return;
-    askedWith.current = proof;
-    fetchOptions();
-  }, [proof, fetchOptions]);
+    if (asked.current) return;
+    asked.current = true;
+    opened.current();
+  }, []);
 
   const busy = prepare.isPending || store.isPending;
   const press = () => {
@@ -301,6 +321,7 @@ export function AppStep({
   proof,
   onAdded,
   onProofRefused,
+  onProofAccepted,
   other,
 }: StepProps & { start: UseMutationResult<TotpEnrolment, Error, void>; phone: PhoneKind }) {
   const t = useT(m);
@@ -328,10 +349,13 @@ export function AppStep({
       confirm.mutate(
         { enrolment: enrolment.enrolment, code: typed, ...proof },
         {
-          onSuccess: ({ recoveryCodes }) => onAdded(recoveryCodes),
+          onSuccess: ({ recoveryCodes }) => {
+            if (hasProof(proof)) onProofAccepted();
+            onAdded(recoveryCodes);
+          },
           onError: (err) => {
             setCode("");
-            const refused = refusedProof(err);
+            const refused = refusedProof(err, proof);
             if (refused) onProofRefused(refused);
             // An expired setup: a fresh secret, added again.
             else if (isThetaError(err) && err.fields[0]?.path === "enrolment") begin();
@@ -519,12 +543,24 @@ export function RecoveryCodeList({ codes, email }: { codes: string[]; email: str
  * sted", and "Slå totrinsbekræftelse til", which is what turns it on.
  * Leaving before that press leaves two-step off.
  */
-export function CodesStep({ codes, email, onActivated }: { codes: string[]; email: string; onActivated: () => void }) {
+export function CodesStep({
+  codes,
+  email,
+  onActivated,
+  onStartOver,
+}: {
+  codes: string[];
+  email: string;
+  onActivated: () => void;
+  /** The waiting method ran out (`409`): Trin 1 again, with a new secret or new options. */
+  onStartOver: () => void;
+}) {
   const t = useT(m);
   const tc = useT(common);
   const [saved, setSaved] = useState(false);
   const activate = useActivateTwoStep();
   const once = useOneAtATime();
+  const ranOut = isThetaError(activate.error) && activate.error.status === 409;
   return (
     <>
       <div className="print:hidden">
@@ -535,18 +571,24 @@ export function CodesStep({ codes, email, onActivated }: { codes: string[]; emai
       <div className="mt-6 space-y-4">
         <RecoveryCodeList codes={codes} email={email} />
         <div className="print:hidden space-y-4">
-          <Checkbox label={t.codesSaved} checked={saved} onChange={(e) => setSaved(e.target.checked)} />
+          {!ranOut && <Checkbox label={t.codesSaved} checked={saved} onChange={(e) => setSaved(e.target.checked)} />}
           {activate.isError && (
             <Alert>{isThetaError(activate.error) ? activate.error.message : tc.somethingWentWrongTryAgain}</Alert>
           )}
-          <button
-            type="button"
-            disabled={!saved || activate.isPending}
-            onClick={() => once((done) => activate.mutate(undefined, { onSuccess: onActivated, onSettled: done }))}
-            className={buttonClass}
-          >
-            {activate.isPending ? t.activating : t.activate}
-          </button>
+          {ranOut ? (
+            <button type="button" onClick={onStartOver} className={buttonClass}>
+              {t.startOver}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={!saved || activate.isPending}
+              onClick={() => once((done) => activate.mutate(undefined, { onSuccess: onActivated, onSettled: done }))}
+              className={buttonClass}
+            >
+              {activate.isPending ? t.activating : t.activate}
+            </button>
+          )}
         </div>
       </div>
     </>

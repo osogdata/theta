@@ -109,10 +109,11 @@ export async function confirmTotp(body: Schemas["TotpConfirmBodyInput"]): Promis
 /**
  * TURN IT ON (setup step 2): the first factor and its recovery codes were
  * stored waiting; this makes them count, mails the account, and counts this
- * session as passed. Leaving the setup before it leaves two-step off.
+ * session as passed; answers `GET /me/two-step`. Leaving the setup before
+ * it leaves two-step off. `409` when this session has no waiting method.
  */
-export async function activateTwoStep(): Promise<void> {
-  unwrapV1<TwoStep>(await thetaApi.http.POST("/me/two-step/activate", {}));
+export async function activateTwoStep(): Promise<TwoStep> {
+  return dataOf<TwoStep>(await thetaApi.http.POST("/me/two-step/activate", {}));
 }
 
 /** "Ikke nu" or "Spring over" on the offer: asked again in 30 days, once. */

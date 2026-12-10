@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { login } from "@/lib/api/session";
-import { noteOfferDue, offerDue, readTwoStepCode } from "@/lib/twoStep";
+import { afterSignIn, noteOfferDue, offerDue, readTwoStepCode } from "@/lib/twoStep";
 import { TwoStepOfferHost } from "@/components/TwoStepOfferHost";
 import TwoStepOfferPage from "@/app/login/beskyt-din-konto/page";
 
@@ -57,12 +57,15 @@ function wrap(children: ReactNode) {
 describe("the one code field", () => {
   it("reads six digits, spaces or not, as the app's code, sent by themselves", () => {
     expect(readTwoStepCode("123 456")).toEqual({ method: "totp", code: "123456", complete: true });
+    expect(readTwoStepCode("123-456")).toEqual({ method: "totp", code: "123456", complete: true });
+    expect(readTwoStepCode(" 123456 ")).toEqual({ method: "totp", code: "123456", complete: true });
     expect(readTwoStepCode("12345")).toEqual({ method: "totp", code: "12345", complete: false });
   });
 
   it("reads anything else as a recovery code, sent with the button", () => {
     expect(readTwoStepCode(" abcde-fghij ")).toEqual({ method: "recoveryCode", code: "abcde-fghij", complete: false });
     expect(readTwoStepCode("12345-6")).toEqual({ method: "recoveryCode", code: "12345-6", complete: false });
+    expect(readTwoStepCode("12 3456")).toEqual({ method: "recoveryCode", code: "123456", complete: false });
     expect(readTwoStepCode("1234567890")).toEqual({ method: "recoveryCode", code: "1234567890", complete: false });
     expect(readTwoStepCode("   ")).toBeNull();
   });
@@ -75,6 +78,14 @@ describe("the offer after a sign-in", () => {
     offered = false;
     await login("a@example.org", "hemmelig");
     expect(offerDue()).toBe(false);
+  });
+
+  it("sends a sign-in form straight to the offer, once, but never away from an app's consent", () => {
+    noteOfferDue(true);
+    expect(afterSignIn("/forbind/abc")).toBe("/forbind/abc");
+    expect(offerDue()).toBe(true);
+    expect(afterSignIn("/grupper/haven#opslag")).toBe("/login/beskyt-din-konto?redirect=%2Fgrupper%2Fhaven%23opslag");
+    expect(afterSignIn("/grupper/haven")).toBe("/grupper/haven");
   });
 
   it("takes the first page after the sign-in to the offer, once, and comes back to it", () => {
