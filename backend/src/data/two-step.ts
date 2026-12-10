@@ -466,7 +466,9 @@ export type SecurityEventKind =
   | "theta_verification_revoked"
   | "review_account_set"
   | "two_step_reset_mitid"
-  | "two_step_reset_by_admin";
+  | "two_step_reset_by_admin"
+  | "two_step_reset_by_owner"
+  | "organisation_owner_changed";
 
 export interface SecurityEventRow {
   id: number;

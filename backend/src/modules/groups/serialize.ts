@@ -2,7 +2,7 @@ import type { GroupAccessRow, GroupRow, MemberStatus } from "../../data/groups.t
 import type { JoinRequirement } from "../interop/verification/rules.ts";
 import { mediaUrlV1VariantOrNull } from "../media/sign-url.ts";
 import { renderBody, type ResolvedMention } from "../../lib/markdown.ts";
-import { contentRepo, groupsRepo, type DataContext } from "../../data/index.ts";
+import { contentRepo, groupsRepo, organisationsRepo, type DataContext } from "../../data/index.ts";
 import { mentionIdsInText } from "../content/mention-text.ts";
 import { COVER_VARIANT, SQUARE_VARIANT, SQUARE_VARIANT_2X } from "../media/variants.ts";
 import type { Group, GroupStats, GroupSummary } from "../../schemas/groups.ts";
@@ -71,6 +71,8 @@ export interface GroupRender {
   mentions: readonly ResolvedMention[];
   /** The groups the page's list cards may name (OSO-1510), only those the viewer may see. */
   cardGroups: readonly { id: number; name: string; parentId: number | null }[];
+  /** "Drevet af": the verified organisations that are an admin of each row (drizzle/0202). */
+  runBy: ReadonlyMap<number, readonly { id: number; name: string }[]>;
 }
 
 /**
@@ -94,7 +96,8 @@ export async function groupRender(
   // One transaction, one connection: in turn, not in parallel. No list card, no read.
   const mentions = await groupMentions(ctx, rows);
   const cardGroups = await groupsRepo.listSidebarCardGroups(ctx, { ids: [...ids], parentIds: [...parentIds] });
-  return { mentions, cardGroups };
+  const runBy = await organisationsRepo.runByForGroups(ctx, rows.map((r) => r.id));
+  return { mentions, cardGroups, runBy };
 }
 
 /**
@@ -239,6 +242,7 @@ export function serializeGroup(
     name: row.name,
     description: row.description,
     ...renderDescription(row.description, render.mentions),
+    runBy: [...(render.runBy.get(row.id) ?? [])],
     // On the shell rule, as `description` is (OSO-594): the cards sit under "Om".
     sidebarCards: renderSidebarCards(row.id, row.sidebarCards, render, can.administer),
     privacyLevel: row.privacyLevel,

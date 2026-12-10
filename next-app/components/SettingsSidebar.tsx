@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useMe } from "@/lib/hooks/useCurrentUser";
+import { useMyOrganisations } from "@/lib/hooks/useMyOrganisations";
 import { useConnectedApps } from "@/lib/hooks/useConnectedApps";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/cSettingsSidebar";
@@ -74,6 +75,18 @@ const NAV_ITEMS: NavItem[] = [
     ),
   },
   {
+    // Organisationskonti (drizzle/0202): only for who has some (`useNavItems`).
+    label: "organisations",
+    href: "/indstillinger/organisationer",
+    icon: (
+      <>
+        <path d="M3 21h18" />
+        <path d="M5 21V7l7-4 7 4v14" />
+        <path d="M9 21v-6h6v6" />
+      </>
+    ),
+  },
+  {
     // Contracts §4: only where connected apps exist (`useNavItems`).
     label: "connectedApps",
     href: "/indstillinger/forbundne-apps",
@@ -105,7 +118,19 @@ const NAV_ITEMS: NavItem[] = [
 function useNavItems(): NavItem[] {
   const { data: me } = useMe();
   // A `/me` from a backend older than OSO-856 has no `experiments`: no grants.
-  const hasExperiments = (me?.experiments?.length ?? 0) > 0;
+  // `organisations` is a grant, not an experiment: it opens its own page.
+  const hasExperiments = (me?.experiments ?? []).some((f) => f !== "organisations");
+  /**
+   * ORGANISATIONER for an organisation's own account, for whoever was granted
+   * making one, and for an owner or somebody offered ownership (the list).
+   */
+  const organisations = useMyOrganisations({ enabled: !!me && !me.organisation });
+  const hasOrganisations =
+    !!me?.organisation ||
+    (me?.experiments ?? []).includes("organisations") ||
+    (organisations.data?.organisations.length ?? 0) > 0;
+  // An organisation has no MitID of its own: nothing to verify.
+  const isOrganisation = !!me?.organisation;
   /**
    * "Forbundne apps" only on an instance with connected apps (contracts §4):
    * with the feature off the list is a 404, which the hook reads as `null`.
@@ -115,6 +140,8 @@ function useNavItems(): NavItem[] {
   return NAV_ITEMS.filter(
     (item) =>
       (item.label !== "experimental" || hasExperiments) &&
+      (item.label !== "organisations" || hasOrganisations) &&
+      (item.label !== "verification" || !isOrganisation) &&
       (item.label !== "connectedApps" || hasConnectedApps),
   );
 }

@@ -22,6 +22,10 @@ let mockConnectedApps: unknown[] | null | undefined = null;
 vi.mock("@/lib/hooks/useConnectedApps", () => ({
   useConnectedApps: () => ({ data: mockConnectedApps }),
 }));
+// Organisationskonti: nobody here owns or is offered one.
+vi.mock("@/lib/hooks/useMyOrganisations", () => ({
+  useMyOrganisations: () => ({ data: { organisations: [], canCreate: false } }),
+}));
 
 beforeEach(() => {
   cleanup();

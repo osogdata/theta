@@ -1,5 +1,6 @@
 "use client";
 
+import { OrganisationFactsBlock } from "@/components/OrganisationBadge";
 import { VerificationBadge } from "@/components/interop/VerificationBadge";
 import { MessagesIcon } from "@/components/HeaderIcons";
 import { useState, useEffect, useCallback, useMemo } from "react";
@@ -762,6 +763,8 @@ export default function ProfileClient({
                 {profile.name}
               </h1>
               <VerificationBadges person={profile} className="mt-1.5" />
+              {/* An organisation: what was checked, under the name it chose itself. */}
+              {profile.organisation && <OrganisationFactsBlock facts={profile.organisation} className="mt-1.5" />}
               {/* Contracts §6: memberships confirmed by an organisation. */}
               {profile.verificationBadges && profile.verificationBadges.length > 0 && (
                 <div className="mt-1.5 flex flex-wrap gap-1.5">

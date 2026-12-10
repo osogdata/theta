@@ -7,7 +7,7 @@ import { chargeAuthAttempt } from "../../auth/rate-limit.ts";
 import { bodyToken, startSession } from "../../auth/session.ts";
 import { hashToken } from "../../auth/tokens.ts";
 import { expandInviteToken } from "../../modules/auth/tokens.ts";
-import { authRepo, bannedIdentitiesRepo, identityVerificationRepo, supportActionsRepo, verifiedNamesRepo, personalInvitesRepo, sessionsRepo, usersRepo, type DataContext } from "../../data/index.ts";
+import { authRepo, bannedIdentitiesRepo, type DataContext, identityVerificationRepo, organisationsRepo, personalInvitesRepo, sessionsRepo, supportActionsRepo, usersRepo, verifiedNamesRepo } from "../../data/index.ts";
 import { activateOrHoldLinkJoins } from "../../modules/verification/held.ts";
 import {
   completeHeld,
@@ -62,6 +62,7 @@ import { currentLocale, t } from "../../lib/i18n.ts";
 import userMessages from "../../messages/users.ts";
 import authMessages from "../../messages/auth.ts";
 import { isValidPick, legalNameChanged, legalNameWords, normaliseLegalName } from "../../modules/users/legal-name.ts";
+import organisationMessages from "../../messages/organisations.ts";
 
 type MitidConfig = ReturnType<typeof requireMitidConfig>;
 
@@ -466,8 +467,14 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
         // concurrently or not.
         const firstActivation = await authRepo.activateUser(ctx, found.userId);
         await authRepo.ensureProfile(ctx, found.userId);
+        /**
+         * An ORGANISATION's account (drizzle/0202) is only ever a group's
+         * admin, by a group admin's invitation: an e-mail invitation or an
+         * open link waiting for its address must not make it a member.
+         */
+        const isOrganisation = await organisationsRepo.isOrganisationAccount(ctx, found.userId);
         // OSO-1353: this mail proved the address, so its e-mail invitations are theirs.
-        await authRepo.claimEmailInvites(ctx, found.userId);
+        if (!isOrganisation) await authRepo.claimEmailInvites(ctx, found.userId);
         /**
          * THE OTHER HALF OF AN OPEN-LINK SIGNUP (OSO-409). That flow creates
          * the account inactive and its membership `invited`, because a link
@@ -479,7 +486,7 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
          */
         // OSO-1495: first the parents a members-only sub-group's link requires.
         // OSO-1577: kept as held joins instead, while the person is unverified.
-        const parentJoins = await activateOrHoldLinkJoins(ctx, found.userId, { parents: true });
+        const parentJoins = isOrganisation ? [] : await activateOrHoldLinkJoins(ctx, found.userId, { parents: true });
         // The name a resent open-link signup carried, for an account left
         // nameless by an unfinished event sign-up (OSO-785) — never a rename.
         if (found.firstName != null && found.lastName != null) {
@@ -1200,6 +1207,10 @@ async function verifyMitidToken(
 }
 
 async function bindMitid(request: FastifyRequest, viewerId: number, cprHash: string): Promise<string> {
+  // An organisation's account is vouched for by its owner, never by a person's MitID (drizzle/0202).
+  if (request.optionalUser()?.isOrganisation) {
+    throw new Problem("forbidden", { message: t(organisationMessages).noPersonalMitid });
+  }
   /**
    * ONLY THE HMAC IS KEPT (OSO-1577). A token may also carry `uuid`, the MitID
    * number in the clear; it was stored beside the hash, read by nothing. The

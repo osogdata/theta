@@ -63,5 +63,6 @@ export * as interopRepo from "./interop.ts";
 export * as oidcRepo from "./oidc.ts";
 export * as verificationsRepo from "./verifications.ts";
 export * as connectedAppsRepo from "./connected-apps.ts";
+export * as organisationsRepo from "./organisations.ts";
 export type { UploadRow } from "./uploads.ts";
 export type { MediaTier, MediaVerdict, ResolvedMedia } from "./media.ts";

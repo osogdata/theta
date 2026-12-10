@@ -117,6 +117,14 @@ export const UserSummarySchema = z
      * The legal name itself is only on the owner's own `Me.verifiedName`.
      */
     nameVerified: z.boolean(),
+    /**
+     * An organisation's account (drizzle/0202), threaded like `isBot` through
+     * the readers that name an author (posts, comments) and the shared
+     * summary reader. Present only when TRUE: absent reads as a person, so
+     * every summary that predates it keeps its shape. Drives the organisation
+     * badge beside the name.
+     */
+    isOrganisation: z.boolean().optional(),
   })
   .meta({ id: "UserSummary" });
 
@@ -379,6 +387,23 @@ export const MeSchema = z
      * every staff route refuses, exactly as for a member.
      */
     staffLocked: z.enum(["enrol", "verify"]).nullable(),
+    /**
+     * Signed in AS an organisation (drizzle/0202), or `null` for a person.
+     * `needsTwoStep`: it may not write until it sets two-step up
+     * ("Slå totrinsbekræftelse til for at skrive som organisationen").
+     * `ownerActive`: false while nobody verified stands behind it, which also
+     * keeps it read-only. OPTIONAL on the wire for the fixtures that predate it.
+     */
+    organisation: z
+      .object({
+        id: entityId("organisation"),
+        officialName: z.string(),
+        cvr: z.string().nullable(),
+        needsTwoStep: z.boolean(),
+        ownerActive: z.boolean(),
+      })
+      .nullable()
+      .optional(),
   })
   .meta({ id: "Me" });
 
@@ -529,6 +554,23 @@ export const ProfileLinkSchema = z
   })
   .meta({ id: "ProfileLink" });
 
+export const OrganisationMethodSchema = z.enum(["mitidErhverv", "theta"]).meta({ id: "OrganisationMethod" });
+
+/**
+ * What everybody may know about the organisation behind an account: the
+ * registered name and CVR number (both public in the CVR register) and how
+ * Theta knows. On the profile and the hover card.
+ */
+export const OrganisationFactsSchema = z
+  .object({
+    officialName: z.string(),
+    cvr: z.string().nullable(),
+    verifiedBy: OrganisationMethodSchema,
+    /** False while it may not write: no two-step yet, or its owner is gone. */
+    verified: z.boolean(),
+  })
+  .meta({ id: "OrganisationFacts" });
+
 export const UserProfileSchema = z
   .object({
     id: entityId("user"),
@@ -606,6 +648,11 @@ export const UserProfileSchema = z
     can: UserProfileCapabilitiesSchema,
     /** A group's bot, not a person — `users.is_bot`. Drives the AI badge here too (see `UserSummarySchema`). */
     isBot: z.boolean(),
+    /**
+     * The organisation behind the account (drizzle/0202), or null for a
+     * person. OPTIONAL on the wire so fixtures that predate it still match.
+     */
+    organisation: OrganisationFactsSchema.nullable().optional(),
   })
   .meta({ id: "UserProfile" });
 

@@ -504,6 +504,7 @@ export function serializePostComment(
             avatarUploadId: row.authorAvatarUploadId,
             isBot: row.authorIsBot ?? false,
             nameVerified: row.authorNameVerified ?? false,
+            isOrganisation: row.authorIsOrganisation,
           }),
     anonymousAuthorRef: anonymousAuthorRefFor(row, groupId, viewer),
     // OSO-1663. The row's own `isAnonymous` again, so a named comment cannot carry it whatever the row says.
@@ -640,6 +641,7 @@ export function serializePostCard(
             avatarUploadId: row.authorAvatarUploadId,
             isBot: row.authorIsBot ?? false,
             nameVerified: row.authorNameVerified ?? false,
+            isOrganisation: row.authorIsOrganisation,
           }),
     authorAffiliation:
       anonymous || extras.affiliation == null

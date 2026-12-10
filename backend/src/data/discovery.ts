@@ -1652,7 +1652,7 @@ export async function searchRanked(
         FROM users u
        WHERE u.name ILIKE ${contains}
          AND u.id <> ${viewer}
-         AND u.deleted_at IS NULL AND u.active AND NOT u.staged AND NOT u.is_bot
+         AND u.deleted_at IS NULL AND u.active AND NOT u.staged AND NOT u.is_bot AND NOT u.is_organisation
          AND (u.suspended_till IS NULL OR u.suspended_till < now()))`);
     ctes.push(sql`people_peers AS (
       SELECT p.user_id, sum(people_mine.weight) AS weight

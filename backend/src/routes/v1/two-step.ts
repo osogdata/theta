@@ -11,6 +11,7 @@ import { ok, okPage } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
 import { requireSiteAdmin } from "../../http/site-admin.ts";
 import { t, withLocale } from "../../lib/i18n.ts";
+import organisationMessages from "../../messages/organisations.ts";
 import twoStepMessages from "../../messages/two-step.ts";
 import { requireMitidConfig } from "../../modules/auth/env.ts";
 import { appFlowIdToken, startAppFlow, webResetNonce } from "../../modules/auth/mitid-app-flow.ts";
@@ -90,9 +91,17 @@ function serializeFactor(row: FactorRow): z.infer<typeof TwoStepFactorSchema> {
   };
 }
 
-/** Staff before the date (to set up ahead), everyone from it (D13). Raw flags: before the date nothing is masked. */
+/**
+ * Staff before the date (to set up ahead), everyone from it (D13). Raw flags: before the date nothing is masked.
+ * An organisation's account always: it may not write until it has two-step (drizzle/0202).
+ */
 function mayEnrol(user: AuthUser): boolean {
-  return twoStepLive() || user.admin || user.moderator;
+  return twoStepLive() || user.admin || user.moderator || user.isOrganisation;
+}
+
+/** An organisation's account keeps two-step: it is what lets it write (src/db/verified.ts). */
+function refuseOrganisationTurningOff(user: AuthUser): void {
+  if (user.isOrganisation) throw new Problem("forbidden", { message: t(organisationMessages).lastFactor });
 }
 
 function fieldFailure(path: string, message: string): Problem {
@@ -458,6 +467,8 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
         const row = await twoStepRepo.deleteFactor(ctx, user.id, request.params.id);
         if (!row) return false;
         if ((await twoStepRepo.countFactors(ctx, user.id)) === 0) {
+          // Thrown inside the transaction, so the factor stays.
+          refuseOrganisationTurningOff(user);
           await twoStepRepo.deleteAllFactors(ctx, user.id);
           await recordTwoStepChange(ctx, request, user, "two_step_disabled", {
             detail: { factor: row.kind, factorId: row.id },
@@ -487,6 +498,7 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
     response: { noContent: true },
     handler: async (request) => {
       const user = request.requireUser();
+      refuseOrganisationTurningOff(user);
       requireFreshTwoStep(request);
       await request.data(async (ctx) => {
         if ((await twoStepRepo.deleteAllFactors(ctx, user.id)) === 0) return;

@@ -1415,6 +1415,13 @@
       "when": 1796797076566,
       "tag": "0201_two_step_admin_reset",
       "breakpoints": true
+    },
+    {
+      "idx": 202,
+      "version": "7",
+      "when": 1796893178576,
+      "tag": "0202_organisations",
+      "breakpoints": true
     }
   ]
 }
