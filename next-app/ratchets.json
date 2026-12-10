@@ -4,6 +4,7 @@
   "windowConfirmMax": 0,
   "rawInputMax": 0,
   "createPortalAllowlist": [
+    "components/BodyPortal.tsx",
     "components/EmojiSuggestionDropdown.tsx",
     "components/HiddenChip.tsx",
     "components/ImageLightbox.tsx",
@@ -12,10 +13,10 @@
     "components/PostEditor.tsx",
     "components/PostHtml.tsx",
     "components/ProfileHoverCard.tsx",
+    "components/perler/PerlerDialog.tsx",
     "components/ui/Dialog.tsx",
     "components/ui/Drawer.tsx",
-    "components/perler/PerlerDialog.tsx",
-    "components/BodyPortal.tsx"
+    "components/ui/Tooltip.tsx"
   ],
   "rawFetchAllowlist": [
     "components/AudioPlayer.tsx",
