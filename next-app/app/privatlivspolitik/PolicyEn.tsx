@@ -353,6 +353,13 @@ export function PolicyEn({ updated }: { updated: string }) {
               you, until the verification is removed or you delete your account.
             </li>
             <li>
+              <strong>Exclusions and blocks:</strong> if you are excluded from a
+              group, or someone has blocked you, when you delete your account,
+              we keep the code of your MitID (or of your CPR number, if Theta
+              verified you) with that exclusion or block for as long as it
+              lasts. If you come back with the same MitID, it applies again.
+            </li>
+            <li>
               <strong>Login sessions (IP and browser):</strong> 30 days after
               you log out or the session expires.
             </li>

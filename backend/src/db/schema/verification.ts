@@ -254,6 +254,71 @@ export const bannedIdentities = pgTable(
 );
 
 /**
+ * A GROUP EXCLUSION THAT OUTLIVED ITS ACCOUNT'S OWN DELETION (drizzle/0199).
+ *
+ * When an account is deleted while banned from a group, the ban is copied
+ * here under the person's identity hashes (`mitidHash` from the profile,
+ * `cprHash` from a live "Verificeret af Theta" grant; the two kinds of
+ * `banned_identities`), so deleting the account and coming back does not
+ * wipe it. When either hash is bound to an account again, a trigger
+ * recreates the membership as banned with the same end and reason, and
+ * deletes the row. No user id. Kept until `bannedUntil` passes (the nightly
+ * purge) or the group is deleted; NULL is for as long as the group lasts.
+ * Written and read only by the SECURITY DEFINER triggers in 0199; RLS admits
+ * platform admins alone, and nothing on the wire reads it.
+ */
+export const carriedGroupBans = pgTable(
+  "carried_group_bans",
+  {
+    id: pk(),
+    mitidHash: text(),
+    cprHash: text(),
+    groupId: fk()
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    bannedUntil: ts(),
+    banReason: text(),
+    // A member who left while suspended is a banned row with these set too (drizzle/0107).
+    suspendedUntil: ts(),
+    suspensionReason: text(),
+    ...createdAtOnly,
+  },
+  (t) => [
+    index("carried_group_bans_mitid_hash_idx").on(t.mitidHash),
+    index("carried_group_bans_cpr_hash_idx").on(t.cprHash),
+    index("carried_group_bans_group_id_idx").on(t.groupId),
+    index("carried_group_bans_banned_until_idx").on(t.bannedUntil),
+    check("carried_group_bans_hash_check", sql`${t.mitidHash} IS NOT NULL OR ${t.cprHash} IS NOT NULL`),
+  ],
+);
+
+/**
+ * A DM BLOCK AGAINST A PERSON THAT OUTLIVED THEIR ACCOUNT'S OWN DELETION
+ * (drizzle/0199). As `carriedGroupBans`: the blocker, and the blocked
+ * person's identity hashes. Recreated as an ordinary `dm_blocks` row when
+ * either hash is bound to an account again; kept until then, or until the
+ * blocker's account is deleted. The deleted person's own blocks are not kept.
+ */
+export const carriedDmBlocks = pgTable(
+  "carried_dm_blocks",
+  {
+    id: pk(),
+    mitidHash: text(),
+    cprHash: text(),
+    blockerId: fk()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    ...createdAtOnly,
+  },
+  (t) => [
+    index("carried_dm_blocks_mitid_hash_idx").on(t.mitidHash),
+    index("carried_dm_blocks_cpr_hash_idx").on(t.cprHash),
+    index("carried_dm_blocks_blocker_id_idx").on(t.blockerId),
+    check("carried_dm_blocks_hash_check", sql`${t.mitidHash} IS NOT NULL OR ${t.cprHash} IS NOT NULL`),
+  ],
+);
+
+/**
  * WHICH ACCOUNT EACH MITID IDENTITY IS BOUND TO (drizzle/0193, 0198).
  *
  * A MitID never moves between accounts: binding an identity whose row names

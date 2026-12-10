@@ -9,6 +9,7 @@ import { currentLinearClient } from "../feedback/linear.ts";
 import { withData, type DataContext } from "../../data/context.ts";
 import {
   authRepo,
+  bannedIdentitiesRepo,
   botTracesRepo,
   supportActionsRepo,
   contentRepo,
@@ -2252,6 +2253,7 @@ export async function runPurgeExpiredDataJob(
   botTraces: number;
   emailBatches: number;
   mitidBindings: number;
+  carriedBans: number;
 }> {
   const inviteeCutoff = new Date(now.getTime() - EVENT_INVITEE_RETENTION_DAYS * 86_400_000);
   const cutoff = new Date(now.getTime() - LOGIN_DATA_RETENTION_DAYS * 86_400_000);
@@ -2332,6 +2334,10 @@ export async function runPurgeExpiredDataJob(
         new Date(now.getTime() - supportActionsRepo.MITID_BINDING_KEPT_DAYS * 86_400_000),
         batchSize,
       ),
+    ),
+    // drizzle/0199: a timed group ban kept past its account's own deletion ends.
+    carriedBans: await drain((ctx) =>
+      bannedIdentitiesRepo.deleteEndedCarriedBansForJob(ctx, now, batchSize),
     ),
   };
 
