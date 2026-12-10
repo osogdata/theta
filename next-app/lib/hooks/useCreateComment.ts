@@ -7,6 +7,7 @@ import type { Comment, CreateCommentInput } from "@theta/api-client";
 import { createComment } from "@/lib/api/posts";
 import { optimisticAttachments, optimisticPublishedAt } from "@/lib/attachments";
 import type { Attachment as TrayAttachment } from "@/lib/postRaw";
+import type { MentionLabels } from "@/lib/richText/editorDom";
 import {
   dropLocalComment,
   placeInThread,
@@ -49,6 +50,8 @@ export interface NewComment {
    * placeholder cannot read them off the hook afterwards.
    */
   trayAttachments?: TrayAttachment[];
+  /** Not sent: the names the editor's chips showed, so the placeholder draws `@[id]` as one. */
+  mentionLabels?: MentionLabels;
   isAnonymous?: boolean;
   /**
    * OSO-1663: the writer wrote this anonymous post. Not sent: it only lets the
@@ -105,7 +108,7 @@ export function useCreateComment({
       // placeholder with a thread that does not have it yet.
       await queryClient.cancelQueries({ queryKey: key });
       if (!currentUser) return { tempId: null };
-      const bodyHtml = placeholderHtml(vars.bodyMarkdown);
+      const bodyHtml = placeholderHtml(vars.bodyMarkdown, vars.mentionLabels);
 
       const tempId = -Date.now();
       rememberLocalComment(rootPostId, tempId);
@@ -150,7 +153,7 @@ export function useCreateComment({
  * first comment box mounts, and never waited for: sending a comment does not
  * hang on a slow or stalled chunk.
  */
-let formatter: ((raw: string) => string) | null = null;
+let formatter: ((raw: string, labels?: MentionLabels) => string) | null = null;
 let formatterRequested = false;
 
 function loadFormatter(): void {
@@ -171,8 +174,8 @@ function loadFormatter(): void {
  * The placeholder's body: the text formatted as the server will format it, or,
  * while the formatter has not loaded, the text as typed with its tags defused.
  */
-function placeholderHtml(raw: string): string {
-  return formatter ? formatter(raw) : `<p>${raw.replace(/</g, "&lt;")}</p>`;
+function placeholderHtml(raw: string, labels?: MentionLabels): string {
+  return formatter ? formatter(raw, labels) : `<p>${raw.replace(/</g, "&lt;")}</p>`;
 }
 
 /**

@@ -32,8 +32,6 @@ export default defineMessages({
     failed: "Det lykkedes ikke. Prøv igen.",
     youWereRemoved: "Arrangørerne har fjernet dig fra begivenheden, så du kan ikke tilmelde dig.",
     findAttendee: "Find en deltager",
-    noGroup: "Ingen gruppe. Det er din personlige begivenhed.",
-    moveToGroup: "Flyt til en gruppe",
     moveNote:
       "Det kan ikke fortrydes. Begivenheden og diskussionen kommer ind i gruppen. Deltagere, der ikke er medlemmer, kan kun blive ved med at se den, hvis gruppen tillader offentlige opslag.",
   },
@@ -63,8 +61,6 @@ export default defineMessages({
     failed: "That didn't work. Try again.",
     youWereRemoved: "The organisers have removed you from this event, so you can't sign up.",
     findAttendee: "Find someone attending",
-    noGroup: "No group. This is your personal event.",
-    moveToGroup: "Move to a group",
     moveNote:
       "This can't be undone. The event and its discussion move into the group. People attending who aren't members can only keep seeing it if the group allows public posts.",
   },
@@ -96,15 +92,13 @@ export default defineMessages({
     failed: "Iluatsinngilaq. Misileeqqigit.",
     youWereRemoved: "Aaqqissuussisut pisussamit peerpaatsit, taamaattumik nalunaarsinnaanngilatit.",
     findAttendee: "Peqataasumik ujarlerit",
-    noGroup: "Eqimattaqanngilaq. Pisussaq namminerisaavoq.",
-    moveToGroup: "Eqimattamut nuuguk",
     moveNote:
       "Utertinneqarsinnaanngilaq. Pisussaq oqallinnerlu eqimattamut nuunneqassapput. Peqataasut ilaasortaanngitsut eqimattap saqqummersitsinissamut ammaffigineqarnerani kisimi takusinnaajuassavaat.",
   },
   // Greenlandic not yet reviewed: shown in Danish.
   klPending: [
     "eventType", "eventTypeInfo", "failed", "findAttendee", "groupEvent", "groupEventExplained", "groupSearch",
-    "linkOnly", "moveNote", "moveToGroup", "noGroup", "noneRemoved", "personal", "personalExplained", "removeBody", "removeFromEvent", "removeNamed",
+    "linkOnly", "moveNote", "noneRemoved", "personal", "personalExplained", "removeBody", "removeFromEvent", "removeNamed",
     "removeTitle", "removedTab", "removing", "showOnTheta", "undo", "undoNamed", "visibility",
     "visibilityNote", "youWereRemoved",
   ],

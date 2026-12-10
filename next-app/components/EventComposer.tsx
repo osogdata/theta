@@ -150,7 +150,7 @@ interface FormValues extends EndFields {
  * their mind about warns on close exactly like anything else they typed.
  */
 
-type EventComposerSection = "info" | "details" | "groups" | "cover";
+type EventComposerSection = "info" | "details" | "cover";
 export interface EventDraft {
   title?: string;
   description?: string;
@@ -215,8 +215,8 @@ export function EventComposer({
    *
    * ONE PART OF AN EVENT, EDITED WHERE IT STANDS (Thea, 2026-10-07: no
    * "Redigér" dialog — the event page edits in place, as the profile does):
-   * `info` the card's lines (title, time, place, its link, seats, public),
-   * `details` the description, `groups` the groups, `cover` a "Skift cover"
+   * `info` the card's lines (title, time, place, its link, seats, public)
+   * and, for its organisers, its groups, `details` the description, `cover` a "Skift cover"
    * button that saves the cropped picture at once. The same form and the same
    * save — a PATCH of only what changed — as the whole composer.
    */
@@ -224,7 +224,6 @@ export function EventComposer({
 }) {
   const t = useT(m);
   const tc = useT(common);
-  const tGroupless = useT(grouplessMessages);
   const ta = useT(attendanceMessages);
   const locale = useLocale();
   const upload = useUpload();
@@ -249,8 +248,6 @@ export function EventComposer({
   // proposal, and nothing should be able to overwrite a live row's own values
   // with a link's query string.
   const initialStart = toLocalDatetime(editEvent?.startsAt ?? draft?.startsAt);
-  /** A groupless event's groups card: its organiser moving it into a group, for good (OSO-1643). */
-  const movingIntoGroup = editEvent?.groupless === true && section === "groups";
   const initial: FormValues = {
     title: editEvent?.title ?? draft?.title ?? "",
     description: editEvent?.description ?? draft?.description ?? "",
@@ -272,7 +269,7 @@ export function EventComposer({
     openSignup: editEvent?.openSignup ?? false,
     signupGroupId: editEvent?.signupGroup?.id ?? null,
     hostGroupId: editEvent?.hostGroup?.id ?? null,
-    groupless: movingIntoGroup ? false : (editEvent?.groupless ?? defaultGroupless),
+    groupless: editEvent?.groupless ?? defaultGroupless,
     listed: editEvent?.listed ?? false,
     coverUrl: editEvent?.coverUrl ?? "",
     inviteOnly: editEvent?.inviteOnly ?? false,
@@ -608,7 +605,10 @@ export function EventComposer({
    * The server names its refusals; this prints the one it sent.
    */
   function reportSaveError(err: unknown) {
-    if (err instanceof ThetaError && err.fields.some((f) => ADVANCED_FIELDS.has(f.path))) setAdvancedChoice(true);
+    // An edit's groups are not in Avanceret but in their own search.
+    if (err instanceof ThetaError && err.fields.some((f) => ADVANCED_FIELDS.has(f.path) && !(isEdit && f.path === "groupIds"))) {
+      setAdvancedChoice(true);
+    }
     const pin = pinProblem(err).pin;
     setPinError(pin);
     if (pin === undefined) setError(errorText(err, t.saveFailed));
@@ -880,10 +880,16 @@ export function EventComposer({
     // OSO-1643: a groupless event's only say over where it shows is "Vis på
     // Theta"; its groups, organizing group, publicity and sign-up are fixed,
     // and the server answers 422 to any of them, so none is named.
-    if (editEvent.groupless && form.listed !== editEvent.listed) patch.listed = form.listed;
+    // A group picked for it in "Redigér begivenhed" moves it in, for good:
+    // `listed` goes with the move (true alongside one is a 422).
+    const moving = editEvent.groupless && form.groupIds.length > 0;
+    if (editEvent.groupless && !moving && form.listed !== editEvent.listed) patch.listed = form.listed;
+    // The groups against what the form OPENED with, not the live event: the
+    // page refetches under an open "Redigér begivenhed", and a title saved
+    // there must not put back groups somebody else has changed since.
     const placed = !editEvent.groupless;
-    if (placed && form.hostGroupId !== (editEvent.hostGroup?.id ?? null)) patch.hostGroupId = form.hostGroupId;
-    const before = editEvent.groups.map((g) => g.id);
+    if (placed && form.hostGroupId !== baseline.hostGroupId) patch.hostGroupId = form.hostGroupId;
+    const before = baseline.groupIds;
     if (
       placed &&
       (before.length !== form.groupIds.length || before.some((id) => !form.groupIds.includes(id)))
@@ -892,7 +898,7 @@ export function EventComposer({
     }
     // Moving it in names only the groups and, if chosen, the organizing group:
     // the server keeps it public with open sign-up where the group allows it.
-    if (movingIntoGroup) {
+    if (moving) {
       patch.groupIds = form.groupIds;
       if (form.hostGroupId != null) patch.hostGroupId = form.hostGroupId;
     }
@@ -1135,6 +1141,24 @@ export function EventComposer({
     setGroups([id, ...form.groupIds.slice(1).filter((g) => g !== id)], {
       hostGroupId: form.hostGroupId != null && administers(myGroups, id) ? id : null,
       groupless: false,
+    });
+  }
+
+  /**
+   * "REDIGÉR BEGIVENHED"'S ONE GROUP SEARCH: all the event's groups, the first
+   * the Arrangør. "Vises som" the group follows a new first group as
+   * `setArranger`'s does. A personal event stays one until a group is picked.
+   */
+  function setEditGroups(ids: Group["id"][]) {
+    const first = ids[0];
+    setGroups(ids, {
+      hostGroupId:
+        first === form.groupIds[0]
+          ? form.hostGroupId
+          : form.hostGroupId != null && first !== undefined && administers(myGroups, first)
+            ? first
+            : null,
+      groupless: !!editEvent?.groupless && ids.length === 0,
     });
   }
 
@@ -1660,8 +1684,8 @@ export function EventComposer({
   /**
    * "AVANCERET": what most events leave alone, folded away (see
    * `advancedOpen`). Åbent link — who can open and sign up; the co-organizing
-   * groups (the whole form only: on the event page they are the groups
-   * card's); and the invitation. On an event that already is invite-only the
+   * groups (the whole form only: an edit has them in its one group search,
+   * `OrganizerField`); and the invitation. On an event that already is invite-only the
    * list is the server's, diffed and saved on its own button; otherwise it is
    * typed into the form and sent once the event is saved.
    */
@@ -1671,7 +1695,8 @@ export function EventComposer({
   );
   const advancedField = (
     <AdvancedSection open={advancedOpen} onToggle={() => setAdvancedChoice(!advancedOpen)} heading={!section}>
-      {form.groupless ? (
+      {/* An edit's by the event as saved: one being moved into a group is not public by these switches. */}
+      {(editEvent ? editEvent.groupless : form.groupless) ? (
         // Public with open sign-up, always; in the whole form "Vis på Theta" is under the Arrangør.
         <div className="space-y-3">
           {section && listedField}
@@ -1685,8 +1710,8 @@ export function EventComposer({
         {capacityField}
       </div>
       )}
-      {/* In the whole form its parts are spaced apart, in a band of their own. */}
-      {!section && !form.groupless && (
+      {/* A new event's whole form, its parts spaced apart in a band of their own; an edit has them in `OrganizerField`. */}
+      {!isEdit && !form.groupless && (
         <div className="space-y-2">
           {subHeading(t.coGroupsHeading)}
           {coGroupsField}
@@ -1757,6 +1782,8 @@ export function EventComposer({
     <OrganizerField
       groupId={form.groupIds[0]}
       onGroupChange={setArranger}
+      groupIds={form.groupIds}
+      onGroupsChange={setEditGroups}
       hostGroupId={form.hostGroupId}
       onHostChange={(hostGroupId) => set({ hostGroupId })}
       myGroups={myGroups}
@@ -1765,7 +1792,9 @@ export function EventComposer({
       // "You are in no groups" is not true while they load or could not be read.
       emptyText={groupsMessage ?? t.noGroupsYet}
       missingText={showMissing && missing.group ? t.organizerMissing : undefined}
-      // "+ Ny gruppe" (OSO-1385), once the reader's groups are read.
+      // "+ Ny gruppe" (OSO-1385), once the reader's groups are read. On an
+      // edit the group made becomes the Arrangør (`setArranger`): a personal
+      // event's organiser in no group yet can still move it into one.
       canCreateGroup={groupsMessage === null}
       // No ✕ while co-organizing groups are there: one would take the Arrangør's place, and the next pick its own.
       onClear={form.groupIds.length > 1 ? undefined : () => setGroups([], { hostGroupId: null })}
@@ -1917,24 +1946,17 @@ export function EventComposer({
             {titleField}
             {datesField}
             {placeField}
+            {/* Which groups hold it is its organisers' call: the server takes
+                `groupIds` only with `can.manageEditors` (OSO-1228). */}
+            {editEvent?.can.manageEditors && organizerField}
             {/* Added and removed at once, not with Gem (OSO-1228). */}
             {editEvent?.can.manageEditors && <EventEditorsField event={editEvent} myGroups={myGroups} />}
             {advancedField}
           </>
-        ) : section === "details" ? (
+        ) : (
           <>
             {descriptionField}
             {faqField}
-          </>
-        ) : (
-          // The groups card holds who organizes it too (OSO-1488): the Arrangør is one of the groups.
-          <>
-            {organizerField}
-            <div className="space-y-2">
-              {subHeading(t.coGroupsHeading)}
-              {coGroupsField}
-            </div>
-            {movingIntoGroup && <p className="text-sm text-muted-foreground">{tGroupless.moveNote}</p>}
           </>
         )}
         {footer}
@@ -1964,9 +1986,8 @@ export function EventComposer({
  * names only its own fields.
  */
 const SECTION_FIELDS: Record<NonNullable<EventComposerSection>, (keyof UpdateEventInput)[]> = {
-  info: ["title", "startsAt", "endsAt", "location", "locationUrl", "point", "address", "capacity", "isPrivate", "isPublic", "openSignup", "signupGroupId", "inviteOnly", "requestQuestion", "listed"],
+  info: ["title", "startsAt", "endsAt", "location", "locationUrl", "point", "address", "capacity", "isPrivate", "isPublic", "openSignup", "signupGroupId", "inviteOnly", "requestQuestion", "listed", "groupIds", "hostGroupId"],
   details: ["description", "faq"],
-  groups: ["groupIds", "hostGroupId", "isPrivate", "isPublic"],
   cover: ["coverUploadId"],
 };
 

@@ -15,7 +15,6 @@ import grouplessMessages from "@/lib/i18n/messages/grouplessEvents";
 import { Avatar } from "./ui/Avatar";
 import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
-import { Select } from "./ui/Select";
 import { Dialog, DialogBody, DialogHeader, DialogTitle } from "./ui/Dialog";
 import { CreateSubGroupForm } from "./SubGroups";
 import { GroupPicker } from "./GroupPicker";
@@ -44,12 +43,17 @@ export function administers(myGroups: Group[], groupId: Group["id"] | null | und
  * `canCreateGroup` adds "+ Ny gruppe" (OSO-1385): groups stay required, so the
  * field makes one in place, in a dialog over the form, and chooses it.
  *
- * A new event searches for it (OSO-1714): a pick takes the old one's place, as
- * the select's did, and ✕ empties it. An edit keeps the select.
+ * A new event searches for it (OSO-1714): a pick takes the old one's place,
+ * and ✕ empties it. An edit (`editEvent`, "Redigér begivenhed") has ONE search
+ * for all its groups, `groupIds`, the first the Arrangør: past the first only
+ * groups the reader administers, as the new event's "Medarrangør-grupper".
+ * A group the reader is not in, or the Arrangør when locked, has no ✕.
  */
 export function OrganizerField({
   groupId,
   onGroupChange,
+  groupIds = [],
+  onGroupsChange,
   hostGroupId,
   onHostChange,
   myGroups,
@@ -62,6 +66,9 @@ export function OrganizerField({
 }: {
   groupId: Group["id"] | undefined;
   onGroupChange: (id: Group["id"]) => void;
+  /** An edit's groups, `groupId` first, and their change. */
+  groupIds?: Group["id"][];
+  onGroupsChange?: (ids: Group["id"][]) => void;
   hostGroupId: Group["id"] | null;
   onHostChange: (value: Group["id"] | null) => void;
   myGroups: Group[];
@@ -110,12 +117,17 @@ export function OrganizerField({
   const lockedName = editEvent?.hostGroup?.id === hostGroupId ? editEvent?.hostGroup?.name : undefined;
   const missingId = `${id}-missing`;
   const labelId = `${id}-label`;
+  const helpId = `${id}-groups-help`;
+  const moveId = `${id}-move`;
+  /** A personal event with a group picked: it moves into it on save. */
+  const moving = !!editEvent?.groupless && groupIds.length > 0;
 
   return (
     <div className="space-y-2">
       <div>
         <label id={labelId} htmlFor="event-host-group" className="block text-xs font-medium text-muted-foreground mb-1">
-          {t.organizerRequired}
+          {/* A group event's groups are required; a personal event's are its move. */}
+          {editEvent?.groupless ? t.organizedBy : t.organizerRequired}
         </label>
         {myGroups.length === 0 && !foreign ? (
           <p className="text-sm text-subtle-foreground">{emptyText}</p>
@@ -139,27 +151,31 @@ export function OrganizerField({
             describedBy={missingText ? missingId : undefined}
           />
         ) : (
-          <Select
+          <GroupPicker
             id="event-host-group"
-            value={groupId ?? ""}
-            disabled={locked || !!foreign}
-            onChange={(e) => {
-              setPending(null);
-              onGroupChange(Number(e.target.value) as Group["id"]);
-            }}
-            aria-invalid={missingText ? true : undefined}
-            aria-describedby={missingText ? missingId : undefined}
-          >
-            <option value="" disabled>
-              {te.chooseGroup}
-            </option>
-            {myGroups.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
-            ))}
-            {foreign && <option value={foreign.id}>{foreign.name}</option>}
-          </Select>
+            label={tGroupless.groupSearch}
+            labelledBy={labelId}
+            options={myGroups}
+            value={groupIds}
+            onChange={(ids) => onGroupsChange?.(ids)}
+            named={editEvent.groups}
+            fixed={(g) => !myGroups.some((mine) => mine.id === g) || (locked && g === groupId)}
+            // The first is the Arrangør, any of the reader's groups; the rest are groups they administer.
+            disabledReason={(g) => (groupIds.length > 0 && !administers(myGroups, g.id) ? te.coGroupsOnlyAdmin : null)}
+            invalid={!!missingText}
+            describedBy={[helpId, moving && moveId, missingText && missingId].filter(Boolean).join(" ")}
+          />
+        )}
+        {editEvent && (
+          <p id={helpId} className="mt-1 text-xs text-subtle-foreground">
+            {t.groupsHelp}
+          </p>
+        )}
+        {/* A personal event with a group picked moves into it on save, for good (OSO-1643). */}
+        {moving && (
+          <p id={moveId} role="status" className="mt-1 text-sm text-muted-foreground">
+            {tGroupless.moveNote}
+          </p>
         )}
         {/* A button, not an option in the select: arrowing through a select picks as it goes (Chrome, Firefox on Windows and Linux). */}
         {canCreateGroup && !locked && !foreign && (

@@ -340,6 +340,8 @@ describe("covers", () => {
       contentRemovedByTheta: null,
       groupContentRemovedByTheta: null,
       contentReportResolved: null,
+      // A message from Theta: no group, no cover.
+      thetaMessage: null,
       // OSO-1643: a groupless event's discussion; the event's cover, never the host group's.
       eventPost: "event",
       // drizzle/0194: bell only, never pushed.

@@ -657,25 +657,20 @@ describe("what bounds the mail path's latency", () => {
    * `theta.mail` avg 1.28 s / max 4.35 s of WAIT against 0.006 s of run.
    * Activation mail is sent while a person watches a signup form, so both
    * queues are worked in a pool (OSO-948), polled every second when empty.
-   * the notification mail eight at a time per queue, one member's runs
-   * in order;
+   * the notification mail eight at a time, one member's runs in order;
    * `theta.mail` a Resend batch, with one recipient's mails kept in order
    * (`serializeBy`) and the urgent kinds fetched first (`URGENT_MAIL_KINDS`).
    */
   it("works both mail queues in a pool polled every second, transactional mail a batch at a time", () => {
-    for (const queue of [QUEUES.mail, QUEUES.email]) {
+    for (const queue of [QUEUES.mail, QUEUES.emailFlush]) {
       expect(WORK_OPTIONS[queue]).toBeUndefined();
       expect(POOLS[queue]).toMatchObject({ idleMs: 1_000 });
     }
     // A full Resend batch in flight: the transport, not the pool, keeps the
     // request rate under Resend's 10/s (ResendBatchTransport).
     expect(POOLS[QUEUES.mail]!.concurrency).toBe(ResendBatchTransport.MAX_BATCH);
-    // Eight per queue; the old one only while it drains.
     expect(POOLS[QUEUES.emailFlush]).toMatchObject({ concurrency: 8, idleMs: 1_000 });
-    expect(POOLS[QUEUES.email]).toMatchObject({ concurrency: 8 });
-    for (const queue of [QUEUES.emailFlush, QUEUES.email]) {
-      expect(POOLS[queue]!.serializeBy?.({ userId: 7 })).toBe("7");
-    }
+    expect(POOLS[QUEUES.emailFlush]!.serializeBy?.({ userId: 7 })).toBe("7");
   });
 
   /**
@@ -707,7 +702,7 @@ describe("what bounds the mail path's latency", () => {
     expect(options.connectionTimeout).toBe(10_000);
     expect(options.greetingTimeout).toBe(10_000);
     expect(options.socketTimeout).toBe(30_000);
-    // One connection per queue that sends: theta.mail, theta.email, digest.
+    // Sized for the senders of 2026-11; see the comment on the option.
     expect(options).toMatchObject({ pool: true, maxConnections: 5 });
     expect(options.requireTLS).toBe(true);
     expect(options.auth).toEqual({ user: "resend", pass: "key" });

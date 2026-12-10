@@ -9,7 +9,7 @@
 -- post card) does not. No exception for the group's admins or the chat's
 -- creator: who never wrote is in a room they never chose, whatever their role.
 --
--- Each person whose seat is taken gets ONE bell row per chat (type 1038,
+-- Each person whose seat is taken gets ONE bell row per chat (type 1039,
 -- `groupChatOptIn`): "Chatten i <gruppe> er nu frivillig. Deltag igen, når du
 -- vil.", linking to the group's chat tab. Bell only: written here, never by
 -- `notify()`, so nothing is pushed or mailed (`pushed_at` stays NULL, no job
@@ -91,7 +91,7 @@ AS $$
     RETURNING cp.user_id, cp.conversation_id, c.group_id, u.deleted_at, cp.state
   ), told AS (
     INSERT INTO notifications (user_id, notification_type, group_id, data, in_bell)
-    SELECT r.user_id, 1038, r.group_id,
+    SELECT r.user_id, 1039, r.group_id,
            jsonb_build_object('conversation_id', r.conversation_id), true
       FROM removed r
       JOIN groups g ON g.id = r.group_id AND g.deleted_at IS NULL

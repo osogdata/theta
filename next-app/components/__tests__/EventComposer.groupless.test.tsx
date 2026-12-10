@@ -408,6 +408,7 @@ const grouplessEvent = {
   discussionGroupId: null,
   groupless: true,
   listed: false,
+  editors: [],
   can: { manageAttendance: false, manageEditors: false },
 };
 
@@ -434,29 +435,37 @@ describe("EventComposer — editing an event with no group (OSO-1643)", () => {
     expect(showOnTheta()).toHaveAttribute("aria-checked", "true");
   });
 
-  it("moves it into a group from the groups card, for good, naming only the group", async () => {
+  const mine = { ...grouplessEvent, can: { manageAttendance: false, manageEditors: true } };
+
+  it("moves it into a group from Redigér begivenhed, for good, naming only the group", async () => {
     const onClose = vi.fn();
-    const mine = { ...grouplessEvent, can: { manageAttendance: false, manageEditors: true } };
-    render(<EventComposer open section="groups" onClose={onClose} editEvent={mine as never} />, { wrapper });
-    expect(screen.getByText(/Det kan ikke fortrydes\./)).toBeInTheDocument();
-    fireEvent.change(organizer(), { target: { value: "10" } });
+    render(<EventComposer open section="info" onClose={onClose} editEvent={mine as never} />, { wrapper });
+    expect(screen.queryByText(/Det kan ikke fortrydes\./)).toBeNull();
+    // "Vis på Theta" chosen first goes with the move: true alongside one is a 422.
+    fireEvent.click(screen.getByRole("button", { name: "Avanceret" }));
+    fireEvent.click(showOnTheta());
+    const search = screen.getByRole("combobox", { name: "Arrangeret af" });
+    fireEvent.focus(search);
+    fireEvent.click(within(screen.getByRole("listbox", { name: "Forslag" })).getByRole("option", { name: /^Alfa/ }));
+    // Read out with the search the focus is still in, not only shown.
+    expect(search).toHaveAccessibleDescription(expect.stringContaining("Det kan ikke fortrydes."));
+    expect(screen.queryByRole("radio", { name: "Vis på Theta" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Gem ændringer" }));
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(patched).toEqual({ groupIds: [10] });
   });
 
-  it("is not offered to a group event, which stays in its groups", () => {
-    const groupEvent = {
-      ...grouplessEvent,
-      groups: [{ id: 10, slug: "alfa", name: "Alfa" }],
-      groupless: false,
-      isPublic: false,
-      openSignup: false,
-      can: { manageAttendance: false, manageEditors: true },
-    };
-    render(<EventComposer open section="groups" onClose={vi.fn()} editEvent={groupEvent as never} />, { wrapper });
-    expect(within(organizer()).queryByRole("option", { name: "Ingen gruppe" })).toBeNull();
-    expect(screen.queryByRole("radiogroup", { name: "Begivenhedstype" })).toBeNull();
+  it("stays personal with no group picked: a save names no group, and no note warns of a move", async () => {
+    const onClose = vi.fn();
+    render(<EventComposer open section="info" onClose={onClose} editEvent={mine as never} />, { wrapper });
+    // Not required here: a personal event's groups are its move.
+    expect(screen.getByRole("combobox", { name: "Arrangeret af" })).toBeInTheDocument();
+    expect(screen.queryByText(/Det kan ikke fortrydes\./)).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText("Hvad hedder begivenheden?"), { target: { value: "Bytte-marked" } });
+    fireEvent.click(screen.getByRole("button", { name: "Gem ændringer" }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(patched).toEqual({ title: "Bytte-marked" });
   });
 });

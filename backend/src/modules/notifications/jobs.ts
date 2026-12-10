@@ -782,8 +782,7 @@ export async function runEmailJob(
   data: { userId: number },
 ): Promise<EmailJobResult> {
   const nothing: EmailJobResult = { queued: 0, mailed: 0, dropped: 0 };
-  // Always onto `emailFlush`, also from a run of the old per-notification
-  // queue. This run is active, so its own job does not hold the slot; a job
+  // This run is active, so its own job does not hold the member's slot; a job
   // already waiting for the member does, and may be queued for later (a
   // notification since this run's take waits an hour). `pullEarlier` moves
   // that one up instead, so a one-minute retry stays a one-minute retry.
@@ -2526,7 +2525,6 @@ export const HANDLERS: Record<
     runPushSummarySendJob(data as unknown as PushSummarySendJobData),
   [QUEUES.badgeSync]: (data) => runBadgeSyncJob(data as unknown as { userId: number }),
   [QUEUES.emailFlush]: (data) => runEmailJob(data as unknown as { userId: number }),
-  [QUEUES.email]: (data) => runEmailJob(data as unknown as { userId: number }),
   [QUEUES.emailFlushSweep]: () => runEmailFlushSweepJob(),
   [QUEUES.mail]: (data) => runMailJob(data),
   [QUEUES.digest]: () => runDigestJob(),

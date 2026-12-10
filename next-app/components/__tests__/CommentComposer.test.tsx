@@ -243,3 +243,40 @@ describe("CommentComposer — the reply @-tag", () => {
     expect(body!.bodyMarkdown).toBe("@[3] ja tak");
   });
 });
+
+/**
+ * THE REPLY IS SHOWN ONCE WHILE IT IS SENT (2026-12-09): the placeholder in
+ * the thread, not also the box still holding the same text. The box is hidden,
+ * not emptied, so a refusal brings it back with everything in it.
+ */
+describe("CommentComposer — while the reply is being sent", () => {
+  const box = () => document.querySelector(".theta-rich-text-input") as HTMLElement;
+  const root = () => box().closest("form")!.parentElement!;
+
+  it("hides the box until the server answers", async () => {
+    server.use(http.post("/api/v1/posts/:id/comments", () => new Promise<never>(() => {})));
+    renderComposer();
+    box().textContent = "ja tak";
+    fireEvent.input(box());
+    fireEvent.click(screen.getByLabelText("Send svar"));
+
+    await waitFor(() => expect(root()).toHaveClass("hidden"));
+    expect(box().textContent).toBe("ja tak");
+  });
+
+  it("brings it back, with the text, when the reply is refused", async () => {
+    server.use(
+      http.post("/api/v1/posts/:id/comments", () =>
+        HttpResponse.json({ error: { code: "internal", message: "nej" }, meta }, { status: 500 }),
+      ),
+    );
+    renderComposer();
+    box().textContent = "ja tak";
+    fireEvent.input(box());
+    fireEvent.click(screen.getByLabelText("Send svar"));
+
+    await screen.findByRole("alert");
+    expect(root()).not.toHaveClass("hidden");
+    expect(box().textContent).toBe("ja tak");
+  });
+});

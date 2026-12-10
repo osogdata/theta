@@ -119,17 +119,14 @@ export default function EventDetailClient({
   const otherShown = showRequests || showRemoved;
   const tGroupless = useT(grouplessMessages);
   // Which part of the event is being edited in place, if any (one at a time).
-  // `?rediger=info|details|groups` opens on that part: the app's own event
-  // screen sends its edit buttons here, and when the part is saved or left
-  // the app's screen closes again (`close`) — a browser just stays.
+  // `?rediger=info|details` opens on that part: the app's own event screen
+  // sends its edit buttons here, and when the part is saved or left the app's
+  // screen closes again (`close`) — a browser just stays. An older app build's
+  // `?rediger=groups` opens "info", where the groups are edited now.
   const asked = useSearchParams().get("rediger");
-  const [editingPart, setEditing] = useState<"info" | "details" | "groups" | null>(
-    asked === "info" || asked === "details" || asked === "groups" ? asked : null,
+  const [editing, setEditing] = useState<"info" | "details" | null>(
+    asked === "info" || asked === "groups" ? "info" : asked === "details" ? "details" : null,
   );
-  // The groups are the organizers' (OSO-1228). An older app build still sends
-  // a co-editor to `?rediger=groups`: that is nothing being edited, so the
-  // parts they may edit keep their buttons.
-  const editing = editingPart === "groups" && !event?.can.manageEditors ? null : editingPart;
   const stopEditing = () => {
     setEditing(null);
     if (asked) postNative("close", { type: "close" });
@@ -661,30 +658,11 @@ export default function EventDetailClient({
         </Card>
       )}
 
-      {/* An event with no group (OSO-1643) is in none: the card is for its
-          organiser alone, to move it into one, for good. */}
-      {(!event.groupless || event.can.manageEditors) && (
+      {/* An event with no group (OSO-1643) is in none: no card for them. Its
+          groups are edited in "Redigér begivenhed", by its organisers. */}
+      {!event.groupless && (
       <Card className="p-4 sm:p-6">
-        <div className="flex items-center justify-between gap-3 mb-3 min-h-9">
-          <h2 className="font-bold text-foreground">{t.groups}</h2>
-          {/* Which groups hold the event is the organizers' call, not a
-              co-editor's: the server takes `groupIds` only with
-              `can.manageEditors` (OSO-1228). */}
-          {event.can.manageEditors && editing === null && (
-            event.groupless ? (
-              <Button size="md" variant="outline" onClick={() => setEditing("groups")}>
-                {tGroupless.moveToGroup}
-              </Button>
-            ) : (
-              <EditButton label={t.editGroups} onClick={() => setEditing("groups")} />
-            )
-          )}
-        </div>
-        {editing === "groups" ? (
-          <EventComposer open section="groups" editEvent={event} onClose={stopEditing} />
-        ) : event.groupless ? (
-          <p className="text-sm text-muted-foreground">{tGroupless.noGroup}</p>
-        ) : (
+        <h2 className="font-bold text-foreground mb-3">{t.groups}</h2>
         <div className="flex flex-wrap gap-2">
           {event.groups.map((g) => (
             <Link
@@ -702,7 +680,6 @@ export default function EventDetailClient({
             </Link>
           ))}
         </div>
-        )}
       </Card>
       )}
 
