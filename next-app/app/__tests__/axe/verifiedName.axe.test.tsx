@@ -24,7 +24,7 @@ describe("axe: verified person and confirmed name", () => {
           Anna Larsen <NameBadge nameVerified />
         </h1>
         <VerificationBadges
-          person={{ mitIdVerifiedAt: "2026-01-01T00:00:00Z", verifiedName: { legalName: "Anna Marie Larsen", source: "mitid" } }}
+          person={{ mitIdVerifiedAt: "2026-01-01T00:00:00Z", verifiedName: { source: "mitid" } }}
         />
       </div>,
     );

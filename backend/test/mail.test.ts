@@ -22,7 +22,6 @@ import {
   buildEmailChangeCodeEmail,
   buildEmailChangedEmail,
   buildNameChangedEmail,
-  buildMitidMovedEmail,
   buildTwoStepEmail,
   buildEventSignupEmail,
   buildContentRemovedEmail,
@@ -998,8 +997,6 @@ describe("templates", () => {
       // Mandatory verification's announcement (OSO-1577); its operator alert is in the morning mail above.
       buildVerificationAnnouncementEmail({ to: "a@x.test", date: "15. januar 2027" }),
       buildThetaVerifiedEmail({ to: "a@x.test", joined: ["G"], requested: [], created: [] }),
-      // A MitID verification moved to another account (OSO-1606): the notice to the one it left.
-      buildMitidMovedEmail({ to: "a@x.test" }),
       // Totrinsbekræftelse's family (OSO-2223), one template for every change.
       buildTwoStepEmail({ to: "a@x.test", change: { kind: "recoveryCodeUsed", left: 9 } }),
       // A name change, with its "Fortryd" link (drizzle/0197).

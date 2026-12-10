@@ -8,7 +8,7 @@ import { BadgePopover } from "./BadgePopover";
 import { BUTTON_EDGE } from "./ui/forcedColors";
 import { cn } from "./ui/cn";
 
-type VerifiedName = components["schemas"]["VerifiedName"];
+type VerifiedName = components["schemas"]["VerifiedNameBadge"];
 
 /** Where every badge's "Læs mere" goes: the user guide's part on verification. */
 export const VERIFICATION_GUIDE = "/om/brugervejledning#verificering";
@@ -85,9 +85,9 @@ export function NameBadge({ nameVerified, className }: { nameVerified: boolean |
 }
 
 /**
- * "Navn bekræftet" as a pill, on the profile and its hover card: the promise,
- * where the name came from, and the FULL legal name, which is shown nowhere
- * else.
+ * "Navn bekræftet" as a pill, on the profile and its hover card: the promise
+ * and where the name came from. Never the legal name: that is the owner's
+ * alone (2026-12-10).
  */
 export function NameConfirmedPill({ verifiedName, className }: { verifiedName: VerifiedName | null | undefined; className?: string }) {
   const t = useT(m);
@@ -110,7 +110,6 @@ export function NameConfirmedPill({ verifiedName, className }: { verifiedName: V
           </span>
           <span className="mt-1 block text-muted-foreground">{t.namePromise}</span>
           <span className="mt-1 block text-muted-foreground">{source}</span>
-          <span className="mt-1 block font-medium">{t.fullName(verifiedName.legalName)}</span>
           <ReadMore />
         </>
       }

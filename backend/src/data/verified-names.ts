@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { users, verifiedNames } from "../db/schema/index.ts";
 import { forgetSessionsOf } from "../auth/session-cache.ts";
 import { confirmEmailToken, findSpendableEmailToken, setUserName, type PreviousName } from "./auth.ts";
@@ -9,9 +9,11 @@ import { isValidPick, legalNameWords, namesOfPick, normaliseLegalName, pickOf } 
  * "NAVN BEKRÆFTET" (drizzle/0196). The person's legal name is kept only while
  * the confirmed name is on; their shown name is one of its words as the first
  * name and a LATER word as the last name, so a middle name may stand as the
- * last name and a second given name as the first. The rules of the 30-day
- * name wait (decision 2026-12-09): turning it on is free, re-picking counts,
- * turning it off counts.
+ * last name and a second given name as the first. The rules of the one free
+ * name change (drizzle/0198, decision 2026-12-10): turning it on is free,
+ * turning it off is free, putting a NEW legal name under it after MitID
+ * shows one is free, and re-picking other words of the same legal name
+ * spends the change.
  */
 
 export type VerifiedNameSource = "mitid" | "theta";
@@ -33,8 +35,9 @@ export async function verifiedNameOf(ctx: DataContext, userId: number): Promise<
 
 /**
  * Turn it on (or replace the legal name it stands on) and show the picked
- * words. No wait stamped: a name checked against an ID is not the free-text
- * change the wait is for. The caller has checked `isValidPick`.
+ * words. Free: a name checked against an ID is not the free-text change the
+ * count is for. The caller has checked `isValidPick`, and that a pick while
+ * it is on stands on a NEW legal name (`legalNameChanged`).
  */
 export async function turnOnVerifiedName(
   ctx: DataContext,
@@ -58,39 +61,34 @@ export async function turnOnVerifiedName(
 }
 
 /**
- * Show other words of the same legal name. Through `setUserName`, so the
- * 30-day wait applies as to any name change. `null`: the confirmed name is
- * not on, or the pick is not valid for it.
+ * Show other words of the same legal name. Through `setUserName`, so it
+ * spends the free name change as any name change does. `null`: the
+ * confirmed name is not on, or the pick is not valid for it.
  */
 export async function repickVerifiedName(
   ctx: DataContext,
   userId: number,
   keep: number[],
-  now: Date = new Date(),
-): Promise<null | { changed: boolean; previous?: PreviousName } | { availableAt: Date }> {
+): Promise<null | { changed: boolean; previous?: PreviousName } | { noChangesLeft: true }> {
   const current = await verifiedNameOf(ctx, userId);
   if (!current) return null;
   const words = legalNameWords(current.legalName);
   if (!isValidPick(words, keep)) return null;
-  const named = await setUserName(ctx, userId, namesOfPick(words, keep), now, {
+  const named = await setUserName(ctx, userId, namesOfPick(words, keep), {
     allowWhileVerified: true,
   });
   return "verifiedNameOn" in named ? { changed: false } : named;
 }
 
 /**
- * Turn it off: the legal name is deleted, the shown name stays as it is, and
- * the 30-day wait starts (it is the last step before free text). Answers the
- * name and the wait as they were, for the change's undo; `null` when it was
- * not on.
+ * Turn it off: the legal name is deleted and the shown name stays as it is,
+ * as free text from now on. Free: no change is spent. Answers the name and
+ * the count as they were, for the change's undo (which then gives nothing
+ * back); `null` when it was not on.
  */
-export async function turnOffVerifiedName(
-  ctx: DataContext,
-  userId: number,
-  now: Date = new Date(),
-): Promise<PreviousName | null> {
+export async function turnOffVerifiedName(ctx: DataContext, userId: number): Promise<PreviousName | null> {
   const [before] = await ctx.tx
-    .select({ firstName: users.firstName, lastName: users.lastName, nameChangedAt: users.nameChangedAt })
+    .select({ firstName: users.firstName, lastName: users.lastName, nameChangesLeft: users.nameChangesLeft })
     .from(users)
     .where(eq(users.id, userId))
     .for("update");
@@ -99,22 +97,23 @@ export async function turnOffVerifiedName(
     .where(eq(verifiedNames.userId, userId))
     .returning({ userId: verifiedNames.userId });
   if (gone.length === 0 || !before) return null;
-  await ctx.tx.update(users).set({ nameChangedAt: now }).where(eq(users.id, userId));
   forgetSessionsOf(ctx.tx, userId);
   return before;
 }
 
 /**
- * "FORTRYD" (drizzle/0197): spend a name change's undo link and put the name
- * and the wait back as they were before the change, so the change does not
- * count. `null`: the link is unknown, spent, expired, or its account gone.
+ * "FORTRYD" (drizzle/0197): spend a name change's undo link, put the name
+ * back as it was before the change, and give the change back: one more free
+ * change, never more than the account had before it (`prev_name_changes_left`,
+ * 0198), and never fewer than it has now (support may have given one since).
+ * `null`: the link is unknown, spent, expired, or its account gone.
  *
  * The legal name is not on the token (it is kept only while the confirmed
  * name is on), so the confirmed name is never turned back on here.
  * `verifiedNameOff`: the change undone was turning it off. That change left
- * the words as they were, so it is the one undo that finds them unchanged,
- * with the confirmed name still off; the page then says it can be turned on
- * again with MitID.
+ * the words as they were and spent nothing, so it is the one undo that finds
+ * them unchanged, with the confirmed name still off; the page then says it
+ * can be turned on again with MitID.
  *
  * While the confirmed name IS on (still on after a re-pick, or turned on
  * again since), only words of that legal name may be put back:
@@ -147,9 +146,15 @@ export async function undoNameChange(
   const verifiedNameOff =
     !current.nameVerified && same(current.firstName, previous.firstName) && same(current.lastName, previous.lastName);
 
+  const before = token.prevNameChangesLeft;
   await ctx.tx
     .update(users)
-    .set({ ...previous, nameChangedAt: token.prevNameChangedAt })
+    .set({
+      ...previous,
+      ...(before == null
+        ? {}
+        : { nameChangesLeft: sql`GREATEST(${users.nameChangesLeft}, LEAST(${users.nameChangesLeft} + 1, ${before}))` }),
+    })
     .where(eq(users.id, token.userId));
   forgetSessionsOf(ctx.tx, token.userId);
   return { userId: token.userId, ...previous, verifiedNameOff };

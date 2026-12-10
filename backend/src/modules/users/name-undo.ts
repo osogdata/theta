@@ -5,22 +5,21 @@ import { withLocale } from "../../lib/i18n.ts";
 import { nameUndoUrl } from "../auth/links.ts";
 import { mintEmailToken } from "../auth/tokens.ts";
 import { buildNameChangedEmail, sendEmailInTx, type MailLogger } from "../mail/index.ts";
-import { NAME_CHANGE_COOLDOWN_DAYS } from "../auth/name-cooldown.ts";
 
 /**
- * "FORTRYD" (drizzle/0197). A name change starts the 30-day wait, so a
- * prank from an open, signed-in browser used to stick for a month. Every
- * real change now mails the account a link that puts the previous name and
- * the wait back (`POST /name-changes/undo`); there is no confirmation step
- * before the change itself.
+ * "FORTRYD" (drizzle/0197). A name change spends the account's one free
+ * change (0198), so a prank from an open, signed-in browser would stick and
+ * spend it. Every real change now mails the account a link that puts the
+ * previous name back and gives the change back (`POST /name-changes/undo`);
+ * there is no confirmation step before the change itself.
  *
  * Called in the change's own transaction, after the write: the token and the
  * mail commit with the change or not at all. Only the newest mail's link
  * works, and it undoes the latest change, so the earlier ones are spent here.
  */
 
-/** How long the link works: as long as the wait it can lift. */
-export const NAME_UNDO_TTL_MS = NAME_CHANGE_COOLDOWN_DAYS * 86_400_000;
+/** How long the link works: 30 days, as the mail says. */
+export const NAME_UNDO_TTL_MS = 30 * 86_400_000;
 
 export async function mailNameUndo(
   ctx: DataContext,
@@ -39,7 +38,7 @@ export async function mailNameUndo(
     expiresAt: new Date(Date.now() + NAME_UNDO_TTL_MS),
     firstName: input.previous.firstName,
     lastName: input.previous.lastName,
-    prevNameChangedAt: input.previous.nameChangedAt,
+    prevNameChangesLeft: input.previous.nameChangesLeft,
   });
   const shown = (name: { firstName: string | null; lastName: string | null }) =>
     [name.firstName, name.lastName].map((half) => half?.trim()).filter(Boolean).join(" ");

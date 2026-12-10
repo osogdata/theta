@@ -58,8 +58,11 @@ export type Me = {
    * (src/verification/gate.ts). Optional: older servers omit it.
    */
   verification?: { isVerified: boolean; method: "mitid" | "theta" | null; requiredFrom: string | null; enforced: boolean };
-  /** A name already set may change once in 30 days: when the next change is allowed, null when it is now (optional: older servers omit it). */
-  nameChangeAvailableAt?: string | null;
+  /**
+   * How many more times a name already set may change (drizzle/0198): one free change per account, and
+   * support may give another. 0: the name fields are read-only. Optional: older servers omit it.
+   */
+  nameChangesLeft?: number;
   /**
    * "Navn bekræftet" (tier 2): the legal name, from MitID or typed by Theta from an ID, while the
    * person shows a confirmed name; null when off. Only on Me and the profile (optional: older servers omit it).

@@ -1001,6 +1001,285 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.carried_dm_blocks": {
+      "name": "carried_dm_blocks",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "byDefault",
+            "name": "carried_dm_blocks_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "mitid_hash": {
+          "name": "mitid_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cpr_hash": {
+          "name": "cpr_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "blocker_id": {
+          "name": "blocker_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "carried_dm_blocks_mitid_hash_idx": {
+          "name": "carried_dm_blocks_mitid_hash_idx",
+          "columns": [
+            {
+              "expression": "mitid_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "carried_dm_blocks_cpr_hash_idx": {
+          "name": "carried_dm_blocks_cpr_hash_idx",
+          "columns": [
+            {
+              "expression": "cpr_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "carried_dm_blocks_blocker_id_idx": {
+          "name": "carried_dm_blocks_blocker_id_idx",
+          "columns": [
+            {
+              "expression": "blocker_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "carried_dm_blocks_blocker_id_users_id_fk": {
+          "name": "carried_dm_blocks_blocker_id_users_id_fk",
+          "tableFrom": "carried_dm_blocks",
+          "tableTo": "users",
+          "columnsFrom": [
+            "blocker_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "carried_dm_blocks_hash_check": {
+          "name": "carried_dm_blocks_hash_check",
+          "value": "\"carried_dm_blocks\".\"mitid_hash\" IS NOT NULL OR \"carried_dm_blocks\".\"cpr_hash\" IS NOT NULL"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.carried_group_bans": {
+      "name": "carried_group_bans",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "byDefault",
+            "name": "carried_group_bans_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "mitid_hash": {
+          "name": "mitid_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cpr_hash": {
+          "name": "cpr_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "banned_until": {
+          "name": "banned_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ban_reason": {
+          "name": "ban_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "suspended_until": {
+          "name": "suspended_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "suspension_reason": {
+          "name": "suspension_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "carried_group_bans_mitid_hash_idx": {
+          "name": "carried_group_bans_mitid_hash_idx",
+          "columns": [
+            {
+              "expression": "mitid_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "carried_group_bans_cpr_hash_idx": {
+          "name": "carried_group_bans_cpr_hash_idx",
+          "columns": [
+            {
+              "expression": "cpr_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "carried_group_bans_group_id_idx": {
+          "name": "carried_group_bans_group_id_idx",
+          "columns": [
+            {
+              "expression": "group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "carried_group_bans_banned_until_idx": {
+          "name": "carried_group_bans_banned_until_idx",
+          "columns": [
+            {
+              "expression": "banned_until",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "carried_group_bans_group_id_groups_id_fk": {
+          "name": "carried_group_bans_group_id_groups_id_fk",
+          "tableFrom": "carried_group_bans",
+          "tableTo": "groups",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "carried_group_bans_hash_check": {
+          "name": "carried_group_bans_hash_check",
+          "value": "\"carried_group_bans\".\"mitid_hash\" IS NOT NULL OR \"carried_group_bans\".\"cpr_hash\" IS NOT NULL"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.connected_app_consents": {
       "name": "connected_app_consents",
       "schema": "",
@@ -2196,6 +2475,115 @@
         "conversations_name_shape": {
           "name": "conversations_name_shape",
           "value": "\"conversations\".\"name\" IS NULL OR \"conversations\".\"name\" LIKE 'dm1.%'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.cooldown_resets": {
+      "name": "cooldown_resets",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "byDefault",
+            "name": "cooldown_resets_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reset_by_id": {
+          "name": "reset_by_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "cooldown_resets_user_id_idx": {
+          "name": "cooldown_resets_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "cooldown_resets_user_id_users_id_fk": {
+          "name": "cooldown_resets_user_id_users_id_fk",
+          "tableFrom": "cooldown_resets",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "cooldown_resets_reset_by_id_users_id_fk": {
+          "name": "cooldown_resets_reset_by_id_users_id_fk",
+          "tableFrom": "cooldown_resets",
+          "tableTo": "users",
+          "columnsFrom": [
+            "reset_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "cooldown_resets_kind_check": {
+          "name": "cooldown_resets_kind_check",
+          "value": "\"cooldown_resets\".\"kind\" IN ('name', 'mitid_move', 'mitid_release')"
         }
       },
       "isRLSEnabled": false
@@ -3609,6 +3997,12 @@
         "event_note": {
           "name": "event_note",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "prev_name_changes_left": {
+          "name": "prev_name_changes_left",
+          "type": "smallint",
           "primaryKey": false,
           "notNull": false
         },
@@ -10002,6 +10396,57 @@
       },
       "isRLSEnabled": false
     },
+    "public.mitid_bindings": {
+      "name": "mitid_bindings",
+      "schema": "",
+      "columns": {
+        "cpr_hash": {
+          "name": "cpr_hash",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "moved_at": {
+          "name": "moved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "unbound_at": {
+          "name": "unbound_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "mitid_bindings_user_id_users_id_fk": {
+          "name": "mitid_bindings_user_id_users_id_fk",
+          "tableFrom": "mitid_bindings",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.moderation_flags": {
       "name": "moderation_flags",
       "schema": "",
@@ -15311,6 +15756,26 @@
           "primaryKey": false,
           "notNull": false
         },
+        "name_changed_at": {
+          "name": "name_changed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name_changes_left": {
+          "name": "name_changes_left",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "name_verified": {
+          "name": "name_verified",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "avatar_upload_id": {
           "name": "avatar_upload_id",
           "type": "bigint",
@@ -15632,6 +16097,10 @@
         "users_locale_known": {
           "name": "users_locale_known",
           "value": "\"users\".\"locale\" IN ('da', 'en', 'kl')"
+        },
+        "users_name_changes_left_check": {
+          "name": "users_name_changes_left_check",
+          "value": "\"users\".\"name_changes_left\" >= 0"
         },
         "users_theme_known": {
           "name": "users_theme_known",
@@ -15980,6 +16449,86 @@
         }
       },
       "isRLSEnabled": false
+    },
+    "public.verified_names": {
+      "name": "verified_names",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "legal_name": {
+          "name": "legal_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "set_by_id": {
+          "name": "set_by_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmed_at": {
+          "name": "confirmed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "verified_names_user_id_users_id_fk": {
+          "name": "verified_names_user_id_users_id_fk",
+          "tableFrom": "verified_names",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "verified_names_set_by_id_users_id_fk": {
+          "name": "verified_names_set_by_id_users_id_fk",
+          "tableFrom": "verified_names",
+          "tableTo": "users",
+          "columnsFrom": [
+            "set_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "verified_names_source_check": {
+          "name": "verified_names_source_check",
+          "value": "\"verified_names\".\"source\" IN ('mitid', 'theta')"
+        },
+        "verified_names_legal_name_check": {
+          "name": "verified_names_legal_name_check",
+          "value": "btrim(\"verified_names\".\"legal_name\") <> '' AND length(\"verified_names\".\"legal_name\") <= 300"
+        }
+      },
+      "isRLSEnabled": false
     }
   },
   "enums": {
@@ -16097,7 +16646,8 @@
         "password_reset",
         "email_change",
         "login",
-        "account_proof"
+        "account_proof",
+        "name_undo"
       ]
     },
     "public.emoji_add_policy": {

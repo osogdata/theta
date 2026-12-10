@@ -22,7 +22,8 @@ import {
   useDismissVerificationRequest,
   useConfirmVerifiedName,
   useGrantThetaVerification,
-  useResetCooldown,
+  useGrantNameChange,
+  useReleaseMitid,
   useRevokeThetaVerification,
   useSendVerificationAnnouncement,
   type AdminUserVerification,
@@ -301,7 +302,7 @@ function Person({
         <p>{t.verifiedName(verification.verifiedName.legalName, verification.verifiedName.source)}</p>
       )}
       {verification.request && <p className="text-muted-foreground">{t.openRequest}</p>}
-      <Cooldowns userId={user.id} cooldowns={verification.cooldowns} />
+      <Support user={user} verification={verification} />
       {/* "Bekræft navn": only Theta's own grant. A MitID-verified person turns it on themself. */}
       {theta && !verification.verifiedName && <ConfirmNameForm user={user} />}
       {theta ? (
@@ -457,91 +458,106 @@ function GrantForm({
 }
 
 /**
- * The two 30-day waits (a name change, a MitID moving to another account),
- * and lifting one now with a reason, e.g. a typo in a name or a hacked
- * account. Each lift is kept with who did it and why.
+ * WHAT SUPPORT MAY DO (drizzle/0198): give one more free name change, and
+ * free a MitID so it can verify another account (it never moves by itself).
+ * Each is kept with who did it, and an optional why.
  */
-function Cooldowns({ userId, cooldowns }: { userId: number; cooldowns: AdminUserVerification["cooldowns"] }) {
+function Support({ user, verification }: { user: { id: number; name: string }; verification: AdminUserVerification }) {
   const t = useT(m);
   const locale = useLocale();
-  const reset = useResetCooldown();
-  const [lifting, setLifting] = useState<"name" | "mitid_move" | null>(null);
+  const grant = useGrantNameChange();
+  const release = useReleaseMitid();
+  const [granting, setGranting] = useState(false);
+  const [confirmingRelease, setConfirmingRelease] = useState(false);
   const [note, setNote] = useState("");
-  const rows = [
-    { kind: "name" as const, until: cooldowns.nameAvailableAt, text: t.cooldownName },
-    { kind: "mitid_move" as const, until: cooldowns.mitidMoveAvailableAt, text: t.cooldownMitid },
-  ];
+  const failed = grant.isError ? grant.error : release.isError ? release.error : null;
   return (
-    <div className="space-y-1">
-      <p className="font-semibold">{t.cooldownsTitle}</p>
-      {rows.map((row) => (
-        <div key={row.kind} className="flex flex-wrap items-center gap-2">
-          <span>{row.text(row.until ? dateTime(row.until, locale) : null)}</span>
-          {row.until && lifting !== row.kind && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                reset.reset();
-                setLifting(row.kind);
-              }}
-            >
-              {t.cooldownLift}
-            </Button>
-          )}
-        </div>
-      ))}
-      {lifting && (
+    <div className="space-y-2">
+      <p className="font-semibold">{t.supportTitle}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <span>{t.nameChangesLeft(verification.nameChangesLeft)}</span>
+        {!granting && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              grant.reset();
+              setGranting(true);
+            }}
+          >
+            {t.grantNameChange}
+          </Button>
+        )}
+      </div>
+      {granting && (
         <form
           className="space-y-2 rounded-lg bg-muted p-3"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!note.trim()) return;
-            reset.mutate(
-              { userId, kind: lifting, note: note.trim() },
+            grant.mutate(
+              { userId: user.id, note: note.trim() || undefined },
               {
                 onSuccess: () => {
-                  setLifting(null);
+                  setGranting(false);
                   setNote("");
                 },
               },
             );
           }}
         >
-          <Field label={t.cooldownNoteLabel}>
-            {(input) => (
-              <Input {...input} required maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
-            )}
+          <Field label={t.supportNoteLabel}>
+            {(input) => <Input {...input} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />}
           </Field>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={reset.isPending}>
-              {reset.isPending ? t.cooldownLifting : t.cooldownLift}
+            <Button type="submit" disabled={grant.isPending}>
+              {grant.isPending ? t.grantingNameChange : t.grantNameChange}
             </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={reset.isPending}
-              onClick={() => {
-                reset.reset();
-                setLifting(null);
-              }}
-            >
+            <Button type="button" variant="ghost" disabled={grant.isPending} onClick={() => setGranting(false)}>
               {t.cancel}
             </Button>
           </div>
         </form>
       )}
-      {reset.isError && <p role="alert" className="text-destructive">{errorText(reset.error, t.actionFailed)}</p>}
-      {cooldowns.resets.length > 0 && (
+      {verification.mitidBanned ? (
+        <p className="text-muted-foreground">{t.releaseMitidBanned}</p>
+      ) : (
+        verification.mitidReleasable && (
+          <Button
+            type="button"
+            size="sm"
+            variant="destructive"
+            disabled={release.isPending}
+            onClick={() => {
+              release.reset();
+              setConfirmingRelease(true);
+            }}
+          >
+            {release.isPending ? t.releasingMitid : t.releaseMitid}
+          </Button>
+        )
+      )}
+      {failed && <p role="alert" className="text-destructive">{errorText(failed, t.actionFailed)}</p>}
+      {verification.supportLog.length > 0 && (
         <ul className="text-xs text-muted-foreground">
-          {cooldowns.resets.map((r) => (
+          {verification.supportLog.map((r) => (
             <li key={`${r.kind}-${r.createdAt}`}>
-              {t.cooldownReset(r.kind, r.resetBy?.name ?? null, dateTime(r.createdAt, locale), r.note)}
+              {t.supportLogEntry(r.kind, r.by?.name ?? null, dateTime(r.createdAt, locale), r.note)}
             </li>
           ))}
         </ul>
       )}
+      <ConfirmDialog
+        open={confirmingRelease}
+        title={t.releaseMitidTitle}
+        description={t.releaseMitidBody}
+        confirmLabel={t.releaseMitid}
+        onConfirm={() => {
+          setConfirmingRelease(false);
+          release.mutate({ userId: user.id });
+        }}
+        onCancel={() => setConfirmingRelease(false)}
+      />
     </div>
   );
 }

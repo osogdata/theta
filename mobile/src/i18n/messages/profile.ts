@@ -61,9 +61,9 @@ export default defineMessages({
     saveFailed: "Kunne ikke gemme profilen. Prøv igen.",
     name: "Navn",
     realNameHint: "Vi anbefaler at du bruger dit rigtige navn",
-    /** A name already set changes once in 30 days (the server's rule, `PATCH /me`). */
-    nameChangeOncePerMonth: "Du kan kun ændre dit navn én gang om måneden. Vi sender en mail, så du kan fortryde, hvis det ikke var dig.",
-    nameChangeAvailable: (date: string) => `Du kan ændre dit navn igen den ${date}.`,
+    /** A name already set changes once per account for free (the server's rule, `PATCH /me`, `Me.nameChangesLeft`). */
+    nameChangeOnce: "Du kan skifte navn én gang. Vi sender en mail, så du kan fortryde, hvis det ikke var dig.",
+    nameChangeUsed: "Du har brugt dit gratis navneskift. Skriv til support@theta.dk, hvis du har brug for at skifte navn igen.",
     firstNames: "Fornavn(e)",
     lastNames: "Efternavn(e)",
     bio: "Om dig",
@@ -131,8 +131,8 @@ export default defineMessages({
     saveFailed: "Couldn't save your profile. Please try again.",
     name: "Name",
     realNameHint: "We recommend using your real name",
-    nameChangeOncePerMonth: "You can only change your name once a month. We send an email so you can undo it if it wasn't you.",
-    nameChangeAvailable: (date) => `You can change your name again on ${date}.`,
+    nameChangeOnce: "You can change your name once. We send an email so you can undo it if it wasn't you.",
+    nameChangeUsed: "You have used your free name change. Write to support@theta.dk if you need to change your name again.",
     firstNames: "First name(s)",
     lastNames: "Last name(s)",
     bio: "About you",
@@ -202,8 +202,8 @@ export default defineMessages({
     name: "Ateq",
     realNameHint: "Atit ilumoortoq atoqqullugu kajumissaarpatsigit",
     // Drafts, not yet reviewed (klPending): readers see the Danish.
-    nameChangeOncePerMonth: "Atit qaammammut ataasiarlutit kisiat allanngortissinnaavat.",
-    nameChangeAvailable: (date) => `Atit ${date}-mit allanngorteqqissinnaavat.`,
+    nameChangeOnce: "Du kan skifte navn én gang. Vi sender en mail, så du kan fortryde, hvis det ikke var dig.",
+    nameChangeUsed: "Du har brugt dit gratis navneskift. Skriv til support@theta.dk, hvis du har brug for at skifte navn igen.",
     firstNames: "Ateq(atit)",
     lastNames: "Naggat(it)",
     bio: "Imminut ilisaritinneq",
@@ -217,5 +217,5 @@ export default defineMessages({
     clear: "Peeruk",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: ["nameChangeOncePerMonth", "nameChangeAvailable", "verifiedWithMitid"],
+  klPending: ["nameChangeOnce", "nameChangeUsed", "verifiedWithMitid"],
 });

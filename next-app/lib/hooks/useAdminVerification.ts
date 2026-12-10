@@ -91,15 +91,33 @@ export function useGrantThetaVerification() {
   });
 }
 
-/** Lift a person's 30-day wait on a name change or a MitID move, with why. */
-export function useResetCooldown() {
+/** "Giv et ekstra navneskift" (drizzle/0198): one more free name change, with an optional why. */
+export function useGrantNameChange() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ userId, kind, note }: { userId: number; kind: "name" | "mitid_move"; note: string }) =>
+    mutationFn: async ({ userId, note }: { userId: number; note?: string }) =>
       dataOf<AdminUserVerification>(
-        await thetaApi.http.POST("/admin/users/{id}/cooldown-resets", {
+        await thetaApi.http.POST("/admin/users/{id}/name-changes", {
           params: { path: { id: userId } },
-          body: { kind, note },
+          body: note ? { note } : {},
+        }),
+      ),
+    onSuccess: () => refresh(queryClient),
+  });
+}
+
+/**
+ * "Frigiv MitID" (drizzle/0198): the account loses its MitID verification and
+ * confirmed name, and the MitID may then verify another account.
+ */
+export function useReleaseMitid() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ userId, note }: { userId: number; note?: string }) =>
+      dataOf<AdminUserVerification>(
+        await thetaApi.http.POST("/admin/users/{id}/mitid-release", {
+          params: { path: { id: userId } },
+          body: note ? { note } : {},
         }),
       ),
     onSuccess: () => refresh(queryClient),

@@ -294,15 +294,15 @@ describe("ProfileClient", () => {
         name: "Anna Larsen",
         firstName: "Anna",
         lastName: "Larsen",
-        verifiedName: { legalName: "Anna Marie Larsen", source: "mitid" },
+        verifiedName: { source: "mitid" },
         can: { edit: true, message: false, block: false, unblock: false },
       }),
     );
     renderProfile(181);
 
-    // The profile's own pill, with the full legal name only once pressed.
+    // The profile's own pill: the promise and the source, never the legal name.
     fireEvent.click(await screen.findByRole("button", { name: "Navn bekræftet" }));
-    expect(screen.getByText("Fulde navn: Anna Marie Larsen")).toBeInTheDocument();
+    expect(screen.queryByText(/Anna Marie Larsen/)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Redigér profil" }));
     expect(screen.getByLabelText("Fornavn(e)")).toHaveAttribute("readonly");
@@ -324,6 +324,7 @@ describe("ProfileClient", () => {
    */
   it("seeds Fornavn(e)/Efternavn(e) from the stored halves, and recommends a real name", async () => {
     mockCurrentUser = { id: 181, username: "10181", name: "Anne", avatar_template: "" };
+    meExtra.value = { firstName: "Anne Kathrine", lastName: "Jensen", nameChangesLeft: 1 };
     user.mockResolvedValue(
       makeProfile({
         id: 181 as UserProfile["id"],
@@ -340,7 +341,52 @@ describe("ProfileClient", () => {
 
     expect((screen.getByLabelText("Fornavn(e)") as HTMLInputElement).value).toBe("Anne Kathrine");
     expect((screen.getByLabelText("Efternavn(e)") as HTMLInputElement).value).toBe("Jensen");
-    expect(screen.getByText(/^Vi anbefaler at du bruger dit rigtige navn\. Du kan ændre dit navn én gang om måneden\. Vi sender en mail, så du kan fortryde, hvis det ikke var dig\.$/)).toBeDefined();
+    expect(screen.getByText(/^Vi anbefaler at du bruger dit rigtige navn\. Du kan skifte navn én gang\. Vi sender en mail, så du kan fortryde, hvis det ikke var dig\.$/)).toBeDefined();
+  });
+
+  // drizzle/0198: one free name change; once used, the fields are read-only.
+  it("shows the name read-only, with where to ask, once the free name change is used", async () => {
+    mockCurrentUser = { id: 181, username: "10181", name: "Anne", avatar_template: "" };
+    meExtra.value = { firstName: "Anne", lastName: "Jensen", nameChangesLeft: 0 };
+    user.mockResolvedValue(
+      makeProfile({
+        id: 181 as UserProfile["id"],
+        name: "Anne Jensen",
+        firstName: "Anne",
+        lastName: "Jensen",
+        can: { edit: true, message: false, block: false, unblock: false },
+      }),
+    );
+    renderProfile(181);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Redigér profil" }));
+    expect(screen.getByLabelText("Fornavn(e)")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("Efternavn(e)")).toHaveAttribute("readonly");
+    expect(
+      screen.getByText("Du har brugt dit gratis navneskift. Skriv til support@theta.dk, hvis du har brug for at skifte navn igen."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Gem"));
+    await waitFor(() => expect(patch).toHaveBeenCalled());
+    expect(patch.mock.calls[0][1].body).not.toHaveProperty("firstName");
+  });
+
+  it("lets an unnamed account name itself, with no word about the one change", async () => {
+    mockCurrentUser = { id: 181, username: "10181", name: "Asger", avatar_template: "" };
+    meExtra.value = { firstName: null, lastName: null, nameChangesLeft: 0 };
+    user.mockResolvedValue(
+      makeProfile({
+        id: 181 as UserProfile["id"],
+        name: "Asger",
+        firstName: null,
+        lastName: null,
+        can: { edit: true, message: false, block: false, unblock: false },
+      }),
+    );
+    renderProfile(181);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Redigér profil" }));
+    expect(screen.getByLabelText("Fornavn(e)")).not.toHaveAttribute("readonly");
+    expect(screen.getByText(/^Vi anbefaler at du bruger dit rigtige navn\.$/)).toBeDefined();
   });
 
   it("saves the two halves as firstName/lastName - never a joined name", async () => {

@@ -342,10 +342,6 @@ export function handleProfileRequest({ method, path, query, body }: ApiRequest):
     PEOPLE[FIXTURE_ME.id].verified = true;
     return ok({ verifiedAt: new Date().toISOString(), completed: { joins: held.splice(0).map((h) => ({ group: h.group, status: "active" })), createdGroups: [] } });
   }
-  if (method === "POST" && path === "/me/identity-verification/takeover") {
-    PEOPLE[FIXTURE_ME.id].verified = true;
-    return ok({ verifiedAt: new Date().toISOString(), completed: { joins: [], createdGroups: [] } });
-  }
   if ((m = path.match(/^\/me\/blocks\/(\d+)$/))) {
     if (method === "PUT") blocked.add(+m[1]);
     if (method === "DELETE") blocked.delete(+m[1]);

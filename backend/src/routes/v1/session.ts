@@ -144,7 +144,7 @@ export function pendingMe(user: AuthUser): Me {
     name: displayName(user),
     firstName: user.firstName,
     lastName: user.lastName,
-    nameChangeAvailableAt: null,
+    nameChangesLeft: 0,
     verifiedName: null,
     email: user.email,
     hasPassword: false,
@@ -196,7 +196,7 @@ export async function buildMe(
    */
   verification?: VerificationMethod | null,
 ): Promise<Me> {
-  const [unreadNotifications, dm, grants, invitation, groupActivity, hasPassword, dmSharedGroupsOnly, verified, nameAvailableAt, verifiedName, offer] =
+  const [unreadNotifications, dm, grants, invitation, groupActivity, hasPassword, dmSharedGroupsOnly, verified, nameChangesLeft, verifiedName, offer] =
     await Promise.all([
       notificationsRepo.unreadNotificationCount(ctx, user.id),
       dmsRepo.unreadSummary(ctx),
@@ -206,7 +206,7 @@ export async function buildMe(
       authRepo.hasPassword(ctx, user.id),
       usersRepo.findDmSharedGroupsOnly(ctx, user.id),
       verification === undefined ? identityVerificationRepo.methodOf(ctx, user.id) : verification,
-      authRepo.nameChangeAvailableAtOf(ctx, user.id),
+      authRepo.nameChangesLeftOf(ctx, user.id),
       verifiedNamesRepo.verifiedNameOf(ctx, user.id),
       twoStepRepo.offerState(ctx, user.id),
     ]);
@@ -221,7 +221,7 @@ export async function buildMe(
     // person who never gave a name must see empty fields, not "Bruger {id}".
     firstName: user.firstName,
     lastName: user.lastName,
-    nameChangeAvailableAt: nameAvailableAt?.toISOString() ?? null,
+    nameChangesLeft,
     verifiedName: verifiedName ? { legalName: verifiedName.legalName, source: verifiedName.source } : null,
     email: user.email,
     hasPassword,

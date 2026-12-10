@@ -44,7 +44,7 @@ import { useShell } from "../shell/Shell";
 import { useActionSheet } from "../ui/ActionSheet";
 import { HidingHeader, type Scroll } from "../ui/HidingHeader";
 import { PAGE_HEADER_H, PageHeader } from "../ui/PageHeader";
-import { useIntlTag, useLocale, useT } from "../i18n";
+import { useLocale, useT } from "../i18n";
 import { useLocationPicker } from "./LocationScreen";
 import adminMessages from "../i18n/messages/admin";
 import authMessages from "../i18n/messages/auth";
@@ -623,23 +623,20 @@ function InlineEditor({ profile, t, onDone }: { profile: UserProfile; t: Theme; 
   const tl = useT(linkMessages);
   const tn = useT(verifiedNameMessages);
   const locale = useLocale();
-  const intlTag = useIntlTag();
   const toast = useToast();
   const auth = useAuthMaybe();
   const updateMe = useUpdateMe(profile.id);
   const pickLocation = useLocationPicker();
-  // A name already set changes once in 30 days (`Me.nameChangeAvailableAt`): till then the halves are read-only.
+  // A name already set changes once per account (`Me.nameChangesLeft`): with none left the halves are read-only.
+  // Naming an unnamed account is free.
   const me = auth?.state.status === "signedIn" ? auth.state.me : null;
-  const nameLockedUntil = me?.nameChangeAvailableAt && Date.parse(me.nameChangeAvailableAt) > Date.now() ? me.nameChangeAvailableAt : null;
+  const hasName = !!(profile.firstName || profile.lastName);
+  const changeUsed = hasName && me?.nameChangesLeft === 0;
   // "Navn bekræftet" is on: the name is the legal name's words, changed only on Indstillinger › Verificering.
   const nameConfirmed = !!(me?.verifiedName ?? profile.verifiedName);
-  const nameReadOnly = nameConfirmed || !!nameLockedUntil;
-  const nameLine = nameConfirmed
-    ? tn.lockedHint
-    : nameLockedUntil
-    ? tm.nameChangeAvailable(new Intl.DateTimeFormat(intlTag, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Copenhagen" }).format(new Date(nameLockedUntil)))
-    : tm.nameChangeOncePerMonth;
-  /** The server's refusal of the name (409: changed too recently), under the fields till the next save. */
+  const nameReadOnly = nameConfirmed || changeUsed;
+  const nameLine = nameConfirmed ? tn.lockedHint : changeUsed ? tm.nameChangeUsed : hasName ? tm.nameChangeOnce : null;
+  /** The server's refusal of the name (422: the free change is used), under the fields till the next save. */
   const [nameRefused, setNameRefused] = useState<string | null>(null);
   const [first, setFirst] = useState(profile.firstName ?? "");
   const [last, setLast] = useState(profile.lastName ?? "");
@@ -662,15 +659,15 @@ function InlineEditor({ profile, t, onDone }: { profile: UserProfile; t: Theme; 
     setSaving(true);
     setNameRefused(null);
     try {
-      // §1.7: `null` clears — an emptied half really removes it. A locked name is not sent at all.
+      // §1.7: `null` clears; an emptied half really removes it. A locked name is not sent at all.
       // Nor a confirmed one: the server refuses free-text names while it is on.
       const name = nameReadOnly ? {} : { firstName: first.trim() || null, lastName: last.trim() || null };
       await updateMe({ ...name, bioText: bio, baseLocation: place, ...(linksDiffer(profile.links ?? [], linkList) ? { links: linkList } : {}) });
       toast(tm.saved);
       onDone();
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
-        // Named too recently: the server's words, with the day it may change again; /me read again locks the fields.
+      if (e instanceof ApiError && (e.status === 422 || e.status === 409)) {
+        // The free change is used (or an older server's wait): the server's words; /me read again locks the fields.
         const message = serverMessage(e, tm.saveFailed);
         setNameRefused(message);
         AccessibilityInfo.announceForAccessibility(message);
@@ -685,15 +682,15 @@ function InlineEditor({ profile, t, onDone }: { profile: UserProfile; t: Theme; 
       <View style={{ flexDirection: "row", gap: 8 }}>
         <View style={{ flex: 1, gap: 4 }}>
           <FieldName style={[styles.label, { color: t.muted }]}>{tm.firstNames}</FieldName>
-          <TextField value={first} onChangeText={setFirst} editable={!nameReadOnly} autoComplete="given-name" textContentType="givenName" accessibilityLabel={tm.firstNames} accessibilityHint={nameReadOnly ? nameLine : undefined} style={nameReadOnly ? { backgroundColor: t.surface2 } : undefined} />
+          <TextField value={first} onChangeText={setFirst} editable={!nameReadOnly} autoComplete="given-name" textContentType="givenName" accessibilityLabel={tm.firstNames} accessibilityHint={nameReadOnly ? nameLine ?? undefined : undefined} style={nameReadOnly ? { backgroundColor: t.surface2 } : undefined} />
         </View>
         <View style={{ flex: 1, gap: 4 }}>
           <FieldName style={[styles.label, { color: t.muted }]}>{tm.lastNames}</FieldName>
-          <TextField value={last} onChangeText={setLast} editable={!nameReadOnly} autoComplete="family-name" textContentType="familyName" accessibilityLabel={tm.lastNames} accessibilityHint={nameReadOnly ? nameLine : undefined} style={nameReadOnly ? { backgroundColor: t.surface2 } : undefined} />
+          <TextField value={last} onChangeText={setLast} editable={!nameReadOnly} autoComplete="family-name" textContentType="familyName" accessibilityLabel={tm.lastNames} accessibilityHint={nameReadOnly ? nameLine ?? undefined : undefined} style={nameReadOnly ? { backgroundColor: t.surface2 } : undefined} />
         </View>
       </View>
       <Text style={{ color: t.subtle, fontSize: 12 }}>{tm.realNameHint}</Text>
-      <Text style={{ color: t.subtle, fontSize: 12 }}>{nameLine}</Text>
+      {nameLine ? <Text style={{ color: t.subtle, fontSize: 12 }}>{nameLine}</Text> : null}
       {nameRefused && (
         <Text accessibilityLiveRegion="polite" style={{ color: t.danger, fontSize: 14 }}>
           {nameRefused}

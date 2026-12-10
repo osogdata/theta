@@ -199,7 +199,6 @@ export function unwrapV1<T>(result: FetchResult): V1Envelope<T> {
         message?: string;
         fields?: ErrorField[] | null;
         retryAfter?: number | null;
-        takeover?: { maskedEmail: string; token: string };
       };
       meta?: { requestId?: string };
     };
@@ -210,8 +209,6 @@ export function unwrapV1<T>(result: FetchResult): V1Envelope<T> {
       fields: body.error?.fields ?? [],
       requestId: body.meta?.requestId ?? null,
       retryAfter: body.error?.retryAfter ?? null,
-      // OSO-1606: `cprAlreadyBound`'s offer to move the MitID verification here.
-      takeover: body.error?.takeover ?? null,
     });
   }
   return data as V1Envelope<T>;

@@ -28,8 +28,12 @@ const OFFER_MS = 10 * 60_000;
  * picker shows. Off and verified by Theta only: Theta confirms the name from
  * an ID, so there is only the sentence saying so. On: the legal name and the
  * shown name, "Skift viste navn" (the picker over the stored legal name, no
- * token) and "Slå fra" (the 30-day name wait starts). /me is read again
- * after each change.
+ * token), "Har du skiftet navn? Bekræft med MitID igen" (MitID once more; a
+ * NEW legal name is put under it and picked for free, the same one is said
+ * so and picked as any re-pick) and "Slå fra" (free). A re-pick spends the
+ * account's one free name change (`Me.nameChangesLeft`, drizzle/0198): with
+ * none left the words are shown read-only with the support sentence. /me is
+ * read again after each change.
  */
 export function ConfirmedNameSection({
   me,
@@ -98,6 +102,9 @@ export function ConfirmedNameSection({
 
   // The words to pick from: MitID's offer, or the stored legal name's for a re-pick.
   const words = offer ? offer.words : repick && verifiedName ? verifiedName.legalName.trim().split(/\s+/) : null;
+  // A re-pick spends the free change: no offer, or MitID's name the same as before. Turning on and a new name are free.
+  const counted = !!verifiedName && (!offer || offer.sameLegalName === true);
+  const changeUsed = counted && me.nameChangesLeft === 0;
   if (words) {
     const cancel = () => {
       clear();
@@ -114,6 +121,15 @@ export function ConfirmedNameSection({
     const initial = (!offer && shownIndexes(words, `${shown.firstName ?? ""} ${shown.lastName ?? ""}`)) || words.map((_, i) => i);
     // Right after "Verificér med navn" the way out is "Spring over": nothing is stored, and Indstillinger offers it again.
     const cancelLabel = offer?.afterVerify ? tn.skip : tn.cancel;
+    const same = offer?.sameLegalName === true ? tn.sameLegalName : null;
+    if (changeUsed) {
+      return (
+        <Section title={tn.sectionTitle} footer={[same, tn.nameChangeUsed].filter(Boolean).join(" ")}>
+          <ValueRow label={tn.shownName} value={me.name ?? ""} />
+          <ButtonRow label={tn.cancel} onPress={cancel} />
+        </Section>
+      );
+    }
     return (
       <NamePicker
         key={words.join(" ")}
@@ -121,6 +137,7 @@ export function ConfirmedNameSection({
         initial={initial}
         busy={busy}
         afterVerify={!!offer?.afterVerify}
+        note={[same, counted && me.nameChangesLeft !== undefined ? tn.nameChangeOnce : null].filter(Boolean).join(" ") || null}
         cancelLabel={cancelLabel}
         onSave={(k) => void save(k)}
         onCancel={cancel}
@@ -135,8 +152,10 @@ export function ConfirmedNameSection({
           <ValueRow icon="id-card-outline" label={tn.legalName} value={verifiedName.legalName} />
           <ValueRow label={tn.shownName} value={me.name ?? ""} />
         </Section>
-        <Section>
-          <ButtonRow label={tn.change} disabled={busy} onPress={() => setRepick(true)} />
+        <Section footer={me.nameChangesLeft === 0 ? tn.nameChangeUsed : undefined}>
+          {me.nameChangesLeft === 0 ? null : <ButtonRow label={tn.change} disabled={busy} onPress={() => setRepick(true)} />}
+          {/* MitID only: a Theta-confirmed name is changed by Theta from an ID. */}
+          {viaMitid ? <ButtonRow label={tn.reverify} busy={mitid.busy} disabled={busy} onPress={() => void mitid.start(undefined, "name")} /> : null}
           <ButtonRow label={tn.turnOff} destructive busy={busy} onPress={turnOff} />
         </Section>
       </>
@@ -181,6 +200,7 @@ function NamePicker({
   initial,
   busy,
   afterVerify,
+  note,
   cancelLabel,
   onSave,
   onCancel,
@@ -189,6 +209,8 @@ function NamePicker({
   initial: number[];
   busy: boolean;
   afterVerify: boolean;
+  /** Said above the picker: MitID's name is the same as before, and that the pick spends the one free change. */
+  note: string | null;
   cancelLabel: string;
   onSave: (keep: number[]) => void;
   onCancel: () => void;
@@ -218,6 +240,7 @@ function NamePicker({
   return (
     <>
       {afterVerify ? <Section footer={tn.pickAfterVerify} /> : null}
+      {note ? <Section footer={note} /> : null}
       <Section title={tn.pickerTitle} footer={tn.pickerExplained} />
       <View style={styles.chips}>
         {words.map((w, i) => (

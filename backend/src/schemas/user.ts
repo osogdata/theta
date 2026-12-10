@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { VerifiedNameSchema } from "./verified-names.ts";
+import { VerifiedNameBadgeSchema, VerifiedNameSchema } from "./verified-names.ts";
 import { MeVerificationSchema } from "./verification-policy.ts";
 import { entityId, timestamp } from "./common.ts";
 import { GroupSummarySchema } from "./groups.ts";
@@ -114,7 +114,7 @@ export const UserSummarySchema = z
      * The person shows a confirmed name ("Navn bekræftet", drizzle/0196):
      * words of a legal name checked against MitID or an ID. `users.name_verified`,
      * threaded through every reader that names a person. Drives the blue badge.
-     * The legal name itself is only on the profile (`UserProfile.verifiedName`).
+     * The legal name itself is only on the owner's own `Me.verifiedName`.
      */
     nameVerified: z.boolean(),
   })
@@ -282,11 +282,13 @@ export const MeSchema = z
     firstName: z.string().nullable(),
     lastName: z.string().nullable(),
     /**
-     * When the name may be changed again: a person changes a name they
-     * already have at most once in 30 days (`PATCH /me` answers `409
-     * conflict` before then). `null`: it may be changed now.
+     * How many more times the person may change a name they already have
+     * (drizzle/0198): one per account. `0`: `PATCH /me` with another name,
+     * and picking other words of a confirmed name, are `422` until support
+     * gives another. Naming an unnamed account, and turning a confirmed name
+     * on or off, are free.
      */
-    nameChangeAvailableAt: timestamp().nullable(),
+    nameChangesLeft: z.number().int(),
     /**
      * "Navn bekræftet" (drizzle/0196): the legal name the shown name is
      * picked from, and whose ID it was checked against. `null` when off;
@@ -569,11 +571,11 @@ export const UserProfileSchema = z
      */
     thetaVerifiedAt: timestamp().nullable(),
     /**
-     * "Navn bekræftet" (drizzle/0196): the full legal name the shown name is
-     * picked from, and whose ID it was checked against. `null` when off. Only
-     * here and on `Me`: elsewhere a name carries `nameVerified`.
+     * "Navn bekræftet" (drizzle/0196): whose check the shown name stands on
+     * (MitID or Theta). `null` when off. NOT the legal name: that is the
+     * owner's alone (`Me.verifiedName`).
      */
-    verifiedName: VerifiedNameSchema.nullable(),
+    verifiedName: VerifiedNameBadgeSchema.nullable(),
     /**
      * Contracts §6: the person's badges from external verifications, one per
      * provider that names a badge claim. Empty with `THETA_INTEROP` off;

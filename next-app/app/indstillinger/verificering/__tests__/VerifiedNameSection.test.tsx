@@ -34,7 +34,7 @@ vi.mock("@/lib/api/theta", () => ({
 import { VerifiedNameSection } from "../VerifiedNameSection";
 import { NAME_OFFER_KEY } from "@/lib/hooks/useVerifiedName";
 
-const OFF = { id: 7, name: "Anna Larsen", firstName: "Anna", lastName: "Larsen", verifiedName: null };
+const OFF = { id: 7, name: "Anna Larsen", firstName: "Anna", lastName: "Larsen", verifiedName: null, nameChangesLeft: 1 };
 const ON = { ...OFF, verifiedName: { legalName: "Anna Marie Holm Larsen", source: "mitid" } };
 
 beforeEach(() => {
@@ -78,7 +78,17 @@ describe("Bekræftet navn, off", () => {
 
 describe("the picker, over MitID's offer", () => {
   beforeEach(() => {
-    sessionStorage.setItem(NAME_OFFER_KEY, JSON.stringify({ token: "sealed", words: ["Anna", "Marie", "Holm", "Larsen"] }));
+    sessionStorage.setItem(
+      NAME_OFFER_KEY,
+      JSON.stringify({ token: "sealed", words: ["Anna", "Marie", "Holm", "Larsen"], sameLegalName: false }),
+    );
+  });
+
+  it("turning it on is free, even with no name change left", () => {
+    state.me = { ...OFF, nameChangesLeft: 0 };
+    renderSection();
+    expect(chips()).toHaveLength(4);
+    expect(screen.queryByText(/Du har brugt dit gratis navneskift/)).toBeNull();
   });
 
   it("starts with every word kept, flips a word with the same button, and keeps at least two", () => {
@@ -132,26 +142,79 @@ describe("Bekræftet navn, on", () => {
     expect(screen.getByText("Anna Larsen")).toBeInTheDocument();
   });
 
-  it("Skift viste navn picks among the stored name's words, sends no token, and shows the server's dated refusal", async () => {
+  it("Skift viste navn picks among the stored name's words, sends no token, says it is the one change, and shows a refusal", async () => {
     PUT.mockRejectedValue(
-      new ThetaError({ code: "conflict", message: "Du kan skifte navn igen den 8. januar 2027.", status: 409 }),
+      new ThetaError({
+        code: "validationFailed",
+        message: "Du har brugt dit gratis navneskift. Skriv til support@theta.dk, hvis du har brug for at skifte navn igen.",
+        status: 422,
+      }),
     );
     renderSection();
     fireEvent.click(screen.getByRole("button", { name: "Skift viste navn" }));
+    expect(
+      screen.getByText("Du kan skifte navn én gang. Vi sender en mail, så du kan fortryde, hvis det ikke var dig."),
+    ).toBeInTheDocument();
     // Starts at the name shown now: Anna and Larsen kept, the middle names left out.
     expect(chips()).toEqual(["Fjern Anna", "Vis Marie igen", "Vis Holm igen", "Fjern Larsen"]);
     fireEvent.click(screen.getByRole("button", { name: "Vis Holm igen" }));
     fireEvent.click(screen.getByRole("button", { name: "Gem" }));
     await waitFor(() => expect(PUT).toHaveBeenCalledWith("/me/verified-name", { body: { keep: [0, 2, 3] } }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Du kan skifte navn igen den 8. januar 2027.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Du har brugt dit gratis navneskift.");
   });
 
-  it("Slå fra asks first, says the name is then locked for 30 days, and sends DELETE", async () => {
+  it("with no name change left, Skift viste navn shows the name read-only and where to ask", () => {
+    state.me = { ...ON, nameChangesLeft: 0 };
+    renderSection();
+    fireEvent.click(screen.getByRole("button", { name: "Skift viste navn" }));
+    expect(screen.queryByRole("list", { name: "Dit fulde navn" })).toBeNull();
+    expect(
+      screen.getByText("Du har brugt dit gratis navneskift. Skriv til support@theta.dk, hvis du har brug for at skifte navn igen."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Gem" })).toBeNull();
+  });
+
+  it("offers MitID again for a changed name", () => {
+    renderSection();
+    expect(screen.getByRole("link", { name: "Har du skiftet navn? Bekræft med MitID igen" })).toHaveAttribute(
+      "href",
+      "/verificer?formaal=navn&return=%2Findstillinger%2Fverificering",
+    );
+  });
+
+  it("after MitID again with the same name, says so and the re-pick follows the usual rule", () => {
+    state.me = { ...ON, nameChangesLeft: 0 };
+    sessionStorage.setItem(
+      NAME_OFFER_KEY,
+      JSON.stringify({ token: "sealed", words: ["Anna", "Marie", "Holm", "Larsen"], sameLegalName: true }),
+    );
+    renderSection();
+    expect(screen.getByText("Dit navn i MitID er det samme som før.")).toBeInTheDocument();
+    expect(screen.getByText(/Du har brugt dit gratis navneskift/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Gem" })).toBeNull();
+  });
+
+  it("after MitID again with a new name, the pick is free and sends the token", async () => {
+    state.me = { ...ON, nameChangesLeft: 0 };
+    sessionStorage.setItem(
+      NAME_OFFER_KEY,
+      JSON.stringify({ token: "sealed", words: ["Anna", "Marie", "Berg"], sameLegalName: false }),
+    );
+    PUT.mockResolvedValue({ data: { legalName: "Anna Marie Berg", source: "mitid" } });
+    renderSection();
+    expect(screen.getByText(/Dit navn i MitID er ændret/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Gem" }));
+    await waitFor(() =>
+      expect(PUT).toHaveBeenCalledWith("/me/verified-name", { body: { token: "sealed", keep: [0, 1, 2] } }),
+    );
+  });
+
+  it("Slå fra asks first, says it is free, and sends DELETE", async () => {
     DELETE.mockResolvedValue({ data: null });
     renderSection();
     fireEvent.click(screen.getByRole("button", { name: "Slå fra" }));
     const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("ikke ændre det de næste 30 dage");
+    expect(dialog).toHaveTextContent("Det koster ikke dit navneskift.");
     fireEvent.click(within(dialog).getByRole("button", { name: "Slå fra" }));
     await waitFor(() => expect(DELETE).toHaveBeenCalledWith("/me/verified-name", {}));
   });

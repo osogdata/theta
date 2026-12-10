@@ -72,7 +72,7 @@ export function VerificationBadges({
   person: {
     mitIdVerifiedAt?: string | null;
     thetaVerifiedAt?: string | null;
-    verifiedName?: components["schemas"]["VerifiedName"] | null;
+    verifiedName?: components["schemas"]["VerifiedNameBadge"] | null;
   };
   className?: string;
 }) {

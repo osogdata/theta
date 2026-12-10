@@ -91,11 +91,17 @@ export const users = pgTable(
     legacyPasswordIterations: integer(),
     passwordChangedAt: ts(),
     /**
-     * When the person last changed a name they already had (drizzle/0193):
-     * `PATCH /me` refuses another change for 30 days after it. A first name
-     * given to an unnamed account does not stamp it.
+     * The 30-day name wait of drizzle/0193, replaced by `nameChangesLeft`
+     * (0198). Read and written by nothing; dropped in a later migration.
      */
     nameChangedAt: ts(),
+    /**
+     * How many times the person may still change a name they already have
+     * (drizzle/0198): one, for free, per account. `PATCH /me` and re-picking
+     * a confirmed name's words spend it; support gives another on /admin, and
+     * a change's undo link gives it back.
+     */
+    nameChangesLeft: smallint().notNull().default(1),
     /**
      * The person shows a confirmed name (drizzle/0196): a row in
      * `verified_names`, kept in step by trigger. The blue badge's flag, read
@@ -219,6 +225,7 @@ export const users = pgTable(
     // bot rate limit scan.
     index("users_is_bot_idx").on(t.isBot).where(sql`${t.isBot}`),
     check("users_locale_known", sql`${t.locale} IN ('da', 'en', 'kl')`),
+    check("users_name_changes_left_check", sql`${t.nameChangesLeft} >= 0`),
     check("users_theme_known", sql`${t.theme} IN ('light', 'dark', 'system')`),
     check("users_text_size_known", sql`${t.textSize} IN ('small', 'normal', 'large', 'larger')`),
     check(
@@ -369,11 +376,11 @@ export const emailTokens = pgTable(
      */
     eventNote: text(),
     /**
-     * A 'name_undo' token (drizzle/0197): `users.name_changed_at` before the
-     * change, put back by the undo with `firstName`/`lastName` (the previous
-     * name). NULL there too means there was no wait. NULL for every other token.
+     * A 'name_undo' token (drizzle/0198): `users.name_changes_left` before the
+     * change. The undo gives the change back, never beyond this. NULL for
+     * every other token.
      */
-    prevNameChangedAt: ts(),
+    prevNameChangesLeft: smallint(),
     confirmedAt: ts(),
     expiresAt: ts().notNull(),
     ...createdAtOnly,
