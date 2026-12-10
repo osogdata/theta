@@ -27,7 +27,7 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({
 /**
  * A second factor: an authenticator app (`totp`) or a passkey (`passkey`, the
  * columns are here, the WebAuthn code comes with OSO-2224). An account HAS
- * two-step while it has at least one row (`app_has_two_step`). One `totp` per
+ * two-step while it has at least one ACTIVE row (`app_has_two_step`). One `totp` per
  * account.
  *
  * `secret_ciphertext` is a data key wrapped by the DM key provider
@@ -51,6 +51,12 @@ export const twoStepFactors = pgTable(
     transports: text().array(),
     secretCiphertext: text(),
     lastUsedStep: bigint({ mode: "number" }),
+    /**
+     * drizzle/0202: set, the factor is the FIRST one, WAITING for
+     * `POST /me/two-step/activate` from this session; it counts for nothing
+     * until then. NULL = active.
+     */
+    setupSessionId: bigint({ mode: "number" }),
   },
   (t) => [
     foreignKey({
@@ -58,7 +64,15 @@ export const twoStepFactors = pgTable(
       columns: [t.userId],
       foreignColumns: [users.id],
     }).onDelete("cascade"),
+    foreignKey({
+      name: "two_step_factors_setup_session_id_sessions_id_fk",
+      columns: [t.setupSessionId],
+      foreignColumns: [sessions.id],
+    }).onDelete("cascade"),
     index("two_step_factors_user_id_idx").on(t.userId),
+    index("two_step_factors_setup_session_id_idx")
+      .on(t.setupSessionId)
+      .where(sql`${t.setupSessionId} IS NOT NULL`),
     uniqueIndex("two_step_factors_one_totp_key").on(t.userId).where(sql`${t.kind} = 'totp'`),
     uniqueIndex("two_step_factors_credential_id_key").on(t.credentialId),
     check(

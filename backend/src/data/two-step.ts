@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, lt, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { type CursorPosition, timestampKey } from "../http/cursor.ts";
 import {
   securityEvents,
@@ -6,6 +6,7 @@ import {
   twoStepFactors,
   twoStepFailures,
   twoStepRecoveryCodes,
+  users,
 } from "../db/schema/index.ts";
 import { forgetSessionsOf } from "../auth/session-cache.ts";
 import type { DataContext } from "./context.ts";
@@ -18,7 +19,13 @@ import type { DataContext } from "./context.ts";
  *
  * A write that adds or removes a factor changes what `findSessionUser`
  * answers (`twoStepEnrolled`), so it forgets the account's cached sessions.
+ *
+ * A WAITING factor (`setup_session_id` set, drizzle/0202: the first one,
+ * stored before "Slå totrinsbekræftelse til") is invisible to every read
+ * here but the setup's own: it is never listed, found, verified against or
+ * counted, so it signs nobody in and passes nothing.
  */
+const ACTIVE = isNull(twoStepFactors.setupSessionId);
 
 export type FactorKind = "passkey" | "totp";
 
@@ -43,7 +50,7 @@ export async function listFactors(ctx: DataContext, userId: number): Promise<Fac
   return ctx.tx
     .select(FACTOR_COLUMNS)
     .from(twoStepFactors)
-    .where(eq(twoStepFactors.userId, userId))
+    .where(and(eq(twoStepFactors.userId, userId), ACTIVE))
     .orderBy(asc(twoStepFactors.createdAt), asc(twoStepFactors.id));
 }
 
@@ -59,7 +66,7 @@ export async function findTotp(
       lastUsedStep: twoStepFactors.lastUsedStep,
     })
     .from(twoStepFactors)
-    .where(and(eq(twoStepFactors.userId, userId), eq(twoStepFactors.kind, "totp")))
+    .where(and(eq(twoStepFactors.userId, userId), eq(twoStepFactors.kind, "totp"), ACTIVE))
     .limit(1);
   return rows[0] ?? null;
 }
@@ -67,10 +74,11 @@ export async function findTotp(
 /**
  * Add the authenticator app. Null when the account already has one (the
  * partial unique index decides, so two confirms racing cannot both win).
+ * `setupSessionId`: stored WAITING for that session's activation.
  */
 export async function insertTotp(
   ctx: DataContext,
-  input: { userId: number; name: string; secretCiphertext: string; usedStep: number },
+  input: { userId: number; name: string; secretCiphertext: string; usedStep: number; setupSessionId: number | null },
 ): Promise<FactorRow | null> {
   const rows = await ctx.tx
     .insert(twoStepFactors)
@@ -81,6 +89,7 @@ export async function insertTotp(
       secretCiphertext: input.secretCiphertext,
       lastUsedStep: input.usedStep,
       lastUsedAt: new Date(),
+      setupSessionId: input.setupSessionId,
     })
     .onConflictDoNothing()
     .returning(FACTOR_COLUMNS);
@@ -116,7 +125,7 @@ export async function renameFactor(
   const rows = await ctx.tx
     .update(twoStepFactors)
     .set({ name })
-    .where(and(eq(twoStepFactors.id, factorId), eq(twoStepFactors.userId, userId)))
+    .where(and(eq(twoStepFactors.id, factorId), eq(twoStepFactors.userId, userId), ACTIVE))
     .returning(FACTOR_COLUMNS);
   return rows[0] ?? null;
 }
@@ -129,21 +138,53 @@ export async function deleteFactor(
 ): Promise<FactorRow | null> {
   const rows = await ctx.tx
     .delete(twoStepFactors)
-    .where(and(eq(twoStepFactors.id, factorId), eq(twoStepFactors.userId, userId)))
+    .where(and(eq(twoStepFactors.id, factorId), eq(twoStepFactors.userId, userId), ACTIVE))
     .returning(FACTOR_COLUMNS);
   forgetSessionsOf(ctx.tx, userId);
   return rows[0] ?? null;
 }
 
-/** Two-step off: every factor and every recovery code. Answers how many factors went. */
+/**
+ * Two-step off: every factor (a waiting one too) and every recovery code.
+ * Answers how many ACTIVE factors went: 0 = it was not on.
+ */
 export async function deleteAllFactors(ctx: DataContext, userId: number): Promise<number> {
   const rows = await ctx.tx
     .delete(twoStepFactors)
     .where(eq(twoStepFactors.userId, userId))
-    .returning({ id: twoStepFactors.id });
+    .returning({ waiting: twoStepFactors.setupSessionId });
   await ctx.tx.delete(twoStepRecoveryCodes).where(eq(twoStepRecoveryCodes.userId, userId));
   forgetSessionsOf(ctx.tx, userId);
-  return rows.length;
+  return rows.filter((r) => r.waiting === null).length;
+}
+
+/**
+ * A NEW SETUP STARTS (two-step off): what an abandoned one left, the waiting
+ * factor and its recovery codes, goes. The codes only while no factor is
+ * active, so a race with an activation elsewhere cannot take its codes.
+ */
+export async function discardSetup(ctx: DataContext, userId: number): Promise<void> {
+  await ctx.tx
+    .delete(twoStepFactors)
+    .where(and(eq(twoStepFactors.userId, userId), sql`${twoStepFactors.setupSessionId} IS NOT NULL`));
+  await ctx.tx
+    .delete(twoStepRecoveryCodes)
+    .where(and(eq(twoStepRecoveryCodes.userId, userId), sql`NOT app_has_two_step(${userId}::bigint)`));
+}
+
+/**
+ * "SLÅ TOTRINSBEKRÆFTELSE TIL": the factors this session's setup left
+ * waiting become active. Answers them; none = nothing to turn on (another
+ * setup replaced it, or it was never made here).
+ */
+export async function activateSetup(ctx: DataContext, userId: number, sessionId: number): Promise<FactorRow[]> {
+  const rows = await ctx.tx
+    .update(twoStepFactors)
+    .set({ setupSessionId: null })
+    .where(and(eq(twoStepFactors.userId, userId), eq(twoStepFactors.setupSessionId, sessionId)))
+    .returning(FACTOR_COLUMNS);
+  forgetSessionsOf(ctx.tx, userId);
+  return rows;
 }
 
 /** The account's factors, counted (the delete above's "was it the last?"). */
@@ -151,7 +192,7 @@ export async function countFactors(ctx: DataContext, userId: number): Promise<nu
   const rows = await ctx.tx
     .select({ n: sql<number>`count(*)::int` })
     .from(twoStepFactors)
-    .where(eq(twoStepFactors.userId, userId));
+    .where(and(eq(twoStepFactors.userId, userId), ACTIVE));
   return rows[0]?.n ?? 0;
 }
 
@@ -178,7 +219,7 @@ export async function listPasskeys(ctx: DataContext, userId: number): Promise<Pa
   return ctx.tx
     .select(PASSKEY_COLUMNS)
     .from(twoStepFactors)
-    .where(and(eq(twoStepFactors.userId, userId), eq(twoStepFactors.kind, "passkey")))
+    .where(and(eq(twoStepFactors.userId, userId), eq(twoStepFactors.kind, "passkey"), ACTIVE))
     .orderBy(asc(twoStepFactors.id));
 }
 
@@ -196,13 +237,14 @@ export async function findPasskey(
         eq(twoStepFactors.userId, userId),
         eq(twoStepFactors.kind, "passkey"),
         eq(twoStepFactors.credentialId, credentialId),
+        ACTIVE,
       ),
     )
     .limit(1);
   return rows[0] ?? null;
 }
 
-/** Add a passkey. Null when the credential is already registered (to anyone). */
+/** Add a passkey. Null when the credential is already registered (to anyone). `setupSessionId` as `insertTotp`. */
 export async function insertPasskey(
   ctx: DataContext,
   input: {
@@ -212,6 +254,7 @@ export async function insertPasskey(
     publicKey: Buffer;
     signCount: number;
     transports: string[];
+    setupSessionId: number | null;
   },
 ): Promise<FactorRow | null> {
   const rows = await ctx.tx
@@ -225,6 +268,7 @@ export async function insertPasskey(
       signCount: input.signCount,
       transports: input.transports,
       lastUsedAt: new Date(),
+      setupSessionId: input.setupSessionId,
     })
     .onConflictDoNothing()
     .returning(FACTOR_COLUMNS);
@@ -395,6 +439,50 @@ export async function recoveryCodesLeft(ctx: DataContext, userId: number): Promi
     .from(twoStepRecoveryCodes)
     .where(and(eq(twoStepRecoveryCodes.userId, userId), isNull(twoStepRecoveryCodes.usedAt)));
   return rows[0]?.n ?? 0;
+}
+
+/* the offer after sign-in (drizzle/0202, `Me.twoStepOffer`) */
+
+export interface OfferState {
+  dismissals: number;
+  dismissedAt: Date | null;
+  /** Two-step is on (an active factor). */
+  enabled: boolean;
+}
+
+export async function offerState(ctx: DataContext, userId: number): Promise<OfferState> {
+  const rows = await ctx.tx
+    .select({
+      dismissals: users.twoStepOfferDismissals,
+      dismissedAt: users.twoStepOfferDismissedAt,
+      enabled: sql<boolean>`app_has_two_step(${users.id})`,
+    })
+    .from(users)
+    .where(eq(users.id, userId));
+  return rows[0] ?? { dismissals: 0, dismissedAt: null, enabled: false };
+}
+
+/**
+ * "Ikke nu": counted only while the offer is showing (`showAgainFrom`: a
+ * dismissal at or before it has run out), so the web and the app both
+ * dismissing the same sign-in count once.
+ */
+export async function dismissOffer(
+  ctx: DataContext,
+  userId: number,
+  now: Date,
+  opts: { most: number; showAgainFrom: Date },
+): Promise<void> {
+  await ctx.tx
+    .update(users)
+    .set({ twoStepOfferDismissals: sql`${users.twoStepOfferDismissals} + 1`, twoStepOfferDismissedAt: now })
+    .where(
+      and(
+        eq(users.id, userId),
+        lt(users.twoStepOfferDismissals, opts.most),
+        or(isNull(users.twoStepOfferDismissedAt), lte(users.twoStepOfferDismissedAt, opts.showAgainFrom)),
+      ),
+    );
 }
 
 /* the failure counter (D8) */

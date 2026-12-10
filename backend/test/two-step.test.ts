@@ -104,7 +104,15 @@ async function enrol(user: { id: number; cookie: string }) {
   });
   expect(confirm.statusCode, confirm.body).toBe(201);
   const { recoveryCodes } = confirm.json<{ data: { recoveryCodes: string[] } }>().data;
+  const on = await call("POST", "/me/two-step/activate", { cookie: user.cookie });
+  expect(on.statusCode, on.body).toBe(200);
   return { secret, recoveryCodes };
+}
+
+/** The sessions signed in 20 minutes ago: turning two-step on asks the account's proof. */
+async function signedInLongAgo(userId: number): Promise<void> {
+  await admin`UPDATE sessions SET created_at = now() - interval '20 minutes' WHERE user_id = ${userId}`;
+  clearSessionCache();
 }
 
 /** A code the factor has not used: its replay guard is reset first. */
@@ -251,6 +259,7 @@ describe("turning it on", () => {
 
   it("refuses without the account's proof and with a wrong first code", async () => {
     const user = await account();
+    await signedInLongAgo(user.id);
     const start = (await call("POST", "/me/two-step/totp", { cookie: user.cookie })).json().data;
     const secret = await openTotpSecret(openEnrolment(user.id, start.enrolment)!);
     const code = hotp(secret, totpStep(Date.now()));

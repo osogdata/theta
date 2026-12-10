@@ -9,6 +9,7 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  smallint,
   text,
   uniqueIndex,
   type AnyPgColumn,
@@ -176,6 +177,13 @@ export const users = pgTable(
      * stamped by the migration. See `welcomePending` in data/personal-invites.ts.
      */
     welcomedAt: ts(),
+    /**
+     * "Ikke nu" on the offer to turn on totrinsbekræftelse after sign-in
+     * (drizzle/0202): how often, and when last. `Me.twoStepOffer` shows it
+     * again 30 days after the first, never after the second.
+     */
+    twoStepOfferDismissals: smallint().notNull().default(0),
+    twoStepOfferDismissedAt: ts(),
 
     ...timestamps,
   },

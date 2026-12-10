@@ -179,6 +179,7 @@ describe("GET /api/v1/me", () => {
       "staffLocked",
       "textSize",
       "theme",
+      "twoStepOffer",
       "verification",
       "welcome",
     ]);
@@ -509,7 +510,9 @@ describe("GET /api/v1/openapi.json", () => {
       "/me/push-subscriptions",
       "/me/push-subscriptions/{id}",
       "/me/two-step",
+      "/me/two-step/activate",
       "/me/two-step/factors/{id}",
+      "/me/two-step/offer/dismiss",
       "/me/two-step/passkeys",
       "/me/two-step/passkeys/options",
       "/me/two-step/recovery-codes",
