@@ -634,6 +634,11 @@ export async function dmRecipients(
         ne(conversationParticipants.state, "declined"),
         not(mutedNow()),
         eq(users.isBot, false),
+        // A chat whose group Theta's staff closed (OSO-1722) notifies nobody,
+        // also when a message sent just before the close is published after
+        // it by the transcode job, on a connection that still sees the group.
+        sql`NOT EXISTS (SELECT 1 FROM conversations rc JOIN groups rg ON rg.id = rc.group_id
+                         WHERE rc.id = ${conversationId} AND rg.deleted_at IS NOT NULL)`,
       ),
     );
   if (rows.length === 0) return [];

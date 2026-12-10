@@ -1560,7 +1560,9 @@ export async function groupCatalogueRoutes(app: FastifyInstance): Promise<void> 
       await request.data(async (ctx) => {
         if (await groupsRepo.hasSubGroups(ctx, access.groupId)) {
           throw new Problem("validationFailed", {
-            message: t(groupMessages).deleteSubgroupsFirst,
+            message: (await groupsRepo.subGroupsAllClosed(ctx, access.groupId))
+              ? t(groupMessages).subgroupClosedByTheta
+              : t(groupMessages).deleteSubgroupsFirst,
           });
         }
         const removed = await groupsRepo.deleteGroup(ctx, access.groupId);

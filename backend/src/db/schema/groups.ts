@@ -168,7 +168,18 @@ export const groups = pgTable(
      */
     systemRole: text(),
 
+    /**
+     * A CLOSED GROUP (OSO-1722): Theta's staff took it down, with its
+     * sub-groups, and may reopen it. Every read already treats a set
+     * `deleted_at` as "no such group" (the `groups_select` policy, the public
+     * arms, every listing), and drizzle/0198 makes the membership arm agree, so
+     * closing is this column and nothing else. The row and its content stay,
+     * for the staff and for the police. Groups are still never soft-deleted
+     * otherwise: `DELETE /groups/:ref` is a hard delete (`deleteGroup`).
+     */
     deletedAt: ts(),
+    /** The site admin who closed it; NULL once reopened. */
+    deletedById: fk().references(() => users.id, { onDelete: "set null" }),
 
     ...timestamps,
   },

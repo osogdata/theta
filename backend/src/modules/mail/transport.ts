@@ -55,6 +55,7 @@ export type EmailKind =
   | "feedback_received"
   | "staff_dm_report"
   | "illegal_content_report"
+  | "group_closed"
   | "group_creation_confirm"
   | "signup_code"
   | "verification_request"

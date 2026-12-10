@@ -89,6 +89,7 @@ const MAIL_JOB_KINDS = [
   "feedback_received",
   "staff_dm_report",
   "illegal_content_report",
+  "group_closed",
   "group_creation_confirm",
   "signup_code",
   "verification_request",

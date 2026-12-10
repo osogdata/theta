@@ -2418,24 +2418,19 @@ describe("POST /api/v1/events/{id}/posts", () => {
     expect(strip(denied.body)).toBe(strip(missing.body));
   });
 
-  it("403s when there is no group left to file the comment under, and can.comment said so", async () => {
+  it("404s an event whose only group is closed, to its members as well (OSO-1722)", async () => {
     /**
-     * MEASURED, and it is not the answer the obvious reasoning gives. Deleting
-     * an event's last group makes the discussion group null — the selection
-     * filters `groups.deleted_at IS NULL` — while `eventVisible` does NOT go
-     * dark: its membership arm reads `effective_memberships`, which still
-     * carries a row for a member of a soft-deleted group. So the event stays
-     * READABLE for its members and has nowhere to put a comment.
-     *
-     * IT USED TO BE A `409 conflict` AND IS NOW A `403`, because the rule
-     * moved: writing in an event discussion is an ACTIVE MEMBERSHIP OF THE
-     * DISCUSSION GROUP, and there is no such group here, so there is no such
-     * membership. One predicate, one refusal, and `can.comment` names it
-     * first — a 409 for a state a capability already reported false is a
-     * second vocabulary for one answer.
-     *
-     * (The asymmetry between `effective_memberships` and the deleted-group
-     * filter is a finding in its own right and is recorded in the build log.)
+     * This used to be "403 when there is no group left to file the comment
+     * under": with `groups.deleted_at` set, the discussion group went null
+     * while `eventVisible` stayed open to members, because its membership arm
+     * reads `effective_memberships`, which still carried their row. That
+     * asymmetry is gone. `deleted_at` means "closed by Theta's staff" now, and
+     * drizzle/0198 drops a closed group's rows from `effective_memberships`,
+     * so the membership arm agrees with every other arm: the event is gone
+     * with its group, for its members too, exactly as a missing one. (A real
+     * close also soft-deletes the event; this sets the column alone, to show
+     * the visibility rule holds by itself.) `can.comment` is still false for a
+     * null discussion group, but no member can reach that state any more.
      */
     const doomed = await createGroup({
       privacyLevel: "public_group",
@@ -2448,17 +2443,14 @@ describe("POST /api/v1/events/{id}/posts", () => {
     await admin`UPDATE groups SET deleted_at = now() WHERE id = ${doomed.id}`;
 
     const card = await get(`/api/v1/events/${ev.id}`, member);
-    expect(card.statusCode).toBe(200);
-    expect(card.json().data.can.comment).toBe(false);
-    expect(card.json().data.can.commentWithAttachment).toBe(false);
-    // The group is no longer named, either: `groupsForEvents` filters it.
-    expect(card.json().data.groups).toEqual([]);
+    const missing = await get(`/api/v1/events/${MISSING_ID}`, member);
+    expect(card.statusCode).toBe(404);
+    expect(strip(card.body)).toBe(strip(missing.body));
 
     const res = await send("POST", `/api/v1/events/${ev.id}/posts`, member, {
       bodyMarkdown: "Hvorhen?",
     });
-    expect(res.statusCode).toBe(403);
-    expect(res.json().error.code).toBe("membershipRequired");
+    expect(res.statusCode).toBe(404);
   });
 
   it("applies the group's WORDLIST, which the legacy comment route never did", async () => {

@@ -1,5 +1,6 @@
-import { and, desc, eq, sql } from "drizzle-orm";
-import { groupReports, groups, GROUP_REPORT_REASONS } from "../db/schema/index.ts";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { groupReports, groups, memberships, users, GROUP_REPORT_REASONS } from "../db/schema/index.ts";
+import type { Locale } from "../lib/i18n.ts";
 
 export { GROUP_REPORT_REASONS };
 import { timestampKey, type CursorPosition } from "../http/cursor.ts";
@@ -149,4 +150,102 @@ export async function listReportsPage(
     hasMore,
     last: tail === undefined ? null : { unpinned: false, key: timestampKey(tail.sortKey), id: tail.id },
   };
+}
+
+/* Closing a group (OSO-1722, drizzle/0198) */
+
+const idArray = (ids: readonly number[]) => sql`${`{${ids.map((id) => Math.trunc(id)).join(",")}}`}::bigint[]`;
+
+export interface StaffGroupState {
+  name: string;
+  /** Set while the group is closed. */
+  closedAt: Date | null;
+  /** A sub-group closed with its parent: only reopening the parent brings it back. */
+  parentClosed: boolean;
+}
+
+/**
+ * Each reported group as the staff queue shows it, closed or not: a closed
+ * group is outside `groups_select` for the staff too, so the queue's own join
+ * names it `null`. Empty for anybody but a site admin (the function asks).
+ */
+export async function staffGroupStates(
+  ctx: DataContext,
+  groupIds: readonly number[],
+): Promise<Map<number, StaffGroupState>> {
+  if (groupIds.length === 0) return new Map();
+  const rows = (await ctx.tx.execute(sql`
+    SELECT group_id, name, closed_at, parent_closed FROM app_staff_group_states(${idArray(groupIds)})`)) as unknown as {
+    group_id: number | string;
+    name: string;
+    closed_at: Date | string | null;
+    parent_closed: boolean;
+  }[];
+  return new Map(
+    [...rows].map((r) => [
+      Number(r.group_id),
+      { name: r.name, closedAt: r.closed_at == null ? null : new Date(r.closed_at), parentClosed: r.parent_closed },
+    ]),
+  );
+}
+
+/** Close the group and its live sub-groups. The ids closed, the group's own first; none when it was not open. */
+export async function closeGroup(ctx: DataContext, groupId: number): Promise<number[]> {
+  const rows = (await ctx.tx.execute(sql`SELECT app_close_group AS id FROM app_close_group(${groupId}::bigint)`)) as unknown as {
+    id: number | string;
+  }[];
+  return [...rows].map((r) => Number(r.id));
+}
+
+export type ReopenOutcome = "reopened" | "none" | "open" | "parent_closed";
+
+/** Reopen what closing the group took with it. */
+export async function reopenGroup(ctx: DataContext, groupId: number): Promise<ReopenOutcome> {
+  const rows = (await ctx.tx.execute(sql`SELECT app_reopen_group(${groupId}::bigint) AS outcome`)) as unknown as {
+    outcome: ReopenOutcome;
+  }[];
+  return [...rows][0]?.outcome ?? "none";
+}
+
+/**
+ * Every PENDING report of these groups, closed as handled by the reviewer
+ * with the note. The reporters, for their bell rows.
+ */
+export async function resolvePendingForGroups(
+  ctx: DataContext,
+  groupIds: readonly number[],
+  reviewerId: number,
+  note: string,
+): Promise<{ reportedById: number; groupId: number }[]> {
+  if (groupIds.length === 0) return [];
+  return ctx.tx
+    .update(groupReports)
+    .set({ status: "handled", handledById: reviewerId, handledAt: new Date(), note })
+    .where(and(inArray(groupReports.groupId, [...groupIds]), eq(groupReports.status, "pending")))
+    .returning({ reportedById: groupReports.reportedById, groupId: groupReports.groupId });
+}
+
+/**
+ * The group's own admins (active rows), for the mail that it was closed.
+ * Read before closing; the staff read memberships through
+ * `app_can_see_memberships`' staff arm.
+ */
+export async function groupAdminContacts(
+  ctx: DataContext,
+  groupId: number,
+): Promise<{ id: number; email: string; name: string | null; locale: Locale | null }[]> {
+  return ctx.tx
+    .select({ id: users.id, email: users.email, name: users.name, locale: users.locale })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(
+      and(
+        eq(memberships.groupId, groupId),
+        eq(memberships.role, "admin"),
+        eq(memberships.status, "active"),
+        eq(users.active, true),
+        eq(users.isBot, false),
+        isNull(users.deletedAt),
+      ),
+    );
 }

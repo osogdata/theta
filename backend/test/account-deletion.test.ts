@@ -369,6 +369,22 @@ describe("DELETE /api/v1/me", () => {
     expect(Number(row!.parent_id)).toBe(parent.id);
   });
 
+  it("refuses too when the surviving sub-group is one Theta's staff closed (OSO-1722)", async () => {
+    const user = await createSignedInUser();
+    const session = await signIn(app, user.email);
+    const parent = await adminOf(user.id);
+    const sub = await createGroup({ slug: uniq("g"), parentId: parent.id });
+    await createMembership((await createUser()).id, sub.id, { role: "admin" });
+    await admin`UPDATE groups SET deleted_at = now() WHERE id = ${sub.id}`;
+
+    const res = await deleteMe(session, PASSWORD, [parent.id]);
+    expect(res.statusCode, res.body).toBe(409);
+    expect(await userExists(user.id)).toBe(true);
+    const [row] = await admin<{ parent_id: number | null }[]>`
+      SELECT parent_id FROM groups WHERE id = ${sub.id}`;
+    expect(Number(row!.parent_id)).toBe(parent.id);
+  });
+
   it("lets an admin go when another admin — of the group or of its parent — remains", async () => {
     const user = await createSignedInUser();
     const coAdmin = await createUser();

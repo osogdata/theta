@@ -3926,7 +3926,11 @@ export async function deleteExpiredEventInviteesForJob(
       SELECT ei.ctid
         FROM event_invitees ei
         JOIN events e ON e.id = ei.event_id
-       WHERE e.deleted_at IS NOT NULL
+       WHERE (e.deleted_at IS NOT NULL
+              -- OSO-1722: an event closed with its group (drizzle/0198, the
+              -- same timestamp) comes back when the group is reopened.
+              AND NOT EXISTS (SELECT 1 FROM event_groups eg JOIN groups g ON g.id = eg.group_id
+                               WHERE eg.event_id = e.id AND g.deleted_at = e.deleted_at))
           OR coalesce(e.ends_at, e.starts_at) < ${cutoff.toISOString()}::timestamptz
        LIMIT ${limit}
     )

@@ -1352,6 +1352,13 @@
       "when": 1796796536566,
       "tag": "0192_invite_message",
       "breakpoints": true
+    },
+    {
+      "idx": 198,
+      "version": "7",
+      "when": 1796830011055,
+      "tag": "0198_close_group",
+      "breakpoints": true
     }
   ]
 }
