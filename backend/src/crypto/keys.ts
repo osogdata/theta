@@ -26,6 +26,8 @@ export type Purpose =
   | "token-hash"
   | "login-code"
   | "invite-token"
+  // "Kopiér link"'s token for an email invitation (OSO-2228): src/modules/auth/tokens.ts.
+  | "invite-copy"
   | "group-invite-link"
   | "personal-invite-link"
   | "conversation-invite-link"

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { resetAuthRateLimits } from "../src/auth/rate-limit.ts";
 import { config, resetConfig } from "../src/config.ts";
 import { clearJwksCache } from "../src/modules/auth/jwt.ts";
+import { copiedInviteToken } from "../src/modules/auth/tokens.ts";
 import { runCompleteHeldJob } from "../src/modules/notifications/held-sweep.ts";
 import { runVerificationAnnouncementJob } from "../src/modules/notifications/verification-announcement.ts";
 import { runOperatorDigestJob } from "../src/modules/notifications/operator-digest.ts";
@@ -1105,6 +1106,39 @@ describe("held joins", () => {
     const userId = res.json<{ data: { user: { id: number } } }>().data.user.id;
     expect(await membership(group.id, userId)).toBeNull();
     expect((await heldJoins(userId)).map((h) => h.kind)).toEqual(["invite"]);
+
+    await grantTo(userId);
+    expect(await membership(group.id, userId)).toBe("active");
+  });
+
+  it("runs a copied invitation link's signup only once the mail is answered, and then on verification (OSO-2228)", async () => {
+    const owner = await person({ verified: true });
+    const group = await createGroup({ privacyLevel: "private_group" });
+    await createMembership(owner.id, group.id, { role: "admin" });
+    const email = `${uniq("kopi")}@example.test`;
+    const invite = await createInvite({ groupId: group.id, invitedById: owner.id, email });
+
+    const res = await call("POST", "/registrations", undefined, {
+      email,
+      firstName: "Ny",
+      lastName: "Bruger",
+      password: "hemmeligt-og-langt-123",
+      inviteToken: copiedInviteToken(invite.id, invite.token),
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    const userId = res.json<{ data: { user: { id: number } } }>().data.user.id;
+    expect((await heldJoins(userId)).map((h) => h.kind)).toEqual(["invite"]);
+    // The rule is off, so the sweep runs what is kept: but not for an address nobody confirmed.
+    await runCompleteHeldJob();
+    expect(await membership(group.id, userId)).toBeNull();
+
+    // Answered while the rule binds: kept, now for the verification.
+    requiredFrom(PAST);
+    const token = /\/login\/opret-konto\/([\w.-]+)/.exec(outbox.to(email)[0]!.text)![1]!;
+    const activated = await call("POST", "/registrations/activate", undefined, { token, password: "et-nyt-langt-kodeord" });
+    expect(activated.statusCode, activated.body).toBe(200);
+    // `invited` (the proven address claims its invitations), not a member yet.
+    expect(await membership(group.id, userId)).toBe("invited");
 
     await grantTo(userId);
     expect(await membership(group.id, userId)).toBe("active");

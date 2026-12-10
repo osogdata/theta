@@ -60,7 +60,9 @@ import sharedMessages from "../../messages/shared.ts";
  * account and land inside the group.
  *
  * Everything below follows from ONE difference: an emailed invitation PROVES
- * an address (we sent it there), and an open link proves nothing at all.
+ * an address (we sent it there), and an open link proves nothing at all. (Nor
+ * does an email invitation's link copied by its admin, which signs up the way
+ * an open link does: OSO-2228, `POST /registrations`.)
  *
  * 1. Signup through a link cannot sign you in. `POST /registrations` creates
  * the account ACTIVE and starts a session, and says why: "the only way to reach

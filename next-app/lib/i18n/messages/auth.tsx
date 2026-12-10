@@ -95,8 +95,6 @@ export default defineMessages({
         Klik på linket for at aktivere din konto.
       </>
     ),
-    verifyIdentity: "Verificer din identitet",
-    verifyIdentityIntro: "Du kan verificere dig med MitID med det samme — eller gøre det senere fra din profil.",
     createAccount: "Opret konto",
     signedInAsOtherHeading: "Du er logget ind som en anden",
     signedInAsOther: (invited: ReactNode, name: ReactNode): ReactNode => (
@@ -261,8 +259,6 @@ export default defineMessages({
         Click the link to activate your account.
       </>
     ),
-    verifyIdentity: "Verify your identity",
-    verifyIdentityIntro: "You can verify yourself with MitID right away, or do it later from your profile.",
     createAccount: "Create account",
     signedInAsOtherHeading: "You're signed in as someone else",
     signedInAsOther: (invited, name) => (
@@ -383,8 +379,6 @@ export default defineMessages({
         Kontot aallartinniarlugu linki tooruk.
       </>
     ),
-    verifyIdentity: "Kinaassutsit uppernarsaruk",
-    verifyIdentityIntro: "MitID atorlugu kinaassutsit maannakkut uppernarsarsinnaavat — imaluunniit kingusinnerusukkut profilinniit.",
     createAccount: "Kontomik pilersitsigit",
     signedInAsOtherHeading: "Allatut ilisarnaateqarlutit isersimavutit",
     signedInAsOther: (invited, name) => (
