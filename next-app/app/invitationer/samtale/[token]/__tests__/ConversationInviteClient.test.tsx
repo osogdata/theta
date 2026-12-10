@@ -117,13 +117,11 @@ describe("a group conversation's invitation link", () => {
     server.use(linkRoute(), meRoute(true, true), joinRoute(() => problem("joinHeld", 403)));
     renderPage();
 
-    // Said first, with MitID's way to `/verificer` and back; joining still works.
+    // Said first, with a way to the MitID choice (the sheet); joining still works.
     expect(await screen.findByText("Samtalen kræver, at du er verificeret")).toBeTruthy();
-    const mitidLinks = () => screen.getAllByRole("link").filter((a) => a.getAttribute("href")?.startsWith("/verificer"));
-    expect(mitidLinks().map((a) => a.getAttribute("href"))).toEqual([
-      "/verificer?return=%2Finvitationer%2Fsamtale%2Ftok&navn=ja",
-      "/verificer?return=%2Finvitationer%2Fsamtale%2Ftok&navn=nej",
-    ]);
+    const mitidLinks = () => screen.queryAllByRole("link").filter((a) => a.getAttribute("href")?.startsWith("/verificer"));
+    expect(mitidLinks().map((a) => a.getAttribute("href"))).toEqual([]);
+    expect(screen.getByRole("button", { name: "Bekræft, at du er dig, med MitID" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Gå med i samtalen" }));
     expect(await screen.findByText("Din plads i samtalen er gemt")).toBeTruthy();

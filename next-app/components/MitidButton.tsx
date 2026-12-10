@@ -67,6 +67,8 @@ export function MitidButton({ returnTo, withName, describedBy, className }: Miti
       )}
     >
       <MitidMark />
+      {/* A space, so the name reads "MitID Verificér …", not "MitIDVerificér …". */}
+      {" "}
       {label}
     </Link>
   );

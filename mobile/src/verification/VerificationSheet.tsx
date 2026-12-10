@@ -79,7 +79,7 @@ export function VerificationSheet() {
     // Tall with the two MitID cards: most of the screen, and it scrolls where that is not enough.
     <Sheet open={!!ask} onClose={closeVerificationSheet} maxHeightRatio={0.9}>
       {ask ? (
-        <ScrollView>
+        <ScrollView keyboardShouldPersistTaps="handled">
           <Content ask={ask} />
         </ScrollView>
       ) : null}
