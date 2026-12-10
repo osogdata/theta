@@ -92,18 +92,29 @@ function Wizard() {
   const heldCodes = useRef(false);
   const { reset: dropSecret } = start;
 
+  /** The page opened on an entry a visit left at Trin 2 or Færdig. */
+  const openedLate = useRef(false);
   useEffect(() => {
+    const was = window.history.state?.twoStepSetup;
+    openedLate.current = was === "codes" || was === "done";
     // This visit starts at its first step: a reload keeps the entry's state from before.
     const kept = { ...window.history.state };
     delete kept.twoStepSetup;
     delete kept.twoStepPushed;
     window.history.replaceState(kept, "");
   }, []);
+  // Back from the page after Færdig lands here again: once it is on, that visit is over, leave.
+  // (A reload at Trin 2 before "Slå til" starts Trin 1 over instead.) Decided once, on the first settings.
+  useEffect(() => {
+    if (data === undefined || !openedLate.current) return;
+    openedLate.current = false;
+    if (data.enabled) router.replace(to);
+  }, [data, router, to]);
   useEffect(() => {
     const onPop = (e: PopStateEvent) => {
       const next = (e.state?.twoStepSetup as Step | undefined) ?? null;
-      // Turned on: the steps before Færdig are done with.
-      if (on.current && next !== "done" && next !== "method") return router.replace(to);
+      // Turned on: the steps before Færdig are done with; only Færdig, or a method added from it, stays.
+      if (on.current && next !== "done" && !(next === "method" && e.state?.twoStepPushed === true)) return router.replace(to);
       // Back from Trin 2 starts Trin 1 over: the server drops the waiting method with a new secret or new options.
       if (heldCodes.current && next !== "codes") {
         heldCodes.current = false;

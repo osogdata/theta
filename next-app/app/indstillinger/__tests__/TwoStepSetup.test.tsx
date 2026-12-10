@@ -87,6 +87,8 @@ afterEach(() => {
   // A failed test's fake passkeys must not reach the next one.
   Reflect.deleteProperty(window, "PublicKeyCredential");
   Reflect.deleteProperty(navigator, "credentials");
+  // jsdom keeps one history for the file: the next test opens on a fresh entry, not one a wizard left at Trin 2.
+  window.history.replaceState(null, "");
 });
 afterAll(() => server.close());
 
@@ -330,6 +332,28 @@ describe("turning two-step on", () => {
     await screen.findByRole("heading", { name: "Totrinsbekræftelse er slået til" });
     window.history.back();
     await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/admin"));
+  });
+
+  it("leaves when Back from the page after Færdig lands on the wizard again", async () => {
+    state = { ...off, enabled: true, factors: [app], recoveryCodesLeft: 10 };
+    nav.params = new URLSearchParams("redirect=/feed");
+    window.history.pushState({ twoStepSetup: "done", twoStepPushed: true }, "");
+    render(wrap(<TwoStepSetupPage />));
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/feed"));
+  });
+
+  it("starts Trin 1 over on a reload at Trin 2 before Slå til, rather than leaving", async () => {
+    window.history.pushState({ twoStepSetup: "codes", twoStepPushed: true }, "");
+    render(wrap(<TwoStepSetupPage />));
+    expect(await screen.findByRole("heading", { name: "Få koder fra en app på din telefon" })).toBeInTheDocument();
+    await waitFor(() => expect(sentTo("/me/two-step/totp")).toHaveLength(1));
+    expect(nav.replace).not.toHaveBeenCalled();
+    // Run to the end: turning it on now is this visit's own, so Færdig shows.
+    fireEvent.change(screen.getByLabelText("Kode fra appen"), { target: { value: "123456" } });
+    fireEvent.click(await screen.findByLabelText("Jeg har gemt koderne et sikkert sted"));
+    fireEvent.click(screen.getByRole("button", { name: "Slå totrinsbekræftelse til" }));
+    expect(await screen.findByRole("heading", { name: "Totrinsbekræftelse er slået til" })).toBeInTheDocument();
+    expect(nav.replace).not.toHaveBeenCalled();
   });
 
   it("says a closed passkey prompt, and stores nothing", async () => {
