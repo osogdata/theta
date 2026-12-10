@@ -53152,6 +53152,16 @@ export interface components {
                 postCount: number;
                 commentCount: number;
                 eventCount: number;
+                groupCount: number;
+                dmMessageCount: number;
+                totals: {
+                    userCount: number;
+                    groupCount: number;
+                    postCount: number;
+                    commentCount: number;
+                    eventCount: number;
+                    dmMessageCount: number;
+                };
             }[];
             newUsers: {
                 user: components["schemas"]["UserSummary"];

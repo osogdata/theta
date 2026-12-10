@@ -33,6 +33,12 @@ export default defineMessages({
 
     activity: "Aktivitet",
     lastDays: (days: number) => `Seneste ${days} dage`,
+    /** Under "Aktivitet": what the lines and the per-day figure are. */
+    activityIntro: (days: number, avgDays: number) =>
+      `Antal i alt ved hver dags slutning, seneste ${days} dage. Tallet øverst er nye pr. dag i snit over de seneste ${avgDays} hele dage.`,
+    perDay: "pr. dag",
+    total: "I alt",
+    addedThatDay: (n: string) => `+${n} den dag`,
     newUsers: "Nye brugere",
 
     unknownUser: "Ukendt bruger",
@@ -155,6 +161,11 @@ export default defineMessages({
 
     activity: "Activity",
     lastDays: (days) => `Last ${days} days`,
+    activityIntro: (days, avgDays) =>
+      `Running total at the end of each day, last ${days} days. The figure at the top is new per day, averaged over the last ${avgDays} whole days.`,
+    perDay: "per day",
+    total: "Total",
+    addedThatDay: (n) => `+${n} that day`,
     newUsers: "New users",
 
     unknownUser: "Unknown user",
@@ -276,6 +287,11 @@ export default defineMessages({
 
     activity: "Ingerlatat",
     lastDays: (days) => `Ullut ${days} kingulliit`,
+    activityIntro: (days, avgDays) =>
+      `Antal i alt ved hver dags slutning, seneste ${days} dage. Tallet øverst er nye pr. dag i snit over de seneste ${avgDays} hele dage.`,
+    perDay: "pr. dag",
+    total: "I alt",
+    addedThatDay: (n) => `+${n} den dag`,
     newUsers: "Atuisut nutaat",
 
     unknownUser: "Atuisoq ilisimaneqanngitsoq",
@@ -372,6 +388,8 @@ export default defineMessages({
   // OSO-1655: drafts, shown in Danish until the translator approves them.
   klPending: [
     "callsFeature", "callsFeatureIntro", "navCalls", "dmMessages",
+    // /admin: the cumulative charts
+    "activityIntro", "perDay", "total", "addedThatDay",
     // /admin/brugere
     "navUsers",
     "usersPageTitle",
