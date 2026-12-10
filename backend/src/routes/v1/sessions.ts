@@ -546,6 +546,8 @@ export async function sessionsRoutes(app: FastifyInstance): Promise<void> {
         if (!candidate || !candidate.active) return null;
         known = true;
 
+        // Only the newest link works: asking again spends the earlier ones.
+        await authRepo.expireEmailTokens(ctx, candidate.id, "password_reset");
         const token = mintEmailToken();
         await authRepo.createEmailToken(ctx, {
           userId: candidate.id,

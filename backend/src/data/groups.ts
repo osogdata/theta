@@ -5,7 +5,6 @@ import {
   groupRanks,
   groups,
   memberships,
-  uploads,
   userProfiles,
   users,
 } from "../db/schema/index.ts";
@@ -1649,23 +1648,6 @@ export async function setNotifyOnFlags(
     )
     .returning({ notifyOnFlags: memberships.notifyOnFlags });
   return rows[0]?.notifyOnFlags ?? null;
-}
-
-// Small lookups the routes need
-
-/** Uploads the caller named, so a cover image can be validated before it is set. */
-export async function uploadsExist(
-  ctx: DataContext,
-  uploadIds: number[],
-): Promise<Set<number>> {
-  if (uploadIds.length === 0) return new Set();
-  const viewer = ctx.viewer.id;
-  if (viewer == null) return new Set();
-  const rows = await ctx.tx
-    .select({ id: uploads.id })
-    .from(uploads)
-    .where(and(inArray(uploads.id, uploadIds), eq(uploads.userId, viewer)));
-  return new Set(rows.map((r) => r.id));
 }
 
 // /api/v1 — CURSOR-PAGED READS (spec §1.3 / D4)
