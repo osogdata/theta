@@ -277,6 +277,8 @@ export async function cancellable<T>(
 export const LockScope = {
   /** The per-day caps on new groups (`POST /groups`, and a Skjult group made listed). */
   groupCreation: 1,
+  /** Storing a first two-step factor and turning two-step on (OSO-2224): one setup at a time per account. */
+  twoStepSetup: 2,
 } as const satisfies Record<string, number>;
 
 export type LockScopeId = (typeof LockScope)[keyof typeof LockScope];

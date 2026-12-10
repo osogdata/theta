@@ -9,7 +9,7 @@ import {
   users,
 } from "../db/schema/index.ts";
 import { forgetSessionsOf } from "../auth/session-cache.ts";
-import type { DataContext } from "./context.ts";
+import { lockActor, LockScope, type DataContext } from "./context.ts";
 
 /**
  * TOTRINSBEKRÆFTELSE (OSO-2223): factors, recovery codes, the failure counter
@@ -220,13 +220,13 @@ export async function dropStaleSetup(ctx: DataContext, userId: number, sessionId
 
 /**
  * THE ACCOUNT'S SETUP LOCK: storing a first factor and turning two-step on
- * take the account's row first, so "is it on?" read after it cannot change
- * under them (a setup in another session committing in between). `NO KEY
- * UPDATE`: it waits only for other holders of this lock and writes to the
- * row, never for a row that merely references the account.
+ * take it first, so "is it on?" read after it cannot change under them (a
+ * setup in another session committing in between). An advisory lock, not the
+ * `users` row: session resolution updates `sessions` then `users`, and these
+ * routes update `sessions` after, so a row lock here could deadlock with it.
  */
 export async function lockSetup(ctx: DataContext, userId: number): Promise<void> {
-  await ctx.tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("no key update");
+  await lockActor(ctx, LockScope.twoStepSetup, userId);
 }
 
 /** The account's factors, counted (the delete above's "was it the last?"). */
