@@ -57,9 +57,10 @@ const logoutMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/hooks/useLogout", () => ({ useLogout: () => logoutMock }));
 
 const meCan = vi.hoisted(() => ({ invite: false, administerSite: false }));
+const meExtra = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock("@/lib/hooks/useCurrentUser", () => ({
   useCurrentUser: () => ({ data: mockCurrentUser }),
-  useMe: () => ({ data: mockCurrentUser && { can: meCan } }),
+  useMe: () => ({ data: mockCurrentUser && { can: meCan, ...meExtra.value } }),
 }));
 
 vi.mock("@/lib/hooks/useUpload", () => ({
@@ -122,6 +123,7 @@ async function readFailed(qc: QueryClient, userId: number) {
 }
 
 afterEach(() => {
+  meExtra.value = {};
   meCan.invite = false;
   meCan.administerSite = false;
   user.mockReset();
@@ -156,7 +158,7 @@ describe("ProfileClient", () => {
 
     expect(await screen.findByText("Skriver om cykler")).toBeDefined();
     // `verified_at` -> `mitIdVerifiedAt` (§1.2: acronyms are words).
-    expect(screen.getByText("Verificeret med MitID")).toBeDefined();
+    expect(screen.getByText("Bekræftet person")).toBeDefined();
   });
 
   it("shows the person's badges from external verifications (contracts §6)", async () => {
@@ -282,6 +284,36 @@ describe("ProfileClient", () => {
   });
 
 
+  /** "Navn bekræftet": the name is words of the legal name, changed in Indstillinger › Verificering. */
+  it("locks the name fields while the name is confirmed, links to where it changes, and leaves the name out of the save", async () => {
+    mockCurrentUser = { id: 181, username: "10181", name: "Anna Larsen", avatar_template: "" };
+    meExtra.value = { verifiedName: { legalName: "Anna Marie Larsen", source: "mitid" } };
+    user.mockResolvedValue(
+      makeProfile({
+        id: 181 as UserProfile["id"],
+        name: "Anna Larsen",
+        firstName: "Anna",
+        lastName: "Larsen",
+        verifiedName: { legalName: "Anna Marie Larsen", source: "mitid" },
+        can: { edit: true, message: false, block: false, unblock: false },
+      }),
+    );
+    renderProfile(181);
+
+    // The profile's own pill, with the full legal name only once pressed.
+    fireEvent.click(await screen.findByRole("button", { name: "Navn bekræftet" }));
+    expect(screen.getByText("Fulde navn: Anna Marie Larsen")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Redigér profil" }));
+    expect(screen.getByLabelText("Fornavn(e)")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("Efternavn(e)")).toHaveAttribute("readonly");
+    expect(screen.getByRole("link", { name: "Bekræftet navn" })).toHaveAttribute("href", "/indstillinger/verificering");
+    fireEvent.click(screen.getByText("Gem"));
+    await waitFor(() => expect(patch).toHaveBeenCalled());
+    expect(patch.mock.calls[0][1].body).not.toHaveProperty("firstName");
+    expect(patch.mock.calls[0][1].body).not.toHaveProperty("lastName");
+  });
+
   /**
    * OSO-430 (revision): TWO NAME FIELDS, ONE WIRE FIELD
    *
@@ -308,7 +340,7 @@ describe("ProfileClient", () => {
 
     expect((screen.getByLabelText("Fornavn(e)") as HTMLInputElement).value).toBe("Anne Kathrine");
     expect((screen.getByLabelText("Efternavn(e)") as HTMLInputElement).value).toBe("Jensen");
-    expect(screen.getByText("Vi anbefaler at du bruger dit rigtige navn")).toBeDefined();
+    expect(screen.getByText(/^Vi anbefaler at du bruger dit rigtige navn\. Du kan ændre dit navn én gang om måneden\. Vi sender en mail, så du kan fortryde, hvis det ikke var dig\.$/)).toBeDefined();
   });
 
   it("saves the two halves as firstName/lastName - never a joined name", async () => {

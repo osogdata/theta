@@ -117,17 +117,21 @@ describe("a group conversation's invitation link", () => {
     server.use(linkRoute(), meRoute(true, true), joinRoute(() => problem("joinHeld", 403)));
     renderPage();
 
-    // Said first, with MitID's way to `/verificer` and back; joining still works.
+    // Said first, with a way to the MitID choice (the sheet); joining still works.
     expect(await screen.findByText("Samtalen kræver, at du er verificeret")).toBeTruthy();
-    const mitidLinks = () => screen.getAllByRole("link").filter((a) => a.getAttribute("href")?.startsWith("/verificer"));
-    expect(mitidLinks().map((a) => a.getAttribute("href"))).toEqual(["/verificer?return=%2Finvitationer%2Fsamtale%2Ftok"]);
+    const mitidLinks = () => screen.queryAllByRole("link").filter((a) => a.getAttribute("href")?.startsWith("/verificer"));
+    expect(mitidLinks().map((a) => a.getAttribute("href"))).toEqual([]);
+    expect(screen.getByRole("button", { name: "Bekræft, at du er dig, med MitID" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Gå med i samtalen" }));
     expect(await screen.findByText("Din plads i samtalen er gemt")).toBeTruthy();
     expect(screen.getByText("Du kommer med i samtalen, så snart du er verificeret med MitID.")).toBeTruthy();
-    // The ask has been answered by the notice: one way to MitID, not two.
+    // The ask has been answered by the notice: one MitID choice, not two.
     expect(screen.queryByText("Samtalen kræver, at du er verificeret")).toBeNull();
-    expect(mitidLinks().map((a) => a.getAttribute("href"))).toEqual(["/verificer?return=%2Finvitationer%2Fsamtale%2Ftok"]);
+    expect(mitidLinks().map((a) => a.getAttribute("href"))).toEqual([
+      "/verificer?return=%2Finvitationer%2Fsamtale%2Ftok&navn=ja",
+      "/verificer?return=%2Finvitationer%2Fsamtale%2Ftok&navn=nej",
+    ]);
     expect(screen.queryByRole("button", { name: "Gå med i samtalen" })).toBeNull();
     expect(router.push).not.toHaveBeenCalled();
   });

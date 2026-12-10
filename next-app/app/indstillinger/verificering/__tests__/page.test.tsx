@@ -153,7 +153,8 @@ describe("/indstillinger/verificering", () => {
     expect(await screen.findByText("Verificeret af Theta")).toBeInTheDocument();
     expect(screen.getByText(/Bekræftet af Theta den 10\. januar 2027/)).toBeInTheDocument();
     expect(screen.queryByText("Verificering uden MitID")).toBeNull();
-    expect(screen.getByRole("link", { name: /Verificér/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "MitID Verificér med navn" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "MitID Verificér uden navn" })).toBeInTheDocument();
   });
 
   it("shows MitID when the person has both, and no request form", async () => {
@@ -163,6 +164,26 @@ describe("/indstillinger/verificering", () => {
     expect(await screen.findByRole("button", { name: "Fjern verificering" })).toBeInTheDocument();
     expect(screen.queryByText("Verificeret af Theta")).toBeNull();
     expect(screen.queryByText("Verificering uden MitID")).toBeNull();
+  });
+
+  // Tier 2, "Navn bekræftet": a verified person's, never an unverified one's.
+  it("offers Bekræftet navn to somebody verified, by MitID with the button and by Theta without, and not to anybody else", async () => {
+    state.profile = { id: 7, mitIdVerifiedAt: "2026-05-01T08:00:00Z", thetaVerifiedAt: null };
+    const mitid = renderPage();
+    expect(await screen.findByRole("heading", { name: "Bekræftet navn" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Vis bekræftet navn" })).toBeInTheDocument();
+    mitid.unmount();
+
+    state.profile = { id: 7, mitIdVerifiedAt: null, thetaVerifiedAt: "2027-01-09T23:30:00Z" };
+    const theta = renderPage();
+    expect(await screen.findByRole("heading", { name: "Bekræftet navn" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Vis bekræftet navn" })).toBeNull();
+    theta.unmount();
+
+    state.profile = { id: 7, mitIdVerifiedAt: null, thetaVerifiedAt: null };
+    renderPage();
+    expect(await screen.findByText("Verificering uden MitID")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Bekræftet navn" })).toBeNull();
   });
 
   it("runs what is still kept for somebody already verified, once", async () => {

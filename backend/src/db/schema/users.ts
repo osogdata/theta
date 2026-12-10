@@ -89,6 +89,18 @@ export const users = pgTable(
     /** Legacy Discourse only: PBKDF2 iteration count. Nulled on rehash. */
     legacyPasswordIterations: integer(),
     passwordChangedAt: ts(),
+    /**
+     * When the person last changed a name they already had (drizzle/0193):
+     * `PATCH /me` refuses another change for 30 days after it. A first name
+     * given to an unnamed account does not stamp it.
+     */
+    nameChangedAt: ts(),
+    /**
+     * The person shows a confirmed name (drizzle/0196): a row in
+     * `verified_names`, kept in step by trigger. The blue badge's flag, read
+     * wherever a name is; the legal name itself is read only for the profile.
+     */
+    nameVerified: boolean().notNull().default(false),
 
     avatarUploadId: fk().references((): AnyPgColumn => uploads.id, {
       onDelete: "set null",
@@ -331,7 +343,8 @@ export const emailTokens = pgTable(
     /**
      * With a 'signup' `eventId`: the name the form was given, written to the
      * account only at the click — whoever typed it is not proved to own the
-     * address until then.
+     * address until then. On a 'name_undo' token (drizzle/0197): the shown
+     * name before the change, which the undo puts back.
      */
     firstName: text(),
     lastName: text(),
@@ -340,6 +353,12 @@ export const emailTokens = pgTable(
      * request the click makes when the address is not on the list (drizzle/0124).
      */
     eventNote: text(),
+    /**
+     * A 'name_undo' token (drizzle/0197): `users.name_changed_at` before the
+     * change, put back by the undo with `firstName`/`lastName` (the previous
+     * name). NULL there too means there was no wait. NULL for every other token.
+     */
+    prevNameChangedAt: ts(),
     confirmedAt: ts(),
     expiresAt: ts().notNull(),
     ...createdAtOnly,

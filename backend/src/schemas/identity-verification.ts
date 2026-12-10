@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { entityId, timestamp } from "./common.ts";
 import { GroupSummarySchema } from "./groups.ts";
+import { VerifiedNameSchema } from "./verified-names.ts";
 
 export { MeVerificationSchema, VerificationPolicySchema } from "./verification-policy.ts";
 
@@ -150,10 +151,19 @@ export const GrantThetaVerificationBodySchema = z
      * is refused (`422`): the number goes in `cpr`, where it is hashed.
      */
     note: z.string().trim().max(1000).optional(),
+    /**
+     * The admin has seen proof that the person is 18 or older. Required when
+     * the age cannot be read from `cpr` (no CPR number, or a replacement
+     * number whose digits hold no date); with a CPR that holds one, the age
+     * is read from it and an under-18 is refused whatever this says.
+     */
+    confirmedAdult: z.boolean().optional(),
   })
   .meta({ id: "GrantThetaVerificationBody" });
 
 /** The `verification` stanza of the admin's person card. */
+export const CooldownKindSchema = z.enum(["name", "mitid_move"]).meta({ id: "CooldownKind" });
+
 export const AdminUserVerificationSchema = z
   .object({
     mitIdVerifiedAt: timestamp().nullable(),
@@ -169,8 +179,37 @@ export const AdminUserVerificationSchema = z
       .nullable(),
     /** Their open request for the meeting, if any. */
     request: VerificationRequestSchema.nullable(),
+    /**
+     * The two 30-day waits (drizzle/0193): when the person may next change
+     * their name, and when their MitID may next move to another account.
+     * `null`: now. `resets`: staff lifting either early, newest first.
+     */
+    cooldowns: z
+      .object({
+        nameAvailableAt: timestamp().nullable(),
+        mitidMoveAvailableAt: timestamp().nullable(),
+        resets: z.array(
+          z.object({
+            kind: CooldownKindSchema,
+            note: z.string(),
+            resetBy: AdminPersonSchema.pick({ id: true, name: true }).nullable(),
+            createdAt: timestamp(),
+          }),
+        ),
+      })
+      .meta({ id: "AdminUserCooldowns" }),
+    /** The confirmed name, when on (drizzle/0196): the legal name and whose ID it was checked against. */
+    verifiedName: VerifiedNameSchema.nullable(),
   })
   .meta({ id: "AdminUserVerification" });
+
+export const ResetCooldownBodySchema = z
+  .strictObject({
+    kind: CooldownKindSchema,
+    /** Why the wait is lifted: kept with who did it. */
+    note: z.string().trim().min(1).max(1000),
+  })
+  .meta({ id: "ResetCooldownBody" });
 
 export const VerificationAnnouncementSchema = z
   .object({

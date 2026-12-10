@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -15,6 +15,8 @@ import { useShell } from "../shell/Shell";
 import { SettingsTabs } from "./SettingsTabs";
 import { useConfirm } from "../ui/confirm";
 import { MitidTroubleSection } from "./MitidTrouble";
+import { ConfirmedNameSection } from "./ConfirmedName";
+import { useNameOffer } from "./mitid";
 import { ButtonRow, FieldRow, ListScreen, Section, SwitchRow, ValueRow } from "../ui/List";
 import v from "../i18n/messages/verification";
 import dm from "../i18n/messages/dm";
@@ -23,6 +25,8 @@ import { ruleDate } from "../verification/gate";
 import { serverMessage } from "../comments/hooks";
 import { useVerificationGate } from "../verification/useVerificationGate";
 import { verificationKey } from "../verification/gate";
+import { useMyVerification } from "../verification/useMyVerification";
+import { LIST_PLACE, VerifyChoice } from "../verification/VerifyChoice";
 import { Loader } from "../ui/Loading";
 import { useToast } from "../ui/Toast";
 
@@ -55,10 +59,12 @@ export function VerificationScreen() {
   const tdm = useT(dm);
   const te = useT(explained);
   const gate = useVerificationGate();
+  // "Verificér med navn" brought MitID's name: the picker, even before the profile is read again as verified.
+  const { offer } = useNameOffer();
   // Read only when there is something of the rule to show, as the web: a date is set, or the account holds
   // Theta's verification (its status shows with no date too). Otherwise the page is the MitID page it was.
   const ruled = !!gate.verification?.requiredFrom || gate.verification?.method === "theta" || !!profile.data?.thetaVerifiedAt;
-  const mine = useQuery({ queryKey: verificationKey(me?.id), queryFn: async () => (await api.myVerification()).data, enabled: !!me && ruled, retry: false });
+  const mine = useMyVerification(ruled);
   const [reason, setReason] = useState("");
   const [consent, setConsent] = useState(false);
   const [sending, setSending] = useState(false);
@@ -80,6 +86,16 @@ export function VerificationScreen() {
   const thetaAt = profile.data?.thetaVerifiedAt ?? mine.data?.thetaVerifiedAt ?? null;
   const day = (iso: string) => new Intl.DateTimeFormat(intlTag, { day: "numeric", month: "long", year: "numeric" }).format(new Date(iso));
   const rule = gate.verification?.requiredFrom && !gate.verification.isVerified ? gate.verification : null;
+  // "Bekræftet navn" (tier 2), for the verified: /me's, else the profile's (a server where /me has none yet).
+  const confirmedName = (
+    <ConfirmedNameSection
+      me={me}
+      verifiedName={me.verifiedName ?? profile.data?.verifiedName ?? null}
+      viaMitid={!!verifiedAt}
+      shown={{ firstName: profile.data?.firstName ?? null, lastName: profile.data?.lastName ?? null }}
+      mitid={mitid}
+    />
+  );
 
   const sendRequest = async () => {
     // `disabled` lands a render late: two taps in one frame would both send.
@@ -144,7 +160,9 @@ export function VerificationScreen() {
       <Stack.Screen options={{ title: ts.title }} />
       <SettingsTabs active="verificering" />
       {rule ? <Section footer={rule.enforced ? tv.ruleReadOnly : tv.ruleAnnounced(ruleDate(rule.requiredFrom!, intlTag))} /> : null}
-      {!profile.data ? (
+      {offer?.afterVerify && !verifiedAt && !thetaAt ? (
+        confirmedName
+      ) : !profile.data ? (
         profile.isError ? <Section footer={ts.loadFailed} /> : <Loader label={ts.loading} />
       ) : verifiedAt ? (
         <>
@@ -155,6 +173,7 @@ export function VerificationScreen() {
               hint={tm.confirmedWithMitid(day(verifiedAt))}
             />
           </Section>
+          {confirmedName}
           <Section footer={tm.removeExplained}>
             <ButtonRow label={removing ? tm.removing : tm.remove} destructive busy={removing} onPress={remove} />
           </Section>
@@ -162,9 +181,12 @@ export function VerificationScreen() {
       ) : (
         <>
           {thetaAt ? (
-            <Section title={tv.thetaHeading} footer={tv.thetaExplained}>
-              <ValueRow icon="shield-checkmark" label={tv.thetaVerified} hint={tv.thetaVerifiedHint(day(thetaAt))} />
-            </Section>
+            <>
+              <Section title={tv.thetaHeading} footer={tv.thetaExplained}>
+                <ValueRow icon="shield-checkmark" label={tv.thetaVerified} hint={tv.thetaVerifiedHint(day(thetaAt))} />
+              </Section>
+              {confirmedName}
+            </>
           ) : (
             <Section
               title={tm.mitidHeading}
@@ -173,14 +195,8 @@ export function VerificationScreen() {
               <ValueRow icon="shield-outline" label={tm.notVerified} hint={tm.notVerifiedHint} />
             </Section>
           )}
-          <Section>
-            <ButtonRow
-              label={tm.verifyWithMitid}
-              icon="finger-print-outline"
-              busy={mitid.busy}
-              onPress={() => void mitid.start()}
-            />
-          </Section>
+          {/* With or without the name from MitID (VerifyChoice.tsx). */}
+          <VerifyChoice style={LIST_PLACE} />
           <MitidTroubleSection />
           {/* The meeting, for somebody who cannot use MitID: only once the rule is announced, and not for the verified. */}
           {rule && !thetaAt && statusFailed ? (

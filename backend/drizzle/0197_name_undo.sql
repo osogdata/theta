@@ -1,0 +1,22 @@
+-- ===========================================================================
+-- "FORTRYD": A NAME CHANGE CAN BE UNDONE FROM THE MAIL IT SENDS (2026-12-10)
+-- ===========================================================================
+--
+-- A name change starts a 30-day wait (0193), so somebody at an open,
+-- signed-in browser could rename a person as a prank and leave them unable
+-- to change it back for a month. Every real change (a shown name renamed,
+-- other words of a confirmed name picked, the confirmed name turned off) now
+-- mails the account a "Fortryd" link. Pressing it puts the previous name
+-- back AND the wait as it was before the change, and signs every session out.
+--
+-- The link is an `email_tokens` row of the new scope 'name_undo', hashed like
+-- every other one, alive 30 days. Its `first_name`/`last_name` hold the
+-- PREVIOUS shown name; the new `prev_name_changed_at` holds the previous
+-- `users.name_changed_at` (NULL: there was no wait). No legal name is ever
+-- written here: it is kept only while the confirmed name is on (0196).
+--
+-- Additive only: the previous build never sees a row of this scope, and the
+-- value is not USED in this migration, so `ADD VALUE` runs inside the
+-- migrator's transaction (as 0070's 'login' and 0105's 'account_proof').
+ALTER TYPE email_token_scope ADD VALUE IF NOT EXISTS 'name_undo';--> statement-breakpoint
+ALTER TABLE "email_tokens" ADD COLUMN "prev_name_changed_at" timestamp with time zone;

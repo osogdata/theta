@@ -42,6 +42,7 @@ export const OPEN_TO_UNVERIFIED: readonly string[] = [
   "POST /login-codes",
   "POST /login-codes/redeem",
   "POST /login-links/redeem",
+  "POST /name-changes/undo",
   "POST /registrations",
   "POST /registrations/activate",
   "POST /registrations/activation-status",
@@ -63,6 +64,8 @@ export const OPEN_TO_UNVERIFIED: readonly string[] = [
   "PUT /me/blocks/:userId",
   "DELETE /me/blocks/:userId",
   "DELETE /me/verifications/:slug",
+  // A confirmed name turned off: taking your own back, as the server's list.
+  "DELETE /me/verified-name",
   "DELETE /me/connected-apps/:slug",
   "POST /uploads",
   "PUT /news/prefs",

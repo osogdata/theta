@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { entityId, timestamp } from "./common.ts";
+import { confirmedAdultField, entityId, timestamp } from "./common.ts";
 import { GroupSummarySchema, PRIVACY_LEVELS } from "./groups.ts";
 import { AvatarSchema, UserSummarySchema } from "./user.ts";
 import { t } from "../lib/i18n.ts";
@@ -403,6 +403,7 @@ export const GroupInviteLinkRegistrationBodySchema = z
      */
     firstName: z.string().trim().min(1, { error: () => t(authMessages).enterFirstName }).max(255),
     lastName: z.string().trim().min(1, { error: () => t(authMessages).enterLastName }).max(255),
+    confirmedAdult: confirmedAdultField(),
   })
   .meta({ id: "GroupInviteLinkRegistrationBody" });
 

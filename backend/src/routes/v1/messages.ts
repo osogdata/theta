@@ -499,6 +499,7 @@ export async function messageRoutes(app: FastifyInstance): Promise<void> {
             name: row.name,
             avatarUploadId: row.avatarUploadId,
             isBot: false,
+            nameVerified: row.nameVerified,
           }),
           emoji: row.emoji,
           url: relocateEmojiUrl(row.customEmojiUrl, page.publicUploads),

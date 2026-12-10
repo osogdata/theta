@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { config } from "../../config.ts";
 import type { DataContext } from "../../data/context.ts";
-import { bannedIdentitiesRepo, identityVerificationRepo, usersRepo } from "../../data/index.ts";
+import { bannedIdentitiesRepo, cooldownsRepo, identityVerificationRepo, usersRepo, verifiedNamesRepo } from "../../data/index.ts";
 import { AUTHENTICATED, defineRoute, STAFF } from "../../http/define-route.ts";
 import { ok } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
@@ -11,6 +11,7 @@ import { requireSiteAdmin } from "../../http/site-admin.ts";
 import { recordStaffAction, requireFreshTwoStep } from "../../modules/two-step/service.ts";
 import { t } from "../../lib/i18n.ts";
 import adminMessages from "../../messages/admin.ts";
+import userMessages from "../../messages/users.ts";
 import authMessages from "../../messages/auth.ts";
 import { emailsEnabled } from "../../modules/mail/index.ts";
 import { groupSummary } from "../../modules/groups/serialize.ts";
@@ -18,19 +19,23 @@ import { enqueue, QUEUES } from "../../modules/notifications/queue.ts";
 import { displayName } from "../../modules/users/display-name.ts";
 import { notifyThetaVerified } from "../../modules/verification/alert.ts";
 import { verificationPolicy } from "../../modules/verification/policy.ts";
+import { isAdultByCpr } from "../../modules/auth/age.ts";
 import {
   AdminUserVerificationSchema,
   AdminVerificationRequestSchema,
   AdminVerificationStatusSchema,
   CreateVerificationRequestBodySchema,
   GrantThetaVerificationBodySchema,
+  ResetCooldownBodySchema,
   MyIdentityVerificationSchema,
   VerificationAnnouncementSchema,
   VerificationCompletedSchema,
   VerificationRequestSchema,
 } from "../../schemas/identity-verification.ts";
+import { AdminVerifiedNameBodySchema } from "../../schemas/verified-names.ts";
 import { reportError } from "../../sentry.ts";
 import { completeHeld } from "./verification-completion.ts";
+import { defaultPick, legalNameWords } from "../../modules/users/legal-name.ts";
 
 /**
  * MANDATORY VERIFICATION (OSO-1577): a person's own standing, the request for
@@ -107,13 +112,21 @@ export async function adminUserVerification(
   ctx: DataContext,
   userId: number,
 ): Promise<z.infer<typeof AdminUserVerificationSchema>> {
-  const [mitIdVerifiedAt, grant, request] = await Promise.all([
+  const [mitIdVerifiedAt, grant, request, cooldowns, verifiedName] = await Promise.all([
     identityVerificationRepo.mitIdVerifiedAt(ctx, userId),
     identityVerificationRepo.findLiveGrant(ctx, userId),
     identityVerificationRepo.findOpenRequest(ctx, userId),
+    cooldownsRepo.cooldownsOf(ctx, userId),
+    verifiedNamesRepo.verifiedNameOf(ctx, userId),
   ]);
   const granter =
     grant?.grantedById == null ? null : await usersRepo.findUserById(ctx, grant.grantedById);
+  // A handful of staff at most (the last 20 resets).
+  const resetterIds = [...new Set(cooldowns.resets.flatMap((r) => (r.resetById == null ? [] : [r.resetById])))];
+  const resetters = new Map(
+    (await Promise.all(resetterIds.map((id) => usersRepo.findUserById(ctx, id))))
+      .flatMap((u) => (u ? [[u.id, u] as const] : [])),
+  );
   return {
     mitIdVerifiedAt: iso(mitIdVerifiedAt),
     theta: grant
@@ -125,6 +138,20 @@ export async function adminUserVerification(
         }
       : null,
     request: request ? wireRequest(request) : null,
+    verifiedName: verifiedName ? { legalName: verifiedName.legalName, source: verifiedName.source } : null,
+    cooldowns: {
+      nameAvailableAt: iso(cooldowns.nameAvailableAt),
+      mitidMoveAvailableAt: iso(cooldowns.mitidMoveAvailableAt),
+      resets: cooldowns.resets.map((r) => {
+        const by = r.resetById == null ? undefined : resetters.get(r.resetById);
+        return {
+          kind: r.kind,
+          note: r.note,
+          resetBy: by ? { id: by.id, name: displayName(by) } : null,
+          createdAt: r.createdAt.toISOString(),
+        };
+      }),
+    },
   };
 }
 
@@ -379,7 +406,9 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
       "number, and a number that already verifies ANOTHER account is `409 " +
       "cprAlreadyBound`, naming that account. Without `cpr`, a `note` is " +
       "required and says why (a test account, an App Store review account, " +
-      "somebody with no Danish CPR). Either way the grant records who gave " +
+      "somebody with no Danish CPR). Theta is 18+: an under-18 CPR is `422`, and " +
+      "without a CPR that holds a birthdate `confirmedAdult` must be true. " +
+      "Either way the grant records who gave " +
       "it and when, never expires, and closes the person's open request. " +
       "What was kept for them (joins, launch-page groups) is run at once. " +
       "`409 conflict` when they already hold a grant; `422 " +
@@ -395,6 +424,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
       const note = request.body.note?.trim() || null;
 
       let hash: string | null = null;
+      let adultByCpr: boolean | null = null;
       if (request.body.cpr !== undefined && request.body.cpr.trim() !== "") {
         const secret = config().verificationCprHmacSecret;
         if (secret == null) {
@@ -408,6 +438,13 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
             fields: [
               { path: "cpr", code: "validationFailed", message: t(adminMessages).verificationCprInvalid },
             ],
+          });
+        }
+        // Theta is 18+ (vilkår for brug): read from the CPR's birthdate.
+        adultByCpr = isAdultByCpr(cpr);
+        if (adultByCpr === false) {
+          throw new Problem("validationFailed", {
+            fields: [{ path: "cpr", code: "validationFailed", message: t(adminMessages).verificationUnderage }],
           });
         }
         hash = cprHash(secret, cpr);
@@ -428,6 +465,14 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
         throw new Problem("validationFailed", {
           fields: [
             { path: "note", code: "validationFailed", message: t(adminMessages).verificationNoteRequired },
+          ],
+        });
+      }
+      // No date to read (no CPR, or a replacement number): the admin vouches.
+      if (adultByCpr !== true && request.body.confirmedAdult !== true) {
+        throw new Problem("validationFailed", {
+          fields: [
+            { path: "confirmedAdult", code: "validationFailed", message: t(adminMessages).verificationConfirmAdult },
           ],
         });
       }
@@ -471,6 +516,92 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
       // And they are told: the meeting was days ago and they are not at the screen.
       await notifyThetaVerified(userId, completed, request.log);
       return ok(await request.data((ctx) => adminUserVerification(ctx, userId)));
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/admin/users/:id/cooldown-resets",
+    visibility: STAFF,
+    tier: "internal",
+    status: 201,
+    summary: "Ophæv en brugers ventetid på at skifte navn eller flytte MitID.",
+    description:
+      "Site admins only (drizzle/0193). A person may change their name, and " +
+      "move their MitID to another account, once in 30 days. `kind` `name` " +
+      "lifts the first now, `mitid_move` the second (on the identity the " +
+      "person holds or last held). `note` says why and is kept with who did " +
+      "it, in the person card's `cooldowns.resets`. A wait that is not " +
+      "running on this account is `422` and not recorded. Answers the person's " +
+      "verification as `GET /admin/users/lookup` shows it.",
+    schema: { params: AdminUserIdParams, body: ResetCooldownBodySchema },
+    response: { data: AdminUserVerificationSchema },
+    handler: async (request) => {
+      const admin = requireAdmin(request);
+      const userId = request.params.id;
+      const result = await request.data(async (ctx) => {
+        const user = await usersRepo.findUserById(ctx, userId);
+        if (!user) throw new Problem("notFound");
+        const lifted = await cooldownsRepo.resetCooldown(ctx, {
+          userId,
+          kind: request.body.kind,
+          note: request.body.note,
+          resetById: admin.id,
+        });
+        if (!lifted) {
+          throw new Problem("validationFailed", {
+            message: t(adminMessages).cooldownNothingToLift,
+            expected: true,
+          });
+        }
+        return adminUserVerification(ctx, userId);
+      });
+      return ok(result);
+    },
+  });
+
+  defineRoute(app, {
+    method: "PUT",
+    url: "/admin/users/:id/verified-name",
+    visibility: STAFF,
+    tier: "internal",
+    summary: "Bekræft navnet på en person, Theta har verificeret.",
+    description:
+      "Site admins only (drizzle/0196). For a person verified by Theta in a " +
+      "meeting who asked for a confirmed name: `legalName` as it is on the " +
+      "ID shown, at least two words. Turns the confirmed name on at once, " +
+      "showing the first and the last word; the person can pick other words " +
+      "in their settings. A MitID-verified person turns it on themself. " +
+      "Answers the person's verification as `GET /admin/users/lookup` shows it.",
+    schema: { params: AdminUserIdParams, body: AdminVerifiedNameBodySchema },
+    response: { data: AdminUserVerificationSchema },
+    handler: async (request) => {
+      const admin = requireAdmin(request);
+      const userId = request.params.id;
+      const result = await request.data(async (ctx) => {
+        const user = await usersRepo.findUserById(ctx, userId);
+        if (!user) throw new Problem("notFound");
+        if (!(await identityVerificationRepo.findLiveGrant(ctx, userId))) {
+          throw new Problem("validationFailed", { message: t(userMessages).verifiedNameNotThetaVerified, expected: true });
+        }
+        const words = legalNameWords(request.body.legalName);
+        const keep = defaultPick(words);
+        if (!keep) {
+          throw new Problem("validationFailed", {
+            message: t(userMessages).verifiedNameLegalNameInvalid,
+            fields: [{ path: "legalName", code: "validationFailed", message: t(userMessages).verifiedNameLegalNameInvalid }],
+          });
+        }
+        await verifiedNamesRepo.turnOnVerifiedName(ctx, {
+          userId,
+          legalName: request.body.legalName,
+          source: "theta",
+          setById: admin.id,
+          keep,
+        });
+        return adminUserVerification(ctx, userId);
+      });
+      return ok(result);
     },
   });
 

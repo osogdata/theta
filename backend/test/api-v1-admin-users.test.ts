@@ -47,7 +47,7 @@ const b64 = (value: unknown): string => Buffer.from(JSON.stringify(value)).toStr
 function idToken(sub: string): string {
   const head = b64({ alg: "RS256", typ: "JWT", kid: KID });
   const now = Math.floor(Date.now() / 1000);
-  const body = b64({ iss: `https://${DOMAIN}`, aud: CLIENT_ID, sub, exp: now + 300, iat: now });
+  const body = b64({ iss: `https://${DOMAIN}`, aud: CLIENT_ID, sub, birthdate: "1980-01-01", exp: now + 300, iat: now });
   const signer = createSign("RSA-SHA256");
   signer.update(`${head}.${body}`);
   signer.end();

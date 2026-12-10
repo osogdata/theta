@@ -6,6 +6,7 @@ import { AdminCard, AdminVerificationLoading } from "@/components/AdminSection";
 import { PHONE_HIDDEN_TITLE } from "@/components/SectionPageTitle";
 import { formatRuleDate } from "@/components/VerificationSheet";
 import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
@@ -19,7 +20,9 @@ import {
   useAdminVerificationRequests,
   useAdminVerificationStatus,
   useDismissVerificationRequest,
+  useConfirmVerifiedName,
   useGrantThetaVerification,
+  useResetCooldown,
   useRevokeThetaVerification,
   useSendVerificationAnnouncement,
   type AdminUserVerification,
@@ -294,7 +297,13 @@ function Person({
         </p>
       )}
       {!mitIdVerifiedAt && !theta && <p>{t.statusNone}</p>}
+      {verification.verifiedName && (
+        <p>{t.verifiedName(verification.verifiedName.legalName, verification.verifiedName.source)}</p>
+      )}
       {verification.request && <p className="text-muted-foreground">{t.openRequest}</p>}
+      <Cooldowns userId={user.id} cooldowns={verification.cooldowns} />
+      {/* "Bekræft navn": only Theta's own grant. A MitID-verified person turns it on themself. */}
+      {theta && !verification.verifiedName && <ConfirmNameForm user={user} />}
       {theta ? (
         <Button type="button" variant="destructive" disabled={revoke.isPending} onClick={() => setConfirming(true)}>
           {revoke.isPending ? t.revoking : t.revoke}
@@ -319,6 +328,48 @@ function Person({
 }
 
 /**
+ * "BEKRÆFT NAVN" (tier 2) for somebody Theta verified: the full legal name,
+ * typed as it stands on the ID shown in the meeting. The server shows the
+ * first and the last word at once; the person picks others in their settings.
+ */
+function ConfirmNameForm({ user }: { user: { id: number; name: string } }) {
+  const t = useT(m);
+  const confirm = useConfirmVerifiedName();
+  const [legalName, setLegalName] = useState("");
+  const [tooShort, setTooShort] = useState(false);
+  const [done, setDone] = useState(false);
+  if (done) return <Notice tone="success" role="status">{t.nameConfirmed(user.name)}</Notice>;
+  return (
+    <form
+      autoComplete="off"
+      className="space-y-3 rounded-lg bg-muted p-3"
+      aria-label={t.nameHeading(user.name)}
+      onSubmit={(e) => {
+        e.preventDefault();
+        const name = legalName.trim().replace(/\s+/g, " ");
+        if (name.split(" ").length < 2) return setTooShort(true);
+        setTooShort(false);
+        confirm.mutate({ userId: user.id, legalName: name }, { onSuccess: () => setDone(true) });
+      }}
+    >
+      <p className="text-sm font-semibold text-foreground">{t.nameHeading(user.name)}</p>
+      <Field label={t.nameLabel} error={tooShort ? t.nameNeedsTwo : undefined}>
+        {(input) => (
+          <>
+            <Input {...input} type="text" autoComplete="off" maxLength={200} value={legalName} onChange={(e) => setLegalName(e.target.value)} />
+            <p className="mt-1 text-xs text-muted-foreground">{t.nameHelp}</p>
+          </>
+        )}
+      </Field>
+      {confirm.isError && <Notice tone="destructive" role="alert">{errorText(confirm.error, t.actionFailed)}</Notice>}
+      <Button type="submit" disabled={confirm.isPending}>
+        {confirm.isPending ? t.nameConfirming : t.nameConfirm}
+      </Button>
+    </form>
+  );
+}
+
+/**
  * A CPR number read off the person's ID in the meeting, or a note saying why
  * an account without one is verified. The number lives in this component's
  * state for as long as the form is open and is cleared the moment it is sent:
@@ -338,6 +389,7 @@ function GrantForm({
   const grant = useGrantThetaVerification();
   const [cpr, setCpr] = useState("");
   const [note, setNote] = useState("");
+  const [adult, setAdult] = useState(false);
   const [missing, setMissing] = useState(false);
   const [done, setDone] = useState(false);
 
@@ -354,7 +406,7 @@ function GrantForm({
         if (!cpr.trim() && !note.trim()) return setMissing(true);
         setMissing(false);
         grant.mutate(
-          { userId: user.id, cpr: cpr.trim() || undefined, note: note.trim() || undefined },
+          { userId: user.id, cpr: cpr.trim() || undefined, note: note.trim() || undefined, confirmedAdult: adult },
           { onSuccess: () => setDone(true), onSettled: () => setCpr("") },
         );
       }}
@@ -386,6 +438,8 @@ function GrantForm({
           </>
         )}
       </Field>
+      {/* The server reads the age off a CPR number; without one, this is what it goes on. */}
+      <Checkbox checked={adult} onChange={(e) => setAdult(e.target.checked)} label={t.adultLabel} description={t.adultHelp} />
       {/* `cprAlreadyBound` names the other account in the server's own sentence. */}
       {grant.isError && <Notice tone="destructive" role="alert">{errorText(grant.error, t.actionFailed)}</Notice>}
       <div className="flex flex-wrap gap-2">
@@ -399,5 +453,95 @@ function GrantForm({
         )}
       </div>
     </form>
+  );
+}
+
+/**
+ * The two 30-day waits (a name change, a MitID moving to another account),
+ * and lifting one now with a reason, e.g. a typo in a name or a hacked
+ * account. Each lift is kept with who did it and why.
+ */
+function Cooldowns({ userId, cooldowns }: { userId: number; cooldowns: AdminUserVerification["cooldowns"] }) {
+  const t = useT(m);
+  const locale = useLocale();
+  const reset = useResetCooldown();
+  const [lifting, setLifting] = useState<"name" | "mitid_move" | null>(null);
+  const [note, setNote] = useState("");
+  const rows = [
+    { kind: "name" as const, until: cooldowns.nameAvailableAt, text: t.cooldownName },
+    { kind: "mitid_move" as const, until: cooldowns.mitidMoveAvailableAt, text: t.cooldownMitid },
+  ];
+  return (
+    <div className="space-y-1">
+      <p className="font-semibold">{t.cooldownsTitle}</p>
+      {rows.map((row) => (
+        <div key={row.kind} className="flex flex-wrap items-center gap-2">
+          <span>{row.text(row.until ? dateTime(row.until, locale) : null)}</span>
+          {row.until && lifting !== row.kind && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                reset.reset();
+                setLifting(row.kind);
+              }}
+            >
+              {t.cooldownLift}
+            </Button>
+          )}
+        </div>
+      ))}
+      {lifting && (
+        <form
+          className="space-y-2 rounded-lg bg-muted p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!note.trim()) return;
+            reset.mutate(
+              { userId, kind: lifting, note: note.trim() },
+              {
+                onSuccess: () => {
+                  setLifting(null);
+                  setNote("");
+                },
+              },
+            );
+          }}
+        >
+          <Field label={t.cooldownNoteLabel}>
+            {(input) => (
+              <Input {...input} required maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+            )}
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={reset.isPending}>
+              {reset.isPending ? t.cooldownLifting : t.cooldownLift}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={reset.isPending}
+              onClick={() => {
+                reset.reset();
+                setLifting(null);
+              }}
+            >
+              {t.cancel}
+            </Button>
+          </div>
+        </form>
+      )}
+      {reset.isError && <p role="alert" className="text-destructive">{errorText(reset.error, t.actionFailed)}</p>}
+      {cooldowns.resets.length > 0 && (
+        <ul className="text-xs text-muted-foreground">
+          {cooldowns.resets.map((r) => (
+            <li key={`${r.kind}-${r.createdAt}`}>
+              {t.cooldownReset(r.kind, r.resetBy?.name ?? null, dateTime(r.createdAt, locale), r.note)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

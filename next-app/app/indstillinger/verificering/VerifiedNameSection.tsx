@@ -1,0 +1,314 @@
+"use client";
+
+import { useId, useState } from "react";
+import Link from "next/link";
+import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Notice } from "@/components/ui/Notice";
+import { BadgeCheckIcon } from "@/components/NameBadge";
+import { errorText } from "@/lib/errors";
+import { useMe } from "@/lib/hooks/useCurrentUser";
+import {
+  NAME_MITID_HREF,
+  clearNameOffer,
+  legalNameWords,
+  readNameOffer,
+  usePickVerifiedName,
+  useRemoveVerifiedName,
+  type VerifiedNameOffer,
+} from "@/lib/hooks/useVerifiedName";
+import { useT } from "@/lib/i18n/client";
+import m from "@/lib/i18n/messages/verifiedName";
+
+/** The shown name: the kept words, in order. */
+export const shownName = (words: string[], keep: number[]) => keep.map((i) => words[i] ?? "").join(" ").trim();
+
+/**
+ * Where the picker starts: the words of the name shown now, found in order in
+ * the legal name; otherwise (and for a new offer) every word.
+ */
+function startingPick(words: string[], current: { firstName?: string | null; lastName?: string | null } | undefined): number[] {
+  const all = words.map((_, i) => i);
+  const shown = `${current?.firstName ?? ""} ${current?.lastName ?? ""}`.trim().split(/\s+/).filter(Boolean);
+  if (shown.length < 2) return all;
+  const keep: number[] = [];
+  let from = 0;
+  for (const word of shown) {
+    const at = words.indexOf(word, from);
+    if (at < 0) return all;
+    keep.push(at);
+    from = at + 1;
+  }
+  return keep;
+}
+
+/**
+ * "BEKRÆFTET NAVN" in Indstillinger › Verificering (tier 2), for a verified
+ * person only:
+ *  - off, verified with MitID: "Vis bekræftet navn" runs MitID for the name
+ *    (`/verificer?formaal=navn`), which comes back with an offer of the name's
+ *    words, and the picker;
+ *  - off, verified by Theta: Theta confirms the name from an ID, so text only;
+ *  - on: the legal name and the shown one, "Skift viste navn" (the picker over
+ *    the stored name, a name change with its 30-day wait) and "Slå fra".
+ */
+export function VerifiedNameSection({ method }: { method: "mitid" | "theta" }) {
+  const t = useT(m);
+  const { data: me } = useMe();
+  const verifiedName = me?.verifiedName ?? null;
+  // The offer `/verificer` left: read once, as the page opens after MitID.
+  const [offer, setOffer] = useState<VerifiedNameOffer | null>(readNameOffer);
+  const [changing, setChanging] = useState(false);
+  const [confirmingOff, setConfirmingOff] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const pick = usePickVerifiedName();
+  const remove = useRemoveVerifiedName();
+
+  const dropOffer = () => {
+    clearNameOffer();
+    setOffer(null);
+    pick.reset();
+  };
+
+  let body;
+  if (offer) {
+    body = (
+      <NamePicker
+        words={offer.words}
+        start={startingPick(offer.words, undefined)}
+        pending={pick.isPending}
+        error={pick.isError ? errorText(pick.error, t.failed) : null}
+        onCancel={dropOffer}
+        onSave={(keep) =>
+          pick.mutate(
+            { token: offer.token, keep },
+            {
+              onSuccess: () => {
+                clearNameOffer();
+                setOffer(null);
+                setSaved(true);
+              },
+            },
+          )
+        }
+      />
+    );
+  } else if (verifiedName && changing) {
+    const words = legalNameWords(verifiedName.legalName);
+    body = (
+      <NamePicker
+        words={words}
+        start={startingPick(words, me ?? undefined)}
+        pending={pick.isPending}
+        // A re-pick inside the name's 30-day wait: the server's sentence has the date.
+        error={pick.isError ? errorText(pick.error, t.failed) : null}
+        onCancel={() => {
+          setChanging(false);
+          pick.reset();
+        }}
+        onSave={(keep) =>
+          pick.mutate(
+            { keep },
+            {
+              onSuccess: () => {
+                setChanging(false);
+                setSaved(true);
+              },
+            },
+          )
+        }
+      />
+    );
+  } else if (verifiedName) {
+    body = (
+      <div className="space-y-3">
+        <p className="flex items-center gap-2 text-sm text-foreground">
+          <BadgeCheckIcon size={16} className="shrink-0 text-info" />
+          {t.onIntro}
+        </p>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+          <dt className="text-muted-foreground">{t.legalName}</dt>
+          <dd className="font-medium text-foreground">{verifiedName.legalName}</dd>
+          <dt className="text-muted-foreground">{t.shownName}</dt>
+          <dd className="font-medium text-foreground">{me?.name}</dd>
+        </dl>
+        {saved && (
+          <Notice tone="success" role="status">
+            {t.saved}
+          </Notice>
+        )}
+        {remove.isError && (
+          <Notice tone="destructive" role="alert">
+            {errorText(remove.error, t.failed)}
+          </Notice>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              pick.reset();
+              setSaved(false);
+              setChanging(true);
+            }}
+          >
+            {t.change}
+          </Button>
+          <Button type="button" variant="ghost" disabled={remove.isPending} onClick={() => setConfirmingOff(true)}>
+            {t.turnOff}
+          </Button>
+        </div>
+        <ConfirmDialog
+          open={confirmingOff}
+          title={t.turnOffTitle}
+          description={t.turnOffBody}
+          confirmLabel={t.turnOff}
+          cancelLabel={t.cancel}
+          pending={remove.isPending}
+          pendingLabel={t.turningOff}
+          onConfirm={() => remove.mutate(undefined, { onSettled: () => setConfirmingOff(false), onSuccess: () => setSaved(false) })}
+          onCancel={() => setConfirmingOff(false)}
+        />
+      </div>
+    );
+  } else if (method === "mitid") {
+    body = (
+      <div className="space-y-3">
+        <p className="text-sm text-muted-foreground">{t.offIntro}</p>
+        <Button asChild variant="outline">
+          <Link href={NAME_MITID_HREF}>
+            <BadgeCheckIcon size={16} className="text-info" />
+            {t.turnOn}
+          </Link>
+        </Button>
+      </div>
+    );
+  } else {
+    body = (
+      <div className="space-y-2">
+        <p className="text-sm text-muted-foreground">{t.offIntro}</p>
+        <p className="text-sm text-muted-foreground">{t.thetaOff}</p>
+      </div>
+    );
+  }
+
+  return (
+    <section aria-labelledby="bekraeftet-navn" className="bg-surface rounded-2xl border border-border p-6 shadow-sm">
+      <h3 id="bekraeftet-navn" className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">
+        {t.heading}
+      </h3>
+      {body}
+    </section>
+  );
+}
+
+/**
+ * Which words of the legal name are shown: every word is a chip, kept (solid,
+ * with ×) or left out (dashed, struck through, with +), and the same button
+ * flips it, so focus stays where it was. At least two stay; the last kept
+ * word is the last name. The name as it will be shown is read out as it
+ * changes.
+ */
+export function NamePicker({
+  words,
+  start,
+  pending,
+  error,
+  onSave,
+  onCancel,
+  cancelLabel,
+}: {
+  words: string[];
+  start: number[];
+  pending: boolean;
+  error: string | null;
+  onSave: (keep: number[]) => void;
+  onCancel: () => void;
+  /** "Spring over" straight after MitID, where leaving stores nothing. */
+  cancelLabel?: string;
+}) {
+  const t = useT(m);
+  const hintId = useId();
+  const [kept, setKept] = useState<ReadonlySet<number>>(() => new Set(start));
+  const keep = words.map((_, i) => i).filter((i) => kept.has(i));
+  const atMinimum = keep.length <= 2;
+  const valid = keep.length >= 2;
+  const lastName = valid ? words[keep[keep.length - 1]!] : null;
+
+  const toggle = (i: number) =>
+    setKept((now) => {
+      const next = new Set(now);
+      if (next.has(i)) next.delete(i);
+      else next.add(i);
+      return next;
+    });
+
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid && !pending) onSave(keep);
+      }}
+    >
+      <p className="text-sm text-muted-foreground">{t.pickerIntro}</p>
+      <ul aria-label={t.pickerWords} className="flex flex-wrap gap-2">
+        {words.map((word, i) => {
+          const on = kept.has(i);
+          const locked = on && atMinimum;
+          return (
+            <li key={i}>
+              <button
+                type="button"
+                aria-label={on ? t.pickerRemove(word) : t.pickerAdd(word)}
+                aria-describedby={locked ? hintId : undefined}
+                aria-disabled={locked || undefined}
+                onClick={() => {
+                  if (!locked) toggle(i);
+                }}
+                className={
+                  "inline-flex min-h-11 items-center gap-2 rounded-full border-2 px-4 text-sm font-medium " +
+                  "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 " +
+                  "forced-colors:border-[ButtonText] " +
+                  (on
+                    ? "border-primary bg-primary-muted text-foreground"
+                    : "border-dashed border-border bg-transparent text-muted-foreground line-through") +
+                  (locked ? " cursor-not-allowed" : " cursor-pointer")
+                }
+              >
+                <span>{word}</span>
+                <span aria-hidden="true" className="text-base leading-none no-underline">
+                  {on ? "×" : "+"}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {atMinimum && (
+        <p id={hintId} className="text-sm text-muted-foreground">
+          {t.pickerMinimum}
+        </p>
+      )}
+      <div className="text-sm text-muted-foreground" aria-live="polite">
+        <p>
+          {t.pickerPreview} <strong className="font-semibold text-foreground">{shownName(words, keep)}</strong>
+        </p>
+        {lastName && <p>{t.pickerLastName(lastName)}</p>}
+      </div>
+      {error && (
+        <Notice tone="destructive" role="alert">
+          {error}
+        </Notice>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={!valid || pending}>
+          {pending ? t.saving : t.save}
+        </Button>
+        <Button type="button" variant="ghost" disabled={pending} onClick={onCancel}>
+          {cancelLabel ?? t.cancel}
+        </Button>
+      </div>
+    </form>
+  );
+}

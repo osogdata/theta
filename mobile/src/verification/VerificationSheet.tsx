@@ -1,20 +1,20 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
-import { StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet } from "react-native";
 
 import { useAuthMaybe } from "../auth/AuthProvider";
-import { useApi } from "../dm/hooks";
 import { useIntlTag, useT } from "../i18n";
 import m from "../i18n/messages/verification";
-import { MitidStartButton } from "../screens/FeedPrompts";
+import { VerifyChoice } from "./VerifyChoice";
 import { MitidTroubleText } from "../settings/MitidTrouble";
 import { useShell } from "../shell/Shell";
 import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
-import { SheetTitle } from "../ui/SheetRow";
+import { SHEET_TEXT, SheetBody } from "../ui/SheetRow";
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
-import { closeVerificationSheet, isReadOnly, ruleDate, setGateReadOnly, useGateAsk, type GateAsk, verificationKey } from "./gate";
+import { closeVerificationSheet, isReadOnly, ruleDate, setGateReadOnly, useGateAsk, type GateAsk } from "./gate";
+import { useMyVerification } from "./useMyVerification";
 
 /**
  * The groups whose join the server is keeping until this account is verified (`heldJoins`): a
@@ -22,10 +22,9 @@ import { closeVerificationSheet, isReadOnly, ruleDate, setGateReadOnly, useGateA
  * each time the sheet comes up (a join was just kept).
  */
 export function useHeldJoins(): ReadonlySet<number> {
-  const api = useApi();
   const { me } = useShell();
   const readOnly = isReadOnly(me?.verification);
-  const mine = useQuery({ queryKey: verificationKey(me?.id), queryFn: async () => (await api.myVerification()).data, enabled: !!me && readOnly, retry: false });
+  const mine = useMyVerification(readOnly);
   return useMemo(() => new Set(readOnly ? (mine.data?.heldJoins ?? []).map((h) => h.group.id as number) : []), [readOnly, mine.data]);
 }
 
@@ -77,8 +76,13 @@ export function VerificationSheet() {
     [],
   );
   return (
-    <Sheet open={!!ask} onClose={closeVerificationSheet}>
-      {ask ? <Content ask={ask} /> : null}
+    // Tall with the two MitID cards: most of the screen, and it scrolls where that is not enough.
+    <Sheet open={!!ask} onClose={closeVerificationSheet} maxHeightRatio={0.9}>
+      {ask ? (
+        <ScrollView keyboardShouldPersistTaps="handled">
+          <Content ask={ask} />
+        </ScrollView>
+      ) : null}
     </Sheet>
   );
 }
@@ -86,12 +90,11 @@ export function VerificationSheet() {
 function Content({ ask }: { ask: GateAsk }) {
   const t = useTheme();
   const tm = useT(m);
-  const api = useApi();
   const intlTag = useIntlTag();
   const { me, openPath } = useShell();
   const v = me?.verification;
   // The open request, so "Har du ikke MitID?" is not asked of somebody who already answered.
-  const mine = useQuery({ queryKey: verificationKey(me?.id), queryFn: async () => (await api.myVerification()).data, enabled: !!me, retry: false, refetchOnMount: "always" });
+  const mine = useMyVerification(true, { refetchOnMount: "always" });
   const held = ask.heldCreation ? tm.heldCreation : ask.heldConversation ? tm.heldConversationJoin(ask.heldConversation) : ask.heldGroup ? tm.heldJoin(ask.heldGroup) : ask.heldGroup === null ? tm.heldJoinNoName : null;
   const body = isReadOnly(v) || !v?.requiredFrom ? tm.sheetBody : tm.sheetBodyAnnounced(ruleDate(v.requiredFrom, intlTag));
   const toRequest = () => {
@@ -99,29 +102,24 @@ function Content({ ask }: { ask: GateAsk }) {
     openPath("/indstillinger/verificering");
   };
   return (
-    <View style={styles.wrap}>
-      <SheetTitle>{tm.sheetTitle}</SheetTitle>
-      <View style={styles.body}>
-        {held ? <Text style={[styles.held, { color: t.text, backgroundColor: t.primaryMuted }]}>{held}</Text> : null}
-        <Text style={[styles.text, { color: t.muted }]}>{body}</Text>
-        <Text style={[styles.text, { color: t.muted }]}>{tm.mitidPromise}</Text>
-        <MitidStartButton onStart={closeVerificationSheet} />
-        <MitidTroubleText />
-        {mine.data?.request ? (
-          <Button label={tm.requestSentRow} variant="secondary" icon="checkmark-circle-outline" onPress={toRequest} accessibilityHint={tm.sentBodyNoEmail} />
-        ) : (
-          <Button label={tm.noMitid} variant="secondary" onPress={toRequest} />
-        )}
-        <Button label={tm.whyLink} variant="secondary" onPress={toRequest} />
-        <Button label={tm.later} variant="outline" onPress={closeVerificationSheet} />
-      </View>
-    </View>
+    <SheetBody title={tm.sheetTitle}>
+      {held ? <Text style={[styles.held, { color: t.text, backgroundColor: t.primaryMuted }]}>{held}</Text> : null}
+      <Text style={[styles.text, { color: t.muted }]}>{body}</Text>
+      <Text style={[styles.text, { color: t.muted }]}>{tm.mitidPromise}</Text>
+      <VerifyChoice onStart={closeVerificationSheet} />
+      <MitidTroubleText />
+      {/* One way on without MitID: the meeting's request, or that it was sent. */}
+      {mine.data?.request ? (
+        <Button label={tm.requestSentRow} variant="secondary" icon="checkmark-circle-outline" onPress={toRequest} accessibilityHint={tm.sentBodyNoEmail} />
+      ) : (
+        <Button label={tm.noMitid} variant="secondary" onPress={toRequest} />
+      )}
+      <Button label={tm.later} variant="outline" onPress={closeVerificationSheet} />
+    </SheetBody>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingBottom: 12 },
-  body: { marginHorizontal: 32, gap: 12 },
-  text: { fontSize: 15, lineHeight: 21 },
-  held: { fontSize: 15, lineHeight: 21, fontWeight: "500", padding: 12, borderRadius: 10, overflow: "hidden" },
+  text: SHEET_TEXT,
+  held: { ...SHEET_TEXT, fontWeight: "500", padding: 12, borderRadius: 10, overflow: "hidden" },
 });

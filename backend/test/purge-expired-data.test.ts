@@ -149,6 +149,7 @@ describe("expired data purge", () => {
       emailBatches: 0,
       securityEvents: 0,
       twoStepChallenges: 0,
+      mitidBindings: 0,
     });
     expect(await remaining("sessions")).toEqual([live]);
     expect(await remaining("email_tokens")).toEqual([]);

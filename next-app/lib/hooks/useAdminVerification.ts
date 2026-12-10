@@ -69,11 +69,56 @@ export function useGrantThetaVerification() {
   const queryClient = useQueryClient();
   return useMutation({
     gcTime: 0,
-    mutationFn: async ({ userId, cpr, note }: { userId: number; cpr?: string; note?: string }) =>
+    mutationFn: async ({
+      userId,
+      cpr,
+      note,
+      confirmedAdult,
+    }: {
+      userId: number;
+      cpr?: string;
+      note?: string;
+      /** Seen proof of 18+: required when the age cannot be read from `cpr`. */
+      confirmedAdult?: boolean;
+    }) =>
       dataOf<AdminUserVerification>(
         await thetaApi.http.PUT("/admin/users/{id}/theta-verification", {
           params: { path: { id: userId } },
-          body: { ...(cpr ? { cpr } : {}), ...(note ? { note } : {}) },
+          body: { ...(cpr ? { cpr } : {}), ...(note ? { note } : {}), ...(confirmedAdult ? { confirmedAdult } : {}) },
+        }),
+      ),
+    onSuccess: () => refresh(queryClient),
+  });
+}
+
+/** Lift a person's 30-day wait on a name change or a MitID move, with why. */
+export function useResetCooldown() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ userId, kind, note }: { userId: number; kind: "name" | "mitid_move"; note: string }) =>
+      dataOf<AdminUserVerification>(
+        await thetaApi.http.POST("/admin/users/{id}/cooldown-resets", {
+          params: { path: { id: userId } },
+          body: { kind, note },
+        }),
+      ),
+    onSuccess: () => refresh(queryClient),
+  });
+}
+
+/**
+ * "Bekræft navn" for a person Theta verified (a live grant): the legal name as
+ * it stands on the ID shown, at least two words. Turns the confirmed name on
+ * at once, showing the first and the last word.
+ */
+export function useConfirmVerifiedName() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ userId, legalName }: { userId: number; legalName: string }) =>
+      dataOf<AdminUserVerification>(
+        await thetaApi.http.PUT("/admin/users/{id}/verified-name", {
+          params: { path: { id: userId } },
+          body: { legalName },
         }),
       ),
     onSuccess: () => refresh(queryClient),

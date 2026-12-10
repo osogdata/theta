@@ -93,6 +93,7 @@ function fillAnonymous() {
   type("Efternavn", "Hansen");
   type("Din e-mail", "Mette@Example.dk");
   type("Gruppens navn", "Spejderne i Brønshøj");
+  fireEvent.click(screen.getByLabelText("Jeg er fyldt 18 år"));
 }
 
 /** Filled, sent, and answered: the page now asks for the code. */
@@ -183,6 +184,7 @@ describe("/opret-faellesskab, signed out", () => {
       firstName: "Mette",
       lastName: "Hansen",
       email: "mette@example.dk",
+      confirmedAdult: true,
       groupName: "Spejderne i Brønshøj",
       groupDescription: null,
       privacyLevel: "public_group",
@@ -341,7 +343,8 @@ describe("/opret-faellesskab, once verification is mandatory", () => {
 
     expect(screen.getByRole("heading", { level: 1, name: "Ét skridt mangler: bekræft, at du er dig" })).toBeDefined();
     expect(screen.getByText(/Vi har gemt Familien\./)).toBeDefined();
-    expect(screen.getByRole("link", { name: /Verificér/ }).getAttribute("href")).toBe("/verificer?return=%2Ffeed");
+    expect(screen.getByRole("link", { name: "MitID Verificér med navn" }).getAttribute("href")).toBe("/verificer?return=%2Ffeed&navn=ja");
+    expect(screen.getByRole("link", { name: "MitID Verificér uden navn" }).getAttribute("href")).toBe("/verificer?return=%2Ffeed&navn=nej");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(push).not.toHaveBeenCalled();
     // The way for somebody without MitID: the meeting, and what happens to the community.
@@ -379,7 +382,7 @@ describe("/opret-faellesskab, once verification is mandatory", () => {
     keptGroups = [{ groupName: "Familien" }];
     renderPage();
     expect(screen.queryByText(/Vi har gemt Familien\./)).toBeNull();
-    expect(screen.queryByRole("link", { name: /Verificér/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Verificér (med|uden) navn/ })).toBeNull();
     expect(completeHeld).toHaveBeenCalledTimes(1);
     act(() => completeHeld.mock.calls[0]![1].onSuccess?.({ joins: [], createdGroups: [{ id: 9, slug: "448812345678901", name: "Familien" }] }));
     expect(push).toHaveBeenCalledWith(SHARE);
@@ -422,7 +425,7 @@ describe("/opret-faellesskab, once verification is mandatory", () => {
       waitingOnTheStep();
       expect(screen.queryByLabelText("Gruppens navn")).toBeNull();
       expect(screen.queryByRole("button", { name: "Opret gruppe" })).toBeNull();
-      expect(screen.queryByRole("link", { name: /Verificér/ })).toBeNull();
+      expect(screen.queryByRole("link", { name: /Verificér (med|uden) navn/ })).toBeNull();
       expect(screen.getByRole("status").textContent).toBe("Du er verificeret. Familien bliver oprettet…");
       expect(completeHeld).toHaveBeenCalledTimes(1);
       answer([{ id: 9, slug: "448812345678901", name: "Familien" }]);

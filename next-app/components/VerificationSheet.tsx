@@ -15,7 +15,7 @@ import {
   subscribeToVerificationSheet,
   verificationSheetView,
 } from "@/lib/verificationSheet";
-import { MitidButton } from "./MitidButton";
+import { MitidChoice } from "./MitidChoice";
 import { Button } from "./ui/Button";
 import { Checkbox } from "./ui/Checkbox";
 import { cn } from "./ui/cn";
@@ -240,7 +240,7 @@ function Sheet({ held }: { held: boolean }) {
             </DialogDescription>
             {/* In the app's WebViews this link never loads: the shell takes `/verificer`
                 over and runs MitID itself, then reloads the page (mobile Shell.tsx, OSO-846). */}
-            <MitidButton />
+            <MitidChoice />
             <div className="flex flex-col items-center">
               <Button variant="ghost" onClick={() => go(true)}>
                 {t.noMitid}

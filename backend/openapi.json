@@ -663,6 +663,44 @@
         ],
         "additionalProperties": false
       },
+      "VerifiedNamePickBodyInput": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "keep": {
+            "minItems": 2,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 50
+            }
+          }
+        },
+        "required": [
+          "keep"
+        ],
+        "additionalProperties": false
+      },
+      "AdminVerifiedNameBodyInput": {
+        "type": "object",
+        "properties": {
+          "legalName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "legalName"
+        ],
+        "additionalProperties": false
+      },
       "LocaleInput": {
         "type": "string",
         "enum": [
@@ -2901,6 +2939,10 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 255
+          },
+          "confirmedAdult": {
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [
@@ -3765,8 +3807,36 @@
           "note": {
             "type": "string",
             "maxLength": 1000
+          },
+          "confirmedAdult": {
+            "type": "boolean"
           }
         },
+        "additionalProperties": false
+      },
+      "CooldownKindInput": {
+        "type": "string",
+        "enum": [
+          "name",
+          "mitid_move"
+        ]
+      },
+      "ResetCooldownBodyInput": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/CooldownKindInput"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "kind",
+          "note"
+        ],
         "additionalProperties": false
       },
       "LoginBodyInput": {
@@ -3958,6 +4028,10 @@
             "minLength": 10,
             "maxLength": 200
           },
+          "confirmedAdult": {
+            "type": "boolean",
+            "const": true
+          },
           "request": {
             "type": "string",
             "minLength": 1,
@@ -4037,6 +4111,10 @@
                 "type": "null"
               }
             ]
+          },
+          "confirmedAdult": {
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [
@@ -4168,6 +4246,23 @@
         ],
         "additionalProperties": false
       },
+      "VerifyIdentityBodyInput": {
+        "type": "object",
+        "properties": {
+          "idToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          },
+          "withName": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "idToken"
+        ],
+        "additionalProperties": false
+      },
       "MitidTakeoverBodyInput": {
         "type": "object",
         "properties": {
@@ -4194,6 +4289,29 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 256
+          }
+        },
+        "required": [
+          "code",
+          "state"
+        ],
+        "additionalProperties": false
+      },
+      "VerifyIdentityAppFlowCompleteBodyInput": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "state": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "withName": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -4241,6 +4359,10 @@
               "private_group",
               "public_group"
             ]
+          },
+          "confirmedAdult": {
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [
@@ -4651,6 +4773,10 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 255
+          },
+          "confirmedAdult": {
+            "type": "boolean",
+            "const": true
           },
           "joinGroup": {
             "type": "boolean"
@@ -7802,6 +7928,82 @@
         ],
         "additionalProperties": false
       },
+      "VerifiedNameSource": {
+        "type": "string",
+        "enum": [
+          "mitid",
+          "theta"
+        ]
+      },
+      "VerifiedName": {
+        "type": "object",
+        "properties": {
+          "legalName": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/VerifiedNameSource"
+          }
+        },
+        "required": [
+          "legalName",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "VerifiedNameOffer": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "token",
+          "words"
+        ],
+        "additionalProperties": false
+      },
+      "NameUndone": {
+        "type": "object",
+        "properties": {
+          "firstName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verifiedNameOff": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "firstName",
+          "lastName",
+          "verifiedNameOff"
+        ],
+        "additionalProperties": false
+      },
       "VerificationPolicy": {
         "type": "object",
         "properties": {
@@ -7913,13 +8115,17 @@
           },
           "isBot": {
             "type": "boolean"
+          },
+          "nameVerified": {
+            "type": "boolean"
           }
         },
         "required": [
           "id",
           "name",
           "avatar",
-          "isBot"
+          "isBot",
+          "nameVerified"
         ],
         "additionalProperties": false
       },
@@ -7946,6 +8152,9 @@
             "$ref": "#/components/schemas/Avatar"
           },
           "isBot": {
+            "type": "boolean"
+          },
+          "nameVerified": {
             "type": "boolean"
           },
           "sharedGroups": {
@@ -7983,6 +8192,7 @@
           "name",
           "avatar",
           "isBot",
+          "nameVerified",
           "sharedGroups"
         ],
         "additionalProperties": false
@@ -8109,6 +8319,28 @@
               }
             ]
           },
+          "nameChangeAvailableAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verifiedName": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VerifiedName"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "email": {
             "type": "string"
           },
@@ -8225,6 +8457,8 @@
           "name",
           "firstName",
           "lastName",
+          "nameChangeAvailableAt",
+          "verifiedName",
           "email",
           "hasPassword",
           "avatar",
@@ -8483,6 +8717,16 @@
               }
             ]
           },
+          "verifiedName": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VerifiedName"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "verificationBadges": {
             "type": "array",
             "items": {
@@ -8552,6 +8796,7 @@
           "createdAt",
           "mitIdVerifiedAt",
           "thetaVerifiedAt",
+          "verifiedName",
           "postCount",
           "commentCount",
           "groups",
@@ -19918,6 +20163,100 @@
         ],
         "additionalProperties": false
       },
+      "CooldownKind": {
+        "type": "string",
+        "enum": [
+          "name",
+          "mitid_move"
+        ]
+      },
+      "AdminUserCooldowns": {
+        "type": "object",
+        "properties": {
+          "nameAvailableAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mitidMoveAvailableAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "$ref": "#/components/schemas/CooldownKind"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "resetBy": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "x-theta-entity": "user"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                }
+              },
+              "required": [
+                "kind",
+                "note",
+                "resetBy",
+                "createdAt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "nameAvailableAt",
+          "mitidMoveAvailableAt",
+          "resets"
+        ],
+        "additionalProperties": false
+      },
       "AdminUserVerification": {
         "type": "object",
         "properties": {
@@ -20005,12 +20344,27 @@
                 "type": "null"
               }
             ]
+          },
+          "cooldowns": {
+            "$ref": "#/components/schemas/AdminUserCooldowns"
+          },
+          "verifiedName": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VerifiedName"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "mitIdVerifiedAt",
           "theta",
-          "request"
+          "request",
+          "cooldowns",
+          "verifiedName"
         ],
         "additionalProperties": false
       },
@@ -20288,11 +20642,22 @@
           },
           "completed": {
             "$ref": "#/components/schemas/VerificationCompleted"
+          },
+          "nameOffer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VerifiedNameOffer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "verifiedAt",
-          "completed"
+          "completed",
+          "nameOffer"
         ],
         "additionalProperties": false
       },
@@ -27147,7 +27512,7 @@
       },
       "patch": {
         "summary": "Ret din egen profil og dit profilbillede.",
-        "description": "MERGES the avatar (§2.1 #10) and the profile (§2.2 #13) into ONE partial update — §2.14 deletes `avatar/pick.json` in favour of it. §1.7: a key that is absent is untouched, `null` clears. The answer is the full `Me` document, so the settings screens splice instead of refetching. Editing SOMEBODY ELSE'S profile has no route at all: the legacy platform-admin path is deliberately not replaced.",
+        "description": "MERGES the avatar (§2.1 #10) and the profile (§2.2 #13) into ONE partial update — §2.14 deletes `avatar/pick.json` in favour of it. §1.7: a key that is absent is untouched, `null` clears. The answer is the full `Me` document, so the settings screens splice instead of refetching. Editing SOMEBODY ELSE'S profile has no route at all: the legacy platform-admin path is deliberately not replaced. Changing a name the account already had starts the 30-day name wait (`409` inside it) and mails the account a link that undoes the change (`POST /name-changes/undo`); naming an unnamed account does neither.",
         "requestBody": {
           "required": true,
           "content": {
@@ -33148,13 +33513,13 @@
     "/me/identity-verification": {
       "post": {
         "summary": "Bekræft din identitet med MitID.",
-        "description": "Verifies an RS256 id token against the broker's JWKS (src/modules/auth/jwt.ts: `alg` comes from OUR list and never from the token, the issuer is exact, the audience must contain our client id). THE CPR IS NEVER STORED — what is stored is HMAC-SHA256(secret, sub), so the uniqueness constraint that stops one identity backing two accounts works without the service ever holding the identifier. An identity already bound to SOMEBODY ELSE is `409 cprAlreadyBound`; re-verifying an identity already bound to YOU succeeds, because a phone retrying a request it never saw the answer to must not be told it failed. D5 killed the machine-code error body the legacy endpoint had (quirk A5) — every endpoint has codes now.",
+        "description": "Verifies an RS256 id token against the broker's JWKS (src/modules/auth/jwt.ts: `alg` comes from OUR list and never from the token, the issuer is exact, the audience must contain our client id). THE CPR IS NEVER STORED — what is stored is HMAC-SHA256(secret, sub), so the uniqueness constraint that stops one identity backing two accounts works without the service ever holding the identifier. An identity already bound to SOMEBODY ELSE is `409 cprAlreadyBound`; re-verifying an identity already bound to YOU succeeds, because a phone retrying a request it never saw the answer to must not be told it failed. D5 killed the machine-code error body the legacy endpoint had (quirk A5) — every endpoint has codes now. With `withName` (\"Verificér med navn\"), the same token's `name` comes back as `nameOffer` for `PUT /me/verified-name`, so one MitID does both; nothing of it is stored here.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/IdentityVerificationBodyInput"
+                "$ref": "#/components/schemas/VerifyIdentityBodyInput"
               }
             }
           }
@@ -33579,7 +33944,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MitidAppFlowCompleteBodyInput"
+                "$ref": "#/components/schemas/VerifyIdentityAppFlowCompleteBodyInput"
               }
             }
           }
@@ -33751,6 +34116,746 @@
                   "properties": {
                     "data": {
                       "$ref": "#/components/schemas/IdentityVerification"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/verified-name/mitid": {
+      "post": {
+        "summary": "Hent dit navn fra MitID til Bekræftet navn.",
+        "description": "Verifies the id token as `POST /me/identity-verification` does, and requires that it is the identity THIS account is verified with. Answers the words of MitID's `name` and a sealed ten-minute token carrying it for `PUT /me/verified-name`. Nothing is stored here.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityVerificationBodyInput"
+              }
+            }
+          }
+        },
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/VerifiedNameOffer"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/verified-name/app-flow/complete": {
+      "post": {
+        "summary": "Hent dit navn fra MitID til Bekræftet navn, fra appen.",
+        "description": "The app's variant of `POST /me/verified-name/mitid`: the flow is started by `POST /me/identity-verification/app-flow`, and the code and state come back here instead of to its `/complete`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MitidAppFlowCompleteBodyInput"
+              }
+            }
+          }
+        },
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/VerifiedNameOffer"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/verified-name": {
+      "put": {
+        "summary": "Slå Bekræftet navn til, eller vis andre dele af dit navn.",
+        "description": "With `token` (from an offer): turns the confirmed name on, or puts a newer legal name under it, and shows the picked words; no 30-day wait is started. Without: shows other words of the legal name already on, which is a name change like any other (`409 conflict` inside the wait; the account is mailed a link that undoes it, `POST /name-changes/undo`). `keep` lists the words shown, at least two, in the name's order; the last is the last name.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifiedNamePickBodyInput"
+              }
+            }
+          }
+        },
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/VerifiedName"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Slå Bekræftet navn fra.",
+        "description": "Deletes the legal name; the shown name stays as it is and becomes free text again, after the 30-day name wait this starts. The account is mailed a link that undoes it (`POST /name-changes/undo`). Idempotent: turning off what is off changes and mails nothing.",
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "x-theta-unverified": "allowed",
+        "responses": {
+          "204": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/name-changes/undo": {
+      "post": {
+        "summary": "Fortryd et navneskift med linket fra mailen.",
+        "description": "Spends the link a name change mails the account (drizzle/0197) and puts the name back as it was before the change, with the 30-day name wait as it was too, so the change does not count. EVERY SESSION OF THE ACCOUNT IS SIGNED OUT: whoever made the change at an open browser is likely still signed in there, and the person pressing may not be signed in at all. Undoing a turned-off confirmed name puts the words and the wait back but not the confirmed name (`verifiedNameOff`): its legal name is not kept while it is off. While the confirmed name is on, only words of it can be put back: another name is `409 conflict`. The token is in the BODY and the page sends it only on a press, so a mail scanner opening the link spends nothing. Only the newest name change's link works; an unknown, spent or expired one is the same `410`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginLinkRedeemBodyInput"
+              }
+            }
+          }
+        },
+        "x-theta-visibility": "public",
+        "x-theta-tier": "stable",
+        "x-theta-unverified": "allowed",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/NameUndone"
                     },
                     "meta": {
                       "$ref": "#/components/schemas/ResponseMeta"
@@ -34892,7 +35997,7 @@
     "/admin/users/{id}/theta-verification": {
       "put": {
         "summary": "Giv en bruger \"Verificeret af Theta\".",
-        "description": "Site admins only (OSO-1577). `cpr`: the CPR number read off the person's photo ID in the meeting; an HMAC of it is stored, never the number, and a number that already verifies ANOTHER account is `409 cprAlreadyBound`, naming that account. Without `cpr`, a `note` is required and says why (a test account, an App Store review account, somebody with no Danish CPR). Either way the grant records who gave it and when, never expires, and closes the person's open request. What was kept for them (joins, launch-page groups) is run at once. `409 conflict` when they already hold a grant; `422 integrationNotConfigured` for a `cpr` on a deployment without `THETA_VERIFICATION_CPR_HMAC_SECRET`. Answers the person's verification as `GET /admin/users/lookup` shows it.",
+        "description": "Site admins only (OSO-1577). `cpr`: the CPR number read off the person's photo ID in the meeting; an HMAC of it is stored, never the number, and a number that already verifies ANOTHER account is `409 cprAlreadyBound`, naming that account. Without `cpr`, a `note` is required and says why (a test account, an App Store review account, somebody with no Danish CPR). Theta is 18+: an under-18 CPR is `422`, and without a CPR that holds a birthdate `confirmedAdult` must be true. Either way the grant records who gave it and when, never expires, and closes the person's open request. What was kept for them (joins, launch-page groups) is run at once. `409 conflict` when they already hold a grant; `422 integrationNotConfigured` for a `cpr` on a deployment without `THETA_VERIFICATION_CPR_HMAC_SECRET`. Answers the person's verification as `GET /admin/users/lookup` shows it.",
         "requestBody": {
           "required": true,
           "content": {
@@ -35074,6 +36179,338 @@
         "x-theta-visibility": "staff",
         "x-theta-tier": "internal",
         "x-theta-unverified": "allowed",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AdminUserVerification"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/users/{id}/cooldown-resets": {
+      "post": {
+        "summary": "Ophæv en brugers ventetid på at skifte navn eller flytte MitID.",
+        "description": "Site admins only (drizzle/0193). A person may change their name, and move their MitID to another account, once in 30 days. `kind` `name` lifts the first now, `mitid_move` the second (on the identity the person holds or last held). `note` says why and is kept with who did it, in the person card's `cooldowns.resets`. A wait that is not running on this account is `422` and not recorded. Answers the person's verification as `GET /admin/users/lookup` shows it.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetCooldownBodyInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "User id"
+          }
+        ],
+        "x-theta-visibility": "staff",
+        "x-theta-tier": "internal",
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AdminUserVerification"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/users/{id}/verified-name": {
+      "put": {
+        "summary": "Bekræft navnet på en person, Theta har verificeret.",
+        "description": "Site admins only (drizzle/0196). For a person verified by Theta in a meeting who asked for a confirmed name: `legalName` as it is on the ID shown, at least two words. Turns the confirmed name on at once, showing the first and the last word; the person can pick other words in their settings. A MitID-verified person turns it on themself. Answers the person's verification as `GET /admin/users/lookup` shows it.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminVerifiedNameBodyInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "User id"
+          }
+        ],
+        "x-theta-visibility": "staff",
+        "x-theta-tier": "internal",
         "responses": {
           "200": {
             "description": "Default Response",

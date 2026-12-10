@@ -28,6 +28,10 @@ export default defineMessages({
     mitidUnverifiable: "MitID-svaret kunne ikke bekræftes.",
     mitidNoIdentity: "MitID-svaret indeholder ingen identitet.",
     identityBanned: "Dette MitID kan ikke bruges på Theta.",
+    mitidUnderage: "Du skal være fyldt 18 år for at blive verificeret på Theta.",
+    mitidNoBirthdate: "MitID-svaret indeholder ingen fødselsdato, så vi kan ikke se, om du er fyldt 18. Prøv igen.",
+    mitidMoveCooldown: (day: string) =>
+      `Dette MitID er flyttet til en anden konto inden for de sidste 30 dage. Du kan flytte det igen fra ${day}.`,
     mitidNotConfigured: "MitID er ikke sat op på denne installation.",
     mitidTakeoverOffer: (email: string) =>
       `Dette MitID verificerer allerede en anden konto (${email}). Du kan flytte verificeringen hertil.`,
@@ -68,6 +72,10 @@ export default defineMessages({
     mitidUnverifiable: "The MitID response couldn't be verified.",
     mitidNoIdentity: "The MitID response contains no identity.",
     identityBanned: "This MitID cannot be used on Theta.",
+    mitidUnderage: "You must be 18 or older to be verified on Theta.",
+    mitidNoBirthdate: "The MitID response has no date of birth, so we can't tell whether you're 18. Try again.",
+    mitidMoveCooldown: (day) =>
+      `This MitID was moved to another account in the last 30 days. You can move it again from ${day}.`,
     mitidNotConfigured: "MitID isn't set up on this installation.",
     mitidTakeoverOffer: (email) =>
       `This MitID already verifies another account (${email}). You can move the verification here.`,
@@ -102,6 +110,10 @@ export default defineMessages({
     mitidUnverifiable: "MitID-mit akissut uppernarsarneqarsinnaanngilaq.",
     mitidNoIdentity: "MitID-mit akissut kinaassusermik imaqanngilaq.",
     identityBanned: "Dette MitID kan ikke bruges på Theta.",
+    mitidUnderage: "Du skal være fyldt 18 år for at blive verificeret på Theta.",
+    mitidNoBirthdate: "MitID-svaret indeholder ingen fødselsdato, så vi kan ikke se, om du er fyldt 18. Prøv igen.",
+    mitidMoveCooldown: (day) =>
+      `Dette MitID er flyttet til en anden konto inden for de sidste 30 dage. Du kan flytte det igen fra ${day}.`,
     mitidNotConfigured: "MitID uani aaqqissuunneqarsimanngilaq.",
     mitidTakeoverOffer: (email) =>
       `MitID-kinaassuseq una konto alla uppernarsarniarlugu atorneqareerpoq (${email}). Uppernarsaaneq maanga nuussinnaavat.`,
@@ -128,7 +140,7 @@ export default defineMessages({
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
     "emailChangeNeedsCode", "emailChangeNeedsPassword", "identityBanned", "loginCodeInvalid",
-    "mitidTakeoverOffer",
+    "mitidTakeoverOffer", "mitidUnderage", "mitidNoBirthdate", "mitidMoveCooldown",
     "signupCodeExpired", "signupCodeTooManyTries", "signupCodeWrong",
   ],
 });

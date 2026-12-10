@@ -21,6 +21,20 @@ export function PathIcon({ paths, size = 20, color }: IconProps & { paths: reado
   );
 }
 
+/**
+ * "Navn bekræftet": Lucide's badge-check, the web's mark for a confirmed name
+ * (tier 2), beside a name, on its pill and in the MitID choice's preview. Not
+ * the round check of "Bekræftet person" (tier 1), so the two read apart.
+ */
+const BADGE_CHECK = [
+  "M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z",
+  "m9 12 2 2 4-4",
+] as const;
+
+export function BadgeCheckIcon({ size = 16, color }: IconProps) {
+  return <PathIcon paths={BADGE_CHECK} size={size} color={color} />;
+}
+
 export function SmilePlusIcon({ size = 20, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">

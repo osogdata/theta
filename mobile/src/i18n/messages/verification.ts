@@ -25,9 +25,8 @@ export default defineMessages({
     heldButton: "Venter på verificering",
     heldCreation: "Dit fællesskab bliver oprettet, så snart du er verificeret.",
     noMitid: "Har du ikke MitID?",
-    whyLink: "Hvorfor skal jeg verificere mig?",
     mitidPromise:
-      "Vi bruger kun MitID til at tjekke, at den samme person ikke opretter flere konti. Vi gemmer hverken dit CPR-nummer eller andre oplysninger, der kan bruges til at identificere dig personligt.",
+      "Vi bruger MitID til at tjekke, at du er en rigtig person, og at den samme person ikke opretter flere konti. Vi gemmer ikke dit CPR-nummer, og dit navn fra MitID gemmer vi kun, hvis du vælger at verificere med navn.",
     verifyWithMitid: "Verificér med MitID",
     lookAround: "Kig dig omkring først",
     later: "Ikke nu",
@@ -89,9 +88,8 @@ export default defineMessages({
     heldButton: "Waiting for verification",
     heldCreation: "Your community will be created as soon as you're verified.",
     noMitid: "Don't have MitID?",
-    whyLink: "Why do I have to verify?",
     mitidPromise:
-      "We only use MitID to check that the same person doesn't create several accounts. We keep neither your CPR number nor anything else that can be used to identify you personally.",
+      "We use MitID to check that you're a real person and that the same person doesn't create several accounts. We don't keep your CPR number, and we only keep your name from MitID if you choose to verify with name.",
     verifyWithMitid: "Verify with MitID",
     lookAround: "Look around first",
     later: "Not now",
@@ -156,9 +154,8 @@ export default defineMessages({
     heldButton: "Uppernarsaanissamik utaqqivoq",
     heldCreation: "Uppernarsarneqarniariaruit peqatigiinnerit ingerlaannaq pilersinneqassaaq.",
     noMitid: "MitID-qanngilatit?",
-    whyLink: "Sooq kinaassusera uppernarsartariaqarpara?",
     mitidPromise:
-      "MitID taamaallaat atortarparput inuk ataaseq kontonik arlalinnik pilersitsinnginnersoq misissorniarlugu. CPR-normut toqqorneq ajorparput, paasissutissalluunniit allat kinaassutsinnik paasinninnermut atorneqarsinnaasut toqqorneq ajorpavut.",
+      "Vi bruger MitID til at tjekke, at du er en rigtig person, og at den samme person ikke opretter flere konti. Vi gemmer ikke dit CPR-nummer, og dit navn fra MitID gemmer vi kun, hvis du vælger at verificere med navn.",
     verifyWithMitid: "MitID atorlugu kinaassutsit uppernarsaruk",
     lookAround: "Misissuigit",
     later: "Maannakkuunngitsoq",
@@ -213,5 +210,6 @@ export default defineMessages({
     "heldConversationJoin", "heldConversation", "joinedConversationToast", "undoConversationJoin",
     "heldCreation",
     "consentLabel",
+    "mitidPromise",
   ],
 });

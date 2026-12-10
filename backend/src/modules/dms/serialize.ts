@@ -328,6 +328,7 @@ export function serializeConversation(
           name: m.name,
           avatarUploadId: m.avatarUploadId,
           isBot: false,
+          nameVerified: m.nameVerified,
         }),
         joinedAt: m.joinedAt?.toISOString() ?? null,
       })),
@@ -596,6 +597,7 @@ export function serializeMessage(
                   name: row.replyPreview.name,
                   avatarUploadId: row.replyPreview.avatarUploadId,
                   isBot: row.replyPreview.isBot ?? false,
+                  nameVerified: row.replyPreview.nameVerified ?? false,
                 }),
           // The quoted bubble's own fallback: a Messenger name nobody has claimed.
           importedAuthorName: row.replyPreview.userId == null ? row.replyPreview.importedAuthorName : null,

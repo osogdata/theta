@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { VerifiedNameSchema } from "./verified-names.ts";
 import { MeVerificationSchema } from "./verification-policy.ts";
 import { entityId, timestamp } from "./common.ts";
 import { GroupSummarySchema } from "./groups.ts";
@@ -109,6 +110,13 @@ export const UserSummarySchema = z
      * rather than joining a column nothing needs yet. Drives the AI badge.
      */
     isBot: z.boolean(),
+    /**
+     * The person shows a confirmed name ("Navn bekræftet", drizzle/0196):
+     * words of a legal name checked against MitID or an ID. `users.name_verified`,
+     * threaded through every reader that names a person. Drives the blue badge.
+     * The legal name itself is only on the profile (`UserProfile.verifiedName`).
+     */
+    nameVerified: z.boolean(),
   })
   .meta({ id: "UserSummary" });
 
@@ -273,6 +281,19 @@ export const MeSchema = z
      */
     firstName: z.string().nullable(),
     lastName: z.string().nullable(),
+    /**
+     * When the name may be changed again: a person changes a name they
+     * already have at most once in 30 days (`PATCH /me` answers `409
+     * conflict` before then). `null`: it may be changed now.
+     */
+    nameChangeAvailableAt: timestamp().nullable(),
+    /**
+     * "Navn bekræftet" (drizzle/0196): the legal name the shown name is
+     * picked from, and whose ID it was checked against. `null` when off;
+     * while on, `firstName`/`lastName` change only through
+     * `PUT /me/verified-name`.
+     */
+    verifiedName: VerifiedNameSchema.nullable(),
     email: z.string(),
     /**
      * Whether the account has a password (OSO-1081). An event sign-up makes
@@ -538,6 +559,12 @@ export const UserProfileSchema = z
      * A client shows the MitID badge when `mitIdVerifiedAt` is set too.
      */
     thetaVerifiedAt: timestamp().nullable(),
+    /**
+     * "Navn bekræftet" (drizzle/0196): the full legal name the shown name is
+     * picked from, and whose ID it was checked against. `null` when off. Only
+     * here and on `Me`: elsewhere a name carries `nameVerified`.
+     */
+    verifiedName: VerifiedNameSchema.nullable(),
     /**
      * Contracts §6: the person's badges from external verifications, one per
      * provider that names a badge claim. Empty with `THETA_INTEROP` off;

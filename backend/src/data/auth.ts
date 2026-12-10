@@ -1,6 +1,6 @@
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { refuseHeldBack } from "./identity-verification.ts";
-import { isUniqueViolation } from "../lib/pg-errors.ts";
+import { checkViolationConstraint, isUniqueViolation } from "../lib/pg-errors.ts";
 import { forgetSessionsOf } from "../auth/session-cache.ts";
 import {
   emailTokens,
@@ -21,6 +21,7 @@ import type { DataContext } from "./context.ts";
 import type { Privacy } from "./groups.ts";
 import type { Locale } from "../lib/i18n.ts";
 import type { Appearance } from "../lib/theme.ts";
+import { nameChangeAvailableAt } from "../modules/auth/name-cooldown.ts";
 
 /**
  * THE AUTH DOMAIN'S REPOSITORY — accounts, email tokens, invites, profiles,
@@ -174,18 +175,78 @@ export async function findUserByEmail(
  * fall back to (O-22). `PATCH /me {firstName: null, lastName: null}` is how a
  * person removes theirs (§1.7 — `null` clears). Each half is written only
  * when the caller sent it, so the two stay independently patchable.
+ *
+ * ONE CHANGE IN 30 DAYS (drizzle/0193). Changing a name the account already
+ * had stamps `name_changed_at`, and another change before the wait is over
+ * writes nothing and answers when it may: `{ availableAt }`. Naming an
+ * unnamed account, or sending the name it already has, is not a change.
+ * While a confirmed name is on, free text is refused: `{ verifiedNameOn }`.
+ *
+ * A change that stamps the wait answers `previous`: the name and the stamp
+ * before it, which the caller mails as the change's "Fortryd" link
+ * (`modules/users/name-undo.ts`, drizzle/0197).
  */
 export async function setUserName(
   ctx: DataContext,
   userId: number,
   parts: { firstName?: string | null | undefined; lastName?: string | null | undefined },
-): Promise<void> {
+  now: Date = new Date(),
+  options: { allowWhileVerified?: boolean } = {},
+): Promise<{ changed: boolean; previous?: PreviousName } | { availableAt: Date } | { verifiedNameOn: true }> {
+  const [current] = await ctx.tx
+    .select({
+      firstName: users.firstName,
+      lastName: users.lastName,
+      nameChangedAt: users.nameChangedAt,
+      nameVerified: users.nameVerified,
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    .for("update");
+  if (!current) return { changed: false };
   const patch: { firstName?: string | null; lastName?: string | null } = {};
-  if (parts.firstName !== undefined) patch.firstName = parts.firstName;
-  if (parts.lastName !== undefined) patch.lastName = parts.lastName;
-  if (Object.keys(patch).length === 0) return;
-  await ctx.tx.update(users).set(patch).where(eq(users.id, userId));
+  // Compared as a reader sees them: a stored half with a stray space, or "",
+  // is the same name, and re-saving it must not spend the month's change.
+  const same = (a: string | null | undefined, b: string | null) => (a?.trim() || null) === (b?.trim() || null);
+  if (parts.firstName !== undefined && !same(parts.firstName, current.firstName)) patch.firstName = parts.firstName;
+  if (parts.lastName !== undefined && !same(parts.lastName, current.lastName)) patch.lastName = parts.lastName;
+  if (Object.keys(patch).length === 0) return { changed: false };
+  // A confirmed name (drizzle/0196) is changed by picking other words of the
+  // legal name, never by free text: `verified-names.ts` passes the option.
+  if (current.nameVerified && !options.allowWhileVerified) return { verifiedNameOn: true };
+
+  const hadName = current.firstName != null || current.lastName != null;
+  if (hadName) {
+    const availableAt = nameChangeAvailableAt(current.nameChangedAt, now);
+    if (availableAt) return { availableAt };
+  }
+  await ctx.tx
+    .update(users)
+    .set({ ...patch, ...(hadName ? { nameChangedAt: now } : {}) })
+    .where(eq(users.id, userId));
   forgetSessionsOf(ctx.tx, userId);
+  if (!hadName) return { changed: true };
+  return {
+    changed: true,
+    previous: { firstName: current.firstName, lastName: current.lastName, nameChangedAt: current.nameChangedAt },
+  };
+}
+
+/** A shown name and the wait as they were before a change: what its undo puts back. */
+export interface PreviousName {
+  firstName: string | null;
+  lastName: string | null;
+  nameChangedAt: Date | null;
+}
+
+/** `nameChangeAvailableAt` for this account, read from its row. */
+export async function nameChangeAvailableAtOf(ctx: DataContext, userId: number): Promise<Date | null> {
+  const [row] = await ctx.tx
+    .select({ at: users.nameChangedAt })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return nameChangeAvailableAt(row?.at ?? null);
 }
 
 /**
@@ -337,7 +398,7 @@ export async function setPassword(
 
 // Email tokens — activation, password reset and login codes
 
-export type EmailTokenScope = "signup" | "password_reset" | "email_change" | "login" | "account_proof";
+export type EmailTokenScope = "signup" | "password_reset" | "email_change" | "login" | "account_proof" | "name_undo";
 
 export interface EmailTokenRow {
   id: number;
@@ -359,6 +420,8 @@ export interface EmailTokenRow {
   lastName: string | null;
   /** An invite-only event's request note, used if the click lands as a request. */
   eventNote: string | null;
+  /** A 'name_undo' token's wait to put back (drizzle/0197); `firstName`/`lastName` are the name. */
+  prevNameChangedAt: Date | null;
 }
 
 export async function createEmailToken(
@@ -379,6 +442,8 @@ export async function createEmailToken(
     firstName?: string | null;
     lastName?: string | null;
     eventNote?: string | null;
+    /** A name change's undo (drizzle/0197). */
+    prevNameChangedAt?: Date | null;
   },
 ): Promise<number> {
   const rows = await ctx.tx
@@ -414,6 +479,7 @@ export async function findSpendableEmailToken(
       firstName: emailTokens.firstName,
       lastName: emailTokens.lastName,
       eventNote: emailTokens.eventNote,
+      prevNameChangedAt: emailTokens.prevNameChangedAt,
     })
     .from(emailTokens)
     .where(
@@ -1379,6 +1445,16 @@ export async function countProfilePosts(
  * mine" and then "is it somebody else's"). The caller compares the id it gets
  * back with its own, which cannot drift out of step the way two predicates can.
  */
+/** The identity hash this account is verified with, or `null`. */
+export async function mitidCprHashOf(ctx: DataContext, userId: number): Promise<string | null> {
+  const rows = await ctx.tx
+    .select({ hash: userProfiles.mitidCprHash })
+    .from(userProfiles)
+    .where(eq(userProfiles.userId, userId))
+    .limit(1);
+  return rows[0]?.hash ?? null;
+}
+
 export async function findUserIdByCprHash(
   ctx: DataContext,
   cprHash: string,
@@ -1470,6 +1546,19 @@ export class CprAlreadyBoundError extends Error {
 const CPR_HASH_INDEX = "user_profiles_mitid_cpr_hash_key";
 
 /**
+ * The identity moved to another account less than 30 days ago, and the
+ * trigger on `user_profiles` (drizzle/0194) refused the bind. The routes'
+ * pre-check gives the same refusal in the ordinary case; this is the race it
+ * cannot see, where the other move committed between the check and the write.
+ */
+export class MitidMoveCooldownError extends Error {
+  constructor() {
+    super("mitid moved to another account less than 30 days ago");
+    this.name = "MitidMoveCooldownError";
+  }
+}
+
+/**
  * THE CHAIN IS WALKED, not just the top error, because who wraps a driver
  * error is a fact about a dependency version rather than about this code:
  * drizzle re-throws the `postgres.js` error verbatim today and wraps it in a
@@ -1509,6 +1598,7 @@ export async function setMitidVerification(
     // Thrown from INSIDE the caller's transaction, which therefore rolls back
     // — the losing writer leaves nothing behind.
     if (isCprHashConflict(error)) throw new CprAlreadyBoundError();
+    if (checkViolationConstraint(error) === "mitid_move_cooldown") throw new MitidMoveCooldownError();
     throw error;
   }
   forgetSessionsOf(ctx.tx, userId);

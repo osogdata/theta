@@ -31,7 +31,6 @@
     "next-app/app/profil/[id]/ProfileClient.tsx": 20,
     "next-app/app/soeg/page.tsx": 2,
     "next-app/app/u/activate-account/[token]/page.tsx": 2,
-    "next-app/app/verificer/page.tsx": 13,
     "next-app/components/AddToDocuments.tsx": 1,
     "next-app/components/AffiliationChip.tsx": 3,
     "next-app/components/ApplicationModal.tsx": 1,

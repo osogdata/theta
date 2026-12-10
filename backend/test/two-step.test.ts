@@ -744,7 +744,7 @@ describe("step-up", () => {
       "twoStepStepUpRequired",
     );
     expect(
-      errorOf(await call("PUT", `/admin/users/${target.id}/theta-verification`, { cookie: staff.cookie, payload: { note: "Testkonto" } }))?.code,
+      errorOf(await call("PUT", `/admin/users/${target.id}/theta-verification`, { cookie: staff.cookie, payload: { note: "Testkonto", confirmedAdult: true } }))?.code,
     ).toBe("twoStepStepUpRequired");
     expect(errorOf(await call("DELETE", `/admin/users/${target.id}/theta-verification`, { cookie: staff.cookie }))?.code).toBe(
       "twoStepStepUpRequired",
@@ -757,7 +757,7 @@ describe("step-up", () => {
     expect((await call("POST", "/two-step/verify", { cookie: staff.cookie, payload: { method: "totp", code } })).statusCode).toBe(200);
     expect((await put()).statusCode).toBe(200);
     expect((await call("DELETE", `/admin/users/${target.id}/suspension`, { cookie: staff.cookie })).statusCode).toBe(200);
-    expect((await call("PUT", `/admin/users/${target.id}/theta-verification`, { cookie: staff.cookie, payload: { note: "Testkonto" } })).statusCode).toBe(200);
+    expect((await call("PUT", `/admin/users/${target.id}/theta-verification`, { cookie: staff.cookie, payload: { note: "Testkonto", confirmedAdult: true } })).statusCode).toBe(200);
     expect((await call("DELETE", `/admin/users/${target.id}/theta-verification`, { cookie: staff.cookie })).statusCode).toBe(200);
     expect((await review()).statusCode).toBe(200);
 

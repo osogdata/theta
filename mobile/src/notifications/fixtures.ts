@@ -22,7 +22,7 @@ const av = (seed: string) => {
   const u = STORE_SHOTS ? "" : `https://i.pravatar.cc/128?u=${seed}`; // initials in the store screenshots
   return { small: u, medium: u, large: u };
 };
-const user = (id: number, name: string): UserSummary => ({ id: eid<"user">(id), name, avatar: av(name), isBot: false });
+const user = (id: number, name: string): UserSummary => ({ id: eid<"user">(id), name, avatar: av(name), isBot: false, nameVerified: false });
 const ANNA = user(2, "Anna Holm");
 const JONAS = user(3, "Jonas Friis");
 const MAJA = user(4, "Maja Lund");

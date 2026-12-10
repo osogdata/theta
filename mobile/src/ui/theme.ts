@@ -123,6 +123,11 @@ const light = {
   dangerBg: "#fef2f2",
   greenBorder: "#afe7d3",
   warnBorder: "#fde68a",
+  // "Navn bekræftet" (a confirmed name): the blue check beside a name and
+  // its pill. Blue-900 on blue-100, 8.8:1; the icon alone is 10:1 on white.
+  blue: "#1e3a8a",
+  blueBg: "#dbeafe",
+  blueBorder: "#93c5fd",
   dangerBorder: "#fecaca",
   primaryBorder: "#d1cffe",
   // "Kære <navn>" to a group DM's bot, in one colour where the web paints the
@@ -225,6 +230,10 @@ const dark: typeof light = {
   dangerBg: "rgba(127,29,29,0.35)",
   greenBorder: "#166534",
   warnBorder: "#92400e",
+  // Blue-200 on blue-950, 10:1.
+  blue: "#bfdbfe",
+  blueBg: "#172554",
+  blueBorder: "#1e40af",
   dangerBorder: "#991b1b",
   primaryBorder: "#3c04c8",
   botAddress: "#d8b4fe",
@@ -285,6 +294,10 @@ const lightContrast: Theme = {
   green: "#014e3d",
   greenBg: "#d3f4e8",
   greenBorder: "#2b7e65",
+  // A step darker ink, and an edge you can see round the pill.
+  blue: "#172554",
+  blueBg: "#dbeafe",
+  blueBorder: "#2563eb",
   warn: "#713f12",
   warnBg: "#fef08a",
   warnBorder: "#a16207",
@@ -349,6 +362,9 @@ const darkContrast: Theme = {
   green: "#d3f4e8",
   greenBg: "#014e3d",
   greenBorder: "#66cbad",
+  blue: "#dbeafe",
+  blueBg: "#172554",
+  blueBorder: "#60a5fa",
   warn: "#fef9c3",
   warnBg: "#713f12",
   warnBorder: "#facc15",

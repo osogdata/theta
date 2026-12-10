@@ -155,6 +155,7 @@ export function serializeSearchHit(
               name: row.authorName,
               avatarUploadId: row.authorAvatarUploadId,
               isBot: row.authorIsBot ?? false,
+              nameVerified: row.authorNameVerified ?? false,
             });
       const snippet = extras.snippets.get(row.id) ?? null;
       // A comment (OSO-1583): the repository's row is a post's, plus its root.
@@ -223,6 +224,7 @@ export function serializeSearchHit(
         name: row.title,
         avatarUploadId: row.authorAvatarUploadId,
         isBot: row.authorIsBot ?? false,
+        nameVerified: row.authorNameVerified ?? false,
       });
       const shared = extras.sharedGroups.get(row.id);
       return {

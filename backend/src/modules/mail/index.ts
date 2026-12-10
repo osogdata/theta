@@ -71,6 +71,7 @@ export {
   buildEmailChangedEmail,
   buildTwoStepEmail,
   type TwoStepChange,
+  buildNameChangedEmail,
   buildMitidMovedEmail,
   chat,
   cta,

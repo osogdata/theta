@@ -7,7 +7,7 @@ import { thetaApi } from "@/lib/api/theta";
 import { removeIdentityVerification } from "@/lib/api/session";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { useMe } from "@/lib/hooks/useCurrentUser";
-import { MitidButton } from "@/components/MitidButton";
+import { MitidChoice } from "@/components/MitidChoice";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { retryUnlessRefused } from "@/lib/hooks/queryRetry";
@@ -22,6 +22,7 @@ import { useCompleteHeld, useMyVerification, useVerificationGate, useWithdrawHel
 import gate from "@/lib/i18n/messages/verificationGate";
 import dmInvite from "@/lib/i18n/messages/dmInvite";
 import explained from "@/lib/i18n/messages/verificationExplained";
+import { VerifiedNameSection } from "./VerifiedNameSection";
 
 export default function VerificeringPage() {
   const t = useT(m);
@@ -207,9 +208,7 @@ export default function VerificeringPage() {
             </div>
             <p className="text-sm text-muted-foreground">{tg.byThetaExplained}</p>
             {me && (
-              <div className="max-w-xs">
-                <MitidButton returnTo={`/profil/${me.id}?mitid=verified`} />
-              </div>
+              <MitidChoice returnTo={`/profil/${me.id}?mitid=verified`} />
             )}
           </div>
         ) : (
@@ -242,14 +241,19 @@ export default function VerificeringPage() {
               </p>
 
               {me && (
-                <div className="pt-2 max-w-xs">
-                  <MitidButton returnTo={`/profil/${me.id}?mitid=verified`} />
+                <div className="pt-2">
+                  <MitidChoice returnTo={`/profil/${me.id}?mitid=verified`} />
                 </div>
               )}
             </div>
           </div>
         )}
       </div>
+
+      {/* Tier 2, "Navn bekræftet": for a verified person only. */}
+      {!isLoading && me && (isVerified || thetaVerifiedAt) && (
+        <VerifiedNameSection method={isVerified ? "mitid" : "theta"} />
+      )}
 
       {(heldJoins.length > 0 || heldGroups.length > 0 || heldChats.length > 0) && (
         <div className="bg-surface rounded-2xl border border-border p-6 shadow-sm space-y-3">

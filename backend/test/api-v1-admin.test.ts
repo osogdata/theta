@@ -3665,7 +3665,13 @@ describe("admin — per-user experiment grants", () => {
       invitedCount: 0,
       reviewAccount: false,
       dmStrangersRevoked: false,
-      verification: { mitIdVerifiedAt: null, theta: null, request: null },
+      verification: {
+        mitIdVerifiedAt: null,
+        theta: null,
+        request: null,
+        cooldowns: { mitidMoveAvailableAt: null, nameAvailableAt: null, resets: [] },
+        verifiedName: null,
+      },
       siteAdmin: false,
       suspension: null,
       // OSO-2224: whether the account has two-step, for the admin reset.

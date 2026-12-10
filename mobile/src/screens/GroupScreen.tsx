@@ -373,7 +373,7 @@ function WriteRow({ t, onPress }: { t: Theme; onPress: () => void }) {
   const tm = useT(m);
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={tm.newPostInGroup} style={styles.write}>
-      <Avatar user={me ? { id: me.id as UserSummary["id"], name: me.name, avatar: me.avatar ?? NO_AVATAR, isBot: false } : null} size={36} />
+      <Avatar user={me ? { id: me.id as UserSummary["id"], name: me.name, avatar: me.avatar ?? NO_AVATAR, isBot: false, nameVerified: !!me.verifiedName } : null} size={36} />
       <View style={[styles.writeField, { borderColor: t.border, backgroundColor: t.card }]}>
         {/* "Write new", as Beskeder's new-message button. */}
         <Ionicons name="create-outline" size={18} color={t.muted} />

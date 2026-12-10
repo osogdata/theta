@@ -177,6 +177,7 @@ function makeUser(id: number, name: string): UserSummary {
     name,
     avatar: { small: "/a/s.png", medium: "/a/m.png", large: "/a/l.png" },
     isBot: false,
+    nameVerified: false,
   };
 }
 

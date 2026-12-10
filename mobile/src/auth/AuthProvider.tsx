@@ -58,7 +58,17 @@ export type Me = {
    * (src/verification/gate.ts). Optional: older servers omit it.
    */
   verification?: { isVerified: boolean; method: "mitid" | "theta" | null; requiredFrom: string | null; enforced: boolean };
+  /** A name already set may change once in 30 days: when the next change is allowed, null when it is now (optional: older servers omit it). */
+  nameChangeAvailableAt?: string | null;
+  /**
+   * "Navn bekræftet" (tier 2): the legal name, from MitID or typed by Theta from an ID, while the
+   * person shows a confirmed name; null when off. Only on Me and the profile (optional: older servers omit it).
+   */
+  verifiedName?: VerifiedName | null;
 };
+
+/** A confirmed name's legal name and where it came from. */
+export type VerifiedName = { legalName: string; source: "mitid" | "theta" };
 
 /** Why the login screen is showing, when it is not a plain launch: worded in src/i18n/messages/auth.ts. */
 export type SignedOutNotice = "loggedOut" | "loginBroken" | "accountDeleted" | "linkRetired";
@@ -99,7 +109,7 @@ type AuthApi = {
    * this phone's key for the request (the code is spent only with it), or what
    * went wrong. No account exists until `signupWithCode`.
    */
-  requestSignup: (input: { firstName: string; lastName: string; email: string; password: string; request?: string }) => Promise<{ request: string } | { error: SignupError }>;
+  requestSignup: (input: { firstName: string; lastName: string; email: string; password: string; confirmedAdult: true; request?: string }) => Promise<{ request: string } | { error: SignupError }>;
   /**
    * Open sign-up, step two: the code makes the account (or signs the address's account in). A refusal is
    * why, when the server says (`SignupCodeRefusal`), else `invalidCode`.
@@ -504,7 +514,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const requestSignup = useCallback(
-    async (input: { firstName: string; lastName: string; email: string; password: string; request?: string }): Promise<{ request: string } | { error: SignupError }> => {
+    async (input: { firstName: string; lastName: string; email: string; password: string; confirmedAdult: true; request?: string }): Promise<{ request: string } | { error: SignupError }> => {
       const res = await apiFetch("/signup-requests", {
         method: "POST",
         body: {
@@ -512,6 +522,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           lastName: input.lastName.trim(),
           email: input.email.trim(),
           password: input.password,
+          confirmedAdult: input.confirmedAdult,
           // The key this phone already holds: its earlier codes keep working (backend signup-requests.ts).
           ...(input.request ? { request: input.request } : {}),
         },

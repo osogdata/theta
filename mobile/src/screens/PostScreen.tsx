@@ -397,10 +397,10 @@ export function PostScreen({ id, slug, commentIds, focusComposer = false }: { id
 }
 
 /** Who a placeholder comment is by: the session's user (in fixture mode, the fixtures' "Jakob"). */
-function selfSummary(me: { id: number; name: string | null; avatar: UserSummary["avatar"] | null } | null, selfId: number | null): UserSummary | null {
+function selfSummary(me: { id: number; name: string | null; avatar: UserSummary["avatar"] | null; verifiedName?: unknown } | null, selfId: number | null): UserSummary | null {
   const noAvatar = { small: "", medium: "", large: "" };
-  if (me) return { id: me.id as UserSummary["id"], name: me.name, avatar: me.avatar ?? noAvatar, isBot: false };
-  return FIXTURES && selfId ? { id: selfId as UserSummary["id"], name: "Jakob Ørum", avatar: noAvatar, isBot: false } : null; // i18n-ignore: a fixture person's name
+  if (me) return { id: me.id as UserSummary["id"], name: me.name, avatar: me.avatar ?? noAvatar, isBot: false, nameVerified: !!me.verifiedName };
+  return FIXTURES && selfId ? { id: selfId as UserSummary["id"], name: "Jakob Ørum", avatar: noAvatar, isBot: false, nameVerified: false } : null; // i18n-ignore: a fixture person's name
 }
 
 /** The space between two comment rows (`styles.comment`'s padding), which the thread line crosses. */

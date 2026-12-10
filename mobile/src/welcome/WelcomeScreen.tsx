@@ -26,6 +26,7 @@ import { Loader } from "../ui/Loading";
 import { heldJoin, isAnnounced, ruleDate } from "../verification/gate";
 import { useHeldJoins } from "../verification/VerificationSheet";
 import verification from "../i18n/messages/verification";
+import { LIST_PLACE, VerifyChoice } from "../verification/VerifyChoice";
 
 type RecommendedGroup = components["schemas"]["RecommendedGroup"];
 
@@ -47,7 +48,7 @@ export function WelcomeScreen() {
   const t = useTheme();
   const tm = useT(m);
   const api = useApi();
-  const { me, openPath, dockSpace, mitid } = useShell();
+  const { me, openPath, dockSpace } = useShell();
   const tv = useT(verification);
   const intlTag = useIntlTag();
   // Verification is required from a date (OSO-1577): the first thing a new account is offered, and free to skip.
@@ -88,10 +89,13 @@ export function WelcomeScreen() {
       </View>
 
       {rule && (
-        <Section title={tv.sheetTitle} footer={rule.enforced ? tv.sheetBody : tv.sheetBodyAnnounced(ruleDate(rule.requiredFrom!, intlTag))}>
-          <ButtonRow label={tv.verifyWithMitid} icon="finger-print-outline" busy={mitid.busy} onPress={() => void mitid.start()} />
+        <Section title={tv.sheetTitle} footer={rule.enforced ? tv.sheetBody : tv.sheetBodyAnnounced(ruleDate(rule.requiredFrom!, intlTag))} />
+      )}
+      {/* With or without the name from MitID, each with what it means. */}
+      {rule && <VerifyChoice style={LIST_PLACE} />}
+      {rule && (
+        <Section>
           <NavRow icon="videocam-outline" label={tv.noMitid} onPress={() => openPath("/indstillinger/verificering")} />
-          <NavRow icon="help-circle-outline" label={tv.whyLink} onPress={() => openPath("/indstillinger/verificering")} />
         </Section>
       )}
       {rule && <MitidTroubleSection />}

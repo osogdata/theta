@@ -1188,6 +1188,7 @@ export interface MembershipRow {
   name: string | null;
   avatarUploadId: number | null;
   isBot: boolean;
+  nameVerified: boolean;
   role: MemberRole;
   status: MemberStatus;
   joinedAt: Date | null;
@@ -1230,6 +1231,7 @@ const membershipColumns = (viewerId: ViewerId) => ({
   name: users.name,
   avatarUploadId: users.avatarUploadId,
   isBot: users.isBot,
+  nameVerified: users.nameVerified,
   role: memberships.role,
   status: memberships.status,
   joinedAt: memberships.joinedAt,
@@ -1356,6 +1358,7 @@ export async function listInheritedAdmins(
     userId: number;
     name: string | null;
     avatarUploadId: number | null;
+    nameVerified: boolean;
     inheritedFrom: { id: number; slug: string; name: string } | null;
   }>
 > {
@@ -1364,11 +1367,12 @@ export async function listInheritedAdmins(
   if (ctx.viewer.id == null) return [];
   const rows = (await ctx.tx.execute(sql`
     SELECT x.user_id AS "userId", x.name, x.avatar_upload_id AS "avatarUploadId",
+           x.name_verified AS "nameVerified",
            CASE WHEN ${groupListed(sql`x.from_id`, ctx.viewer.id)} THEN x.from_id END AS "fromId",
            CASE WHEN ${groupListed(sql`x.from_id`, ctx.viewer.id)} THEN x.from_name END AS "fromName"
       FROM (
         SELECT DISTINCT ON (pm.user_id)
-               pm.user_id, iu.name, iu.avatar_upload_id, anc.group_id AS from_id, ap.name AS from_name
+               pm.user_id, iu.name, iu.avatar_upload_id, iu.name_verified, anc.group_id AS from_id, ap.name AS from_name
           FROM app_group_ancestors(${groupId}) anc
           -- LEFT: groups_select (0136) hides a members-only ancestor the
           -- viewer is outside, and its admins still administer this group
@@ -1388,6 +1392,7 @@ export async function listInheritedAdmins(
     userId: number | string;
     name: string | null;
     avatarUploadId: number | string | null;
+    nameVerified: boolean;
     fromId: number | string | null;
     fromName: string | null;
   }>;
@@ -1395,6 +1400,7 @@ export async function listInheritedAdmins(
     userId: Number(r.userId),
     name: r.name,
     avatarUploadId: r.avatarUploadId == null ? null : Number(r.avatarUploadId),
+    nameVerified: Boolean(r.nameVerified),
     inheritedFrom:
       r.fromId == null || r.fromName == null
         ? null

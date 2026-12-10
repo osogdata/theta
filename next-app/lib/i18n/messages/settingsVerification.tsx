@@ -24,7 +24,7 @@ export default defineMessages({
     notVerified: "Ikke verificeret endnu",
     notVerifiedHint: "Verificer din identitet for at få et badge på din profil",
     intro:
-      "Bekræft med MitID, at du er et rigtigt menneske. Det giver færre falske profiler, én konto per person og tryghed uden overvågning, uden at vi får at vide, hvem du er.",
+      "Bekræft med MitID, at du er et rigtigt menneske. Det giver færre falske profiler, én konto per person og tryghed uden overvågning. Dit navn fra MitID bruger vi kun, hvis du selv vælger det.",
     introMore: "Læs hvorfor, og hvad vi gør med dine oplysninger",
   },
   en: {
@@ -49,7 +49,7 @@ export default defineMessages({
     notVerified: "Not verified yet",
     notVerifiedHint: "Verify your identity to get a badge on your profile",
     intro:
-      "Confirm with MitID that you are a real person. It means fewer fake profiles, one account per person and safety without surveillance, without us learning who you are.",
+      "Confirm with MitID that you are a real person. It means fewer fake profiles, one account per person and safety without surveillance. We only use your name from MitID if you choose to.",
     introMore: "Read why, and what we do with your information",
   },
   kl: {
@@ -73,7 +73,8 @@ export default defineMessages({
     removing: "Peerneqarpoq…",
     notVerified: "Suli uppernarsarneqanngilaq",
     notVerifiedHint: "Profilinni ilisarnaammik piniarlutit kinaassutsit uppernarsaruk",
-    intro: "Illiunerit MitID atorlugu uppernarsaruk. Taamaaliornikkut profilini salloqittaatit ikinnerulissapput, konto ataaseq inummut ataatsimut aamma nakkutigineqarnak toqqissisimasinnaalissaatit, kinaanerit paasitinngikkaluarlugu.",
+    intro: "Bekræft med MitID, at du er et rigtigt menneske. Det giver færre falske profiler, én konto per person og tryghed uden overvågning. Dit navn fra MitID bruger vi kun, hvis du selv vælger det.",
     introMore: "Sooq taamaannersoq paasissutissallu ilinnut tunngasut qanoq pisarnerigut atuakkit",
   },
+  klPending: ["intro"],
 });

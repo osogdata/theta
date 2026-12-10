@@ -10,6 +10,7 @@ import { withData, type DataContext } from "../../data/context.ts";
 import {
   authRepo,
   botTracesRepo,
+  cooldownsRepo,
   contentRepo,
   dailyStatsRepo,
   discoveryRepo,
@@ -2255,6 +2256,7 @@ export async function runPurgeExpiredDataJob(
   emailBatches: number;
   securityEvents: number;
   twoStepChallenges: number;
+  mitidBindings: number;
 }> {
   const inviteeCutoff = new Date(now.getTime() - EVENT_INVITEE_RETENTION_DAYS * 86_400_000);
   const cutoff = new Date(now.getTime() - LOGIN_DATA_RETENTION_DAYS * 86_400_000);
@@ -2339,6 +2341,14 @@ export async function runPurgeExpiredDataJob(
     // OSO-2224: WebAuthn challenges nobody answered within their 5 minutes.
     twoStepChallenges: await drain((ctx) =>
       twoStepRepo.deleteExpiredChallengesForJob(ctx, now, batchSize),
+    ),
+    // drizzle/0193: a MitID identity unbound 30 days ago is forgotten (its move wait is over too).
+    mitidBindings: await drain((ctx) =>
+      cooldownsRepo.deleteUnboundMitidBindingsForJob(
+        ctx,
+        new Date(now.getTime() - cooldownsRepo.MITID_MOVE_COOLDOWN_DAYS * 86_400_000),
+        batchSize,
+      ),
     ),
   };
 

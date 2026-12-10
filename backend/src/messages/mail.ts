@@ -205,6 +205,16 @@ export default defineMessages({
       "til den nye adresse.",
     emailChangedNotYou: "Var det ikke dig, der skiftede adressen, så skriv til support@theta.dk.",
 
+    /** A name change's mail, with its "Fortryd" link (drizzle/0197). Names arrive rendered. */
+    nameChangedSubject: "Dit navn på Theta er ændret",
+    nameChangedHeading: "Dit navn er ændret",
+    nameChangedBody: (from: string, to: string) => `Dit navn på Theta er ændret fra ${from} til ${to}.`,
+    nameChangedVerifiedOffBody: (to: string) => `Bekræftet navn er slået fra, og dit navn er nu ${to}.`,
+    nameChangedNotYou:
+      "Var det ikke dig? Så kan du fortryde ændringen. Det tæller ikke med i de 30 dage, før du kan skifte navn igen.",
+    nameChangedCta: "Fortryd ændringen",
+    nameChangedFine: "Linket virker i 30 dage, eller indtil du skifter navn igen.",
+
     staffDmReportSubject: "Ny anmeldelse af en besked til Theta",
     staffDmReportHeading: "En anmeldelse venter",
     staffDmReportBody:
@@ -467,6 +477,15 @@ export default defineMessages({
       "Your Theta account no longer uses this email address. Email from Theta now goes " +
       "to the new address.",
     emailChangedNotYou: "If you didn't change the address, write to support@theta.dk.",
+
+    nameChangedSubject: "Your name on Theta has changed",
+    nameChangedHeading: "Your name has changed",
+    nameChangedBody: (from, to) => `Your name on Theta has been changed from ${from} to ${to}.`,
+    nameChangedVerifiedOffBody: (to) => `Confirmed name has been turned off, and your name is now ${to}.`,
+    nameChangedNotYou:
+      "Wasn't it you? Then you can undo the change. It doesn't count towards the 30 days before you can change your name again.",
+    nameChangedCta: "Undo the change",
+    nameChangedFine: "The link works for 30 days, or until you change your name again.",
 
     staffDmReportSubject: "New message report to Theta",
     staffDmReportHeading: "A report is waiting",
@@ -760,6 +779,16 @@ export default defineMessages({
       "e-mailinnut nutaamut nassiunneqassapput.",
     emailChangedNotYou: "E-mailit illit allanngortissimanngikkukku support@theta.dk-mut allagit.",
 
+    // Danish until the translator has a draft (klPending).
+    nameChangedSubject: "Dit navn på Theta er ændret",
+    nameChangedHeading: "Dit navn er ændret",
+    nameChangedBody: (from, to) => `Dit navn på Theta er ændret fra ${from} til ${to}.`,
+    nameChangedVerifiedOffBody: (to) => `Bekræftet navn er slået fra, og dit navn er nu ${to}.`,
+    nameChangedNotYou:
+      "Var det ikke dig? Så kan du fortryde ændringen. Det tæller ikke med i de 30 dage, før du kan skifte navn igen.",
+    nameChangedCta: "Fortryd ændringen",
+    nameChangedFine: "Linket virker i 30 dage, eller indtil du skifter navn igen.",
+
     staffDmReportSubject: "Theta-mut oqariartuummik nalunaarutiginninneq nutaaq",
     staffDmReportHeading: "Nalunaarutiginninneq utaqqivoq",
     staffDmReportBody: "Ilaasortamit nalunaarutigineqarpoq oqariartuut, inummit eqimattami peqatiginngisaanit nassiunneqarsimasoq. Nalunaarutiginninnerit taamaattut Thetamukartarput eqimattap aqutsisui taarserlugit.",
@@ -854,5 +883,7 @@ export default defineMessages({
     "signupCodeNoReply",
     "signupCodeBody",
     "signupCodeSubject", "signupCodeTrouble", "signupCodeHelp",
+    "nameChangedSubject", "nameChangedHeading", "nameChangedBody", "nameChangedVerifiedOffBody",
+    "nameChangedNotYou", "nameChangedCta", "nameChangedFine",
   ],
 });
