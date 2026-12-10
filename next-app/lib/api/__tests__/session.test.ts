@@ -66,6 +66,7 @@ const me: Me = {
   },
   can: { createGroup: true, administerSite: false, invite: true },
   staffLocked: null,
+  twoStepOffer: false,
 };
 
 let seenPaths: string[] = [];
