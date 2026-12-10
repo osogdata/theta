@@ -55,15 +55,15 @@ describe("TwoStepStepUpHost", () => {
     act(() => {
       void requestStepUp().then((p) => (passed = p));
     });
-    expect(await screen.findByLabelText("Kode fra godkendelsesappen")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Kode")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tilbage" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Kan du ikke bruge din godkendelsesapp?" }));
     fireEvent.click(screen.getByRole("button", { name: "Brug en reservekode" }));
-    expect(screen.getByLabelText("Reservekode")).toBeInTheDocument();
+    expect(screen.getByLabelText("Kode")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Tilbage" }));
     expect(screen.getByRole("heading", { name: "Andre måder at komme ind på" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Tilbage" }));
-    expect(screen.getByLabelText("Kode fra godkendelsesappen")).toBeInTheDocument();
+    expect(screen.getByLabelText("Kode")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Luk" }));
     await waitFor(() => expect(passed).toBe(false));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -85,7 +85,7 @@ describe("TwoStepStepUpHost", () => {
     act(() => {
       void requestStepUp();
     });
-    const sheet = (await screen.findByLabelText("Kode fra godkendelsesappen")).closest<HTMLElement>("[role=dialog]")!;
+    const sheet = (await screen.findByLabelText("Kode")).closest<HTMLElement>("[role=dialog]")!;
     const asking = screen.getByRole("dialog", { name: "Fjern adgangsnøglen?" });
     // The same layer, so the later one in the document is on top.
     expect(asking.compareDocumentPosition(sheet) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -118,6 +118,6 @@ describe("TwoStepStepUpHost", () => {
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     failing = false;
     fireEvent.click(screen.getByRole("button", { name: "Prøv igen" }));
-    expect(await screen.findByLabelText("Kode fra godkendelsesappen")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Kode")).toBeInTheDocument();
   });
 });

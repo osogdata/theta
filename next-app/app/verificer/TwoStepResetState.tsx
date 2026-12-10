@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { AUTH_INTRO, buttonClass, ghostButtonClass, secondaryButtonClass } from "@/app/login/AuthCard";
 import { SUPPORT_EMAIL } from "@/lib/support";
-import { startMitidReset, twoStepPath } from "@/lib/twoStep";
+import { setupPath, startMitidReset, twoStepPath } from "@/lib/twoStep";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/twoStep";
 import common from "@/lib/i18n/messages/common";
@@ -47,7 +47,7 @@ export function TwoStepResetState({
           </p>
         </div>
         <div className="flex flex-col gap-2">
-          <a href="/indstillinger/konto/totrinsbekraeftelse" className={buttonClass}>
+          <a href={setupPath(returnTo)} className={buttonClass}>
             {t.resetSetUp}
           </a>
           <a href={returnTo} className={ghostButtonClass}>

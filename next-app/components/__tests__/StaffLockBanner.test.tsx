@@ -13,7 +13,7 @@ describe("StaffLockBanner", () => {
     expect(screen.getByText("Opsæt totrinsbekræftelse for at bruge personaleværktøjerne.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Opsæt totrinsbekræftelse" })).toHaveAttribute(
       "href",
-      "/indstillinger/konto/totrinsbekraeftelse",
+      "/indstillinger/totrinsbekraeftelse/opsaet?redirect=%2Fadmin",
     );
   });
 

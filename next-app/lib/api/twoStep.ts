@@ -1,4 +1,4 @@
-import type { components, Page } from "@theta/api-client";
+import type { components, Me, Page } from "@theta/api-client";
 import { thetaApi, dataOf, pageOf, unwrapV1 } from "./theta";
 import type { AssertionJSON, CreationOptionsJSON, RegistrationJSON, RequestOptionsJSON } from "../webauthn";
 
@@ -11,7 +11,19 @@ import type { AssertionJSON, CreationOptionsJSON, RegistrationJSON, RequestOptio
  */
 
 type Schemas = components["schemas"];
+/** `setupProofRequired`: this session signed in more than 15 minutes ago, so turning two-step on asks "Er det dig?" first. */
 export type TwoStep = Schemas["TwoStep"];
+
+/**
+ * `Me.twoStepOffer` (PR #227): offer two-step right after this sign-in, and
+ * at the end of the welcome. The server decides (two-step open, none yet,
+ * verified with MitID, not put off twice, the last "Ikke nu" 30+ days ago).
+ */
+export const twoStepOffered = (me: Me | null | undefined): boolean => me?.twoStepOffer === true;
+
+/** The account's proof before its first factor (`setupProofRequired`), or nothing. */
+export type SetupProof = { currentPassword: string } | { emailCode: string } | Record<string, never>;
+
 export type TwoStepFactor = Schemas["TwoStepFactor"];
 export type TotpEnrolment = Schemas["TotpEnrolment"];
 export type TotpConfirmed = Schemas["TotpConfirmed"];
@@ -45,11 +57,14 @@ export async function passkeyChallenge(): Promise<RequestOptionsJSON> {
  * or wrong one is a field-level `422`. While two-step is on, `{}` and a
  * step-up (the transport).
  */
-export async function passkeyRegistration(proof: Schemas["PasskeyOptionsBodyInput"] = {}): Promise<CreationOptionsJSON> {
+export async function passkeyRegistration(proof: SetupProof = {}): Promise<CreationOptionsJSON> {
   return dataOf<CreationOptionsJSON>(await thetaApi.http.POST("/me/two-step/passkeys/options", { body: proof }));
 }
 
-/** Store the new passkey. The first factor answers the recovery codes, once; one already stored is `409`. */
+/**
+ * Store the new passkey. The first factor answers the recovery codes, once
+ * (two-step is on only after `activateTwoStep`); one already stored is `409`.
+ */
 export async function addPasskey(body: { credential: RegistrationJSON; name?: string }): Promise<Schemas["TwoStepFactorAdded"]> {
   return dataOf<Schemas["TwoStepFactorAdded"]>(await thetaApi.http.POST("/me/two-step/passkeys", { body }));
 }
@@ -83,11 +98,27 @@ export async function startTotp(): Promise<TotpEnrolment> {
 }
 
 /**
- * Store the app with its first code. The first factor turns two-step on and
- * needs the account's proof; the answer then carries the recovery codes, once.
+ * Store the app with its first code. The first factor carries the account's
+ * proof when `setupProofRequired`, and answers the recovery codes, once:
+ * two-step is on only after `activateTwoStep`.
  */
 export async function confirmTotp(body: Schemas["TotpConfirmBodyInput"]): Promise<TotpConfirmed> {
   return dataOf<TotpConfirmed>(await thetaApi.http.POST("/me/two-step/totp/confirm", { body }));
+}
+
+/**
+ * TURN IT ON (setup step 2): the first factor and its recovery codes were
+ * stored waiting; this makes them count, mails the account, and counts this
+ * session as passed; answers `GET /me/two-step`. Leaving the setup before
+ * it leaves two-step off. `409` when this session has no waiting method.
+ */
+export async function activateTwoStep(): Promise<TwoStep> {
+  return dataOf<TwoStep>(await thetaApi.http.POST("/me/two-step/activate", {}));
+}
+
+/** "Ikke nu" or "Spring over" on the offer: asked again in 30 days, once. */
+export async function dismissTwoStepOffer(): Promise<void> {
+  unwrapV1<null>(await thetaApi.http.POST("/me/two-step/offer/dismiss", {}));
 }
 
 export async function renameFactor(id: number, name: string): Promise<TwoStepFactor> {

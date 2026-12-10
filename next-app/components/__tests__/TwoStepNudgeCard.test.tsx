@@ -7,6 +7,7 @@ import { TwoStepNudgeCard } from "../TwoStepNudgeCard";
 /** OSO-2225 (D12): one quiet card for an admin of a big group without two-step, once it is open to members. */
 let twoStep: { enabled: boolean; live: boolean } | undefined;
 const useTwoStep = vi.fn<(options: { enabled: boolean }) => { data: typeof twoStep }>(() => ({ data: twoStep }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/grupper/haven/admin/indstillinger" }));
 vi.mock("@/lib/hooks/useTwoStep", () => ({ useTwoStep: (o: { enabled: boolean }) => useTwoStep(o) }));
 
 const group = (memberCount: number, administer = true) => ({ memberCount, can: { administer } }) as unknown as Group;
@@ -22,7 +23,10 @@ describe("TwoStepNudgeCard", () => {
   it("shows for an admin of a group of more than 50 without two-step, once it is live", () => {
     render(<TwoStepNudgeCard group={group(51)} />);
     expect(card()).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Slå det til" })).toHaveAttribute("href", "/indstillinger/konto/totrinsbekraeftelse");
+    expect(screen.getByRole("link", { name: "Slå det til" })).toHaveAttribute(
+      "href",
+      "/indstillinger/totrinsbekraeftelse/opsaet?redirect=%2Fgrupper%2Fhaven%2Fadmin%2Findstillinger",
+    );
   });
 
   it("does not for 50 members or fewer, nor for a member who is not an admin, and does not ask", () => {

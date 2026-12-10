@@ -20,7 +20,7 @@ export const TwoStepFactorSchema = z
 
 export const TwoStepSchema = z
   .object({
-    /** The account has a passkey or an authenticator app. */
+    /** Two-step is on: the account has an active passkey or authenticator app. */
     enabled: z.boolean(),
     /**
      * This session has not passed it yet (D4): only the two-step routes
@@ -53,6 +53,15 @@ export const TwoStepSchema = z
      * says whether to offer it to members.
      */
     live: z.boolean(),
+    /**
+     * Turning it on asks the account's proof first ("Er det dig?":
+     * `currentPassword`, or `emailCode` for an account with no password):
+     * this session signed in, and last gave that proof to a setup route,
+     * more than 15 minutes ago. False, the first factor's setup takes `{}`:
+     * one accepted proof covers the wizard's calls for 15 minutes. Always
+     * false while `enabled` (adding a factor then asks a step-up).
+     */
+    setupProofRequired: z.boolean(),
   })
   .meta({ id: "TwoStep" });
 
@@ -74,10 +83,11 @@ export const TotpConfirmBodySchema = z
     code: z.string().min(1).max(32),
     name: z.string().trim().min(1).max(64).optional(),
     /**
-     * Turning two-step ON proves the account first, as a password change
-     * does (`requireAccountProof`): the password, or for an account with none
-     * the code `POST /me/account-code` mailed. Adding a factor while it is on
-     * needs a step-up instead, and these are ignored.
+     * Turning two-step ON proves the account first when
+     * `TwoStep.setupProofRequired`, as a password change does
+     * (`requireAccountProof`): the password, or for an account with none the
+     * code `POST /me/account-code` mailed. Otherwise, and while it is on (a
+     * step-up instead), these are ignored.
      */
     currentPassword: z.string().max(200).optional(),
     emailCode: z.string().max(32).optional(),
@@ -88,8 +98,9 @@ export const TotpConfirmedSchema = z
   .object({
     factor: TwoStepFactorSchema,
     /**
-     * The ten recovery codes, `xxxxx-xxxxx`, when this turned two-step on.
-     * Shown ONCE: they are stored hashed. `null` when a factor was added.
+     * The ten recovery codes, `xxxxx-xxxxx`, when this was the FIRST factor
+     * (stored waiting for `POST /me/two-step/activate`). Shown ONCE: they are
+     * stored hashed. `null` when a factor was added while two-step is on.
      */
     recoveryCodes: z.array(z.string()).nullable(),
   })
@@ -181,11 +192,11 @@ export const PasskeyAssertionSchema = z
   .meta({ id: "PasskeyAssertion" });
 
 /**
- * Asking for creation options. Turning two-step ON proves the account HERE,
- * before the device makes a passkey (as `TotpConfirmBody` does at its end):
- * the password, or for an account with none the code `POST /me/account-code`
- * mailed. While two-step is on a step-up is asked instead, and these are
- * ignored, and the body is `{}`.
+ * Asking for creation options. Turning two-step ON proves the account HERE
+ * when `TwoStep.setupProofRequired`, before the device makes a passkey (as
+ * `TotpConfirmBody` does at its end): the password, or for an account with
+ * none the code `POST /me/account-code` mailed. Otherwise, and while two-step
+ * is on (a step-up instead), these are ignored and the body is `{}`.
  */
 export const PasskeyOptionsBodySchema = z
   .strictObject({
@@ -202,7 +213,7 @@ export const PasskeyRegisterBodySchema = z
   })
   .meta({ id: "PasskeyRegisterBody" });
 
-/** A factor was added; the ten recovery codes when it turned two-step on, else `null` (shown once). */
+/** A factor was added; the ten recovery codes when it was the first (waiting for activation), else `null` (shown once). */
 export const TwoStepFactorAddedSchema = z
   .object({
     factor: TwoStepFactorSchema,

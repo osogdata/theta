@@ -3,13 +3,14 @@
 import Link from "next/link";
 import type { Me } from "@theta/api-client";
 import { Button } from "@/components/ui/Button";
-import { requestStepUp } from "@/lib/twoStep";
+import { requestStepUp, setupPath } from "@/lib/twoStep";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/twoStep";
 
 /**
- * THE STAFF LOCK (OSO-2225, spec D5): a staff account whose session has not
+ * THE STAFF LOCK (OSO-2225, spec D5), on the admin pages only (no banner
+ * anywhere else, decision 8): a staff account whose session has not
  * passed two-step recently has a member's powers, and `/me` says why
  * (`staffLocked`). `enrol`: the account has no two-step, so set it up.
  * `verify`: the window ran out, so confirm again in the step-up sheet, which
@@ -29,7 +30,7 @@ export function StaffLockBanner({ lock }: { lock: NonNullable<Me["staffLocked"]>
       <p className="text-sm text-foreground">{lock === "enrol" ? t.staffLockEnrol : t.staffLockVerify}</p>
       {lock === "enrol" ? (
         <Button asChild>
-          <Link href="/indstillinger/konto/totrinsbekraeftelse">{t.staffLockEnrolButton}</Link>
+          <Link href={setupPath("/admin")}>{t.staffLockEnrolButton}</Link>
         </Button>
       ) : (
         <Button type="button" onClick={() => void requestStepUp()}>

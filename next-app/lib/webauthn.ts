@@ -38,6 +38,17 @@ export function passkeysSupported(): boolean {
   return typeof window !== "undefined" && typeof window.PublicKeyCredential === "function" && !!navigator.credentials;
 }
 
+/**
+ * This device can make a passkey of its own, unlocked by a fingerprint, a
+ * face or the screen lock (`isUserVerifyingPlatformAuthenticatorAvailable`),
+ * rather than only on a phone or a security key held up to it.
+ */
+export async function platformPasskeyAvailable(): Promise<boolean> {
+  if (!passkeysSupported()) return false;
+  const check = window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable;
+  return typeof check === "function" ? check.call(window.PublicKeyCredential).catch(() => false) : false;
+}
+
 /** This browser can offer passkeys in a field's autofill (conditional mediation, D3). */
 export async function autofillSupported(): Promise<boolean> {
   if (!passkeysSupported()) return false;

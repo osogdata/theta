@@ -248,6 +248,8 @@ describe("the write gate", () => {
     "POST /api/v1/two-step/mitid-reset/start",
     "POST /api/v1/sessions/passkey/options",
     "POST /api/v1/sessions/passkey",
+    // The setup's last step (drizzle/0202).
+    "POST /api/v1/me/two-step/activate",
     "POST /api/v1/password-resets",
     "POST /api/v1/password-resets/redeem",
     "POST /api/v1/login-codes",

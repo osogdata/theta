@@ -16,10 +16,16 @@ const bytes = (...values: number[]) => new Uint8Array(values).buffer;
 export function installFakePasskeys({
   autofill = false,
   conditional = "pick",
-}: { autofill?: boolean; conditional?: "pick" | "wait" | "refuse" } = {}) {
+  platform = true,
+}: { autofill?: boolean; conditional?: "pick" | "wait" | "refuse"; platform?: boolean } = {}) {
   const PublicKeyCredential = function PublicKeyCredential() {} as unknown as typeof window.PublicKeyCredential;
   const signalUnknownCredential = vi.fn<(options: { rpId: string; credentialId: string }) => Promise<void>>(() => Promise.resolve());
-  Object.assign(PublicKeyCredential, { isConditionalMediationAvailable: () => Promise.resolve(autofill), signalUnknownCredential });
+  Object.assign(PublicKeyCredential, {
+    isConditionalMediationAvailable: () => Promise.resolve(autofill),
+    // `platform`: the device makes passkeys of its own (Touch ID, Windows Hello), so the setup suggests one.
+    isUserVerifyingPlatformAuthenticatorAvailable: () => Promise.resolve(platform),
+    signalUnknownCredential,
+  });
   Object.defineProperty(window, "PublicKeyCredential", { configurable: true, value: PublicKeyCredential });
   let cancelNext = false;
   const credential = (response: object) => ({
