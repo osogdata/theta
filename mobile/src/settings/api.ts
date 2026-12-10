@@ -88,7 +88,8 @@ export function settingsCalls(call: Call) {
     addPasskey: (credential: Record<string, unknown>, name?: string) =>
       call<FactorAdded>({ method: "POST", path: "/me/two-step/passkeys", body: { credential, ...(name ? { name } : {}) } }),
     /** Turns two-step on after the first method and the saved codes (decision 4); this session counts as passed. */
-    activateTwoStep: () => call<unknown>({ method: "POST", path: "/me/two-step/activate" }),
+    // 409 when this session has no method waiting ("Opsætningen er udløbet. Start forfra.").
+    activateTwoStep: () => call<TwoStep>({ method: "POST", path: "/me/two-step/activate" }),
     /** "Ikke nu" / "Spring over" on the offer (204): asked again in 30 days, once. */
     dismissTwoStepOffer: () => call<null>({ method: "POST", path: "/me/two-step/offer/dismiss" }),
     /** The last one turns two-step off. */

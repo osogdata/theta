@@ -30,6 +30,7 @@ export const OPEN_TO_UNVERIFIED: readonly string[] = [
   "POST /two-step/verify",
   "POST /me/two-step/passkeys/options",
   "POST /me/two-step/passkeys",
+  "POST /me/two-step/activate",
   "POST /two-step/passkey-options",
   "POST /two-step/mitid-reset",
   "POST /two-step/mitid-reset/app-flow",

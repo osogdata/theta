@@ -163,12 +163,16 @@ function useStep() {
 function useAdded() {
   const qc = useQueryClient();
   const nav = useSetupNav();
-  return (res: FactorAdded) => {
+  /** True when it went on to Trin 2: back from there, the method's screen starts over (the server drops what waits). */
+  return (res: FactorAdded): boolean => {
     void qc.invalidateQueries({ queryKey: TWO_STEP_KEY });
     if (res.recoveryCodes) {
       patchSetup({ codes: res.recoveryCodes, proofError: null });
       nav.push("2");
-    } else nav.back();
+      return true;
+    }
+    nav.back();
+    return false;
   };
 }
 
@@ -446,6 +450,8 @@ function AppStep({ doc }: { doc: TwoStep }) {
   const [totp, setTotp] = useState<TotpSetup | null>(null);
   const [code, setCode] = useState("");
   const asked = useRef(false);
+  /** Its secret went into a method waiting on Trin 2: coming back here is a new start. */
+  const spent = useRef(false);
 
   const start = () =>
     step.act(async () => {
@@ -458,12 +464,21 @@ function AppStep({ doc }: { doc: TwoStep }) {
     // Once, as the screen opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useFocusEffect(
+    useCallback(() => {
+      if (!spent.current) return;
+      spent.current = false;
+      setTotp(null);
+      void start();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []),
+  );
 
   const confirm = (typed: string) =>
     step.act(async () => {
       if (!totp) return;
       try {
-        added((await api.confirmTotp(totp.enrolment, typed, first ? setup.proof : undefined)).data);
+        spent.current = added((await api.confirmTotp(totp.enrolment, typed, first ? setup.proof : undefined)).data);
       } finally {
         setCode("");
       }
@@ -561,18 +576,20 @@ function CodesStep() {
   const { codes } = useSetup();
   const step = useStep();
   const [saved, setSaved] = useState(false);
+  /** `409`: no method waits on this session any more (it expired): back to the method's screen, which starts over. */
+  const [expired, setExpired] = useState(false);
   if (!codes) return <SetupPage step={2}>{null}</SetupPage>;
   const text = `${tm.codesFile(me?.email ?? "")}\n${codes.join("\n")}\n`;
 
   const turnOn = () =>
     step.act(async () => {
+      // From this session, the one that stored the method; the answer is two-step as it now is.
       try {
-        await api.activateTwoStep();
+        qc.setQueryData(TWO_STEP_KEY, (await api.activateTwoStep()).data);
       } catch (e) {
-        // A server from before the activation turned it on with the method.
-        if (!(e instanceof ApiError && e.status === 404)) throw e;
+        if (e instanceof ApiError && e.status === 409) setExpired(true);
+        throw e;
       }
-      await qc.invalidateQueries({ queryKey: TWO_STEP_KEY });
       void auth?.refreshMe();
       nav.replace("faerdig");
     });
@@ -618,7 +635,11 @@ function CodesStep() {
         <Text style={[styles.checkText, { color: t.text }]}>{tm.codesSaved}</Text>
       </Pressable>
       <ErrorLine text={step.error} />
-      <Button label={step.busy ? tm.turningOn : tm.turnOn} onPress={() => void turnOn()} busy={step.busy} disabled={!saved} style={styles.big} />
+      {expired ? (
+        <Button label={tm.startOver} onPress={nav.back} style={styles.big} />
+      ) : (
+        <Button label={step.busy ? tm.turningOn : tm.turnOn} onPress={() => void turnOn()} busy={step.busy} disabled={!saved} style={styles.big} />
+      )}
     </SetupPage>
   );
 }
@@ -711,16 +732,21 @@ export function TwoStepOfferHost() {
   );
 }
 
-function OfferPage({ intro, noLabel, onYes, onNo }: { intro: string; noLabel: string; onYes: () => void; onNo: () => void }) {
+/** "Beskyt din konto": the offer's page, over the app after a sign-in or as the welcome's last step (`inScreen`, under its header). */
+export function OfferPage({ intro, noLabel, onYes, onNo, inScreen = false }: { intro: string; noLabel: string; onYes: () => void; onNo: () => void; inScreen?: boolean }) {
   const t = useTheme();
   const tm = useT(m);
   const insets = useSafeAreaInsets();
+  const { dockSpace } = useShell();
   return (
     <ScrollView
+      keyboardShouldPersistTaps="handled"
       style={{ backgroundColor: t.bg }}
-      contentContainerStyle={[styles.page, styles.offer, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}
+      contentContainerStyle={[styles.page, styles.offer, inScreen ? { paddingTop: 24, paddingBottom: dockSpace + 24 } : { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}
     >
-      <Image accessibilityIgnoresInvertColors source={wordmark} style={styles.wordmark} contentFit="contain" accessibilityLabel="Theta" accessibilityRole="image" />
+      {!inScreen && (
+        <Image accessibilityIgnoresInvertColors source={wordmark} style={styles.wordmark} contentFit="contain" accessibilityLabel="Theta" accessibilityRole="image" />
+      )}
       <Titled heading={tm.offerHeading} intro={intro} />
       <OfferPoints />
       <View style={styles.actions}>
@@ -731,8 +757,7 @@ function OfferPage({ intro, noLabel, onYes, onNo }: { intro: string; noLabel: st
   );
 }
 
-/** The offer's three points; the welcome's step shows them too. */
-export function OfferPoints() {
+function OfferPoints() {
   const t = useTheme();
   const tm = useT(m);
   return (
