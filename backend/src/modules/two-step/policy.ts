@@ -36,6 +36,12 @@ export const STEP_UP_WINDOW_MS = 15 * 60_000;
  */
 export const SETUP_WITHOUT_PROOF_MS = 15 * 60_000;
 
+/**
+ * A waiting first factor can be turned on this long after it was made (the
+ * enrolment token's 15 minutes); later it is dropped and the setup starts over.
+ */
+export const SETUP_WINDOW_MS = 15 * 60_000;
+
 /** The offer after sign-in: shown again this long after "Ikke nu", never after the second. */
 export const OFFER_AGAIN_AFTER_MS = 30 * 86_400_000;
 export const OFFER_MOST_DISMISSALS = 2;

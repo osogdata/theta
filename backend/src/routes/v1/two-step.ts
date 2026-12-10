@@ -31,6 +31,7 @@ import {
 import {
   OFFER_AGAIN_AFTER_MS,
   OFFER_MOST_DISMISSALS,
+  SETUP_WINDOW_MS,
   SETUP_WITHOUT_PROOF_MS,
   twoStepLive,
 } from "../../modules/two-step/policy.ts";
@@ -284,10 +285,12 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
 
       const name = body.name ?? t(twoStepMessages).totpName;
       const done = await request.data(async (ctx) => {
+        await twoStepRepo.lockSetup(ctx, user.id);
         // RETURNED, NOT THROWN: a wrong code's count has to commit.
         if (code !== null && !(await spendAccountCode(ctx, user.id, "account_proof", code))) {
           return "wrongProof" as const;
         }
+        // Read under the lock: an activation elsewhere has committed or waits.
         const first = !(await sessionsRepo.hasTwoStep(ctx, user.id));
         // Two-step came on since the read above (another tab): a step-up, as for any later factor.
         if (!first && !enrolled) requireFreshTwoStep(request);
@@ -405,6 +408,8 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
 
       const name = body.name ?? t(twoStepMessages).passkeyName;
       const done = await request.data(async (ctx) => {
+        await twoStepRepo.lockSetup(ctx, user.id);
+        // Read under the lock: an activation elsewhere has committed or waits.
         const first = !(await sessionsRepo.hasTwoStep(ctx, user.id));
         // Two-step came on since the read above (another tab): a step-up, as for any later factor.
         // Untested: the window is between two transactions of one request, which no test can enter.
@@ -437,16 +442,30 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       "session counts as verified (it just proved the factor), every other " +
       "session of the account becomes pending (not signed out), and the " +
       "account is mailed. `409 conflict` when this session has no waiting " +
-      "factor (never made here, or replaced by a newer setup: start again). " +
-      "Answers `GET /me/two-step`.",
+      "factor (never made here, replaced by a newer setup, or made more than " +
+      "15 minutes ago, which is then dropped with its codes: start again), " +
+      "or when two-step is already on. Answers `GET /me/two-step`.",
     response: { data: TwoStepSchema },
     handler: async (request) => {
       const user = request.requireUser();
       if (!mayEnrol(user)) throw new Problem("forbidden", { message: t(twoStepMessages).enrolNotOpen });
       const sessionId = sessionIdOf(request);
       const on = await request.data(async (ctx) => {
-        const [factor] = await twoStepRepo.activateSetup(ctx, user.id, sessionId);
-        if (!factor) return false;
+        await twoStepRepo.lockSetup(ctx, user.id);
+        // On already (another session's setup): nothing to turn on, and no second mail.
+        if (await sessionsRepo.hasTwoStep(ctx, user.id)) return false;
+        /**
+         * Only a factor made within the setup's 15 minutes (the enrolment
+         * token's): its making was the proof. An older one is a setup left
+         * lying, and activating it would hand an old session a fresh stamp
+         * with no proof at all. RETURNED, NOT THROWN, so dropping it commits.
+         */
+        const since = new Date(Date.now() - SETUP_WINDOW_MS);
+        const [factor] = await twoStepRepo.activateSetup(ctx, user.id, sessionId, since);
+        if (!factor) {
+          await twoStepRepo.dropStaleSetup(ctx, user.id, sessionId, since);
+          return false;
+        }
         await turnOnTwoStep(ctx, request, user, sessionId, factor.kind);
         return true;
       });

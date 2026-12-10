@@ -270,6 +270,40 @@ describe("POST /me/two-step/activate", () => {
     expect((await call("POST", "/me/two-step/activate", { cookie: user.cookie })).statusCode).toBe(409);
   });
 
+  it("turns on nothing made more than 15 minutes ago, and drops it: no stamp, no mail", async () => {
+    const user = await account();
+    await storeApp(user);
+    await admin`UPDATE two_step_factors SET created_at = now() - interval '16 minutes' WHERE user_id = ${user.id}`;
+    const late = await call("POST", "/me/two-step/activate", { cookie: user.cookie });
+    expect(late.statusCode).toBe(409);
+    expect(await rows(user.id)).toEqual({ factors: [], codes: 0 });
+    const [session] = await admin<{ at: Date | null }[]>`SELECT two_step_at AS at FROM sessions WHERE user_id = ${user.id}`;
+    expect(session!.at).toBeNull();
+    expect(outbox.ofKind("two_step_changed")).toHaveLength(0);
+    expect(await events(user.id)).toEqual([]);
+    expect((await twoStep(user.cookie)).enabled).toBe(false);
+  });
+
+  it("refuses once two-step is on from another session: no second mail, nobody made pending", async () => {
+    const user = await account();
+    await storeApp(user);
+    expect((await call("POST", "/me/two-step/activate", { cookie: user.cookie })).statusCode).toBe(200);
+    // What a race could leave: another session's waiting factor beside the active one.
+    const other = await signIn(user.id);
+    await admin`UPDATE sessions SET two_step_at = now() WHERE user_id = ${user.id}`;
+    clearSessionCache();
+    const [session] = await admin<{ id: string }[]>`
+      SELECT id FROM sessions WHERE user_id = ${user.id} ORDER BY created_at DESC, id DESC LIMIT 1`;
+    await admin`
+      INSERT INTO two_step_factors (user_id, kind, name, credential_id, public_key, setup_session_id)
+      VALUES (${user.id}, 'passkey', 'Nøgle', ${randomBytes(16)}, ${randomBytes(32)}, ${session!.id})`;
+    outbox.clear();
+    expect((await call("POST", "/me/two-step/activate", { cookie: other })).statusCode).toBe(409);
+    expect(outbox.ofKind("two_step_changed")).toHaveLength(0);
+    expect(await events(user.id)).toEqual(["two_step_enabled"]);
+    expect((await call("GET", "/me", { cookie: user.cookie })).statusCode).toBe(200);
+  });
+
   it("answers 409 with no setup", async () => {
     const user = await account();
     expect((await call("POST", "/me/two-step/activate", { cookie: user.cookie })).statusCode).toBe(409);
