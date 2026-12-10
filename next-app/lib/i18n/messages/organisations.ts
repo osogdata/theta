@@ -24,6 +24,8 @@ export default defineMessages({
       "En organisationskonto er foreningens eller virksomhedens egen konto på Theta. Den logger ind med sin egen e-mail og adgangskode og skal bruge totrinsbekræftelse. Du står bag den som ejer.",
     create: "Opret organisationskonto med MitID Erhverv",
     createHint: "Du logger ind med MitID Erhverv for organisationen. Både medarbejdere og tegningsberettigede kan.",
+    cprNote:
+      "Er du tegningsberettiget, kan MitID bede om dit CPR-nummer. Det bruges kun til at slå op i CVR-registret, at du må tegne virksomheden. Theta beder ikke om det, læser det ikke og gemmer det aldrig.",
     noneYet: "Du står ikke bag nogen organisationskonti.",
     loadFailed: "Organisationerne kunne ikke hentes.",
     // The create form, after MitID Erhverv.
@@ -123,6 +125,8 @@ export default defineMessages({
       "An organisation account is your association's or company's own account on Theta. It signs in with its own email and password and must use two-step verification. You stand behind it as its owner.",
     create: "Create an organisation account with MitID Erhverv",
     createHint: "You sign in with MitID Erhverv for the organisation. Employees and signatories can both do it.",
+    cprNote:
+      "If you are a signatory, MitID may ask for your CPR number. It is used only to look up in the CVR register that you may sign for the company. Theta does not ask for it, read it or keep it.",
     noneYet: "You do not stand behind any organisation accounts.",
     loadFailed: "Couldn't fetch the organisations.",
     createTitle: (name: string) => `Create an account for ${name}`,
@@ -215,6 +219,8 @@ export default defineMessages({
       "An organisation account is your association's or company's own account on Theta. It signs in with its own email and password and must use two-step verification. You stand behind it as its owner.",
     create: "Create an organisation account with MitID Erhverv",
     createHint: "You sign in with MitID Erhverv for the organisation. Employees and signatories can both do it.",
+    cprNote:
+      "If you are a signatory, MitID may ask for your CPR number. It is used only to look up in the CVR register that you may sign for the company. Theta does not ask for it, read it or keep it.",
     noneYet: "You do not stand behind any organisation accounts.",
     loadFailed: "Couldn't fetch the organisations.",
     createTitle: (name: string) => `Create an account for ${name}`,
@@ -293,6 +299,7 @@ export default defineMessages({
     adminCreated: "The organisation is created. The activation link is sent.",
   },
   klPending: [
+    "cprNote",
     "badge",
     "badgeTitle",
     "verifiedOrganisation",
