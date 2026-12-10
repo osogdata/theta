@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { forgetSessionsOf } from "../auth/session-cache.ts";
 import { groups, memberships, organisationGroupInvites, organisations, users } from "../db/schema/index.ts";
 import { verificationMethodOf } from "../db/verified.ts";
+import { isUniqueViolation } from "../lib/pg-errors.ts";
 import type { DataContext } from "./context.ts";
 
 /**
@@ -154,12 +155,6 @@ export class CvrTakenError extends Error {
   }
 }
 
-function isUniqueViolation(error: unknown, constraint: string): boolean {
-  const e = error as { code?: string; constraint_name?: string; cause?: { code?: string; constraint_name?: string } };
-  const code = e.code ?? e.cause?.code;
-  const name = e.constraint_name ?? e.cause?.constraint_name;
-  return code === "23505" && name === constraint;
-}
 
 /**
  * The account and its row, in the caller's transaction. The account is made
@@ -224,6 +219,8 @@ export async function setOwner(
       pendingOwnerId: null,
       ...(proof
         ? {
+            // A staff-made organisation with a CVR becomes an Erhverv one: the check constraint wants both.
+            method: "mitid_erhverv" as const,
             erhvervRole: proof.erhvervRole,
             erhvervSubjectHash: proof.erhvervSubjectHash,
             officialName: proof.officialName,
@@ -237,9 +234,24 @@ export async function setOwner(
   for (const r of rows) forgetSessionsOf(ctx.tx, r.userId);
 }
 
-/** The owner offers the organisation to somebody; null clears the offer. */
-export async function setPendingOwner(ctx: DataContext, id: number, personId: number | null): Promise<void> {
-  await ctx.tx.update(organisations).set({ pendingOwnerId: personId }).where(eq(organisations.id, id));
+/**
+ * The owner offers the organisation to somebody; null clears the offer. Only
+ * while `ownerId` still owns it: a takeover that lands between the caller's
+ * check and this write leaves the new owner's organisation alone. False then.
+ */
+export async function setPendingOwner(
+  ctx: DataContext,
+  id: number,
+  personId: number | null,
+  /** The owner making or withdrawing the offer; undefined when the offered person declines. */
+  ownerId?: number,
+): Promise<boolean> {
+  const rows = await ctx.tx
+    .update(organisations)
+    .set({ pendingOwnerId: personId })
+    .where(and(eq(organisations.id, id), ownerId === undefined ? undefined : eq(organisations.ownerId, ownerId)))
+    .returning({ id: organisations.id });
+  return rows.length > 0;
 }
 
 /** The offered person accepts: false when the offer is no longer theirs. */
@@ -426,12 +438,26 @@ export async function takeGroupInvite(
  * had (expelled before, say) made active again. Run with no viewer by the
  * caller, after it took the invitation: the invitation is the authority.
  */
-export async function makeGroupAdmin(ctx: DataContext, groupId: number, organisationUserId: number): Promise<void> {
-  await ctx.tx
+export async function makeGroupAdmin(ctx: DataContext, groupId: number, organisationUserId: number): Promise<boolean> {
+  const rows = await ctx.tx
     .insert(memberships)
     .values({ groupId, userId: organisationUserId, role: "admin", status: "active", joinedAt: new Date() })
     .onConflictDoUpdate({
       target: [memberships.userId, memberships.groupId],
       set: { role: "admin", status: "active", joinedAt: new Date() },
-    });
+      // A BAN HOLDS: an invitation left over from before it never lifts it.
+      setWhere: sql`${memberships.status} <> 'banned'`,
+    })
+    .returning({ userId: memberships.userId });
+  return rows.length > 0;
+}
+
+/** The organisation's membership status in a group, or null: for refusing a pointless or banned invitation. */
+export async function groupStatusOf(ctx: DataContext, groupId: number, organisationUserId: number): Promise<string | null> {
+  const [row] = await ctx.tx
+    .select({ status: memberships.status, role: memberships.role })
+    .from(memberships)
+    .where(and(eq(memberships.groupId, groupId), eq(memberships.userId, organisationUserId)));
+  if (!row) return null;
+  return row.status === "active" && row.role === "admin" ? "admin" : row.status;
 }

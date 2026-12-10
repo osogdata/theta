@@ -147,8 +147,12 @@ CREATE TRIGGER memberships_organisation_check_trg
   BEFORE INSERT OR UPDATE OF role, status, user_id ON memberships
   FOR EACH ROW EXECUTE FUNCTION app_organisation_membership_check();--> statement-breakpoint
 
+-- SECURITY DEFINER: `conversations` is FORCE RLS (participants only), and the
+-- creator's own seat is inserted before they are a participant, so under the
+-- caller's rights the conversation would be invisible and the check pass.
 CREATE OR REPLACE FUNCTION app_organisation_participant_check() RETURNS trigger
   LANGUAGE plpgsql
+  SECURITY DEFINER
   SET search_path = public, pg_temp
 AS $$
 BEGIN

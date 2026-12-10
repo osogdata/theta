@@ -286,6 +286,12 @@ describe("the restrictions", () => {
     const fromOrg = dataOf<{ canMessage: boolean }>(await call("GET", `/users/${owner.id}/messaging`, cookie));
     expect(fromOrg.canMessage).toBe(false);
 
+    // Not even a named one with nobody in it, or one to itself: neither has a recipient to refuse.
+    const named = await call("POST", "/conversations", cookie, { recipientUserIds: [], name: "Kun os" });
+    expect(named.statusCode).toBe(403);
+    const toSelf = await call("POST", "/conversations", cookie, { recipientUserIds: [org.userId], bodyMarkdown: "Note" });
+    expect(toSelf.statusCode).toBe(403);
+
     const [conv] = await admin<{ id: string }[]>`INSERT INTO conversations DEFAULT VALUES RETURNING id`;
     await expect(
       admin`INSERT INTO conversation_participants (conversation_id, user_id) VALUES (${conv!.id}, ${org.userId})`,
@@ -320,6 +326,12 @@ describe("a group asks an organisation in", () => {
     expect(m).toMatchObject({ role: "admin", status: "active" });
     const shown = dataOf<{ runBy: { id: number; name: string }[] }>(await call("GET", `/groups/${group.id}`, groupAdmin.cookie));
     expect(shown.runBy).toEqual([{ id: org.userId, name: "Testforeningen" }]);
+
+    // Already its admin: nothing to ask.
+    const again = await call("POST", `/groups/${group.id}/organisation-invites`, groupAdmin.cookie, {
+      organisationUserId: org.userId,
+    });
+    expect(again.statusCode).toBe(409);
 
     // A person is not an organisation to invite.
     const wrong = await call("POST", `/groups/${group.id}/organisation-invites`, groupAdmin.cookie, {
@@ -379,5 +391,53 @@ describe("the owner's tools", () => {
       SELECT owner_id, erhverv_role FROM organisations WHERE id = ${org.id}`;
     expect(o).toEqual({ owner_id: String(signatory.id), erhverv_role: "signatory" });
     expect(codeOf(refused)).toBe("forbidden");
+  });
+
+  it("a signatory takes over a staff-made organisation with a CVR", async () => {
+    // As `POST /admin/organisations` makes it: method theta, no Erhverv role, a CVR.
+    const owner = await person();
+    const cvr = cvrNumber();
+    const account = await createUser({ name: "Klubben" });
+    await admin`UPDATE users SET is_organisation = true WHERE id = ${account.id}`;
+    const [made] = await admin<{ id: string }[]>`
+      INSERT INTO organisations (user_id, official_name, cvr, method, owner_id, verified_by_id, verified_at)
+      VALUES (${account.id}, 'Klubben', ${cvr}, 'theta', ${owner.id}, ${owner.id}, now())
+      RETURNING id`;
+    const orgId = Number(made!.id);
+    const signatory = await person();
+    const login = await call("POST", "/organisations/erhverv", signatory.cookie, { idToken: business(cvr, "signatory") });
+    const claim = dataOf<{ claim: string }>(login).claim;
+    const taken = await call("POST", `/organisations/${orgId}/takeover`, signatory.cookie, { claim });
+    expect(taken.statusCode, taken.body).toBe(200);
+    const [o] = await admin<{ method: string; owner_id: string }[]>`SELECT method, owner_id FROM organisations WHERE id = ${orgId}`;
+    expect(o).toEqual({ method: "mitid_erhverv", owner_id: String(signatory.id) });
+  });
+});
+
+describe("a ban holds", () => {
+  it("a leftover invitation does not lift it, and a banned organisation cannot be asked again", async () => {
+    const owner = await person();
+    const org = await createOrganisation(owner);
+    const orgCookie = await activate(org.userId);
+    const groupAdmin = await person({ granted: false });
+    const group = await createGroup({ privacyLevel: "public_group" });
+    await createMembership(groupAdmin.id, group.id, { role: "admin" });
+
+    const invite = await call("POST", `/groups/${group.id}/organisation-invites`, groupAdmin.cookie, {
+      organisationUserId: org.userId,
+    });
+    expect(invite.statusCode, invite.body).toBe(201);
+    await createMembership(org.userId, group.id, { status: "banned", role: "member" });
+
+    const accept = await call("POST", `/me/organisation-invites/${dataOf<{ id: number }>(invite).id}/accept`, orgCookie);
+    expect(accept.statusCode).toBe(403);
+    const [m] = await admin<{ status: string }[]>`
+      SELECT status FROM memberships WHERE user_id = ${org.userId} AND group_id = ${group.id}`;
+    expect(m!.status).toBe("banned");
+
+    const again = await call("POST", `/groups/${group.id}/organisation-invites`, groupAdmin.cookie, {
+      organisationUserId: org.userId,
+    });
+    expect(again.statusCode).toBe(409);
   });
 });

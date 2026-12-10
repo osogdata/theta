@@ -23,6 +23,7 @@ import { requireSiteAdmin } from "../../http/site-admin.ts";
 import { currentLocale, t, withLocale } from "../../lib/i18n.ts";
 import authMessages from "../../messages/auth.ts";
 import messages from "../../messages/organisations.ts";
+import { isUniqueViolation } from "../../lib/pg-errors.ts";
 import { requireMitidConfig } from "../../modules/auth/env.ts";
 import { groupLinkSignupUrl } from "../../modules/auth/links.ts";
 import { mintEmailToken } from "../../modules/auth/tokens.ts";
@@ -434,7 +435,7 @@ export async function organisationRoutes(app: FastifyInstance): Promise<void> {
         if (target === user.id || !(await isVerifiedPerson(ctx, target)) || (await organisationsRepo.isOrganisationAccount(ctx, target))) {
           throw new Problem("validationFailed", { message: t(messages).ownerMustBeVerified });
         }
-        await organisationsRepo.setPendingOwner(ctx, row.id, target);
+        if (!(await organisationsRepo.setPendingOwner(ctx, row.id, target, user.id))) throw new Problem("notFound");
         return (await serializeOwned(ctx, [(await organisationsRepo.findById(ctx, row.id))!]))[0]!;
       });
       return ok(answer);
@@ -454,7 +455,7 @@ export async function organisationRoutes(app: FastifyInstance): Promise<void> {
       await request.data(async (ctx) => {
         const row = await organisationsRepo.findById(ctx, request.params.id);
         if (!row || (row.ownerId !== user.id && row.pendingOwnerId !== user.id)) throw new Problem("notFound");
-        await organisationsRepo.setPendingOwner(ctx, row.id, null);
+        await organisationsRepo.setPendingOwner(ctx, row.id, null, row.ownerId === user.id ? user.id : undefined);
       });
     },
   });
@@ -532,7 +533,10 @@ export async function organisationRoutes(app: FastifyInstance): Promise<void> {
          * the authority. An organisation may not make itself a group's admin
          * under the membership policies, and should not need to.
          */
-        withData(ANONYMOUS, (ctx) => organisationsRepo.makeGroupAdmin(ctx, invite.groupId, user.id)),
+        withData(ANONYMOUS, async (ctx) => {
+          // A ban holds: an invitation from before it does not lift it.
+          if (!(await organisationsRepo.makeGroupAdmin(ctx, invite.groupId, user.id))) throw new Problem("forbidden");
+        }),
       );
     },
   });
@@ -618,6 +622,9 @@ export async function organisationRoutes(app: FastifyInstance): Promise<void> {
           if (!org || org.closedAt || !org.verified) {
             throw new Problem("validationFailed", { message: t(messages).notAnOrganisation });
           }
+          // Already its admin: nothing to ask. Banned: an invitation must not undo the ban.
+          const status = await organisationsRepo.groupStatusOf(ctx, access.groupId, orgUserId);
+          if (status === "admin" || status === "banned") throw new Problem("conflict");
           const row = await organisationsRepo.insertGroupInvite(ctx, {
             groupId: access.groupId,
             organisationUserId: orgUserId,
@@ -752,7 +759,7 @@ export async function organisationRoutes(app: FastifyInstance): Promise<void> {
               ...(body.closed === undefined ? {} : { closed: body.closed }),
             });
           } catch (error) {
-            if ((error as { code?: string }).code === "23505") {
+            if (isUniqueViolation(error, "organisations_live_cvr_key")) {
               throw new Problem("conflict", { message: t(messages).cvrTaken });
             }
             throw error;
