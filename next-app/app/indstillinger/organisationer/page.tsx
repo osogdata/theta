@@ -165,13 +165,13 @@ function AfterErhverv({ login, onDone }: { login: ErhvervLogin; onDone: () => vo
       <p className="text-sm text-muted-foreground">{t.createIntro(login.cvr)}</p>
       <Field label={t.nameLabel}>
         {(input) => (
-          <Input {...input} value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={80} />
+          <Input {...input} value={name} onChange={(e) => { setName(e.target.value); if (create.isError) create.reset(); }} required minLength={2} maxLength={80} />
         )}
       </Field>
       <p className="text-xs text-muted-foreground">{t.nameHint}</p>
       <Field label={t.emailLabel}>
         {(input) => (
-          <Input {...input} type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} />
+          <Input {...input} type="email" autoComplete="off" value={email} onChange={(e) => { setEmail(e.target.value); if (create.isError) create.reset(); }} required maxLength={254} />
         )}
       </Field>
       <p className="text-xs text-muted-foreground">{t.emailHint}</p>
