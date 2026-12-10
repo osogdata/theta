@@ -1,9 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { useMe } from "@/lib/hooks/useCurrentUser";
-import { MY_ORGANISATIONS_KEY, fetchMyOrganisations } from "@/lib/api/organisations";
+import { useMyOrganisations } from "@/lib/hooks/useMyOrganisations";
 import { useConnectedApps } from "@/lib/hooks/useConnectedApps";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/cSettingsSidebar";
@@ -125,11 +124,7 @@ function useNavItems(): NavItem[] {
    * ORGANISATIONER for an organisation's own account, for whoever was granted
    * making one, and for an owner or somebody offered ownership (the list).
    */
-  const organisations = useQuery({
-    queryKey: MY_ORGANISATIONS_KEY,
-    queryFn: fetchMyOrganisations,
-    enabled: !!me && !me.organisation,
-  });
+  const organisations = useMyOrganisations({ enabled: !!me && !me.organisation });
   const hasOrganisations =
     !!me?.organisation ||
     (me?.experiments ?? []).includes("organisations") ||

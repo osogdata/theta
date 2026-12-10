@@ -77,7 +77,10 @@ export const OwnerOfferBodySchema = z
   .strictObject({ userId: entityId("user") })
   .meta({ id: "OwnerOfferBody" });
 
-export const OrganisationIdParams = z.object({ id: entityId("organisation") });
+/** Path ids arrive as strings: coerced, and still tagged for the client's brand. */
+const pathId = (entity: string) => z.coerce.number().int().positive().meta({ "x-theta-entity": entity });
+
+export const OrganisationIdParams = z.object({ id: pathId("organisation") });
 
 /** Staff make an organisation by hand: a forening with no CVR, after the meeting. */
 export const AdminCreateOrganisationBodySchema = z
@@ -116,6 +119,6 @@ export const CreateOrganisationGroupInviteBodySchema = z
   .strictObject({ organisationUserId: entityId("user") })
   .meta({ id: "CreateOrganisationGroupInviteBody" });
 
-export const InviteIdParams = z.object({ id: entityId("organisationGroupInvite") });
+export const InviteIdParams = z.object({ id: pathId("organisationGroupInvite") });
 
 export const OrganisationSearchQuery = z.strictObject({ q: z.string().trim().min(2).max(80) });
