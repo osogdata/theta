@@ -7,6 +7,7 @@ import { focusAfterRow, RowMenu } from "@/components/RowMenu";
 import { BodyPortal } from "@/components/BodyPortal";
 import {
   useLeaveConversation,
+  useLeaveGroupChat,
   useMarkConversationRead,
   useMarkConversationUnread,
   useMuteConversation,
@@ -69,6 +70,7 @@ export function ConversationRowMenu({
   const markUnread = useMarkConversationUnread(id);
   const mute = useMuteConversation(id);
   const leave = useLeaveConversation(id);
+  const leaveChat = useLeaveGroupChat(id).leave;
   const unmuteLabel = useUnmuteLabel(conversation);
   const unread = conversation.unreadCount > 0 || conversation.hasUnseenActivity;
 
@@ -127,15 +129,15 @@ export function ConversationRowMenu({
               <ActionMenuItem
                 key="leave"
                 destructive
-                // Focus is moved on, not back to this row's ⋯, which is going.
+                // Closed here, not by the item: focus is moved on, not back to
+                // this row's ⋯, which is going.
                 keepOpen
                 onSelect={() => {
+                  setOpen(false);
+                  setStep("main");
                   focusAfterRow(ref.current, "[data-conversation-list]", "[data-conversation-menu]");
                   // The promise, not `mutate`'s callbacks: those go with the row.
-                  leave.mutateAsync().then(
-                    () => showNotice(td.leftGroupChat),
-                    () => showNotice(t.leaveFailed),
-                  );
+                  void leaveChat().then((left) => showNotice(left ? td.leftGroupChat : t.leaveFailed));
                 }}
               >
                 {t.leaveGroupChat}

@@ -14,11 +14,12 @@ import { Loader } from "../../../../../src/ui/Loading";
 export default function GroupChatInfo() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const tm = useT(m);
-  const { data: chat } = useGroupChat(slug, true);
+  const { data: chat, isPending } = useGroupChat(slug, true);
   return (
     <>
       <Stack.Screen options={{ title: tm.aboutConversation }} />
-      {chat?.conversationId ? <ConversationInfoScreen id={chat.conversationId} /> : <Loader />}
+      {/* A spinner while it loads; a chat that is gone (deleted, or the read failed) shows nothing. */}
+      {chat?.conversationId ? <ConversationInfoScreen id={chat.conversationId} /> : isPending ? <Loader /> : null}
     </>
   );
 }

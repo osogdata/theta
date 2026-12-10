@@ -1,7 +1,7 @@
 "use client";
 
 import { messageSearchKey } from "./useMessageSearch";
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect } from "react";
 import {
   useMutation,
   useQuery,
@@ -889,21 +889,25 @@ export function useLeaveConversation(id: number) {
  */
 export function useLeaveGroupChat(id: number) {
   const { mutateAsync, isPending } = useLeaveConversation(id);
-  const sending = useRef(false);
-  const leave = useCallback(async () => {
-    if (sending.current) return true;
-    sending.current = true;
-    try {
-      await mutateAsync();
-      return true;
-    } catch {
-      return false;
-    } finally {
-      sending.current = false;
-    }
-  }, [mutateAsync]);
+  const leave = useCallback((): Promise<boolean> => {
+    // One leave in flight per chat, shared by every button and menu that offers
+    // it (the Chat tab's button and its ⋯, a row menu): a second press joins
+    // the first instead of sending a POST that 404s on the seat already gone.
+    const going = leavesInFlight.get(id);
+    if (going) return going;
+    const sent = mutateAsync().then(
+      () => true,
+      () => false,
+    );
+    leavesInFlight.set(id, sent);
+    void sent.finally(() => leavesInFlight.delete(id));
+    return sent;
+  }, [id, mutateAsync]);
   return { leave, isPending };
 }
+
+/** The leaves of group chats on their way, by conversation id (`useLeaveGroupChat`). */
+const leavesInFlight = new Map<number, Promise<boolean>>();
 
 export function useRejoinConversation(id: number) {
   return useConversationWrite(id, () => rejoinConversation(id));
