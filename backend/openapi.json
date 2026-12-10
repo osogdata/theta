@@ -1713,7 +1713,7 @@
             "properties": {
               "ids": {
                 "minItems": 1,
-                "maxItems": 100,
+                "maxItems": 104,
                 "type": "array",
                 "items": {
                   "type": "integer",
@@ -1778,7 +1778,7 @@
         "properties": {
           "ids": {
             "minItems": 1,
-            "maxItems": 100,
+            "maxItems": 104,
             "type": "array",
             "items": {
               "type": "integer",
@@ -1798,7 +1798,7 @@
         "properties": {
           "ids": {
             "minItems": 1,
-            "maxItems": 100,
+            "maxItems": 104,
             "type": "array",
             "items": {
               "type": "integer",

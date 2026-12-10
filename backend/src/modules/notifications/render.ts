@@ -186,6 +186,17 @@ function firstName(name: string): string {
 }
 
 /**
+ * PAST THIS MANY OTHERS THE COUNT IS A FLOOR, and the sentence says so: "Ada,
+ * Bo, Cy og mere end 100 andre". The bell counts people over the newest
+ * `NOTIFICATION_GROUP_MEMBER_LIMIT` members only, so a row of five hundred
+ * reactions used to read "… og 97 andre" — a precise number that was wrong.
+ * That cap is 104 so that three named people plus 101 others fit inside it:
+ * "mere end 100" is only said when it is known to be true. Below it the number
+ * is exact, except where one person is behind several of the members.
+ */
+export const OTHERS_COUNTED_MAX = 100;
+
+/**
  * "Ada Nielsen", "Ada og Bo", "Ada, Bo og 3 andre".
  *
  * This is `formatActorNames` from `next-app/lib/hooks/useNotifications.ts`,
@@ -221,6 +232,9 @@ export function formatActorNames(
 
   const named = all.map(firstName);
   const remaining = Math.max(0, totalActors - named.length);
+  if (remaining > OTHERS_COUNTED_MAX) {
+    return t(notificationMessages).andMoreThanOthers(named.join(", "), OTHERS_COUNTED_MAX);
+  }
   if (remaining > 0) return t(notificationMessages).andOthers(named.join(", "), remaining);
   if (named.length === 1) return named[0] || somebody();
   return t(notificationMessages).and(named.slice(0, -1).join(", "), named.at(-1) ?? "");

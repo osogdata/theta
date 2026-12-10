@@ -41,6 +41,8 @@ export default defineMessages({
     somebody: "Nogen",
     /** "Anne, Bo og 3 andre". */
     andOthers: (names: string, n: number) => `${names} og ${n} ${n === 1 ? "anden" : "andre"}`,
+    /** "Anne, Bo og mere end 100 andre": past `OTHERS_COUNTED_MAX` (render.ts). */
+    andMoreThanOthers: (names: string, n: number) => `${names} og mere end ${n} andre`,
     /** "Anne, Bo og Cy". */
     and: (names: string, last: string) => `${names} og ${last}`,
 
@@ -263,6 +265,7 @@ export default defineMessages({
   en: {
     somebody: "Someone",
     andOthers: (names, n) => `${names} and ${n} ${n === 1 ? "other" : "others"}`,
+    andMoreThanOthers: (names, n) => `${names} and more than ${n} others`,
     and: (names, last) => `${names} and ${last}`,
 
     reaction: (actors, onComment, emoji) =>
@@ -415,6 +418,7 @@ export default defineMessages({
   kl: {
     somebody: "Arlaat",
     andOthers: (names, n) => (n === 1 ? `${names} aamma alla 1` : `${names} aamma allat ${n}`),
+    andMoreThanOthers: (names, n) => `${names} aamma allat ${n}+`,
     and: (names, last) => `${names} aamma ${last}`,
 
     reaction: (actors, onComment, emoji) => {

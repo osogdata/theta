@@ -5,7 +5,8 @@ import {
   buildDigestEmail,
   buildNotificationEmail,
 } from "../src/modules/notifications/email.ts";
-import { formatActorNames } from "../src/modules/notifications/render.ts";
+import { formatActorNames, OTHERS_COUNTED_MAX } from "../src/modules/notifications/render.ts";
+import { NOTIFICATION_GROUP_MEMBER_LIMIT } from "../src/data/notifications.ts";
 import { verifyEmailPreferencesToken } from "../src/modules/notifications/email-token.ts";
 import {
   buildPushPayload,
@@ -1336,6 +1337,20 @@ describe("formatActorNames", () => {
     expect(
       formatActorNames("Ada Nielsen", ["Bo Bendtsen", "Cecilie Dahl", "Dorte Eg"], 6),
     ).toBe("Ada, Bo, Cecilie og 3 andre");
+  });
+
+  /**
+   * The bell counts people over a capped set of members, so past 100 others
+   * the number is a floor. The member cap (104) leaves room for three names
+   * plus 101 others, so "mere end 100" is only said when it is true.
+   */
+  it("says 'mere end 100 andre' once more than 100 others are counted", () => {
+    const others = ["Bo Bendtsen", "Cecilie Dahl"];
+    expect(formatActorNames("Ada Nielsen", others, 103)).toBe("Ada, Bo, Cecilie og 100 andre");
+    expect(formatActorNames("Ada Nielsen", others, 104)).toBe(
+      "Ada, Bo, Cecilie og mere end 100 andre",
+    );
+    expect(NOTIFICATION_GROUP_MEMBER_LIMIT).toBeGreaterThanOrEqual(OTHERS_COUNTED_MAX + 4);
   });
 
   /** Danish has a singular here that `${n} others` gets wrong. */

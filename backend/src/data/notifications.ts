@@ -505,13 +505,13 @@ export async function listBellNotifications(
  * in exactly one request.
  *
  * A BIGGER ROW IS NOT CLEARABLE FROM THE ROW AT ALL, and that is accepted
- * rather than fixed (OSO-536): these are the NEWEST hundred members, read or
- * not, so asking again sends the same hundred back. What is left over is
+ * rather than fixed (OSO-536): these are the NEWEST 104 members, read or
+ * not, so asking again sends the same 104 back. What is left over is
  * cleared by `{all: true}` — the list's "marker alle som læst". Resolving the
  * whole collapse key here instead would make this an operation bounded by a
  * query, which §1.8 refuses. It takes one (root post, type) gathering more
- * than a hundred notifications for one member to reach, which this instance's
- * scale does not produce.
+ * than 104 notifications for one member to reach — rare, but a popular post
+ * does it (a hundred reactions after the signup flood, December 2026).
  *
  * The aggregates it does NOT bound — `notificationCount`, `unreadCount` and
  * `allRead` — are computed over every member, and that is what lets a client
@@ -521,7 +521,12 @@ export async function listBellNotifications(
  * badge, which counts such a row as one (`unreadNotificationCount`), keeps
  * counting it. The number and the mark say the same thing about the same row.
  */
-export const NOTIFICATION_GROUP_MEMBER_LIMIT = 100;
+/*
+ * 104, NOT A ROUND 100: three named people and 101 others fit inside it, which
+ * is what lets the sentence say "og mere end 100 andre" truthfully once a row
+ * outgrows the count (`OTHERS_COUNTED_MAX`, render.ts).
+ */
+export const NOTIFICATION_GROUP_MEMBER_LIMIT = 104;
 
 export interface NotificationGroupRow {
   /** The newest member: the row whose text, link and actor the group renders. */
