@@ -3,7 +3,8 @@ import { thetaApi, dataOf, pageOf, unwrapV1 } from "./theta";
 import type { QueryClient } from "@tanstack/react-query";
 import { clearDrafts } from "@/lib/hooks/useDraft";
 import { setVerificationRule } from "@/lib/verificationSheet";
-import { forgetResume, pendingTwoStep, type TwoStepResume } from "@/lib/twoStep";
+import { forgetResume, noteOfferDue, pendingTwoStep, type TwoStepResume } from "@/lib/twoStep";
+import { twoStepOffered } from "@/lib/api/twoStep";
 import type { AssertionJSON, RequestOptionsJSON } from "@/lib/webauthn";
 
 /**
@@ -99,11 +100,13 @@ export async function signInWithPasskey(credential: AssertionJSON): Promise<Me> 
  * is the identity alone, so instead of answering it, every sign-in here goes
  * to the two-step screen and never resolves (`pendingTwoStep`). `next` is
  * where to go once passed; left out, the page this is on (or, on a sign-in
- * page, its `?redirect=`). A full sign-in drops any redeem kept for another.
+ * page, its `?redirect=`). A full sign-in drops any redeem kept for another,
+ * and notes whether to offer two-step on the page it goes to (decision 6).
  */
 function signedIn(session: { user: Me; twoStepRequired?: boolean }, next?: string): Me | Promise<never> {
   if (session.twoStepRequired) return pendingTwoStep(next);
   forgetResume();
+  noteOfferDue(twoStepOffered(session.user));
   return session.user;
 }
 
@@ -151,6 +154,7 @@ export async function logout(queryClient: QueryClient): Promise<void> {
 async function clearLocalState(queryClient: QueryClient): Promise<void> {
   clearDrafts();
   forgetResume();
+  noteOfferDue(false);
   setVerificationRule(undefined);
   queryClient.clear();
   await discardCachedShells();

@@ -6,7 +6,7 @@ import { Loader } from "@/components/ui/Loading";
 import { Button } from "@/components/ui/Button";
 import { TwoStepChallenge, firstView, type TwoStepView } from "@/components/TwoStepChallenge";
 import { useTwoStep } from "@/lib/hooks/useTwoStep";
-import { finishStepUp, stepUpOpen, subscribeToStepUp, takeCodesLeft } from "@/lib/twoStep";
+import { SETTINGS_PATH, finishStepUp, stepUpOpen, subscribeToStepUp, takeCodesLeft } from "@/lib/twoStep";
 import { showNotice } from "@/lib/notice";
 import settings from "@/lib/i18n/messages/twoStepSettings";
 import { useT } from "@/lib/i18n/client";
@@ -41,8 +41,6 @@ export function TwoStepStepUpHost() {
   // Its own component, so each opening starts at the first view.
   return open ? <StepUpSheet /> : null;
 }
-
-const SETTINGS_PATH = "/indstillinger/konto/totrinsbekraeftelse";
 
 function StepUpSheet() {
   const t = useT(m);

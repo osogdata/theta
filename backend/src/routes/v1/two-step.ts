@@ -29,7 +29,13 @@ import {
   type AuthenticationResponseJSON,
   type RegistrationResponseJSON,
 } from "../../modules/two-step/passkeys.ts";
-import { twoStepLive } from "../../modules/two-step/policy.ts";
+import {
+  OFFER_AGAIN_AFTER_MS,
+  OFFER_MOST_DISMISSALS,
+  SETUP_WINDOW_MS,
+  SETUP_WITHOUT_PROOF_MS,
+  twoStepLive,
+} from "../../modules/two-step/policy.ts";
 import { mintRecoveryCodes, recoveryCodeHashes } from "../../modules/two-step/recovery-codes.ts";
 import {
   afterFactorAdded,
@@ -39,6 +45,7 @@ import {
   recordTwoStepChange,
   requireFreshTwoStep,
   signEnrolment,
+  turnOnTwoStep,
   TWO_STEP_FAILURE_CAP,
   TWO_STEP_FAILURE_WINDOW_MS,
 } from "../../modules/two-step/service.ts";
@@ -116,6 +123,18 @@ function sessionIdOf(request: FastifyRequest): number {
 
 const challengeExpiry = (): Date => new Date(Date.now() + CHALLENGE_TTL_MS);
 
+/**
+ * "ER DET DIG?" Turning two-step on asks the account's proof only of a
+ * session whose OWN sign-in (`sessions.created_at`) and last accepted setup
+ * proof (`sessions.setup_proven_at`) are both more than 15 minutes ago. One
+ * proof covers the wizard's calls for 15 minutes, so a mailed code is not
+ * asked for again on each.
+ */
+async function setupNeedsProof(ctx: DataContext, request: FastifyRequest, userId: number): Promise<boolean> {
+  const at = await sessionsRepo.setupProvenSince(ctx, userId, sessionIdOf(request));
+  return at === null || Date.now() - at.getTime() > SETUP_WITHOUT_PROOF_MS;
+}
+
 type AsViewer = <T>(fn: (ctx: DataContext) => Promise<T>) => Promise<T>;
 
 /**
@@ -149,10 +168,11 @@ async function twoStepDocument(
   request: FastifyRequest,
   user: AuthUser,
 ): Promise<z.infer<typeof TwoStepSchema>> {
-  const [factors, left, cprHash] = await Promise.all([
+  const [factors, left, cprHash, needsProof] = await Promise.all([
     twoStepRepo.listFactors(ctx, user.id),
     twoStepRepo.recoveryCodesLeft(ctx, user.id),
     authRepo.ownCprHash(ctx, user.id),
+    setupNeedsProof(ctx, request, user.id),
   ]);
   const twoStep = request.authSession?.twoStep ?? { enrolled: factors.length > 0, at: null, app: false };
   const enabled = factors.length > 0;
@@ -167,8 +187,10 @@ async function twoStepDocument(
       mitid: enabled && cprHash !== null,
     },
     factors: pending ? [] : factors.map(serializeFactor),
-    recoveryCodesLeft: pending ? null : left,
+    // A waiting setup's codes are not the account's until it is turned on.
+    recoveryCodesLeft: pending ? null : enabled ? left : 0,
     verifiedAt: twoStep.at?.toISOString() ?? null,
+    setupProofRequired: !enabled && needsProof,
     mayEnrol: mayEnrol(user),
     live: twoStepLive(),
   };
@@ -186,7 +208,9 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       "Whether two-step is on, how this session stands (`pending`: it has not " +
       "passed it, and only the two-step routes answer), the methods the " +
       "two-step screen may offer, and, once passed, the factors and how many " +
-      "recovery codes are left. Answers a pending session, with the methods only.",
+      "recovery codes are left. Answers a pending session, with the methods only. " +
+      "A first factor waiting for `POST /me/two-step/activate` is not listed and " +
+      "does not make it `enabled`.",
     response: { data: TwoStepSchema },
     handler: async (request) => {
       const user = request.requireUser();
@@ -204,7 +228,8 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       "A fresh secret, as base32 and as an `otpauth://` URI for the QR code, " +
       "and an `enrolment` token to send back with the first code to " +
       "`POST /me/two-step/totp/confirm` within 15 minutes. Nothing is stored " +
-      "yet. `409 conflict` when the account already has an authenticator app; " +
+      "yet; while two-step is off, a setup left unfinished (its waiting factor " +
+      "and codes) is dropped. `409 conflict` when the account already has an authenticator app; " +
       "`429` past 10 starts in 15 minutes; " +
       "`403 twoStepStepUpRequired` when two-step is on and this session has " +
       "not passed it in 15 minutes; `403 forbidden` before " +
@@ -218,9 +243,11 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       // Each start asks the key provider for a data key: its own bucket, per
       // person (10 in 15 minutes), every start charged and none refunded.
       chargeAuthAttempt(request, "twoStepEnrol", String(user.id));
-      if (await request.data((ctx) => twoStepRepo.findTotp(ctx, user.id))) {
-        throw new Problem("conflict", { message: t(twoStepMessages).totpExists });
-      }
+      const exists = await request.data(async (ctx) => {
+        if (!(await sessionsRepo.hasTwoStep(ctx, user.id))) await twoStepRepo.discardSetup(ctx, user.id);
+        return (await twoStepRepo.findTotp(ctx, user.id)) !== null;
+      });
+      if (exists) throw new Problem("conflict", { message: t(twoStepMessages).totpExists });
       const { secret, wrapped } = await newTotpSecret();
       return ok({
         secret: base32(secret),
@@ -238,13 +265,15 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
     summary: "Gem godkendelsesappen med den første kode.",
     description:
       "Checks `code` against the secret in `enrolment` and stores the app. " +
-      "The FIRST factor turns two-step on: it needs the account's proof " +
-      "(`currentPassword`, or `emailCode` for an account with no password), " +
-      "answers the ten recovery codes (shown once), and every other session " +
-      "of the account becomes pending (not signed out). A factor added while " +
-      "two-step is on needs a step-up instead. This session counts as " +
-      "verified either way. A wrong code or an expired setup is a `422`. " +
-      "Mails the account.",
+      "The FIRST factor is stored WAITING and answers the ten recovery codes " +
+      "(shown once); two-step comes on only with `POST /me/two-step/activate` " +
+      "from this session (nothing is mailed or changed before). It needs the " +
+      "account's proof (`currentPassword`, or `emailCode` for an account with " +
+      "no password) when `GET /me/two-step` says `setupProofRequired`, and " +
+      "none (`{}`) otherwise; an accepted proof covers this session's setup " +
+      "calls for 15 minutes. A factor added while two-step is on is active at " +
+      "once, needs a step-up instead, counts this session as verified and " +
+      "mails the account. A wrong code or an expired setup is a `422`.",
     status: 201,
     schema: { body: TotpConfirmBodySchema },
     response: { data: TotpConfirmedSchema },
@@ -252,12 +281,14 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       const user = request.requireUser();
       if (!mayEnrol(user)) throw new Problem("forbidden", { message: t(twoStepMessages).enrolNotOpen });
       const body = request.body;
+      const sessionId = sessionIdOf(request);
       const wrapped = openEnrolment(user.id, body.enrolment);
       if (!wrapped) throw fieldFailure("enrolment", t(twoStepMessages).enrolmentExpired);
 
       const enrolled = await request.data((ctx) => sessionsRepo.hasTwoStep(ctx, user.id));
-      const code = enrolled ? null : await requireAccountProof(request, user, body);
       if (enrolled) requireFreshTwoStep(request);
+      const proof = !enrolled && (await request.data((ctx) => setupNeedsProof(ctx, request, user.id)));
+      const code = proof ? await requireAccountProof(request, user, body) : null;
 
       // The key provider is asked OUTSIDE the transaction, as the DM keys are.
       const secret = await openTotpSecret(wrapped);
@@ -266,16 +297,23 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
 
       const name = body.name ?? t(twoStepMessages).totpName;
       const done = await request.data(async (ctx) => {
+        await twoStepRepo.lockSetup(ctx, user.id);
         // RETURNED, NOT THROWN: a wrong code's count has to commit.
         if (code !== null && !(await spendAccountCode(ctx, user.id, "account_proof", code))) {
           return "wrongProof" as const;
         }
+        if (proof) await sessionsRepo.markSetupProven(ctx, user.id, sessionId);
+        // Read under the lock: an activation elsewhere has committed or waits.
         const first = !(await sessionsRepo.hasTwoStep(ctx, user.id));
+        // Two-step came on since the read above (another tab): a step-up, as for any later factor.
+        if (!first && !enrolled) requireFreshTwoStep(request);
+        if (first) await twoStepRepo.discardSetup(ctx, user.id);
         const factor = await twoStepRepo.insertTotp(ctx, {
           userId: user.id,
           name,
           secretCiphertext: wrapped,
           usedStep: step,
+          setupSessionId: first ? sessionId : null,
         });
         if (!factor) throw new Problem("conflict", { message: t(twoStepMessages).totpExists });
         const recoveryCodes = await afterFactorAdded(ctx, request, user, factor, first);
@@ -300,9 +338,13 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       "passkeys excluded. The challenge is good once, for five minutes, from " +
       "this session. Then `POST /me/two-step/passkeys`. " +
       "THE ACCOUNT'S PROOF IS ASKED HERE, before the device makes a passkey: " +
-      "when this would turn two-step on, `currentPassword` (or `emailCode` " +
-      "for an account with no password, spent here), each a field-level `422` " +
-      "when wrong. While two-step is on: `403 twoStepStepUpRequired` when this " +
+      "for a first factor while `GET /me/two-step` says `setupProofRequired`, " +
+      "`currentPassword` (or `emailCode` for an account with no password, " +
+      "spent here), each a field-level `422` when wrong; on a session signed " +
+      "in, or proven here or at the confirm, within 15 minutes the body is " +
+      "`{}`. An accepted proof covers this session's setup calls for 15 " +
+      "minutes. A first factor drops a setup " +
+      "left unfinished. While two-step is on: `403 twoStepStepUpRequired` when this " +
       "session has not passed it in 15 minutes, and the body is `{}`. " +
       "`403 forbidden` before `THETA_TWO_STEP_FROM` for anyone but staff. " +
       "Rate limited per account (`429`).",
@@ -316,15 +358,18 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       chargeAuthAttempt(request, "passkeyOptions", null);
       const enrolled = await request.data((ctx) => sessionsRepo.hasTwoStep(ctx, user.id));
       if (enrolled) requireFreshTwoStep(request);
-      const code = enrolled ? null : await requireAccountProof(request, user, request.body);
+      const proof = !enrolled && (await request.data((ctx) => setupNeedsProof(ctx, request, user.id)));
+      const code = proof ? await requireAccountProof(request, user, request.body) : null;
       const options = await request.data(async (ctx) => {
         // RETURNED, NOT THROWN: a wrong code's count has to commit.
         if (code !== null && !(await spendAccountCode(ctx, user.id, "account_proof", code))) return null;
+        if (proof) await sessionsRepo.markSetupProven(ctx, user.id, sessionId);
+        if (!enrolled) await twoStepRepo.discardSetup(ctx, user.id);
         const existing = await twoStepRepo.listPasskeys(ctx, user.id);
         const created = await registrationOptions({ id: user.id, email: user.email, name: displayName(user) }, existing);
         await twoStepRepo.insertChallenge(ctx, {
           challenge: created.challenge,
-          // The challenge carries the proof to `POST /me/two-step/passkeys`.
+          // The challenge carries the proof (or the fresh sign-in) to `POST /me/two-step/passkeys`.
           purpose: enrolled ? "register" : "register-proven",
           userId: user.id,
           sessionId,
@@ -346,10 +391,11 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
     description:
       "Verifies the new credential against the challenge from " +
       "`POST /me/two-step/passkeys/options` (spent either way) and stores it " +
-      "with `name`. The FIRST factor turns two-step on: only with a challenge " +
-      "whose options took the account's proof; it answers the ten recovery " +
-      "codes and makes every other session pending. A factor added while " +
-      "two-step is on needs a step-up. This session counts as verified. A " +
+      "with `name`. The FIRST factor (only with a challenge asked while " +
+      "two-step was off) is stored WAITING, as the authenticator app's: it " +
+      "answers the ten recovery codes and two-step comes on with " +
+      "`POST /me/two-step/activate`. A factor added while two-step is on is " +
+      "active at once, needs a step-up and counts this session as verified. A " +
       "credential that does not verify, or a challenge that does not fit, is a " +
       "`422` on `credential`; one already registered is `409 conflict`. " +
       "Mails the account.",
@@ -378,16 +424,94 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
 
       const name = body.name ?? t(twoStepMessages).passkeyName;
       const done = await request.data(async (ctx) => {
+        await twoStepRepo.lockSetup(ctx, user.id);
+        // Read under the lock: an activation elsewhere has committed or waits.
         const first = !(await sessionsRepo.hasTwoStep(ctx, user.id));
         // Two-step came on since the read above (another tab): a step-up, as for any later factor.
         // Untested: the window is between two transactions of one request, which no test can enter.
         if (!first && !enrolled) requireFreshTwoStep(request);
-        const factor = await twoStepRepo.insertPasskey(ctx, { userId: user.id, name, ...passkey });
+        if (first) await twoStepRepo.discardSetup(ctx, user.id);
+        const factor = await twoStepRepo.insertPasskey(ctx, {
+          userId: user.id,
+          name,
+          ...passkey,
+          setupSessionId: first ? sessionId : null,
+        });
         if (!factor) throw new Problem("conflict", { message: t(twoStepMessages).passkeyExists });
         const recoveryCodes = await afterFactorAdded(ctx, request, user, factor, first);
         return { factor: serializeFactor(factor), recoveryCodes };
       });
       return ok(done);
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/me/two-step/activate",
+    unverified: "allowed",
+    visibility: AUTHENTICATED,
+    summary: "Slå totrinsbekræftelse til.",
+    description:
+      "The setup's last step, once the recovery codes are saved: the first " +
+      "factor THIS session stored waiting (`POST /me/two-step/totp/confirm`, " +
+      "`POST /me/two-step/passkeys`) becomes active. Two-step is on: this " +
+      "session counts as verified (it just proved the factor), every other " +
+      "session of the account becomes pending (not signed out), and the " +
+      "account is mailed. `409 conflict` when this session has no waiting " +
+      "factor (never made here, replaced by a newer setup, or made more than " +
+      "15 minutes ago, which is then dropped with its codes: start again), " +
+      "or when two-step is already on. Answers `GET /me/two-step`.",
+    response: { data: TwoStepSchema },
+    handler: async (request) => {
+      const user = request.requireUser();
+      if (!mayEnrol(user)) throw new Problem("forbidden", { message: t(twoStepMessages).enrolNotOpen });
+      const sessionId = sessionIdOf(request);
+      const on = await request.data(async (ctx) => {
+        await twoStepRepo.lockSetup(ctx, user.id);
+        // On already (another session's setup): nothing to turn on, and no second mail.
+        if (await sessionsRepo.hasTwoStep(ctx, user.id)) return false;
+        /**
+         * Only a factor made within the setup's 15 minutes (the enrolment
+         * token's): its making was the proof. An older one is a setup left
+         * lying, and activating it would hand an old session a fresh stamp
+         * with no proof at all. RETURNED, NOT THROWN, so dropping it commits.
+         */
+        const since = new Date(Date.now() - SETUP_WINDOW_MS);
+        const [factor] = await twoStepRepo.activateSetup(ctx, user.id, sessionId, since);
+        if (!factor) {
+          await twoStepRepo.dropStaleSetup(ctx, user.id, sessionId, since);
+          return false;
+        }
+        await turnOnTwoStep(ctx, request, user, sessionId, factor.kind);
+        return true;
+      });
+      if (!on) throw new Problem("conflict", { message: t(twoStepMessages).enrolmentExpired });
+      const twoStep = { ...request.authSession!.twoStep, enrolled: true, at: new Date() };
+      request.authSession = { ...request.authSession!, twoStep };
+      return ok(await request.data((ctx) => twoStepDocument(ctx, request, user)));
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/me/two-step/offer/dismiss",
+    visibility: AUTHENTICATED,
+    summary: "Ikke nu til totrinsbekræftelse.",
+    description:
+      "\"Ikke nu\" (\"Spring over\" in the welcome) on the offer after sign-in " +
+      "(`Me.twoStepOffer`): it is shown again 30 days later, and never after " +
+      "the second time. Counted only while the offer is showing, so the web " +
+      "and the app both answering one sign-in count once. 204.",
+    response: { noContent: true },
+    handler: async (request) => {
+      const user = request.requireUser();
+      const now = new Date();
+      await request.data((ctx) =>
+        twoStepRepo.dismissOffer(ctx, user.id, now, {
+          most: OFFER_MOST_DISMISSALS,
+          showAgainFrom: new Date(now.getTime() - OFFER_AGAIN_AFTER_MS),
+        }),
+      );
     },
   });
 
