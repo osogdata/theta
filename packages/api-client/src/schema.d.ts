@@ -4186,7 +4186,7 @@ export interface paths {
         head?: never;
         /**
          * Ret din egen profil og dit profilbillede.
-         * @description MERGES the avatar (§2.1 #10) and the profile (§2.2 #13) into ONE partial update — §2.14 deletes `avatar/pick.json` in favour of it. §1.7: a key that is absent is untouched, `null` clears. The answer is the full `Me` document, so the settings screens splice instead of refetching. Editing SOMEBODY ELSE'S profile has no route at all: the legacy platform-admin path is deliberately not replaced.
+         * @description MERGES the avatar (§2.1 #10) and the profile (§2.2 #13) into ONE partial update — §2.14 deletes `avatar/pick.json` in favour of it. §1.7: a key that is absent is untouched, `null` clears. The answer is the full `Me` document, so the settings screens splice instead of refetching. Editing SOMEBODY ELSE'S profile has no route at all: the legacy platform-admin path is deliberately not replaced. Changing a name the account already had starts the 30-day name wait (`409` inside it) and mails the account a link that undoes the change (`POST /name-changes/undo`); naming an unnamed account does neither.
          */
         patch: {
             parameters: {
@@ -7888,7 +7888,7 @@ export interface paths {
         get?: never;
         /**
          * Slå Bekræftet navn til, eller vis andre dele af dit navn.
-         * @description With `token` (from an offer): turns the confirmed name on, or puts a newer legal name under it, and shows the picked words; no 30-day wait is started. Without: shows other words of the legal name already on, which is a name change like any other (`409 conflict` inside the wait). `keep` lists the words shown, at least two, in the name's order; the last is the last name.
+         * @description With `token` (from an offer): turns the confirmed name on, or puts a newer legal name under it, and shows the picked words; no 30-day wait is started. Without: shows other words of the legal name already on, which is a name change like any other (`409 conflict` inside the wait; the account is mailed a link that undoes it, `POST /name-changes/undo`). `keep` lists the words shown, at least two, in the name's order; the last is the last name.
          */
         put: {
             parameters: {
@@ -8019,7 +8019,7 @@ export interface paths {
         post?: never;
         /**
          * Slå Bekræftet navn fra.
-         * @description Deletes the legal name; the shown name stays as it is and becomes free text again, after the 30-day name wait this starts. Idempotent.
+         * @description Deletes the legal name; the shown name stays as it is and becomes free text again, after the 30-day name wait this starts. The account is mailed a link that undoes it (`POST /name-changes/undo`). Idempotent: turning off what is off changes and mails nothing.
          */
         delete: {
             parameters: {
@@ -8140,6 +8140,151 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/name-changes/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fortryd et navneskift med linket fra mailen.
+         * @description Spends the link a name change mails the account (drizzle/0197) and puts the name back as it was before the change, with the 30-day name wait as it was too, so the change does not count. EVERY SESSION OF THE ACCOUNT IS SIGNED OUT: whoever made the change at an open browser is likely still signed in there, and the person pressing may not be signed in at all. Undoing a turned-off confirmed name puts the words and the wait back but not the confirmed name (`verifiedNameOff`): its legal name is not kept while it is off. While the confirmed name is on, only words of it can be put back: another name is `409 conflict`, and the link is not spent. The token is in the BODY and the page sends it only on a press, so a mail scanner opening the link spends nothing. Only the newest name change's link works; an unknown, spent or expired one is the same `410`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LoginLinkRedeemBodyInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["NameUndone"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -51769,6 +51914,11 @@ export interface components {
         VerifiedNameOffer: {
             token: string;
             words: string[];
+        };
+        NameUndone: {
+            firstName: string | null;
+            lastName: string | null;
+            verifiedNameOff: boolean;
         };
         VerificationPolicy: {
             requiredFrom: string | null;

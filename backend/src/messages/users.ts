@@ -43,6 +43,9 @@ export default defineMessages({
     verifiedNameNoName: "MitID sendte ikke dit navn. Prøv igen om lidt.",
     verifiedNameNotThetaVerified: "Kontoen er ikke verificeret af Theta. Et navn fra MitID slår personen selv til.",
     verifiedNameLegalNameInvalid: "Skriv det fulde navn, som det står på legitimationen, med mindst to ord.",
+    nameUndoGone: "Linket er brugt eller udløbet.",
+    nameUndoNotConfirmedWords:
+      "Dit gamle navn kan ikke sættes tilbage, mens Bekræftet navn er slået til, for det er ikke en del af dit bekræftede navn. Du kan vælge andre dele af dit navn under Indstillinger › Verificering.",
   },
   en: {
     inGroupOrMessageable: "Provide either inGroup or messageableBy.",
@@ -85,6 +88,9 @@ export default defineMessages({
     verifiedNameNoName: "MitID did not send your name. Try again in a moment.",
     verifiedNameNotThetaVerified: "The account is not verified by Theta. A name from MitID is turned on by the person themself.",
     verifiedNameLegalNameInvalid: "Enter the full name as it is on the ID, with at least two words.",
+    nameUndoGone: "The link has been used or has expired.",
+    nameUndoNotConfirmedWords:
+      "Your old name can't be put back while Confirmed name is on, because it is not part of your confirmed name. You can pick other parts of your name under Settings › Verification.",
   },
   kl: {
     inGroupOrMessageable: "inGroup imaluunniit messageableBy taaguk.",
@@ -127,9 +133,12 @@ export default defineMessages({
     verifiedNameNoName: "MitID sendte ikke dit navn. Prøv igen om lidt.",
     verifiedNameNotThetaVerified: "Kontoen er ikke verificeret af Theta. Et navn fra MitID slår personen selv til.",
     verifiedNameLegalNameInvalid: "Skriv det fulde navn, som det står på legitimationen, med mindst to ord.",
+    nameUndoGone: "Linket er brugt eller udløbet.",
+    nameUndoNotConfirmedWords:
+      "Dit gamle navn kan ikke sættes tilbage, mens Bekræftet navn er slået til, for det er ikke en del af dit bekræftede navn. Du kan vælge andre dele af dit navn under Indstillinger › Verificering.",
   },
   // Greenlandic not yet reviewed: shown in Danish.
   klPending: [
     "nameIsVerified", "verifiedNameNotOn", "verifiedNameBadPick", "verifiedNameOneWord", "verifiedNameExpired", "verifiedNameOtherMitid", "verifiedNameNotMitidVerified", "verifiedNameNoName", "verifiedNameNotThetaVerified", "verifiedNameLegalNameInvalid",
-    "nameChangeCooldown", "soleGroupAdmin", "soleAdminGroupHasSubGroups"],
+    "nameChangeCooldown", "soleGroupAdmin", "soleAdminGroupHasSubGroups", "nameUndoGone", "nameUndoNotConfirmedWords"],
 });

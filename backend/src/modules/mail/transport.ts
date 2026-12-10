@@ -44,6 +44,7 @@ export type EmailKind =
   | "login_code"
   | "email_change_code"
   | "email_changed"
+  | "name_changed"
   | "mitid_moved"
   | "account_deleted"
   | "data_export_ready"

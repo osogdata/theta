@@ -34,3 +34,23 @@ export function namesOfPick(words: string[], keep: number[]): { firstName: strin
 export function defaultPick(words: string[]): number[] | null {
   return words.length >= 2 ? [0, words.length - 1] : null;
 }
+
+/**
+ * The pick that shows `name`, or `null` when it is not words of the legal
+ * name kept in order (a name change's undo, drizzle/0197, puts back only a
+ * name the confirmed name could show). The last name is one word.
+ */
+export function pickOf(words: string[], name: { firstName: string | null; lastName: string | null }): number[] | null {
+  const last = name.lastName?.trim() ?? "";
+  if (last === "" || /\s/.test(last)) return null;
+  const wanted = [...legalNameWords(name.firstName ?? ""), last];
+  const keep: number[] = [];
+  let from = 0;
+  for (const word of wanted) {
+    const at = words.indexOf(word, from);
+    if (at < 0) return null;
+    keep.push(at);
+    from = at + 1;
+  }
+  return isValidPick(words, keep) ? keep : null;
+}

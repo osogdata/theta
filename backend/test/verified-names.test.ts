@@ -9,7 +9,7 @@ import { openVerifiedName, sealVerifiedName } from "../src/modules/auth/verified
 import { buildServer } from "../src/server.ts";
 import { admin, closeFactories, createUser, type SeededUser } from "./factories.ts";
 import { signIn } from "./groups-factories.ts";
-import { installMailOutbox, restoreMailOutbox } from "./mail-helpers.ts";
+import { installMailOutbox, restoreMailOutbox, type MailOutbox } from "./mail-helpers.ts";
 
 /**
  * "NAVN BEKRÆFTET" (drizzle/0196).
@@ -21,6 +21,10 @@ import { installMailOutbox, restoreMailOutbox } from "./mail-helpers.ts";
  * legal name goes with its MitID (unbind, takeover) or Theta grant (revoke);
  * staff confirm a Theta-verified person's name; every name carries the flag,
  * and the legal name is only on the profile and `Me`.
+ *
+ * And "Fortryd" (drizzle/0197): every real name change mails the account a
+ * link that puts the name and the wait back and signs every session out;
+ * naming an unnamed account and turning the confirmed name on mail nothing.
  */
 
 const CLIENT = { "x-theta-client": "theta-test/1.0" };
@@ -47,6 +51,7 @@ function idToken(sub: string, claims: Record<string, unknown> = { birthdate: "19
 let app: FastifyInstance;
 let realFetch: typeof fetch;
 let staff: SeededUser;
+let outbox: MailOutbox;
 
 beforeAll(async () => {
   process.env.IDURA_DOMAIN = DOMAIN;
@@ -62,7 +67,7 @@ beforeAll(async () => {
       : new Response("not found", { status: 404 })) as typeof fetch;
   app = await buildServer();
   await app.ready();
-  installMailOutbox();
+  outbox = installMailOutbox();
   staff = await createUser({ name: "Platform Admin", admin: true });
   await admin`INSERT INTO user_profiles (user_id, verified_at) VALUES (${staff.id}, now())`;
 });
@@ -113,7 +118,30 @@ async function confirmedPerson(sub = `vn-${randomUUID()}`) {
   expect(words).toEqual(["Ditlev", "Von", "Testesen"]);
   const on = await put(user.id, { token, keep: [1, 2] });
   expect(on.statusCode, on.body).toBe(200);
+  // Turning it on is free, and mails nothing.
+  expect(nameMails(user.email)).toEqual([]);
   return { user, sub };
+}
+
+const nameMails = (email: string) => outbox.ofKind("name_changed").filter((m) => m.to === email);
+
+/** The token in the newest name change mail to `email`. */
+function undoTokenOf(email: string): string {
+  const mail = nameMails(email).at(-1);
+  expect(mail, `a name change mail to ${email}`).toBeDefined();
+  const token = /\/navn\/fortryd\/([^\s"<]+)/.exec(mail!.text)?.[1];
+  expect(token).toBeDefined();
+  return token!;
+}
+
+/** The mail's button, pressed: no session, as from a signed-out browser. */
+const undo = (token: string) =>
+  app.inject({ method: "POST", url: "/api/v1/name-changes/undo", headers: CLIENT, payload: { token } });
+
+async function liveSessions(userId: number): Promise<number> {
+  const [row] = await admin<{ n: number }[]>`
+    SELECT count(*)::int AS n FROM sessions WHERE user_id = ${userId} AND revoked_at IS NULL`;
+  return row!.n;
 }
 
 describe("words and picks", () => {
@@ -308,5 +336,162 @@ describe("what others see", () => {
     expect(hit?.nameVerified).toBe(true);
     // Only this person's row: other tests here leave people showing all three words.
     expect(JSON.stringify(hit)).not.toContain("Ditlev Von Testesen");
+  });
+});
+
+describe("a name change can be undone from its mail (drizzle/0197)", () => {
+  it("mails the old and the new name, and the undo puts the name back with no wait, so a change is allowed again", async () => {
+    const user = await createUser({ name: "Bo Hansen" });
+    expect((await nameOf(user.id)).name_changed_at).toBeNull();
+
+    expect((await call("PATCH", "/me", user.id, { firstName: "Prank" })).statusCode).toBe(200);
+    const mails = nameMails(user.email);
+    expect(mails).toHaveLength(1);
+    expect(mails[0]!.subject).toBe("Dit navn på Theta er ændret");
+    expect(mails[0]!.text).toContain("Dit navn på Theta er ændret fra Bo Hansen til Prank Hansen.");
+    expect(mails[0]!.text).toContain("Fortryd ændringen");
+    // The wait has started: the owner cannot simply change it back.
+    expect((await call("PATCH", "/me", user.id, { firstName: "Bo" })).statusCode).toBe(409);
+
+    const token = undoTokenOf(user.email);
+    // Stored hashed, like every mailed link.
+    const stored = await admin<{ token_hash: string; first_name: string | null; last_name: string | null }[]>`
+      SELECT token_hash, first_name, last_name FROM email_tokens
+       WHERE user_id = ${user.id} AND scope = 'name_undo' AND confirmed_at IS NULL`;
+    expect(stored).toHaveLength(1);
+    expect(stored[0]!.token_hash).not.toBe(token);
+    expect(stored[0]).toMatchObject({ first_name: "Bo", last_name: "Hansen" });
+
+    const res = await undo(token);
+    expect(res.statusCode, res.body).toBe(200);
+    expect(JSON.parse(res.body).data).toEqual({ firstName: "Bo", lastName: "Hansen", verifiedNameOff: false });
+    expect(await nameOf(user.id)).toMatchObject({ first_name: "Bo", last_name: "Hansen", name_changed_at: null });
+
+    // It did not count: the owner may change the name now.
+    expect((await call("PATCH", "/me", user.id, { firstName: "Bodil" })).statusCode).toBe(200);
+  });
+
+  it("puts back the wait that ran before the change, not none", async () => {
+    const user = await createUser({ name: "Bo Hansen" });
+    const earlier = new Date(Date.now() - 40 * 86_400_000);
+    await admin`UPDATE users SET name_changed_at = ${earlier} WHERE id = ${user.id}`;
+    expect((await call("PATCH", "/me", user.id, { lastName: "Prank" })).statusCode).toBe(200);
+
+    expect((await undo(undoTokenOf(user.email))).statusCode).toBe(200);
+    const after = await nameOf(user.id);
+    expect(after).toMatchObject({ first_name: "Bo", last_name: "Hansen" });
+    expect(after.name_changed_at?.getTime()).toBe(earlier.getTime());
+  });
+
+  it("works for the newest change only, once, and not after it runs out", async () => {
+    const user = await createUser({ name: "Bo Hansen" });
+    expect((await call("PATCH", "/me", user.id, { firstName: "Første" })).statusCode).toBe(200);
+    const first = undoTokenOf(user.email);
+    await admin`UPDATE users SET name_changed_at = NULL WHERE id = ${user.id}`;
+    expect((await call("PATCH", "/me", user.id, { firstName: "Anden" })).statusCode).toBe(200);
+    const second = undoTokenOf(user.email);
+    expect(second).not.toBe(first);
+
+    // The older mail's link stopped working at the second change.
+    expect((await undo(first)).statusCode).toBe(410);
+    expect((await undo(second)).statusCode).toBe(200);
+    expect(await nameOf(user.id)).toMatchObject({ first_name: "Første", last_name: "Hansen" });
+    // Spent.
+    const again = await undo(second);
+    expect(again.statusCode).toBe(410);
+    expect(JSON.parse(again.body).error.message).toBe("Linket er brugt eller udløbet.");
+
+    expect((await call("PATCH", "/me", user.id, { firstName: "Tredje" })).statusCode).toBe(200);
+    const third = undoTokenOf(user.email);
+    await admin`UPDATE email_tokens SET expires_at = now() - interval '1 second'
+                 WHERE user_id = ${user.id} AND scope = 'name_undo' AND confirmed_at IS NULL`;
+    expect((await undo(third)).statusCode).toBe(410);
+    expect(await nameOf(user.id)).toMatchObject({ first_name: "Tredje" });
+    expect((await undo("k1.unknown")).statusCode).toBe(410);
+  });
+
+  it("signs every session of the account out, the one that made the change too", async () => {
+    const user = await createUser({ name: "Bo Hansen" });
+    const prankster = await signIn(user.id);
+    const changed = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/me",
+      headers: { ...CLIENT, cookie: prankster, "idempotency-key": randomUUID() },
+      payload: { firstName: "Prank" },
+    });
+    expect(changed.statusCode, changed.body).toBe(200);
+    expect(await liveSessions(user.id)).toBeGreaterThan(0);
+
+    expect((await undo(undoTokenOf(user.email))).statusCode).toBe(200);
+    expect(await liveSessions(user.id)).toBe(0);
+    const me = await app.inject({ method: "GET", url: "/api/v1/me", headers: { ...CLIENT, cookie: prankster } });
+    // Signed out, whichever way the server says it.
+    expect(me.statusCode === 401 ? null : me.json<{ data: { id: number } | null }>().data).toBeNull();
+  });
+
+  it("mails nothing for naming an unnamed account, or for sending the name it already has", async () => {
+    const user = await createUser({ name: "Bo Hansen" });
+    await admin`UPDATE users SET first_name = NULL, last_name = NULL WHERE id = ${user.id}`;
+    expect((await call("PATCH", "/me", user.id, { firstName: "Ny", lastName: "Person" })).statusCode).toBe(200);
+    expect((await call("PATCH", "/me", user.id, { firstName: "Ny" })).statusCode).toBe(200);
+    expect(nameMails(user.email)).toEqual([]);
+    expect(await admin`SELECT 1 FROM email_tokens WHERE user_id = ${user.id} AND scope = 'name_undo'`).toHaveLength(0);
+  });
+
+  it("undoes a re-pick of the confirmed name and keeps it confirmed", async () => {
+    const { user } = await confirmedPerson();
+    expect((await put(user.id, { keep: [0, 2] })).statusCode).toBe(200);
+    expect(nameMails(user.email).at(-1)!.text).toContain("fra Von Testesen til Ditlev Testesen.");
+
+    const res = await undo(undoTokenOf(user.email));
+    expect(res.statusCode, res.body).toBe(200);
+    expect(JSON.parse(res.body).data).toEqual({ firstName: "Von", lastName: "Testesen", verifiedNameOff: false });
+    expect(await nameOf(user.id)).toMatchObject({
+      first_name: "Von",
+      last_name: "Testesen",
+      name_verified: true,
+      name_changed_at: null,
+    });
+    expect(await legalNameOf(user.id)).toBe("Ditlev Von Testesen");
+  });
+
+  it("undoes turning it off: the words and the wait come back, the confirmed name does not, and no legal name was kept", async () => {
+    const { user } = await confirmedPerson();
+    expect((await call("DELETE", "/me/verified-name", user.id)).statusCode).toBe(204);
+    // Off again is no change, and mails nothing more.
+    expect((await call("DELETE", "/me/verified-name", user.id)).statusCode).toBe(204);
+    const mails = nameMails(user.email);
+    expect(mails).toHaveLength(1);
+    expect(mails[0]!.text).toContain("Bekræftet navn er slået fra, og dit navn er nu Von Testesen.");
+    expect(mails[0]!.text).not.toContain("Ditlev");
+    const rows = await admin<{ first_name: string | null; last_name: string | null }[]>`
+      SELECT first_name, last_name FROM email_tokens WHERE user_id = ${user.id} AND scope = 'name_undo'`;
+    expect(rows).toEqual([{ first_name: "Von", last_name: "Testesen" }]);
+
+    const res = await undo(undoTokenOf(user.email));
+    expect(res.statusCode, res.body).toBe(200);
+    expect(JSON.parse(res.body).data).toEqual({ firstName: "Von", lastName: "Testesen", verifiedNameOff: true });
+    expect(await nameOf(user.id)).toMatchObject({
+      first_name: "Von",
+      last_name: "Testesen",
+      name_verified: false,
+      name_changed_at: null,
+    });
+    expect(await legalNameOf(user.id)).toBeNull();
+  });
+
+  it("refuses to put back a name that is not words of a confirmed name turned on since", async () => {
+    const user = await createUser({ name: "Bo Hansen" });
+    const sub = `vn-${randomUUID()}`;
+    expect((await verify(user.id, sub)).statusCode).toBe(201);
+    expect((await call("PATCH", "/me", user.id, { firstName: "Prank" })).statusCode).toBe(200);
+    const token = undoTokenOf(user.email);
+
+    const { token: offered } = JSON.parse((await offer(user.id, sub)).body).data as { token: string };
+    expect((await put(user.id, { token: offered, keep: [1, 2] })).statusCode).toBe(200);
+
+    const refused = await undo(token);
+    expect(refused.statusCode, refused.body).toBe(409);
+    expect(await nameOf(user.id)).toMatchObject({ first_name: "Von", last_name: "Testesen", name_verified: true });
   });
 });

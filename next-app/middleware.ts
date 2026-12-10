@@ -13,6 +13,11 @@ const PUBLIC_PATHS = [
   "/adgang",
   /** An event sign-up's confirmation link (OSO-785): its reader has no session yet. */
   "/tilmelding",
+  /**
+   * A name change's "Fortryd" link (backend drizzle/0197): pressing it signs
+   * every session of the account out, and its reader may have none.
+   */
+  "/navn/fortryd",
   "/om",
   "/u/activate-account",
   "/u/password-reset",

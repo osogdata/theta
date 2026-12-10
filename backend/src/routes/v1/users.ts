@@ -51,6 +51,7 @@ import {
 import { cookieLocale } from "../../http/locale.ts";
 import { DEFAULT_LOCALE, formatWhen, t, withLocale } from "../../lib/i18n.ts";
 import { syncBadge } from "../../modules/notifications/badge-sync.ts";
+import { mailNameUndo } from "../../modules/users/name-undo.ts";
 import userMessages from "../../messages/users.ts";
 import sharedMessages from "../../messages/shared.ts";
 import uploadMessages from "../../messages/uploads.ts";
@@ -469,7 +470,10 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       "§1.7: a key that is absent is untouched, `null` clears. The answer is " +
       "the full `Me` document, so the settings screens splice instead of " +
       "refetching. Editing SOMEBODY ELSE'S profile has no route at all: the " +
-      "legacy platform-admin path is deliberately not replaced.",
+      "legacy platform-admin path is deliberately not replaced. Changing a " +
+      "name the account already had starts the 30-day name wait (`409` " +
+      "inside it) and mails the account a link that undoes the change " +
+      "(`POST /name-changes/undo`); naming an unnamed account does neither.",
     schema: { body: UpdateMeBodySchema },
     response: { data: MeSchema },
     handler: async (request) => {
@@ -569,6 +573,10 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
                 message: t(userMessages).nameIsVerified,
                 expected: true,
               });
+            }
+            // A real change mails its "Fortryd" link (drizzle/0197).
+            if (named.previous) {
+              await mailNameUndo(ctx, request.log, { userId: user.id, previous: named.previous });
             }
           }
 

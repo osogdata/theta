@@ -36,9 +36,9 @@ import { PAGE_TITLE } from "@/components/ui/PageHeader";
  * self-hosted on our own storage since 2026-11-10 (OSO-1450), so Bunny is
  * no longer a processor.
  */
-const UPDATED = "9. december 2026";
+const UPDATED = "10. december 2026";
 /** The same day, in the English text. */
-const UPDATED_EN = "9 December 2026";
+const UPDATED_EN = "10 December 2026";
 
 export async function generateMetadata(): Promise<Metadata> {
   return (await getLocale()) === "en"
@@ -100,7 +100,9 @@ export default async function PrivatlivspolitikPage() {
               profil- og coverbillede, beskrivelse, og det område du bor i, hvis
               du selv udfylder det. Så du kan logge ind og være med. Vi gemmer
               også, hvornår du sidst skiftede navn, for du kan kun skifte navn
-              én gang om måneden.
+              én gang om måneden. Når du skifter navn, gemmer vi dit tidligere
+              navn i 30 dage, så du kan fortryde skiftet fra den mail, vi
+              sender.
             </Item>
             <Item basisLabel="Grundlag" title="Det du deler" basis="aftale">
               Opslag, kommentarer, beskeder, reaktioner, afstemninger,

@@ -62,7 +62,7 @@ export default defineMessages({
     name: "Navn",
     realNameHint: "Vi anbefaler at du bruger dit rigtige navn",
     /** A name already set changes once in 30 days (the server's rule, `PATCH /me`). */
-    nameChangeOncePerMonth: "Du kan kun ændre dit navn én gang om måneden.",
+    nameChangeOncePerMonth: "Du kan kun ændre dit navn én gang om måneden. Vi sender en mail, så du kan fortryde, hvis det ikke var dig.",
     nameChangeAvailable: (date: string) => `Du kan ændre dit navn igen den ${date}.`,
     firstNames: "Fornavn(e)",
     lastNames: "Efternavn(e)",
@@ -131,7 +131,7 @@ export default defineMessages({
     saveFailed: "Couldn't save your profile. Please try again.",
     name: "Name",
     realNameHint: "We recommend using your real name",
-    nameChangeOncePerMonth: "You can only change your name once a month.",
+    nameChangeOncePerMonth: "You can only change your name once a month. We send an email so you can undo it if it wasn't you.",
     nameChangeAvailable: (date) => `You can change your name again on ${date}.`,
     firstNames: "First name(s)",
     lastNames: "Last name(s)",

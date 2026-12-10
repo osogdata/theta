@@ -47,3 +47,18 @@ export const AdminVerifiedNameBodySchema = z
     legalName: z.string().trim().min(1).max(300),
   })
   .meta({ id: "AdminVerifiedNameBody" });
+
+/**
+ * A name change undone from its mail (`POST /name-changes/undo`,
+ * drizzle/0197): the name now shown, put back as it was before the change.
+ * `verifiedNameOff`: the change undone was turning the confirmed name off;
+ * the words and the wait are back, the confirmed name is not (its legal
+ * name is not kept while it is off), and MitID turns it on again for free.
+ */
+export const NameUndoneSchema = z
+  .object({
+    firstName: z.string().nullable(),
+    lastName: z.string().nullable(),
+    verifiedNameOff: z.boolean(),
+  })
+  .meta({ id: "NameUndone" });

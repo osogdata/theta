@@ -21,6 +21,7 @@ import {
   buildDataExportReadyEmail,
   buildEmailChangeCodeEmail,
   buildEmailChangedEmail,
+  buildNameChangedEmail,
   buildMitidMovedEmail,
   buildEventSignupEmail,
   buildContentRemovedEmail,
@@ -1003,6 +1004,8 @@ describe("templates", () => {
       buildThetaVerifiedEmail({ to: "a@x.test", joined: ["G"], requested: [], created: [] }),
       // A MitID verification moved to another account (OSO-1606): the notice to the one it left.
       buildMitidMovedEmail({ to: "a@x.test" }),
+      // A name change, with its "Fortryd" link (drizzle/0197).
+      buildNameChangedEmail({ to: "a@x.test", from: "Bo Hansen", name: "Hr Hansen", url: "https://x/n" }),
     ];
 
     /**

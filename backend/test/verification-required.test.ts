@@ -225,6 +225,8 @@ describe("the write gate", () => {
     "POST /api/v1/me/identity-verification/app-flow/complete",
     // Turning a confirmed name off (drizzle/0196): a removal, like unbinding.
     "DELETE /api/v1/me/verified-name",
+    // A name change undone from its mail (drizzle/0197): from a signed-out browser, too.
+    "POST /api/v1/name-changes/undo",
     "POST /api/v1/me/verification-request",
     "POST /api/v1/sessions",
     "DELETE /api/v1/sessions/current",

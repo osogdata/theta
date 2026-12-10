@@ -340,7 +340,7 @@ describe("ProfileClient", () => {
 
     expect((screen.getByLabelText("Fornavn(e)") as HTMLInputElement).value).toBe("Anne Kathrine");
     expect((screen.getByLabelText("Efternavn(e)") as HTMLInputElement).value).toBe("Jensen");
-    expect(screen.getByText(/^Vi anbefaler at du bruger dit rigtige navn\. Du kan ændre dit navn én gang om måneden\.$/)).toBeDefined();
+    expect(screen.getByText(/^Vi anbefaler at du bruger dit rigtige navn\. Du kan ændre dit navn én gang om måneden\. Vi sender en mail, så du kan fortryde, hvis det ikke var dig\.$/)).toBeDefined();
   });
 
   it("saves the two halves as firstName/lastName - never a joined name", async () => {

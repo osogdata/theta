@@ -1259,6 +1259,45 @@ export function buildEmailChangedEmail(args: { to: string }): ComposedEmail {
 }
 
 /**
+ * "Dit navn er ændret": to the account's own address, at every real name
+ * change (drizzle/0197): the shown name renamed, other words of a confirmed
+ * name picked, or the confirmed name turned off (`from` null: the words stay,
+ * so the body says it was turned off). The button opens a page whose press
+ * puts the previous name and the 30-day wait back; a mail scanner opening
+ * the link spends nothing.
+ */
+export function buildNameChangedEmail(args: {
+  to: string;
+  from: string | null;
+  name: string;
+  url: string;
+}): ComposedEmail {
+  const m = t(mailMessages);
+  const body = args.from === null ? m.nameChangedVerifiedOffBody(args.name) : m.nameChangedBody(args.from, args.name);
+  const bodyHtml =
+    args.from === null
+      ? m.nameChangedVerifiedOffBody(strong(args.name))
+      : m.nameChangedBody(strong(args.from), strong(args.name));
+  return {
+    kind: "name_changed",
+    to: args.to,
+    subject: m.nameChangedSubject,
+    text: [m.nameChangedHeading, body, m.nameChangedNotYou, `${m.nameChangedCta}: ${args.url}`, m.nameChangedFine].join(
+      "\n\n",
+    ),
+    html: layout(
+      heading(m.nameChangedHeading) +
+        paragraphHtml(bodyHtml) +
+        paragraph(m.nameChangedNotYou) +
+        cta(args.url, m.nameChangedCta) +
+        fineprint(m.nameChangedFine) +
+        fallbackLink(args.url),
+      { settingsFooter: false },
+    ),
+  };
+}
+
+/**
  * "Din verificering er flyttet" — to the account a MitID verification was
  * moved AWAY from (OSO-1606), so a move its holder did not make is noticed.
  * It does not name the account it went to.

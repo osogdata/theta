@@ -55,7 +55,8 @@ export function PolicyEn({ updated }: { updated: string }) {
               and cover picture, description, and the area you live in, if you
               fill it in yourself. So you can log in and take part. We also
               store when you last changed your name, as you can change it once
-              a month.
+              a month. When you change your name, we keep your previous name
+              for 30 days, so you can undo the change from the email we send.
             </Item>
             <Item basisLabel={basis} title="What you share" basis="contract">
               Posts, comments, messages, reactions, polls, event sign-ups,

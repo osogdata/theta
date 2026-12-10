@@ -186,6 +186,8 @@ export const emailTokenScope = pgEnum("email_token_scope", [
   "login",
   /** A code that confirms `DELETE /me` for an account with no password (OSO-1081). */
   "account_proof",
+  /** The "Fortryd" link a name change mails the account (drizzle/0197). */
+  "name_undo",
 ]);
 
 /** Which push transport a subscription uses. */

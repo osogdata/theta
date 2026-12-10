@@ -540,6 +540,7 @@ describe("GET /api/v1/openapi.json", () => {
       "/messenger-imports/{id}/items",
       "/messenger-imports/{id}/media",
       "/meta",
+      "/name-changes/undo",
       "/news",
       "/news/prefs",
       "/news/sources",

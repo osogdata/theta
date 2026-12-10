@@ -230,6 +230,21 @@ export async function redeemGroupCreationCode(email: string, code: string): Prom
   return { user, redirect };
 }
 
+export type NameUndone = Schemas["NameUndone"];
+
+/**
+ * Undo a name change by its mailed link (backend drizzle/0197): the previous
+ * name and the 30-day wait come back, and every session of the account is
+ * signed out. Sent only on a press, as `redeemEventSignup` is. Spent, expired
+ * and unknown are one `410`. If this browser held one of those sessions,
+ * what it kept goes too, as on signing out.
+ */
+export async function undoNameChange(token: string, queryClient: QueryClient): Promise<NameUndone> {
+  const done = dataOf<NameUndone>(await thetaApi.http.POST("/name-changes/undo", { body: { token } }));
+  if ((await fetchMe().catch(() => null)) === null) await clearLocalState(queryClient);
+  return done;
+}
+
 /**
  * Redeem a reset link. The token travels in the BODY, never the path — a token
  * in a URL is a token in every access log, proxy cache and `Referer` on the

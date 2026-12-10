@@ -1380,6 +1380,13 @@
       "when": 1796812352674,
       "tag": "0196_verified_names",
       "breakpoints": true
+    },
+    {
+      "idx": 197,
+      "version": "7",
+      "when": 1796812952674,
+      "tag": "0197_name_undo",
+      "breakpoints": true
     }
   ]
 }

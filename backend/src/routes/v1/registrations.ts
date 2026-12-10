@@ -7,7 +7,7 @@ import { chargeAuthAttempt } from "../../auth/rate-limit.ts";
 import { bodyToken, startSession } from "../../auth/session.ts";
 import { hashToken } from "../../auth/tokens.ts";
 import { expandInviteToken } from "../../modules/auth/tokens.ts";
-import { ANONYMOUS, authRepo, bannedIdentitiesRepo, cooldownsRepo, identityVerificationRepo, verifiedNamesRepo, personalInvitesRepo, usersRepo, withData, type DataContext } from "../../data/index.ts";
+import { ANONYMOUS, authRepo, bannedIdentitiesRepo, cooldownsRepo, identityVerificationRepo, verifiedNamesRepo, personalInvitesRepo, sessionsRepo, usersRepo, withData, type DataContext } from "../../data/index.ts";
 import { activateOrHoldLinkJoins } from "../../modules/verification/held.ts";
 import {
   completeHeld,
@@ -46,13 +46,15 @@ import {
   VerifyIdentityBodySchema,
   VerifyIdentityAppFlowCompleteBodySchema,
   IdentityVerificationSchema,
+  LoginLinkRedeemBodySchema,
   MitidAppFlowCompleteBodySchema,
   MitidTakeoverBodySchema,
   MitidAppFlowSchema,
   RegistrationBodySchema,
   RegistrationSchema,
 } from "../../schemas/auth.ts";
-import { VerifiedNameOfferSchema, VerifiedNamePickBodySchema, VerifiedNameSchema } from "../../schemas/verified-names.ts";
+import { NameUndoneSchema, VerifiedNameOfferSchema, VerifiedNamePickBodySchema, VerifiedNameSchema } from "../../schemas/verified-names.ts";
+import { mailNameUndo } from "../../modules/users/name-undo.ts";
 import { reportError } from "../../sentry.ts";
 import { resendActivation } from "./invite-links.ts";
 import { landingPath } from "./login-codes.ts";
@@ -923,7 +925,8 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       "newer legal name under it, and shows the picked words; no 30-day wait " +
       "is started. Without: shows other words of the legal name already on, " +
       "which is a name change like any other (`409 conflict` inside the " +
-      "wait). `keep` lists the words shown, at least two, in the name's " +
+      "wait; the account is mailed a link that undoes it, " +
+      "`POST /name-changes/undo`). `keep` lists the words shown, at least two, in the name's " +
       "order; the last is the last name.",
     schema: { body: VerifiedNamePickBodySchema },
     response: { data: VerifiedNameSchema },
@@ -963,6 +966,9 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
               expected: true,
             });
           }
+          if (picked.previous) {
+            await mailNameUndo(ctx, request.log, { userId: viewer.id, previous: picked.previous });
+          }
         }
         return verifiedNamesRepo.verifiedNameOf(ctx, viewer.id);
       });
@@ -979,12 +985,58 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
     summary: "Slå Bekræftet navn fra.",
     description:
       "Deletes the legal name; the shown name stays as it is and becomes " +
-      "free text again, after the 30-day name wait this starts. Idempotent.",
+      "free text again, after the 30-day name wait this starts. The account " +
+      "is mailed a link that undoes it (`POST /name-changes/undo`). " +
+      "Idempotent: turning off what is off changes and mails nothing.",
     response: { noContent: true },
     handler: async (request) => {
       const viewer = request.optionalUser();
       if (!viewer) throw new Problem("unauthenticated");
-      await request.data((ctx) => verifiedNamesRepo.turnOffVerifiedName(ctx, viewer.id));
+      await request.data(async (ctx) => {
+        const previous = await verifiedNamesRepo.turnOffVerifiedName(ctx, viewer.id);
+        if (previous) await mailNameUndo(ctx, request.log, { userId: viewer.id, previous, turnedOff: true });
+      });
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/name-changes/undo",
+    unverified: "allowed",
+    visibility: PUBLIC,
+    summary: "Fortryd et navneskift med linket fra mailen.",
+    description:
+      "Spends the link a name change mails the account (drizzle/0197) and " +
+      "puts the name back as it was before the change, with the 30-day name " +
+      "wait as it was too, so the change does not count. EVERY SESSION OF " +
+      "THE ACCOUNT IS SIGNED OUT: whoever made the change at an open browser " +
+      "is likely still signed in there, and the person pressing may not be " +
+      "signed in at all. Undoing a turned-off confirmed name puts the words " +
+      "and the wait back but not the confirmed name (`verifiedNameOff`): its " +
+      "legal name is not kept while it is off. While the confirmed name is " +
+      "on, only words of it can be put back: another name is `409 conflict`. " +
+      "The token is in the BODY and the page " +
+      "sends it only on a press, so a mail scanner opening the link spends " +
+      "nothing. Only the newest name change's link works; an unknown, spent " +
+      "or expired one is the same `410`.",
+    schema: { body: LoginLinkRedeemBodySchema },
+    response: { data: NameUndoneSchema },
+    handler: async (request) => {
+      const { token } = request.body;
+      const attempt = chargeAuthAttempt(request, "nameUndo", token);
+      const undone = await request.data(async (ctx) => {
+        const result = await verifiedNamesRepo.undoNameChange(ctx, hashToken(token));
+        if (!result) return null;
+        if ("notConfirmedWords" in result) {
+          // Thrown, so the spend rolls back with it.
+          throw new Problem("conflict", { message: t(userMessages).nameUndoNotConfirmedWords, expected: true });
+        }
+        await sessionsRepo.revokeAllSessions(ctx, result.userId);
+        return result;
+      });
+      if (!undone) throw new Problem("gone", { message: t(userMessages).nameUndoGone });
+      attempt.succeeded();
+      return ok({ firstName: undone.firstName, lastName: undone.lastName, verifiedNameOff: undone.verifiedNameOff });
     },
   });
 }
