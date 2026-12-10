@@ -7,7 +7,10 @@ import ThetaCredentials, { type PasskeyAnswer } from "../../modules/theta-creden
  * only fills what one leaves out and the server's schema requires.
  */
 
-export type PasskeyResult = { credential: Record<string, unknown> } | { error: "cancelled" | "none" | "failed" | "unavailable" };
+export type PasskeyResult =
+  | { credential: Record<string, unknown> }
+  // `detail`: the phone's own words for a failure (iOS/Android), shown only in the dev build.
+  | { error: "cancelled" | "none" | "failed" | "unavailable"; detail?: string };
 
 /** This build can make and use passkeys (both functions are in its native module). */
 export function passkeysAvailable(): boolean {
@@ -46,7 +49,7 @@ export function credentialOf(json: string): Record<string, unknown> | null {
 }
 
 function result(answer: PasskeyAnswer): PasskeyResult {
-  if ("error" in answer) return { error: answer.error };
+  if ("error" in answer) return { error: answer.error, detail: answer.message };
   const credential = credentialOf(answer.json);
   return credential ? { credential } : { error: "failed" };
 }

@@ -18,6 +18,7 @@ import { useT } from "../i18n";
 import common from "../i18n/messages/common";
 import settings from "../i18n/messages/settings";
 import m from "../i18n/messages/twoStep";
+import * as Application from "expo-application";
 import { stackHref } from "../shell/routes";
 import { useShell } from "../shell/Shell";
 import { StackTabContext } from "../shell/WebScreen";
@@ -144,6 +145,8 @@ function proofRefusal(e: unknown): string | null {
  * without one when `{}` was (the session's 15 proven minutes ran out).
  */
 /** `on`: the method's screen this is, for the way back after "Er det dig?". */
+const DEV_BUILD = Application.applicationId?.endsWith(".dev") ?? false;
+
 function useStep(on?: "adgangsnoegle" | "app") {
   const tm = useT(m);
   const qc = useQueryClient();
@@ -166,7 +169,9 @@ function useStep(on?: "adgangsnoegle" | "app") {
         nav.toFirst();
         return;
       }
-      setError(e instanceof ApiError && (e.status === 422 || e.status === 409 || e.status === 429) ? serverMessage(e, tm.failed) : tm.failed);
+      if (e instanceof ApiError && (e.status === 422 || e.status === 409 || e.status === 429)) setError(serverMessage(e, tm.failed));
+      // The dev build ("Theta dev") also says what the phone answered, so a tester can report it.
+      else setError(DEV_BUILD && e instanceof Error ? `${tm.failed} (${e.message})` : tm.failed);
     } finally {
       running.current = false;
       setBusy(false);
@@ -417,7 +422,7 @@ function PasskeyStep({ doc }: { doc: TwoStep }) {
       }
       const made = await makePasskey(options);
       if ("error" in made) {
-        if (made.error !== "cancelled") throw new Error(made.error);
+        if (made.error !== "cancelled") throw new Error(made.detail ? `${made.error}: ${made.detail}` : made.error);
         return;
       }
       // The save spends the challenge, whatever it answers.
