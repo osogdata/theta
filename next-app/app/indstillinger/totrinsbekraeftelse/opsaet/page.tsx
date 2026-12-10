@@ -17,10 +17,11 @@ import {
   type SetupMethod,
 } from "@/components/TwoStepSetup";
 import { Loader } from "@/components/ui/Loading";
-import type { SetupProof } from "@/lib/api/twoStep";
+import type { SetupProof, TwoStep } from "@/lib/api/twoStep";
+import { useQueryClient } from "@tanstack/react-query";
 import { deviceOf } from "@/lib/deviceName";
 import { useMe } from "@/lib/hooks/useCurrentUser";
-import { usePlatformPasskey, useStartTotp, useTwoStep } from "@/lib/hooks/useTwoStep";
+import { twoStepKey, usePlatformPasskey, useStartTotp, useTwoStep } from "@/lib/hooks/useTwoStep";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { SETTINGS_PATH } from "@/lib/twoStep";
 import { passkeysSupported } from "@/lib/webauthn";
@@ -85,16 +86,17 @@ function Wizard() {
   const [codes, setCodes] = useState<string[] | null>(null);
   const [turnedOn, setTurnedOn] = useState(false);
   const on = useRef(false);
+  /** This step's history entry was pushed by the wizard (not its first entry). */
+  const [pushed, setPushed] = useState(false);
 
   const heldCodes = useRef(false);
-  /** "Er det dig?" pushed the method step: Back from a refusal returns to it rather than stacking another. */
-  const fromProof = useRef(false);
   const { reset: dropSecret } = start;
 
   useEffect(() => {
     // This visit starts at its first step: a reload keeps the entry's state from before.
     const kept = { ...window.history.state };
     delete kept.twoStepSetup;
+    delete kept.twoStepPushed;
     window.history.replaceState(kept, "");
   }, []);
   useEffect(() => {
@@ -102,7 +104,6 @@ function Wizard() {
       const next = (e.state?.twoStepSetup as Step | undefined) ?? null;
       // Turned on: the steps before Færdig are done with.
       if (on.current && next !== "done" && next !== "method") return router.replace(to);
-      fromProof.current = false;
       // Back from Trin 2 starts Trin 1 over: the server drops the waiting method with a new secret or new options.
       if (heldCodes.current && next !== "codes") {
         heldCodes.current = false;
@@ -110,33 +111,44 @@ function Wizard() {
         dropSecret();
       }
       setStep(next);
+      setPushed(e.state?.twoStepPushed === true);
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, [router, to, dropSecret]);
-  const go = useCallback((next: Step) => {
-    window.history.pushState({ ...window.history.state, twoStepSetup: next }, "");
+  /**
+   * A new step. "Er det dig?" and Trin 1 share ONE history entry (`replace`
+   * between them): Back from either leaves, rather than walking from the
+   * proof to a Trin 1 that would only ask for it again.
+   */
+  const go = useCallback((next: Step, how: "push" | "replace" = "push") => {
+    if (how === "replace") window.history.replaceState({ ...window.history.state, twoStepSetup: next }, "");
+    else window.history.pushState({ ...window.history.state, twoStepSetup: next, twoStepPushed: true }, "");
     setStep(next);
+    if (how === "push") setPushed(true);
   }, []);
 
   /**
    * The proof went with the first method and was refused, or none went and
-   * the session has turned 15 minutes old meanwhile: "Er det dig?", back
-   * one step where it was the step before, else as a new one.
+   * the session has turned 15 minutes old meanwhile: "Er det dig?", in
+   * Trin 1's place.
    */
   const proofRefused = useCallback(
     (refused: ProofRefusal) => {
       setRefusal(refused);
       // A mailed code is spent or wrong: a new one goes.
       setMailed(false);
-      if (fromProof.current) window.history.back();
-      else go("proof");
-      fromProof.current = false;
+      go("proof", "replace");
     },
     [go],
   );
-  // Accepted once, the session is proven for 15 minutes: no proof is sent again (nor a mailed code spent twice).
-  const proofAccepted = useCallback(() => setProof({}), []);
+  // Accepted once, the session is proven for 15 minutes: no proof is sent again (nor a mailed code spent twice),
+  // and the settings in the cache say so, so no step asks for one.
+  const queryClient = useQueryClient();
+  const proofAccepted = useCallback(() => {
+    setProof({});
+    queryClient.setQueryData<TwoStep>(twoStepKey, (d) => d && { ...d, setupProofRequired: false });
+  }, [queryClient]);
   const added = useCallback(
     (recoveryCodes: string[] | null) => {
       setCodes(recoveryCodes);
@@ -187,10 +199,9 @@ function Wizard() {
     );
   }
 
-  const initial = step === null;
-  // "Er det dig?" leaves: the step before it would only ask for it again.
+  // The wizard's own first entry ("Er det dig?" or Trin 1 in its place) leaves; a later one goes back one.
   const back: AuthBackTarget | undefined =
-    current === "done" ? undefined : initial || current === "proof" ? leave : { onClick: () => window.history.back() };
+    current === "done" ? undefined : !pushed ? leave : { onClick: () => window.history.back() };
 
   if (first && !data.mayEnrol) {
     return (
@@ -213,8 +224,7 @@ function Wizard() {
           onProof={(given) => {
             setProof(given);
             setRefusal(null);
-            go("method");
-            fromProof.current = true;
+            go("method", "replace");
           }}
         />
       ) : current === "codes" && codes ? (

@@ -236,6 +236,10 @@ describe("turning two-step on", () => {
         return HttpResponse.json({ data: CREATION_OPTIONS, meta });
       }),
     );
+    // The page before the wizard, then the wizard's own entry.
+    window.history.pushState({ page: "before" }, "");
+    window.history.pushState({}, "");
+    const before = window.history.length;
     render(wrap(<TwoStepSetupPage />));
     expect(await screen.findByRole("heading", { name: "Først: er det dig?" })).toBeInTheDocument();
     // Nothing was typed, so nothing is said to be wrong; the field has the focus.
@@ -246,6 +250,20 @@ describe("turning two-step on", () => {
     fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
     await screen.findByRole("heading", { name: "Brug en adgangsnøgle som dit andet trin" });
     await waitFor(() => expect(sentTo("/me/two-step/passkeys/options")).toEqual([{}, { currentPassword: "hemmelig" }]));
+    // "Er det dig?" took Trin 1's entry rather than adding one: its Tilbage leaves.
+    expect(window.history.length).toBe(before);
+    expect(screen.getByRole("link", { name: "Tilbage" })).toHaveAttribute("href", "/indstillinger/konto/totrinsbekraeftelse");
+    const press = screen.getByRole("button", { name: "Brug adgangsnøgle" });
+    await waitFor(() => expect(press).toBeEnabled());
+    fireEvent.click(press);
+    await screen.findByRole("heading", { name: "Gem dine reservekoder" });
+    // Two Back presses leave: Trin 2, then Trin 1 (new options, no proof asked again), then the page before.
+    window.history.back();
+    await screen.findByRole("heading", { name: "Brug en adgangsnøgle som dit andet trin" });
+    await waitFor(() => expect(sentTo("/me/two-step/passkeys/options")).toEqual([{}, { currentPassword: "hemmelig" }, {}]));
+    window.history.back();
+    await waitFor(() => expect(window.history.state?.page).toBe("before"));
+    expect(screen.queryByRole("heading", { name: "Først: er det dig?" })).toBeNull();
     browser.remove();
   });
 
