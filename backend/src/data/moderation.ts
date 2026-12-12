@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
   groupRules,
@@ -513,6 +513,20 @@ export async function insertFlag(
 }
 
 /**
+ * How many posts and comments one person has reported to group moderators
+ * since `since`, for the daily cap (OSO-2216). Counted on `flagged_by_id`, so
+ * the word list's automatic flags (no reporter) never count. Under RLS, as the
+ * reporter: a report in a group they can no longer see is not counted.
+ */
+export async function countFlagsCreatedSince(ctx: DataContext, userId: number, since: Date): Promise<number> {
+  const rows = await ctx.tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(moderationFlags)
+    .where(and(eq(moderationFlags.flaggedById, userId), gte(moderationFlags.createdAt, since)));
+  return rows[0]?.n ?? 0;
+}
+
+/**
  * THE VERDICT, A LOCKED READ THEN ONE UPDATE — the S4 pattern
  *
  * `groupsRepo.reviewModerationFlag` is an unconditional UPDATE that returns
@@ -674,9 +688,11 @@ export async function listBannedWordsPage(
  * `(group_id, word)` decides, and `onConflictDoNothing` turns that into an
  * empty result rather than an exception the route would have to sniff.
  *
- * The caller lower-cases before calling: the matcher
- * (`contentRepo.matchedModerationWords`) compares lower-cased, so storing a
- * capitalised duplicate would put two rows on the list that mean one rule.
+ * The caller lower-cases before calling, so a capitalised duplicate is not a
+ * second row meaning one rule. The matcher (`lib/moderation-words.ts`) folds
+ * further than that (NFKC, invisible characters dropped, OSO-2215), and the
+ * word is stored only lower-cased: `ＦＯＲＢＵＤＴ` and `forbudt` can still be two
+ * rows that match the same text.
  */
 export async function insertBannedWord(
   ctx: DataContext,

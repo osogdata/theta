@@ -40116,7 +40116,7 @@ export interface paths {
         put?: never;
         /**
          * Anmeld en gruppe til Thetas team.
-         * @description OSO-1527. Goes to Theta's site admins (`GET /admin/group-reports`), never to the group's admins, who are told nothing. Anybody signed in who can open the group's page. One OPEN report per person per group: a second while the first is pending is `409 conflict`; once it is handled or dismissed they may report again.
+         * @description OSO-1527. Goes to Theta's site admins (`GET /admin/group-reports`), never to the group's admins, who are told nothing. Anybody signed in who can open the group's page. One OPEN report per person per group: a second while the first is pending is `409 conflict`; once it is handled or dismissed they may report again. Capped at 10 a day (`429 rateLimited`).
          */
         post: {
             parameters: {
@@ -41974,7 +41974,7 @@ export interface paths {
         put?: never;
         /**
          * Anmeld et opslag eller en kommentar.
-         * @description The group is derived from the post, so a client cannot name the wrong one. Requires an `Idempotency-Key` (D13 names 'flag' explicitly). Refused for the author, for a moderator (who acts directly instead of queueing work for themselves) and for anyone who is not an active member — all 403 — and a SECOND report of the same post is `409 conflict`, which is what `can.flag` on the post already said. An optional `ruleId` names the group rule the reporter says was broken (OSO-648); it must be a rule of the post's own group.
+         * @description The group is derived from the post, so a client cannot name the wrong one. Requires an `Idempotency-Key` (D13 names 'flag' explicitly). Refused for the author, for a moderator (who acts directly instead of queueing work for themselves) and for anyone who is not an active member — all 403 — and a SECOND report of the same post is `409 conflict`, which is what `can.flag` on the post already said. An optional `ruleId` names the group rule the reporter says was broken (OSO-648); it must be a rule of the post's own group. Capped at 20 a day (`429 rateLimited`).
          */
         post: {
             parameters: {
@@ -42991,7 +42991,7 @@ export interface paths {
         put?: never;
         /**
          * Tilføj et ord til listen.
-         * @description Stored lower-cased, because `contentRepo.matchedModerationWords` compares lower-cased and the `(group_id, word)` unique index has to mean what an admin expects. A duplicate is `409 conflict`. MODERATOR, per §2.11 #111 — the legacy route required an ADMIN here while requiring only a moderator to READ the same list, and no reason for the asymmetry was ever written down. An `Idempotency-Key` is accepted but not required: D13's list does not include a banned word, and the unique index already makes a retry harmless.
+         * @description Stored lower-cased, because the matcher ignores case and the `(group_id, word)` unique index has to mean what an admin expects. The matcher also folds compatibility letters (NFKC) and ignores invisible characters, in the text and in the word (OSO-2215). A duplicate is `409 conflict`. MODERATOR, per §2.11 #111 — the legacy route required an ADMIN here while requiring only a moderator to READ the same list, and no reason for the asymmetry was ever written down. An `Idempotency-Key` is accepted but not required: D13's list does not include a banned word, and the unique index already makes a retry harmless.
          */
         post: {
             parameters: {
