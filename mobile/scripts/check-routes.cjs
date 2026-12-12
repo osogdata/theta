@@ -20,8 +20,8 @@ const transpile = (from, to) =>
   fs.writeFileSync(to, ts.transpileModule(fs.readFileSync(from, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText);
 for (const f of ["src/tabs.ts", "src/bridge.ts", "src/shell/routes.ts"]) transpile(f, path.join(out, f.replace(/^src\//, "").replace(/\.ts$/, ".js")));
 transpile("../next-app/lib/shareMessage.ts", path.join(root, "next-app", "lib", "shareMessage.js"));
-// bridge.ts reads the app's version and routes.ts the site's address from config.ts, which needs React Native: a stand-in.
-fs.writeFileSync(path.join(out, "config.js"), 'exports.APP_VERSION = {}; exports.THETA_URL = "https://theta.test";');
+// bridge.ts reads the app's version and origin and routes.ts the site's address from config.ts, which needs React Native: a stand-in.
+fs.writeFileSync(path.join(out, "config.js"), 'exports.APP_VERSION = {}; exports.THETA_URL = "https://theta.test"; exports.THETA_ORIGIN = "https://theta.test";');
 const r = require(path.join(out, "shell/routes.js"));
 const eq = (a, b) => assert.deepStrictEqual(a, b);
 
@@ -436,6 +436,36 @@ for (const href of ["/opslag/5#kommentar-2", "/grupper/h%C3%B8st", "/profil/12",
 for (const href of ["/grupper/haven/admin/x", "/grupper/haven#top", "/grupper/haven/skriv", "https://example.com/opslag/5"]) assert(!tap(href), href);
 assert(!tap("/opslag/5", { target: "_blank" }));
 eq(posted.map((m) => m.type + " " + m.path), ["route /grupper/haven", "open /opslag/5#kommentar-2", "open /grupper/h%C3%B8st", "open /profil/12", "open /notifikationer", "open /grupper/haven/medlemmer"]);
+
+// Only Theta's own pages talk to the app (OSO-2332): a message counts when the
+// frame it came from is on Theta's origin, as iOS (the frame's address) and
+// Android (the frame's origin, "null" when opaque) report it.
+{
+  const { fromTheta, opensOutside, sessionCookieScript } = require(path.join(out, "bridge.js"));
+  for (const url of ["https://theta.test", "https://theta.test/", "https://theta.test/login?next=%2Ffeed", "https://THETA.test/grupper/haven#x"]) assert(fromTheta(url), url);
+  for (const url of [undefined, "", "null", "about:blank", "data:text/html,<p>x", "blob:https://evil.example/1", "http://theta.test/login", "https://theta.test:8443/login", "https://x.theta.test/login", "https://theta.test.example/login", "https://evil.example/theta.test", "https://pp.mitid.dk/login", "https://theta.idura.broker/login", "https://www.youtube-nocookie.com/embed/x"]) assert(!fromTheta(url), String(url));
+  // TabWebView asks it before anything else; Shell sets the cookie only through the guarded script.
+  const tabWebView = fs.readFileSync("src/TabWebView.tsx", "utf8");
+  const shell = fs.readFileSync("src/shell/Shell.tsx", "utf8");
+  assert(/onMessage=\{\(e\) => \{\s*(\/\/[^\n]*\s*)*if \(!fromTheta\(e\.nativeEvent\.url\)\) return;/.test(tabWebView), "TabWebView: onMessage drops what is not from Theta");
+  assert(/sessionCookieScript\(/.test(shell) && !/document\.cookie/.test(shell), "Shell: the cookie only through sessionCookieScript");
+
+  // Outside the app: a web page, a mail, a call; no other app's scheme.
+  for (const url of ["https://example.com/x", "http://example.com", "HTTPS://example.com", "mailto:hej@example.com", "tel:+4512345678"]) assert(opensOutside(url), url);
+  for (const url of ["intent://x#Intent;scheme=y;end", "javascript:alert(1)", "file:///etc/hosts", "sms:123", "otpauth://totp/x", "theta://verificer", "market://details?id=x", " https://example.com", "data:text/html,x"]) assert(!opensOutside(url), url);
+  assert(/if \(opensOutside\(req\.url\)\) Linking\.openURL\(req\.url\)/.test(tabWebView) && tabWebView.match(/Linking\.openURL/g).length === 1, "TabWebView: every openURL behind opensOutside");
+
+  // The cookie lands only on a page that is on Theta's origin when the script runs.
+  const run = (origin) => {
+    const doc = { cookie: "" };
+    const loc = { origin, replaced: null, replace(u) { this.replaced = u; } };
+    new Function("document", "location", sessionCookieScript('tok"en', "/grupper/haven"))(doc, loc);
+    return [doc.cookie, loc.replaced];
+  };
+  eq(run("https://theta.test"), ['_t=tok"en; path=/; samesite=lax; secure', "/grupper/haven"]);
+  eq(run("https://pp.mitid.dk"), ["", null]);
+  eq(run("null"), ["", null]);
+}
 
 // The post screen's group tab steps back to the group's page right under it
 // (OSO-1552, the web's groupTabStepsBack), by slug or id, from any of its tabs;

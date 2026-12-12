@@ -5,7 +5,9 @@ import WebView, { type WebViewNavigation } from "react-native-webview";
 import {
   parseBridgeMessage,
   bootstrapScript,
+  fromTheta,
   liveLookScript,
+  opensOutside,
   type BridgeMessage,
 } from "./bridge";
 import { THETA_URL, USER_AGENT_SUFFIX, staysInApp } from "./config";
@@ -152,6 +154,8 @@ export const TabWebView = forwardRef<TabWebViewHandle, Props>(
           nestedScrollEnabled={embedded}
           injectedJavaScriptBeforeContentLoaded={bootstrapScript(dockSpace, DOCK_HIDDEN_ROUTES, takeOver, pushed, dark ? "dark" : "light", embedded, waitStart, look)}
           onMessage={(e) => {
+            // From Theta's own pages only: not MitID's, not an embed's (bridge.ts `fromTheta`).
+            if (!fromTheta(e.nativeEvent.url)) return;
             const msg = parseBridgeMessage(e.nativeEvent.data);
             if (msg) onMessage(msg);
           }}
@@ -187,7 +191,8 @@ export const TabWebView = forwardRef<TabWebViewHandle, Props>(
             // Only a top-frame navigation goes to the browser; an embed's iframe
             // (YouTube, a map) is left to load where it is.
             if (req.isTopFrame === false) return true;
-            Linking.openURL(req.url).catch(() => {});
+            // A web page, a mail or a call; any other scheme (another app's) stays shut.
+            if (opensOutside(req.url)) Linking.openURL(req.url).catch(() => {});
             return false;
           }}
           sharedCookiesEnabled
