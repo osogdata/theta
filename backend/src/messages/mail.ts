@@ -165,11 +165,11 @@ export default defineMessages({
     twoStepNotYou: "Var det ikke dig, så skriv til support@theta.dk.",
     twoStepResetMitidSubject: "Totrinsbekræftelse er nulstillet med MitID på din Theta-konto",
     twoStepResetMitidBody:
-      "Dine adgangsnøgler, din godkendelsesapp og dine reservekoder er fjernet, og du er logget ud alle andre steder. " +
+      "Din godkendelsesapp og dine reservekoder er fjernet, og du er logget ud alle andre steder. " +
       "Du kan slå totrinsbekræftelse til igen under Indstillinger.",
     twoStepResetAdminSubject: "Theta har nulstillet totrinsbekræftelse på din Theta-konto",
     twoStepResetAdminBody:
-      "Dine adgangsnøgler, din godkendelsesapp og dine reservekoder er fjernet, og du er logget ud alle steder. " +
+      "Din godkendelsesapp og dine reservekoder er fjernet, og du er logget ud alle steder. " +
       "Log ind igen, og slå totrinsbekræftelse til igen under Indstillinger.",
     twoStepStaffResetSubject: (name: string) => `Totrinsbekræftelse er nulstillet for ${name}`,
     twoStepStaffResetBody: (name: string, byAdmin: boolean) =>
@@ -434,11 +434,11 @@ export default defineMessages({
     twoStepNotYou: "If this wasn't you, write to support@theta.dk.",
     twoStepResetMitidSubject: "Two-step verification was reset with MitID on your Theta account",
     twoStepResetMitidBody:
-      "Your passkeys, your authenticator app and your recovery codes have been removed, and you have been signed out everywhere else. " +
+      "Your authenticator app and your recovery codes have been removed, and you have been signed out everywhere else. " +
       "You can turn two-step verification on again in Settings.",
     twoStepResetAdminSubject: "Theta has reset two-step verification on your Theta account",
     twoStepResetAdminBody:
-      "Your passkeys, your authenticator app and your recovery codes have been removed, and you have been signed out everywhere. " +
+      "Your authenticator app and your recovery codes have been removed, and you have been signed out everywhere. " +
       "Sign in again, and turn two-step verification on again in Settings.",
     twoStepStaffResetSubject: (name) => `Two-step verification was reset for ${name}`,
     twoStepStaffResetBody: (name, byAdmin) =>
@@ -729,11 +729,11 @@ export default defineMessages({
     twoStepNotYou: "If this wasn't you, write to support@theta.dk.",
     twoStepResetMitidSubject: "Two-step verification was reset with MitID on your Theta account",
     twoStepResetMitidBody:
-      "Your passkeys, your authenticator app and your recovery codes have been removed, and you have been signed out everywhere else. " +
+      "Your authenticator app and your recovery codes have been removed, and you have been signed out everywhere else. " +
       "You can turn two-step verification on again in Settings.",
     twoStepResetAdminSubject: "Theta has reset two-step verification on your Theta account",
     twoStepResetAdminBody:
-      "Your passkeys, your authenticator app and your recovery codes have been removed, and you have been signed out everywhere. " +
+      "Your authenticator app and your recovery codes have been removed, and you have been signed out everywhere. " +
       "Sign in again, and turn two-step verification on again in Settings.",
     twoStepStaffResetSubject: (name) => `Two-step verification was reset for ${name}`,
     twoStepStaffResetBody: (name, byAdmin) =>
