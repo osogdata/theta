@@ -34129,7 +34129,7 @@ export interface paths {
         };
         /**
          * De nyeste opkald med målinger, log og feedback.
-         * @description Site admins only (`users.admin`). Experiment `calls`: the newest calls first, each with every seat, what its client reported at leave (`CallStats`, with the event log since 1.0.14) and its feedback, to diagnose a failed call afterwards. `?before=` takes `next` from the previous page; `?limit=` is 1 to 100, 50 by default.
+         * @description Site admins only (`users.admin`). Experiment `calls`: the newest calls first, each with every seat, what its client reported at leave (`CallStats`, with the event log since 1.0.14) and its feedback, to diagnose a failed call afterwards. A seat is a number within its call (1 is the caller), never a name or a user id. `?before=` takes `next` from the previous page; `?limit=` is 1 to 100, 50 by default.
          */
         get: {
             parameters: {
@@ -58230,8 +58230,7 @@ export interface components {
             log?: components["schemas"]["CallLogEntry"][];
         };
         AdminCallSeat: {
-            userId: EntityId<"user">;
-            name: string;
+            seat: number;
             /** @enum {string} */
             state: "invited" | "ringing" | "declined" | "busy" | "joined" | "left" | "missed";
             joinedAt: string | null;

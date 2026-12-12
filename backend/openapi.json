@@ -19401,14 +19401,10 @@
       "AdminCallSeat": {
         "type": "object",
         "properties": {
-          "userId": {
+          "seat": {
             "type": "integer",
-            "exclusiveMinimum": 0,
-            "maximum": 9007199254740991,
-            "x-theta-entity": "user"
-          },
-          "name": {
-            "type": "string"
+            "minimum": 1,
+            "maximum": 9007199254740991
           },
           "state": {
             "type": "string",
@@ -19517,8 +19513,7 @@
           }
         },
         "required": [
-          "userId",
-          "name",
+          "seat",
           "state",
           "joinedAt",
           "leftAt",
@@ -61469,7 +61464,7 @@
     "/admin/calls": {
       "get": {
         "summary": "De nyeste opkald med målinger, log og feedback.",
-        "description": "Site admins only (`users.admin`). Experiment `calls`: the newest calls first, each with every seat, what its client reported at leave (`CallStats`, with the event log since 1.0.14) and its feedback, to diagnose a failed call afterwards. `?before=` takes `next` from the previous page; `?limit=` is 1 to 100, 50 by default.",
+        "description": "Site admins only (`users.admin`). Experiment `calls`: the newest calls first, each with every seat, what its client reported at leave (`CallStats`, with the event log since 1.0.14) and its feedback, to diagnose a failed call afterwards. A seat is a number within its call (1 is the caller), never a name or a user id. `?before=` takes `next` from the previous page; `?limit=` is 1 to 100, 50 by default.",
         "parameters": [
           {
             "schema": {

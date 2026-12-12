@@ -593,7 +593,8 @@ export async function callRoutes(app: FastifyInstance): Promise<void> {
       "Site admins only (`users.admin`). Experiment `calls`: the newest " +
       "calls first, each with every seat, what its client reported at leave " +
       "(`CallStats`, with the event log since 1.0.14) and its feedback, to " +
-      "diagnose a failed call afterwards. `?before=` takes `next` from the " +
+      "diagnose a failed call afterwards. A seat is a number within its call " +
+      "(1 is the caller), never a name or a user id. `?before=` takes `next` from the " +
       "previous page; `?limit=` is 1 to 100, 50 by default.",
     schema: { querystring: AdminCallsQuerySchema },
     response: { data: AdminCallsPageSchema },
@@ -613,8 +614,7 @@ export async function callRoutes(app: FastifyInstance): Promise<void> {
           answeredAt: c.answeredAt?.toISOString() ?? null,
           endedAt: c.endedAt?.toISOString() ?? null,
           participants: c.participants.map((p) => ({
-            userId: p.userId,
-            name: displayName({ id: p.userId, name: p.name }),
+            seat: p.seat,
             state: p.state,
             joinedAt: p.joinedAt?.toISOString() ?? null,
             leftAt: p.leftAt?.toISOString() ?? null,
