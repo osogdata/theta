@@ -128,11 +128,45 @@ describe("PUT / DELETE /posts/{id}/bookmark", () => {
     const post = await createPost({ groupId: closed.id, authorId: author.id, bodyRaw: "Lukket" });
     const comment = await createPost({ groupId: closed.id, authorId: author.id, bodyRaw: "svar", parentId: post });
     expect((await save(comment)).statusCode).toBe(404);
-    expect((await call("DELETE", `/posts/${comment}/bookmark`, reader)).statusCode).toBe(404);
     expect((await save(999_999_999_999)).statusCode).toBe(404);
     expect((await save(post, stranger)).statusCode).toBe(404);
     expect((await rowsFor(reader, comment))[0]!.n).toBe(0);
     expect((await rowsFor(stranger, post))[0]!.n).toBe(0);
+  });
+
+  it("404s a held post, and a public post in a group the caller is not in", async () => {
+    const held = await createPost({ groupId: group.id, authorId: author.id, bodyRaw: "holdt" });
+    await admin`UPDATE posts SET hidden_at = now() WHERE id = ${held}`;
+    expect((await save(held, author)).statusCode).toBe(404);
+
+    const shared = await createPost({ groupId: closed.id, authorId: author.id, bodyRaw: "delt" });
+    await admin`UPDATE groups SET allow_public_posts = true WHERE id = ${closed.id}`;
+    await admin`UPDATE posts SET is_public = true WHERE id = ${shared}`;
+    expect((await call("GET", `/posts/${shared}`, stranger)).statusCode).toBe(200);
+    expect((await save(shared, stranger)).statusCode).toBe(404);
+    await admin`UPDATE groups SET allow_public_posts = false WHERE id = ${closed.id}`;
+  });
+
+  it("DELETE answers 204 for any id, touching only the caller's own row", async () => {
+    const post = await createPost({ groupId: closed.id, authorId: author.id, bodyRaw: "Lukket" });
+    const comment = await createPost({ groupId: closed.id, authorId: author.id, bodyRaw: "svar", parentId: post });
+    expect((await call("DELETE", `/posts/${comment}/bookmark`, reader)).statusCode).toBe(204);
+    expect((await call("DELETE", "/posts/999999999999/bookmark", reader)).statusCode).toBe(204);
+    expect((await save(post)).statusCode).toBe(204);
+    expect((await call("DELETE", `/posts/${post}/bookmark`, stranger)).statusCode).toBe(204);
+    expect((await rowsFor(reader, post))[0]!.n).toBe(1);
+  });
+
+  it("lets the author unsave a post that was held after they saved it", async () => {
+    const post = await createPost({ groupId: group.id, authorId: author.id, bodyRaw: "Min egen" });
+    expect((await save(post, author)).statusCode).toBe(204);
+    await admin`UPDATE posts SET hidden_at = now() WHERE id = ${post}`;
+    // Still on their list, as it is still on their feed…
+    expect(await savedIds(author)).toContain(post);
+    // …so taking it off has to work.
+    expect((await call("DELETE", `/posts/${post}/bookmark`, author)).statusCode).toBe(204);
+    expect(await savedIds(author)).not.toContain(post);
+    expect((await rowsFor(author, post))[0]!.n).toBe(0);
   });
 
   it("404s a post inside an event's discussion, which the list cannot show", async () => {

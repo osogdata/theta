@@ -45991,7 +45991,7 @@
     "/posts/{id}/bookmark": {
       "put": {
         "summary": "Gem opslaget.",
-        "description": "Saves a post to the caller's \"Gemte opslag\" (`GET /me/bookmarks`) and sets `isBookmarked` on it. Private: nobody is notified and nothing counts it. For a post the caller can see, an event's card included; a comment's id, and a post inside an event's discussion (which the list cannot show), is a 404. 204, idempotent.",
+        "description": "Saves a post to the caller's \"Gemte opslag\" (`GET /me/bookmarks`) and sets `isBookmarked` on it. Private: nobody is notified and nothing counts it. For a root post the caller can see in a group, an event's card included. 404 for a comment's id, a post inside an event's discussion (the list cannot show it), a held post (its author and moderators included), and a post its author made public (`isPublic`) in a group the caller is not in: a client hides \"Gem opslag\" on those. 204, idempotent.",
         "parameters": [
           {
             "schema": {
@@ -46130,7 +46130,7 @@
       },
       "delete": {
         "summary": "Fjern opslaget fra dine gemte.",
-        "description": "204 also when it was not saved. A post inside an event's discussion is accepted, so a save from before can be taken back.",
+        "description": "Takes the caller's own save away. Always 204, whatever the id names and whether or not it was saved: it touches only the caller's row, so a save on a post since held, or out of sight, can still be undone.",
         "parameters": [
           {
             "schema": {
