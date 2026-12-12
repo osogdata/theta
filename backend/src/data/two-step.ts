@@ -265,7 +265,11 @@ export type SecurityEventKind =
   | "user_deleted"
   | "theta_verification_granted"
   | "theta_verification_revoked"
-  | "review_account_set";
+  | "review_account_set"
+  // Verified names' support acts (drizzle/0199-0201), on main before two-step reached them.
+  | "name_change_granted"
+  | "mitid_released"
+  | "verified_name_set";
 
 export interface SecurityEventRow {
   id: number;
