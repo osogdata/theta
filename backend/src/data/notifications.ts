@@ -66,7 +66,7 @@ import { EMAIL_PREFERENCE_FIELDS } from "../modules/notifications/policy.ts";
 import { holdLockId, type HoldKey } from "../modules/notifications/push-hold.ts";
 import type { Block } from "../lib/body-blocks.ts";
 import { deleteVoipToken } from "./calls.ts";
-import { txSql, type DataContext, type Viewer } from "./context.ts";
+import { lockActor, LockScope, txSql, type DataContext, type Viewer } from "./context.ts";
 import type { Sql } from "postgres";
 import { reservePublicId } from "./public-ids.ts";
 import { rootPostIdSql } from "./thread.ts";
@@ -1042,6 +1042,7 @@ export async function markAllNotificationsRead(
 ): Promise<number[]> {
   const viewerId = ctx.viewer.id;
   if (viewerId == null) return [];
+  await lockActor(ctx, LockScope.notificationReads, viewerId);
 
   const updated = await ctx.tx
     .update(notifications)
@@ -1089,6 +1090,7 @@ export async function markNotificationsRead(
   const viewerId = ctx.viewer.id;
   const unique = [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0);
   if (viewerId == null || unique.length === 0) return { marked: [], known: [] };
+  await lockActor(ctx, LockScope.notificationReads, viewerId);
 
   const known = await ctx.tx
     .select({ id: notifications.id })
@@ -1132,6 +1134,8 @@ export async function markThreadNotificationsRead(
 ): Promise<number[]> {
   const viewerId = ctx.viewer.id;
   if (viewerId == null) return [];
+  // Serialised with the bell's own mark-read calls: THETA-APP-6Y/7G (LockScope).
+  await lockActor(ctx, LockScope.notificationReads, viewerId);
 
   const about =
     "postId" in target

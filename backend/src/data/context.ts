@@ -279,6 +279,13 @@ export const LockScope = {
   groupCreation: 1,
   /** Storing a first two-step factor and turning two-step on (OSO-2224): one setup at a time per account. */
   twoStepSetup: 2,
+  /**
+   * Marking one's own notifications read (Sentry THETA-APP-6Y/7G). Opening a
+   * post sends `{postId}` while the bell sends `{ids}` or `{all}` for the same
+   * rows; two UPDATEs over overlapping rows, each locking in its own scan
+   * order, deadlocked. One at a time per member; members never wait on each other.
+   */
+  notificationReads: 3,
 } as const satisfies Record<string, number>;
 
 export type LockScopeId = (typeof LockScope)[keyof typeof LockScope];
