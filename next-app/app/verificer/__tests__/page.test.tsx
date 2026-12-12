@@ -233,7 +233,7 @@ describe("/verificer, where it goes on to", () => {
 });
 
 /**
- * "Vis bekræftet navn": MitID for the confirmed name (`?formaal=navn`, carried
+ * "Verificér dig med navn": MitID for the confirmed name (`?formaal=navn`, carried
  * through the redirect in sessionStorage). The id token buys an offer of the
  * name's words for the picker, never a verification.
  */
