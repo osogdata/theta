@@ -16,7 +16,6 @@ import { bodyLinks, openLink, previewLink } from "../post/blocks";
 import { shortLinkText, stripTrackers } from "../../../next-app/lib/linkText";
 import { useLinkPreview, useSelfId } from "../post/hooks";
 import { authorLabel as postAuthorLabel } from "../post/Author";
-import { NameBadge } from "../profile/MitidBadge";
 import { faceAt, ReactionChips, type BarFrame } from "../post/Reactions";
 import { Lightbox } from "../post/Lightbox";
 import { LinkPreviewCard, describe } from "../post/LinkPreviewCard";
@@ -670,20 +669,17 @@ export const MessageBubble = memo(function MessageBubble(p: Props) {
   return (
     <View style={{ paddingTop: gap }}>
       {p.showName && (
-        <View style={styles.nameRow}>
-          <Text style={[styles.name, { color: t.muted }]}>
-            {!message.author && message.importedAuthorName ? (
-              // The Messenger name, and "· importeret" quieter after it (OSO-1016), as on the web.
-              <>
-                {message.importedAuthorName}
-                <Text style={{ color: t.subtle }}> · {tm.imported}</Text>
-              </>
-            ) : (
-              authorLabel(message, locale)
-            )}
-          </Text>
-          {message.author?.nameVerified && <NameBadge size={12} />}
-        </View>
+        <Text style={[styles.name, { color: t.muted }]}>
+          {!message.author && message.importedAuthorName ? (
+            // The Messenger name, and "· importeret" quieter after it (OSO-1016), as on the web.
+            <>
+              {message.importedAuthorName}
+              <Text style={{ color: t.subtle }}> · {tm.imported}</Text>
+            </>
+          ) : (
+            authorLabel(message, locale)
+          )}
+        </Text>
       )}
       <View style={[styles.line, mine ? styles.lineMine : styles.lineTheirs]}>
         {!mine && !post && <View style={styles.avatarSlot}>{p.showAvatar && <Avatar user={message.author} size={28} />}</View>}
@@ -765,8 +761,7 @@ const styles = StyleSheet.create({
   bubble: { paddingHorizontal: 13, paddingVertical: 8, overflow: "hidden" },
   text: { fontSize: 16, lineHeight: 21 },
   jumbo: { fontSize: 44, lineHeight: 52, paddingHorizontal: 2 },
-  nameRow: { flexDirection: "row", alignItems: "center", gap: 4, marginLeft: 60, marginBottom: 2 },
-  name: { fontSize: 12, flexShrink: 1 },
+  name: { fontSize: 12, marginLeft: 60, marginBottom: 2 },
   // The reply's bubble overlaps the quote's foot by 8 (the body's gap is 4); its
   // padding leaves the words clear of it.
   quoteWrap: { maxWidth: "100%", marginBottom: -12 },
