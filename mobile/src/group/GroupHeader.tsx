@@ -1,5 +1,5 @@
 import { useIsFocused, useLocalSearchParams } from "expo-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
 import { useEffect, useRef, useState } from "react";
@@ -145,7 +145,15 @@ export function GroupHeader({
   const isPending = status === "pending";
   // The web's GroupHeader: `?invitation=` from an open link's "Besøg gruppen først".
   const { invitation } = useLocalSearchParams<{ invitation?: string }>();
-  const fromInvitation = !!invitation && !group.viewerMembership && group.can.join;
+  // Only an invitation to THIS group, as on the web.
+  const invitationLink = useQuery({
+    queryKey: ["invite-link-token", invitation ?? ""],
+    queryFn: async () => (await api.publicInviteLink(invitation!)).data,
+    enabled: !!invitation && !group.viewerMembership,
+    retry: false,
+    staleTime: 60_000,
+  });
+  const fromInvitation = !!invitation && invitationLink.data?.groupId === group.id && !group.viewerMembership && group.can.join;
   const isPrivate = group.privacyLevel !== "public_group";
   const facepileQuery = useFacepile(slug, group.can.readContent);
   const facepile = facepileQuery.data ?? [];

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import type { Group } from "@theta/api-client";
 import { useJoinGroup, useV1Members, flatMembers } from "@/lib/hooks/useMembers";
+import { usePublicInviteLink } from "@/lib/hooks/useInvites";
 import { useUpdateGroup } from "@/lib/hooks/useGroups";
 import { useUpload } from "@/lib/hooks/useUpload";
 import { useCurrentUser } from "@/lib/hooks/useCurrentUser";
@@ -231,7 +232,10 @@ export function GroupHeader({ group }: { group: Group }) {
    * Bliv medlem's place: "Tilbage til invitationen".
    */
   const invitation = useSearchParams()?.get("invitation") ?? null;
-  const fromInvitation = !!invitation && !group.viewerMembership && (group.can.join || signedOut);
+  // Only an invitation to THIS group: the page it came from has it cached.
+  const invitationLink = usePublicInviteLink(invitation);
+  const fromInvitation =
+    !!invitation && invitationLink.data?.groupId === group.id && !group.viewerMembership && (group.can.join || signedOut);
 
   const isPrivate = group.privacyLevel === "private_group" || group.privacyLevel === "secret_group";
   /**
@@ -578,6 +582,8 @@ export function GroupHeader({ group }: { group: Group }) {
         <TabRow id={GROUP_TABS_ID} className="scroll-mt-[calc(3.5rem+1px)]" label={t.groupPages} activeKey={tabRow.current}>
           {tabs.map((tab) => {
             const href = `${basePath}${tab.path}`;
+            // Looking around from an invitation keeps it (2026-12-12).
+            const to = fromInvitation ? `${href}?invitation=${encodeURIComponent(invitation)}` : href;
             // The tapped tab is the current one at once (`useTabRow`).
             const isActive =
               tab.path === ""
@@ -586,7 +592,7 @@ export function GroupHeader({ group }: { group: Group }) {
             return (
               <Fragment key={tab.path}>
                 <Link
-                  href={href}
+                  href={to}
                   scroll={false}
                   onClick={(e) => tabRow.onTabClick(e, href)}
                   data-active={isActive}

@@ -4,6 +4,7 @@ import { ScrollView } from "react-native";
 
 import { useApi } from "../dm/hooks";
 import { FEED_KEY } from "../cachePolicy";
+import { myGroupsKey } from "../groups/hooks";
 import { Sheet } from "../ui/Sheet";
 import { useTheme } from "../ui/theme";
 import { Feather } from "../ui/icons";
@@ -162,7 +163,13 @@ function FeedSwitch({ group }: { group: Group }) {
   const [pending, setPending] = useState<boolean | null>(null);
   const { mutate } = useMutation({
     mutationFn: (hiddenFromFeed: boolean) => api.updateMembership(group.slug, { hiddenFromFeed }),
-    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ["group"] }), qc.invalidateQueries({ queryKey: FEED_KEY })]),
+    onSuccess: () =>
+      Promise.all([
+        // The group documents (`["group", slug]`) only, not their posts and chats.
+        qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "group" && q.queryKey.length === 2 }),
+        qc.invalidateQueries({ queryKey: FEED_KEY }),
+        qc.invalidateQueries({ queryKey: myGroupsKey }),
+      ]),
   });
   const shown = pending ?? !group.viewerMembership?.hiddenFromFeed;
   return (

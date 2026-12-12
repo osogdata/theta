@@ -22,6 +22,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
 }));
+vi.mock("@/lib/hooks/useInvites", () => ({ usePublicInviteLink: () => ({ data: undefined }) }));
 
 const leaveMutateAsync = vi.fn();
 const joinMutate = vi.fn();

@@ -36,9 +36,16 @@ const route = vi.hoisted(() => ({ pathname: "/grupper/test-group" }));
 
 const push = vi.fn();
 const search = vi.hoisted(() => ({ current: "" }));
+/** Which group the `?invitation=` token's link is for. */
+const invitedTo = vi.hoisted(() => ({ groupId: 1 }));
 afterEach(() => {
   search.current = "";
+  invitedTo.groupId = 1;
 });
+vi.mock("@/lib/hooks/useInvites", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/hooks/useInvites")>()),
+  usePublicInviteLink: (token: string | null) => ({ data: token ? { groupId: invitedTo.groupId } : undefined }),
+}));
 vi.mock("next/navigation", () => ({
   usePathname: () => route.pathname,
   useRouter: () => ({ push }),
@@ -787,6 +794,20 @@ describe("GroupHeader — the chat tab and Del gruppen", () => {
     // A member has nothing to go back for.
     render(<GroupHeader group={makeGroup()} />);
     expect(screen.queryByRole("link", { name: "Tilbage til invitationen" })).toBe(null);
+  });
+
+  it("keeps the invitation on the tabs while looking around, and ignores another group's", () => {
+    search.current = "invitation=t0ken";
+    const stranger = makeGroup({ viewerMembership: null, can: { ...makeGroup().can, join: true, leave: false } });
+    render(<GroupHeader group={stranger} />);
+    expect(screen.getByRole("link", { name: "Om" }).getAttribute("href")).toBe("/grupper/test-group/om?invitation=t0ken");
+    cleanup();
+
+    invitedTo.groupId = 99;
+    render(<GroupHeader group={stranger} />);
+    expect(screen.queryByRole("link", { name: "Tilbage til invitationen" })).toBe(null);
+    expect(screen.getByRole("button", { name: "Bliv medlem" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Om" }).getAttribute("href")).toBe("/grupper/test-group/om");
   });
 
   it("offers the open link under Del gruppen to whoever may invite, and to nobody else (2026-12-12)", async () => {

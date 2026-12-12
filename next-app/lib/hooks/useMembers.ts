@@ -11,6 +11,7 @@ import { ThetaError, type components, type Page } from "@theta/api-client";
 import { thetaApi, dataOf, pageOf } from "@/lib/api/theta";
 import { invalidateGroupDocuments } from "@/lib/hooks/useGroupPage";
 import { retryUnlessRefused } from "./queryRetry";
+import { MY_GROUPS_KEY } from "./myGroupsKey";
 import { isJoinHeld, myVerificationKey } from "./useVerification";
 
 /**
@@ -408,6 +409,8 @@ export function useSetHiddenFromFeed(ref: string) {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ["v1", "group"] }),
         queryClient.invalidateQueries({ queryKey: ["v1", "home-feed"] }),
+        // The lists carry it too, and seed a group page's first paint.
+        queryClient.invalidateQueries({ queryKey: MY_GROUPS_KEY }),
       ]),
   });
 }
