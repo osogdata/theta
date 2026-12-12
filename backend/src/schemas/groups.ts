@@ -108,6 +108,13 @@ export const ViewerMembershipSchema = z
     isInherited: z.literal(true).optional(),
     isFavourite: z.boolean(),
     /**
+     * The member took this group out of their home feed (the bell's "Vis i
+     * mit feed"; `PATCH /groups/{ref}/membership`). The group's own page and
+     * its notifications are unchanged. Optional only for the clients'
+     * fixtures; this server always sends it.
+     */
+    hiddenFromFeed: z.boolean().optional(),
+    /**
      * DRAW THE GROUP'S WELCOME GREETING FOR THIS MEMBER — OSO-347.
      *
      * A whole predicate, shipped as one boolean, for the same reason

@@ -99,8 +99,7 @@ export default defineMessages({
           ? "1 person er kommet ind via linket."
           : `${n} personer er kommet ind via linket.`,
     creating: "Opretter...",
-    // The Inviter button and its dialog, and who may invite (2026-12-03).
-    inviteButton: "Inviter",
+    // Del gruppen's "Inviter til gruppen" and its dialog (2026-12-12), and who may invite (2026-12-03).
     inviteToGroup: "Inviter til gruppen",
     whoCanInvite: "Hvem kan invitere til denne gruppe?",
     whoCanInviteHelp: "Vælg hvilken type medlem der kan invitere til gruppen, uden at det kræver godkendelse.",
@@ -282,7 +281,6 @@ export default defineMessages({
           ? "1 person has joined through the link."
           : `${n} people have joined through the link.`,
     creating: "Creating...",
-    inviteButton: "Invite",
     inviteToGroup: "Invite to the group",
     whoCanInvite: "Who can invite people to this group?",
     whoCanInviteHelp: "Choose which members can invite people, who then join without needing approval.",
@@ -466,7 +464,6 @@ export default defineMessages({
           : `${klNum(n, "-t", "-it")} linki atorlugu isersimapput.`,
     creating: "Pilersinneqarpoq...",
     // Not yet through a kl review round (2026-12-03): shown in Danish.
-    inviteButton: "Inviter",
     inviteToGroup: "Inviter til gruppen",
     whoCanInvite: "Hvem kan invitere til denne gruppe?",
     whoCanInviteHelp: "Vælg hvilken type medlem der kan invitere til gruppen, uden at det kræver godkendelse.",
@@ -570,7 +567,7 @@ export default defineMessages({
     "liftSuspension", "liftSuspensionDescription", "membersTitle", "noBotYet",
     "personaPlaceholder", "roleFor", "searchMembersLabel", "tempBanDescription", "tools",
     "toolsHelp",
-    "couldNotSaveInvitePolicy", "inviteButton", "inviteByAdmins", "inviteByAdminsHelp",
+    "couldNotSaveInvitePolicy", "inviteByAdmins", "inviteByAdminsHelp",
     "inviteByMembers", "inviteByMembersHelp", "inviteByModerators", "inviteByModeratorsHelp",
     "inviteToGroup", "recommended", "whoCanInvite", "whoCanInviteHelp",
   ],

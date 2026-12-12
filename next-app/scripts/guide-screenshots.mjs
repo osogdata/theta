@@ -443,17 +443,19 @@ const SHOTS = [
     },
   },
 
-  /* 3. Inviter folk */
+  /* 3. Inviter folk. Since 2026-12-12 through Del gruppen: the guide's steps
+     carry no pictures until these are taken again (guides.ts), and the app's
+     by the runbook. Not yet run against the new menu. */
   {
     id: "inviter-1",
     run: async ({ page, groups }) => {
       await go(page, `/grupper/${groups.a.slug}`);
-      const invite = button(page, "Inviter");
+      const share = button(page, "Del gruppen");
       await capture(page, "inviter-1", {
-        clip: await around([heading(page, GROUP_A), invite], [24, 0, 70, 0]).then((c) => ({ ...c, x: 320, width: 932 })),
-        ring: invite,
-        alt: "Toppen af gruppen Haveklubben på Ahornvej med knappen Inviter.",
-        labels: [GROUP_A, "Inviter"],
+        clip: await around([heading(page, GROUP_A), share], [24, 0, 70, 0]).then((c) => ({ ...c, x: 320, width: 932 })),
+        ring: share,
+        alt: "Toppen af gruppen Haveklubben på Ahornvej med knappen Del.",
+        labels: [GROUP_A, "Del"],
       });
     },
   },
@@ -461,7 +463,8 @@ const SHOTS = [
     id: "inviter-2",
     run: async ({ page, groups }) => {
       await go(page, `/grupper/${groups.a.slug}`);
-      await button(page, "Inviter").click();
+      await button(page, "Del gruppen").click();
+      await page.getByRole("menuitem", { name: "Inviter til gruppen" }).click();
       const dialog = page.getByRole("dialog");
       const make = button(dialog, "Opret link");
       await make.waitFor();
@@ -469,7 +472,7 @@ const SHOTS = [
         clip: await around([dialog], 0),
         ring: make,
         alt: "Vinduet Inviter til gruppen med knappen Opret link under Åbent invitationslink.",
-        labels: ["Inviter til gruppen", "Åbent invitationslink", "Opret link", "Inviter en person"],
+        labels: ["Inviter til gruppen", "Åbent invitationslink", "Opret link"],
       });
     },
   },
@@ -478,7 +481,8 @@ const SHOTS = [
     allowWrites: true,
     run: async ({ page, groups, session }) => {
       await go(page, `/grupper/${groups.a.slug}`);
-      await button(page, "Inviter").click();
+      await button(page, "Del gruppen").click();
+      await page.getByRole("menuitem", { name: "Inviter til gruppen" }).click();
       const dialog = page.getByRole("dialog");
       // A link that was there before the run is somebody's: leave it, and stop (the shot needs "Opret link").
       const before = await api("GET", `/groups/${groups.a.slug}/invite-link`, { token: session.token });
@@ -494,7 +498,7 @@ const SHOTS = [
           ring: copy,
           alt: "Vinduet Inviter til gruppen, efter linket er oprettet, med knapperne Kopiér og QR-kode.",
           hideLinks: true,
-          labels: ["Inviter til gruppen", "Åbent invitationslink", "Kopiér", "QR-kode", "Inviter en person"],
+          labels: ["Inviter til gruppen", "Åbent invitationslink", "Kopiér", "QR-kode"],
         });
       } finally {
         await deleteGroupInviteLink(groups.a, session);
