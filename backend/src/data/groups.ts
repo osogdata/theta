@@ -142,6 +142,8 @@ export interface GroupRow {
   pendingRequestsCount: number;
   pendingSpamReportsCount: number;
   isFavourite: boolean;
+  /** The viewer, a member, took the group out of their home feed (drizzle/0203). */
+  hiddenFromFeed: boolean;
   /** OSO-1524: the viewer follows it (a public group they are not a member of). */
   isFollowing: boolean;
   unreadCount: number;
@@ -470,6 +472,9 @@ function columnsFor(ctx: DataContext) {
 
     isFavourite: sql<boolean>`COALESCE(${memberships.status} = 'active' AND ${memberships.isFavourite}, false)`.as(
       "is_favourite",
+    ),
+    hiddenFromFeed: sql<boolean>`COALESCE(${memberships.status} = 'active' AND ${memberships.hiddenFromFeed}, false)`.as(
+      "hidden_from_feed",
     ),
     isFollowing: (viewerId == null ? sql<boolean>`false` : sql<boolean>`${liveFollowSql(sql`${groups}`, viewerId)}`).as(
       "is_following",
@@ -1448,6 +1453,7 @@ export interface MembershipPatch {
   suspensionReason?: string | null;
   applicationAnswers?: Record<string, string> | null;
   isFavourite?: boolean;
+  hiddenFromFeed?: boolean;
   notifyOnFlags?: boolean;
   lastVisitedAt?: Date;
   welcomeDismissedAt?: Date;
@@ -1547,6 +1553,7 @@ export async function setMembershipPreferences(
   userId: number,
   patch: {
     isFavourite?: boolean;
+    hiddenFromFeed?: boolean;
     notifyOnFlags?: boolean;
     visitedNow?: boolean;
     welcomeDismissedNow?: boolean;
@@ -1554,6 +1561,7 @@ export async function setMembershipPreferences(
 ): Promise<MembershipRow | null> {
   const set: MembershipPatch = {};
   if (patch.isFavourite !== undefined) set.isFavourite = patch.isFavourite;
+  if (patch.hiddenFromFeed !== undefined) set.hiddenFromFeed = patch.hiddenFromFeed;
   if (patch.notifyOnFlags !== undefined) set.notifyOnFlags = patch.notifyOnFlags;
   if (patch.visitedNow) set.lastVisitedAt = new Date();
   /**

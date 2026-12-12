@@ -3,8 +3,10 @@ import { useState } from "react";
 import { ScrollView } from "react-native";
 
 import { useApi } from "../dm/hooks";
+import { FEED_KEY } from "../cachePolicy";
 import { Sheet } from "../ui/Sheet";
 import { useTheme } from "../ui/theme";
+import { Feather } from "../ui/icons";
 import { prefsMutation, rereadPrefsIfLast, useNotificationPrefs } from "../settings/hooks";
 import {
   accountDefaults,
@@ -25,19 +27,29 @@ import { SheetTitle } from "../ui/SheetRow";
 import { Text } from "../ui/Text";
 import { Loader } from "../ui/Loading";
 import type { GroupOverride, NotificationPreferences } from "./api";
+import type { Group } from "../post/types";
 import { useT } from "../i18n";
 import m from "../i18n/messages/group";
 
 /**
  * What this reader hears from one group — the web's bell panel
  * (GroupNotificationBell) and the settings page's per-group dialog, as one
- * body in two places: the group card's Medlem sheet (its drawer, below) and
+ * body in two places: the group card's bell and Medlem sheet (its drawer, below) and
  * Indstillinger → Notifikationer → a group (src/settings/, which adds the
  * dialog's "Kanaler" — the finer per-channel choice the bell leaves out, as
  * on the web). Each change is saved at once (a whole-row PUT);
  * the web dialog's Gem is a web-ism (spec 2026-09-25 §2.4).
  */
-export function GroupNotificationsBody({ group, channels = false }: { group: { id: number; slug: string }; channels?: boolean }) {
+export function GroupNotificationsBody({
+  group,
+  channels = false,
+  feed,
+}: {
+  group: { id: number; slug: string };
+  channels?: boolean;
+  /** The group card's: "Skal gruppen med i dit feed?" too, above Nulstil. */
+  feed?: Group;
+}) {
   const t = useTheme();
   const tm = useT(m);
   const { sayFailed } = useConfirm();
@@ -116,6 +128,7 @@ export function GroupNotificationsBody({ group, channels = false }: { group: { i
             ))}
           </Section>
         ))}
+      {feed && <FeedSwitch group={feed} />}
       {stored?.can.remove && (
         <Section>
           <ButtonRow label={tm.reset} onPress={() => save(INHERIT)} />
@@ -134,14 +147,62 @@ function Question({ children }: { children: string }) {
   );
 }
 
-/** Medlem → Administrer notifikationer: the group's switches in the drawer. */
-export function GroupNotificationsSheet({ group, open, onClose }: { group: { id: number; slug: string }; open: boolean; onClose: () => void }) {
+/**
+ * "SKAL GRUPPEN MED I DIT FEED?" (drizzle/0203): the member's own membership,
+ * not the notification row, so Nulstil leaves it alone. Off takes the group's
+ * posts out of the home feed; the group's page and its notifications stay.
+ */
+function FeedSwitch({ group }: { group: Group }) {
+  const tm = useT(m);
+  const api = useApi();
+  const qc = useQueryClient();
+  const { sayFailed } = useConfirm();
+  // The new position at once, until the group document has the answer:
+  // the mutation settles only once it and the feed are read again.
+  const [pending, setPending] = useState<boolean | null>(null);
+  const { mutate } = useMutation({
+    mutationFn: (hiddenFromFeed: boolean) => api.updateMembership(group.slug, { hiddenFromFeed }),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ["group"] }), qc.invalidateQueries({ queryKey: FEED_KEY })]),
+  });
+  const shown = pending ?? !group.viewerMembership?.hiddenFromFeed;
+  return (
+    <>
+      <Question>{tm.feedQuestion}</Question>
+      <Section>
+        <SwitchRow
+          label={tm.feedLabel}
+          value={shown}
+          onChange={(show) => {
+            setPending(show);
+            mutate(!show, { onError: () => sayFailed(tm.settingNotSaved), onSettled: () => setPending(null) });
+          }}
+        />
+      </Section>
+    </>
+  );
+}
+
+/**
+ * The group header's bell: struck through when the group is lydløs (all four
+ * switches off), as on the web — the line says it in every colour mode. Plain
+ * until the document has loaded, rather than guessing.
+ */
+export function GroupBellIcon({ group }: { group: { id: number; slug: string } }) {
+  const t = useTheme();
+  const prefs = useNotificationPrefs();
+  const stored = prefs.data?.groupOverrides.find((o) => o.groupId === group.id || o.group?.slug === group.slug);
+  const muted = !!prefs.data && summaryOf(draftFrom(stored), accountDefaults(prefs.data)) === "lydloes";
+  return <Feather name={muted ? "bell-off" : "bell"} size={18} color={t.text} />;
+}
+
+/** The group card's bell, and Medlem → Administrer notifikationer: the group's switches in the drawer. */
+export function GroupNotificationsSheet({ group, open, onClose }: { group: Group; open: boolean; onClose: () => void }) {
   const tm = useT(m);
   return (
     <Sheet open={open} onClose={onClose} maxHeightRatio={0.85}>
       <ScrollView keyboardShouldPersistTaps="handled">
         <SheetTitle>{tm.notificationsFromGroup}</SheetTitle>
-        {open && <GroupNotificationsBody group={group} />}
+        {open && <GroupNotificationsBody group={group} feed={group} />}
       </ScrollView>
     </Sheet>
   );

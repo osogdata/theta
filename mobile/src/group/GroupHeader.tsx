@@ -1,4 +1,4 @@
-import { useIsFocused } from "expo-router";
+import { useIsFocused, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
@@ -28,7 +28,8 @@ import { KeepColours } from "../ui/KeepColours";
 import { SheetDivider, SheetRow, SheetRows, SheetTitle } from "../ui/SheetRow";
 import { Text } from "../ui/Text";
 import { useLook } from "../settings/appearance";
-import { GroupNotificationsSheet } from "./GroupNotifications";
+import { GroupBellIcon, GroupNotificationsSheet } from "./GroupNotifications";
+import { InviteSheet } from "./invite";
 import { useNotificationPrefs, useSettingsPush } from "../settings/hooks";
 import { useFacepile, useMembershipRefresh } from "./hooks";
 import { groupPath, listNames, nearestAncestor, spokenPath } from "./subgroups";
@@ -41,10 +42,10 @@ import { useLocale, useT } from "../i18n";
 import m from "../i18n/messages/group";
 import searchMessages from "../i18n/messages/search";
 import groupsMessages from "../i18n/messages/groups";
+import webAdmin from "../../../next-app/lib/i18n/messages/groupsAdmin2";
+import webGroupHeader from "../../../next-app/lib/i18n/messages/cGroupHeader";
 import common from "../i18n/messages/common";
 import postMessages from "../i18n/messages/post";
-import webAdmin from "../../../next-app/lib/i18n/messages/groupsAdmin2";
-import { InviteSheet } from "./invite";
 import { share } from "./share";
 import { useOpenReport } from "../report/openReport";
 import groupReportMessages from "../i18n/messages/groupReport";
@@ -118,10 +119,11 @@ export function GroupHeader({
   const t = useTheme();
   const locale = useLocale();
   const tm = useT(m);
+  const tw = useT(webAdmin);
+  const twh = useT(webGroupHeader);
   const tc = useT(common);
   const tg = useT(groupsMessages);
   const tp = useT(postMessages);
-  const tw = useT(webAdmin);
   const ts = useT(searchMessages);
   const tcv = useT(coverMessages);
   const tr = useT(groupReportMessages);
@@ -141,6 +143,9 @@ export function GroupHeader({
   const direct = invited || inherited;
   const isMember = status === "active" && !inherited;
   const isPending = status === "pending";
+  // The web's GroupHeader: `?invitation=` from an open link's "Besøg gruppen først".
+  const { invitation } = useLocalSearchParams<{ invitation?: string }>();
+  const fromInvitation = !!invitation && !group.viewerMembership && group.can.join;
   const isPrivate = group.privacyLevel !== "public_group";
   const facepileQuery = useFacepile(slug, group.can.readContent);
   const facepile = facepileQuery.data ?? [];
@@ -153,8 +158,8 @@ export function GroupHeader({
   // so the first frame already has its faces.
   const screen = useWindowDimensions();
   const [measuredRoom, setFacesRoom] = useState<number | null>(null);
-  // Medlem, with its word, and two pictures (OSO-1818).
-  const buttonsWidth = isMember ? MEMBER_BUTTON + 2 * BUTTON + 3 * BUTTON_GAP : 0;
+  // Medlem, with its word (OSO-1818), and three pictures: the bell, Del and Søg.
+  const buttonsWidth = isMember ? MEMBER_BUTTON + 3 * BUTTON + 4 * BUTTON_GAP : 0;
   const facesRoom =
     measuredRoom ??
     screen.width - 2 * (CARD_INSET + GUTTER + StyleSheet.hairlineWidth) - buttonsWidth;
@@ -275,31 +280,32 @@ export function GroupHeader({
 
   /**
    * Del link til gruppe: the group page's own address, for every member, in a
-   * sheet like a post's Del — as the web does (OSO-958). Inviting is the
-   * Inviter button's (2026-12-03), not this sheet's.
+   * sheet like a post's Del — as the web does (OSO-958). It is also how a
+   * member invites: the Inviter button went (2026-12-12), and whoever the
+   * group lets invite finds the open link and QR code here, under a line.
    */
   const groupUrl = `${THETA_URL}/grupper/${encodeURIComponent(slug)}`;
   const [sharing, setSharing] = useState(false);
+  const [inviting, setInviting] = useState(false);
   const fromShareSheet = (then: () => void) => {
     setSharing(false);
     then();
   };
-  // Inviter (2026-12-03): the group's open link and "Inviter en person", in a
-  // sheet, for whoever the group lets invite (`can.invite`) — admins too.
-  // "Inviter til Theta med denne gruppe" left the share sheet with it.
-  const canInvite = !!group.can.invite;
-  const [inviting, setInviting] = useState(false);
 
   /**
-   * A member's buttons (the web's CARD_ACTIONS_ROW): Medlem, Del link til
-   * gruppe and Søg i gruppen. OSO-1818: Medlem says its word, and the bell
-   * went into its sheet as "Administrer notifikationer", beside Forlad
-   * gruppen, where people looked for both.
+   * A member's buttons (the web's CARD_ACTIONS_ROW): Medlem, the bell, Del
+   * link til gruppe and Søg i gruppen. OSO-1818: Medlem says its word, and
+   * its sheet holds "Administrer notifikationer" beside Forlad gruppen, where
+   * people looked for both; the bell is back on the card too (2026-12-12).
    */
   const memberButtons = (
     <View style={styles.iconRow}>
                   {/* Also for a member who may not leave: Anmeld gruppe is here (OSO-1527). */}
                   <MemberButton label={tm.memberButton} a11yLabel={tm.membership} busy={busy === "leave"} onPress={() => setSheet(true)} />
+                  {/* The group's notifications, and whether it is in the home feed. */}
+                  <IconButton label={tm.notificationsFromGroup} onPress={() => setNotifications(true)}>
+                    <GroupBellIcon group={group} />
+                  </IconButton>
                   <IconButton label={tm.shareGroup} onPress={() => setSharing(true)}>
                     {/* The phone's own share picture (Figma, OSO-1818). */}
                     <Ionicons name={Platform.OS === "ios" ? "share-outline" : "share-social-outline"} size={18} color={t.text} />
@@ -433,19 +439,7 @@ export function GroupHeader({
                 )}
               </View>
 
-              {isMember && !canInvite && memberButtons}
-            </View>
-          )}
-
-          {/* Inviter (2026-12-03): whoever may invite gets the button, with the
-              member's small buttons beside it on a row of their own — as the
-              web's phone layout, where Inviter takes what the icons leave. */}
-          {isMember && canInvite && (
-            <View style={[styles.iconRow, { marginTop: 12 }]}>
-              <View style={{ flex: 1 }}>
-                <HeaderButton t={t} primary slim icon="add" label={tw.inviteButton} onPress={() => setInviting(true)} />
-              </View>
-              {memberButtons}
+              {isMember && memberButtons}
             </View>
           )}
 
@@ -457,6 +451,15 @@ export function GroupHeader({
               ) : heldHere ? (
                 // The join is kept until the person is verified (OSO-1577): the status, and the way to get there.
                 <HeaderButton t={t} label={tv.heldButton} icon="time-outline" warn onPress={() => openVerificationSheet({ heldGroup: group.name })} />
+              ) : fromInvitation ? (
+                // Here from an invitation's "Besøg gruppen først" (2026-12-12): the way in is the invitation, as on the web.
+                <HeaderButton
+                  t={t}
+                  primary
+                  label={twh.backToInvitation}
+                  a11yHint={twh.youAreInvited}
+                  onPress={() => openPath(`/invitationer/link/${encodeURIComponent(invitation!)}`)}
+                />
               ) : group.can.join ? (
                 <>
                   {/* OSO-1353: an invited person joins straight in, no questions asked. */}
@@ -552,8 +555,6 @@ export function GroupHeader({
         </SheetRows>
       </Sheet>
 
-      {isMember && canInvite && <InviteSheet group={group} open={inviting} onClose={() => setInviting(false)} />}
-
       {isMember && <GroupNotificationsSheet group={group} open={notifications} onClose={() => setNotifications(false)} />}
 
       {isMember && (
@@ -571,8 +572,16 @@ export function GroupHeader({
               />
               <SheetRow icon="messages" label={tp.sendAsMessage} onPress={() => fromShareSheet(() => openPath(`/beskeder/ny?link=${encodeURIComponent(groupUrl)}`))} />
               <SheetRow icon="share-outline" label={tp.moreShareOptions} onPress={() => fromShareSheet(() => void share(groupUrl, group.name))} />
+              {/* The open link and its QR code, for whoever the group lets invite (2026-12-12). */}
+              {group.can.invite && (
+                <>
+                  <SheetDivider />
+                  <SheetRow icon="person-add-outline" label={tw.inviteToGroup} onPress={() => fromShareSheet(() => setInviting(true))} />
+                </>
+              )}
             </SheetRows>
           </Sheet>
+          {group.can.invite && <InviteSheet group={group} open={inviting} onClose={() => setInviting(false)} />}
         </>
       )}
     </View>
@@ -619,7 +628,6 @@ function HeaderButton({
   badge = 0,
   a11yLabel,
   a11yHint,
-  slim,
 }: {
   t: Theme;
   /** Absent for an icon-only button, which then needs `a11yLabel`. */
@@ -635,8 +643,6 @@ function HeaderButton({
   badge?: number;
   a11yLabel?: string;
   a11yHint?: string;
-  /** As tall as the icon buttons on its row (ui/IconButton, 36), its reach still 44. */
-  slim?: boolean;
 }) {
   const tm = useT(m);
   // A primary button (Bliv medlem …) is the filled button's pair, as ui/Button's primary.
@@ -652,8 +658,7 @@ function HeaderButton({
       accessibilityLabel={a11yLabel ?? (chevron && label ? tm.moreChoices(label) : label)}
       accessibilityHint={a11yHint}
       accessibilityState={{ busy: !!busy, disabled: !!disabled }}
-      hitSlop={slim ? { top: 4, bottom: 4 } : undefined}
-      style={({ pressed }) => [styles.button, slim && styles.slim, { backgroundColor: bg, opacity: disabled ? 0.5 : pressed ? 0.8 : 1 }]}
+      style={({ pressed }) => [styles.button, { backgroundColor: bg, opacity: disabled ? 0.5 : pressed ? 0.8 : 1 }]}
     >
       {busy ? <ActivityIndicator size="small" color={fg} /> : icon && <Ionicons name={icon} size={17} color={fg} />}
       {label ? (
@@ -696,7 +701,6 @@ const styles = StyleSheet.create({
   faceSlot: { width: 32, height: 32, borderRadius: 16 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
   button: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 10 },
-  slim: { minHeight: 36, borderRadius: 8 },
   memberButton: { flexDirection: "row", alignItems: "center", gap: 4, height: 36, paddingLeft: 12, paddingRight: 16, borderRadius: 8, borderWidth: 1 },
   badge: { minWidth: 20, minHeight: 20, borderRadius: 999, paddingHorizontal: 5, alignItems: "center", justifyContent: "center" },
   badgeText: { fontSize: 12, fontWeight: "600" },

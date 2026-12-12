@@ -199,6 +199,17 @@ function InviteLinkContent() {
           )}
         </div>
       )}
+
+      {/* A public group can be read before joining (2026-12-12). The group page
+          carries the token, so its way in leads back here (GroupHeader). */}
+      {link.groupPrivacyLevel === "public_group" && (
+        <Link
+          href={`/grupper/${groupSlug}?invitation=${encodeURIComponent(token)}`}
+          className="self-center text-sm font-medium text-primary hover:underline"
+        >
+          {t.visitGroupFirst}
+        </Link>
+      )}
     </InvitationShell>
   );
 }

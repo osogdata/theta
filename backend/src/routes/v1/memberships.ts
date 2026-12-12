@@ -565,7 +565,7 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
     unverified: "allowed",
     visibility: groupExists,
     summary:
-      "Mine indstillinger for gruppen: favorit, flag-notifikationer, besøgt, velkomsthilsen.",
+      "Mine indstillinger for gruppen: favorit, i mit feed, flag-notifikationer, besøgt, velkomsthilsen.",
     description:
       "Three legacy verbs merge here (§2.14): `PUT …/favourite` (a TOGGLE " +
       "with no body — two tabs toggling twice left it in whichever state the " +
@@ -606,6 +606,7 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
           user.id,
           {
             ...(body.isFavourite !== undefined ? { isFavourite: body.isFavourite } : {}),
+            ...(body.hiddenFromFeed !== undefined ? { hiddenFromFeed: body.hiddenFromFeed } : {}),
             ...(body.notifyOnFlags !== undefined
               ? { notifyOnFlags: body.notifyOnFlags }
               : {}),

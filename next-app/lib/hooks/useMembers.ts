@@ -393,6 +393,26 @@ export function useMemberActions(ref: string) {
 }
 
 /**
+ * "Skal gruppen med i dit feed?" (the bell, drizzle/0203). Settles only once
+ * the group document and the home feed are read again, so the switch the
+ * caller holds until then never flicks back to the old answer.
+ */
+export function useSetHiddenFromFeed(ref: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (hiddenFromFeed: boolean) =>
+      thetaApi.http
+        .PATCH("/groups/{ref}/membership", { params: { path: { ref } }, body: { hiddenFromFeed } })
+        .then(dataOf<Membership>),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["v1", "group"] }),
+        queryClient.invalidateQueries({ queryKey: ["v1", "home-feed"] }),
+      ]),
+  });
+}
+
+/**
  * The favourite star, for a list that shows many groups at once.
  *
  * `useUpdateMembership` is bound to one ref; the sidebars star whichever row

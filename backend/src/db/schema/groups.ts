@@ -293,6 +293,12 @@ export const memberships = pgTable(
     welcomeDismissedAt: ts(),
     isFavourite: boolean().notNull().default(false),
     /**
+     * The member took this group out of their home feed (drizzle/0203), from
+     * the group header's bell. The group's own page is unchanged, and so are
+     * its notifications: those are the bell's other switches.
+     */
+    hiddenFromFeed: boolean().notNull().default(false),
+    /**
      * Where the member put this group in their side menu, 1 = top (drizzle
      * 0085). NULL until they first reorder, and for a group joined since —
      * which is how a new group lands at the bottom. Read by `?sort=personal`

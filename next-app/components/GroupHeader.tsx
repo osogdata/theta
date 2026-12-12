@@ -3,7 +3,7 @@
 import { Fragment, useState, useCallback, type ReactNode } from "react";
 import { memberCountLabel } from "@/lib/counts";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import type { Group } from "@theta/api-client";
 import { useJoinGroup, useV1Members, flatMembers } from "@/lib/hooks/useMembers";
 import { useUpdateGroup } from "@/lib/hooks/useGroups";
@@ -11,13 +11,12 @@ import { useUpload } from "@/lib/hooks/useUpload";
 import { useCurrentUser } from "@/lib/hooks/useCurrentUser";
 import { loginHref } from "@/lib/loginHref";
 import { Facepile } from "./Facepile";
-import { GROUP_ICON_BUTTON, GroupNotificationsDialog } from "./GroupNotificationBell";
+import { GROUP_ICON_BUTTON, GroupNotificationBell, GroupNotificationsDialog } from "./GroupNotificationBell";
 import { GroupParentLink, GroupTopRow } from "./GroupTopRow";
 import { CARD_ACTIONS_ROW } from "./groupCardLayout";
 import { ShareIcon } from "./HeaderIcons";
 import { Notice, useNotice } from "./Notice";
 import { GroupInviteDialog } from "./GroupInvite";
-import { Button } from "./ui/Button";
 import { ActionMenu, ActionMenuItem, ActionMenuNote, ActionMenuSeparator } from "./ui/ActionMenu";
 import { SendPostDialog } from "./SendPostDialog";
 import { usePageOrDialog } from "@/lib/hooks/usePageOrDialog";
@@ -225,6 +224,14 @@ export function GroupHeader({ group }: { group: Group }) {
   // viewer's cookie. So the first paint already knows, where `/me` is still
   // pending; nobody sees the sign-in arm and its hint swapped out (OSO-1101).
   const signedOut = !group.viewerMembership && !group.can.join;
+  /**
+   * "BESØG GRUPPEN FØRST" (2026-12-12): an open link's page sends a stranger
+   * here with `?invitation=<token>`. Their way in is still the invitation,
+   * which lets them straight in and counts for whoever shared it, so it takes
+   * Bliv medlem's place: "Tilbage til invitationen".
+   */
+  const invitation = useSearchParams()?.get("invitation") ?? null;
+  const fromInvitation = !!invitation && !group.viewerMembership && (group.can.join || signedOut);
 
   const isPrivate = group.privacyLevel === "private_group" || group.privacyLevel === "secret_group";
   /**
@@ -368,7 +375,7 @@ export function GroupHeader({ group }: { group: Group }) {
         )}
       </div>
 
-      {/* THE CARD'S BUTTONS — Inviter, Medlem and Del gruppen (or, not yet a
+      {/* THE CARD'S BUTTONS — Medlem, the bell and Del gruppen (or, not yet a
           member, the way in) — in ONE row at the right: on a phone under the
           faces, on a computer level with the group's name. One row in the
           markup, placed by `CARD_ACTIONS_ROW`, so there is one of each button. */}
@@ -384,13 +391,17 @@ export function GroupHeader({ group }: { group: Group }) {
         </div>
 
         {isMember && (
-          // With Inviter, the row is the card's width on a phone and Inviter takes what is left.
           // Wraps: at the largest text size on a narrow phone, Del goes under the others rather than off the card.
-          <div className={cn(CARD_ACTIONS_ROW, "flex-wrap gap-1", group.can.invite && "self-stretch lg:self-start")}>
-            {group.can.invite && <InviteButton group={group} />}
-            {/* OSO-1818: the bell went into this button's menu, as
-                "Administrer notifikationer", beside Forlad gruppen. */}
+          // No Inviter (2026-12-12): its open link is Del gruppen's "Inviter til gruppen" now.
+          <div className={cn(CARD_ACTIONS_ROW, "flex-wrap gap-1")}>
             <MembershipButton group={group} />
+            {/* The bell, back on its own: the group's notifications, and whether it is in the home feed. */}
+            <GroupNotificationBell
+              groupId={group.id}
+              groupSlug={group.slug}
+              hiddenFromFeed={group.viewerMembership?.hiddenFromFeed ?? false}
+              className="h-11"
+            />
             <ShareGroupButton group={group} />
           </div>
         )}
@@ -443,7 +454,7 @@ export function GroupHeader({ group }: { group: Group }) {
         {!isMember && !needsVerification && (
           /* Signed out, the hint makes this column taller than the name: it
              spans the Facepile's row too, so that row is not pushed down. */
-          <div className={cn(CARD_ACTIONS_ROW, "flex-wrap", signedOut && "lg:row-span-2")}>
+          <div className={cn(CARD_ACTIONS_ROW, "flex-wrap", (signedOut || fromInvitation) && "lg:row-span-2")}>
             {isPending ? (
               /* The status IS the way out when there is one: pressing
                  "Anmodning sendt" asks whether to withdraw it. Without
@@ -465,6 +476,16 @@ export function GroupHeader({ group }: { group: Group }) {
               </button>
             ) : group.can.join && (joinHeld || joinKept) ? (
               <HeldJoinStatus fresh={joinHeld} className="max-w-[16rem] self-center text-right text-sm font-medium text-muted-foreground" />
+            ) : fromInvitation ? (
+              <div className="flex flex-col items-end gap-1">
+                <Link
+                  href={`/invitationer/link/${encodeURIComponent(invitation)}`}
+                  className={`px-4 py-2 text-sm font-medium bg-primary-solid ${BUTTON_EDGE} text-primary-solid-foreground rounded-lg hover:bg-primary-solid-hover transition-colors`}
+                >
+                  {t.backToInvitation}
+                </Link>
+                <p className="max-w-[16rem] text-right text-xs text-subtle-foreground">{t.youAreInvited}</p>
+              </div>
             ) : group.can.join ? (
               /* `can.join` IS THE SERVER'S VERDICT (D11): not for a signed-out
                  visitor, nor a banned one. */
@@ -613,29 +634,6 @@ export function GroupHeader({ group }: { group: Group }) {
 }
 
 /**
- * INVITER (2026-12-03): for everybody the group lets invite (`can.invite`,
- * drizzle/0177) — every member of a public group; in a private or hidden one,
- * whoever its "Hvem kan invitere" names. Opens "Inviter til gruppen": the open
- * link and inviting a person. It replaced the share menu's "Åbent
- * invitationslink" and "Inviter til Theta med denne gruppe".
- */
-function InviteButton({ group }: { group: Group }) {
-  const t = useT(groupsAdmin2Messages);
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button type="button" className="h-11 flex-1 lg:flex-none" onClick={() => setOpen(true)}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <path d="M5 12h14M12 5v14" />
-        </svg>
-        {t.inviteButton}
-      </Button>
-      {open && <GroupInviteDialog group={group} onClose={() => setOpen(false)} />}
-    </>
-  );
-}
-
-/**
  * A MEMBER'S BUTTONS, 44px tall as Figma's Button/Medium (OSO-1818): the
  * framed white button with its picture and its word.
  */
@@ -675,8 +673,7 @@ function MembershipButton({ group }: { group: Group }) {
   // the click, the dialog opened with a loading circle and grew when they came.
   useNotificationPreferences();
   return (
-    // With Inviter, it shares the phone's row with it (`flex-1`); at `lg` it is its own width.
-    <div className="relative flex-1 lg:flex-none">
+    <div className="relative">
       <ActionMenu
         label={t.memberButton}
         className="w-full"
@@ -742,7 +739,12 @@ function MembershipButton({ group }: { group: Group }) {
       {flow.dialog}
       {report.dialog}
       {notifications && (
-        <GroupNotificationsDialog groupId={group.id} groupSlug={group.slug} onClose={() => setNotifications(false)} />
+        <GroupNotificationsDialog
+          groupId={group.id}
+          groupSlug={group.slug}
+          hiddenFromFeed={group.viewerMembership?.hiddenFromFeed ?? false}
+          onClose={() => setNotifications(false)}
+        />
       )}
     </div>
   );
@@ -817,13 +819,16 @@ function GroupMoreMenu({ group }: { group: Group }) {
  * DEL GRUPPEN — the group page's own address, in a menu like the
  * post's Del (OSO-958: a person-plus that shared an admin's invitation link
  * read as "add a person"): copy it, send it as a message, or the device's
- * share sheet. Every member. Inviting somebody IN is the Inviter button beside
- * it (2026-12-03), which took this menu's "Åbent invitationslink" and "Inviter
- * til Theta med denne gruppe" away. Built as the sidebar's "Del link til
+ * share sheet. Every member. It is also how a member invites somebody: the
+ * Inviter button beside it went (2026-12-12), and whoever the group lets
+ * invite (`can.invite`) finds the open link and its QR code here, under a
+ * line, as "Inviter til gruppen". Built as the sidebar's "Del link til
  * gruppe" builds it.
  */
 function ShareGroupButton({ group }: { group: Group }) {
   const tg = useT(groupMessages);
+  const ti = useT(groupsAdmin2Messages);
+  const [inviting, setInviting] = useState(false);
   const tp = useT(postMessages);
   const ts = useT(shareMessages);
   const tc = useT(commonMessages);
@@ -870,6 +875,12 @@ function ShareGroupButton({ group }: { group: Group }) {
             <span className="text-xs">{tg.hiddenLinkNote}</span>
           </ActionMenuNote>
         )}
+        {group.can.invite && (
+          <>
+            <ActionMenuSeparator />
+            <ActionMenuItem onSelect={() => setInviting(true)}>{ti.inviteToGroup}</ActionMenuItem>
+          </>
+        )}
       </ActionMenu>
       {/* To anyone you may write to: a group's page opens for anybody, behind its join wall. */}
       {sending.open && (
@@ -883,6 +894,7 @@ function ShareGroupButton({ group }: { group: Group }) {
           }}
         />
       )}
+      {inviting && <GroupInviteDialog group={group} onClose={() => setInviting(false)} />}
       <Notice notice={notice} />
     </div>
   );

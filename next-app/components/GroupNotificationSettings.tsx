@@ -4,7 +4,9 @@ import type {
   GroupNotificationOverride,
   NotificationPreferences,
 } from "@/lib/api/notification-preferences";
+import { useState, type ReactNode } from "react";
 import { Switch as UiSwitch } from "@/components/ui/Switch";
+import { useSetHiddenFromFeed } from "@/lib/hooks/useMembers";
 import { useT } from "@/lib/i18n/client";
 import type { Locale } from "@/lib/i18n/core";
 import m from "@/lib/i18n/messages/cGroupNotifications";
@@ -311,6 +313,7 @@ export function GroupNotificationSettings({
   onReset,
   disabled,
   idPrefix = "gruppe-notif",
+  feed,
 }: {
   draft: GroupOverrideDraft;
   defaults: AccountDefaults;
@@ -323,6 +326,8 @@ export function GroupNotificationSettings({
   disabled?: boolean;
   /** Distinguishes the two surfaces' `aria-describedby` ids on one page. */
   idPrefix?: string;
+  /** The bell's "Skal gruppen med i dit feed?" (`GroupFeedSwitch`), above Nulstil. */
+  feed?: ReactNode;
 }) {
   const t = useT(m);
   const resolved = resolveDraft(draft, defaults);
@@ -379,6 +384,8 @@ export function GroupNotificationSettings({
         />
       </div>
 
+      {feed}
+
       {onReset && (
         <button
           type="button"
@@ -388,6 +395,47 @@ export function GroupNotificationSettings({
         >
           {t.reset}
         </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * "SKAL GRUPPEN MED I DIT FEED?" (drizzle/0203): the member's own membership,
+ * not the notification row, so Nulstil leaves it alone. Off takes the group's
+ * posts out of the home feed; the group's page and its notifications stay.
+ */
+export function GroupFeedSwitch({
+  groupSlug,
+  hidden,
+  idPrefix,
+}: {
+  groupSlug: string;
+  hidden: boolean;
+  idPrefix: string;
+}) {
+  const t = useT(m);
+  const save = useSetHiddenFromFeed(groupSlug);
+  // The new position at once, until the group document has the answer.
+  const [pending, setPending] = useState<boolean | null>(null);
+  return (
+    <div role="group" aria-labelledby={`${idPrefix}-feed`} className="border-t border-border pt-3">
+      <p id={`${idPrefix}-feed`} className="text-xs font-normal text-muted-foreground mb-1">
+        {t.feedQuestion}
+      </p>
+      <SwitchRow
+        id={`${idPrefix}-feed-hint`}
+        label={t.toggleFeedLabel}
+        checked={pending ?? !hidden}
+        onChange={(show) => {
+          setPending(show);
+          save.mutate(!show, { onSettled: () => setPending(null) });
+        }}
+      />
+      {save.isError && (
+        <p role="alert" className="text-xs text-destructive">
+          {t.feedNotSaved}
+        </p>
       )}
     </div>
   );
