@@ -14,6 +14,7 @@ import { ConnectingAppNotice, useConnectingApp } from "./ConnectingApp";
 import { GroupNamesBackdrop } from "./GroupNamesBackdrop";
 import { Pitch } from "./Pitch";
 import { safeRedirect } from "./redirect";
+import { afterSignIn } from "@/lib/twoStep";
 
 export default function LoginPage() {
   return (
@@ -177,7 +178,7 @@ function LoginForm() {
             notice={app && <ConnectingAppNotice app={app} />}
             onStepChange={setStep}
             onSignedIn={(fullLoad) => {
-              const to = safeRedirect(searchParams.get("redirect"));
+              const to = afterSignIn(safeRedirect(searchParams.get("redirect")));
               // Replace either way: Back must not return to the form, signed in.
               if (fullLoad) window.location.replace(to);
               else router.replace(to);

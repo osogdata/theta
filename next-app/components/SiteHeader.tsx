@@ -54,6 +54,7 @@ import searchMessages from "@/lib/i18n/messages/search";
 import { errorText } from "@/lib/errors";
 import { isThetaError } from "@theta/api-client";
 import { ThetaMark } from "./ThetaMark";
+import { SETUP_PATH } from "@/lib/twoStep";
 
 /**
  * Routes that carry their OWN Theta mark and must not get the bar's as well.
@@ -68,8 +69,10 @@ import { ThetaMark } from "./ThetaMark";
  * EXCEPT AN INVITATION (2026-12-02): with open sign-up, a personal group
  * invitation, an open group link and a member's personal link stand under the bar, which says who you
  * are signed in as, or offers "Opret konto" and "Log ind" (`InvitationLanding`).
+ *
+ * And turning two-step on (`SETUP_PATH`), drawn as the sign-in steps are.
  */
-const HIDDEN_PATHS = ["/login", "/adgang", "/tilmelding", "/invitationer", "/u/activate-account", "/u/password-reset"];
+const HIDDEN_PATHS = ["/login", "/adgang", "/tilmelding", "/invitationer", "/u/activate-account", "/u/password-reset", SETUP_PATH];
 
 /**
  * `/invitationer/{token}`, `/invitationer/link/{token}`, a group conversation's
@@ -926,7 +929,8 @@ export function SiteHeader() {
                   {/* Admin lives here and nowhere else on a computer — the
                       header's shield went (OSO-1014). Giv feedback is the
                       header's bulb, not a row here. */}
-                  {user.admin && (
+                  {/* Locked staff (OSO-2225) keep the row: /admin says how to unlock. */}
+                  {(user.admin || me?.staffLocked) && (
                     <Link href="/admin" onClick={() => setDropdownOpen(false)} className={MENU_ROW}>
                       <MenuRowIcon>{ADMIN_PATH}</MenuRowIcon>
                       {t.admin}

@@ -19,6 +19,9 @@ import dmInvite from "@/lib/i18n/messages/dmInvite";
 import { conversationsKey } from "@/lib/hooks/useConversations";
 import { shareViewPath } from "@/lib/groupSlug";
 import { safeRedirect } from "@/app/login/redirect";
+import { fetchTwoStep, mitidResetNonce, resetTwoStepWithMitid } from "@/lib/api/twoStep";
+import { forgetResume, markMitidReset, MITID_RESET_PURPOSE, mitidResetUnderWay } from "@/lib/twoStep";
+import { TwoStepResetState, type ResetOutcome } from "./TwoStepResetState";
 import {
   NAME_MITID_HREF,
   NAME_PURPOSE,
@@ -118,6 +121,27 @@ function VerificationFlow() {
   const [nameOffer, setNameOffer] = useState<VerifiedNameOffer | null>(null);
   const [nameMissing, setNameMissing] = useState(false);
   const [completed, setCompleted] = useState<VerificationCompleted | null>(null);
+  const [resetOutcome, setResetOutcome] = useState<ResetOutcome | null>(null);
+
+  /**
+   * A TWO-STEP RESET (OSO-2225, spec D7.2), not a verification: started from
+   * the two-step screen with `?formaal=nulstil-totrin`, remembered for this
+   * tab through the trip to MitID. A visit that starts without it is a
+   * verification, and forgets any reset that was abandoned.
+   */
+  const [resetting] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("formaal") === MITID_RESET_PURPOSE) {
+      markMitidReset(true);
+      return true;
+    }
+    if (!params.has("code") && !params.has("error")) {
+      markMitidReset(false);
+      return false;
+    }
+    return mitidResetUnderWay();
+  });
 
   // Preserve returnTo through the OAuth redirect via sessionStorage.
   // On the initial visit (?return=...) we save it; on the callback (?code=...)
@@ -168,9 +192,22 @@ function VerificationFlow() {
   useEffect(() => {
     if (result) return;
     const hasCode = new URLSearchParams(window.location.search).has("code");
-    if (!hasCode) {
-      loginWithRedirect({ acrValues: "urn:grn:authn:dk:mitid:substantial" });
+    if (hasCode) return;
+    const acrValues = "urn:grn:authn:dk:mitid:substantial";
+    if (!resetting) {
+      loginWithRedirect({ acrValues });
+      return;
     }
+    /**
+     * A RESET'S LOGIN CARRIES THE SESSION'S NONCE: `POST
+     * /two-step/mitid-reset` refuses an id token without it. The SDK puts a
+     * per-call `nonce` into the authorize request as it is (the provider's
+     * prop, when set, wins over it; it neither makes one nor checks the token
+     * for it), so nothing is kept for the way back.
+     */
+    mitidResetNonce()
+      .then((nonce) => loginWithRedirect({ acrValues, nonce }))
+      .catch((err: unknown) => setResetOutcome({ kind: isThetaError(err, "conflict") ? "notPossible" : "failed" }));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -191,9 +228,37 @@ function VerificationFlow() {
       // TODO: this OIDC result handling is a state machine that wants modelling as
       // one reducer rather than status/errorReason set from an effect. Left as-is
       // deliberately: it's the live MitID login path and has no test coverage yet.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (resetting) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setResetOutcome({ kind: "failed" });
+        return;
+      }
       setErrorReason(reason);
       setStatus("error");
+      return;
+    }
+
+    if (result.id_token && resetting) {
+      /** A full session now: what was read as pending is read again, and a kept redeem is pressed again by hand. */
+      const signedIn = (kind: "reset" | "alreadyOff") => {
+        markMitidReset(false);
+        sessionStorage.removeItem("mitid_return");
+        forgetResume();
+        void queryClient.invalidateQueries({ queryKey: meKey });
+        setResetOutcome({ kind });
+      };
+      resetTwoStepWithMitid(result.id_token)
+        .then(() => signedIn("reset"))
+        .catch(async (err: unknown) => {
+          // 422: not this account's MitID, or one that cannot be checked; the server's sentence says which.
+          if (isThetaError(err) && err.status === 422) return setResetOutcome({ kind: "refused", message: err.message });
+          if (isThetaError(err, "conflict")) {
+            // Two 409s: no MitID on the account ("Kontakt os"), or no two-step left to reset (signed in already).
+            const now = await fetchTwoStep().catch(() => null);
+            return now && !now.enabled ? signedIn("alreadyOff") : setResetOutcome({ kind: "notPossible" });
+          }
+          setResetOutcome({ kind: "failed" });
+        });
       return;
     }
 
@@ -244,6 +309,7 @@ function VerificationFlow() {
     }
   }, [result]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  if (resetOutcome) return <TwoStepResetState outcome={resetOutcome} returnTo={returnTo} />;
   if (status === "success" && nameOffer) {
     return <NameStep offer={nameOffer} onDone={() => setNameOffer(null)} />;
   }

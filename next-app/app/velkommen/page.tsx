@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { CenteredCard } from "@/components/CenteredCard";
 import { RecommendedGroups } from "@/components/RecommendedGroups";
 import { GetTheApp } from "@/components/GetTheApp";
@@ -19,6 +20,9 @@ import { useMyVerification, useVerificationGate } from "@/lib/hooks/useVerificat
 import gate from "@/lib/i18n/messages/verificationGate";
 import dmInvite from "@/lib/i18n/messages/dmInvite";
 import explained from "@/lib/i18n/messages/verificationExplained";
+import { TwoStepOffer } from "@/components/TwoStepOffer";
+import { twoStepOffered } from "@/lib/api/twoStep";
+import { useMe } from "@/lib/hooks/useCurrentUser";
 
 /**
  * THE WELCOME SCREEN — OSO-974, spec 2026-10-09 §2.
@@ -34,6 +38,10 @@ import explained from "@/lib/i18n/messages/verificationExplained";
  * is (`useMarkWelcomedOnShow`), so a join here, or coming back from a group
  * page, must not make it vanish or empty under the newcomer: the content is
  * read once and kept (`useWelcome`), and each group row changes in place.
+ *
+ * LAST, "BESKYT DIN KONTO" (decision 7): for an account `Me.twoStepOffer`
+ * names (verified with MitID, so after the MitID card), "Fortsæt" offers
+ * two-step before the feed; "Spring over" puts it off as "Ikke nu" does.
  *
  * The app has its own native screen at the same path (mobile/src/welcome).
  */
@@ -67,6 +75,16 @@ export default function WelcomePage() {
   // OSO-1713: so is the group conversation an invitation link led here for.
   const ti = useT(dmInvite);
   const keptChats = (mine?.heldConversationJoins ?? []).map((held) => held.conversation.name ?? ti.aGroupChat);
+  const { data: me } = useMe();
+  const router = useRouter();
+  const [offering, setOffering] = useState(false);
+  if (offering) {
+    return (
+      <CenteredCard>
+        <TwoStepOffer welcome next="/feed" onSkipped={() => router.push("/feed")} />
+      </CenteredCard>
+    );
+  }
   if (rule?.requiredFrom && !rule.isVerified && !lookingAround) {
     return (
       <CenteredCard>
@@ -139,9 +157,15 @@ export default function WelcomePage() {
         </div>
       </section>
 
-      <Button asChild className="w-full">
-        <Link href="/feed">{t.continue}</Link>
-      </Button>
+      {twoStepOffered(me) ? (
+        <Button type="button" className="w-full" onClick={() => setOffering(true)}>
+          {t.continue}
+        </Button>
+      ) : (
+        <Button asChild className="w-full">
+          <Link href="/feed">{t.continue}</Link>
+        </Button>
+      )}
 
       <GetTheApp heading="h2" />
     </CenteredCard>
