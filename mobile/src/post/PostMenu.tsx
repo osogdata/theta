@@ -48,13 +48,9 @@ export function menuItems(post: CardPost, canReport: boolean, selfId: number | n
       ? [post.notificationsMuted ? ({ key: "unmute", icon: "notifications-outline" } as const) : ({ key: "mute", icon: "notifications-off-outline" } as const)]
       : []),
     // Gemte opslag, private to the reader. A saved post can always be taken off (the server's
-    // DELETE is 204 whatever the post is now). A save only where the server's PUT takes it: a
-    // group's post, not held, not in an event's discussion, and one made public (`isPublic`) only
-    // by a member, as reacting (`can.react`). The rest are its 404s.
+    // DELETE is 204 whatever the post is now); a save where the server says it takes one (`can.bookmark`).
     ...(selfId !== null && post.isBookmarked === true ? [{ key: "unbookmark", icon: "bookmark" } as const] : []),
-    ...(selfId !== null && post.isBookmarked === false && !post.isHidden && !post.discussionEvent && (can.react || !post.isPublic)
-      ? [{ key: "bookmark", icon: "bookmark-outline" } as const]
-      : []),
+    ...(selfId !== null && post.isBookmarked === false && can.bookmark ? [{ key: "bookmark", icon: "bookmark-outline" } as const] : []),
     ...(can.edit ? [{ key: "edit", icon: "create-outline" } as const] : []),
     ...(filable ? [{ key: "addToDocuments", icon: "folder-outline" } as const] : []),
     ...(can.hide ? [{ key: "hide", icon: "eye-off-outline" } as const] : []),
