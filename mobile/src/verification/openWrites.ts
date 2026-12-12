@@ -58,6 +58,9 @@ export const OPEN_TO_UNVERIFIED: readonly string[] = [
   "POST /me/email-change/confirm",
   "POST /me/account-code",
   "POST /me/welcome/seen",
+  // Nyheder fra Theta (OSO-2326): the reader's own switches and seen mark.
+  "PUT /me/theta-news",
+  "POST /theta-news/seen",
   "POST /me/data-exports",
   "PUT /me/group-order",
   "PUT /me/blocks/:userId",

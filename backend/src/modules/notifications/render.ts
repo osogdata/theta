@@ -17,6 +17,7 @@ import { groupPath } from "../groups/path.ts";
 import { formatSuspensionEnd } from "../groups/suspension.ts";
 import { seriesDay, seriesWhen } from "../events/series.ts";
 import type { SeriesRepeat } from "../../lib/series-repeat.ts";
+import { thetaNewsPath } from "../theta-news/names.ts";
 
 /**
  * ONE NOTIFICATION -> ONE SENTENCE, ONE LINK, ONE TEMPLATE — §1.12 / §2.12
@@ -589,8 +590,12 @@ export function renderNotification(input: RenderInput): RenderedNotification {
       break;
     }
 
-    /** Theta's staff's own sentence, under Theta's name, as an app's is under its. */
-    case "thetaMessage": {
+    /**
+     * Theta's staff's own sentence, under Theta's name, as an app's is under
+     * its. A "Nyheder fra Theta" post's (OSO-2326, D11) is its headline.
+     */
+    case "thetaMessage":
+    case "thetaNews": {
       const messageText = str(d["text"]) ?? "";
       set("appName", THETA_NAME);
       set("text", messageText);
@@ -805,7 +810,7 @@ export function notificationHref(input: {
    * on Theta — checked when it was written (`modules/interop/apps/notify.ts`).
    * First, because it is the only arm whose address is not Theta's to build.
    */
-  if (type === "appNotification" || type === "thetaMessage") {
+  if (type === "appNotification" || type === "thetaMessage" || type === "thetaNews") {
     const href = str(d["href"]);
     if (href) return href;
   }
@@ -815,6 +820,8 @@ export function notificationHref(input: {
   }
   // The event a post lives in, when it lives in one — see `postPage`.
   const eventId = num(d["event_id"]);
+  // OSO-2326: a reply or reaction under a "Nyheder fra Theta" post.
+  const newsPost = d["theta_news"] === true;
   if (EVENT_TYPE_IDS.has(input.notificationType)) {
     // A request is for the editor to decide: open the page on its Anmodninger tab.
     if (eventId != null && type === "eventAttendanceRequested") {
@@ -894,6 +901,8 @@ export function notificationHref(input: {
    * rule, the moderator's note — and, for content that still exists, a link
    * into the thread.
    */
+  // OSO-2326: a removal under a Nyt post opens the post on the blog.
+  if (type === "postRejected" && newsPost && input.rootPostId != null) return thetaNewsPath(input.rootPostId);
   if (type === "postRejected") return `/afgoerelser/${input.notificationId}`;
   // OSO-1595: Theta's decision has the same page, which reads this row.
   if (type === "contentRemovedByTheta") return `/afgoerelser/${input.notificationId}`;
@@ -950,7 +959,7 @@ export function notificationHref(input: {
      * comments by construction — so the guard costs them nothing and states
      * the invariant they were relying on silently.
      */
-    const base = postPage(input.rootPostId, eventId, group);
+    const base = postPage(input.rootPostId, eventId, group, newsPost);
     /**
      * A COLLAPSED ROW NAMES EVERY COMMENT IT STANDS FOR (OSO-646):
      * `#kommentar-9,7,4` — the page highlights all of them and scrolls to the
@@ -963,7 +972,7 @@ export function notificationHref(input: {
     return `${base}#kommentar-${ids.join(",")}`;
   }
 
-  if (input.rootPostId != null) return postPage(input.rootPostId, eventId, group);
+  if (input.rootPostId != null) return postPage(input.rootPostId, eventId, group, newsPost);
   if (group) return group;
   return "/notifikationer";
 }
@@ -975,7 +984,9 @@ export function notificationHref(input: {
  * `event_id` is stored on the row by `notify` (see `withEventIds` in
  * service.ts) and looked up by the bell for older rows.
  */
-function postPage(rootPostId: number, eventId: number | null, group: string | null): string {
+function postPage(rootPostId: number, eventId: number | null, group: string | null, newsPost = false): string {
+  // OSO-2326: a "Nyheder fra Theta" post's page is the blog's (D1).
+  if (newsPost) return thetaNewsPath(rootPostId);
   if (eventId != null) return `/begivenheder/${eventId}/opslag/${rootPostId}`;
   return group ? `${group}/opslag/${rootPostId}` : `/opslag/${rootPostId}`;
 }

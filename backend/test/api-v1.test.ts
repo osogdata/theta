@@ -514,6 +514,7 @@ describe("GET /api/v1/openapi.json", () => {
       "/me/password",
       "/me/push-subscriptions",
       "/me/push-subscriptions/{id}",
+      "/me/theta-news",
       "/me/two-step",
       "/me/two-step/activate",
       "/me/two-step/factors/{id}",
@@ -602,6 +603,11 @@ describe("GET /api/v1/openapi.json", () => {
       "/sessions/{id}",
       "/signup-requests",
       "/signup-requests/redeem-code",
+      "/theta-news",
+      "/theta-news/audience",
+      "/theta-news/seen",
+      "/theta-news/top",
+      "/theta-news/{id}",
       "/two-step/mitid-reset",
       "/two-step/mitid-reset/app-flow",
       "/two-step/mitid-reset/app-flow/complete",
@@ -654,8 +660,9 @@ describe("GET /api/v1/openapi.json", () => {
     // `Me` type at all (§3.2 rule 1).
     expect(doc.components.schemas).toHaveProperty("Me");
     expect(doc.components.schemas).toHaveProperty("PlatformMeta");
-    // Nothing from the legacy surface is documented as if it had a contract.
-    expect(Object.keys(doc.paths).some((p) => p.startsWith("/theta"))).toBe(false);
+    // Nothing from the legacy surface (`/theta/...`) is documented as if it had
+    // a contract. `/theta-news` (OSO-2326) is not that surface.
+    expect(Object.keys(doc.paths).some((p) => p === "/theta" || p.startsWith("/theta/"))).toBe(false);
   });
 });
 

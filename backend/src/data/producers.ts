@@ -133,6 +133,11 @@ export interface PostNotificationContext {
    * (OSO-843).
    */
   rootWithdrawn: boolean;
+  /**
+   * OSO-2326: the thread is a "Nyheder fra Theta" post's. Its group has no
+   * members, so the producers take their audience from the thread itself.
+   */
+  inThetaNews: boolean;
   authorId: number | null;
   /** The AUTHOR's identity must not travel when this is true. */
   isAnonymous: boolean;
@@ -177,6 +182,7 @@ export async function postNotificationContext(
       eventId: sql<number | null>`CASE WHEN ${posts.containerType} = 'event' THEN ${posts.containerId} END`,
       groupName: groups.name,
       groupPrivacy: groups.privacyLevel,
+      inThetaNews: sql<boolean>`COALESCE(${posts.groupId} = (SELECT app_theta_news_group_id()), false)`,
       rootPostId: rootPostIdSql(posts.id),
       parentAuthorId: sql<number | null>`(
         SELECT pp.author_id FROM posts pp WHERE pp.id = ${posts.parentId})`,
@@ -210,6 +216,7 @@ export async function postNotificationContext(
     parentAuthorId: row.parentAuthorId == null ? null : Number(row.parentAuthorId),
     rootAuthorId: root[0]?.authorId ?? null,
     rootWithdrawn: root[0]?.withdrawn === true,
+    inThetaNews: row.inThetaNews === true,
     authorId: row.authorId,
     isAnonymous: row.isAnonymous,
     bodyRaw: row.bodyRaw,

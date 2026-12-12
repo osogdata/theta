@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { RichTextInput, type RichTextInputHandle } from "./RichTextInput";
+import { BORDERLESS_EDITOR_RING } from "./editorRing";
 import { EmojiPicker } from "./EmojiPicker";
 import { AttachmentTray, AddAttachmentButton } from "./AttachmentTray";
 import { Dialog, DialogHeader, DialogTitle } from "./ui/Dialog";
@@ -133,8 +134,8 @@ export function PostEditor({
           onRawChange={handleRaw}
           placeholder={t.writeYourPost}
           kind="post"
-          // The purple ring every field has when it is the one you type in (WCAG 2.4.7); its gap keeps it off the words.
-          className="w-full rounded-sm text-foreground bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-surface text-content leading-relaxed"
+          // The purple ring every field has when it is the one you type in (WCAG 2.4.7), inside the box so it stays off the words.
+          className={`text-foreground text-content leading-relaxed ${BORDERLESS_EDITOR_RING}`}
           multiline
           minHeight={80}
           autoResize

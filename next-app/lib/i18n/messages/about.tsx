@@ -16,7 +16,8 @@ const KL_UNKNOWN = "ilisimaneqanngitsoq";
 
 /**
  * `/om` (the platform, the project, getting the app, the versions and where to
- * get help; OSO-1684), `/om/nyheder` (the changelog) and the root share
+ * get help; OSO-1684), `/om/nyheder/changelog` (the changelog, "Alle
+ * ændringer" since the blog took `/om/nyheder`, OSO-2326) and the root share
  * image's tagline. The changelog LINES are content and stay Danish; the FAQ
  * has its own module, `aboutFaq`.
  */
@@ -39,6 +40,8 @@ export default defineMessages({
       "På Theta mødes vi i grupper, der kan være offentlige, private eller hemmelige, og deler opslag, kommentarer og dokumenter. Vi opretter begivenheder og mødes uden for skærmen, og vi skriver private beskeder til hinanden. Dit feed holder dig opdateret om dine grupper, uden at forsøge at fastholde dig, og verificeringen af profilerne på Theta sikrer dig, at det er rigtige mennesker, du interagerer med.",
     beta: "Theta er ikke færdig. Det, du ser her, er den første version. Vi kalder den Theta Beta. Nu skal vi udvikle den videre sammen med fonde, foreninger, digitale frivillige og alle jer, der bruger platformen.",
     guideLink: "Brugervejledning: Sådan kommer du i gang",
+    /** The blog, "Nyheder fra Theta" (OSO-2326). */
+    newsLink: "Læs nyheder fra holdet bag Theta",
     privacyLink: "Læs om, hvordan vi håndterer dine data",
     termsLink: "Læs vilkårene for brug",
     accessibilityLink: "Følg vores arbejde med tilgængelighed",
@@ -91,7 +94,8 @@ export default defineMessages({
     askUsers: "Spørg brugerne:",
     press: "Presse:",
 
-    news: "Nyheder",
+    /** The changelog's title (OSO-2326: "Nyheder fra Theta" is the blog's now). */
+    news: "Alle ændringer",
     newsDescription: "Hvad der er lavet om på Theta, dag for dag.",
     newsIntro: "Seneste ændringer på platformen",
     /** Shown on the English page only: the lines below it are not translated. */
@@ -125,6 +129,7 @@ export default defineMessages({
       "On Theta we meet in groups, which can be public, private or secret, and share posts, comments and documents. We create events and meet away from the screen, and we send each other private messages. Your feed keeps you up to date on your groups without profiting off your attention, and profile verification assures you that everyone on Theta is human.",
     beta: "Theta isn’t finished. What you see here is the first version. We call it Theta Beta. Now we will continue the development along with foundations, associations, digital volunteers and all of you using the platform.",
     guideLink: "User guide: Getting started",
+    newsLink: "Read news from the team behind Theta",
     privacyLink: "See how we handle your data",
     termsLink: "Read the terms of use (Danish)",
     accessibilityLink: "Follow our work on accessibility",
@@ -170,7 +175,7 @@ export default defineMessages({
     askUsers: "Ask the users:",
     press: "Press:",
 
-    news: "News",
+    news: "All changes",
     newsDescription: "What has changed on Theta, day by day.",
     newsIntro: "Latest changes to the platform",
     changelogInDanish: "The changelog is written in Danish.",
@@ -208,6 +213,7 @@ export default defineMessages({
       "Theta-mi eqimattani naapittarpugut, tamanut ammasuusinnaasuni, matoqqasuusinnaasuni toqqortaasinnaasuniluunniit, allagarsiussanillu, oqaaseqaatinik allakkianillu siammarterisarluta. Pisussanik pilersitsisarpugut isiginnaarutillu avataani naapittarluta, oqariartuutinillu matoqqasunik imminnut allaffigeqatigiittarpugut. Saqqaata eqimattatit pillugit malinnaatittarpaatit, tigummiinnarniarnak, Theta-milu profilit uppernarsarneqartarnerisa qulakkeerpaa inuit piviusut attaveqarfigigitit.",
     beta: "Theta suli naammassinngilaq. Maani takusat tassaavoq versioni siulleq. Theta Beta-mik taasarparput. Maanna aningaasaateqarfiit, peqatigiiffiit, digitalikkut kajumissutsiminnik sulisut ilissilu platformimik atuisut tamassi peqatigalusi ineriartorteqqissavarput.",
     guideLink: "Atuisunut ilitsersuut: Aallartinneq",
+    newsLink: "Theta-mik sanaartortunit nutaarsiassat atuakkit",
     privacyLink: "Paasissutissatit qanoq suliarisarnerivut atuaruk",
     termsLink: "Atuinermut piumasaqaatit atuakkit (qallunaatut)",
     accessibilityLink: "Tikinneqarsinnaassutsimik suliarput malinnaaffigiuk",
@@ -254,7 +260,7 @@ export default defineMessages({
     askUsers: "Atuisut aperikkit:",
     press: "Tusagassiuutit:",
 
-    news: "Nutaarsiassat",
+    news: "Allannguutit tamarmik",
     newsDescription: "Theta-mi suut allanngortinneqarsimanersut, ullormiit ullormut.",
     newsIntro: "Allannguutit kingulliit",
     changelogInDanish: "Allannguutit qallunaatut allassimapput.",
@@ -295,6 +301,7 @@ export default defineMessages({
     "platformFeatures",
     "beta",
     "guideLink",
+    "newsLink",
     "getStarted",
     "guideShort",
     "privacyLink",
@@ -327,5 +334,6 @@ export default defineMessages({
     "askUsers",
     "press",
     "newsDescription",
+    "news",
   ],
 });

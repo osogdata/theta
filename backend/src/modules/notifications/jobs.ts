@@ -1,3 +1,4 @@
+import { runThetaNewsPublishJob } from "./theta-news-publish.ts";
 import { config } from "../../config.ts";
 import { reportError } from "../../sentry.ts";
 import { runCompleteHeldJob } from "./held-sweep.ts";
@@ -2546,6 +2547,9 @@ export const SCHEDULES: { queue: QueueName; cron: string }[] = [
   // Monday to Friday at 08:30, in THETA_LOCAL_TIME_ZONE like every schedule
   // here: what came in since the last one, in one mail.
   { queue: QUEUES.operatorDigest, cron: "30 8 * * 1-5" },
+  // OSO-2326: a scheduled post goes out within a minute of its time. A tick
+  // with nothing due is one indexed query (`theta_news_posts_unpushed_idx`).
+  { queue: QUEUES.thetaNewsPublish, cron: "* * * * *" },
 ];
 
 /** The handler for each queue, by name. Exported so a test can drive them. */
@@ -2563,6 +2567,7 @@ export const HANDLERS: Record<
   [QUEUES.mail]: (data) => runMailJob(data),
   [QUEUES.digest]: () => runDigestJob(),
   [QUEUES.eventReminder]: () => runEventReminderJob(),
+  [QUEUES.thetaNewsPublish]: () => runThetaNewsPublishJob(),
   [QUEUES.expireTempBans]: () => runExpireTempBansJob(),
   [QUEUES.feedbackLinearSync]: () => runFeedbackLinearSyncJob(),
   [QUEUES.memberSnapshot]: () => runMemberSnapshotJob(),

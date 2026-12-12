@@ -30,7 +30,9 @@ import { markSeen, newestStamp, patchPostEverywhere, useSelfId } from "../post/h
 import { baselineFor, dropBaseline, isUnreadComment, waitForFreshRead } from "../../../next-app/lib/unreadBaseline";
 import { useMarkOpenedRead } from "../notifications/hooks";
 import { GUTTER } from "../ui/layout";
-import { GroupBarTitle } from "../post/GroupTab";
+import { BarTitle, GroupBarTitle } from "../post/GroupTab";
+import thetaNewsMessages from "../i18n/messages/thetaNews";
+import { THETA_NEWS_PATH, useMarkThetaNewsSeen } from "../thetaNews/hooks";
 import { PostCard } from "../post/PostCard";
 import { isOwnAnonymousPost } from "../../../next-app/lib/ownAnonymousPost";
 import type { Comment, GroupSummary, UserSummary } from "../post/types";
@@ -73,6 +75,7 @@ export function PostScreen({ id, slug, commentIds, focusComposer = false }: { id
   const tcw = useT(commentsWeb);
   const insets = useSafeAreaInsets();
   const tcm = useT(commentMessages);
+  const tn = useT(thetaNewsMessages);
   const { readOnly } = useVerificationGate();
   const router = useRouter();
   const navigation = useNavigation();
@@ -86,7 +89,10 @@ export function PostScreen({ id, slug, commentIds, focusComposer = false }: { id
   const offline = useOffline();
   // A GROUPLESS event's post (OSO-1643) is filed under a hidden group that 404s to everybody: never asked for.
   const grouplessEventId = grouplessEventOf(post.data);
-  const group = useGroup(grouplessEventId !== null ? undefined : (slug ?? post.data?.group.slug));
+  // So is a "Nyheder fra Theta" post (OSO-2326): the blog stands in for its group.
+  const news = post.data?.thetaNews;
+  const groupHidden = grouplessEventId !== null || !!news;
+  const group = useGroup(groupHidden ? undefined : (slug ?? post.data?.group.slug));
   // OSO-931: a non-member reading a PUBLIC post. Its thread is the group's
   // content and stays members-only, so it is not asked for (it would 404 on
   // every poll); the group's own header — join, apply — stands in for it.
@@ -102,12 +108,18 @@ export function PostScreen({ id, slug, commentIds, focusComposer = false }: { id
   const list = useRef<FlatList<Item>>(null);
   const lift = useKeyboardLift();
   const me = useMemo(() => selfSummary(shell.me, selfId), [shell.me, selfId]);
-  const menu = useCommentMenu<Comment>({ postId: id, group: post.data?.group, onEdit: (c) => void (!gateBlocks() && setTarget({ kind: "edit", comment: c })) });
+  const menu = useCommentMenu<Comment>({ postId: id, group: news ? undefined : post.data?.group, onEdit: (c) => void (!gateBlocks() && setTarget({ kind: "edit", comment: c })) });
 
   const p = post.data;
   // Opening the post reads its notifications (OSO-1051), as on the web; its
   // group count drops through the read mark below (OSO-1049).
   useMarkOpenedRead(p ? { postId: p.id } : null);
+  // A Nyt post opened is seen: its card leaves the feed (D8).
+  const newsOut = !!p?.thetaNews?.published;
+  const markNewsSeen = useMarkThetaNewsSeen();
+  useEffect(() => {
+    if (newsOut) markNewsSeen(id);
+  }, [newsOut, markNewsSeen, id]);
   const rows = useMemo(() => thread.data ?? [], [thread.data]);
   // The same Set every time: a write marks it and then patches `rows`, which is what recomputes.
   const own = useOwnComments();
@@ -172,14 +184,27 @@ export function PostScreen({ id, slug, commentIds, focusComposer = false }: { id
   // page heads its card with the group's tab (OSO-1552): one band on top, not
   // a bar with the "‹" alone over a tab. An event's post shows no group: that
   // is the event's to show, as on the web.
-  const g = eventPost ? undefined : p?.group;
+  // A Nyt post's bar is the blog's (OSO-2326): stepping back to it when it is right under this screen.
+  const g = eventPost || news ? undefined : p?.group;
+  const inNews = !!news;
+  const openNewsRef = useRef(() => {});
+  openNewsRef.current = () => {
+    const routes = navigation.getState()?.routes ?? [];
+    const below = routes[routes.findIndex((r) => r.key === routeKey) - 1];
+    if (below?.name === "om/nyheder/index") navigation.goBack();
+    else actions.onOpenPath(THETA_NEWS_PATH);
+  };
   useLayoutEffect(() => {
     navigation.setOptions({
       headerStyle: { backgroundColor: t.bg },
-      title: g?.name ?? "",
-      headerTitle: g ? () => <GroupBarTitle group={g} onPress={() => openGroupRef.current(g)} label={tm.openGroup(g.name)} /> : () => null,
+      title: g?.name ?? (inNews ? tn.title : ""),
+      headerTitle: g
+        ? () => <GroupBarTitle group={g} onPress={() => openGroupRef.current(g)} label={tm.openGroup(g.name)} />
+        : inNews
+          ? () => <BarTitle name={tn.title} label={tm.openGroup(tn.title)} onPress={() => openNewsRef.current()} />
+          : () => null,
     });
-  }, [navigation, g, t, tm]);
+  }, [navigation, g, inNews, t, tm, tn]);
 
   // The list does not shrink for the keyboard: it gets a content inset that
   // FlatList's own maths ignores, so a row put "at the bottom" sat under the
@@ -319,7 +344,7 @@ export function PostScreen({ id, slug, commentIds, focusComposer = false }: { id
           <CommentRow
             reply={r.reply}
             comment={c}
-            group={grouplessEventId !== null ? null : p.group}
+            group={groupHidden ? null : p.group}
             selfId={selfId}
             t={t}
             unread={targets.has(c.id) || unread.has(c.id)}
@@ -357,6 +382,10 @@ export function PostScreen({ id, slug, commentIds, focusComposer = false }: { id
           setTimeout(() => list.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.5 }), 300);
         }}
       />
+      {/* OSO-2326 (D5): a Nyt post whose comments the team closed says so where the box would be. */}
+      {!canComment && p.thetaNews?.commentsClosed && (
+        <Text style={[styles.closed, { color: t.muted, paddingBottom: insets.bottom + 12 }]}>{tn.commentsClosed}</Text>
+      )}
       {/* OSO-1105: where the box would be, the reason it is not. */}
       {!canComment && group.data?.viewerMembership?.suspendedUntil && (
         <View style={{ paddingHorizontal: GUTTER, paddingBottom: insets.bottom + 8 }}>
@@ -371,9 +400,10 @@ export function PostScreen({ id, slug, commentIds, focusComposer = false }: { id
           <CommentBox
             ref={box}
             post={p}
-            // A groupless event's discussion takes no anonymous comments (OSO-1643).
-            allowAnonymous={grouplessEventId !== null ? false : group.data ? group.data.allowAnonymousPosts : undefined}
+            // A groupless event's discussion takes no anonymous comments (OSO-1643), nor does Nyheder fra Theta (OSO-2326).
+            allowAnonymous={groupHidden ? false : group.data ? group.data.allowAnonymousPosts : undefined}
             grouplessEventId={grouplessEventId ?? undefined}
+            thetaNews={!!news}
             me={me}
             selfId={selfId}
             target={target}
@@ -413,5 +443,6 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 32 },
   post: { borderBottomWidth: StyleSheet.hairlineWidth, paddingBottom: 8, marginBottom: 8 },
   retry: { padding: GUTTER, minHeight: 44 },
+  closed: { paddingHorizontal: GUTTER, paddingTop: 12, fontSize: 14, textAlign: "center" },
   comment: { paddingHorizontal: GUTTER, paddingVertical: ROW_GAP / 2 },
 });

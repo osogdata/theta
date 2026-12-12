@@ -9,6 +9,8 @@ import NotifikationerPage from "../notifikationer/page";
  */
 
 const mutate = vi.fn();
+// The "Nyheder fra Theta" switches read their own endpoint; ThetaNewsSwitches.test.tsx is their test (OSO-2326).
+vi.mock("@/components/thetaNews/ThetaNewsSwitches", () => ({ ThetaNewsSwitches: () => null }));
 vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
 vi.mock("@/components/SettingsSidebar", () => ({
   SettingsPage: ({ children }: { children: ReactNode }) => <div>{children}</div>,

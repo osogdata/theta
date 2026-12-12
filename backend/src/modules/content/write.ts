@@ -94,6 +94,13 @@ export interface ComposeInput {
    */
   attachmentScope?: { scope: UploadScope; target: number | null } | undefined;
   /**
+   * OSO-2326 (D4): the post being edited, when its files may stay whoever
+   * uploaded them: any site admin edits a Nyt post, and the editor re-sends
+   * the whole list, the first author's pictures with it. Only files already
+   * on THIS post pass for not being the editor's own.
+   */
+  keepAttachmentsOf?: number | undefined;
+  /**
    * WHERE A POLL COMES FROM — the side channel, named (§1.12, Q6/QR3/C6)
    *
    * `"markdown"` (the DEFAULT, and what the `/theta/*` routes get) is the
@@ -182,7 +189,7 @@ export async function composePost(
 
   const attachments =
     input.attachments && input.attachments.length > 0
-      ? await resolveStructured(ctx, input.attachments, input.attachmentScope)
+      ? await resolveStructured(ctx, input.attachments, input.attachmentScope, input.keepAttachmentsOf)
       : await resolveTokens(ctx, split.attachments, input.attachmentScope);
 
   // ONE parse for both mention answers: the ids to resolve AND the
@@ -477,11 +484,13 @@ async function resolveStructured(
   ctx: DataContext,
   requested: { upload_id: number; alt_text?: string | null | undefined }[],
   scope: { scope: UploadScope; target: number | null } | undefined,
+  keepAttachmentsOf?: number,
 ): Promise<NewAttachment[]> {
   const rows = await contentRepo.findUploads(
     ctx,
     requested.map((a) => a.upload_id),
     scope,
+    keepAttachmentsOf,
   );
   const byId = new Map(rows.map((r) => [r.id, r]));
   return requested.flatMap((a) => {

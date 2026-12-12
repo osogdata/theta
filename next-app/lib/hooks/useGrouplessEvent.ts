@@ -19,6 +19,26 @@ export function useGrouplessEventId(): number | null {
 }
 
 /**
+ * A "NYHEDER FRA THETA" POST (OSO-2326), and the comments under it. Its posts
+ * are filed under the blog's hidden system group, which nobody is a member of
+ * and whose reads answer nothing: like a groupless event's discussion, the
+ * parts beneath ask no group (members, emoji, rules, the share target), and
+ * files go up under the blog's own scope.
+ */
+export const ThetaNewsContext = createContext(false);
+
+/**
+ * Is the group a card names a hidden one (a groupless event's host, or the
+ * blog's), so nothing beneath may ask it anything? Both contexts are read
+ * every time: a hook is never behind a `||`.
+ */
+export function useHiddenGroup(): boolean {
+  const eventId = useContext(GrouplessEventContext);
+  const thetaNews = useContext(ThetaNewsContext);
+  return eventId != null || thetaNews;
+}
+
+/**
  * The groupless event a post's discussion belongs to, as the post itself
  * says (`discussionEvent`, on every post whose container is an event), so a
  * card drawn anywhere (the moderation queue, its own page) knows.
@@ -28,9 +48,11 @@ export function grouplessEventOf(post: Pick<PostCard, "discussionEvent">): numbe
   return post.discussionEvent?.groupless === true ? post.discussionEvent.id : null;
 }
 
-/** Where a post's or comment's files are uploaded: the event in a groupless discussion, else the group. */
+/** Where a post's or comment's files are uploaded: the event in a groupless discussion, the blog's scope under a Nyt post, else the group. */
 export function useContentUploadScope(groupId: number | null | undefined): UploadScope {
   const eventId = useGrouplessEventId();
+  const thetaNews = useContext(ThetaNewsContext);
   if (eventId != null) return { type: "event", id: eventId };
+  if (thetaNews) return { type: "theta_news" };
   return groupId ? { type: "group", id: groupId } : { type: "avatar" };
 }

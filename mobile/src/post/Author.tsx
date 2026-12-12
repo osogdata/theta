@@ -81,6 +81,7 @@ export function AuthorLine({
   viaApp,
   kind = "post",
   postAuthor = false,
+  badge,
 }: {
   label: ReturnType<typeof authorLabel>;
   author: UserSummary | null;
@@ -96,6 +97,8 @@ export function AuthorLine({
   kind?: "post" | "comment";
   /** OSO-1663: "Forfatter til opslaget", on an anonymous comment by the anonymous post's author. */
   postAuthor?: boolean;
+  /** OSO-2326 (D4): "Theta" beside a "Nyheder fra Theta" post's author, who writes as the team. */
+  badge?: string;
 }) {
   const tm = useT(m);
   const tan = useT(anonymousAuthor);
@@ -146,6 +149,7 @@ export function AuthorLine({
         </Pressable>
       )}
       {postAuthor && <Chip label={tan.postAuthor} tone="primary" />}
+      {badge && <Chip label={badge} tone="primary" />}
       <ViaAppChip viaApp={viaApp} t={t} />
     </View>
   );

@@ -60,6 +60,11 @@ export interface PreferenceValues {
   pushMessages: boolean;
   pushPosts: boolean;
   pushInvites: boolean;
+  /**
+   * OSO-2326 (D10): "Nyheder fra Theta", opt-in. One answer for the push AND
+   * the bell row that pairs with it (D11): no yes, no bell row either.
+   */
+  pushThetaNews: boolean;
   /** "I appen": the bell and its badge (OSO-1298). Messages have none. */
   inAppActivity: boolean;
   inAppReactions: boolean;
@@ -140,6 +145,8 @@ export const DEFAULT_PREFERENCES: PreferenceValues = Object.freeze({
   pushPosts: false,
   /** "<name> kom på Theta via dit link" — on, like the other kinds (drizzle/0087). */
   pushInvites: true,
+  /** Not asked counts as no (D10): `notification_preferences.push_theta_news` is null. */
+  pushThetaNews: false,
   /** The bell's switches restate push's defaults (drizzle/0144): on, posts off. */
   inAppActivity: true,
   inAppReactions: true,
@@ -234,6 +241,7 @@ const PUSH_KEY: Record<PreferenceGroup, keyof PreferenceValues> = {
   messages: "pushMessages",
   posts: "pushPosts",
   invites: "pushInvites",
+  thetaNews: "pushThetaNews",
 };
 
 /**
@@ -251,9 +259,12 @@ const IN_APP_KEY: Record<PreferenceGroup, keyof PreferenceValues> = {
   messages: "pushMessages",
   posts: "inAppPosts",
   invites: "inAppInvites",
+  // OSO-2326 (D11): the bell row goes with the push, on the one answer.
+  thetaNews: "pushThetaNews",
 };
 
-const EMAIL_KEY: Record<PreferenceGroup, keyof PreferenceValues> = {
+// OSO-2326 (D11): "Nyheder fra Theta" is never mailed, so it has no e-mail key.
+const EMAIL_KEY: Record<Exclude<PreferenceGroup, "thetaNews">, keyof PreferenceValues> = {
   activity: "emailActivity",
   reactions: "emailReactions",
   mentions: "emailMentions",
@@ -335,6 +346,8 @@ function pushOrInApp(
 export function shouldSendEmail(input: DeliveryInput): boolean {
   const group = preferenceGroupFor(input.notificationType);
   if (!group) return false;
+  // OSO-2326 (D11): never mailed, whatever anybody ticked.
+  if (group === "thetaNews") return false;
 
   if (input.override) {
     if (input.override.muted) return false;

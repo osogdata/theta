@@ -91,7 +91,7 @@ import { isOwnAnonymousPost } from "../../../next-app/lib/ownAnonymousPost";
 import { LinkPreviewCard, useCardShown } from "./LinkPreviewCard";
 import { filableFiles, useAddToDocuments } from "./AddToDocuments";
 import { Attachments, CHROME_SCALE, splitMedia, YouTubeList } from "./Media";
-import { GroupTab } from "./GroupTab";
+import { CardTab, GroupTab } from "./GroupTab";
 import { CARD_INSET, GUTTER } from "../ui/layout";
 import { PollCard } from "./PollCard";
 import { ActionsSheet, GroupPickSheet, menuItems, ModerationSheet, ShareSheet, type MenuKey, type Moderation } from "./PostMenu";
@@ -104,6 +104,8 @@ import { topLevelCommentCount } from "../../../next-app/lib/thread";
 import m from "../i18n/messages/post";
 import common from "../i18n/messages/common";
 import events from "../i18n/messages/events";
+import thetaNews from "../i18n/messages/thetaNews";
+import { THETA_NEWS_PATH } from "../thetaNews/hooks";
 import { SYSTEM_SAYS_COPIED } from "../ui/Toast";
 import { useContentWidth } from "../shell/sides";
 
@@ -132,16 +134,16 @@ export type PostCardProps = {
   onRemoved?: (post: CardPost) => void;
 };
 
-const postPermalink = (post: Pick<CardPost, "id" | "permalink" | "group">) =>
+const postPermalink = (post: Pick<CardPost, "id" | "permalink" | "group" | "thetaNews">) =>
   new URL(post.permalink || `/grupper/${post.group.slug}/opslag/${post.id}`, THETA_URL).toString();
 
 /**
  * Copied and shared, the post's short address (OSO-883, as the web's): the web redirects it to where the post is.
- * An event discussion post keeps its event address — the short route only knows group posts.
- * Also what a card in a group's chat copies (OSO-1610).
+ * An event discussion post keeps its event address — the short route only knows group posts —
+ * and a "Nyheder fra Theta" post the blog's (OSO-2326, D1). Also what a card in a group's chat copies (OSO-1610).
  */
-export const postShareUrl = (post: Pick<CardPost, "id" | "permalink" | "group">) =>
-  post.permalink?.startsWith("/begivenheder/") ? postPermalink(post) : `${THETA_URL}/opslag/${post.id}`;
+export const postShareUrl = (post: Pick<CardPost, "id" | "permalink" | "group" | "thetaNews">) =>
+  post.thetaNews || post.permalink?.startsWith("/begivenheder/") ? postPermalink(post) : `${THETA_URL}/opslag/${post.id}`;
 
 /** How much body a feed card shows before "Vis mere" (the web's `foldFloorChars` / line-clamp-12). */
 const FOLD_CHARS = 800;
@@ -181,6 +183,7 @@ function PostCardBody(props: PostCardProps) {
   const locale = useLocale();
   const tm = useT(m);
   const te = useT(events);
+  const tn = useT(thetaNews);
   const tc = useT(common);
   const api = useApi();
   const qc = useQueryClient();
@@ -289,7 +292,7 @@ function PostCardBody(props: PostCardProps) {
   // OSO-1134: a preview comment's long-press is the post screen's menu, here; Redigér opens the post with it in the box.
   // A tap on the post opens it; a double tap does nothing (Thea, 2026-11-24).
   const tap = useSingleTap();
-  const commentMenu = useCommentMenu({ postId: post.id, group: post.group, onEdit: (c) => onOpenPost(post, { focusComposer: "edit", commentId: c.id }) });
+  const commentMenu = useCommentMenu({ postId: post.id, group: post.thetaNews ? undefined : post.group, onEdit: (c) => onOpenPost(post, { focusComposer: "edit", commentId: c.id }) });
   const reveal = (ids: number[]) => {
     const next = new Set([...revealed, ...ids]);
     setRevealed(next);
@@ -307,8 +310,10 @@ function PostCardBody(props: PostCardProps) {
   const hasBody = !!text.trim() || blockImages(post.bodyBlocks) > 0 || !!post.bodyBlocks?.some((b) => b.type === "rule");
   const permalink = postPermalink(post);
   const eventPost = !!post.permalink?.startsWith("/begivenheder/");
-  // A groupless event's post (OSO-1643): its group is hidden, never asked for.
-  const groupless = grouplessEventOf(post) !== null;
+  // A groupless event's post (OSO-1643) and a "Nyheder fra Theta" post (OSO-2326):
+  // filed under a hidden group, never asked for and never named.
+  const news = post.thetaNews;
+  const groupless = grouplessEventOf(post) !== null || !!news;
   const shareUrl = postShareUrl(post);
   // As the web: the YouTube links become a player (and rows, OSO-1520); the card is for the first OTHER link.
   const links = bodyLinks(post);
@@ -501,7 +506,8 @@ function PostCardBody(props: PostCardProps) {
   // A post only members may read is offered to its group's members alone (the web's rule too).
   const sendAsMessage = (membersOnly: boolean) => {
     setSharing(false);
-    const within = membersOnly ? `&blandt=${encodeURIComponent(post.group.slug)}` : "";
+    // A Nyt post is everybody's to read (D7): no members to keep it among.
+    const within = membersOnly && !news ? `&blandt=${encodeURIComponent(post.group.slug)}` : "";
     onOpenPath(`/beskeder/ny?link=${encodeURIComponent(shareUrl)}${within}`);
   };
 
@@ -513,20 +519,26 @@ function PostCardBody(props: PostCardProps) {
   };
 
   const blocked = (what: "react" | "comment") =>
-    Alert.alert(what === "react" ? tm.cannotReact : tm.cannotComment);
+    Alert.alert(what === "react" ? tm.cannotReact : news?.commentsClosed ? tn.commentsClosed : tm.cannotComment);
 
   // The group tab is a feed card's top edge; the post screen has no card to head.
   const groupTab = showGroup && variant !== "detail";
   // Read anew when a report went through (`flagged` is set then): one filed leaves the other route on offer.
   const canReport = reportable(post.id, post.can);
-  const items = menuItems(post, canReport, selfId, filable.length > 0);
+  // A Nyt post is written and edited on the web (D16), and has no group's people to message.
+  const items = menuItems(post, canReport, selfId, filable.length > 0).filter((i) => !news || (i.key !== "edit" && i.key !== "participants"));
   const hasMenu = items.length > 0 || flagged;
   const images = post.attachments.filter((a) => a.kind === "image" && a.status === "ready").length + blockImages(post.bodyBlocks);
+  const tabName = news ? tn.title : post.group.name;
+  // A Nyt post's time is when it came out, or, to a site admin, when it will (D13).
+  const when = news ? news.publishAt : post.createdAt;
+  const scheduled = news && !news.published ? tn.scheduled(separatorLabel(news.publishAt, locale)) : null;
   const a11yLabel = [
-    showGroup ? post.group.name : null,
-    `${label.name}${label.revealed ? ` (${label.revealed})` : ""}, ${separatorLabel(post.createdAt, locale)}`,
+    showGroup ? tabName : null,
+    `${label.name}${news ? ` (${tn.badge})` : ""}${label.revealed ? ` (${label.revealed})` : ""}, ${scheduled ?? separatorLabel(when, locale)}`,
     activity.join(", "),
     post.isHidden ? tm.hidden : null,
+    news?.headline ?? null,
     showPostTitle(post) ? post.title : null,
     text.length > 600 ? `${text.slice(0, 600)}…` : text,
     images ? tm.images(images) : null,
@@ -562,7 +574,7 @@ function PostCardBody(props: PostCardProps) {
           ...(!pending && post.can.comment ? [{ name: "comment", label: tm.comment }] : []),
           ...(!pending ? [{ name: "share", label: tm.sharePost }] : []),
           ...(hasReactions ? [{ name: "who", label: tm.seeWhoReacted }] : []),
-          ...(showGroup ? [{ name: "group", label: tm.openGroup(post.group.name) }] : []),
+          ...(showGroup ? [{ name: "group", label: tm.openGroup(tabName) }] : []),
           ...(items.length ? [{ name: "more", label: tc.moreActions }] : []),
         ],
         onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => {
@@ -573,22 +585,25 @@ function PostCardBody(props: PostCardProps) {
           else if (n === "comment") onOpenPost(post, { focusComposer: true });
           else if (n === "share") setSharing(true);
           else if (n === "who") setWho({ emoji: null });
-          else if (n === "group") onOpenGroup(post.group);
+          else if (n === "group") openTab();
           else if (n === "more") setMenu(true);
         },
       }
     : {};
 
+  const openTab = () => (news ? onOpenPath(THETA_NEWS_PATH) : onOpenGroup(post.group));
+
   const body = <BlockBody blocks={post.bodyBlocks} fallback={post.excerpt.trim()} t={t} links={{ onOpenPath, onOpenProfile }} selectable={!feed} hideLink={hideLink} />;
 
   return (
     <View
-      style={[styles.card, groupTab && styles.underTab, variant === "detail" ? { backgroundColor: t.bg } : [styles.inset, { backgroundColor: t.card, borderColor: groupTab ? t.feedEdge : t.cardBorder }]]}
+      // A Nyt post (OSO-2326) is framed in violet, as on the web, so the team's word stands out.
+      style={[styles.card, groupTab && styles.underTab, variant === "detail" ? { backgroundColor: t.bg } : [styles.inset, { backgroundColor: t.card, borderColor: groupTab ? t.feedEdge : t.cardBorder }, news && { borderColor: t.primary, borderWidth: 1 }]]}
       {...a11y}
     >
-      {/* The post screen's heading (WCAG 1.3.1), as the web's sr-only h1: most posts have no title, so it is who wrote it, and the title after that. */}
-      {variant === "detail" && <HiddenHeading>{tm.postByTitled(label.name, showPostTitle(post) ? post.title : null)}</HiddenHeading>}
-      {groupTab && <GroupTab group={post.group} onPress={() => onOpenGroup(post.group)} style={styles.tab} />}
+      {/* The post screen's heading (WCAG 1.3.1), as the web's sr-only h1: most posts have no title, so it is who wrote it, and the title (a Nyt post's headline) after that. */}
+      {variant === "detail" && <HiddenHeading>{tm.postByTitled(label.name, news ? news.headline : showPostTitle(post) ? post.title : null)}</HiddenHeading>}
+      {groupTab && (news ? <CardTab name={tn.title} onPress={openTab} style={styles.tab} /> : <GroupTab group={post.group} onPress={openTab} style={styles.tab} />)}
       <View style={styles.head}>
         {post.broadcast?.parent && (
           <Pressable onPress={() => onOpenGroup(post.broadcast!.parent!)} style={[styles.broadcast, { backgroundColor: t.greenBg }]} hitSlop={6} accessibilityRole="link">
@@ -611,6 +626,7 @@ function PostCardBody(props: PostCardProps) {
               onOpenGroup={onOpenGroup}
               onOpenTranscript={() => onOpenWeb(new URL(permalink).pathname)}
               viaApp={post.viaApp}
+              badge={news ? tn.badge : undefined}
             />
             <View style={styles.metaRow}>
               {/* ONE LINE OF TEXT (OSO-1600): the time, the counts and "redigeret"
@@ -618,7 +634,7 @@ function PostCardBody(props: PostCardProps) {
                   pieces with gaps between them pushed "redigeret" to a second
                   (Thea, 2026-11-24). */}
               <Text style={[styles.meta, { color: t.subtle }]} maxFontSizeMultiplier={CHROME_SCALE}>
-                {timeAgo(post.createdAt, locale)}
+                {scheduled ?? timeAgo(when, locale)}
                 {commentCount > 0 ? ` · ${activity[0].replace(" ", "\u00a0")}` : ""}
                 {post.editedAt ? " · " : ""}
                 {post.editedAt ? <Text style={{ fontStyle: "italic" }}>{tm.edited}</Text> : null}
@@ -654,6 +670,12 @@ function PostCardBody(props: PostCardProps) {
           </Pressable>
         )}
 
+        {/* The headline (D3), above the body: what the card and the push say. */}
+        {news && (
+          <Text style={[styles.headline, { color: t.text }]} onPress={feed ? tap(() => onOpenPost(post)) : undefined} accessibilityRole="header">
+            {news.headline}
+          </Text>
+        )}
         {showPostTitle(post) && (
           <Text style={[styles.title, { color: t.text }]} onPress={feed ? tap(() => onOpenPost(post)) : undefined} accessibilityRole={variant === "detail" ? undefined : "header"}>
             {post.title}
@@ -865,6 +887,7 @@ const styles = StyleSheet.create({
   // What the ⋮ covers, kept clear on the lines it sits beside.
   moreRoom: { width: 16 },
   title: { fontSize: 16, fontWeight: "600" },
+  headline: { fontSize: 18, lineHeight: 24, fontWeight: "600" },
   media: { marginTop: 10, gap: 10 },
   gutter: { paddingHorizontal: GUTTER },
   pending: { marginHorizontal: GUTTER, marginTop: 10, paddingVertical: 12, fontSize: 14, borderTopWidth: StyleSheet.hairlineWidth },

@@ -11,8 +11,6 @@ export default defineMessages({
     // The site administration (the web header's shield): a site administrator's own profile.
     admin: "Administration af Theta",
     aboutTheta: "Om Theta",
-    /** Om Theta's changelog page (/om/nyheder) in the header (OSO-1684). */
-    news: "Nyheder",
     /** The accessibility statement's header (a web page, in Danish or English). */
     accessibility: "Tilgængelighed",
     copyLink: "Kopiér link",
@@ -84,7 +82,6 @@ export default defineMessages({
     settings: "Settings",
     admin: "Theta administration",
     aboutTheta: "About Theta",
-    news: "News",
     accessibility: "Accessibility",
     copyLink: "Copy link",
     copied: "Copied ✓",
@@ -153,7 +150,6 @@ export default defineMessages({
     settings: "Inissiiffiit",
     admin: "Theta-mik aqutsineq",
     aboutTheta: "Theta pillugu",
-    news: "Nutaarsiassat",
     // The page itself is Danish only (as Om Theta's link to it says, "qallunaatut").
     accessibility: "Tikinneqarsinnaassuseq",
     copyLink: "Linki kopeeruk",

@@ -19,7 +19,7 @@ import { EmojiSuggestionDropdown } from "./EmojiSuggestionDropdown";
 import { rankEmojiSuggestions, type EmojiSuggestion } from "@/lib/emoji/suggestions";
 import { emojiPermissions } from "@/lib/emoji/permissions";
 import { useUserSearch } from "@/lib/hooks/useUserSearch";
-import { useGrouplessEventId } from "@/lib/hooks/useGrouplessEvent";
+import { useGrouplessEventId, useHiddenGroup } from "@/lib/hooks/useGrouplessEvent";
 import { hasKeyboardPointer, recordSubmitShortcutUse } from "@/lib/hooks/useSubmitShortcut";
 import { getCustomEmojis } from "@/lib/api/emojis";
 import { useEmojiCatalog } from "@/lib/hooks/useEmojiCatalog";
@@ -115,6 +115,8 @@ interface RichTextInputProps {
    * that construct the component directly do not have to.
    */
   ariaLabel?: string;
+  /** The field's own error or hint, by id: said with the field, as `Field` does for an input. */
+  ariaDescribedBy?: string;
   disabled?: boolean;
   className?: string;
   /** Announce the field as multiline to assistive tech. Enter inserts a newline (unless `submitOnEnter`). */
@@ -298,6 +300,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
       onRawChange,
       placeholder,
       ariaLabel,
+      ariaDescribedBy,
       disabled,
       className,
       multiline,
@@ -326,8 +329,10 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
      * are not asked for, and `@` names the event's people instead.
      */
     const grouplessEventId = useGrouplessEventId();
-    const groupId = grouplessEventId == null ? groupIdProp : undefined;
-    const groupSlug = grouplessEventId == null ? groupSlugProp : undefined;
+    // A Nyt post's group (OSO-2326) is hidden too, and has no event to ask instead.
+    const hiddenGroup = useHiddenGroup();
+    const groupId = hiddenGroup ? undefined : groupIdProp;
+    const groupSlug = hiddenGroup ? undefined : groupSlugProp;
     const editorRef = useRef<HTMLDivElement>(null);
     /** The last text representation we computed and emitted via onChange — used to detect external value changes. */
     const lastEmitted = useRef<string>("");
@@ -1353,6 +1358,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
           suppressContentEditableWarning
           role="textbox"
           aria-label={ariaLabel}
+          aria-describedby={ariaDescribedBy}
           aria-multiline={multiline ? "true" : "false"}
           data-placeholder={placeholder ?? ""}
           data-empty={isEmpty ? "true" : "false"}
