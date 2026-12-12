@@ -135,6 +135,8 @@ describe("syncLinearStates", () => {
   function client(input: {
     batch: Map<string, string | null> | null;
     single?: (id: string) => string | null;
+    /** The name Linear answers the one-issue lookup with, when it is not the one asked. */
+    rename?: (id: string) => string;
     singleCalls: string[];
   }): LinearClient {
     return {
@@ -147,7 +149,7 @@ describe("syncLinearStates", () => {
       issueState: async (id) => {
         input.singleCalls.push(id);
         const stateType = input.single?.(id);
-        return stateType === undefined || stateType === null ? null : { identifier: id, stateType };
+        return stateType === undefined || stateType === null ? null : { identifier: input.rename?.(id) ?? id, stateType };
       },
     };
   }
@@ -197,6 +199,37 @@ describe("syncLinearStates", () => {
     expect(result.skipped).toBe(10);
   });
 
+  it("writes a moved issue's new name back, so the next pass finds it in the batch", async () => {
+    const singleCalls: string[] = [];
+    let wrote = 0;
+    const result = await syncLinearStates({
+      candidates: [{ id: 1, linearIssueIdentifier: "OSO-12" }],
+      runData: async () => {
+        wrote += 1;
+        return undefined as never;
+      },
+      client: client({ batch: new Map(), single: () => "started", rename: () => "BAS-3", singleCalls }),
+    });
+    expect(result.renamed).toEqual([["OSO-12", "BAS-3"]]);
+    expect(wrote).toBe(1);
+  });
+
+  it("does not ask for the same missing issues first every time", async () => {
+    const candidates = Array.from({ length: SINGLE_LOOKUPS_PER_PASS * 4 }, (_, i) => ({
+      id: i + 1,
+      linearIssueIdentifier: `GONE-${i + 1}`,
+    }));
+    const asked = new Set<string>();
+    for (let pass = 0; pass < 6; pass++) {
+      const singleCalls: string[] = [];
+      await syncLinearStates({ candidates, runData: noData, client: client({ batch: new Map(), singleCalls }) });
+      expect(singleCalls).toHaveLength(SINGLE_LOOKUPS_PER_PASS);
+      for (const id of singleCalls) asked.add(id);
+    }
+    // Six passes of 25 from 100, in a fixed order, would ask the same 25.
+    expect(asked.size).toBeGreaterThan(SINGLE_LOOKUPS_PER_PASS);
+  });
+
   it("asks nothing one at a time when the batch could not be read", async () => {
     const singleCalls: string[] = [];
     const result = await syncLinearStates({
@@ -209,6 +242,6 @@ describe("syncLinearStates", () => {
     });
 
     expect(singleCalls).toEqual([]);
-    expect(result).toEqual({ moved: [], skipped: 2 });
+    expect(result).toEqual({ moved: [], skipped: 2, renamed: [] });
   });
 });

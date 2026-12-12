@@ -1016,6 +1016,17 @@ export async function linkFeedbackLinearIssue(
  * The issue is done: `solved`, the retention clock started, and `fixed_at`
  * stamped (the first one kept) so the row enters "Fikset – mangler svar".
  */
+/**
+ * An issue Linear now names otherwise (moved to another team: "OSO-12" became
+ * "BAS-3"). Every row linked to it takes the new name, so the next sync finds
+ * it in the batched read instead of spending a one-at-a-time lookup on it again.
+ */
+export async function renameFeedbackLinearIssue(ctx: DataContext, from: string, to: string): Promise<void> {
+  await ctx.tx.execute(sql`
+    UPDATE feedbacks SET linear_issue_identifier = ${to} WHERE linear_issue_identifier = ${from}
+  `);
+}
+
 export async function markFeedbackFixed(ctx: DataContext, id: number): Promise<void> {
   await ctx.tx
     .update(feedbacks)
