@@ -22,7 +22,7 @@ import { useCardActions } from "./useCardActions";
 /**
  * GEMTE OPSLAG, NATIVE: the web's `/gemte`, opened from your own profile. The
  * posts you saved from a card's ⋮ (`GET /me/bookmarks`), newest saved first, as
- * the feed draws them, an event's card included. Private: nobody else sees it.
+ * the feed draws them (the server leaves an event's card out). Private: nobody else sees it.
  *
  * The rows are cached as the API sends them (`FeedEntry`), so a card's writes
  * reach them (`patchPostEverywhere`); one unsaved here or anywhere else has
