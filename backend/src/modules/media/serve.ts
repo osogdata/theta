@@ -228,6 +228,11 @@ export function sendObject(
   // avatar on every navigation.
   const inm = request.headers["if-none-match"];
   if (inm && inm.replaceAll('"', "") === meta.etag) {
+    // CLOSE THE BODY WE WILL NOT SEND. It is an open S3 response holding one
+    // of the client's 50 sockets; left unread, the socket is never given back.
+    // Fifty 304s and the pod's every later media request queued behind a full
+    // pool (2026-12-11/12: two pods, ~28,000 queued, clients gave up after 30 s).
+    (object.body as NodeJS.ReadableStream & { destroy?: () => void }).destroy?.();
     return reply.code(304).send();
   }
 
