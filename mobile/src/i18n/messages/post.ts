@@ -5,7 +5,7 @@ import { defineMessages, klCase } from "../core";
 export default defineMessages({
   da: {
     menu: (key: MenuKey): string =>
-      ({ mute: "Slå notifikationer fra for opslaget", unmute: "Slå notifikationer til for opslaget", edit: "Redigér", hide: "Skjul", unhide: "Vis igen", pin: "Fastgør", unpin: "Frigør", shareInChat: "Del i gruppechatten", makePublic: "Gør offentligt", makePrivate: "Gør privat igen", participants: "Skriv til deltagerne", addToDocuments: "Tilføj til dokumenter", flag: "Anmeld", delete: "Slet" })[key],
+      ({ mute: "Slå notifikationer fra for opslaget", unmute: "Slå notifikationer til for opslaget", bookmark: "Gem opslag", unbookmark: "Fjern fra gemte", edit: "Redigér", hide: "Skjul", unhide: "Vis igen", pin: "Fastgør", unpin: "Frigør", shareInChat: "Del i gruppechatten", makePublic: "Gør offentligt", makePrivate: "Gør privat igen", participants: "Skriv til deltagerne", addToDocuments: "Tilføj til dokumenter", flag: "Anmeld", delete: "Slet" })[key],
     reported: "Anmeldt ✓",
     moderation: (mode: Moderation): { title: string; description: string; confirm: string; pending: string; error: string } =>
       ({
@@ -32,6 +32,10 @@ export default defineMessages({
     pinFailed: "Opslaget kunne ikke fastgøres. Prøv igen.",
     unpinFailed: "Opslaget kunne ikke frigøres. Prøv igen.",
     sharedInChat: "Opslaget er delt i gruppechatten",
+    /** Gemte opslag: the ⋯ menu's save, said at once; the failure when the server did not take it. */
+    bookmarked: "Gemt",
+    unbookmarked: "Fjernet fra gemte",
+    bookmarkFailed: "Opslaget kunne ikke gemmes. Prøv igen.",
     alreadyInChat: "Opslaget er allerede i gruppechatten",
     shareInChatFailed: "Opslaget kunne ikke deles i gruppechatten. Prøv igen.",
     makePublicFailed: "Opslaget kunne ikke gøres offentligt. Prøv igen.",
@@ -149,7 +153,7 @@ export default defineMessages({
     deleteCommentFailed: "Kommentaren kunne ikke slettes. Prøv igen.",
   },
   en: {
-    menu: (key) => ({ mute: "Turn off notifications for the post", unmute: "Turn on notifications for the post", edit: "Edit", hide: "Hide", unhide: "Show again", pin: "Pin", unpin: "Unpin", shareInChat: "Share in the group chat", makePublic: "Make public", makePrivate: "Make private again", participants: "Message the participants", addToDocuments: "Add to documents", flag: "Report", delete: "Delete" })[key],
+    menu: (key) => ({ mute: "Turn off notifications for the post", unmute: "Turn on notifications for the post", bookmark: "Save post", unbookmark: "Remove from saved", edit: "Edit", hide: "Hide", unhide: "Show again", pin: "Pin", unpin: "Unpin", shareInChat: "Share in the group chat", makePublic: "Make public", makePrivate: "Make private again", participants: "Message the participants", addToDocuments: "Add to documents", flag: "Report", delete: "Delete" })[key],
     reported: "Reported ✓",
     moderation: (mode) =>
       ({
@@ -175,6 +179,9 @@ export default defineMessages({
     pinFailed: "Couldn't pin the post. Try again.",
     unpinFailed: "Couldn't unpin the post. Try again.",
     sharedInChat: "The post is shared in the group chat",
+    bookmarked: "Saved",
+    unbookmarked: "Removed from saved",
+    bookmarkFailed: "Couldn't save the post. Try again.",
     alreadyInChat: "The post is already in the group chat",
     shareInChatFailed: "Couldn't share the post in the group chat. Try again.",
     makePublicFailed: "Couldn't make the post public. Try again.",
@@ -280,7 +287,7 @@ export default defineMessages({
     deleteCommentFailed: "Couldn't delete the comment. Try again.",
   },
   kl: {
-    menu: (key) => ({ mute: "Allagarsiussamut nalunaarutit qamikkit", unmute: "Allagarsiussamut nalunaarutit ikikkit", edit: "Aaqqissoruk", hide: "Isertoruk", unhide: "Takuteqqiguk", pin: "Nipputiguk", unpin: "Kaanngartiguk", shareInChat: "Eqimattami oqaloqatigiinnermi siammaruk", makePublic: "Tamanut ammasunngortiguk", makePrivate: "Matoqqasunngortiguk", participants: "Peqataasunut allagit", addToDocuments: "Allakkianut ilanngukkiuk", flag: "Nalunaarutigiuk", delete: "Peeruk" })[key],
+    menu: (key) => ({ mute: "Allagarsiussamut nalunaarutit qamikkit", unmute: "Allagarsiussamut nalunaarutit ikikkit", bookmark: "Gem opslag", unbookmark: "Fjern fra gemte", edit: "Aaqqissoruk", hide: "Isertoruk", unhide: "Takuteqqiguk", pin: "Nipputiguk", unpin: "Kaanngartiguk", shareInChat: "Eqimattami oqaloqatigiinnermi siammaruk", makePublic: "Tamanut ammasunngortiguk", makePrivate: "Matoqqasunngortiguk", participants: "Peqataasunut allagit", addToDocuments: "Allakkianut ilanngukkiuk", flag: "Nalunaarutigiuk", delete: "Peeruk" })[key],
     reported: "Nalunaarutigineqarpoq ✓",
     moderation: (mode) =>
       ({
@@ -306,6 +313,10 @@ export default defineMessages({
     pinFailed: "Allagarsiussaq nipputinneqarsinnaanngilaq. Misileeqqigit.",
     unpinFailed: "Allagarsiussaq kaanngartinneqarsinnaanngilaq. Misileeqqigit.",
     sharedInChat: "Allagarsiussaq eqimattami oqaloqatigiinnermi siammarneqarpoq",
+    // Unreviewed Greenlandic (2026-12-12); the ⋯ rows themselves (`menu`) say the Danish until reviewed.
+    bookmarked: "Toqqorneqarpoq",
+    unbookmarked: "Toqqorsimasanit peerneqarpoq",
+    bookmarkFailed: "Allagarsiussaq toqqorneqarsinnaanngilaq. Misileeqqigit.",
     alreadyInChat: "Allagarsiussaq eqimattami oqaloqatigiinnermeereerpoq",
     shareInChatFailed: "Allagarsiussaq eqimattami oqaloqatigiinnermi siammarneqarsinnaanngilaq. Misileeqqigit.",
     makePublicFailed: "Allagarsiussaq tamanut ammasunngortinneqarsinnaanngilaq. Misileeqqigit.",
@@ -414,6 +425,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "commentVideoFailedOnly", "commentVideoFailedRemove",
+    "bookmarkFailed", "bookmarked", "commentVideoFailedOnly", "commentVideoFailedRemove", "unbookmarked",
   ],
 });

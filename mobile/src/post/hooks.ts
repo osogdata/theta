@@ -252,6 +252,9 @@ function withToggled(s: ReactionSummary, emoji: string, url: string | null, add:
 
 export const reactorsKey = (id: number) => ["post", "reactors", id] as const;
 
+/** Gemte opslag's list (`GET /me/bookmarks`): read again after a save, so a post saved elsewhere is in it. */
+export const bookmarksKey = ["me", "bookmarks"] as const;
+
 /**
  * One post's or comment's reactions, optimistic like the DM thread's. A person
  * may hold several emojis (OSO-1242); each is a toggle of its own.

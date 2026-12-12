@@ -23,7 +23,7 @@ import common from "../i18n/messages/common";
 import events from "../i18n/messages/events";
 import groupsMessages from "../i18n/messages/groups";
 
-export type MenuKey = "participants" | "mute" | "unmute" | "edit" | "addToDocuments" | "hide" | "unhide" | "pin" | "unpin" | "shareInChat" | "makePublic" | "makePrivate" | "flag" | "delete";
+export type MenuKey = "participants" | "mute" | "unmute" | "bookmark" | "unbookmark" | "edit" | "addToDocuments" | "hide" | "unhide" | "pin" | "unpin" | "shareInChat" | "makePublic" | "makePrivate" | "flag" | "delete";
 
 type Item = { key: MenuKey; icon: keyof typeof Ionicons.glyphMap; destructive?: boolean };
 
@@ -45,6 +45,14 @@ export function menuItems(post: CardPost, canReport: boolean, selfId: number | n
     // OSO-1640, as an event's "…": the reader's own notifications about it. A server from before it sends nothing.
     ...(selfId !== null && post.notificationsMuted !== undefined
       ? [post.notificationsMuted ? ({ key: "unmute", icon: "notifications-outline" } as const) : ({ key: "mute", icon: "notifications-off-outline" } as const)]
+      : []),
+    // Gemte opslag, private to the reader. A saved post can always be taken off (the server's
+    // DELETE is 204 whatever the post is now). A save is for a group post the reader may act on
+    // as a member (`can.react`, as reacting), not held, and not in an event's discussion, which
+    // the list cannot show: the server refuses those (404).
+    ...(selfId !== null && post.isBookmarked === true ? [{ key: "unbookmark", icon: "bookmark" } as const] : []),
+    ...(selfId !== null && post.isBookmarked === false && can.react && !post.isHidden && !post.permalink?.startsWith("/begivenheder/")
+      ? [{ key: "bookmark", icon: "bookmark-outline" } as const]
       : []),
     ...(can.edit ? [{ key: "edit", icon: "create-outline" } as const] : []),
     ...(filable ? [{ key: "addToDocuments", icon: "folder-outline" } as const] : []),
