@@ -8,6 +8,7 @@ import {
   discoveryRepo,
   groupFeaturesRepo,
   groupsRepo,
+  sessionsRepo,
   uploadsRepo,
   userFeaturesRepo,
   usersRepo,
@@ -39,6 +40,7 @@ import {
 } from "../../http/idempotency.ts";
 import { Problem, type ProblemField } from "../../http/problems.ts";
 import { requireSiteAdmin } from "../../http/site-admin.ts";
+import { recordStaffAction, requireFreshTwoStep } from "../../modules/two-step/service.ts";
 import { withLocale, t } from "../../lib/i18n.ts";
 import { displayName } from "../../modules/users/display-name.ts";
 import { avatarObject } from "../../http/serialize.ts";
@@ -1942,6 +1944,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       verification: AdminUserVerificationSchema,
       /** A platform admin (`users.admin`): /admin/brugere offers neither suspending nor deleting one. */
       siteAdmin: z.boolean(),
+      /** Has Totrinsbekræftelse (a passkey or an authenticator app): /admin offers "Nulstil totrinsbekræftelse" (OSO-2224). */
+      twoStep: z.boolean(),
       /**
        * Suspended right now by Theta's staff: signed out and refused at sign-in
        * until `until`, or until lifted when `until` is `null`. `null` when not suspended.
@@ -1963,12 +1967,13 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     user: { id: number; email: string; admin: boolean; suspendedTill: Date | null } &
       Parameters<typeof displayName>[0],
   ): Promise<z.infer<typeof AdminUserLookupSchema>> {
-    const [invitation, invitedCount, reviewAccount, dmStrangersRevoked, verification] = await Promise.all([
+    const [invitation, invitedCount, reviewAccount, dmStrangersRevoked, verification, twoStep] = await Promise.all([
       personalInvitesRepo.invitationOf(ctx, user.id),
       personalInvitesRepo.invitedCount(ctx, user.id),
       usersRepo.isReviewAccount(ctx, user.id),
       usersRepo.isDmStrangersRevoked(ctx, user.id),
       adminUserVerification(ctx, user.id),
+      sessionsRepo.hasTwoStep(ctx, user.id),
     ]);
     const inviterId = invitation?.invitedById ?? null;
     const inviter =
@@ -1984,6 +1989,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       dmStrangersRevoked,
       verification,
       siteAdmin: user.admin,
+      twoStep,
       suspension: suspensionOf(user.suspendedTill),
     };
   }
@@ -2115,7 +2121,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       "outside them and creating a group are refused (`403`). On also turns " +
       "\"Kan invitere\" off, revoking its personal links, and withdraws its " +
       "pending applications; off leaves both as they are. 404 for an unknown " +
-      "user. Answers with the person as " +
+      "user. Needs a step-up (`403 twoStepStepUpRequired`, OSO-2223): a review " +
+      "account is exempt from verification. Answers with the person as " +
       "`GET /admin/users/lookup` does.",
     schema: {
       params: AdminUserIdParams,
@@ -2124,11 +2131,13 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     response: { data: AdminUserLookupSchema },
     handler: async (request) => {
       requireSiteAdmin(request);
+      requireFreshTwoStep(request);
       const result = await request.data(async (ctx) => {
         const user = await usersRepo.findUserById(ctx, request.params.id);
         if (!user) throw new Problem("notFound");
         await usersRepo.setReviewAccount(ctx, user.id, request.body.enabled);
         if (request.body.enabled) await personalInvitesRepo.setCanInvite(ctx, user.id, false);
+        await recordStaffAction(ctx, request, user.id, "review_account_set", { enabled: request.body.enabled });
         return adminUserLookup(ctx, user);
       });
       return ok(result);
@@ -2204,6 +2213,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     response: { data: AdminUserLookupSchema },
     handler: async (request) => {
       requireSiteAdmin(request);
+      requireFreshTwoStep(request);
       const targetId = request.params.id;
       refuseSelf(request, targetId, t(adminMessages).staffCannotSuspendSelf);
       const { length } = request.body;
@@ -2222,6 +2232,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
           "suspended",
           length === "untilLifted" ? null : till,
         );
+        await recordStaffAction(ctx, request, user.id, "user_suspended", { length });
         return adminUserLookup(ctx, { ...user, suspendedTill: till });
       });
       request.log.info(
@@ -2253,12 +2264,14 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     response: { data: AdminUserLookupSchema },
     handler: async (request) => {
       requireSiteAdmin(request);
+      requireFreshTwoStep(request);
       const targetId = request.params.id;
       const result = await request.data(async (ctx) => {
         const user = await usersRepo.findUserById(ctx, targetId);
         if (!user) throw new Problem("notFound");
         await bannedIdentitiesRepo.liftIdentityBansOf(ctx, user.id);
         await usersRepo.liftSuspension(ctx, user.id);
+        await recordStaffAction(ctx, request, user.id, "user_unsuspended");
         return adminUserLookup(ctx, { ...user, suspendedTill: null });
       });
       request.log.info(
@@ -2316,6 +2329,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     response: { noContent: true },
     handler: async (request) => {
       requireSiteAdmin(request);
+      requireFreshTwoStep(request);
       const targetId = request.params.id;
       refuseSelf(request, targetId, t(adminMessages).staffCannotDeleteSelf);
       const deleted = await request.data(async (ctx) => {
@@ -2332,6 +2346,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         }
         // Before the deletion, which takes the profile and the grant with it.
         await bannedIdentitiesRepo.banIdentitiesOf(ctx, user.id, "deleted", null);
+        // Before it too: the row outlives the account with `user_id` NULL.
+        await recordStaffAction(ctx, request, user.id, "user_deleted");
         await usersRepo.deleteAccount(ctx, user.id);
         return user;
       });

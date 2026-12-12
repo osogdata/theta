@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { AuthUser } from "../../auth/session.ts";
 import type { DataContext } from "../../data/context.ts";
 import type { VerificationMethod } from "../../data/identity-verification.ts";
-import { authRepo, dmsRepo, groupsRepo, identityVerificationRepo, notificationsRepo, personalInvitesRepo, userFeaturesRepo, usersRepo, verifiedNamesRepo } from "../../data/index.ts";
+import { authRepo, dmsRepo, groupsRepo, identityVerificationRepo, notificationsRepo, personalInvitesRepo, twoStepRepo, userFeaturesRepo, usersRepo, verifiedNamesRepo } from "../../data/index.ts";
 import { AUTHENTICATED, defineRoute, VIEWER_SCOPED } from "../../http/define-route.ts";
 import { ok, unchanged } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
@@ -10,6 +10,7 @@ import { prefillNewsPrefs } from "../../experiments/news/areas.ts";
 import { avatarObject } from "../../http/serialize.ts";
 import { canAdministerSite } from "../../modules/discovery/capabilities.ts";
 import { verificationPolicy } from "../../modules/verification/policy.ts";
+import { twoStepOffered } from "../../modules/two-step/policy.ts";
 import { displayName } from "../../modules/users/display-name.ts";
 import { stateHit, stateOfPayload, stateWithMedia } from "../../http/state.ts";
 import { MeSchema, type Me } from "../../schemas/user.ts";
@@ -132,6 +133,46 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
 }
 
 /**
+ * `Me` for a PENDING session (OSO-2223): the identity from the account row
+ * and nothing read as the viewer, who has passed one factor of two. The
+ * sign-in answers carry it with `twoStepRequired: true`; a client shows the
+ * two-step screen and reads `GET /me` after.
+ */
+export function pendingMe(user: AuthUser): Me {
+  return {
+    id: user.id,
+    name: displayName(user),
+    firstName: user.firstName,
+    lastName: user.lastName,
+    nameChangesLeft: 0,
+    verifiedName: null,
+    email: user.email,
+    hasPassword: false,
+    avatar: avatarObject({ name: displayName(user), avatarUploadId: user.avatarUploadId }),
+    badges: {
+      unreadNotificationCount: 0,
+      unreadConversationCount: 0,
+      unreadMessageCount: 0,
+      hasUnseenDmActivity: false,
+    },
+    can: { createGroup: false, administerSite: false, invite: false },
+    locale: user.locale ?? null,
+    theme: user.theme ?? null,
+    textSize: user.textSize ?? null,
+    boldText: user.boldText ?? null,
+    highContrast: user.highContrast ?? null,
+    dmSharedGroupsOnly: false,
+    experiments: [],
+    enabledExperiments: [],
+    welcome: false,
+    groupActivity: null,
+    verification: { isVerified: false, method: null, ...verificationPolicy() },
+    staffLocked: null,
+    twoStepOffer: false,
+  };
+}
+
+/**
  * The `Me` document.
  *
  * The counters come from the repositories that already own them — the
@@ -155,7 +196,7 @@ export async function buildMe(
    */
   verification?: VerificationMethod | null,
 ): Promise<Me> {
-  const [unreadNotifications, dm, grants, invitation, groupActivity, hasPassword, dmSharedGroupsOnly, verified, nameChangesLeft, verifiedName] =
+  const [unreadNotifications, dm, grants, invitation, groupActivity, hasPassword, dmSharedGroupsOnly, verified, nameChangesLeft, verifiedName, offer] =
     await Promise.all([
       notificationsRepo.unreadNotificationCount(ctx, user.id),
       dmsRepo.unreadSummary(ctx),
@@ -167,6 +208,7 @@ export async function buildMe(
       verification === undefined ? identityVerificationRepo.methodOf(ctx, user.id) : verification,
       authRepo.nameChangesLeftOf(ctx, user.id),
       verifiedNamesRepo.verifiedNameOf(ctx, user.id),
+      twoStepRepo.offerState(ctx, user.id),
     ]);
 
   return {
@@ -226,5 +268,7 @@ export async function buildMe(
       method: verified === "bot" ? null : verified,
       ...verificationPolicy(),
     },
+    staffLocked: user.staffLocked,
+    twoStepOffer: twoStepOffered(offer, verified),
   };
 }

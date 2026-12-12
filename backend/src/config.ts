@@ -895,6 +895,47 @@ const schema = z.object({
    */
   THETA_VERIFICATION_REQUIRED_FROM: z.string().optional(),
   /**
+   * TOTRINSBEKRÆFTELSE (OSO-2223), the ONE rollout date, `YYYY-MM-DD`, read
+   * like `THETA_VERIFICATION_REQUIRED_FROM` (00:00 Danish time, a bad value
+   * refuses to boot). See `src/modules/two-step/policy.ts`.
+   *
+   *   unset or future   only staff may turn two-step on; no staff gate.
+   *   reached           everyone may; staff powers need recent two-step.
+   *
+   * A session of an account WITH a factor is pending until it passes one,
+   * whatever this says.
+   */
+  THETA_TWO_STEP_FROM: z.string().optional(),
+  /**
+   * PASSKEYS, SWITCHED (2026-12-12): `1` offers passkeys (setup, sign-in, the
+   * second step); anything else, or unset, is v1's authenticator app only.
+   * Niels chose the app for v1: a passkey made on the phone stranded its owner
+   * in a desktop browser. Off, every passkey route answers `404` with
+   * `passkeysOff` and `TwoStep.methods.passkey` is false; the web and the app
+   * hide passkeys by their own `PASSKEYS` constant, kept in step with this.
+   */
+  THETA_PASSKEYS: z.string().optional(),
+  /**
+   * PASSKEYS FROM THE ANDROID APP (OSO-2224): the WebAuthn origins Android's
+   * Credential Manager signs for an installed app, comma-separated,
+   * `android:apk-key-hash:<base64url SHA-256 of the signing certificate>`.
+   * The web origin (`FRONTEND_URL`) is always allowed, and the RP ID is its
+   * host; iOS signs with the web origin (`webcredentials:`), so needs nothing.
+   * From the fingerprints in next-app/lib/appLinks.ts:
+   *
+   *   dk.theta.app, Play signing   android:apk-key-hash:Lb4SHF5S6sKxQGNRmDHBGWT4u3j2BjBqo9mI6G2YxSo
+   *   dk.theta.app, EAS upload     android:apk-key-hash:N2lT920zxR-lxLyhCGxI3s_FGJUCUSMuHM5u4-sHpLw
+   *   dk.theta.app.dev (dev box)   android:apk-key-hash:848XHgD2OB4HEfKLqVLsGAREhd3hlwcxpAWIGsVi2sE
+   *
+   * Unset: passkeys work on the web and iOS only. A malformed entry refuses
+   * to boot.
+   */
+  THETA_PASSKEY_ANDROID_ORIGINS: z
+    .string()
+    .default("")
+    .transform((raw) => raw.split(",").map((s) => s.trim()).filter(Boolean))
+    .pipe(z.array(z.string().regex(/^android:apk-key-hash:[A-Za-z0-9_-]{43}$/, "android:apk-key-hash:<base64url sha256>"))),
+  /**
    * THE NEWEST APP IN EACH STORE (OSO-1682), `1.0.13`: `GET /meta` publishes
    * them as `latestApp`, and an app older than its platform's shows "Der er en
    * ny version af Theta" at the top of the feed. Per platform, because the two
@@ -991,6 +1032,10 @@ export type Config = z.infer<typeof schema> & {
    * it starts (00:00 in Denmark). Both null when unset.
    */
   verificationRequired: { date: string; from: Date } | null;
+  /** `THETA_TWO_STEP_FROM`, read the same way. Null when unset. */
+  twoStepFrom: { date: string; from: Date } | null;
+  /** `THETA_PASSKEYS=1`: passkeys are offered. Off by default (v1). */
+  passkeys: boolean;
   /** `THETA_LATEST_APP_IOS` / `_ANDROID`, each null when unset (`GET /meta`). */
   latestApp: { ios: string | null; android: string | null };
   /** `THETA_VERIFICATION_CPR_HMAC_SECRET`, or null. */
@@ -1058,14 +1103,15 @@ function vapidSubjectProblem(subject: string): string | null {
  * there is 23:00 or 22:00 UTC the day before, by the season: both are tried
  * and the one a Danish clock reads as 00 is taken.
  */
-function verificationRequiredFrom(value: string | null): { date: string; from: Date } | null {
+function danishDateFrom(
+  name: string,
+  value: string | null,
+): { date: string; from: Date } | null {
   if (value === null) return null;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   const utc = m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : NaN;
   if (Number.isNaN(utc) || new Date(utc).toISOString().slice(0, 10) !== value) {
-    throw new Error(
-      `THETA_VERIFICATION_REQUIRED_FROM must be a date like 2027-01-15, got: ${value}`,
-    );
+    throw new Error(`${name} must be a date like 2027-01-15, got: ${value}`);
   }
   const danishHour = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Europe/Copenhagen",
@@ -1392,7 +1438,12 @@ export function config(): Config {
             cprHmacSecret: iduraCprHmacSecret,
           }
         : null,
-    verificationRequired: verificationRequiredFrom(trimmed(env.THETA_VERIFICATION_REQUIRED_FROM)),
+    verificationRequired: danishDateFrom(
+      "THETA_VERIFICATION_REQUIRED_FROM",
+      trimmed(env.THETA_VERIFICATION_REQUIRED_FROM),
+    ),
+    twoStepFrom: danishDateFrom("THETA_TWO_STEP_FROM", trimmed(env.THETA_TWO_STEP_FROM)),
+    passkeys: trimmed(env.THETA_PASSKEYS) === "1",
     latestApp: { ios: trimmed(env.THETA_LATEST_APP_IOS), android: trimmed(env.THETA_LATEST_APP_ANDROID) },
     verificationCprHmacSecret: trimmed(env.THETA_VERIFICATION_CPR_HMAC_SECRET),
     // Both, or neither: see the note on THETA_LINEAR_API_KEY.

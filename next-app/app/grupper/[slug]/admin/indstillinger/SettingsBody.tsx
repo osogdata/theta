@@ -24,6 +24,7 @@ import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/groupsAdmin";
 import createMessages from "@/lib/i18n/messages/groupCreate";
 import { AdminPageTitle } from "@/components/GroupAdminFrame";
+import { TwoStepNudgeCard } from "@/components/TwoStepNudgeCard";
 import { BUTTON_EDGE, CHOSEN_FILL } from "@/components/ui/forcedColors";
 import { isSubGroup } from "@/lib/groupAncestry";
 import { useUnsavedChangesGuard } from "@/lib/hooks/useUnsavedChangesGuard";
@@ -365,6 +366,7 @@ export function SettingsBody({ slug }: { slug: string }) {
       )}
 
       <AdminPageTitle title={t.settings} />
+      <TwoStepNudgeCard group={group} />
 
       <Card className="mt-4 overflow-hidden">
 

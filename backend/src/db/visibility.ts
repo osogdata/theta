@@ -170,9 +170,7 @@ export function groupExists(
            WHERE xem.user_id = ${viewerId}
              AND xem.group_id IN (g.id, g.parent_id)
              AND xem.is_content_visible)
-        OR EXISTS (
-          SELECT 1 FROM users su
-           WHERE su.id = ${viewerId} AND (su.admin OR su.moderator) AND su.deleted_at IS NULL)`;
+        OR (${viewerId}::bigint = app_current_user_id() AND app_is_staff())`;
   return sql`EXISTS (
     SELECT 1 FROM groups g
     WHERE g.id = ${groupIdColumn}

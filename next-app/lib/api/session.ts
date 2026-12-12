@@ -1,8 +1,11 @@
-import type { components, EntityId, Me } from "@theta/api-client";
-import { thetaApi, dataOf, unwrapV1 } from "./theta";
+import { isThetaError, type components, type EntityId, type Me, type Page } from "@theta/api-client";
+import { thetaApi, dataOf, pageOf, unwrapV1 } from "./theta";
 import type { QueryClient } from "@tanstack/react-query";
 import { clearDrafts } from "@/lib/hooks/useDraft";
 import { setVerificationRule } from "@/lib/verificationSheet";
+import { forgetResume, noteOfferDue, pendingTwoStep, type TwoStepResume } from "@/lib/twoStep";
+import { twoStepOffered } from "@/lib/api/twoStep";
+import type { AssertionJSON, RequestOptionsJSON } from "@/lib/webauthn";
 
 /**
  * Authentication on /api/v1 — spec §2.1. Three things died here and are not
@@ -69,12 +72,58 @@ export async function fetchMe(): Promise<Me | null> {
  * produce, for a known and an unknown account alike.
  */
 export async function login(loginId: string, password: string): Promise<Me> {
-  const session = dataOf<AuthenticatedSession>(
-    await thetaApi.http.POST("/sessions", {
-      body: { login: loginId, password },
-    }),
+  return signedIn(
+    dataOf<AuthenticatedSession>(
+      await thetaApi.http.POST("/sessions", {
+        body: { login: loginId, password },
+      }),
+    ),
   );
+}
+
+/**
+ * A PASSKEY FROM THE E-MAIL FIELD'S AUTOFILL (OSO-2224, spec D3): the
+ * options name no account, so the device offers whatever passkey it holds for
+ * this site. The sign-in is both factors at once, so the session is full.
+ * Every failure is one `401 invalidCredentials`.
+ */
+export async function passkeySignInOptions(): Promise<RequestOptionsJSON> {
+  return dataOf<RequestOptionsJSON>(await thetaApi.http.POST("/sessions/passkey/options", {}));
+}
+
+export async function signInWithPasskey(credential: AssertionJSON): Promise<Me> {
+  return signedIn(dataOf<AuthenticatedSession>(await thetaApi.http.POST("/sessions/passkey", { body: { credential } })));
+}
+
+/**
+ * THE ACCOUNT HAS TWO-STEP (OSO-2225): the session is pending (D4) and `user`
+ * is the identity alone, so instead of answering it, every sign-in here goes
+ * to the two-step screen and never resolves (`pendingTwoStep`). `next` is
+ * where to go once passed; left out, the page this is on (or, on a sign-in
+ * page, its `?redirect=`). A full sign-in drops any redeem kept for another,
+ * and notes whether to offer two-step on the page it goes to (decision 6).
+ */
+function signedIn(session: { user: Me; twoStepRequired?: boolean }, next?: string): Me | Promise<never> {
+  if (session.twoStepRequired) return pendingTwoStep(next);
+  forgetResume();
+  noteOfferDue(twoStepOffered(session.user));
   return session.user;
+}
+
+/**
+ * A REDEEM THAT ACTS ONLY ON A FULL SESSION (OSO-2223 review): for an account
+ * with two-step the server signs in as pending, keeps the token or code, and
+ * answers `403 twoStepRequired` (the transport leaves that answer to us).
+ * The redeem is kept for the two-step screen to send again, then it goes
+ * there, and this never resolves.
+ */
+async function redeeming<T>(resume: TwoStepResume, send: () => Promise<T>): Promise<T> {
+  try {
+    return await send();
+  } catch (err) {
+    if (isThetaError(err, "twoStepRequired")) return pendingTwoStep(undefined, resume);
+    throw err;
+  }
 }
 
 /**
@@ -104,6 +153,8 @@ export async function logout(queryClient: QueryClient): Promise<void> {
  */
 async function clearLocalState(queryClient: QueryClient): Promise<void> {
   clearDrafts();
+  forgetResume();
+  noteOfferDue(false);
   setVerificationRule(undefined);
   queryClient.clear();
   await discardCachedShells();
@@ -142,6 +193,33 @@ async function discardCachedShells(): Promise<void> {
   }
 }
 
+/** My live logins, newest first (Aktive sessioner, D11). Cursor-paged. */
+export async function listSessions(cursor?: string | null): Promise<Page<Session>> {
+  return pageOf<Session>(
+    await thetaApi.http.GET("/sessions", {
+      params: { query: cursor ? { cursor } : {} },
+    }),
+  );
+}
+
+/**
+ * Sign one of them out. Idempotent; one that is not mine is a `404`, as one
+ * that never existed (session ids are walkable). Mine on THIS device is
+ * simply a logout: the server clears the cookie.
+ */
+export async function revokeSession(id: Session["id"] | number): Promise<void> {
+  unwrapV1<null>(
+    await thetaApi.http.DELETE("/sessions/{id}", {
+      params: { path: { id: Number(id) } },
+    }),
+  );
+}
+
+/** "Log ud alle andre steder" (OSO-2223): every session but this one. */
+export async function revokeOtherSessions(): Promise<void> {
+  unwrapV1<null>(await thetaApi.http.DELETE("/sessions", { params: { query: { scope: "others" } } }));
+}
+
 /**
  * Ask for a reset link.
  *
@@ -171,9 +249,9 @@ export async function requestLoginCode(email: string): Promise<void> {
  * invalidCredentials`, on purpose.
  */
 export async function redeemLoginCode(email: string, code: string): Promise<Me> {
-  return dataOf<AuthenticatedSession>(
-    await thetaApi.http.POST("/login-codes/redeem", { body: { email, code } }),
-  ).user;
+  return signedIn(
+    dataOf<AuthenticatedSession>(await thetaApi.http.POST("/login-codes/redeem", { body: { email, code } })),
+  );
 }
 
 /**
@@ -186,9 +264,11 @@ export async function redeemLoginCode(email: string, code: string): Promise<Me> 
 export async function redeemEventSignup(
   token: string,
 ): Promise<{ user: Me; outcome: EventSignupSession["outcome"]; redirect: string; requestPending: boolean }> {
-  const { user, outcome, redirect, requestPending } = dataOf<EventSignupSession>(
-    await thetaApi.http.POST("/event-signups/redeem", { body: { token } }),
+  const session = await redeeming({ kind: "eventSignup", token }, async () =>
+    dataOf<EventSignupSession>(await thetaApi.http.POST("/event-signups/redeem", { body: { token } })),
   );
+  const { outcome, redirect, requestPending } = session;
+  const user = await signedIn(session);
   // `requestPending` (invite-only, 2026-10-30): the address was not on the
   // list, so the sign-up became an attendance request.
   return { user, outcome, redirect, requestPending: requestPending === true };
@@ -213,10 +293,10 @@ export async function previewGroupCreation(token: string): Promise<GroupCreation
  * `410`.
  */
 export async function redeemGroupCreation(token: string): Promise<{ user: Me; redirect: string }> {
-  const { user, redirect } = dataOf<GroupCreationSession>(
-    await thetaApi.http.POST("/group-creation-requests/redeem", { body: { token } }),
+  const session = await redeeming({ kind: "groupCreation", token }, async () =>
+    dataOf<GroupCreationSession>(await thetaApi.http.POST("/group-creation-requests/redeem", { body: { token } })),
   );
-  return { user, redirect };
+  return { user: await signedIn(session), redirect: session.redirect };
 }
 
 /**
@@ -224,10 +304,10 @@ export async function redeemGroupCreation(token: string): Promise<{ user: Me; re
  * refusal (wrong, expired, spent, too many) is one `401 invalidCredentials`.
  */
 export async function redeemGroupCreationCode(email: string, code: string): Promise<{ user: Me; redirect: string }> {
-  const { user, redirect } = dataOf<GroupCreationSession>(
-    await thetaApi.http.POST("/group-creation-requests/redeem-code", { body: { email, code } }),
+  const session = await redeeming({ kind: "groupCreationCode", email, code }, async () =>
+    dataOf<GroupCreationSession>(await thetaApi.http.POST("/group-creation-requests/redeem-code", { body: { email, code } })),
   );
-  return { user, redirect };
+  return { user: await signedIn(session), redirect: session.redirect };
 }
 
 export type NameUndone = Schemas["NameUndone"];
@@ -258,11 +338,15 @@ export async function redeemPasswordReset(
   token: string,
   password: string,
 ): Promise<Me> {
-  return dataOf<AuthenticatedSession>(
-    await thetaApi.http.POST("/password-resets/redeem", {
-      body: { token, password },
-    }),
-  ).user;
+  // With two-step, on to the feed once passed: never back to the spent link.
+  return signedIn(
+    dataOf<AuthenticatedSession>(
+      await thetaApi.http.POST("/password-resets/redeem", {
+        body: { token, password },
+      }),
+    ),
+    "/feed",
+  );
 }
 
 /**
@@ -393,11 +477,13 @@ export async function requestSignup(input: {
  */
 /** `personalLink`: the friend's personal invitation link the sign-up began from, which records who invited. */
 export async function redeemSignupCode(email: string, code: string, request: string, personalLink?: string): Promise<Me> {
-  return dataOf<AuthenticatedSession>(
-    await thetaApi.http.POST("/signup-requests/redeem-code", {
-      body: { email, code, request, ...(personalLink ? { personalLink } : {}) },
-    }),
-  ).user;
+  return signedIn(
+    dataOf<AuthenticatedSession>(
+      await thetaApi.http.POST("/signup-requests/redeem-code", {
+        body: { email, code, request, ...(personalLink ? { personalLink } : {}) },
+      }),
+    ),
+  );
 }
 
 export async function register(input: RegistrationInput): Promise<Registration> {
@@ -411,12 +497,16 @@ export async function register(input: RegistrationInput): Promise<Registration> 
  * `password` is for an account created without one (an open-link signup,
  * OSO-409) — the server ignores it for any other.
  */
-export async function activateAccount(token: string, password?: string): Promise<Me> {
-  return dataOf<AuthenticatedSession>(
-    await thetaApi.http.POST("/registrations/activate", {
-      body: password === undefined ? { token } : { token, password },
-    }),
-  ).user;
+export async function activateAccount(token: string, password?: string, next = "/feed"): Promise<Me> {
+  // `next`: where the page goes after, so two-step goes on there and never back to the spent link.
+  return signedIn(
+    dataOf<AuthenticatedSession>(
+      await thetaApi.http.POST("/registrations/activate", {
+        body: password === undefined ? { token } : { token, password },
+      }),
+    ),
+    next,
+  );
 }
 
 export type ActivationStatus = Schemas["ActivationStatus"]["status"];

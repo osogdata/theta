@@ -4,7 +4,15 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { isThetaError } from "@theta/api-client";
-import { login as sessionLogin, redeemLoginCode, requestLoginCode } from "@/lib/api/session";
+import {
+  login as sessionLogin,
+  passkeySignInOptions,
+  redeemLoginCode,
+  requestLoginCode,
+  signInWithPasskey,
+} from "@/lib/api/session";
+import { autofillSupported, getPasskey } from "@/lib/webauthn";
+import twoStepMessages from "@/lib/i18n/messages/twoStep";
 import { meKey } from "@/lib/hooks/useCurrentUser";
 import { PRIVACY_POLICY_PATH } from "@/lib/privacy";
 import { Input } from "@/components/ui/Input";
@@ -54,6 +62,9 @@ const SAVED_LOGIN_SETTLE_MS = 150;
  * THIS card is the caller's: the page follows `?redirect=`, the modal stays
  * where it is and lets the page read again.
  */
+/** How many times the address field asks for a passkey before it stops (each lasts until one is picked). */
+const PASSKEY_ROUNDS = 3;
+
 export function LoginCard({
   heading,
   headingClassName = "text-xl font-semibold text-foreground",
@@ -88,6 +99,7 @@ export function LoginCard({
   notice?: ReactNode;
 }) {
   const t = useT(m);
+  const tt = useT(twoStepMessages);
   // The page's h1 on /login (its wordmark is not one); a section's h2 inside the event page (WCAG 1.3.1).
   const Heading = framed ? "h2" : "h1";
   const adopt = useAdoptAccountLocale();
@@ -289,6 +301,50 @@ export function LoginCard({
     }
   }
 
+  /**
+   * A PASSKEY IN THE ADDRESS FIELD'S AUTOFILL (OSO-2225 phase B, spec D3):
+   * on the first step, where the browser can, a passkey for Theta is offered
+   * beside the saved addresses (`autocomplete="username webauthn"`), and
+   * picking one signs in, both factors at once. Asked for again after a
+   * failure (a challenge lasts five minutes); dropped when the step changes.
+   */
+  const [passkeyRound, setPasskeyRound] = useState(0);
+  useEffect(() => {
+    // A few rounds at most: a browser or a server that refuses at once must not be asked in a loop.
+    if (step !== "start" || passkeyRound >= PASSKEY_ROUNDS) return;
+    const abort = new AbortController();
+    const again = () => setPasskeyRound((n) => n + 1);
+    void (async () => {
+      if (!(await autofillSupported()) || abort.signal.aborted) return;
+      let credential;
+      try {
+        credential = await getPasskey(await passkeySignInOptions(), { conditional: true, signal: abort.signal });
+      } catch {
+        // Nothing picked (the browser gave up, or the options were refused): nothing to say.
+        if (!abort.signal.aborted) again();
+        return;
+      }
+      try {
+        setError(null);
+        setLoading(true);
+        await signedIn(await signInWithPasskey(credential));
+      } catch (err) {
+        if (abort.signal.aborted) return;
+        setLoading(false);
+        /**
+         * NO SIGNAL API HERE: a 401 is also the answer for a passkey the server
+         * knows (a suspended or closed account, a counter that went back, an
+         * origin it does not take), and `signalUnknownCredential` would have
+         * the passkey manager delete a good one.
+         */
+        setError(isThetaError(err, "rateLimited") ? t.rateLimited : tt.passkeySignInFailed);
+        again();
+      }
+    })();
+    return () => abort.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one ask per step and round; `signedIn` reads the latest props
+  }, [step, passkeyRound]);
+
   const errorLine = error && (
     <p role="alert" className={errorClass}>
       {error}
@@ -398,7 +454,7 @@ export function LoginCard({
                 {...field}
                 ref={emailRef}
                 type="email"
-                autoComplete="username"
+                autoComplete="username webauthn"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required

@@ -26,6 +26,7 @@ import {
   moderationRepo,
   notificationsRepo,
   sessionsRepo,
+  twoStepRepo,
   uploadsRepo,
   verificationsRepo,
 } from "../../data/index.ts";
@@ -2161,6 +2162,9 @@ export async function runRepairUnpublishedJob(): Promise<{ published: number }> 
  */
 const LOGIN_DATA_RETENTION_DAYS = 30;
 
+/** `security_events` (OSO-2223, spec D10): who changed an account's two-step, and staff acts on it. */
+const SECURITY_EVENT_RETENTION_DAYS = 365;
+
 /**
  * How long a report keeps its copy of what it reported (OSO-699) — the
  * flag's copy of a post, and a DM report's frozen messages. Measured from
@@ -2252,8 +2256,10 @@ export async function runPurgeExpiredDataJob(
   eventInvitees: number;
   botTraces: number;
   emailBatches: number;
+  securityEvents: number;
   mitidBindings: number;
   carriedBans: number;
+  twoStepChallenges: number;
 }> {
   const inviteeCutoff = new Date(now.getTime() - EVENT_INVITEE_RETENTION_DAYS * 86_400_000);
   const cutoff = new Date(now.getTime() - LOGIN_DATA_RETENTION_DAYS * 86_400_000);
@@ -2327,6 +2333,14 @@ export async function runPurgeExpiredDataJob(
         batchSize,
       ),
     ),
+    // OSO-2223 (D10): the security log is kept a year.
+    securityEvents: await drain((ctx) =>
+      twoStepRepo.deleteOldSecurityEventsForJob(
+        ctx,
+        new Date(now.getTime() - SECURITY_EVENT_RETENTION_DAYS * 86_400_000),
+        batchSize,
+      ),
+    ),
     // drizzle/0196, 0201: a MitID identity unbound 30 days ago is forgotten, and may verify a new account.
     mitidBindings: await drain((ctx) =>
       supportActionsRepo.deleteUnboundMitidBindingsForJob(
@@ -2338,6 +2352,10 @@ export async function runPurgeExpiredDataJob(
     // drizzle/0202: a timed group ban kept past its account's own deletion ends.
     carriedBans: await drain((ctx) =>
       bannedIdentitiesRepo.deleteEndedCarriedBansForJob(ctx, now, batchSize),
+    ),
+    // OSO-2224: WebAuthn challenges nobody answered within their 5 minutes.
+    twoStepChallenges: await drain((ctx) =>
+      twoStepRepo.deleteExpiredChallengesForJob(ctx, now, batchSize),
     ),
   };
 

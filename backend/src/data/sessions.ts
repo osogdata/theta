@@ -19,6 +19,13 @@ export interface NewSession {
   expiresAt: Date;
   userAgent: string | null;
   ipAddress: string | null;
+  /** The app's session: its token goes out in the body (OSO-2223, staff window). */
+  appSession: boolean;
+  /**
+   * Inherited from the full session of the same account this request came
+   * with (OSO-2223): signing in again there needs no second factor again.
+   */
+  twoStepAt: Date | null;
 }
 
 /**
@@ -73,13 +80,16 @@ export async function createSession(
 ): Promise<number | null> {
   const rows = await ctx.tx.execute<{ id: string | number }>(sql`
     INSERT INTO sessions
-      (user_id, token_hash, expires_at, user_agent, ip_address, last_seen_at)
+      (user_id, token_hash, expires_at, user_agent, ip_address, last_seen_at,
+       app_session, two_step_at)
     SELECT ${input.userId}::bigint,
            ${input.tokenHash}::text,
            ${input.expiresAt.toISOString()}::timestamptz,
            ${input.userAgent}::text,
            ${input.ipAddress}::text,
-           now()
+           now(),
+           ${input.appSession}::boolean,
+           ${input.twoStepAt?.toISOString() ?? null}::timestamptz
       FROM users
      WHERE ${users.id} = ${input.userId}::bigint
        AND ${CAN_HOLD_A_SESSION}
@@ -107,6 +117,16 @@ export interface SessionUser {
    * write gate in `defineRoute` costs no query of its own.
    */
   verification: VerificationMethod | null;
+  /**
+   * OSO-2223: when this session last passed a second factor, and whether the
+   * account has one (`app_has_two_step`, a definer: this runs as the
+   * anonymous viewer, whom the factors' policy shows nothing). Pending =
+   * `twoStepEnrolled && twoStepAt === null`.
+   */
+  twoStepAt: Date | null;
+  twoStepEnrolled: boolean;
+  /** `sessions.app_session`: the staff gate's window (OSO-2223). */
+  appSession: boolean;
   user: UserRecord;
 }
 
@@ -117,6 +137,9 @@ interface SessionUserRow {
   sessionExpiresAt: string | Date;
   userLastSeenAt: string | Date | null;
   verification: VerificationMethod | null;
+  twoStepAt: string | Date | null;
+  twoStepEnrolled: boolean;
+  appSession: boolean;
   id: string | number;
   name: string | null;
   firstName: string | null;
@@ -171,7 +194,9 @@ function toDate(value: string | Date | null): Date | null {
  * `setMitidVerification` (auth.ts); `releaseMitid` and `grantNameChange`
  * (support-actions.ts); `setReviewAccount` and `deleteAccount` (users.ts); `setAvatar`
  * (uploads.ts); `insertGrant` and `revokeGrant` (identity-verification.ts);
- * the bot renames in bots.ts and interop.ts. Nothing in the service writes
+ * the bot renames in bots.ts and interop.ts; `stampTwoStep` and
+ * `clearOtherTwoStep` here and the factor writes in two-step.ts (OSO-2223).
+ * Nothing in the service writes
  * `admin`, `moderator`, `suspended_till` or `is_bot` after the row exists;
  * whoever changes those by hand waits out the TTL. The last-seen stamps are
  * the cache's own business (`resolveSession`).
@@ -193,6 +218,9 @@ export async function findSessionUser(
                             WHERE tv.user_id = users.id AND tv.revoked_at IS NULL) THEN 'theta'
               WHEN (SELECT vu.is_bot OR vu.review_account FROM users vu WHERE vu.id = users.id) THEN 'bot'
               ELSE NULL END) AS "verification",
+           s.two_step_at AS "twoStepAt",
+           app_has_two_step(users.id) AS "twoStepEnrolled",
+           s.app_session AS "appSession",
            users.id AS "id",
            users.name AS "name",
            users.first_name AS "firstName",
@@ -225,6 +253,9 @@ export async function findSessionUser(
     sessionExpiresAt: toDate(row.sessionExpiresAt),
     userLastSeenAt: toDate(row.userLastSeenAt),
     verification: row.verification,
+    twoStepAt: toDate(row.twoStepAt),
+    twoStepEnrolled: row.twoStepEnrolled,
+    appSession: row.appSession,
     user: {
       id: Number(row.id),
       name: row.name,
@@ -427,6 +458,71 @@ export async function revokeOtherSessions(
       ),
     );
   forgetSessionsOf(ctx.tx, userId);
+}
+
+/**
+ * THE SESSION PASSED A SECOND FACTOR (OSO-2223): sign-in, step-up or
+ * enrolment. `user_id` in the WHERE for the reason the section header gives.
+ */
+export async function stampTwoStep(
+  ctx: DataContext,
+  userId: number,
+  sessionId: number,
+): Promise<void> {
+  await ctx.tx
+    .update(sessions)
+    .set({ twoStepAt: new Date() })
+    .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId)));
+  forgetSessionsOf(ctx.tx, userId);
+}
+
+/**
+ * Two-step was just turned on: every OTHER session of the account is pending
+ * from now (D4, Q11), including one that passed a factor while the account
+ * had two-step before. Not signed out.
+ */
+export async function clearOtherTwoStep(
+  ctx: DataContext,
+  userId: number,
+  keepSessionId: number,
+): Promise<void> {
+  await ctx.tx
+    .update(sessions)
+    .set({ twoStepAt: null })
+    .where(and(eq(sessions.userId, userId), ne(sessions.id, keepSessionId)));
+  forgetSessionsOf(ctx.tx, userId);
+}
+
+/**
+ * Since when this session counts as having proved the account, for the
+ * two-step setup's "Er det dig?": its sign-in (`created_at`) or its last
+ * accepted setup proof (`setup_proven_at`), whichever is later. Null for a
+ * session that is not the account's.
+ */
+export async function setupProvenSince(ctx: DataContext, userId: number, sessionId: number): Promise<Date | null> {
+  const rows = await ctx.tx
+    .select({ signedIn: sessions.createdAt, proven: sessions.setupProvenAt })
+    .from(sessions)
+    .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId)));
+  const row = rows[0];
+  if (!row) return null;
+  return row.proven && row.proven > row.signedIn ? row.proven : row.signedIn;
+}
+
+/** The account's proof was ACCEPTED on a setup route, on this session (and only then). */
+export async function markSetupProven(ctx: DataContext, userId: number, sessionId: number): Promise<void> {
+  await ctx.tx
+    .update(sessions)
+    .set({ setupProvenAt: new Date() })
+    .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId)));
+}
+
+/** Does the account have an active factor? The definer, so any viewer may ask (`startSession`). */
+export async function hasTwoStep(ctx: DataContext, userId: number): Promise<boolean> {
+  const rows = await ctx.tx.execute<{ on: boolean }>(
+    sql`SELECT app_has_two_step(${userId}::bigint) AS on`,
+  );
+  return (rows as unknown as { on: boolean }[])[0]?.on === true;
 }
 
 /**

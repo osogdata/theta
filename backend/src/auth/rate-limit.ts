@@ -235,7 +235,9 @@ import httpMessages from "../messages/http.ts";
  * OSO-409), `src/routes/v1/registrations.ts`'s MitID app-flow completion
  * (mitidAppFlow — OSO-846), and `src/routes/v1/login-codes.ts` (loginCode,
  * loginCodeRedeem — OSO-866, and emailChange,
- * emailChangeConfirm — OSO-902, and accountCode — OSO-1081). Everything
+ * emailChangeConfirm — OSO-902, and accountCode — OSO-1081), and
+ * `src/routes/v1/two-step.ts` (passkeyOptions, passkeySignIn — OSO-2224, and
+ * mitidAppFlow again for the two-step reset). Everything
  * below is a statement about THOSE routes.
  *
  * IT IS NO LONGER ONE CALL PER BUCKET. `registration` is charged from two
@@ -451,7 +453,40 @@ export const AUTH_LIMITS = {
    * hammer Idura.
    */
   mitidAppFlow: { perOriginFailure: 20, perOriginTotal: 40, perSubject: 10, windowMs: 15 * 60_000 },
+  /**
+   * `POST /me/two-step/totp` (OSO-2223): each start asks the key provider for
+   * a data key. The subject is the signed-in account; every start is charged
+   * and none is refunded. Its own bucket, so starts never spend the
+   * password guesses `passwordChange` counts.
+   */
+  twoStepEnrol: { perOriginFailure: 20, perOriginTotal: 40, perSubject: 10, windowMs: 15 * 60_000 },
+  /**
+   * The three WebAuthn options calls (OSO-2224): `POST /sessions/passkey/options`,
+   * `POST /two-step/passkey-options` and `POST /me/two-step/passkeys/options`.
+   * Each stores a challenge row. A TOTAL-only bucket, never refunded (so the
+   * failure count equals the total), and no subject: nobody is named yet on
+   * the sign-in. 600 per 15 minutes from one origin is far above any page.
+   *
+   * NOT UNDER THE SHARED ROOF (`ROOFLESS`): `/login` and every members-only
+   * page's sign-in card ask for options on load, so a roof of 25 origins'
+   * worth would let a handful of busy addresses (one IPv6 /64, a shared event
+   * link) turn passkey autofill off for everybody. The rows clear themselves
+   * (five minutes, the options call's own clean-up, the purge), so the roof
+   * would protect nothing worth that. Its counters live in a store of their
+   * own (`roofless`) so that a claimed-address flood here cannot use the
+   * room the roofed buckets' arithmetic counts on.
+   */
+  passkeyOptions: { perOriginFailure: 600, perOriginTotal: 600, perSubject: 600, windowMs: 15 * 60_000 },
+  /**
+   * `POST /sessions/passkey` (OSO-2224): `signIn`'s numbers. The subject is the
+   * credential id; a signature cannot be guessed, so this only bounds
+   * the work one origin can ask for.
+   */
+  passkeySignIn: { perOriginFailure: 60, perOriginTotal: 120, perSubject: 10, windowMs: 15 * 60_000 },
 } as const satisfies Record<string, Allowance>;
+
+/** Buckets with no shared roof over claimed addresses (see `passkeyOptions`). */
+const ROOFLESS: ReadonlySet<AuthBucket> = new Set<AuthBucket>(["passkeyOptions"]);
 
 /**
  * How much more the SHARED ceiling over all CLAIMED addresses allows than one
@@ -611,11 +646,14 @@ const elastic = new Map<string, Counter>();
  * `chargeAuthAttempt`), so keys can only be created by ALLOWED attempts, and
  * the roofs cap allowed attempts from claimed addresses per window at
  * `perOriginTotal x PROXIED_FANOUT` — 3,000 for signIn, 5,000 for
- * groupCreation, 10,000 for groupCreationConfirm, 500 to 1,500 for the other
- * anonymous buckets. At three fresh keys an attempt (origin total, origin
- * failure, subject) that is ~9,000 live entries from the 15-minute signIn
- * roof, ~15,000 from groupCreation's, ~30,000 from groupCreationConfirm's and
- * ~16,000 from the other 60-minute buckets: ~70,000. A claimed-address flood
+ * groupCreation, 10,000 for groupCreationConfirm, 3,000 for passkeySignIn,
+ * 500 to 1,500 for the other anonymous buckets. At three fresh keys an attempt
+ * (origin total, origin failure, subject) that is ~9,000 live entries from the
+ * 15-minute signIn roof, ~15,000 from groupCreation's, ~30,000 from
+ * groupCreationConfirm's, ~9,000 from passkeySignIn's (OSO-2224) and ~16,000
+ * from the other 60-minute buckets: ~79,000 of the 100,000. passkeyOptions
+ * (OSO-2224) has no roof and so no place in this sum: its counters live in
+ * their own store (`roofless`, `MAX_ROOFLESS_ENTRIES`). A claimed-address flood
  * therefore cannot saturate this store, with room left
  * for observed addresses and signed-in viewers. Saturation needs a genuinely
  * distributed attacker holding tens of thousands of real source addresses,
@@ -659,11 +697,26 @@ export function elasticCapacity(): number {
 const SWEEP_COOLDOWN_MS = 1_000;
 let nextSweepAt = 0;
 
+/**
+ * THE ROOFLESS STORE (OSO-2224): the per-origin counters of the `ROOFLESS`
+ * buckets. No roof bounds how many claimed addresses can make keys here, so
+ * they are kept out of `elastic`, whose size the arithmetic above bounds;
+ * a full store sends a NEW origin to the bucket's overflow counter (one
+ * origin's allowance, shared), exactly as `elastic` does, and touches no
+ * other bucket. 50,000 entries is 25,000 origins in one window (two keys
+ * each), ~4.5 MB.
+ */
+const roofless = new Map<string, Counter>();
+export const MAX_ROOFLESS_ENTRIES = 50_000;
+let nextRooflessSweepAt = 0;
+
 /** Test seam. The suite runs every file in one process; buckets are global. */
 export function resetAuthRateLimits(): void {
   fixed.clear();
   elastic.clear();
+  roofless.clear();
   nextSweepAt = 0;
+  nextRooflessSweepAt = 0;
 }
 
 /** Test seam: how full each store is, so the capacity path can be proven. */
@@ -727,7 +780,8 @@ function fixedSite(key: string, max: number): Site {
  * The capacity is checked per key rather than per attempt, so one attempt can
  * overshoot the capacity by at most the two other keys it resolves.
  */
-function elasticSite(key: string, max: number, overflow: string, now: number): Site {
+function elasticSite(key: string, max: number, overflow: string, now: number, bucket: AuthBucket): Site {
+  if (ROOFLESS.has(bucket)) return rooflessSite(key, max, overflow, now);
   if (elastic.has(key)) return { store: elastic, key, max, shared: false };
   // The constant first: below it there is nothing to compute.
   if (elastic.size >= MAX_ELASTIC_ENTRIES && elastic.size >= elasticCapacity()) {
@@ -738,6 +792,19 @@ function elasticSite(key: string, max: number, overflow: string, now: number): S
     if (elastic.size >= elasticCapacity()) return fixedSite(overflow, max);
   }
   return { store: elastic, key, max, shared: false };
+}
+
+/** The `ROOFLESS` buckets' counters: `elasticSite`'s rule over their own store. */
+function rooflessSite(key: string, max: number, overflow: string, now: number): Site {
+  if (roofless.has(key)) return { store: roofless, key, max, shared: false };
+  if (roofless.size >= MAX_ROOFLESS_ENTRIES) {
+    if (now >= nextRooflessSweepAt) {
+      for (const [k, counter] of roofless) if (counter.resetAt <= now) roofless.delete(k);
+      nextRooflessSweepAt = now + SWEEP_COOLDOWN_MS;
+    }
+    if (roofless.size >= MAX_ROOFLESS_ENTRIES) return fixedSite(overflow, max);
+  }
+  return { store: roofless, key, max, shared: false };
 }
 
 /**
@@ -922,12 +989,12 @@ export function chargeAuthAttempt(
   // construction: `xf:`/`xt:` are two keys per bucket and nothing a caller
   // sends can add another, which is why they can live somewhere with no
   // capacity policy and therefore no eviction.
-  const total = elasticSite(origin.total, limits.perOriginTotal, `xo:ot:${bucket}`, now);
-  const failure = elasticSite(origin.failure, limits.perOriginFailure, `xo:of:${bucket}`, now);
+  const total = elasticSite(origin.total, limits.perOriginTotal, `xo:ot:${bucket}`, now, bucket);
+  const failure = elasticSite(origin.failure, limits.perOriginFailure, `xo:of:${bucket}`, now, bucket);
   const sites: Site[] = [total, failure];
 
   let sharedFailure: Site | null = null;
-  if (origin.sharedTotal != null && origin.sharedFailure != null) {
+  if (origin.sharedTotal != null && origin.sharedFailure != null && !ROOFLESS.has(bucket)) {
     sharedFailure = fixedSite(origin.sharedFailure, roofFailure);
     sites.push(fixedSite(origin.sharedTotal, roofTotal), sharedFailure);
   }
@@ -936,7 +1003,7 @@ export function chargeAuthAttempt(
   const subjectSite =
     named === ""
       ? null
-      : elasticSite(subjectKey(bucket, named), limits.perSubject, `xo:s:${bucket}`, now);
+      : elasticSite(subjectKey(bucket, named), limits.perSubject, `xo:s:${bucket}`, now, bucket);
   if (subjectSite != null) sites.push(subjectSite);
 
   for (const site of sites) {

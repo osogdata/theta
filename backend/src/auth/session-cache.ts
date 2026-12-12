@@ -1,7 +1,8 @@
 import { config } from "../config.ts";
 import { afterCommit } from "../db/after-commit.ts";
 import type { VerificationMethod } from "../db/verified.ts";
-import type { AuthUser } from "./session.ts";
+import type { UserRecord } from "../data/users.ts";
+import type { TwoStepFacts } from "./session.ts";
 
 /**
  * SESSIONS THIS POD RESOLVED A MOMENT AGO, FOR THE NEXT GET.
@@ -49,9 +50,11 @@ const MAX_ENTRIES = 50_000;
 const MAX_FORGOTTEN = 10_000;
 
 export interface CachedSession {
-  user: AuthUser;
+  /** The account row as read: `resolveSession` derives `AuthUser` (the staff mask) from it per request. */
+  user: UserRecord;
   sessionId: number;
   verification: VerificationMethod | null;
+  twoStep: TwoStepFacts;
   /** `sessions.last_seen_at` / `users.last_seen_at` as ms (0 = never), for the touch throttles. */
   sessionSeenAt: number;
   userSeenAt: number;

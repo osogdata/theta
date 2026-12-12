@@ -24,6 +24,7 @@ let suspension: { until: string | null } | null = null;
 const suspendPuts: string[] = [];
 let lifts = 0;
 let deletes = 0;
+let twoStepReset = false;
 let soleAdminGroups: { id: number; name: string; slug: string }[] = [];
 
 const person = (id: number, extra: Record<string, unknown> = {}) => ({
@@ -37,6 +38,7 @@ const person = (id: number, extra: Record<string, unknown> = {}) => ({
   dmStrangersRevoked: false,
   verification: { mitIdVerifiedAt: null, theta: null, request: null },
   siteAdmin: false,
+  twoStep: false,
   suspension,
   ...extra,
 });
@@ -45,6 +47,7 @@ const server = setupServer(
   http.get("*/api/v1/admin/users/lookup", ({ request }) => {
     const q = new URL(request.url).searchParams.get("q");
     if (q === "42") return HttpResponse.json({ data: person(42), meta });
+    if (q === "43") return HttpResponse.json({ data: person(43, { name: "Bo Staff", siteAdmin: true, twoStep: !twoStepReset }), meta });
     if (q === "7") return HttpResponse.json({ data: person(7, { name: "Bo Admin", siteAdmin: true }), meta });
     if (q === "1") return HttpResponse.json({ data: person(1), meta });
     return HttpResponse.json(
@@ -69,6 +72,24 @@ const server = setupServer(
       meta,
     }),
   ),
+  // The security log (OSO-2225): a staff act, one by the person, one of a kind added later.
+  http.get("*/api/v1/admin/users/:id/security-events", () =>
+    HttpResponse.json({
+      data: [
+        { id: 5, kind: "two_step_reset_by_admin", actorId: 1, detail: {}, createdAt: "2026-12-09T12:00:00.000Z" },
+        { id: 4, kind: "two_step_reset_mitid", actorId: 42, detail: {}, createdAt: "2026-12-09T11:00:00.000Z" },
+        { id: 3, kind: "review_account_set", actorId: 1, detail: { enabled: true }, createdAt: "2026-12-09T10:00:00.000Z" },
+        { id: 2, kind: "factor_added", actorId: 42, detail: {}, createdAt: "2026-12-08T10:00:00.000Z" },
+        { id: 1, kind: "something_new", actorId: null, detail: {}, createdAt: "2026-12-07T10:00:00.000Z" },
+      ],
+      page: { nextCursor: null, prevCursor: null, hasMore: false },
+      meta,
+    }),
+  ),
+  http.post("*/api/v1/admin/users/43/two-step-reset", () => {
+    twoStepReset = true;
+    return new HttpResponse(null, { status: 204 });
+  }),
   http.delete("*/api/v1/admin/users/42", () => {
     deletes += 1;
     return new HttpResponse(null, { status: 204 });
@@ -84,6 +105,7 @@ afterEach(() => {
   suspendPuts.length = 0;
   lifts = 0;
   deletes = 0;
+  twoStepReset = false;
   soleAdminGroups = [];
 });
 afterAll(() => server.close());
@@ -133,6 +155,33 @@ describe("/admin/brugere", () => {
     expect(await screen.findByText("Suspensionen er ophævet.")).toBeInTheDocument();
     expect(await screen.findByText("Aktiv")).toBeInTheDocument();
     expect(lifts).toBe(1);
+  });
+
+  it("shows the person's security log in words, a kind it does not know included", async () => {
+    renderPage();
+    lookUp("42");
+    expect(await screen.findByText("App-review-konto slået til")).toBeInTheDocument();
+    expect(screen.getByText("Metode tilføjet")).toBeInTheDocument();
+    expect(screen.getByText("Anden ændring")).toBeInTheDocument();
+    // An admin reset says "(af personalet)" once, from the row, not twice.
+    expect(screen.getByText("Totrinsbekræftelse nulstillet")).toBeInTheDocument();
+    expect(screen.getByText("Totrinsbekræftelse nulstillet med MitID")).toBeInTheDocument();
+    expect(screen.queryByText(/something_new/)).toBeNull();
+    expect(screen.getAllByText("(af personalet)")).toHaveLength(2);
+  });
+
+  it("resets a staff member's two-step behind a confirmation, and offers it for nobody without it (D7.3)", async () => {
+    renderPage();
+    lookUp("42");
+    expect(await screen.findByText("Anna Holm")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nulstil totrinsbekræftelse" })).toBeNull();
+    lookUp("43");
+    fireEvent.click(await screen.findByRole("button", { name: "Nulstil totrinsbekræftelse" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Nulstil totrinsbekræftelse for Bo Staff?");
+    expect(twoStepReset).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Nulstil" }));
+    expect(await screen.findByText("Totrinsbekræftelse er nulstillet.")).toBeInTheDocument();
+    expect(twoStepReset).toBe(true);
   });
 
   it("says 'until lifted' for a suspension with no end", async () => {
