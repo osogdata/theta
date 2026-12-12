@@ -165,6 +165,8 @@ export const groups = pgTable(
      * OSO-1643: a group the platform keeps for itself. `event_host` is the one
      * group every groupless event's discussion is filed under: no members,
      * hidden from every reader by `groups_select`. NULL for every real group.
+     * OSO-2326: `theta_news` is the one group every "Nyheder fra Theta" post
+     * is filed under, on the same terms (drizzle/0203).
      */
     systemRole: text(),
 
@@ -195,7 +197,7 @@ export const groups = pgTable(
       .on(t.fbSourceGroupId)
       .where(sql`${t.fbSourceGroupId} IS NOT NULL`),
     check("groups_parent_not_self", sql`${t.parentId} IS DISTINCT FROM ${t.id}`),
-    check("groups_system_role", sql`${t.systemRole} IS NULL OR ${t.systemRole} = 'event_host'`),
+    check("groups_system_role", sql`${t.systemRole} IS NULL OR ${t.systemRole} IN ('event_host', 'theta_news')`),
     uniqueIndex("groups_system_role_key")
       .on(t.systemRole)
       .where(sql`${t.systemRole} IS NOT NULL`),

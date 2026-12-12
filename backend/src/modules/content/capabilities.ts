@@ -99,6 +99,8 @@ export interface PinnableSubject extends PostSubject {
    * the group's chat, and the chat has no card for this post yet.
    */
   inChatToShare: boolean;
+  /** OSO-2326 (D5): a Nyt post whose comments its author closed. */
+  commentsClosed?: boolean;
 }
 
 export interface PostViewer {
@@ -151,6 +153,18 @@ export interface PostViewer {
    * group, and its organizers moderate it directly (D7).
    */
   groupless?: boolean;
+  /**
+   * OSO-2326: the post is a "Nyheder fra Theta" post or a comment under one
+   * (`thetaNewsPostViewer`). Nobody is a member of its group: taking part is
+   * any signed-in member's (D6; verification is the write gate's, as
+   * everywhere), its reports go to Theta like a groupless event's (`groupless`
+   * is set beside this), and its moderators are site staff (D5). Managing the
+   * post itself is a site admin's (D4): its body through `PATCH /posts/{id}`,
+   * its headline, time and deletion through `/theta-news/{id}`. `commentsClosed` is the thread's root's, for a viewer built
+   * for one post; a card read in a list takes it from its own row
+   * (`PinnableSubject.commentsClosed`).
+   */
+  thetaNews?: { siteAdmin: boolean; commentsClosed: boolean };
 }
 
 /**
@@ -164,6 +178,25 @@ export function participates(viewer: PostViewer): boolean {
 }
 
 export function postCapabilities(
+  post: PinnableSubject,
+  viewer: PostViewer,
+): PostCapabilities {
+  const can = groupPostCapabilities(post, viewer);
+  if (!viewer.thetaNews) return can;
+  // OSO-2326 (D4): any site admin edits a Nyt post's body (`PATCH
+  // /posts/{id}`); its headline and time, and deleting it, are
+  // `/theta-news/{id}`'s, so the generic `delete` is withdrawn.
+  const closed = post.commentsClosed === true || viewer.thetaNews.commentsClosed;
+  return {
+    ...can,
+    edit: viewer.thetaNews.siteAdmin,
+    delete: false,
+    comment: can.comment && !closed,
+    removalNotifiesAuthor: false,
+  };
+}
+
+function groupPostCapabilities(
   post: PinnableSubject,
   viewer: PostViewer,
 ): PostCapabilities {
@@ -369,7 +402,8 @@ export function commentCapabilities(
     // and a moderator's thread view (`includeHidden: viewer.canModerate`) is
     // where a held comment's `can` block is actually rendered.
     react: participates(viewer) && !comment.isHidden,
-    reply: participates(viewer),
+    // OSO-2326 (D5): a Nyt post's closed comments take no more replies.
+    reply: participates(viewer) && !viewer.thetaNews?.commentsClosed,
     // A COMMENT IS FLAGGABLE on exactly the same terms — `findFlaggablePost`
     // has never restricted reporting to root posts and
     // `moderation_flags.post_id` is any post — so the fourth arm is here too.

@@ -139,6 +139,11 @@ export interface PreferencesRow {
   pushMessages: boolean;
   pushPosts: boolean;
   pushInvites: boolean;
+  /**
+   * OSO-2326 (D10): "Nyheder fra Theta" push, the member's yes. `null` (not
+   * asked) reads as no here; the three states are `/me/theta-news`'s.
+   */
+  pushThetaNews: boolean;
   inAppActivity: boolean;
   inAppReactions: boolean;
   inAppMentions: boolean;
@@ -354,6 +359,7 @@ const preferenceColumns = {
   pushMessages: notificationPreferences.pushMessages,
   pushPosts: notificationPreferences.pushPosts,
   pushInvites: notificationPreferences.pushInvites,
+  pushThetaNews: sql<boolean>`COALESCE(${notificationPreferences.pushThetaNews}, false)`,
   inAppActivity: notificationPreferences.inAppActivity,
   inAppReactions: notificationPreferences.inAppReactions,
   inAppMentions: notificationPreferences.inAppMentions,

@@ -180,6 +180,12 @@ export const notificationPreferences = pgTable(
      * member ticked it. Off by default; the wire calls it `emailNews`.
      */
     newsEmailOptInAt: ts(),
+    /**
+     * "Nyheder fra Theta" on push, and the bell row that pairs with it
+     * (OSO-2326, drizzle/0203). THREE states: NULL is "not asked yet", which
+     * counts as no; the first Nyt card a member sees asks. Never mailed.
+     */
+    pushThetaNews: boolean(),
 
     /** Opt-in since drizzle/0191: off by default, and switched off for every member then. */
     dailyDigest: boolean().notNull().default(false),
@@ -217,6 +223,10 @@ export const notificationPreferences = pgTable(
     index("notification_preferences_digest_idx")
       .on(t.digestHour)
       .where(sql`${t.dailyDigest}`),
+    // OSO-2326: the Nyt publisher's audience, the yeses only.
+    index("notification_preferences_push_theta_news_idx")
+      .on(t.userId)
+      .where(sql`${t.pushThetaNews}`),
   ],
 );
 

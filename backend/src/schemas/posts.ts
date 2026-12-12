@@ -635,6 +635,44 @@ export const DiscussionEventSchema = z
   .meta({ id: "DiscussionEvent" });
 
 /**
+ * OSO-2326: a "Nyheder fra Theta" post — the team's miniblog at `/om/nyheder`.
+ * Present on such a post's ROOT, absent on every other post, its comments
+ * included. The way a client tells one apart, as `discussionEvent.groupless`
+ * is for a groupless event.
+ *
+ * WHEN IT IS SET, the post's `group` is the platform's hidden system group:
+ * every group address answers 404 for it and nobody is its member. A client
+ * draws the blog's own "Nyheder fra Theta" tab (linking to `/om/nyheder`)
+ * where a group post carries its group's, links the post to `permalink`
+ * (`/om/nyheder/{id}`), uploads comment pictures under the
+ * `{"type":"theta_news"}` scope, and keys nothing on `group.id` (no custom
+ * emoji, no group rules, no mention suggestions from the group, no hover
+ * card). `author` is the real site admin who wrote it; the client shows a
+ * Theta badge beside the name (D4).
+ *
+ * MANAGING IT is any site admin's (`canManage`): its body and pictures through
+ * the ordinary `PATCH /posts/{id}` (`can.edit` is true for a site admin, who
+ * also gets `bodyMarkdown`), its headline, time and closed comments through
+ * `PATCH /theta-news/{id}`, and deleting it through `DELETE /theta-news/{id}`
+ * (`can.delete` is always false). `can.comment` is false while
+ * `commentsClosed`.
+ */
+export const ThetaNewsMetaSchema = z
+  .object({
+    /** D3: at most 80 characters. The card's heading and the push text. */
+    headline: z.string(),
+    /** When it is (or was) published. In the future: scheduled. */
+    publishAt: timestamp(),
+    /** `publishAt` has passed. A scheduled post reaches site admins only (D7). */
+    published: z.boolean(),
+    /** D5: the author closed the comments. */
+    commentsClosed: z.boolean(),
+    /** The viewer is a site admin: may edit, reschedule or delete it (D4, D13). */
+    canManage: z.boolean(),
+  })
+  .meta({ id: "ThetaNewsMeta" });
+
+/**
  * One row of a feed.
  *
  * IT EMBEDS A BOUNDED PREVIEW OF ITS COMMENTS — at most `FEED_COMMENT_LIMIT`,
@@ -661,6 +699,8 @@ export const PostCardSchema = z
     group: GroupSummarySchema,
     /** OSO-1643: see `DiscussionEvent`. Absent on a group post. */
     discussionEvent: DiscussionEventSchema.optional(),
+    /** OSO-2326: see `ThetaNewsMeta`. Absent on every post but a Nyt post's root. */
+    thetaNews: ThetaNewsMetaSchema.optional(),
     author: UserSummarySchema.nullable(),
     /** The parent-group chip under the author's name, when they have one. */
     authorAffiliation: GroupSummarySchema.nullable(),

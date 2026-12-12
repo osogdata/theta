@@ -293,6 +293,9 @@ describe("the posts_all viewer sets match the per-row functions they restate", (
       SELECT polname FROM pg_policy
        WHERE polrelid = 'posts'::regclass AND polpermissive AND polcmd IN ('r', '*')
        ORDER BY polname`;
-    expect(rows.map((r) => r.polname)).toEqual(["posts_all", "posts_public_select"]);
+    // OSO-2326 (drizzle/0203): `posts_theta_news` widens reaction reads to a
+    // readable Nyt post's reactions, as intended; their writes ask
+    // `app_can_see_post`, whose Nyt arm states the same rule.
+    expect(rows.map((r) => r.polname)).toEqual(["posts_all", "posts_public_select", "posts_theta_news"]);
   });
 });

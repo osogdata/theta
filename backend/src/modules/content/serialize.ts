@@ -22,6 +22,7 @@ import type { Comment, Post, PostCard, PostComment } from "../../schemas/posts.t
 import type { z } from "zod";
 import type { AttachmentSchema, ReactionSummarySchema, PollSchema } from "../../schemas/posts.ts";
 import { groupPath } from "../groups/path.ts";
+import { thetaNewsPath } from "../theta-news/names.ts";
 import { groupSummary } from "../groups/serialize.ts";
 import {
   commentCapabilities,
@@ -597,7 +598,9 @@ export interface PostCardOptions {
 }
 
 /** C13: the post's own address, so nothing resolves a group slug to build it. */
-export function defaultPermalink(row: { id: number; groupId: number }): string {
+export function defaultPermalink(row: { id: number; groupId: number; inThetaNews?: boolean }): string {
+  // OSO-2326 (D1): a Nyt post's page is the blog's, never its hidden group's.
+  if (row.inThetaNews) return thetaNewsPath(row.id);
   return groupPath(row.groupId, `/opslag/${row.id}`);
 }
 
@@ -631,6 +634,17 @@ export function serializePostCard(
     id: row.id,
     group: groupSummary({ id: row.groupId, name: row.groupName }),
     ...(row.discussionEvent ? { discussionEvent: row.discussionEvent } : {}),
+    ...(row.thetaNews
+      ? {
+          thetaNews: {
+            headline: row.thetaNews.headline,
+            publishAt: row.thetaNews.publishAt.toISOString(),
+            published: row.thetaNews.publishAt.getTime() <= Date.now(),
+            commentsClosed: row.thetaNews.commentsClosed,
+            canManage: viewer.thetaNews?.siteAdmin === true,
+          },
+        }
+      : {}),
     author:
       anonymous || row.authorId == null
         ? null
@@ -751,6 +765,7 @@ export function serializePostCard(
         mayBePublic: row.mayBePublic,
         isPublicStored: row.isPublicStored,
         inChatToShare: extras.inChatToShare,
+        commentsClosed: row.thetaNews?.commentsClosed === true,
       },
       viewer,
     ),

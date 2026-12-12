@@ -93,6 +93,7 @@ describe("the type registry", () => {
       contentReportResolved: 1037,
       thetaMessage: 1038,
       groupChatOptIn: 1039,
+      thetaNews: 1040,
     });
   });
 
@@ -157,6 +158,24 @@ describe("the type registry", () => {
   it("lists groupChatOptIn in the bell, on the groups switch", () => {
     expect(BELL_TYPES).toContain("groupChatOptIn");
     expect(PREFERENCE_GROUP.groupChatOptIn).toBe("groups");
+  });
+
+  // OSO-2326: "Nyheder fra Theta", its own opt-in switch for push and bell, never mailed.
+  it("lists thetaNews in the bell, on its own switch, which only a yes turns on", () => {
+    expect(BELL_TYPES).toContain("thetaNews");
+    expect(PREFERENCE_GROUP.thetaNews).toBe("thetaNews");
+    const decide = (pushThetaNews: boolean) => ({
+      notificationType: NOTIFICATION_TYPES.thetaNews,
+      preferences: { ...DEFAULT_PREFERENCES, pushThetaNews, pushActivity: false, inAppActivity: false, emailActivity: true },
+      override: null,
+    });
+    expect(DEFAULT_PREFERENCES.pushThetaNews).toBe(false);
+    expect(shouldSendPush(decide(true))).toBe(true);
+    expect(shouldShowInApp(decide(true))).toBe(true);
+    expect(shouldSendEmail(decide(true))).toBe(false);
+    expect(shouldSendPush(decide(false))).toBe(false);
+    expect(shouldShowInApp(decide(false))).toBe(false);
+    expect(shouldSendPush({ ...decide(false), preferences: null })).toBe(false);
   });
 
   it("maps ids back to names", () => {

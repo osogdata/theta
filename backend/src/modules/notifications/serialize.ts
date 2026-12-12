@@ -462,7 +462,7 @@ function appOf(
   notificationType: number,
   data: Record<string, unknown>,
 ): { name: string; logoUrl: string | null } | null {
-  if (notificationType === NOTIFICATION_TYPES.thetaMessage) {
+  if (notificationType === NOTIFICATION_TYPES.thetaMessage || notificationType === NOTIFICATION_TYPES.thetaNews) {
     return { name: THETA_NAME, logoUrl: appUrl(THETA_LOGO_PATH) };
   }
   if (notificationType !== NOTIFICATION_TYPES.appNotification) return null;
