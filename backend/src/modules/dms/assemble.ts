@@ -41,8 +41,12 @@ export async function assembleConversations(
 
 export async function assembleMessages(
   ctx: DataContext,
-  /** A `messagesRange` page: its rows, and the keys their text opened with. */
-  page: Pick<MessageRangePage, "items" | "keys">,
+  /**
+   * A `messagesRange` page: its rows, the keys their text opened with, and
+   * whether it was read as a group chat's preview (then so is everything
+   * hanging off it, and no message offers the viewer anything to do).
+   */
+  page: Pick<MessageRangePage, "items" | "keys"> & Partial<Pick<MessageRangePage, "preview">>,
   viewerId: number,
   /**
    * `postCards`: the client asked for cards (`?kinds=post_card`) and gets the
@@ -58,10 +62,12 @@ export async function assembleMessages(
   // through and the feed's reader did not; the feed's reader wins.
   const rows = page.items.filter((r) => r.kind !== "post_card" || cards.has(r.id));
   if (rows.length === 0) return [];
+  const preview = page.preview ?? false;
   const attachments = await dmsRepo.messageAttachmentsFor(
     ctx,
     rows.map((r) => r.id),
     page.keys,
+    { preview },
   );
 
   /**
@@ -96,6 +102,7 @@ export async function assembleMessages(
       publicUploads,
       suspended.has(row.conversationId),
       cards.get(row.id),
+      preview,
     ),
   );
 }

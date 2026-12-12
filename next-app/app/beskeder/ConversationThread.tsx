@@ -25,7 +25,9 @@ import { MessageComposer, type ComposedMessage } from "./MessageComposer";
 import { groupDmBots } from "@/lib/botAddress";
 import { ReplyComposerBar } from "./MessageQuote";
 import { RequestBanner } from "./RequestBanner";
+import { JoinGroupChatBar } from "./JoinGroupChatBar";
 import { NewArrivalsAnnouncer } from "@/components/NewArrivalsAnnouncer";
+import { useLiveAnnouncer } from "@/lib/hooks/useLiveAnnouncer";
 import { ConversationThreadLoading } from "@/components/PageLoading";
 import { Loader, useLoadGate } from "@/components/ui/Loading";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -152,6 +154,21 @@ export function ConversationThread({
   const thread = useConversationThread(conversationId, 50, find?.messageId ?? null);
   const conversation = conversationQuery.data;
 
+  /**
+   * A GROUP CHAT JOINED OR LEFT WHERE IT STANDS (group chat opt-in): the
+   * button pressed goes with the change — "Deltag i chatten" for the
+   * composer, "Forlad chatten" (beside the ⋯ or in it) for the join —
+   * so focus goes to what took its place: the message field, or the join.
+   * Derived during render, as `focusOnOpen` is, from the seat last seen.
+   */
+  const canJoin = conversation?.can.join;
+  const [seatSeen, setSeatSeen] = useState<{ id: number; canJoin: boolean } | null>(null);
+  const [seatMoved, setSeatMoved] = useState<"joined" | "left" | null>(null);
+  if (canJoin !== undefined && (seatSeen?.id !== conversationId || seatSeen.canJoin !== canJoin)) {
+    setSeatMoved(seatSeen?.id === conversationId ? (canJoin ? "left" : "joined") : null);
+    setSeatSeen({ id: conversationId, canJoin });
+  }
+
   const queryClient = useQueryClient();
   const send = useSendMessage(conversationId);
   const markRead = useMarkConversationRead(conversationId);
@@ -159,6 +176,12 @@ export function ConversationThread({
 
   const [loadingOlder, setLoadingOlder] = useState(false);
   const t = useT(m);
+  // A seat that moved (above) is said, too: the focus lands on a field or a button, which tells nobody that
+  // the seat moved (WCAG 4.1.3).
+  const { ref: seatRegion, announce: announceSeat } = useLiveAnnouncer(0);
+  useEffect(() => {
+    if (seatMoved) announceSeat(seatMoved === "joined" ? t.joinedGroupChat : t.leftGroupChat);
+  }, [seatMoved, announceSeat, t]);
   const tv = useT(verificationGate);
   const locale = useLocale();
   const [olderError, setOlderError] = useState<string | null>(null);
@@ -470,6 +493,10 @@ export function ConversationThread({
       else if (atBottomRef.current) el.scrollTop = el.scrollHeight;
     });
     observer.observe(node);
+    // The scroller itself, too: it shrinks when the composer under it grows
+    // (a reply quoted, a picture added, the composer taking the join bar's
+    // place), and the newest message must not end up behind it.
+    if (node.parentElement) observer.observe(node.parentElement);
     contentResizeObserverRef.current = observer;
   }, [holdAnchor]);
 
@@ -544,11 +571,13 @@ export function ConversationThread({
    * one extra read — the write is guarded on the flag actually being up, so it
    * costs a round trip and touches no row.
    */
+  // A group chat's preview may not mark read (every write refuses one): `can.markRead` says so.
+  const canMarkRead = conversation?.can.markRead === true;
   useEffect(() => {
     // Opened at a found message, with newer ones not yet read: what is held is
     // not the newest, and a read mark tells the server it was all seen (and
     // stops its e-mail about it). It is marked once the newest is reached.
-    if (!newestId || !isVisible || hasNewer) return;
+    if (!canMarkRead || !newestId || !isVisible || hasNewer) return;
     const reacted = myReactionTotal > lastReactionTotalRef.current;
     if (newestId <= lastMarkedRef.current && !reacted) {
       lastReactionTotalRef.current = myReactionTotal;
@@ -557,7 +586,7 @@ export function ConversationThread({
     lastMarkedRef.current = newestId;
     lastReactionTotalRef.current = myReactionTotal;
     markReadMutate(newestId);
-  }, [newestId, isVisible, hasNewer, myReactionTotal, markReadMutate]);
+  }, [canMarkRead, newestId, isVisible, hasNewer, myReactionTotal, markReadMutate]);
 
   /** Bots that only answer when greeted by name (lib/botAddress.ts). */
   const participants = conversation?.participants;
@@ -620,7 +649,12 @@ export function ConversationThread({
   );
 
   const error = conversationQuery.error ?? thread.error;
-  if (error) {
+  // A tick that failed is not a thread gone: what is on screen stays, and the
+  // next tick tries again. Swapped for the failure line, the thread went
+  // blank and took the focus with it (the join button, just after leaving a
+  // group chat). A 404 is an answer, and is said, below.
+  const held = !!conversation && messages.length > 0 && gate.show;
+  if (error && (isThetaError(error, "notFound") || !held)) {
     // A 404 IS THE ANSWER, not a failure: a non-participant, a left seat and a
     // conversation that never existed are told the same thing on purpose (D7).
     const isNotFound = isThetaError(error, "notFound");
@@ -683,6 +717,7 @@ export function ConversationThread({
         at={(m) => m.createdAt}
         say={t.newMessagesArrived}
       />
+      <div ref={seatRegion} role="status" aria-live="polite" className="sr-only" />
 
       <div
         ref={setScroller}
@@ -727,7 +762,7 @@ export function ConversationThread({
 
           {messages.length === 0 && (
             <p className="text-center text-subtle-foreground text-sm py-12">
-              {t.noMessagesYet}
+              {conversation.preview ? t.previewEmpty : t.noMessagesYet}
             </p>
           )}
 
@@ -745,6 +780,7 @@ export function ConversationThread({
               row={row}
               marked={message.id === findId ? find?.words : undefined}
               selfId={selfId}
+              preview={conversation.preview}
             />
           ))}
 
@@ -766,10 +802,16 @@ export function ConversationThread({
         </div>
       </div>
 
+      {/* A group chat's preview (group chat opt-in): "Deltag i chatten"
+          where the composer would be. */}
+      {conversation.can.join && (
+        <JoinGroupChatBar conversation={conversation} compact={compact} autoFocus={seatMoved === "left"} />
+      )}
+
       {/* `can.reply` decides whether there is a composer at all — never
           "does the conversation exist". A seat that has been declined, or a
           conversation somebody left, reads fine and cannot be written to. */}
-      {conversation.can.reply && (
+      {!conversation.can.join && conversation.can.reply && (
         // A phone on its side has ~300px: with pictures or a video added, the
         // field and its tray scroll in at most 60% of it, so "Beskriv" and ✕
         // under them are never off the screen, and the thread keeps a strip.
@@ -793,7 +835,7 @@ export function ConversationThread({
             // Opened from the list on a computer: ready to type in. Not on a
             // phone, where focus throws the keyboard over the conversation,
             // and not in the chat dock, whose windows reopen on every page.
-            autoFocus={focusOnOpen === true}
+            autoFocus={focusOnOpen === true || seatMoved === "joined"}
           />
         </div>
       )}

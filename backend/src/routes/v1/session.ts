@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { AuthUser } from "../../auth/session.ts";
 import type { DataContext } from "../../data/context.ts";
 import type { VerificationMethod } from "../../data/identity-verification.ts";
-import { authRepo, dmsRepo, groupsRepo, identityVerificationRepo, notificationsRepo, personalInvitesRepo, twoStepRepo, userFeaturesRepo, usersRepo } from "../../data/index.ts";
+import { authRepo, dmsRepo, groupsRepo, identityVerificationRepo, notificationsRepo, personalInvitesRepo, twoStepRepo, userFeaturesRepo, usersRepo, verifiedNamesRepo } from "../../data/index.ts";
 import { AUTHENTICATED, defineRoute, VIEWER_SCOPED } from "../../http/define-route.ts";
 import { ok, unchanged } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
@@ -144,6 +144,8 @@ export function pendingMe(user: AuthUser): Me {
     name: displayName(user),
     firstName: user.firstName,
     lastName: user.lastName,
+    nameChangesLeft: 0,
+    verifiedName: null,
     email: user.email,
     hasPassword: false,
     avatar: avatarObject({ name: displayName(user), avatarUploadId: user.avatarUploadId }),
@@ -194,7 +196,7 @@ export async function buildMe(
    */
   verification?: VerificationMethod | null,
 ): Promise<Me> {
-  const [unreadNotifications, dm, grants, invitation, groupActivity, hasPassword, dmSharedGroupsOnly, verified, offer] =
+  const [unreadNotifications, dm, grants, invitation, groupActivity, hasPassword, dmSharedGroupsOnly, verified, nameChangesLeft, verifiedName, offer] =
     await Promise.all([
       notificationsRepo.unreadNotificationCount(ctx, user.id),
       dmsRepo.unreadSummary(ctx),
@@ -204,6 +206,8 @@ export async function buildMe(
       authRepo.hasPassword(ctx, user.id),
       usersRepo.findDmSharedGroupsOnly(ctx, user.id),
       verification === undefined ? identityVerificationRepo.methodOf(ctx, user.id) : verification,
+      authRepo.nameChangesLeftOf(ctx, user.id),
+      verifiedNamesRepo.verifiedNameOf(ctx, user.id),
       twoStepRepo.offerState(ctx, user.id),
     ]);
 
@@ -217,6 +221,8 @@ export async function buildMe(
     // person who never gave a name must see empty fields, not "Bruger {id}".
     firstName: user.firstName,
     lastName: user.lastName,
+    nameChangesLeft,
+    verifiedName: verifiedName ? { legalName: verifiedName.legalName, source: verifiedName.source } : null,
     email: user.email,
     hasPassword,
     avatar: avatarObject({

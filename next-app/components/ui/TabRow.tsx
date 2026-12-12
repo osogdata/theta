@@ -42,12 +42,15 @@ import { UNCHOSEN_TAB } from "./forcedColors";
  * the fade is what tells a reader there is more.
  */
 export function TabRow({
+  id,
   label,
   activeKey,
   fill = false,
   className,
   children,
 }: {
+  /** For a page that scrolls the row into place (the group's Chat tab). */
+  id?: string;
   label: string;
   /**
    * A few tabs that fit: they share the line equally (two tabs, half each)
@@ -79,7 +82,7 @@ export function TabRow({
   }, [node, activeKey, reducedMotion]);
 
   return (
-    <div className={cn("relative", className)}>
+    <div id={id} className={cn("relative", className)}>
       <div
         aria-hidden
         className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-[linear-gradient(to_right,transparent,var(--color-border)_24px,var(--color-border)_calc(100%-24px),transparent)]"

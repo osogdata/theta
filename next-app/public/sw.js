@@ -54,7 +54,8 @@ const SHELL_CACHE = `theta-shell-${CACHE_VERSION}`;
 // own URL, and several of ours carry a one-time credential there: the sign-in
 // link (/adgang/<token>), a password reset and an activation (/u/…), an
 // invitation, an event sign-up's confirmation (/tilmelding/<token>), a group
-// creation's (/opret-faellesskab/bekraeft/<token>), `?invite=`, MitID's
+// creation's (/opret-faellesskab/bekraeft/<token>), a name change's undo
+// (/navn/fortryd/<token>), `?invite=`, MitID's
 // `?code=`. Opening one does not spend it, so a copy in Cache Storage is a
 // working credential that any script on the origin can read.
 //

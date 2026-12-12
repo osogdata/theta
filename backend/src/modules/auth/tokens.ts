@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { activeKeyId, isKnownKeyId, mac, splitKeyId } from "../../crypto/keys.ts";
+import { activeKeyId, isKnownKeyId, mac, splitKeyId, type Purpose } from "../../crypto/keys.ts";
 
 /**
  * THE TWO KINDS OF TOKEN THAT TRAVEL BY EMAIL
@@ -152,12 +152,53 @@ export function shortInviteToken(id: number, longToken: string): string {
  * The long token a short one stands for, or the token unchanged: a long one,
  * a malformed one, or a short one whose MAC does not match. Those last two
  * then hash to nothing and get the lookup's ordinary 404.
+ *
+ * An email invitation's COPIED token (`copiedInviteToken`) stands for the
+ * mailed one, so it opens the same invitation on every route.
  */
 export function expandInviteToken(purpose: InvitePurpose, token: string): string {
+  const short = readShort(token);
+  if (!short) return token;
+  const matches =
+    signedAs(short, purpose) || (purpose === "invite-token" && signedAs(short, "invite-copy"));
+  if (!matches) return token;
+  return `${short.kid}.${mac(purpose, short.kid, short.id).toString("hex")}`;
+}
+
+/**
+ * "KOPIÉR LINK" HANDS OUT ITS OWN TOKEN FOR AN EMAIL INVITATION (OSO-2228).
+ *
+ * The mailed token is what lets `POST /registrations` make the account active
+ * at once: it was sent to that address, so whoever holds it reads that inbox.
+ * A copied link says nothing of the kind, since the admin who copied it can
+ * type any address into the form. So the copy is signed under a purpose of
+ * its own over the same row id: it opens the same invitation everywhere
+ * (`expandInviteToken`), and `isCopiedInviteToken` tells the signup that the
+ * address still has to be confirmed by mail. The mailed token leaves the
+ * server only in the mail.
+ *
+ * `mailed` is the row's live mailed token, for its key id: a key rotation
+ * moves both together.
+ */
+export function copiedInviteToken(inviteId: number, mailed: string): string {
+  const kid = splitKeyId(mailed)?.kid ?? activeKeyId();
+  return shortInviteToken(inviteId, `${kid}.${mac("invite-copy", kid, String(inviteId)).toString("hex")}`);
+}
+
+/** Was this invitation token copied by an admin, rather than mailed to the address? */
+export function isCopiedInviteToken(token: string): boolean {
+  const short = readShort(token);
+  return short != null && signedAs(short, "invite-copy");
+}
+
+/** A short token's key id, row id and MAC prefix, or null for anything that is not one. */
+function readShort(token: string): { kid: string; id: string; tag: Buffer } | null {
   const split = splitKeyId(token);
-  if (!split || !isKnownKeyId(split.kid) || !/^[\w-]{32}x$/.test(split.rest)) return token;
+  if (!split || !isKnownKeyId(split.kid) || !/^[\w-]{32}x$/.test(split.rest)) return null;
   const raw = Buffer.from(split.rest.slice(0, 32), "base64url");
-  const full = mac(purpose, split.kid, raw.readBigUInt64BE(0).toString());
-  if (!timingSafeEqual(raw.subarray(8), full.subarray(0, 16))) return token;
-  return `${split.kid}.${full.toString("hex")}`;
+  return { kid: split.kid, id: raw.readBigUInt64BE(0).toString(), tag: raw.subarray(8) };
+}
+
+function signedAs(short: { kid: string; id: string; tag: Buffer }, purpose: Purpose): boolean {
+  return timingSafeEqual(short.tag, mac(purpose, short.kid, short.id).subarray(0, 16));
 }

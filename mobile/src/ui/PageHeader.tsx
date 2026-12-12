@@ -22,8 +22,10 @@ import { useContentWidth } from "../shell/sides";
  * `back`: a pushed page with no top bar of its own (a group, an event), whose
  * header pops in on the way up: it leads with the "‹" while there is
  * somewhere to go back to (OSO-1552).
+ *
+ * `leading`: a picture before the title (a group's square on its Chat tab).
  */
-export function PageHeader({ title, back = false, children }: { title?: string; back?: boolean; children?: ReactNode }) {
+export function PageHeader({ title, back = false, leading, children }: { title?: string; back?: boolean; leading?: ReactNode; children?: ReactNode }) {
   const t = useTheme();
   const tc = useT(common);
   const navigation = useNavigation();
@@ -57,6 +59,7 @@ export function PageHeader({ title, back = false, children }: { title?: string; 
           <HeaderBack />
         </View>
       )}
+      {leading}
       {heading && toTop ? (
         // Not an element of its own to a screen reader: the title inside stays the
         // page's heading (WCAG 1.3.1, 2.4.6), with the hint; a double tap on it

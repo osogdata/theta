@@ -111,7 +111,7 @@ const da = {
 
   // 6. Start gruppens chat
   chatTitle: "Sådan starter du en chat for gruppen",
-  chatIntro: "Gruppechatten er en chat for alle gruppens medlemmer. Den ligger som fanen **Chat** i gruppen. Kun en administrator af gruppen kan slå den til.",
+  chatIntro: "Gruppechatten er en chat for gruppens medlemmer, som selv deltager, når de vil. Den ligger som fanen **Chat** i gruppen, lige efter Opslag. Kun en administrator af gruppen kan slå den til.",
   chatWeb1: "Gå til gruppen, og vælg fanen **Admin**.",
   chatApp1: "Gå til gruppen, og tryk på **Admin** ved siden af gruppens navn.",
   chatAppMenu: "Tryk på **Gruppechat**.",
@@ -129,15 +129,17 @@ const da = {
   // 7. Bliv verificeret
   verifyTitle: "Sådan bliver du verificeret",
   verifyIntro:
-    "Når du er verificeret, ved vi, at du er et rigtigt menneske med én konto. Det tager under et minut med MitID, og vi får ikke at vide, hvem du er.",
+    "Når du er verificeret, ved vi, at du er et rigtigt menneske med én konto. Det tager under et minut med MitID. Vi får kun dit navn at vide, hvis du vælger at verificere med navn.",
   verifyWeb1: "Klik på dit billede øverst til højre, vælg **Indstillinger**, og vælg **Verificering** i menuen.",
   verifyApp1: "Tryk på **Profil** nederst, og tryk på **Indstillinger**.",
   verifyAppTab: "Vælg fanen **Verificering**. Den er den sidste, så du skal måske skubbe fanerne til siden for at se den.",
-  verifyWeb2: "Klik på **Verificér**, og log ind med MitID, som du plejer.",
-  verifyApp2: "Tryk på **Verificér med MitID**, og log ind med MitID, som du plejer.",
+  verifyWeb2: "Vælg **Verificeret navn fra MitID** eller **Bekræftet uden navn**. Klik så på **Verificér med navn** eller **Bekræft uden navn**, og log ind med MitID, som du plejer.",
+  verifyApp2: "Tryk på **Verificér med navn** eller **Verificér uden navn**, og log ind med MitID, som du plejer.",
   verifyStep3: "Når du kommer tilbage til Theta, er du verificeret.",
   verifyNote: "Har du ikke MitID? På siden **Verificering** kan du bede om at blive verificeret af Theta i et kort videomøde, hvor du viser dit pas eller kørekort.",
   verifyWhy: "Hvorfor skal man verificere sig, og hvad gør vi med dine oplysninger?",
+  verifyBadges:
+    "Når du er verificeret, står der **Bekræftet person** med et grønt flueben på din profil. Vælger du **Verificér med navn**, når du verificerer dig med MitID, eller trykker du senere på **Vis bekræftet navn** på siden **Verificering**, vælger du selv, hvilke dele af dit navn der vises. Så står der et lille blåt flueben ved dit navn, som viser andre, at navnet er en del af dit rigtige, fulde navn. Er du verificeret af Theta, kan vi bekræfte dit navn ud fra din legitimation.",
 };
 
 const en: typeof da = {
@@ -231,7 +233,7 @@ const en: typeof da = {
     "Tap **Share link**, or let them scan the QR code. Once they have signed up to Theta, they join the conversation.",
 
   chatTitle: "How to start a chat for the group",
-  chatIntro: "The group chat is a chat for all the group's members. It is the group's **Chat** tab. Only an admin of the group can turn it on.",
+  chatIntro: "The group chat is a chat for the group's members, who join it themselves when they want to. It is the group's **Chat** tab, right after Posts. Only an admin of the group can turn it on.",
   chatWeb1: "Go to the group and choose the **Admin** tab.",
   chatApp1: "Go to the group and tap **Admin** next to the group's name.",
   chatAppMenu: "Tap **Group chat**.",
@@ -248,15 +250,17 @@ const en: typeof da = {
 
   verifyTitle: "How to get verified",
   verifyIntro:
-    "Once you are verified, we know you are a real person with one account. It takes less than a minute with MitID, and we don't learn who you are.",
+    "Once you are verified, we know you are a real person with one account. It takes less than a minute with MitID. We only learn your name if you choose to verify with name.",
   verifyWeb1: "Click your picture at the top right, choose **Settings**, and choose **Verification** in the menu.",
   verifyApp1: "Tap **Profile** at the bottom, then tap **Settings**.",
   verifyAppTab: "Choose the **Verification** tab. It is the last one, so you may need to swipe the tabs to see it.",
-  verifyWeb2: "Click **Verify** and log in with MitID as usual.",
-  verifyApp2: "Tap **Verify with MitID** and log in with MitID as usual.",
+  verifyWeb2: "Choose **Confirmed name from MitID** or **Confirmed without name**. Then click **Verify with name** or **Confirm without name** and log in with MitID as usual.",
+  verifyApp2: "Tap **Verify with name** or **Verify without name** and log in with MitID as usual.",
   verifyStep3: "When you come back to Theta, you are verified.",
   verifyNote: "No MitID? On the **Verification** page you can ask to be verified by Theta in a short video meeting, where you show your passport or driving licence.",
   verifyWhy: "Why verify, and what do we do with your information?",
+  verifyBadges:
+    "Once you are verified, your profile says **Confirmed person** with a green tick. If you choose **Verify with name** when you verify with MitID, or later press **Show confirmed name** on the **Verification** page, you choose which parts of your name are shown. A small blue check then appears by your name, showing others that the name is part of your real, full name. If Theta verified you, we can confirm your name from your ID.",
 };
 
 // Unreviewed Greenlandic (2026-12-06, OSO-1719): drafted from the glossary's
@@ -354,7 +358,7 @@ const kl: typeof da = {
     "**Linki siammaruk** tooruk, imaluunniit QR-kodi scannerisitsiuk. Theta-mi nalunaarsoreerunik oqaloqatigiinnermut ilanngussapput.",
 
   chatTitle: "Eqimattamut chat-imik qanoq aallartitsisinnaavit",
-  chatIntro: "Eqimattap oqaloqatigiinnera eqimattap ilaasortaasa tamarmik oqaloqatigiiffiat. Eqimattami ilivittut **Eqimattat oqaloqatigiinnerat**-iuvoq. Eqimattap aqutsisuata kisimi ikisinnaavaa.",
+  chatIntro: "Eqimattap oqaloqatigiinnera eqimattap ilaasortaasa oqaloqatigiiffiat. Eqimattami ilivittut **Eqimattat oqaloqatigiinnerat**-iuvoq. Eqimattap aqutsisuata kisimi ikisinnaavaa.",
   chatWeb1: "Eqimattamut ikaarit, **Aqutsineq** toqqaruk.",
   chatApp1: "Eqimattamut ikaarit, eqimattap aqqata saniani **Aqutsineq** tooruk.",
   chatAppMenu: "**Eqimattami oqaloqatigiinneq** tooruk.",
@@ -380,6 +384,8 @@ const kl: typeof da = {
   verifyStep3: "Theta-mut uterukkit uppernarsagaalerputit.",
   verifyNote: "MitID-eqanngilatit? Quppernermi **Uppernarsaaneq** Theta-mit video-kkut ataatsimiinnermi naatsumi uppernarsarneqarnissat qinnutigisinnaavat, passit imaluunniit biilernermut allagartat takutillugu.",
   verifyWhy: "Sooq uppernarsaasoqartariaqarpa, paasissutissallu qanoq atortarpigit?",
+  verifyBadges:
+    "Når du er verificeret, står der **Bekræftet person** med et grønt flueben på din profil. Vælger du **Verificér med navn**, når du verificerer dig med MitID, eller trykker du senere på **Vis bekræftet navn** på siden **Verificering**, vælger du selv, hvilke dele af dit navn der vises. Så står der et lille blåt flueben ved dit navn, som viser andre, at navnet er en del af dit rigtige, fulde navn. Er du verificeret af Theta, kan vi bekræfte dit navn ud fra din legitimation.",
 };
 
 export default defineMessages({
@@ -387,6 +393,7 @@ export default defineMessages({
   en,
   kl,
   klPending: [
+    "verifyBadges",
     "title", "description", "intro", "platformLabel", "platformWeb", "platformApp", "contents",
     "ringHint", "beforeTitle", "beforeBody", "toContents", "findTitle",
     "findIntro", "findWeb1", "findApp1", "findStep2", "findWeb3", "findApp3", "findNote",

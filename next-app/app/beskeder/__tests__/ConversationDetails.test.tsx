@@ -52,11 +52,11 @@ function conversation(overrides: Partial<Conversation>): Conversation {
 }
 
 describe("Om samtalen", () => {
-  it("says a group's chat is for every member of the group, and lists you too", () => {
+  it("says a group's chat is for the members of the group, and lists you too", () => {
     stub.conversation = conversation({ group: { id: 5, name: "Familien", slug: "5" } as Conversation["group"] });
     render(<ConversationDetailsContent conversationId={1} />);
 
-    const line = screen.getByText(/Gruppechat for alle medlemmer af/);
+    const line = screen.getByText(/Gruppechat for medlemmerne af/);
     expect(line.querySelector("a")?.getAttribute("href")).toBe("/grupper/5");
     expect(screen.queryByText(/I er begge medlemmer af/)).toBeNull();
     expect(screen.getByRole("link", { name: "Niels Melballe" })).toBeInTheDocument();

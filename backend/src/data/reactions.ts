@@ -188,6 +188,7 @@ export interface ReactionRow {
   name: string | null;
   /** For the v1 `Reactor`'s avatar object; the legacy sheet did not show one. */
   avatarUploadId: number | null;
+  nameVerified: boolean;
   postId: number;
   emoji: string;
   customEmojiUrl: string | null;
@@ -245,6 +246,7 @@ export async function listReactionsPage(
       userId: reactions.userId,
       name: users.name,
       avatarUploadId: users.avatarUploadId,
+      nameVerified: users.nameVerified,
       postId: reactions.postId,
       emoji: reactions.emoji,
       customEmojiUrl: reactions.customEmojiUrl,
@@ -490,6 +492,7 @@ export interface CustomEmojiRow {
   createdById: number | null;
   createdByName: string | null;
   createdByAvatarUploadId: number | null;
+  createdByNameVerified: boolean | null;
   createdAt: Date;
 }
 
@@ -500,6 +503,7 @@ const emojiColumns = {
   createdById: customEmojis.createdById,
   createdByName: users.name,
   createdByAvatarUploadId: users.avatarUploadId,
+  createdByNameVerified: users.nameVerified,
   createdAt: customEmojis.createdAt,
 };
 

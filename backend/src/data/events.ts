@@ -148,6 +148,7 @@ export interface EventRow<A extends CommentAudience = CommentAudience> {
   creatorId: number | null;
   creatorName: string | null;
   creatorAvatarUploadId: number | null;
+  creatorNameVerified: boolean | null;
   goingCount: number;
   interestedCount: number;
   /**
@@ -259,6 +260,7 @@ export interface GoingAvatarRow {
   userId: number;
   name: string | null;
   avatarUploadId: number | null;
+  nameVerified: boolean;
 }
 
 /**
@@ -436,6 +438,7 @@ function selection<A extends CommentAudience>(ctx: DataContext, audience: A) {
     creatorId: users.id,
     creatorName: users.name,
     creatorAvatarUploadId: users.avatarUploadId,
+    creatorNameVerified: users.nameVerified,
     goingCount: sql<number>`(
       SELECT count(*)::int FROM event_rsvps r
       WHERE r.event_id = ${events.id} AND r.status = 'going'
@@ -1093,9 +1096,10 @@ export async function goingAvatars(
     user_id: number;
     name: string | null;
     avatar_upload_id: number | null;
+    name_verified: boolean;
   }>(sql`
-    SELECT event_id, user_id, name, avatar_upload_id FROM (
-      SELECT r.event_id, u.id AS user_id, u.name, u.avatar_upload_id,
+    SELECT event_id, user_id, name, avatar_upload_id, name_verified FROM (
+      SELECT r.event_id, u.id AS user_id, u.name, u.avatar_upload_id, u.name_verified,
              row_number() OVER (PARTITION BY r.event_id ORDER BY r.created_at, r.id) AS rn
       FROM event_rsvps r
       JOIN users u ON u.id = r.user_id
@@ -1112,6 +1116,7 @@ export async function goingAvatars(
     userId: Number(r.user_id),
     name: r.name,
     avatarUploadId: r.avatar_upload_id == null ? null : Number(r.avatar_upload_id),
+    nameVerified: Boolean(r.name_verified),
   }));
 }
 
@@ -2649,6 +2654,7 @@ export interface RsvpRow {
   userId: number;
   name: string | null;
   avatarUploadId: number | null;
+  nameVerified: boolean;
   status: RsvpStatus;
   createdAt: Date;
 }
@@ -2710,6 +2716,7 @@ export async function listRsvpsPage(
       userId: users.id,
       name: users.name,
       avatarUploadId: users.avatarUploadId,
+      nameVerified: users.nameVerified,
       status: eventRsvps.status,
       createdAt: eventRsvps.createdAt,
       // `::text`, for the same microsecond reason as above.
@@ -2890,6 +2897,7 @@ function eventPostSelection(ctx: DataContext) {
     authorName: users.name,
     authorAvatarUploadId: users.avatarUploadId,
     authorIsBot: users.isBot,
+    authorNameVerified: users.nameVerified,
     /**
      * A broadcast fans a parent group's post out into its sub-GROUPS, so an
      * event post is never one. The id is selected rather than nulled for the

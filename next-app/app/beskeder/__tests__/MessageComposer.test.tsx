@@ -240,3 +240,21 @@ describe("MessageComposer — Enter makes a new line", () => {
     expect(view.container.textContent).toContain("Ctrl + Enter sender · Enter laver linjeskift");
   });
 });
+
+describe("MessageComposer — opening with the caret", () => {
+  it("takes focus without scrolling the page: it stands in a frame already on screen", () => {
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={qc}>
+          <MessageComposer draftScope="message:test" onSend={vi.fn()} autoFocus />
+        </QueryClientProvider>,
+      );
+      expect(document.activeElement).toBe(editor());
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    } finally {
+      focus.mockRestore();
+    }
+  });
+});
