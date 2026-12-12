@@ -972,7 +972,20 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
             // §1.12: rows, never bbcode. See the `polls` block below.
             pollSource: "rows",
             ...(body.polls !== undefined ? { polls: body.polls } : {}),
+            // OSO-2326 (D4): another site admin's pictures stay on the post.
+            ...(editsThetaNews ? { keepAttachmentsOf: postId } : {}),
           });
+          // A Nyt post is edited by people who did not upload all of its
+          // files, so a file dropped for not being theirs is said, not lost.
+          if (
+            editsThetaNews &&
+            body.attachments !== undefined &&
+            composed.attachments.length < body.attachments.length
+          ) {
+            throw new Problem("attachmentNotOwned", {
+              fields: [{ path: "attachments", code: "notOwned", message: t(sharedMessages).fileNotFoundOrNotOwned }],
+            });
+          }
 
           /**
            * ONLY THE BODY THE CALLER SENT IS JUDGED.

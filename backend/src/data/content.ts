@@ -3958,6 +3958,12 @@ export async function findUploads(
   ctx: DataContext,
   uploadIds: number[],
   admits?: { scope: UploadScope; target: number | null },
+  /**
+   * OSO-2326: a post whose current files pass too, whoever uploaded them
+   * (`composePost`'s `keepAttachmentsOf`). They are on it already, so they
+   * are neither consumed elsewhere nor in the wrong scope for it.
+   */
+  alreadyOn?: number,
 ): Promise<
   {
     id: number;
@@ -3980,18 +3986,29 @@ export async function findUploads(
       contentType: uploads.contentType,
       scopeType: uploads.scopeType,
       scopeId: uploads.scopeId,
+      attached:
+        alreadyOn == null
+          ? sql<boolean>`false`
+          : sql<boolean>`EXISTS (SELECT 1 FROM ${postAttachments}
+               WHERE ${postAttachments.postId} = ${alreadyOn} AND ${postAttachments.uploadId} = ${uploads.id})`,
     })
     .from(uploads)
     .where(
       and(
         inArray(uploads.id, uploadIds),
-        eq(uploads.userId, viewer),
+        alreadyOn == null
+          ? eq(uploads.userId, viewer)
+          : or(
+              eq(uploads.userId, viewer),
+              sql`EXISTS (SELECT 1 FROM ${postAttachments}
+                   WHERE ${postAttachments.postId} = ${alreadyOn} AND ${postAttachments.uploadId} = ${uploads.id})`,
+            ),
         inArray(uploads.status, ["ready", "processing"]),
       ),
     );
 
   return rows
-    .filter((row) => (admits ? scopeAdmits(row, admits) : true))
+    .filter((row) => row.attached || (admits ? scopeAdmits(row, admits) : true))
     .map((row) => ({
       id: row.id,
       url: row.url,

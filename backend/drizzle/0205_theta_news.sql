@@ -145,6 +145,10 @@ CREATE INDEX IF NOT EXISTS "theta_news_posts_unpushed_idx" ON "theta_news_posts"
 -- is published, or the viewer is a site admin. The root by the walk
 -- `rootPostIdSql` (src/data/thread.ts) spells. `deleted_at` stays the
 -- caller's, as it is for `posts_all`.
+--
+-- SIGNED OUT, THE ROOT ONLY (review round 2, as OSO-695/OSO-931 have it for
+-- public group posts): a comment is open to signed-in readers, never to
+-- nobody, so a signed-out walk that does not start at a root finds nothing.
 CREATE OR REPLACE FUNCTION app_theta_news_post_open(p_post_id bigint) RETURNS boolean
   LANGUAGE sql STABLE SECURITY DEFINER PARALLEL SAFE
   SET search_path = public, pg_temp
@@ -152,6 +156,7 @@ AS $$
   WITH RECURSIVE up AS (
     SELECT r.id, r.parent_id FROM posts r
      WHERE r.id = p_post_id AND r.group_id = app_theta_news_group_id()
+       AND (r.parent_id IS NULL OR app_current_user_id() IS NOT NULL)
     UNION ALL
     SELECT r.id, r.parent_id FROM posts r JOIN up ON r.id = up.parent_id
   )
@@ -185,7 +190,9 @@ CREATE POLICY theta_news_posts_write ON theta_news_posts FOR ALL
 -- not (D7).
 --
 -- SPLIT BY COMMAND, so INSERT and DELETE say no more than they need to:
---   SELECT  the read rule.
+--   SELECT  the read rule. Signed out, roots only: the comment arm asks
+--           its PARENT, which may be the root, so it names the viewer
+--           itself (`app_theta_news_post_open` does for its own row).
 --   INSERT  a root: a site admin's. A comment: under a readable parent.
 --   UPDATE  the read rule, both halves, and it cannot be narrower: a reader
 --           who comments rewrites the ROOT's counters and bump time
@@ -203,7 +210,8 @@ CREATE POLICY posts_theta_news_select ON posts FOR SELECT
          OR CASE WHEN parent_id IS NULL
                  THEN EXISTS (SELECT 1 FROM theta_news_posts tn
                                WHERE tn.post_id = posts.id AND tn.publish_at <= now())
-                 ELSE app_theta_news_post_open(parent_id)
+                 ELSE (SELECT app_current_user_id()) IS NOT NULL
+                      AND app_theta_news_post_open(parent_id)
             END)
   );--> statement-breakpoint
 DROP POLICY IF EXISTS posts_theta_news_insert ON posts;--> statement-breakpoint

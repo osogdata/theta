@@ -124,12 +124,38 @@ describe("the read rule (D7)", () => {
     }
     const said = await send("POST", `/api/v1/posts/${id}/comments`, reader, { bodyMarkdown: "Læst og forstået" });
     expect(said.statusCode, said.body).toBe(201);
-    const anonThread = await get(`/api/v1/posts/${id}/comments`);
-    const comments = anonThread.json().data as { id: number; bodyHtml: string }[];
-    expect(comments.map((c) => c.id)).toEqual([said.json().data.id]);
-    expect(comments[0]!.bodyHtml).toContain("Læst og forstået");
+    const commentId = said.json().data.id as number;
+    // Signed in, the comments are there, whoever the reader is.
+    const readerThread = (await get(`/api/v1/posts/${id}/comments`, unverified)).json().data as {
+      id: number;
+      bodyHtml: string;
+    }[];
+    expect(readerThread.map((c) => c.id)).toEqual([commentId]);
+    expect(readerThread[0]!.bodyHtml).toContain("Læst og forstået");
     const list = (await get("/api/v1/theta-news")).json().data as { id: number }[];
     expect(list.map((p) => p.id)).toContain(id);
+  });
+
+  it("shows nobody signed out a comment, only the post (review round 2)", async () => {
+    const id = await news();
+    const said = await send("POST", `/api/v1/posts/${id}/comments`, reader, { bodyMarkdown: "Kun for indloggede" });
+    const commentId = said.json().data.id as number;
+
+    const anonThread = await get(`/api/v1/posts/${id}/comments`);
+    expect(anonThread.statusCode, anonThread.body).toBe(200);
+    expect(anonThread.json().data).toEqual([]);
+    expect(anonThread.body).not.toContain("Kun for indloggede");
+    expect((await get(`/api/v1/posts/${commentId}`)).statusCode).toBe(404);
+
+    const anonCards = (await get("/api/v1/theta-news")).json().data as { id: number; comments: unknown[] }[];
+    const card = anonCards.find((c) => c.id === id)!;
+    expect(card.comments).toEqual([]);
+    expect(JSON.stringify(card)).not.toContain("Kun for indloggede");
+    const anonPost = (await get(`/api/v1/posts/${id}`)).json().data;
+    expect(anonPost.comments ?? []).toEqual([]);
+
+    const signedIn = (await get("/api/v1/theta-news", unverified)).json().data as { id: number; comments: { id: number }[] }[];
+    expect(signedIn.find((c) => c.id === id)!.comments.map((c) => c.id)).toContain(commentId);
   });
 
   it("hides a scheduled post from everybody but site admins, at every address", async () => {
@@ -623,5 +649,75 @@ describe("the publisher, review round 1", () => {
     await admin`UPDATE posts SET published_at = now() WHERE id = ${encoding}`;
     await runThetaNewsPublishJob();
     expect(await toldAbout(yes.id, encoding)).toBe(1);
+  });
+});
+
+describe("review round 2", () => {
+  const picture = async (owner: SeededUser) => {
+    const upload = await createUpload(undefined, owner.id);
+    await admin`UPDATE uploads SET scope_type = 'theta_news', scope_id = NULL WHERE id = ${upload.id}`;
+    return upload.id;
+  };
+
+  it("keeps the first admin's pictures when another site admin edits the post, and refuses somebody else's file", async () => {
+    const a = await picture(siteAdmin);
+    const b = await picture(siteAdmin);
+    const id = await news({ attachments: [{ uploadId: a }, { uploadId: b }] });
+    const uploadsOf = async () =>
+      ((await get(`/api/v1/posts/${id}`, reader)).json().data.attachments as { uploadId: number }[]).map((x) => x.uploadId);
+
+    // What PostEditor sends: the new text and the whole list, unchanged.
+    const edit = await send("PATCH", `/api/v1/posts/${id}`, otherAdmin, {
+      bodyMarkdown: "Rettet af en anden",
+      attachments: [{ uploadId: a }, { uploadId: b }],
+    });
+    expect(edit.statusCode, edit.body).toBe(200);
+    expect(await uploadsOf()).toEqual([a, b]);
+
+    // Their own new picture joins; one of the first admin's can be taken off.
+    const own = await picture(otherAdmin);
+    const added = await send("PATCH", `/api/v1/posts/${id}`, otherAdmin, {
+      attachments: [{ uploadId: b }, { uploadId: own }],
+    });
+    expect(added.statusCode, added.body).toBe(200);
+    expect(await uploadsOf()).toEqual([b, own]);
+
+    // A file that is neither theirs nor on the post: 422, and nothing changes.
+    const foreign = await picture(reader);
+    const refused = await send("PATCH", `/api/v1/posts/${id}`, otherAdmin, {
+      attachments: [{ uploadId: b }, { uploadId: own }, { uploadId: foreign }],
+    });
+    expect(refused.statusCode).toBe(422);
+    expect(errorCode(refused)).toBe("attachmentNotOwned");
+    expect(await uploadsOf()).toEqual([b, own]);
+    // Nor did `a` become passable by having once been on the post.
+    const back = await send("PATCH", `/api/v1/posts/${id}`, reader, { attachments: [{ uploadId: a }] });
+    expect(back.statusCode).toBe(403);
+  });
+
+  it("serves no comment's picture to nobody signed out, and no held post's", async () => {
+    const id = await news();
+    const onComment = await picture(reader);
+    const said = await send("POST", `/api/v1/posts/${id}/comments`, reader, {
+      bodyMarkdown: "Med billede",
+      attachments: [{ uploadId: onComment }],
+    });
+    expect(said.statusCode, said.body).toBe(201);
+    const commentId = said.json().data.id as number;
+    // Staff hide it too: still nobody's signed out, and its author's signed in.
+    await admin`UPDATE posts SET hidden_at = now() WHERE id = ${commentId}`;
+
+    const signedOut = await get(`/api/v1/uploads/${onComment}/content`);
+    expect(signedOut.statusCode).toBe(404);
+    const author = await get(`/api/v1/uploads/${onComment}/content`, reader);
+    expect(author.statusCode).toBe(302);
+    // Not the public tier: a signed, private URL, never the immutable public one.
+    expect(String(author.headers.location)).toContain("sig=");
+
+    // A held root's pictures are not public either (OSO-931's rule).
+    const onHeld = await picture(siteAdmin);
+    const held = await news({ attachments: [{ uploadId: onHeld }] });
+    await admin`UPDATE posts SET hidden_at = now() WHERE id = ${held}`;
+    expect((await get(`/api/v1/uploads/${onHeld}/content`)).statusCode).toBe(404);
   });
 });

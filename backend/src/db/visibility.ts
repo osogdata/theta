@@ -875,9 +875,9 @@ export function postReadable(
 
 /**
  * NYHEDER FRA THETA (OSO-2326, D7) — TRUE when the row is a Nyt post, or a
- * comment under one, that this viewer may read: ANYBODY, signed in or not,
- * once its root's `publish_at` has passed, and a site admin (`users.admin`)
- * before then.
+ * comment under one, that this viewer may read: anybody signed in once its
+ * root's `publish_at` has passed, a site admin (`users.admin`) before then,
+ * and signed out the published root alone, unless it is held.
  *
  * Every Nyt post is filed under the one hidden `theta_news` system group
  * (drizzle/0205), whose members are nobody, so `groupVisible` admits it to
@@ -899,10 +899,20 @@ export function thetaNewsReadable(
   groupIdColumn: PgColumn | SQL,
   viewerId: ViewerId,
 ): SQL {
-  const admin =
-    viewerId == null
-      ? sql``
-      : sql` OR EXISTS (SELECT 1 FROM users tnu
+  if (viewerId == null) {
+    /**
+     * SIGNED OUT: A PUBLISHED ROOT, NOT HELD (review round 2). Comments are
+     * for signed-in readers, as a public group post's are (OSO-695/OSO-931),
+     * and a held root answers nobody signed out (`heldPostVisible`), so its
+     * files must not be public either: the media tier is this, asked for
+     * nobody (`modules/media/tier.ts`).
+     */
+    return sql`(${groupIdColumn} = (SELECT app_theta_news_group_id())
+      AND EXISTS (SELECT 1 FROM posts tnr JOIN theta_news_posts tnp ON tnp.post_id = tnr.id
+                   WHERE tnr.id = ${postIdColumn} AND tnr.parent_id IS NULL
+                     AND tnr.hidden_at IS NULL AND tnp.publish_at <= now()))`;
+  }
+  const admin = sql` OR EXISTS (SELECT 1 FROM users tnu
                  WHERE tnu.id = ${viewerId} AND tnu.admin AND tnu.deleted_at IS NULL)`;
   return sql`(${groupIdColumn} = (SELECT app_theta_news_group_id())
     AND (EXISTS (
