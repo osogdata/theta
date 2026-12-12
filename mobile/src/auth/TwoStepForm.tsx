@@ -31,14 +31,22 @@ export function readCode(typed: string, totp = true): { method: "totp" | "recove
 }
 
 /**
- * The code in pasted text: all of it, or else its first line or word that is
- * one ("Kopiér koderne" copies a heading line and ten codes).
+ * The code in pasted text: all of it, or else a line or word in it of a code's
+ * exact shape ("Kopiér koderne" copies a heading line and ten codes; a mail or
+ * message has words around a code). Only the exact shapes, so a word that
+ * merely has ten letters is never sent as a recovery code (and spends a try):
+ * three and three digits, or five and five letters and digits with a hyphen,
+ * as Theta writes its recovery codes. The app's code first, when the account has the app.
  */
+const PASTED_TOTP = /^\d{3}[ -]?\d{3}$/;
+const PASTED_RECOVERY = /^[0-9a-z]{5}-[0-9a-z]{5}$/i;
 export function codeIn(text: string, totp = true): string | null {
   if (readCode(text, totp)) return text;
-  for (const line of text.split(/\n/)) if (readCode(line, totp)) return line.trim();
-  for (const word of text.split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}-]/gu, ""))) if (readCode(word, totp)) return word;
-  return null;
+  const parts = [
+    ...text.split(/\n/).map((line) => line.trim()),
+    ...text.split(/\s+/).map((word) => word.replace(/^[^0-9a-z]+|[^0-9a-z]+$/gi, "")),
+  ];
+  return (totp ? parts.find((p) => PASTED_TOTP.test(p)) : undefined) ?? parts.find((p) => PASTED_RECOVERY.test(p)) ?? null;
 }
 
 /**
