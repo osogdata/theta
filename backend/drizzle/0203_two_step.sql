@@ -242,7 +242,7 @@ AS $$
          AND em.is_content_visible
     ) THEN true
 
-    -- Platform staff, masked without recent two-step (0200).
+    -- Platform staff, masked without recent two-step (0203).
     WHEN app_is_staff() THEN true
 
     -- The inherited-admin chip: the viewer can see a group BELOW this one.
