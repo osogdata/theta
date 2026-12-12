@@ -364,6 +364,28 @@ describe("RLS: user_profiles — writes only", () => {
   });
 });
 
+describe("RLS: bookmarks — a saved post is the saver's alone (0203)", () => {
+  it("hides one person's saves from another, and refuses a save in their name", async () => {
+    await admin`INSERT INTO bookmarks (user_id, post_id) VALUES (${ALICE}, ${PRIVATE_EVENT})
+                ON CONFLICT DO NOTHING`;
+    const seen = await asViewer(MALLORY, (tx) => tx`SELECT id FROM bookmarks WHERE user_id = ${ALICE}`);
+    expect(seen).toHaveLength(0);
+    await expect(
+      asViewer(MALLORY, (tx) => tx`INSERT INTO bookmarks (user_id, post_id) VALUES (${ALICE}, ${PRIVATE_EVENT})`),
+    ).rejects.toThrow(/row-level security/);
+    await expect(
+      asViewer(MALLORY, (tx) => tx`DELETE FROM bookmarks WHERE user_id = ${ALICE} RETURNING id`),
+    ).resolves.toHaveLength(0);
+  });
+
+  it("still shows the owner their own", async () => {
+    await admin`INSERT INTO bookmarks (user_id, post_id) VALUES (${ALICE}, ${PRIVATE_EVENT})
+                ON CONFLICT DO NOTHING`;
+    const rows = await asViewer(ALICE, (tx) => tx`SELECT id FROM bookmarks WHERE user_id = ${ALICE}`);
+    expect(rows).toHaveLength(1);
+  });
+});
+
 /**
  * The one piece of duplicated rule in 0006, pinned.
  *
@@ -519,6 +541,7 @@ describe("RLS coverage", () => {
    * names the table it dropped.
    */
   const PROTECTED = [
+    "bookmarks",
     "call_participants",
     "calls",
     "conversation_participants",

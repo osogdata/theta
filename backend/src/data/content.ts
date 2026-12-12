@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "dri
 import { followableGroup } from "../db/follow-rule.ts";
 import { alias } from "drizzle-orm/pg-core";
 import {
+  bookmarks,
   broadcasts,
   groups,
   moderationFlags,
@@ -777,6 +778,82 @@ export async function homeFeedPage(
       return { row, unpinned: at?.unpinned ?? true, key: at?.key ?? "" };
     }),
     hasMore,
+  };
+}
+
+/* bookmarks ("Gemte opslag") */
+
+/** The viewer's own bookmark on a post, switched on or off. Idempotent. */
+export async function setBookmarked(ctx: DataContext, postId: number, on: boolean): Promise<void> {
+  const viewer = ctx.viewer.id;
+  if (viewer == null) return;
+  if (on) {
+    await ctx.tx.insert(bookmarks).values({ postId, userId: viewer }).onConflictDoNothing();
+  } else {
+    await ctx.tx.delete(bookmarks).where(and(eq(bookmarks.postId, postId), eq(bookmarks.userId, viewer)));
+  }
+}
+
+/** One row of "Gemte opslag": the card, and when and as which row it was saved. */
+export interface BookmarkEntry {
+  row: FeedPostRow;
+  /** The bookmark's `created_at`, as text at microsecond precision: the cursor key. */
+  key: string;
+  bookmarkId: number;
+}
+
+/**
+ * The viewer's saved posts, newest saved first: keyset on the bookmark's
+ * `(created_at, id)`, `limit + 1` for an honest `hasMore`.
+ *
+ * A saved post the viewer can no longer see (left the group, held, deleted,
+ * the group went private) is skipped, and the row stays: it comes back if
+ * access does. The skip happens HERE, before the LIMIT, with the very
+ * predicates `hydrateFeed` applies after it (`feedItemPredicateSql`,
+ * `publishedSql`, and `groupVisible`, which is what `postVisible` is).
+ * Filtering only in the hydrate would shrink a page below its limit, or to
+ * nothing, while `hasMore` said there was more.
+ */
+export async function bookmarksPage(
+  ctx: DataContext,
+  opts: { limit: number; after: { key: string; id: number } | null },
+): Promise<{ entries: BookmarkEntry[]; hasMore: boolean; last: { key: string; id: number } | null }> {
+  const viewerId = ctx.viewer.id;
+  if (viewerId == null) return { entries: [], hasMore: false, last: null };
+
+  const after = opts.after;
+  const cursorPredicate =
+    after == null ? sql`TRUE` : sql`(b.created_at, b.id) < (${after.key}::timestamptz, ${after.id})`;
+
+  const raw = [
+    ...(await ctx.tx.execute<{ id: string | number; post_id: string | number; key: string }>(sql`
+      SELECT b.id, b.post_id, b.created_at::text AS key
+        FROM bookmarks b
+        JOIN posts p ON p.id = b.post_id
+       WHERE b.user_id = ${viewerId}
+         AND ${feedItemPredicateSql("p", viewerId)}
+         AND ${publishedSql("p", viewerId)}
+         AND ${groupVisible(sql`p.group_id`, viewerId)}
+         AND ${cursorPredicate}
+       ORDER BY b.created_at DESC, b.id DESC
+       LIMIT ${opts.limit + 1}
+    `)),
+  ].map((r) => ({ bookmarkId: num(r.id), postId: num(r.post_id), key: timestampKey(r.key) }));
+
+  const hasMore = raw.length > opts.limit;
+  const page = hasMore ? raw.slice(0, opts.limit) : raw;
+  const rows = new Map((await hydrateFeed(ctx, page.map((r) => r.postId))).map((row) => [row.id, row]));
+  const tail = page[page.length - 1];
+
+  return {
+    entries: page.flatMap((r) => {
+      const row = rows.get(r.postId);
+      return row ? [{ row, key: r.key, bookmarkId: r.bookmarkId }] : [];
+    }),
+    hasMore,
+    // From the page SQL produced, not from what the hydrate kept: the cursor
+    // has to move past a row even if it were dropped there.
+    last: tail === undefined ? null : { key: tail.key, id: tail.bookmarkId },
   };
 }
 

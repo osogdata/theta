@@ -292,6 +292,55 @@ export async function feedRoutes(app: FastifyInstance): Promise<void> {
       );
     },
   });
+
+  defineRoute(app, {
+    method: "GET",
+    url: "/me/bookmarks",
+    visibility: AUTHENTICATED,
+    summary: "Dine gemte opslag.",
+    description:
+      "The posts the caller saved (`PUT /posts/{id}/bookmark`), newest saved " +
+      "first, as the same `FeedEntry` rows `GET /feed` returns; `sortedAt` is " +
+      "when the post was saved. Cursor-paged (§1.3), not pollable. Only posts " +
+      "the caller can still see: a saved post they lost access to is left " +
+      "out, and comes back if they regain it.",
+    schema: { querystring: z.strictObject({ ...paginationFields }) },
+    response: { collection: FeedEntrySchema },
+    handler: async (request) => {
+      if (!request.optionalUser()) throw new Problem("unauthenticated");
+      const limit = limitOf(request.query);
+
+      const page = await request.data(async (ctx) => {
+        const fingerprint = cursorFingerprint("bookmarks", request.viewer.id ?? 0);
+        const after = request.query.cursor ? decodeCursor(request.query.cursor, fingerprint) : null;
+        const saved = await contentRepo.bookmarksPage(ctx, { limit, after });
+        const access = await groupsRepo.loadGroupAccessMany(
+          ctx,
+          saved.entries.map((e) => e.row.groupId),
+        );
+        const cards = await assembleCards(
+          ctx,
+          saved.entries.map((e) => e.row),
+          viewersForGroups(access, request.viewer.id),
+        );
+        const entries: FeedEntry[] = saved.entries.map((entry, index) => ({
+          sortedAt: new Date(entry.key).toISOString(),
+          post: cards[index]!,
+        }));
+        return { entries, hasMore: saved.hasMore, fingerprint, last: saved.last };
+      });
+
+      return okPage(
+        page.entries,
+        pageInfo({
+          limit,
+          hasMore: page.hasMore,
+          fingerprint: page.fingerprint,
+          last: page.last === null ? null : { unpinned: true, ...page.last },
+        }),
+      );
+    },
+  });
 }
 
 /* helpers */
