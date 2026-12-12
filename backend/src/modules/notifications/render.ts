@@ -915,6 +915,8 @@ export function notificationHref(input: {
    * rule, the moderator's note — and, for content that still exists, a link
    * into the thread.
    */
+  // OSO-2326: a removal under a Nyt post opens the post on the blog.
+  if (type === "postRejected" && newsPost && input.rootPostId != null) return thetaNewsPath(input.rootPostId);
   if (type === "postRejected") return `/afgoerelser/${input.notificationId}`;
   // OSO-1595: Theta's decision has the same page, which reads this row.
   if (type === "contentRemovedByTheta") return `/afgoerelser/${input.notificationId}`;

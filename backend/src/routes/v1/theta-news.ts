@@ -115,7 +115,7 @@ export async function thetaNewsRoutes(app: FastifyInstance): Promise<void> {
       if (!user) throw new Problem("unauthenticated");
       await request.data(async (ctx) => {
         const post = await thetaNewsRepo.findThetaNewsPost(ctx, request.body.postId);
-        if (!post || post.publishAt.getTime() > Date.now()) throw new Problem("notFound");
+        if (!post || !post.published) throw new Problem("notFound");
         await thetaNewsRepo.markSeen(ctx, user.id, post.publishAt);
       });
     },
@@ -226,13 +226,13 @@ export async function thetaNewsRoutes(app: FastifyInstance): Promise<void> {
         const row = await thetaNewsRepo.lockThetaNewsPost(ctx, postId);
         const post = row ? await contentRepo.findPostForWrite(ctx, postId) : null;
         if (!row || !post || post.deletedAt) throw new Problem("notFound");
+        // A time in the past publishes it now, on the database's clock.
         let publishAt: Date | undefined;
         if (body.publishAt !== undefined) {
-          if (row.pushedAt != null || row.publishAt.getTime() <= Date.now()) {
+          if (row.pushedAt != null || row.published) {
             throw new Problem("conflict", { message: t(thetaNewsMessages).alreadyPublished });
           }
-          const asked = new Date(body.publishAt);
-          publishAt = asked.getTime() < Date.now() ? new Date() : asked;
+          publishAt = new Date(body.publishAt);
         }
         await thetaNewsRepo.updateThetaNewsPost(ctx, postId, {
           ...(body.headline !== undefined ? { headline: body.headline } : {}),

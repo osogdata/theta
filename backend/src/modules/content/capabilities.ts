@@ -101,6 +101,11 @@ export interface PinnableSubject extends PostSubject {
   inChatToShare: boolean;
   /** OSO-2326 (D5): a Nyt post whose comments its author closed. */
   commentsClosed?: boolean;
+  /**
+   * OSO-2326: this is a Nyt post's ROOT (`FeedPostRow.thetaNews` is set), not
+   * a comment under one: only the root is managed by site admins (D4).
+   */
+  thetaNewsRoot?: boolean;
 }
 
 export interface PostViewer {
@@ -183,15 +188,19 @@ export function postCapabilities(
 ): PostCapabilities {
   const can = groupPostCapabilities(post, viewer);
   if (!viewer.thetaNews) return can;
-  // OSO-2326 (D4): any site admin edits a Nyt post's body (`PATCH
-  // /posts/{id}`); its headline and time, and deleting it, are
-  // `/theta-news/{id}`'s, so the generic `delete` is withdrawn.
+  // OSO-2326 (D5): closed comments take no comment and no reply, at any depth.
   const closed = post.commentsClosed === true || viewer.thetaNews.commentsClosed;
+  const open = { ...can, comment: can.comment && !closed };
+  // A comment under a Nyt post is its author's, as anywhere (edit, delete),
+  // and staff's to remove (`canModerate`).
+  if (!post.thetaNewsRoot) return open;
+  // OSO-2326 (D4): any site admin edits the ROOT's body (`PATCH /posts/{id}`);
+  // its headline and time, and deleting it, are `/theta-news/{id}`'s, so the
+  // generic `delete` is withdrawn.
   return {
-    ...can,
+    ...open,
     edit: viewer.thetaNews.siteAdmin,
     delete: false,
-    comment: can.comment && !closed,
     removalNotifiesAuthor: false,
   };
 }

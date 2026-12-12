@@ -85,12 +85,11 @@ export async function createThetaNewsPost(
     composed.attachments,
     composed.mentionUserIds,
   );
-  const now = new Date();
-  const asked = input.publishAt ? new Date(input.publishAt) : now;
   await thetaNewsRepo.insertThetaNewsPost(ctx, {
     postId: post.id,
     headline: input.headline,
-    publishAt: asked < now ? now : asked,
+    // Absent: now, on the database's clock (`publishAtSql`).
+    publishAt: input.publishAt ? new Date(input.publishAt) : null,
     commentsClosed: input.commentsClosed ?? false,
     createdById: authorId,
   });
@@ -106,11 +105,19 @@ export async function createThetaNewsPost(
 /**
  * The cards for these posts, as this viewer may read them (D7), in the order
  * asked. A Nyt viewer is the same for every one of them but for whether its
- * comments are closed, which each card takes from its own row.
+ * comments are closed, which the comment previews' `can.reply` reads off the
+ * viewer: so the open cards and the closed ones are assembled apart, each
+ * with its own, and put back in order.
  */
 export async function thetaNewsCards(ctx: DataContext, postIds: number[]): Promise<PostCard[]> {
   if (postIds.length === 0) return [];
   const rows = await contentRepo.thetaNewsItems(ctx, postIds);
-  const viewer = await thetaNewsPostViewer(ctx, { commentsClosed: false });
-  return assembleCards(ctx, rows, viewer);
+  const isClosed = (r: (typeof rows)[number]) => r.thetaNews?.commentsClosed === true;
+  const [open, closed] = [rows.filter((r) => !isClosed(r)), rows.filter(isClosed)];
+  const cards = [
+    ...(await assembleCards(ctx, open, await thetaNewsPostViewer(ctx, { commentsClosed: false }))),
+    ...(await assembleCards(ctx, closed, await thetaNewsPostViewer(ctx, { commentsClosed: true }))),
+  ];
+  const byId = new Map(cards.map((c) => [c.id, c]));
+  return rows.map((r) => byId.get(r.id)).filter((c): c is PostCard => c != null);
 }

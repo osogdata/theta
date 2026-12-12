@@ -2172,17 +2172,25 @@ export async function notifyPostRejected(
     actorId: number;
   },
 ): Promise<void> {
-  const group = await producersRepo.groupRef(ctx, input.groupId);
-  if (!group) return;
   const post = await producersRepo.postNotificationContext(ctx, input.postId);
   if (!post || post.authorId == null) return;
   if (post.authorId === input.actorId) return;
+  /**
+   * OSO-2326: a Nyt comment removed by Theta's staff (D5). Its group is
+   * hidden from every reader, staff included, so `groupRef` finds nothing:
+   * the row is filed under no group and links to the post on the blog
+   * (`theta_news` in `data`, `render.ts`).
+   */
+  const group = post.inThetaNews ? null : await producersRepo.groupRef(ctx, input.groupId);
+  if (!group && !post.inThetaNews) return;
 
   await notify(ctx, {
     userId: post.authorId,
     actorId: null,
     notificationType: NOTIFICATION_TYPES.postRejected,
-    groupId: group.id,
+    groupId: group?.id ?? null,
+    // D17: nothing about a Nyt post is mailed.
+    ...(post.inThetaNews ? { pushOnly: true } : {}),
     rootPostId: post.rootPostId,
     postId: post.postId,
     data: {
@@ -2193,7 +2201,7 @@ export async function notifyPostRejected(
         ? { rule_position: input.rule.position, rule_title: input.rule.title }
         : {}),
       removal: input.removal,
-      group: group.name,
+      ...(group ? { group: group.name } : { theta_news: true }),
     },
   });
 }

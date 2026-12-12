@@ -43,6 +43,8 @@ export interface ThetaNewsRow {
   publishAt: Date;
   pushedAt: Date | null;
   commentsClosed: boolean;
+  /** `publish_at <= now()` on the DATABASE's clock, the one the read rule uses. */
+  published: boolean;
 }
 
 const rowColumns = {
@@ -51,6 +53,7 @@ const rowColumns = {
   publishAt: thetaNewsPosts.publishAt,
   pushedAt: thetaNewsPosts.pushedAt,
   commentsClosed: thetaNewsPosts.commentsClosed,
+  published: sql<boolean>`(${thetaNewsPosts.publishAt} <= now())`,
 };
 
 /**
@@ -122,11 +125,21 @@ export async function newestPublished(ctx: DataContext): Promise<ThetaNewsRow | 
   return rows[0] ?? null;
 }
 
+/**
+ * The time to store for a publish time asked for: `null` ("Udgiv nu") and a
+ * time already past are the DATABASE's now, the clock the read rule and the
+ * publisher read, so a post published now is never briefly in the future
+ * under a skewed app clock (review round 1).
+ */
+function publishAtSql(asked: Date | null): SQL {
+  return asked == null ? sql`now()` : sql`GREATEST(${asked.toISOString()}::timestamptz, now())`;
+}
+
 export async function insertThetaNewsPost(
   ctx: DataContext,
-  input: { postId: number; headline: string; publishAt: Date; commentsClosed: boolean; createdById: number },
+  input: { postId: number; headline: string; publishAt: Date | null; commentsClosed: boolean; createdById: number },
 ): Promise<void> {
-  await ctx.tx.insert(thetaNewsPosts).values(input);
+  await ctx.tx.insert(thetaNewsPosts).values({ ...input, publishAt: publishAtSql(input.publishAt) });
 }
 
 /**
@@ -140,7 +153,11 @@ export async function updateThetaNewsPost(
   patch: { headline?: string; publishAt?: Date; commentsClosed?: boolean },
 ): Promise<void> {
   if (Object.keys(patch).length === 0) return;
-  await ctx.tx.update(thetaNewsPosts).set(patch).where(eq(thetaNewsPosts.postId, postId));
+  const { publishAt, ...rest } = patch;
+  await ctx.tx
+    .update(thetaNewsPosts)
+    .set({ ...rest, ...(publishAt ? { publishAt: publishAtSql(publishAt) } : {}), updatedAt: sql`now()` })
+    .where(eq(thetaNewsPosts.postId, postId));
 }
 
 /**
@@ -234,8 +251,21 @@ export async function pushAudienceCount(ctx: DataContext): Promise<number> {
     .select({ n: sql<number>`count(*)::int` })
     .from(notificationPreferences)
     .innerJoin(users, eq(users.id, notificationPreferences.userId))
-    .where(and(sql`${notificationPreferences.pushThetaNews}`, isNull(users.deletedAt), eq(users.isBot, false)));
+    .where(and(sql`${notificationPreferences.pushThetaNews}`, ...liveRecipient()));
   return rows[0]?.n ?? 0;
+}
+
+/**
+ * Who a Nyt push may reach: a live account, not a bot, not suspended (a
+ * suspended account has no session, so a push would open a page it cannot
+ * use).
+ */
+function liveRecipient(): SQL[] {
+  return [
+    isNull(users.deletedAt),
+    eq(users.isBot, false),
+    sql`(${users.suspendedTill} IS NULL OR ${users.suspendedTill} <= now())`,
+  ];
 }
 
 /* the publisher (system context, `modules/notifications/theta-news-publish.ts`) */
@@ -294,6 +324,6 @@ export async function pushRecipientsForJob(ctx: DataContext): Promise<number[]> 
     .select({ userId: notificationPreferences.userId })
     .from(notificationPreferences)
     .innerJoin(users, eq(users.id, notificationPreferences.userId))
-    .where(and(sql`${notificationPreferences.pushThetaNews}`, isNull(users.deletedAt), eq(users.isBot, false)));
+    .where(and(sql`${notificationPreferences.pushThetaNews}`, ...liveRecipient()));
   return rows.map((r) => Number(r.userId));
 }

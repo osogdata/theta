@@ -8,6 +8,9 @@ const da = {
   headlineMissing: "Skriv en overskrift.",
   headlineTooLong: (max: number) => `Overskriften må højst være ${max} tegn.`,
   alreadyPublished: "Opslaget er udgivet, så tidspunktet kan ikke ændres.",
+  noTitle: "En nyhed fra Theta har en overskrift i stedet for en titel.",
+  noPoll: "En nyhed fra Theta kan ikke have en afstemning.",
+  fieldNotOnNews: "Feltet findes ikke på en nyhed fra Theta.",
 };
 
 export default defineMessages({
@@ -18,7 +21,19 @@ export default defineMessages({
     headlineMissing: "Write a headline.",
     headlineTooLong: (max: number) => `The headline can be at most ${max} characters.`,
     alreadyPublished: "The post is published, so its time can't be changed.",
+    noTitle: "News from Theta has a headline instead of a title.",
+    noPoll: "News from Theta can't have a poll.",
+    fieldNotOnNews: "This field doesn't exist on news from Theta.",
   },
   kl: da,
-  klPending: ["managedOnNews", "commentsClosed", "headlineMissing", "headlineTooLong", "alreadyPublished"],
+  klPending: [
+    "managedOnNews",
+    "commentsClosed",
+    "headlineMissing",
+    "headlineTooLong",
+    "alreadyPublished",
+    "noTitle",
+    "noPoll",
+    "fieldNotOnNews",
+  ],
 });

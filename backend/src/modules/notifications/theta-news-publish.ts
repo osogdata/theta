@@ -39,6 +39,11 @@ export async function runThetaNewsPublishJob(): Promise<{ posts: number; notifie
           userId,
           actorId: null,
           notificationType: NOTIFICATION_TYPES.thetaNews,
+          // The post the row is about, where every post notification keeps it:
+          // opening the post reads it (`POST /notifications/read {postId}`,
+          // `markThreadNotificationsRead`), and the wire's `postId` names it.
+          rootPostId: due.postId,
+          postId: due.postId,
           data: {
             text: due.headline,
             href: thetaNewsPath(due.postId),

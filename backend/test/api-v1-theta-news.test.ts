@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { performance } from "node:perf_hooks";
+import postgres from "postgres";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { resetConfig } from "../src/config.ts";
@@ -8,7 +10,16 @@ import { runThetaNewsPublishJob } from "../src/modules/notifications/theta-news-
 import { NOTIFICATION_TYPES } from "../src/modules/notifications/types.ts";
 import { buildServer } from "../src/server.ts";
 import { createUpload } from "./auth-helpers.ts";
-import { admin, closeFactories, createUser, ensureThetaNewsGroup, type SeededUser } from "./factories.ts";
+import {
+  admin,
+  closeFactories,
+  createGroup,
+  createMembership,
+  createPost,
+  createUser,
+  ensureThetaNewsGroup,
+  type SeededUser,
+} from "./factories.ts";
 import { signIn } from "./groups-factories.ts";
 
 /**
@@ -111,6 +122,12 @@ describe("the read rule (D7)", () => {
       expect(post.permalink).toBe(`/om/nyheder/${id}`);
       expect((await get(`/api/v1/posts/${id}/comments`, who)).statusCode).toBe(200);
     }
+    const said = await send("POST", `/api/v1/posts/${id}/comments`, reader, { bodyMarkdown: "Læst og forstået" });
+    expect(said.statusCode, said.body).toBe(201);
+    const anonThread = await get(`/api/v1/posts/${id}/comments`);
+    const comments = anonThread.json().data as { id: number; bodyHtml: string }[];
+    expect(comments.map((c) => c.id)).toEqual([said.json().data.id]);
+    expect(comments[0]!.bodyHtml).toContain("Læst og forstået");
     const list = (await get("/api/v1/theta-news")).json().data as { id: number }[];
     expect(list.map((p) => p.id)).toContain(id);
   });
@@ -136,9 +153,16 @@ describe("the read rule (D7)", () => {
   });
 
   it("keeps the posts out of the home feed and the group itself out of reach (D17)", async () => {
+    // A reader whose feed has something in it, so an absent Nyt post means something.
+    const mine = await createGroup({ privacyLevel: "public_group" });
+    await createMembership(reader.id, mine.id);
+    const groupPost = await createPost({ groupId: mine.id, authorId: otherAdmin.id, bodyRaw: "I gruppen" });
     const id = await news();
-    const feed = (await get("/api/v1/feed", reader)).json().data as { id: number }[] | null;
-    expect((feed ?? []).map((p) => p.id)).not.toContain(id);
+    const res = await get("/api/v1/feed", reader);
+    expect(res.statusCode).toBe(200);
+    const feed = (res.json().data as { post?: { id: number } }[]).map((e) => e.post?.id);
+    expect(feed).toContain(groupPost);
+    expect(feed).not.toContain(id);
     const [group] = await admin<{ id: number }[]>`SELECT id FROM groups WHERE system_role = 'theta_news'`;
     expect((await get(`/api/v1/groups/${group!.id}`, reader)).statusCode).toBe(404);
   });
@@ -383,11 +407,221 @@ describe("the publisher (D10, D11, D13)", () => {
     const row = bell.find((n) => n.notificationType === "theta_news");
     expect(row).toMatchObject({ text: "Theta: Nu er den her", href: `/om/nyheder/${due}`, actor: null });
     expect(row!.app.name).toBe("Theta");
+    // The post it is about, as on every post notification: opening it reads the row.
+    expect(row!.postId).toBe(due);
+    expect(row!.isRead).toBe(false);
+    const opened = await send("POST", "/api/v1/notifications/read", yes, { postId: due });
+    expect(opened.statusCode, opened.body).toBe(200);
+    const after = (await get("/api/v1/notifications", yes)).json().data as Record<string, any>[];
+    expect(after.find((n) => n.notificationType === "theta_news")!.isRead).toBe(true);
     const [mail] = await admin<{ n: number }[]>`
       SELECT count(*)::int AS n FROM pending_notification_emails WHERE user_id = ${yes.id}`;
     expect(mail!.n).toBe(0);
 
     const audience = await get("/api/v1/theta-news/audience", siteAdmin);
     expect(audience.json().data.pushCount).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("review round 1", () => {
+  it("gives a comment's author, a site admin and anybody else a comment's own `can` (D4 is the root's)", async () => {
+    const id = await news();
+    const made = await send("POST", `/api/v1/posts/${id}/comments`, reader, { bodyMarkdown: "Min kommentar" });
+    const commentId = made.json().data.id as number;
+    const canOf = async (who: SeededUser) => (await get(`/api/v1/posts/${commentId}`, who)).json().data.can;
+
+    expect(await canOf(reader)).toMatchObject({ edit: true, delete: true });
+    // A site admin is staff: may remove it, may not rewrite it.
+    expect(await canOf(otherAdmin)).toMatchObject({ edit: false, delete: true });
+    const third = await createUser({ name: "Tredje", email: `${randomUUID()}@example.org` });
+    await verify(third.id);
+    cookies[third.id] = await signIn(third.id);
+    expect(await canOf(third)).toMatchObject({ edit: false, delete: false });
+
+    // And what `can` says, the routes do.
+    expect((await send("PATCH", `/api/v1/posts/${commentId}`, reader, { bodyMarkdown: "Rettet" })).statusCode).toBe(200);
+    expect((await send("PATCH", `/api/v1/posts/${commentId}`, otherAdmin, { bodyMarkdown: "Nej" })).statusCode).toBe(403);
+  });
+
+  it("shows closed comments as closed in the previews of the list and the card", async () => {
+    await admin`DELETE FROM theta_news_readers`;
+    const id = await news({ headline: "Lukket tråd" });
+    await send("POST", `/api/v1/posts/${id}/comments`, reader, { bodyMarkdown: "Før lukning" });
+    const open = await news({ headline: "Åben tråd" });
+    await send("POST", `/api/v1/posts/${open}/comments`, reader, { bodyMarkdown: "Stadig åben" });
+    await publishedAgo(open, 60_000);
+    await send("PATCH", `/api/v1/theta-news/${id}`, siteAdmin, { commentsClosed: true });
+
+    type Card = { id: number; can: { comment: boolean }; comments: { can: { reply: boolean } }[] };
+    const list = (await get("/api/v1/theta-news", reader)).json().data as Card[];
+    const closedCard = list.find((c) => c.id === id)!;
+    expect(closedCard.can.comment).toBe(false);
+    expect(closedCard.comments[0]!.can.reply).toBe(false);
+    const openCard = list.find((c) => c.id === open)!;
+    expect(openCard.comments[0]!.can.reply).toBe(true);
+    // The list keeps its order: newest first.
+    expect(list.findIndex((c) => c.id === id)).toBeLessThan(list.findIndex((c) => c.id === open));
+
+    const top = (await get("/api/v1/theta-news/top", reader)).json().data as { post: Card | null };
+    expect(top.post?.id).toBe(id);
+    expect(top.post!.comments[0]!.can.reply).toBe(false);
+  });
+
+  it("refuses a title or a poll on a Nyt post's edit", async () => {
+    const id = await news();
+    const titled = await send("PATCH", `/api/v1/posts/${id}`, siteAdmin, { title: "Titel" });
+    expect(titled.statusCode).toBe(422);
+    const polled = await send("PATCH", `/api/v1/posts/${id}`, siteAdmin, {
+      polls: [{ name: "afstemning", options: ["Ja", "Nej"] }],
+    });
+    expect(polled.statusCode).toBe(422);
+  });
+
+  it("tells a comment's author when staff remove it, linking the post on the blog, and mails nothing", async () => {
+    const author = await createUser({ name: "Kommentator", email: `${randomUUID()}@example.org` });
+    await verify(author.id);
+    cookies[author.id] = await signIn(author.id);
+    const id = await news();
+    const made = await send("POST", `/api/v1/posts/${id}/comments`, author, { bodyMarkdown: "Upassende" });
+    const commentId = made.json().data.id as number;
+    expect((await send("DELETE", `/api/v1/posts/${commentId}`, otherAdmin)).statusCode).toBe(204);
+
+    const bell = (await get("/api/v1/notifications", author)).json().data as Record<string, any>[];
+    const row = bell.find((n) => n.notificationType === "post_rejected");
+    expect(row, JSON.stringify(bell)).toBeDefined();
+    expect(row!.href).toBe(`/om/nyheder/${id}`);
+    const [mailed] = await admin<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM pending_notification_emails WHERE user_id = ${author.id}`;
+    expect(mailed!.n).toBe(0);
+  });
+
+  it("serves a published post's picture publicly and a scheduled post's to nobody signed out", async () => {
+    const picture = async () => {
+      const upload = await createUpload(undefined, siteAdmin.id);
+      await admin`UPDATE uploads SET scope_type = 'theta_news', scope_id = NULL WHERE id = ${upload.id}`;
+      return upload.id;
+    };
+    const outNow = await picture();
+    await news({ attachments: [{ uploadId: outNow }] });
+    const later = await picture();
+    await news({ attachments: [{ uploadId: later }], publishAt: inADay() });
+
+    // What a signed-out reader of /om/nyheder is handed: the URL itself is
+    // plain (the tier is per upload, not the card's `isPublic`).
+    const anonList = (await get("/api/v1/theta-news")).json().data as { attachments: { uploadId: number; url: string | null }[] }[];
+    const shown = anonList.flatMap((c) => c.attachments).find((a) => a.uploadId === outNow);
+    expect(shown, JSON.stringify(anonList.map((c) => c.attachments))).toBeDefined();
+    expect(shown!.url).not.toContain("sig=");
+    const open = await get(`/api/v1/uploads/${outNow}/content`);
+    expect(open.statusCode).toBe(302);
+    expect(String(open.headers.location)).not.toContain("sig=");
+    expect((await get(`/api/v1/uploads/${later}/content`)).statusCode).toBe(404);
+    expect((await get(`/api/v1/uploads/${later}/content`, reader)).statusCode).toBe(404);
+  });
+
+  it("refuses a member or a follower in the Nyt group, at the database", async () => {
+    const groupId = await ensureThetaNewsGroup();
+    await expect(createMembership(reader.id, groupId)).rejects.toThrow(/Nyheder fra Theta group/);
+    await expect(
+      admin`INSERT INTO group_follows (user_id, group_id) VALUES (${reader.id}, ${groupId})`,
+    ).rejects.toThrow(/Nyheder fra Theta group/);
+  });
+
+  it("reads a Nyt post's reactions about as cheaply as a group post's (reactions_all asks posts' policies per row)", async () => {
+    const [policy] = await admin<{ qual: string }[]>`
+      SELECT qual FROM pg_policies WHERE tablename = 'posts' AND policyname = 'posts_theta_news_select'`;
+    // A root is a probe of its side row; only a comment walks its thread.
+    expect(policy!.qual).toMatch(/CASE\s+WHEN \(parent_id IS NULL\)/);
+
+    const many = 3000;
+    const tag = randomUUID().slice(0, 8);
+    await admin`
+      INSERT INTO users (email, active)
+      SELECT ${"bulk-" + tag + "-"} || g || '@example.org', true FROM generate_series(1, ${many}) g`;
+    const group = await createGroup({ privacyLevel: "public_group" });
+    const timer = await createUser({ name: "Måler", email: `${randomUUID()}@example.org` });
+    await createMembership(timer.id, group.id);
+    const groupPost = await createPost({ groupId: group.id, authorId: otherAdmin.id, bodyRaw: "Sammenligning" });
+    const newsPost = await news();
+    for (const postId of [groupPost, newsPost]) {
+      await admin`
+        INSERT INTO reactions (post_id, user_id, emoji)
+        SELECT ${postId}, id, '👍' FROM users WHERE email LIKE ${"bulk-" + tag + "-%"}`;
+    }
+
+    const appDb = postgres(process.env.DATABASE_URL!, { max: 1, prepare: false });
+    try {
+      const fastest = async (postId: number) => {
+        let best = Number.POSITIVE_INFINITY;
+        for (let i = 0; i < 5; i += 1) {
+          const ms = await appDb.begin(async (tx) => {
+            await tx`select set_config('app.user_id', ${String(timer.id)}, true)`;
+            const start = performance.now();
+            const [row] = await tx<{ n: number }[]>`
+              SELECT count(*)::int AS n FROM reactions WHERE post_id = ${postId}`;
+            expect(row!.n).toBe(many);
+            return performance.now() - start;
+          });
+          best = Math.min(best, ms as number);
+        }
+        return best;
+      };
+      const onGroup = await fastest(groupPost);
+      const onNews = await fastest(newsPost);
+      // Measured before the fix: ~16x the group post's. After: ~2x. Generous
+      // on purpose, so a slow runner does not fail it and the old shape does.
+      expect(onNews, `group ${onGroup.toFixed(1)} ms, Nyt ${onNews.toFixed(1)} ms`).toBeLessThan(
+        Math.max(6 * onGroup, 40),
+      );
+    } finally {
+      await appDb.end();
+    }
+  });
+});
+
+describe("the publisher, review round 1", () => {
+  it("skips the suspended, waits for a video, tells nobody of a held post, and pushes a rescheduled-to-now post", async () => {
+    await runThetaNewsPublishJob();
+    const yes = await createUser({ name: "Ja igen", email: `${randomUUID()}@example.org` });
+    const banned = await createUser({ name: "Suspenderet", email: `${randomUUID()}@example.org` });
+    await admin`
+      INSERT INTO notification_preferences (user_id, push_theta_news)
+      VALUES (${yes.id}, true), (${banned.id}, true)`;
+    await admin`UPDATE users SET suspended_till = now() + interval '7 days' WHERE id = ${banned.id}`;
+    const toldAbout = async (userId: number, postId: number) => {
+      const [row] = await admin<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM notifications
+         WHERE user_id = ${userId} AND notification_type = ${NOTIFICATION_TYPES.thetaNews}
+           AND data->>'href' = ${`/om/nyheder/${postId}`}`;
+      return row!.n;
+    };
+    const pushed = async (postId: number) => {
+      const [row] = await admin<{ p: boolean }[]>`
+        SELECT pushed_at IS NOT NULL AS p FROM theta_news_posts WHERE post_id = ${postId}`;
+      return row!.p;
+    };
+
+    const held = await news({ headline: "Holdt tilbage" });
+    await admin`UPDATE posts SET hidden_at = now() WHERE id = ${held}`;
+    const encoding = await news({ headline: "Video på vej" });
+    await admin`UPDATE posts SET published_at = NULL WHERE id = ${encoding}`;
+    const rescheduled = await news({ headline: "Flyttet frem", publishAt: inADay() });
+    const moved = await send("PATCH", `/api/v1/theta-news/${rescheduled}`, siteAdmin, {
+      publishAt: new Date(Date.now() - 3_600_000).toISOString(),
+    });
+    expect(moved.statusCode, moved.body).toBe(200);
+    expect(moved.json().data.thetaNews.published).toBe(true);
+    expect((await get(`/api/v1/posts/${rescheduled}`, reader)).statusCode).toBe(200);
+
+    await runThetaNewsPublishJob();
+    expect(await toldAbout(yes.id, rescheduled)).toBe(1);
+    expect(await toldAbout(banned.id, rescheduled)).toBe(0);
+    expect(await pushed(held)).toBe(true);
+    expect(await toldAbout(yes.id, held)).toBe(0);
+    expect(await pushed(encoding)).toBe(false);
+
+    await admin`UPDATE posts SET published_at = now() WHERE id = ${encoding}`;
+    await runThetaNewsPublishJob();
+    expect(await toldAbout(yes.id, encoding)).toBe(1);
   });
 });

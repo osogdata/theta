@@ -167,29 +167,77 @@ ALTER TABLE theta_news_posts ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE theta_news_posts FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 DROP POLICY IF EXISTS theta_news_posts_select ON theta_news_posts;--> statement-breakpoint
 CREATE POLICY theta_news_posts_select ON theta_news_posts FOR SELECT
-  USING (publish_at <= now() OR app_is_platform_admin());--> statement-breakpoint
+  USING (publish_at <= now() OR (SELECT app_is_platform_admin()));--> statement-breakpoint
 DROP POLICY IF EXISTS theta_news_posts_write ON theta_news_posts;--> statement-breakpoint
 CREATE POLICY theta_news_posts_write ON theta_news_posts FOR ALL
-  USING (app_is_platform_admin()) WITH CHECK (app_is_platform_admin());--> statement-breakpoint
+  USING ((SELECT app_is_platform_admin())) WITH CHECK ((SELECT app_is_platform_admin()));--> statement-breakpoint
 
--- A Nyt post and its comments, to whoever the rule admits, asked through the
--- row each hangs from: a comment's parent is in its thread, and an INSERT's
--- own row is not there yet for the walk to find (the USING half is asked of
--- it too, for the RETURNING). So a new root is a site admin's alone, and a
--- comment needs a readable parent. Site admins read every row of the group,
--- scheduled or not (D7).
+-- A Nyt post and its comments, to whoever the rule admits.
+--
+-- PER ROW, CHEAP. `reactions_all` (0169) asks `posts`' policies once per
+-- REACTION ROW, so a read of a Nyt post's 10k reactions by a reader who is in
+-- no group asks this 10k times. The admin answer is an InitPlan, once per
+-- statement; a ROOT is one primary-key probe on its side row; only a comment
+-- walks its thread, and it starts at its PARENT: an INSERT's own row is not
+-- there yet for a walk to find, and the USING half is asked of it too, for
+-- the RETURNING. So a new root is a site admin's alone, and a comment needs
+-- a readable parent. Site admins read every row of the group, scheduled or
+-- not (D7).
+--
+-- SPLIT BY COMMAND, so INSERT and DELETE say no more than they need to:
+--   SELECT  the read rule.
+--   INSERT  a root: a site admin's. A comment: under a readable parent.
+--   UPDATE  the read rule, both halves, and it cannot be narrower: a reader
+--           who comments rewrites the ROOT's counters and bump time
+--           (`refreshThreadCounters`, as the commenter), the author edits,
+--           publishes and soft-deletes their own comment, and staff who are
+--           not site admins hide and remove comments (D5). The routes decide
+--           which of those a request may do, as `posts_all` leaves them to.
+--   DELETE  site admins. Nothing in the request path hard-deletes a post.
 DROP POLICY IF EXISTS posts_theta_news ON posts;--> statement-breakpoint
-CREATE POLICY posts_theta_news ON posts FOR ALL
+DROP POLICY IF EXISTS posts_theta_news_select ON posts;--> statement-breakpoint
+CREATE POLICY posts_theta_news_select ON posts FOR SELECT
   USING (
     group_id = (SELECT app_theta_news_group_id())
-    AND (app_is_platform_admin() OR app_theta_news_post_open(coalesce(parent_id, id)))
+    AND ((SELECT app_is_platform_admin())
+         OR CASE WHEN parent_id IS NULL
+                 THEN EXISTS (SELECT 1 FROM theta_news_posts tn
+                               WHERE tn.post_id = posts.id AND tn.publish_at <= now())
+                 ELSE app_theta_news_post_open(parent_id)
+            END)
+  );--> statement-breakpoint
+DROP POLICY IF EXISTS posts_theta_news_insert ON posts;--> statement-breakpoint
+CREATE POLICY posts_theta_news_insert ON posts FOR INSERT
+  WITH CHECK (
+    group_id = (SELECT app_theta_news_group_id())
+    AND ((SELECT app_is_platform_admin())
+         OR (parent_id IS NOT NULL AND app_theta_news_post_open(parent_id)))
+  );--> statement-breakpoint
+DROP POLICY IF EXISTS posts_theta_news_update ON posts;--> statement-breakpoint
+CREATE POLICY posts_theta_news_update ON posts FOR UPDATE
+  USING (
+    group_id = (SELECT app_theta_news_group_id())
+    AND ((SELECT app_is_platform_admin())
+         OR CASE WHEN parent_id IS NULL
+                 THEN EXISTS (SELECT 1 FROM theta_news_posts tn
+                               WHERE tn.post_id = posts.id AND tn.publish_at <= now())
+                 ELSE app_theta_news_post_open(parent_id)
+            END)
   )
   WITH CHECK (
     group_id = (SELECT app_theta_news_group_id())
-    AND (app_is_platform_admin() OR app_theta_news_post_open(coalesce(parent_id, id)))
+    AND ((SELECT app_is_platform_admin())
+         OR CASE WHEN parent_id IS NULL
+                 THEN EXISTS (SELECT 1 FROM theta_news_posts tn
+                               WHERE tn.post_id = posts.id AND tn.publish_at <= now())
+                 ELSE app_theta_news_post_open(parent_id)
+            END)
   );--> statement-breakpoint
+DROP POLICY IF EXISTS posts_theta_news_delete ON posts;--> statement-breakpoint
+CREATE POLICY posts_theta_news_delete ON posts FOR DELETE
+  USING (group_id = (SELECT app_theta_news_group_id()) AND (SELECT app_is_platform_admin()));--> statement-breakpoint
 
--- Reactions, polls and app cards ask this; 0081's body plus the Nyt arm.
+-- Reactions, polls and app cards ask this; 0090's body plus the Nyt arm.
 CREATE OR REPLACE FUNCTION app_can_see_post(p_post_id bigint) RETURNS boolean
   LANGUAGE sql STABLE PARALLEL SAFE SECURITY DEFINER
   SET search_path = public, pg_temp

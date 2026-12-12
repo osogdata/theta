@@ -1796,29 +1796,32 @@ function requireAddressableAsPost(subject: {
  * `replacePolls` has had a chance to cascade anything.
  */
 function requireEditableSubject(
-  subject: { containerType: "group" | "event"; parentId: number | null },
+  subject: { containerType: "group" | "event"; parentId: number | null; inThetaNews?: boolean },
   body: { title?: string | null | undefined; polls?: unknown },
 ): void {
-  if (subject.parentId == null) return;
+  // OSO-2326: a Nyt post has a headline (`PATCH /theta-news/{id}`) and no
+  // title, and no poll (`POST /theta-news` takes none).
+  const news = subject.parentId == null && subject.inThetaNews === true;
+  if (subject.parentId == null && !news) return;
 
   const fields: ProblemField[] = [];
   if ("title" in body && body.title !== undefined) {
     fields.push({
       path: "title",
       code: "validationFailed",
-      message: t(postMessages).commentHasNoTitle,
+      message: news ? t(thetaNewsMessages).noTitle : t(postMessages).commentHasNoTitle,
     });
   }
   if (body.polls !== undefined) {
     fields.push({
       path: "polls",
       code: "validationFailed",
-      message: t(postMessages).pollOnComment,
+      message: news ? t(thetaNewsMessages).noPoll : t(postMessages).pollOnComment,
     });
   }
   if (fields.length > 0) {
     throw new Problem("validationFailed", {
-      message: t(postMessages).fieldNotOnComment,
+      message: news ? t(thetaNewsMessages).fieldNotOnNews : t(postMessages).fieldNotOnComment,
       fields,
     });
   }

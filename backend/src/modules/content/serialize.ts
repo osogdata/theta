@@ -766,6 +766,7 @@ export function serializePostCard(
         isPublicStored: row.isPublicStored,
         inChatToShare: extras.inChatToShare,
         commentsClosed: row.thetaNews?.commentsClosed === true,
+        thetaNewsRoot: row.thetaNews != null,
       },
       viewer,
     ),
@@ -811,6 +812,8 @@ export function serializePost(
       mayBePublic: row.mayBePublic,
       isPublicStored: row.isPublicStored,
       inChatToShare: extras.inChatToShare,
+      commentsClosed: row.thetaNews?.commentsClosed === true,
+      thetaNewsRoot: row.thetaNews != null,
     },
     viewer,
   );
