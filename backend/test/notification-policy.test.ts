@@ -160,7 +160,7 @@ describe("the type registry", () => {
   });
 
   // OSO-2326: "Nyheder fra Theta", its own opt-in switch for push and bell, never mailed.
-  it("lists thetaNews in the bell, on its own switch, which only a yes turns on", () => {
+  it("lists thetaNews in the bell, on its own switch, on unless turned off (v2)", () => {
     expect(BELL_TYPES).toContain("thetaNews");
     expect(PREFERENCE_GROUP.thetaNews).toBe("thetaNews");
     const decide = (pushThetaNews: boolean) => ({
@@ -168,13 +168,13 @@ describe("the type registry", () => {
       preferences: { ...DEFAULT_PREFERENCES, pushThetaNews, pushActivity: false, inAppActivity: false, emailActivity: true },
       override: null,
     });
-    expect(DEFAULT_PREFERENCES.pushThetaNews).toBe(false);
+    expect(DEFAULT_PREFERENCES.pushThetaNews).toBe(true);
     expect(shouldSendPush(decide(true))).toBe(true);
     expect(shouldShowInApp(decide(true))).toBe(true);
     expect(shouldSendEmail(decide(true))).toBe(false);
     expect(shouldSendPush(decide(false))).toBe(false);
     expect(shouldShowInApp(decide(false))).toBe(false);
-    expect(shouldSendPush({ ...decide(false), preferences: null })).toBe(false);
+    expect(shouldSendPush({ ...decide(false), preferences: null })).toBe(true);
   });
 
   it("maps ids back to names", () => {
