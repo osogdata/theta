@@ -31,3 +31,4 @@ export * from "./interop.ts";
 export * from "./verification.ts";
 export * from "./daily-stats.ts";
 export * from "./feedback-faq.ts";
+export * from "./people-reads.ts";
