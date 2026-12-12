@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThetaError } from "@theta/api-client";
@@ -60,6 +60,8 @@ const signIn = () => fireEvent.click(inForm().getByRole("button", { name: "Log i
 const askForCode = () => fireEvent.click(screen.getByRole("button", { name: "Få tilsendt engangskode" }));
 
 beforeEach(() => {
+  // Passkeys are off on the site (v1); these tests switch them on (lib/webauthn.ts).
+  vi.stubEnv("NEXT_PUBLIC_THETA_PASSKEYS", "1");
   routerReplace.mockReset();
   login.mockReset().mockResolvedValue({ id: 1 });
   requestLoginCode.mockReset().mockResolvedValue(undefined);
@@ -69,6 +71,10 @@ beforeEach(() => {
   params = new URLSearchParams();
   fetchConnectingApp.mockReset();
   sessionStorage.clear();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("/login — start", () => {

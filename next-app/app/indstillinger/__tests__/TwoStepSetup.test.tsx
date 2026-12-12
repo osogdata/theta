@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -77,6 +77,7 @@ const server = setupServer(
 );
 beforeAll(() => server.listen());
 afterEach(() => {
+  vi.unstubAllEnvs();
   server.resetHandlers();
   state = { ...off };
   sent = [];
@@ -101,7 +102,22 @@ function pretendToBe(userAgent: string) {
   Object.defineProperty(navigator, "userAgent", { configurable: true, value: userAgent });
 }
 
+beforeEach(() => {
+  // Passkeys are off on the site (v1); these tests switch them on (lib/webauthn.ts).
+  vi.stubEnv("NEXT_PUBLIC_THETA_PASSKEYS", "1");
+});
+
 describe("turning two-step on", () => {
+  it("offers no passkey while passkeys are off (v1), even on a device that could make one", async () => {
+    vi.stubEnv("NEXT_PUBLIC_THETA_PASSKEYS", "");
+    const browser = installFakePasskeys();
+    render(wrap(<TwoStepSetupPage />));
+    expect(await screen.findByRole("heading", { name: "Få koder fra en app på din telefon" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /adgangsnøgle/i })).toBeNull();
+    expect(sentTo("/me/two-step/passkeys/options")).toEqual([]);
+    browser.remove();
+  });
+
   it("suggests a passkey where the device can make one, and is on only after the codes are saved and Slå til is pressed", async () => {
     const browser = installFakePasskeys();
     nav.params = new URLSearchParams("redirect=/feed");
