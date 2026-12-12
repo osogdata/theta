@@ -14,7 +14,6 @@ import common from "../i18n/messages/common";
 import m from "../i18n/messages/dm";
 import rowMessages from "../../../next-app/lib/i18n/messages/cSearch";
 import verifiedName from "../i18n/messages/verifiedName";
-import { NameBadge } from "../profile/MitidBadge";
 import { recentPeople } from "../../../next-app/lib/recentPeople";
 import { BadgeCheckIcon, Ionicons } from "../ui/icons";
 
@@ -214,7 +213,8 @@ export function PersonRow({ user, onPress, selfId }: { user: UserSummary & Parti
       <View style={styles.lines}>
         <View style={styles.nameLine}>
           <Text style={[styles.name, { color: t.text }]}>{name}</Text>
-          {user.nameVerified && <NameBadge size={15} />}
+          {/* A mark, not a button: a tappable badge inside the row would open its sheet instead of picking the person. */}
+          {user.nameVerified && <BadgeCheckIcon size={15} color={t.blue} />}
         </View>
         {shared && (
           <View style={styles.sharedLine}>
