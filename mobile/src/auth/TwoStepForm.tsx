@@ -12,6 +12,7 @@ import { TextButton } from "../ui/TextButton";
 import { TextField } from "../ui/TextField";
 import { useTheme } from "../ui/theme";
 import * as Haptics from "../ui/haptics";
+import { CODE_LENGTH, CodeBoxes } from "./CodeBoxes";
 import { biometry, passkeysAvailable } from "./passkeys";
 import type { TwoStep, TwoStepMethod, VerifyRefusal } from "./twoStep";
 
@@ -50,12 +51,14 @@ export function codeIn(text: string, totp = true): string | null {
 }
 
 /**
- * THE SECOND FACTOR, ASKED (OSO-2226, decision 9): the login's two-step card
- * and the step-up sheet both draw this. ONE field takes the code from the
- * authenticator app and a recovery code alike: six digits go by themselves, a
- * recovery code with Bekræft. "Sæt ind" is there only while the clipboard
- * holds text (`hasStringAsync`, which does not raise iOS's paste prompt); it
- * reads and sends. The account's passkey, when this build can use it, is a
+ * THE SECOND FACTOR, ASKED (OSO-2226): the login's two-step card and the
+ * step-up sheet both draw this. The authenticator app's code goes in six
+ * boxes, as the mail's code does, and is sent at the sixth digit; "Brug en
+ * reservekode" swaps them for a field of its own (one field read as a
+ * password), sent with Bekræft. An account with no app starts there. "Sæt
+ * ind" is there only while the clipboard holds text (`hasStringAsync`, which
+ * does not raise iOS's paste prompt); it finds the code in it, either kind,
+ * and sends it. The account's passkey, when this build can use it, is a
  * link under the field, or the main button when the account has no app.
  *
  * One check at a time: a ref, not `busy`, so a second tap before the next
@@ -64,9 +67,14 @@ export function codeIn(text: string, totp = true): string | null {
 export function TwoStepForm({
   methods,
   verify,
+  recovery: shownRecovery,
+  onRecovery,
 }: {
   methods: TwoStep["methods"] | null;
   verify: (method: TwoStepMethod, code?: string) => Promise<VerifyRefusal | null>;
+  /** The recovery code's field rather than the boxes, when the caller keeps it (the login card: its help's "Brug en reservekode", and the intro above). */
+  recovery?: boolean;
+  onRecovery?: (recovery: boolean) => void;
 }) {
   const t = useTheme();
   const tm = useT(m);
@@ -120,26 +128,44 @@ export function TwoStepForm({
 
   // Before the server has said (a slow line): the app's code, as most will have.
   const hasApp = methods?.totp !== false;
+  const hasCodes = methods?.recoveryCode !== false;
+  // The recovery code's field instead of the boxes: the caller's, else this form's own (the step-up sheet).
+  const [ownRecovery, setOwnRecovery] = useState(false);
+  const recovery = shownRecovery ?? ownRecovery;
+  const setRecovery = (on: boolean) => (onRecovery ? onRecovery(on) : setOwnRecovery(on));
+  const showRecovery = recovery || !hasApp;
+  const switchTo = (toRecovery: boolean) => {
+    setRecovery(toRecovery);
+    setCode("");
+    setError(null);
+  };
+
+  /** The boxes' digits as the app's code; the field's text as a recovery code. */
   const submit = (typed: string) => {
-    const read = readCode(typed, hasApp);
-    if (read) void run(read.method, read.code);
+    const read = readCode(typed, !showRecovery);
+    if (read && (read.method === "totp") === !showRecovery) void run(read.method, read.code);
   };
 
   const change = (text: string) => {
     const typed = text.replace(/\s+/g, "");
     setCode(typed);
     setError(null);
-    // Six digits go by themselves (the keyboard's suggested code too); a recovery code waits for Bekræft.
-    if (readCode(typed, hasApp)?.method === "totp") submit(typed);
+    // The sixth digit sends (the keyboard's suggested code too); a recovery code waits for Bekræft.
+    if (!showRecovery && typed.length === CODE_LENGTH) void run("totp", typed);
   };
 
   const paste = async () => {
     const text = (await Clipboard.getStringAsync().catch(() => "")).trim();
     if (!text) return;
     const found = codeIn(text, hasApp);
-    if (!found) return setError(tm.pasteNoCode);
-    change(found);
-    if (readCode(found, hasApp)?.method === "recoveryCode") submit(found);
+    const read = found ? readCode(found, hasApp) : null;
+    // A recovery code where none is left (an old copied list) would only spend a try.
+    if (!read || (read.method === "recoveryCode" && !hasCodes)) return setError(tm.pasteNoCode);
+    // Either kind, wherever it was pasted: shown where it belongs, and sent.
+    setRecovery(read.method === "recoveryCode");
+    setCode(read.method === "totp" ? read.code : (found ?? "").replace(/\s+/g, ""));
+    setError(null);
+    void run(read.method, read.code);
   };
 
   const codeBusy = busy === "totp" || busy === "recoveryCode";
@@ -157,29 +183,37 @@ export function TwoStepForm({
     <View style={styles.stack}>
       {passkeyFirst && passkeyButton}
       <View style={styles.field}>
-        <FieldName style={[styles.label, { color: t.text }]}>{tm.codeLabel}</FieldName>
-        <View style={styles.row}>
+        <FieldName style={[styles.label, { color: t.text }]}>{showRecovery ? tm.recoveryLabel : tm.appCodeLabel}</FieldName>
+        {showRecovery ? (
           <TextField
             value={code}
             onChangeText={change}
             autoCapitalize="none"
             autoCorrect={false}
             spellCheck={false}
-            textContentType="oneTimeCode"
-            autoComplete="one-time-code"
+            autoComplete="off"
             maxLength={24}
             returnKeyType="go"
             onSubmitEditing={() => submit(code)}
             editable={busy === null}
-            accessibilityLabel={tm.codeLabel}
+            accessibilityLabel={tm.recoveryLabel}
+            accessibilityHint={tm.recoveryOnlyHint}
             autoFocus={!passkeyFirst}
-            style={styles.input}
           />
-          {canPaste && (
-            <Button label={tm.paste} variant="secondary" onPress={() => void paste()} disabled={busy !== null} />
-          )}
-        </View>
-        <Text style={[styles.hint, { color: t.muted }]}>{hasApp ? tm.codeHint : tm.recoveryOnlyHint}</Text>
+        ) : (
+          <CodeBoxes
+            value={code}
+            onChangeText={change}
+            onSubmit={() => submit(code)}
+            label={tm.appCodeLabel}
+            disabled={busy !== null}
+            autoFocus={!passkeyFirst}
+          />
+        )}
+        {showRecovery && <Text style={[styles.hint, { color: t.muted }]}>{tm.recoveryOnlyHint}</Text>}
+        {canPaste && (
+          <TextButton label={tm.paste} onPress={() => void paste()} disabled={busy !== null} hitSlop={12} style={styles.link} />
+        )}
       </View>
       {error && <LiveText style={[styles.error, { color: t.danger, backgroundColor: t.dangerBg }]}>{error}</LiveText>}
       <Button
@@ -187,8 +221,17 @@ export function TwoStepForm({
         variant={passkeyFirst ? "secondary" : "primary"}
         onPress={() => submit(code)}
         busy={codeBusy}
-        disabled={!readCode(code, hasApp) || (busy !== null && !codeBusy)}
+        disabled={!readCode(code, !showRecovery) || (busy !== null && !codeBusy)}
       />
+      {hasApp && (hasCodes || showRecovery) && (
+        <TextButton
+          label={showRecovery ? tm.useAppCode : tm.useRecoveryCode}
+          onPress={() => switchTo(!showRecovery)}
+          disabled={busy !== null}
+          hitSlop={12}
+          style={styles.link}
+        />
+      )}
       {passkey && !passkeyFirst && (
         <TextButton
           label={busy === "passkey" ? tm.checking : tm.usePasskeyInstead(unlock)}
@@ -205,8 +248,6 @@ export function TwoStepForm({
 const styles = StyleSheet.create({
   stack: { gap: 16 },
   field: { gap: 4 },
-  row: { flexDirection: "row", gap: 8, alignItems: "stretch" },
-  input: { flex: 1 },
   label: { fontSize: 14, lineHeight: 20, fontWeight: "500" },
   hint: { fontSize: 12, lineHeight: 16 },
   error: { fontSize: 14, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, overflow: "hidden" },
