@@ -15,6 +15,8 @@ import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/bookmarks";
 import feed from "@/lib/i18n/messages/feed";
 
+type PostId = FeedEntry["post"]["id"];
+
 /**
  * The saved posts as the feed draws them: the same cards, the group tab on
  * top, more as the end comes into view. Not polled (the list is the viewer's
@@ -33,27 +35,47 @@ export function BookmarksView() {
    * A CARD TAKEN OFF THE LIST TAKES ITS ⋮ WITH IT, and focus with it to the
    * top of the page (WCAG 2.4.3). So focus goes on to the next card, or the
    * one before when it was the last, or the heading when none is left. Only
-   * when focus was lost: a card that leaves because of a re-read while you
-   * are elsewhere on the page moves nothing.
+   * when focus was IN that card (`focused`) and fell to the page with it: a
+   * card that leaves on a re-read while you scroll or tap elsewhere moves
+   * nothing, and the page does not jump.
    */
-  const cards = useRef(new Map<FeedEntry["post"]["id"], HTMLElement>());
+  const cards = useRef(new Map<PostId, HTMLElement>());
   const heading = useRef<HTMLHeadingElement>(null);
-  const shown = useRef<FeedEntry["post"]["id"][]>([]);
+  const shown = useRef<PostId[]>([]);
+  const focused = useRef<PostId | null>(null);
   useEffect(() => {
     const before = shown.current;
     const now = new Set((data?.pages ?? []).flatMap((page) => page.items.map((e) => e.post.id)));
     shown.current = [...now];
-    const gone = before.findIndex((id) => !now.has(id));
+    const left = focused.current;
+    if (left === null || now.has(left) || !before.includes(left)) return;
+    focused.current = null;
     const active = document.activeElement;
-    if (gone < 0 || (active && active !== document.body)) return;
+    if (active && active !== document.body) return;
+    const gone = before.indexOf(left);
     const next =
       before.slice(gone + 1).find((id) => now.has(id)) ?? before.slice(0, gone).reverse().find((id) => now.has(id));
-    (next === undefined ? heading.current : cards.current.get(next))?.focus();
+    // The next card slides into the place of the one that left: no scroll needed.
+    if (next !== undefined) cards.current.get(next)?.focus({ preventScroll: true });
+    else heading.current?.focus();
   }, [data]);
-  const card = (id: FeedEntry["post"]["id"]) => (el: HTMLElement | null) => {
-    if (el) cards.current.set(id, el);
-    else cards.current.delete(id);
-  };
+  const card = (id: PostId) => ({
+    ref: (el: HTMLElement | null) => {
+      if (el) cards.current.set(id, el);
+      else cards.current.delete(id);
+    },
+    onFocusCapture: () => {
+      focused.current = id;
+    },
+    onBlurCapture: (e: React.FocusEvent<HTMLElement>) => {
+      if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+      // Still on the page after the blur: focus went elsewhere. Gone with it:
+      // the card was taken off, and the effect above hands focus on.
+      queueMicrotask(() => {
+        if (focused.current === id && cards.current.get(id)?.isConnected) focused.current = null;
+      });
+    },
+  });
 
   return (
     <div className="min-h-below-header bg-ground">
@@ -69,7 +91,7 @@ export function BookmarksView() {
             {entries.map((entry) => (
               <div
                 key={entry.post.id}
-                ref={card(entry.post.id)}
+                {...card(entry.post.id)}
                 tabIndex={-1}
                 className="rounded-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >

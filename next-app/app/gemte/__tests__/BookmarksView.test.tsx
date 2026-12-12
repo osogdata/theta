@@ -103,7 +103,7 @@ function serveList(entries: FeedEntry[]) {
 
 function renderWith(node: React.ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={qc}>{node}</QueryClientProvider>);
+  return { qc, ...render(<QueryClientProvider client={qc}>{node}</QueryClientProvider>) };
 }
 
 function openMenuOf(name: string) {
@@ -111,7 +111,9 @@ function openMenuOf(name: string) {
 }
 
 describe("/gemte", () => {
-  it("lists the saved posts as feed cards, an event's card among them", async () => {
+  // The API leaves event cards out of the list (they cannot be saved yet);
+  // drawn through `PostCard`, one would still render, which this checks defensively.
+  it("lists the saved posts as feed cards, and would draw an event's card as the feed does", async () => {
     const event = {
       id: 77 as EntityId<"event">,
       title: "Fællesspisning",
@@ -199,6 +201,27 @@ describe("/gemte", () => {
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Gemte opslag" })),
     );
+  });
+
+  it("moves no focus when a card leaves while none of them held it", async () => {
+    let remaining = [entry(makePost(1)), entry(makePost(2))];
+    server.use(
+      http.get("/api/v1/me/bookmarks", () =>
+        HttpResponse.json({
+          data: remaining,
+          page: { nextCursor: null, prevCursor: null, hasMore: false, limit: 20 },
+          meta: { requestId: "req_test" },
+        }),
+      ),
+    );
+    const { qc } = renderWith(<BookmarksView />);
+    await screen.findByText("Opslag nummer 1");
+    expect(document.activeElement).toBe(document.body);
+    // Unsaved somewhere else; the list is read again (a window focus, say).
+    remaining = [entry(makePost(2))];
+    await act(() => qc.invalidateQueries({ queryKey: ["v1", "bookmarks"] }));
+    await waitFor(() => expect(screen.queryByText("Opslag nummer 1")).toBeNull());
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("puts a card back where it stood when taking it off fails, and says so", async () => {

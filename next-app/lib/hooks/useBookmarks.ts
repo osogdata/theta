@@ -4,7 +4,7 @@ import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from
 import type { FeedEntry, Page } from "@theta/api-client";
 import { thetaApi, pageOf } from "@/lib/api/theta";
 import { setBookmarked } from "@/lib/api/posts";
-import { cachedBookmarked, patchPostEverywhere } from "@/lib/patchPostCan";
+import { patchPostEverywhere } from "@/lib/patchPostCan";
 import { showNotice } from "@/lib/notice";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/bookmarks";
@@ -45,8 +45,9 @@ interface Removed {
 /**
  * "Gem opslag" / "Fjern fra gemte" on a post's ⋮. The label flips at once in
  * every cached copy of the post, and an unsaved post leaves the list at once;
- * a failure puts back that post's flag as it was and its entry where it
- * stood, and nothing else (the list may have moved meanwhile). The notices
+ * a failure puts back that post's flag (`!on`: the caller sends the opposite
+ * of what the card shows) and its entry where it stood, and nothing else
+ * (the list may have moved meanwhile). The notices
  * are said here rather than by the caller: on `/gemte` the card that asked
  * is gone before the answer comes.
  */
@@ -62,7 +63,6 @@ export function useSetBookmarked(postId: number) {
           queryClient.cancelQueries({ queryKey }),
         ),
       );
-      const was = cachedBookmarked(queryClient, postId) ?? !on;
       const list = queryClient.getQueryData<BookmarkPages>(bookmarksKey);
       let removed: Removed | null = null;
       for (const [p, page] of (list?.pages ?? []).entries()) {
@@ -79,7 +79,7 @@ export function useSetBookmarked(postId: number) {
           pages: list.pages.map((page) => ({ ...page, items: page.items.filter((e) => e.post.id !== postId) })),
         });
       }
-      return { was, removed };
+      return { removed };
     },
     onSuccess: (_none, on) => showNotice(on ? t.saved : t.removed),
     onError: (_error, on, context) => {
@@ -96,7 +96,7 @@ export function useSetBookmarked(postId: number) {
           };
         });
       }
-      patchPostEverywhere(queryClient, postId, { isBookmarked: context?.was ?? !on });
+      patchPostEverywhere(queryClient, postId, { isBookmarked: !on });
       showNotice(on ? t.failed : t.removeFailed);
     },
     // A feed read that crossed the write may have brought the old flag back.
