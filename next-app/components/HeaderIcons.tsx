@@ -133,6 +133,13 @@ export const INVITE_PATHS = (
 /** The shield: Admin, in the avatar menu and on your own profile on a phone (OSO-1014). */
 export const ADMIN_PATH = <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />;
 
+/** Gemte opslag: a bookmark, in the account menu and on your own profile. */
+export const BOOKMARK_PATH = <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />;
+
+export function BookmarkIcon({ size = 20 }: { size?: number }) {
+  return <svg {...SVG} width={size} height={size}>{BOOKMARK_PATH}</svg>;
+}
+
 export function AdminIcon({ size = 20 }: { size?: number }) {
   return <svg {...SVG} width={size} height={size}>{ADMIN_PATH}</svg>;
 }

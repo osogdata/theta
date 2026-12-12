@@ -59,6 +59,29 @@ describe("PostActionMenu", () => {
     expect(screen.queryByRole("menuitem", { name: /notifikationer/ })).toBeNull();
   });
 
+  it("saves the post, or takes it off Gemte opslag, right after the notifications row", () => {
+    const onToggleBookmark = vi.fn();
+    const { unmount } = renderMenu({
+      notificationsMuted: false,
+      onToggleNotifications: () => {},
+      bookmarked: false,
+      onToggleBookmark,
+    });
+    const rows = screen.getAllByRole("menuitem").map((row) => row.textContent);
+    expect(rows.indexOf("Gem opslag")).toBe(rows.indexOf("Slå notifikationer fra for opslaget") + 1);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Gem opslag" }));
+    expect(onToggleBookmark).toHaveBeenCalledTimes(1);
+    unmount();
+    renderMenu({ bookmarked: true, onToggleBookmark });
+    expect(screen.getByRole("menuitem", { name: "Fjern fra gemte" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Gem opslag" })).toBeNull();
+  });
+
+  it("has no save row where the post cannot be saved (`null`)", () => {
+    renderMenu({ bookmarked: null, onToggleBookmark: () => {} });
+    expect(screen.queryByRole("menuitem", { name: /Gem opslag|Fjern fra gemte/ })).toBeNull();
+  });
+
   it("says a post has already been reported, with a real checkmark", () => {
     renderMenu({ canFlag: true, flagDone: true });
     expect(screen.getByText("Anmeldt ✓")).toBeVisible();

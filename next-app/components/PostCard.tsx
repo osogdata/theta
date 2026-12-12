@@ -70,6 +70,7 @@ import { postKey } from "@/lib/hooks/useFeedItem";
 import { groupPostsKey } from "@/lib/hooks/useGroupPage";
 import { homeFeedKey } from "@/lib/hooks/useHomeFeed";
 import { useSetPostMuted } from "@/lib/hooks/useNotificationMutes";
+import { useSetBookmarked } from "@/lib/hooks/useBookmarks";
 import { eventPostsPrefix } from "@/lib/hooks/useEvents";
 import { MENTION_PILL } from "@/lib/mentionPill";
 import { cn } from "./ui/cn";
@@ -530,6 +531,7 @@ function PostCardBody({
   const showMenu =
     (!!currentUser && variant !== "detail") ||
     canMuteNotifications ||
+    post.isBookmarked ||
     canMessageParticipants ||
     filable.length > 0 ||
     can.edit ||
@@ -837,6 +839,15 @@ function PostCardBody({
     setMenuError(null);
     postMute.mutate(!post.notificationsMuted, { onError: () => setMenuError(t.notificationsFailed) });
   };
+  /**
+   * "Gem opslag" / "Fjern fra gemte": the label flips in every cached copy at
+   * once and "Gemt" is said (`useSetBookmarked`). A saved post can always be
+   * taken off again; saving is the server's word (`can.bookmark`, the save
+   * route's own predicate). `=== true`: a server from before the field.
+   */
+  const bookmarked = post.isBookmarked ? true : can.bookmark === true ? false : null;
+  const bookmark = useSetBookmarked(post.id);
+  const toggleBookmark = () => bookmark.mutate(!post.isBookmarked);
   const togglePin = async (pin: boolean) => {
     setShowPostMenu(false);
     setMenuError(null);
@@ -1376,6 +1387,8 @@ function PostCardBody({
               onMakePrivate={() => void togglePublic(false)}
               notificationsMuted={canMuteNotifications ? !!post.notificationsMuted : null}
               onToggleNotifications={toggleNotifications}
+              bookmarked={bookmarked}
+              onToggleBookmark={toggleBookmark}
               canDelete={can.delete}
               onDelete={handleDelete}
               canFlag={report.offered}
