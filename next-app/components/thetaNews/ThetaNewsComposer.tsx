@@ -13,6 +13,7 @@ import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import { Segmented } from "@/components/ui/Segmented";
 import { useAttachments } from "@/lib/hooks/useAttachments";
+import { useDraft } from "@/lib/hooks/useDraft";
 import { useCurrentUser } from "@/lib/hooks/useCurrentUser";
 import { useCreateThetaNews, useThetaNewsAudience } from "@/lib/hooks/useThetaNews";
 import { previewSrc } from "@/lib/postRaw";
@@ -55,30 +56,45 @@ export function composerProblems(input: {
   return Object.keys(problems).length ? problems : null;
 }
 
+/** Whether a `datetime-local` value is now or earlier, read at the moment of asking. */
+function hasPassed(at: string): boolean {
+  return new Date(at).getTime() <= Date.now();
+}
+
 /**
  * THE SITE ADMINS' COMPOSER (OSO-2326, D3, D5, D13): a headline, the body as
  * any post's (the post composer's text box and pictures, under the blog's own
  * upload scope), "Luk for kommentarer", and now or a chosen time. A preview
  * of the card under it, and a confirm that says who it goes to: "Udgiv og
  * send til N", N being the members who said yes to the push right now.
+ *
+ * The headline and text are drafts as every composer's are (`useDraft`):
+ * they survive a trip to another page until the post goes out.
  */
 export function ThetaNewsComposer() {
   const t = useT(m);
   const locale = useLocale();
   const { data: me } = useCurrentUser();
-  const [headline, setHeadline] = useState("");
-  const [body, setBody] = useState("");
+  const headlineDraft = useDraft("theta-news:headline");
+  const bodyDraft = useDraft("theta-news:body");
+  const headline = headlineDraft.value;
+  const setHeadline = headlineDraft.setValue;
+  const body = bodyDraft.value;
+  const setBody = bodyDraft.setValue;
   const [closed, setClosed] = useState(false);
   const [when, setWhen] = useState<When>("now");
   const [at, setAt] = useState("");
   const [tried, setTried] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [done, setDone] = useState("");
+  // The chosen time passed while the confirm stood open: said there, not sent.
+  const [lapsed, setLapsed] = useState(false);
   const editor = useRef<RichTextInputHandle>(null);
   const files = useAttachments({ type: "theta_news" });
   const create = useCreateThetaNews();
   const audience = useThetaNewsAudience(confirming);
   const counterId = useId();
+  const bodyErrorId = useId();
 
   const problems = composerProblems({
     headline,
@@ -95,10 +111,16 @@ export function ThetaNewsComposer() {
   const review = () => {
     setTried(true);
     setDone("");
+    create.reset();
+    setLapsed(false);
     if (!problems) setConfirming(true);
   };
 
   const publish = () => {
+    if (when === "later" && hasPassed(at)) {
+      setLapsed(true);
+      return;
+    }
     create.mutate(
       {
         headline: headline.trim(),
@@ -111,8 +133,8 @@ export function ThetaNewsComposer() {
         onSuccess: () => {
           setConfirming(false);
           setDone(when === "later" ? t.scheduled(whenText) : t.published);
-          setHeadline("");
-          setBody("");
+          headlineDraft.clear();
+          bodyDraft.clear();
           setClosed(false);
           setWhen("now");
           setAt("");
@@ -168,6 +190,7 @@ export function ThetaNewsComposer() {
             <RichTextInput
               ref={editor}
               ariaLabel={t.body}
+              ariaDescribedBy={shown?.body ? bodyErrorId : undefined}
               value={body}
               onChange={setBody}
               kind="post"
@@ -191,7 +214,7 @@ export function ThetaNewsComposer() {
           </div>
           {files.error && <p className="mt-1 text-xs text-destructive">{files.error}</p>}
           {shown?.body && (
-            <p role="alert" className="mt-1 text-xs text-destructive">
+            <p id={bodyErrorId} role="alert" className="mt-1 text-xs text-destructive">
               {t.bodyMissing}
             </p>
           )}
@@ -277,16 +300,25 @@ export function ThetaNewsComposer() {
       <ConfirmDialog
         open={confirming}
         title={t.confirmTitle}
-        description={
-          count == null ? t.audienceLoading : when === "later" ? t.confirmLater(whenText, count) : t.confirmNow(count)
-        }
         confirmLabel={t.confirmLabel(count ?? "…")}
         variant="primary"
         pending={create.isPending}
-        confirmDisabled={count == null}
+        confirmDisabled={count == null || lapsed}
         onConfirm={publish}
-        onCancel={() => setConfirming(false)}
+        onCancel={() => {
+          setConfirming(false);
+          create.reset();
+        }}
       >
+        {/* Live, not the dialog's description: the count arrives after it opens. */}
+        <p role="status" className="text-sm text-muted-foreground">
+          {count == null ? t.audienceLoading : when === "later" ? t.confirmLater(whenText, count) : t.confirmNow(count)}
+        </p>
+        {lapsed && (
+          <p role="alert" className="text-sm text-destructive">
+            {t.timePast}
+          </p>
+        )}
         {create.isError && (
           <p role="alert" className="text-sm text-destructive">
             {errorText(create.error, t.publishFailed)}

@@ -16,6 +16,7 @@ import { useV1Group } from "@/lib/hooks/useGroupPage";
 import { useHiddenGroup } from "@/lib/hooks/useGrouplessEvent";
 import { useMyGroups } from "@/lib/hooks/useMyGroups";
 import { sendAsMessageHref } from "@/lib/shareMessage";
+import { THETA_NEWS_PATH } from "@/lib/changelogCategories";
 import { usePageOrDialog } from "@/lib/hooks/usePageOrDialog";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/cPost";
@@ -104,6 +105,12 @@ export function postIsPublic(group: Pick<Group, "privacyLevel">, isPublic: boole
 const isEventPost = (path: string) => path.startsWith("/begivenheder/");
 
 /**
+ * A "Nyheder fra Theta" post (OSO-2326) is everyone's to read, signed out
+ * too, so it is shared as a public post is. Its group is hidden and never read.
+ */
+const isThetaNewsPost = (path: string) => path.startsWith(`${THETA_NEWS_PATH}/`);
+
+/**
  * "Del i en gruppe" (OSO-929): the groups the viewer can post in, but the
  * post's own, each opening that group's composer with the post's link in it.
  * Links, not buttons — picking one is a navigation, so it opens in a new tab
@@ -177,6 +184,9 @@ function ShareEntries({
   // A signed-out reader of a public post has no group to post in.
   const { data: me } = useCurrentUser();
   const url = () => `${window.location.origin}${path}`;
+  const news = isThetaNewsPost(path);
+  // Undefined until the group is known, unless it needs no group to know.
+  const openToAll = news || (group ? postIsPublic(group, isPublic) : undefined);
   return (
     <>
       {/* `keepOpen`: the row is its own receipt ("Link kopieret!"), as on the
@@ -188,11 +198,11 @@ function ShareEntries({
       </ActionMenuItem>
       {/* Only once the group is known: a post its readers cannot all see is
           shared nowhere new (`postIsPublic`). */}
-      {me && group && postIsPublic(group, isPublic) && !isEventPost(path) && (
+      {me && openToAll && !isEventPost(path) && (
         <ActionMenuItem onSelect={onShareToGroup}>{t.shareToGroup}</ActionMenuItem>
       )}
-      {me && group && !isEventPost(path) && (
-        <ActionMenuItem onSelect={() => onSendAsMessage(postIsPublic(group, isPublic) ? undefined : group)}>
+      {me && (news || group) && !isEventPost(path) && (
+        <ActionMenuItem onSelect={() => onSendAsMessage(openToAll || !group ? undefined : group)}>
           {t.sendAsMessage}
         </ActionMenuItem>
       )}
@@ -208,7 +218,7 @@ function ShareEntries({
       {/* Last, under all: it is about the link, whichever way it leaves. Only
           once the group is known not to be public — a public group's link
           opens for anyone. */}
-      {group && !postIsPublic(group, isPublic) && (
+      {group && openToAll === false && (
         <ActionMenuNote>
           <span className="text-xs">{tEvents.membersOnlyLink}</span>
         </ActionMenuNote>

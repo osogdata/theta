@@ -35,8 +35,16 @@ export default defineMessages({
     askPush: "Få en notifikation, når vi skriver nyt?",
     yes: "Ja tak",
     no: "Nej tak",
-    answeredYes: "Du får en notifikation, når vi skriver nyt.",
-    answeredNo: "Du får ingen notifikation, når vi skriver nyt.",
+    /** Said after an answer; word for word the app's, so the two speak alike. */
+    answeredYes: "Notifikation ved nyt er slået til",
+    answeredNo: "Notifikation ved nyt er slået fra",
+    /**
+     * Push is on, but this browser cannot show it (refused, or iPhone Safari
+     * outside the home screen). Followed by the notifications page's own "how".
+     */
+    browserCantShow: "Denne browser kan ikke vise notifikationer.",
+    /** After a "Log ind" link, under a Nyt post for a signed-out reader. */
+    signInToComment: "for at læse og skrive kommentarer.",
 
     // The site admins' composer (D3, D5, D13).
     composerHeading: "Skriv en nyhed",
@@ -69,8 +77,9 @@ export default defineMessages({
     scheduled: (when: string) => `Nyheden er planlagt til ${when}.`,
 
     // Managing a post (D13): headline, time and comments; the body is the post's own "Redigér".
-    edit: "Ret",
-    editLabel: (headline: string) => `Ret nyheden «${headline}»`,
+    /** Not "Redigér": that is the post's own edit, of its text, in its ⋯ menu. */
+    edit: "Overskrift og tid",
+    editLabel: (headline: string) => `Overskrift og tid for nyheden «${headline}»`,
     delete: "Slet",
     deleteLabel: (headline: string) => `Slet nyheden «${headline}»`,
     editTitle: "Ret nyheden",
@@ -103,8 +112,10 @@ export default defineMessages({
     askPush: "Get a notification when we post news?",
     yes: "Yes please",
     no: "No thanks",
-    answeredYes: "You will get a notification when we post news.",
-    answeredNo: "You will not get a notification when we post news.",
+    answeredYes: "Notifications for new posts are on",
+    answeredNo: "Notifications for new posts are off",
+    browserCantShow: "This browser can't show notifications.",
+    signInToComment: "to read and write comments.",
 
     composerHeading: "Write a news post",
     headline: "Headline",
@@ -134,8 +145,8 @@ export default defineMessages({
     published: "The news post is published.",
     scheduled: (when) => `The news post is scheduled for ${when}.`,
 
-    edit: "Edit",
-    editLabel: (headline) => `Edit the news post “${headline}”`,
+    edit: "Headline and time",
+    editLabel: (headline) => `Headline and time of the news post “${headline}”`,
     delete: "Delete",
     deleteLabel: (headline) => `Delete the news post “${headline}”`,
     editTitle: "Edit the news post",
@@ -168,8 +179,10 @@ export default defineMessages({
     askPush: "Nutaanik allagaangatta nalunaarummik pissarusuppit?",
     yes: "Aap, qujanaq",
     no: "Naamik, qujanaq",
-    answeredYes: "Nutaanik allagaangatta nalunaarummik pissaaatit.",
-    answeredNo: "Nutaanik allagaangatta nalunaarummik pisassanngilatit.",
+    answeredYes: "Nutaamik nalunaarut ikkussaavoq",
+    answeredNo: "Nutaamik nalunaarut ikkussaanngilaq",
+    browserCantShow: "Browserip matuma nalunaarutit takutissinnaanngilai.",
+    signInToComment: "oqaaseqaatinik atuarnissamut allannissamullu.",
 
     composerHeading: "Nutaarsiassamik allagit",
     headline: "Qulequtaq",
@@ -199,8 +212,8 @@ export default defineMessages({
     published: "Nutaarsiassaq saqqummersinneqarpoq.",
     scheduled: (when) => `Nutaarsiassaq ${when} saqqummersussatut pilersaarutaavoq.`,
 
-    edit: "Aaqqissuuguk",
-    editLabel: (headline) => `Nutaarsiassaq «${headline}» aaqqissuuguk`,
+    edit: "Qulequtaq piffissarlu",
+    editLabel: (headline) => `Qulequtaq piffissarlu: «${headline}»`,
     delete: "Peeruk",
     deleteLabel: (headline) => `Nutaarsiassaq «${headline}» peeruk`,
     editTitle: "Nutaarsiassaq aaqqissuuguk",
@@ -216,7 +229,7 @@ export default defineMessages({
   klPending: [
     "title", "description", "intro", "badgeHint", "allChanges", "empty", "loadFailed", "showMore",
     "commentsClosed", "scheduledFor", "notFound", "pushSwitch", "feedSwitch", "switchFailed",
-    "askPush", "yes", "no", "answeredYes", "answeredNo", "composerHeading", "headline",
+    "askPush", "yes", "no", "answeredYes", "answeredNo", "browserCantShow", "signInToComment", "composerHeading", "headline",
     "headlineCount", "body", "closeComments", "when", "publishNow", "publishLater", "time",
     "preview", "publish", "headlineMissing", "headlineTooLong", "bodyMissing", "timeMissing",
     "timePast", "uploading", "confirmTitle", "confirmNow", "confirmLater", "confirmLabel",

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -38,6 +38,8 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   server.resetHandlers();
   created.length = 0;
+  localStorage.clear();
+  vi.useRealTimers();
 });
 afterAll(() => server.close());
 
@@ -87,7 +89,21 @@ describe("ThetaNewsComposer (OSO-2326)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Udgiv" }));
     expect(screen.getByText("Skriv en overskrift.")).toBeInTheDocument();
     expect(screen.getByText("Skriv en tekst, eller vælg et billede.")).toBeInTheDocument();
+    // Said with the text field, not only somewhere under it.
+    expect(screen.getByRole("textbox", { name: "Tekst" })).toHaveAccessibleDescription(
+      "Skriv en tekst, eller vælg et billede.",
+    );
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps the headline and text as a draft through a trip to another page", async () => {
+    const first = renderComposer();
+    fireEvent.change(screen.getByLabelText("Overskrift"), { target: { value: "Halvfærdig" } });
+    typeBody("Et udkast");
+    first.unmount();
+    renderComposer();
+    await waitFor(() => expect(screen.getByLabelText("Overskrift")).toHaveValue("Halvfærdig"));
+    expect(document.querySelector(".theta-rich-text-input")).toHaveTextContent("Et udkast");
   });
 
   it("counts the headline's characters and refuses one too long", () => {
@@ -108,6 +124,8 @@ describe("ThetaNewsComposer (OSO-2326)", () => {
     expect(screen.getAllByText("Afstemninger i chatten").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Udgiv" }));
     const confirm = await screen.findByRole("button", { name: "Udgiv og send til 1.234" });
+    // The count arrives after the dialog opens, so it is said where it lands.
+    expect(within(screen.getByRole("dialog")).getByRole("status")).toHaveTextContent("1.234");
     fireEvent.click(confirm);
     await waitFor(() =>
       expect(created).toEqual([
@@ -120,6 +138,27 @@ describe("ThetaNewsComposer (OSO-2326)", () => {
       ]),
     );
     expect(await screen.findByText("Nyheden er udgivet.")).toBeInTheDocument();
+    // Sent: the draft is gone.
+    expect(screen.getByLabelText("Overskrift")).toHaveValue("");
+  });
+
+  it("does not publish a chosen time that passed while the confirm stood open", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-12T08:00:00"));
+    renderComposer();
+    fireEvent.change(screen.getByLabelText("Overskrift"), { target: { value: "Senere" } });
+    typeBody("Tekst");
+    fireEvent.click(screen.getByRole("radio", { name: "Vælg et tidspunkt" }));
+    fireEvent.change(screen.getByLabelText("Tidspunkt"), { target: { value: "2026-12-12T09:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Udgiv" }));
+    const confirm = await screen.findByRole("button", { name: "Udgiv og send til 1.234" });
+    act(() => vi.setSystemTime(new Date("2026-12-12T09:01:00")));
+    fireEvent.click(confirm);
+    expect(within(screen.getByRole("dialog")).getByRole("alert")).toHaveTextContent(
+      "Vælg et tidspunkt, der ikke er gået.",
+    );
+    expect(confirm).toBeDisabled();
+    expect(created).toEqual([]);
   });
 
   it("refuses a time that has passed", () => {

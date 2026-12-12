@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { QueryClient } from "@tanstack/react-query";
 import {
   useInfiniteQuery,
   useMutation,
@@ -58,10 +59,10 @@ export function useThetaNewsList(seed?: Page<PostCard> | null) {
 }
 
 /**
- * THE FEED CARD (D8). Not refetched on focus: the member is reading it, and a
- * card they have just seen would vanish under them. It goes on the next load,
- * which is when `seen` has its effect (`useMarkThetaNewsSeen` only marks the
- * answer stale).
+ * THE FEED CARD (D8). Not refetched on focus or reconnect: the member is
+ * reading it, and a card they have just seen would vanish under them. A seen
+ * card leaves the cache when it leaves the screen (`dropSeenFromTop`), so the
+ * feed is not drawn with it and then without it.
  */
 export function useThetaNewsTop() {
   const { data: user } = useCurrentUser();
@@ -71,21 +72,38 @@ export function useThetaNewsTop() {
     enabled: !!user,
     retry: retryUnlessRefused,
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 }
 
 /**
- * The card was on screen, or its page was opened: once per post per visit.
- * The card is not taken away now (it is being read); it is not there on the
- * next load.
+ * The seen post is no longer the feed's card: the answer the server would
+ * give now, put in the cache so a feed drawn from it (back from the post's
+ * page, say) never shows the card and then takes it away.
  */
-export function useMarkThetaNewsSeen(post: Pick<PostCard, "id" | "thetaNews"> | null | undefined) {
+export function dropSeenFromTop(queryClient: QueryClient, postId: number) {
+  queryClient.setQueryData<ThetaNewsTop>(thetaNewsTopKey, (top) =>
+    top?.post?.id === postId ? { ...top, post: null } : top,
+  );
+}
+
+/**
+ * The card was on screen, or its page was opened: once per post per visit.
+ * `dropNow` is for the post's own page, where no card is being read; the feed
+ * card drops it itself when it unmounts.
+ */
+export function useMarkThetaNewsSeen(
+  post: Pick<PostCard, "id" | "thetaNews"> | null | undefined,
+  { dropNow = false }: { dropNow?: boolean } = {},
+) {
   const queryClient = useQueryClient();
   const { data: user } = useCurrentUser();
   const sent = useRef<number | null>(null);
   const mark = useMutation({
     mutationFn: markThetaNewsSeen,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: thetaNewsTopKey, refetchType: "none" }),
+    onSuccess: (_result, id) => {
+      if (dropNow) dropSeenFromTop(queryClient, id);
+    },
   });
   const { mutate } = mark;
   const id = post?.id ?? null;
@@ -100,7 +118,7 @@ export function useMarkThetaNewsSeen(post: Pick<PostCard, "id" | "thetaNews"> | 
 
 /** Opening a Nyt post's own page counts as seeing it (D8). */
 export function useSeenOnOpen(post: Pick<PostCard, "id" | "thetaNews"> | null | undefined) {
-  const markSeen = useMarkThetaNewsSeen(post);
+  const markSeen = useMarkThetaNewsSeen(post, { dropNow: true });
   useEffect(() => markSeen(), [markSeen]);
 }
 
@@ -124,11 +142,23 @@ export function useThetaNewsSettings() {
  *
  * Either push answer also takes the feed card's question away (D10) without
  * reading the card again, which could take the card itself away mid-read.
+ *
+ * Each write rolls back and settles only ITS OWN fields: two switches flipped
+ * quickly are two writes, and the first one failing or answering must not
+ * undo the second one's value on screen.
+ *
+ * `pushHere` is whether THIS browser can show a push at all: "no" refused
+ * here, "unsupported" (iPhone Safari outside the home screen, say), "yes"
+ * otherwise, the app included, which pushes natively. The answer is kept
+ * either way; the caller says the truth about this browser.
  */
 export function useUpdateThetaNewsSettings() {
   const queryClient = useQueryClient();
   const push = usePushSubscription();
   const inApp = useInNativeShell();
+  // Not the mutation's own `isError`, which is the LAST write's: a first
+  // write failing under a second one that went through is still said.
+  const [failed, setFailed] = useState(false);
   const mutation = useMutation({
     mutationFn: updateThetaNewsSettings,
     onMutate: async (change) => {
@@ -137,11 +167,25 @@ export function useUpdateThetaNewsSettings() {
       if (before) queryClient.setQueryData<ThetaNewsSettings>(thetaNewsSettingsKey, { ...before, ...change });
       return { before };
     },
-    onError: (_error, _change, context) => {
-      if (context?.before) queryClient.setQueryData(thetaNewsSettingsKey, context.before);
+    onError: (_error, change, context) => {
+      setFailed(true);
+      const before = context?.before;
+      if (!before) return;
+      // Back only where the screen still shows this write's value.
+      queryClient.setQueryData<ThetaNewsSettings>(thetaNewsSettingsKey, (now) => {
+        if (!now) return now;
+        const next = { ...now };
+        if (change.push !== undefined && now.push === change.push) next.push = before.push;
+        if (change.inFeed !== undefined && now.inFeed === change.inFeed) next.inFeed = before.inFeed;
+        return next;
+      });
     },
     onSuccess: (settings, change) => {
-      queryClient.setQueryData(thetaNewsSettingsKey, settings);
+      queryClient.setQueryData<ThetaNewsSettings>(thetaNewsSettingsKey, (now) => ({
+        ...(now ?? settings),
+        ...(change.push !== undefined ? { push: settings.push } : {}),
+        ...(change.inFeed !== undefined ? { inFeed: settings.inFeed } : {}),
+      }));
       if (change.push !== undefined) {
         queryClient.setQueryData<ThetaNewsTop>(thetaNewsTopKey, (top) => (top ? { ...top, askPush: false } : top));
       }
@@ -159,9 +203,12 @@ export function useUpdateThetaNewsSettings() {
     ) {
       void push.subscribe();
     }
+    setFailed(false);
     mutation.mutate(change);
   };
-  return { save, isError: mutation.isError, isPending: mutation.isPending };
+  const pushHere: "yes" | "no" | "unsupported" =
+    inApp || push.loading ? "yes" : !push.supported ? "unsupported" : push.permission === "denied" ? "no" : "yes";
+  return { save, isError: failed, isPending: mutation.isPending, pushHere };
 }
 
 /** "Udgiv og send til N" (D13). Site admins only; read when the confirm opens. */
