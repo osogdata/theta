@@ -152,9 +152,6 @@ export function createApi(transport: Transport) {
     /** OSO-1643: a file for a post or comment in a GROUPLESS event's discussion, which no group holds. */
     uploadToEvent: (eventId: number, file: LocalFile, onProgress?: OnProgress, signal?: AbortSignal): Promise<Upload> =>
       threadUpload({ type: "event", id: eventId }, file, onProgress, signal),
-    /** OSO-2326: a file for a comment on a "Nyheder fra Theta" post, which no group holds. */
-    uploadToThetaNews: (file: LocalFile, onProgress?: OnProgress, signal?: AbortSignal): Promise<Upload> =>
-      threadUpload({ type: "theta_news" }, file, onProgress, signal),
 
     /** `unreadOnly` and `q` (names only): Ulæste and the inbox's search (OSO-1280). */
     conversations: (q: { state?: "accepted" | "pending"; unreadOnly?: "true"; q?: string; ifChanged?: string; limit?: number; cursor?: string } = {}) =>
