@@ -7,9 +7,10 @@ import type { PostCard } from "@theta/api-client";
 import { ThetaNewsManage } from "../thetaNews/ThetaNewsManage";
 
 /**
- * A SITE ADMIN'S "OVERSKRIFT OG TID" AND "SLET" UNDER A NYT POST (OSO-2326,
- * D13): only what was changed is sent, a time nobody touched never blocks a
- * headline fix, and deleting from the post's own page leaves it.
+ * A SITE ADMIN'S "OVERSKRIFT OG TID", "TEKST OG BILLEDER" AND "SLET" UNDER AN
+ * ARTICLE (OSO-2326, D13): only what was changed is sent, a time nobody
+ * touched never blocks a headline fix, and deleting from the article's own
+ * page leaves it.
  */
 
 const meta = { requestId: "r" };
@@ -39,8 +40,9 @@ afterAll(() => server.close());
 const post = (publishAt: string, published: boolean) =>
   ({
     id: 77,
-    thetaNews: { headline: "Afstemninger i chatten", publishAt, published, commentsClosed: false, canManage: true },
-  }) as unknown as Pick<PostCard, "id" | "thetaNews">;
+    group: { id: 901, slug: "901", name: "Nyheder fra Theta" },
+    thetaNews: { headline: "Afstemninger i chatten", publishAt, published, commentsClosed: false, canManage: true as boolean },
+  }) as unknown as Pick<PostCard, "id" | "thetaNews" | "group">;
 
 function renderManage(p = post(new Date(Date.now() + 3600_000).toISOString(), false), onDeleted?: () => void) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -52,9 +54,18 @@ function renderManage(p = post(new Date(Date.now() + 3600_000).toISOString(), fa
 }
 
 describe("ThetaNewsManage (OSO-2326)", () => {
-  it("names its button apart from the post's own Redigér", () => {
+  it("offers headline and time, text and pictures, and delete", () => {
     renderManage();
     expect(screen.getByRole("button", { name: /^Overskrift og tid/ })).toHaveTextContent("Overskrift og tid");
+    expect(screen.getByRole("button", { name: /^Tekst og billeder/ })).toHaveTextContent("Tekst og billeder");
+    expect(screen.getByRole("button", { name: /^Slet/ })).toBeInTheDocument();
+  });
+
+  it("draws nothing for a reader who cannot manage it", () => {
+    const p = post(new Date().toISOString(), true);
+    p.thetaNews!.canManage = false;
+    renderManage(p);
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("saves a new headline on a scheduled post whose time passed while the dialog stood open", async () => {
