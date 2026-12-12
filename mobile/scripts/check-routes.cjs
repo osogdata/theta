@@ -82,6 +82,10 @@ eq(r.nativeRouteFor("/indstillinger"), "/indstillinger");
 eq(r.nativeRouteFor("/indstillinger/notifikationer#grupper"), "/indstillinger/notifikationer");
 eq(r.nativeRouteFor("/soeg?q=nabo"), "/soeg?q=nabo"); // search is native (OSO-973)
 eq(r.nativeRouteFor("/soeg?q=sokker&gruppe=42"), "/soeg?q=sokker&gruppe=42"); // "Søg i {gruppe}" (OSO-1282)
+// Gemte opslag: native, pushed on Profil (your own profile's row) when no tab is asked for.
+eq([r.nativeRouteFor("/gemte"), r.nativeRouteFor("/gemte/"), r.nativeRouteFor("/gemte/x")], ["/gemte", "/gemte", null]);
+eq(r.webTabFor("/gemte"), "profil");
+eq(r.targetFor("/gemte", { tab: "profil" }), { kind: "push", tab: "profil", route: "/gemte" });
 
 // Danish slugs: what the WebView reports (encoded) and what the placeholder
 // builds from the decoded param give the same route.
@@ -238,6 +242,7 @@ const hrefs = {
   "/feed/nyheder/?x=1": "/(tabs)/(feed)/feed?x=1&tab=nyheder",
   "/grupper?location=kommune%3A0101": "/(tabs)/(grupper)/udforsk?location=kommune%3A0101",
   "/soeg?q=nabo": "/(tabs)/(feed)/soeg?q=nabo",
+  "/gemte": "/(tabs)/(profil)/gemte",
 };
 for (const [web, href] of Object.entries(hrefs)) eq(r.hrefFor(web), href);
 // open() and hrefFor decide through one targetFor.
@@ -374,7 +379,7 @@ const samples = [
   "/grupper/haven/admin/bot", "/grupper/haven/admin/x", "/begivenheder", "/begivenheder/", "/indstillinger/konto",
   "/indstillinger/notifikationer", "/indstillinger/privatliv", "/indstillinger/udseende", "/indstillinger/verificering",
   "/indstillinger/eksperimentelt", "/profil", "/profil/x", "/grupper/opret/medlemmer", "/grupper/mine/admin",
-  "/velkommen", "/velkommen/", "/velkommen/x", "/om", "/om/greatest-feedback", "/om/greatest-feedback/", "/om/nyheder", "/inviter", "/inviter/", "/inviter/x", "/inviter/nyt-link",
+  "/velkommen", "/velkommen/", "/velkommen/x", "/gemte", "/gemte/", "/gemte/x", "/om", "/om/greatest-feedback", "/om/greatest-feedback/", "/om/nyheder", "/inviter", "/inviter/", "/inviter/x", "/inviter/nyt-link",
   "/begivenheder/opret", "/begivenheder/opret/", "/begivenheder/opret/x", "/begivenheder/4/rediger",
   "/afgoerelser/12", "/afgoerelser/12/", "/begivenheder/4/opslag/9", "/begivenheder/4/opslag/9/", "/begivenheder/4/opslag", "/begivenheder/4/opslag/x", "/afgoerelser", "/afgoerelser/x",
 ];

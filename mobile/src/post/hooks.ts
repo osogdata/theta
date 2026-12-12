@@ -1,5 +1,5 @@
 import { gateBlocksAdding } from "../verification/gate";
-import { useQuery, useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
+import { partialMatchKey, useQuery, useQueryClient, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Platform } from "react-native";
 
@@ -183,17 +183,22 @@ function holdsPost(data: unknown, id: number): boolean {
  * among them is not simply lost. A page being added to a list (`fetchMore`) is
  * left alone: it carries posts after this one, and stopping it left the feed
  * at its end with nothing more coming (the web's `readsInFlight`).
+ * `also`: a list the write changes that may not hold the post yet (Gemte opslag's, on a save).
  */
-async function cancelFetchesHolding(qc: QueryClient, id: number, stopped: Set<Query>) {
+export async function cancelFetchesHolding(qc: QueryClient, id: number, stopped: Set<Query>, also?: QueryKey) {
   const reads = qc
     .getQueryCache()
     .findAll({ fetchStatus: "fetching" })
-    .filter((q) => !(q.state.fetchMeta as { fetchMore?: unknown } | null)?.fetchMore && holdsPost(q.state.data, id));
+    .filter(
+      (q) =>
+        !(q.state.fetchMeta as { fetchMore?: unknown } | null)?.fetchMore &&
+        (holdsPost(q.state.data, id) || (!!also && partialMatchKey(q.queryKey, also))),
+    );
   for (const q of reads) stopped.add(q);
   await Promise.all(reads.map((q) => q.cancel({ revert: true })));
 }
 
-function readAgain(qc: QueryClient, stopped: Set<Query>) {
+export function readAgain(qc: QueryClient, stopped: Set<Query>) {
   if (stopped.size === 0) return;
   void qc.invalidateQueries({ predicate: (q) => stopped.has(q) });
 }
@@ -251,6 +256,9 @@ function withToggled(s: ReactionSummary, emoji: string, url: string | null, add:
 }
 
 export const reactorsKey = (id: number) => ["post", "reactors", id] as const;
+
+/** Gemte opslag's list (`GET /me/bookmarks`): read again after a save, so a post saved elsewhere is in it. */
+export const bookmarksKey = ["me", "bookmarks"] as const;
 
 /**
  * One post's or comment's reactions, optimistic like the DM thread's. A person
