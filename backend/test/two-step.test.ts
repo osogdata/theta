@@ -791,6 +791,44 @@ describe("step-up", () => {
       SELECT user_id FROM security_events WHERE kind = 'user_deleted' AND actor_id = ${staff.id} ORDER BY id DESC LIMIT 1`;
     expect(kept).toEqual({ user_id: null });
   });
+
+  it("guards verified names' support acts too, and logs them on the person", async () => {
+    const staff = await account({ admin: true });
+    const target = await account();
+    const { secret } = await enrol(staff);
+    // A MitID on the target for support to free (drizzle/0198-0201).
+    const hash = `step-up-${target.id}`;
+    await admin`INSERT INTO mitid_bindings (cpr_hash, user_id) VALUES (${hash}, ${target.id})`;
+    await admin`UPDATE sessions SET two_step_at = now() - interval '20 minutes' WHERE user_id = ${staff.id}`;
+    clearSessionCache();
+
+    const nameChange = () => call("POST", `/admin/users/${target.id}/name-changes`, { cookie: staff.cookie, payload: {} });
+    const release = () => call("POST", `/admin/users/${target.id}/mitid-release`, { cookie: staff.cookie, payload: {} });
+    const legalName = () =>
+      call("PUT", `/admin/users/${target.id}/verified-name`, { cookie: staff.cookie, payload: { legalName: "To Mellem Trin" } });
+    for (const act of [nameChange, release, legalName]) expect(errorOf(await act())?.code).toBe("twoStepStepUpRequired");
+
+    const code = await freshCode(staff.id, secret);
+    expect((await call("POST", "/two-step/verify", { cookie: staff.cookie, payload: { method: "totp", code } })).statusCode).toBe(200);
+    for (const act of [nameChange, release]) {
+      const res = await act();
+      expect(res.statusCode, res.body).toBeLessThan(300);
+    }
+    const grant = await call("PUT", `/admin/users/${target.id}/theta-verification`, {
+      cookie: staff.cookie,
+      payload: { note: "Testkonto", confirmedAdult: true },
+    });
+    expect(grant.statusCode, grant.body).toBe(200);
+    const named = await legalName();
+    expect(named.statusCode, named.body).toBe(200);
+
+    expect(await events(target.id)).toEqual([
+      { kind: "name_change_granted", actorId: staff.id },
+      { kind: "mitid_released", actorId: staff.id },
+      { kind: "theta_verification_granted", actorId: staff.id },
+      { kind: "verified_name_set", actorId: staff.id },
+    ]);
+  });
 });
 
 describe("the enrolment start's own limit", () => {
@@ -912,7 +950,7 @@ describe("the staff gate (D5)", () => {
       );
     // A request whose staff flags were masked: the database masks them too.
     expect(await isStaff({ isStaff: false, staffMasked: true })).toBe(false);
-    // A job running as the person (no mask on its viewer) reads the flags, as before 0200.
+    // A job running as the person (no mask on its viewer) reads the flags, as before 0203.
     expect(await isStaff({ isStaff: false })).toBe(true);
     expect(await isStaff({ isStaff: true })).toBe(true);
   });
