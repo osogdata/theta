@@ -274,6 +274,7 @@ export async function moderationRoutes(app: FastifyInstance): Promise<void> {
                 isPublicStored: post.isPublic,
                 // Only `can.flag` is read here.
                 inChatToShare: false,
+                mayBookmark: false,
               },
               viewer,
             );

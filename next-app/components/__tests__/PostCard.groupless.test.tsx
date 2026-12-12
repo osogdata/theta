@@ -69,6 +69,7 @@ const CAN: PostCapabilities = {
   addToDocuments: false,
   shareInChat: false,
   removalNotifiesAuthor: false,
+  bookmark: false,
 };
 
 const post = {

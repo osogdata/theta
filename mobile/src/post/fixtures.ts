@@ -136,10 +136,10 @@ const reactions = (...rows: [string, number, boolean?, string?][]): ReactionSumm
 const NONE: ReactionSummary = { counts: [], mine: null };
 
 // --- capabilities ----------------------------------------------------------------
-const member = { edit: false, delete: false, hide: false, unhide: false, react: true, comment: true, flag: true, reportIllegal: true, pin: false, unpin: false, makePublic: false, makePrivate: false, addToDocuments: false, shareInChat: false, removalNotifiesAuthor: false };
-const own = { edit: true, delete: true, hide: false, unhide: false, react: true, comment: true, flag: false, reportIllegal: false, pin: false, unpin: false, makePublic: false, makePrivate: false, addToDocuments: false, shareInChat: false, removalNotifiesAuthor: false };
+const member = { edit: false, delete: false, hide: false, unhide: false, react: true, comment: true, flag: true, reportIllegal: true, pin: false, unpin: false, makePublic: false, makePrivate: false, addToDocuments: false, shareInChat: false, removalNotifiesAuthor: false, bookmark: true };
+const own = { edit: true, delete: true, hide: false, unhide: false, react: true, comment: true, flag: false, reportIllegal: false, pin: false, unpin: false, makePublic: false, makePrivate: false, addToDocuments: false, shareInChat: false, removalNotifiesAuthor: false, bookmark: true };
 // The admin of Fælleshaven (see `memberships`): moderation plus the pin.
-const moderator = { edit: false, delete: true, hide: true, unhide: false, react: true, comment: true, flag: false, reportIllegal: false, pin: true, unpin: false, makePublic: false, makePrivate: false, addToDocuments: true, shareInChat: false, removalNotifiesAuthor: true };
+const moderator = { edit: false, delete: true, hide: true, unhide: false, react: true, comment: true, flag: false, reportIllegal: false, pin: true, unpin: false, makePublic: false, makePrivate: false, addToDocuments: true, shareInChat: false, removalNotifiesAuthor: true, bookmark: true };
 const canIn = (group: GroupSummary, author: UserSummary | null) => (author?.id === ME.id ? own : group.id === HAVE.id ? moderator : member);
 
 // --- posts ---------------------------------------------------------------------

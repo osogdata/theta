@@ -357,25 +357,20 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
     description:
       "Saves a post to the caller's \"Gemte opslag\" (`GET /me/bookmarks`) " +
       "and sets `isBookmarked` on it. Private: nobody is notified and " +
-      "nothing counts it. For a root post the caller can see in a group, an " +
-      "event's card included. 404 for a comment's id, a post inside an " +
-      "event's discussion (the list cannot show it), a held post (its " +
-      "author and moderators included), and a post its author made public " +
-      "(`isPublic`) in a group the caller is not in: a client hides " +
-      "\"Gem opslag\" on those. 204, idempotent.",
+      "nothing counts it. Exactly where the card says `can.bookmark`: a " +
+      "root post the caller can see in a group. 404 otherwise: a comment's " +
+      "id, an event's card (not saveable yet), a post inside an event's " +
+      "discussion, a held post (its author and moderators included), and a " +
+      "post its author made public (`isPublic`) in a group the caller is " +
+      "not in. 204, idempotent.",
     schema: { params: PostIdParams },
     response: { noContent: true },
     handler: async (request) => {
       if (!request.optionalUser()) throw new Problem("unauthenticated");
       const postId = request.params.id;
       await request.data(async (ctx) => {
-        const post = await reactionsRepo.findVisiblePost(ctx, postId);
-        // The list renders feed cards (`hydrateFeed`), which a comment and an
-        // event's discussion post never are: saving one would be a save
-        // nobody sees.
-        if (!post || post.parentId != null || post.containerType !== "group") {
-          throw new Problem("notFound");
-        }
+        // `bookmarkableSql`, the predicate `can.bookmark` is read from.
+        if (!(await contentRepo.isBookmarkable(ctx, postId))) throw new Problem("notFound");
         await contentRepo.setBookmarked(ctx, postId, true);
       });
     },

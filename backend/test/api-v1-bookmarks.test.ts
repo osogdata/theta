@@ -66,6 +66,18 @@ const savedIds = async (user: SeededUser, limit = 20): Promise<number[]> => {
   throw new Error("never reached the last page");
 };
 
+/** An event's card in `group`'s feed: a group post with `event_id` (0119). */
+const eventCard = async (): Promise<number> => {
+  const event = await seedEvent({ authorId: author.id, groupIds: [group.id] });
+  const [card] = await admin<{ id: number }[]>`
+    INSERT INTO posts (container_type, container_id, group_id, author_id,
+                       body_raw, body_html, event_id, published_at)
+    VALUES ('group', ${group.id}, ${group.id}, ${author.id}, 'Ny begivenhed', '<p>Ny begivenhed</p>',
+            ${event.id}, now())
+    RETURNING id`;
+  return Number(card!.id);
+};
+
 const rowsFor = (user: SeededUser, post: number) =>
   admin<{ n: number }[]>`SELECT count(*)::int AS n FROM bookmarks WHERE user_id = ${user.id} AND post_id = ${post}`;
 
@@ -238,23 +250,23 @@ describe("GET /me/bookmarks", () => {
     expect(await savedIds(saver)).toEqual([visible3, visible2, inLeft, visible1]);
   });
 
-  it("lists an event's card, event and all", async () => {
+  it("cannot save an event's card, and leaves an older save of one off the list without losing a page", async () => {
     const saver = await createUser({ name: "Gaest" });
     cookies[saver.id] = await signIn(saver.id);
     await createMembership(saver.id, group.id);
-    const event = await seedEvent({ authorId: author.id, groupIds: [group.id] });
-    const [card] = await admin<{ id: number }[]>`
-      INSERT INTO posts (container_type, container_id, group_id, author_id,
-                         body_raw, body_html, event_id, published_at)
-      VALUES ('group', ${group.id}, ${group.id}, ${author.id}, 'Ny begivenhed', '<p>Ny begivenhed</p>',
-              ${event.id}, now())
-      RETURNING id`;
-    const cardId = Number(card!.id);
+    const cardId = await eventCard();
+    expect((await save(cardId, saver)).statusCode).toBe(404);
+    expect((await rowsFor(saver, cardId))[0]!.n).toBe(0);
 
-    expect((await save(cardId, saver)).statusCode).toBe(204);
-    const body = (await call("GET", "/me/bookmarks", saver)).json() as { data: Entry[] };
-    expect(body.data.map((e) => e.post.id)).toEqual([cardId]);
-    expect(body.data[0]!.post.event?.id).toBe(event.id);
+    // A save from before the rule (or from Discourse) stays in the table.
+    const before = await createPost({ groupId: group.id, authorId: author.id, bodyRaw: "foer" });
+    expect((await save(before, saver)).statusCode).toBe(204);
+    await admin`INSERT INTO bookmarks (user_id, post_id) VALUES (${saver.id}, ${cardId})`;
+    const after = await createPost({ groupId: group.id, authorId: author.id, bodyRaw: "efter" });
+    expect((await save(after, saver)).statusCode).toBe(204);
+
+    expect(await savedIds(saver, 1)).toEqual([after, before]);
+    expect((await rowsFor(saver, cardId))[0]!.n).toBe(1);
   });
 
   it("refuses a cursor minted for another list", async () => {
@@ -263,5 +275,58 @@ describe("GET /me/bookmarks", () => {
     expect(cursor).not.toBeNull();
     const crossed = await call("GET", `/me/bookmarks?cursor=${encodeURIComponent(cursor!)}`, reader);
     expect(crossed.statusCode).toBe(400);
+  });
+});
+
+describe("can.bookmark", () => {
+  /** The post's `can.bookmark` where `user` reads it, and whether PUT then saves it. */
+  const both = async (user: SeededUser, readUrl: string, post: number) => {
+    const read = await call("GET", readUrl, user);
+    expect(read.statusCode, read.body).toBe(200);
+    const can = (read.json() as { data: { can: { bookmark?: boolean } } }).data.can.bookmark === true;
+    const put = (await save(post, user)).statusCode;
+    expect([204, 404]).toContain(put);
+    return { can, saves: put === 204 };
+  };
+
+  it("is true exactly where PUT saves, and false everywhere it 404s", async () => {
+    const follower = await createUser({ name: "Foelger" });
+    cookies[follower.id] = await signIn(follower.id);
+    const open = await createGroup({ privacyLevel: "public_group", name: uniq("Aaben") });
+    await admin`INSERT INTO group_follows (user_id, group_id) VALUES (${follower.id}, ${open.id})`;
+    const inOpen = await createPost({ groupId: open.id, authorId: author.id, bodyRaw: "aaben" });
+
+    const inGroup = await createPost({ groupId: group.id, authorId: author.id, bodyRaw: "medlem" });
+    const held = await createPost({ groupId: group.id, authorId: author.id, bodyRaw: "holdt" });
+    await admin`UPDATE posts SET hidden_at = now() WHERE id = ${held}`;
+    const comment = await createPost({ groupId: group.id, authorId: author.id, bodyRaw: "svar", parentId: inGroup });
+    const event = await seedEvent({ authorId: author.id, groupIds: [group.id] });
+    const inside = await seedEventComment({ eventId: event.id, groupId: group.id, authorId: author.id, body: "inde" });
+    const card = await eventCard();
+    const sharing = await createGroup({ privacyLevel: "private_group", name: uniq("Deler") });
+    await admin`UPDATE groups SET allow_public_posts = true WHERE id = ${sharing.id}`;
+    const shared = await createPost({ groupId: sharing.id, authorId: author.id, bodyRaw: "delt" });
+    await admin`UPDATE posts SET is_public = true WHERE id = ${shared}`;
+
+    const cases: [string, SeededUser, string, number, boolean][] = [
+      ["a public group's post, for a follower who is not a member", follower, `/posts/${inOpen}`, inOpen, true],
+      ["a member's own group's post", reader, `/posts/${inGroup}`, inGroup, true],
+      ["a held post, for its author", author, `/posts/${held}`, held, false],
+      ["a comment", reader, `/posts/${comment}`, comment, false],
+      ["a post in an event's discussion", reader, `/events/${event.id}/posts/${inside}`, inside, false],
+      ["an event's card", reader, `/posts/${card}`, card, false],
+      ["a public post in a private group, for a stranger", stranger, `/posts/${shared}`, shared, false],
+    ];
+    for (const [name, user, url, post, expected] of cases) {
+      const { can, saves } = await both(user, url, post);
+      expect({ name, can }).toEqual({ name, can: expected });
+      expect({ name, saves }).toEqual({ name, saves: can });
+    }
+
+    // On the feed card too, and for the follower's home feed.
+    const feed = (await call("GET", "/feed", follower)).json() as {
+      data: { post: { id: number; can: { bookmark: boolean } } }[];
+    };
+    expect(feed.data.find((e) => e.post.id === inOpen)?.post.can.bookmark).toBe(true);
   });
 });

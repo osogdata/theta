@@ -303,7 +303,8 @@ export async function feedRoutes(app: FastifyInstance): Promise<void> {
       "first, as the same `FeedEntry` rows `GET /feed` returns; `sortedAt` is " +
       "when the post was saved. Cursor-paged (§1.3), not pollable. Only posts " +
       "the caller can still see: a saved post they lost access to is left " +
-      "out, and comes back if they regain it.",
+      "out, and comes back if they regain it. An event's card is left out " +
+      "too: it cannot be saved yet.",
     schema: { querystring: z.strictObject({ ...paginationFields }) },
     response: { collection: FeedEntrySchema },
     handler: async (request) => {

@@ -21161,7 +21161,7 @@ export interface paths {
         get?: never;
         /**
          * Gem opslaget.
-         * @description Saves a post to the caller's "Gemte opslag" (`GET /me/bookmarks`) and sets `isBookmarked` on it. Private: nobody is notified and nothing counts it. For a root post the caller can see in a group, an event's card included. 404 for a comment's id, a post inside an event's discussion (the list cannot show it), a held post (its author and moderators included), and a post its author made public (`isPublic`) in a group the caller is not in: a client hides "Gem opslag" on those. 204, idempotent.
+         * @description Saves a post to the caller's "Gemte opslag" (`GET /me/bookmarks`) and sets `isBookmarked` on it. Private: nobody is notified and nothing counts it. Exactly where the card says `can.bookmark`: a root post the caller can see in a group. 404 otherwise: a comment's id, an event's card (not saveable yet), a post inside an event's discussion, a held post (its author and moderators included), and a post its author made public (`isPublic`) in a group the caller is not in. 204, idempotent.
          */
         put: {
             parameters: {
@@ -23841,7 +23841,7 @@ export interface paths {
         };
         /**
          * Dine gemte opslag.
-         * @description The posts the caller saved (`PUT /posts/{id}/bookmark`), newest saved first, as the same `FeedEntry` rows `GET /feed` returns; `sortedAt` is when the post was saved. Cursor-paged (§1.3), not pollable. Only posts the caller can still see: a saved post they lost access to is left out, and comes back if they regain it.
+         * @description The posts the caller saved (`PUT /posts/{id}/bookmark`), newest saved first, as the same `FeedEntry` rows `GET /feed` returns; `sortedAt` is when the post was saved. Cursor-paged (§1.3), not pollable. Only posts the caller can still see: a saved post they lost access to is left out, and comes back if they regain it. An event's card is left out too: it cannot be saved yet.
          */
         get: {
             parameters: {
@@ -52583,6 +52583,7 @@ export interface components {
             addToDocuments: boolean;
             shareInChat: boolean;
             removalNotifiesAuthor: boolean;
+            bookmark: boolean;
         };
         CommentCapabilities: {
             edit: boolean;

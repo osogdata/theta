@@ -185,6 +185,8 @@ export interface FeedPostRow {
   discussionEvent?: { id: number; groupless: boolean } | null;
   viewerRole: "member" | "moderator" | "admin" | null;
   viewerBookmarked: boolean;
+  /** "Gem opslag": `bookmarkableSql` for this viewer, i.e. `can.bookmark`. */
+  viewerMayBookmark: boolean;
   /** OSO-1640: the viewer switched this post's notifications off (`post_mutes`). */
   viewerMutedNotifications: boolean;
   /**
@@ -794,6 +796,42 @@ export async function setBookmarked(ctx: DataContext, postId: number, on: boolea
   }
 }
 
+/**
+ * MAY THIS VIEWER SAVE THIS POST? One predicate for `PUT /posts/{id}/bookmark`
+ * (`isBookmarkable`) and for `can.bookmark` (selected on every card as
+ * `viewerMayBookmark`), so the menu item and the route cannot disagree.
+ *
+ * Signed in; a root post in a group's own feed, not an event's card (not
+ * saveable yet) and not inside an event's discussion (`/me/bookmarks` lists
+ * feed cards only); and what `reactionsRepo.findVisiblePost` admits: not
+ * deleted, not held (for its author and moderators too), published or the
+ * viewer's own, and `postReadable`, which has no arm for a post its author
+ * made public, so a non-member who opened one by link cannot save it.
+ */
+export function bookmarkableSql(ctx: DataContext): SQL<boolean> {
+  const viewer = ctx.viewer;
+  if (viewer.id == null) return sql<boolean>`false`;
+  return sql<boolean>`(${and(
+    isNull(posts.parentId),
+    eq(posts.containerType, "group"),
+    isNull(posts.eventId),
+    isNull(posts.deletedAt),
+    isNull(posts.hiddenAt),
+    publishedRow(posts.publishedAt, posts.authorId, viewer),
+    postReadable(posts.groupId, posts.containerType, posts.containerId, viewer.id),
+  )})`;
+}
+
+/** `bookmarkableSql` for one post: the guard of `PUT /posts/{id}/bookmark`. */
+export async function isBookmarkable(ctx: DataContext, postId: number): Promise<boolean> {
+  const rows = await ctx.tx
+    .select({ id: posts.id })
+    .from(posts)
+    .where(and(eq(posts.id, postId), bookmarkableSql(ctx)))
+    .limit(1);
+  return rows.length > 0;
+}
+
 /** One row of "Gemte opslag": the card, and when and as which row it was saved. */
 export interface BookmarkEntry {
   row: FeedPostRow;
@@ -808,7 +846,7 @@ export interface BookmarkEntry {
  *
  * A saved post the viewer can no longer see (left the group, held, deleted,
  * the group went private) is skipped, and the row stays: it comes back if
- * access does. The skip happens HERE, before the LIMIT, with the very
+ * access does. So is an event's card, which cannot be saved yet. The skip happens HERE, before the LIMIT, with the very
  * predicates `hydrateFeed` applies after it (`feedItemPredicateSql`,
  * `publishedSql`, and `groupVisible`, which is what `postVisible` is).
  * Filtering only in the hydrate would shrink a page below its limit, or to
@@ -834,6 +872,9 @@ export async function bookmarksPage(
          AND ${feedItemPredicateSql("p", viewerId)}
          AND ${publishedSql("p", viewerId)}
          AND ${groupVisible(sql`p.group_id`, viewerId)}
+         -- An event's card cannot be saved (\`bookmarkableSql\`); an older
+         -- save of one stays in the table and off the list.
+         AND p.event_id IS NULL
          AND ${cursorPredicate}
        ORDER BY b.created_at DESC, b.id DESC
        LIMIT ${opts.limit + 1}
@@ -2104,6 +2145,7 @@ async function hydrateFeed(
           ? sql<boolean>`false`
           : sql<boolean>`EXISTS (SELECT 1 FROM bookmarks bm
                 WHERE bm.post_id = ${posts.id} AND bm.user_id = ${viewerId})`,
+      viewerMayBookmark: bookmarkableSql(ctx),
       viewerMutedNotifications:
         viewerId == null
           ? sql<boolean>`false`
@@ -3871,6 +3913,7 @@ export async function hydrateFlaggedContent(
           ? sql<boolean>`false`
           : sql<boolean>`EXISTS (SELECT 1 FROM bookmarks bm
                 WHERE bm.post_id = ${posts.id} AND bm.user_id = ${viewerId})`,
+      viewerMayBookmark: bookmarkableSql(ctx),
       viewerMutedNotifications:
         viewerId == null
           ? sql<boolean>`false`
