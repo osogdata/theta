@@ -18,6 +18,7 @@ import { Agent, buildConnector } from "undici";
  *   3. Every redirect hop is re-checked against 1 and 2. A public URL is free
  *      to redirect at `169.254.169.254`, and an automatic follow would go.
  *   4. Bounded: a timeout, a redirect cap, and a read cap.
+ *   5. Ports 80 and 443 only.
  *
  * WHAT MOVED, AND WHY IT GOT STRICTER. This logic used to live in
  * `next-app/app/api/og/route.ts`. It moved because Expo has no Next.js route to
@@ -106,6 +107,9 @@ for (const [net, prefix] of [
   // and this service runs on IPv4, so nothing legitimate needs them.
   ["64:ff9b::", 96],
   ["64:ff9b:1::", 48],
+  // IPv4-translated (SIIT, RFC 2765): `::ffff:0:7f00:1` is 127.0.0.1 to a
+  // translator. Refused outright for the same reason as NAT64.
+  ["::ffff:0:0:0", 96],
   ["100::", 64], //       discard-only
   ["2001::", 32], //      Teredo — an obfuscated IPv4 tunnel endpoint
   ["2001:2::", 48], //    benchmarking
@@ -181,6 +185,9 @@ export async function isAllowedUrl(raw: string): Promise<URL | null> {
     return null;
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  // The web's own ports only: a page or a picture lives on 80 or 443, and any
+  // other port is a service that was never meant to answer a crawler.
+  if (url.port !== "" && url.port !== "80" && url.port !== "443") return null;
   if (isBlockedLiteral(url.hostname)) return null;
 
   try {
@@ -335,6 +342,104 @@ function decodeEntities(s: string): string {
   });
 }
 
+/** A `<meta>` tag longer than this is not one a page meant to be read. */
+const MAX_TAG_CHARS = 4 * 1024;
+
+const isSpace = (c: string | undefined) => c === " " || c === "\t" || c === "\n" || c === "\r" || c === "\f";
+
+/**
+ * One tag's attributes, read from `start` (just past its name) to its `>`, as
+ * a browser tokenizes them: names lowercased, values quoted or bare, a `>`
+ * inside quotes not the end, the first of a repeated name kept. Never reads
+ * past `limit`. Returns where the tag ended, so the caller resumes there.
+ */
+function readAttributes(html: string, start: number, limit: number): { attrs: Map<string, string>; end: number } {
+  const attrs = new Map<string, string>();
+  let i = start;
+  while (i < limit) {
+    const c = html[i];
+    if (isSpace(c) || c === "/") {
+      i++;
+      continue;
+    }
+    if (c === ">") return { attrs, end: i + 1 };
+    let j = i + 1;
+    while (j < limit && !isSpace(html[j]) && html[j] !== "/" && html[j] !== ">" && html[j] !== "=") j++;
+    const name = html.slice(i, j).toLowerCase();
+    while (j < limit && isSpace(html[j])) j++;
+    let value = "";
+    if (j < limit && html[j] === "=") {
+      j++;
+      while (j < limit && isSpace(html[j])) j++;
+      const quote = html[j];
+      const from = quote === '"' || quote === "'" ? j + 1 : j;
+      if (from > j) {
+        j = from;
+        while (j < limit && html[j] !== quote) j++;
+        if (j >= limit) break;
+        value = html.slice(from, j++);
+      } else {
+        while (j < limit && !isSpace(html[j]) && html[j] !== ">") j++;
+        value = html.slice(from, j);
+      }
+    }
+    if (!attrs.has(name)) attrs.set(name, value);
+    i = j;
+  }
+  return { attrs, end: limit };
+}
+
+/**
+ * The `content` of every `<meta>` in `head`, keyed by its `property` and its
+ * `name` (lowercased), the first tag in the page winning.
+ *
+ * A SCAN, NOT A REGEX. The patterns this replaced (`<meta[^>]+…content=…`)
+ * backtracked, and on a page of unclosed tags each one re-read the rest of
+ * the document: the time grew with the square of the page, to seconds within
+ * the size we download. Here a tag is read once, up to its `>` or
+ * `MAX_TAG_CHARS`, and the search resumes where it ended.
+ */
+function metaContents(head: string, lower: string): Map<string, string> {
+  const found = new Map<string, string>();
+  let at = 0;
+  for (;;) {
+    const open = lower.indexOf("<meta", at);
+    if (open === -1) return found;
+    const after = open + "<meta".length;
+    // `<meta ` or `<meta/`, not `<metadata`.
+    if (!isSpace(head[after]) && head[after] !== "/") {
+      at = after;
+      continue;
+    }
+    const { attrs, end } = readAttributes(head, after, Math.min(head.length, after + MAX_TAG_CHARS));
+    at = end;
+    const content = attrs.get("content");
+    if (content === undefined) continue;
+    for (const key of [attrs.get("property"), attrs.get("name")]) {
+      const k = key?.toLowerCase();
+      if (k && !found.has(k)) found.set(k, content);
+    }
+  }
+}
+
+/**
+ * The text of the first non-empty `<title>…</title>`. A candidate that fails
+ * is skipped past its `>`, so no stretch of the page is read twice.
+ */
+function firstTitle(head: string, lower: string): string | null {
+  let at = 0;
+  for (;;) {
+    const open = lower.indexOf("<title", at);
+    if (open === -1) return null;
+    const gt = head.indexOf(">", open + "<title".length);
+    if (gt === -1) return null;
+    const lt = head.indexOf("<", gt + 1);
+    if (lt === -1) return null;
+    if (lt > gt + 1 && lower.startsWith("</title>", lt)) return head.slice(gt + 1, lt);
+    at = gt + 1;
+  }
+}
+
 /**
  * The four fields, out of a page's `<head>`.
  *
@@ -342,28 +447,25 @@ function decodeEntities(s: string): string {
  * is silent. A mangled title renders as mangled text, an undecoded image URL
  * renders as no image at all, and neither produces an error anywhere. The
  * fetch around it needs a network; this does not.
+ *
+ * ONLY THE HEAD IS READ: up to the first `</head>`, never past `MAX_BYTES`
+ * characters, which is where the metadata lives.
  */
 export function extractMeta(html: string, finalUrl: string): ExternalPreview {
-  const get = (prop: string): string | null => {
-    const re = new RegExp(
-      `<meta[^>]+(?:property|name)=["']${prop}["'][^>]*content=["']([^"']*)["']`,
-      "i",
-    );
-    const alt = new RegExp(
-      `<meta[^>]+content=["']([^"']*)["'][^>]*(?:property|name)=["']${prop}["']`,
-      "i",
-    );
-    const m = html.match(re) ?? html.match(alt);
-    return m?.[1]?.trim() || null;
-  };
+  const window = html.slice(0, MAX_BYTES);
+  // ASCII-only lowercasing keeps every index the same in both strings;
+  // `toLowerCase` can lengthen a non-ASCII character.
+  const lowerWindow = window.replace(/[A-Z]+/g, (s) => s.toLowerCase());
+  const headEnd = lowerWindow.indexOf("</head>");
+  const head = headEnd === -1 ? window : window.slice(0, headEnd);
+  const lower = headEnd === -1 ? lowerWindow : lowerWindow.slice(0, headEnd);
+
+  const metas = metaContents(head, lower);
+  const get = (prop: string): string | null => metas.get(prop)?.trim() || null;
 
   const decode = (s: string | null): string | null => (s ? decodeEntities(s) : null);
 
-  const title =
-    get("og:title") ??
-    get("twitter:title") ??
-    html.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1]?.trim() ??
-    null;
+  const title = get("og:title") ?? get("twitter:title") ?? firstTitle(head, lower)?.trim() ?? null;
 
   /**
    * DECODED LIKE EVERY OTHER FIELD, and it was not — which broke the picture
@@ -521,7 +623,7 @@ export async function fetchGuarded(
 }
 
 /** Read at most MAX_BYTES, so a hostile server cannot stream us out of memory. */
-async function readCapped(res: Response, maxBytes = MAX_BYTES): Promise<string> {
+export async function readCapped(res: Response, maxBytes = MAX_BYTES): Promise<string> {
   const reader = res.body?.getReader();
   if (!reader) return "";
   const chunks: Uint8Array[] = [];
@@ -538,7 +640,8 @@ async function readCapped(res: Response, maxBytes = MAX_BYTES): Promise<string> 
       }
     }
   }
-  const bytes = Buffer.concat(chunks.map((c) => Buffer.from(c)));
+  // The last chunk can overshoot the cap; the cap is the cap.
+  const bytes = Buffer.concat(chunks.map((c) => Buffer.from(c))).subarray(0, maxBytes);
   return decodeBody(bytes, res.headers.get("content-type"));
 }
 

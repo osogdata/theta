@@ -3,6 +3,7 @@ import type { JsonWebKey } from "node:crypto";
 import { activeKeyId, isKnownKeyId, mac } from "../../../crypto/keys.ts";
 import { verifyIdToken, type JwtClaims } from "../../auth/jwt.ts";
 import { appUrl } from "../../mail/templates.ts";
+import { outboundInit, readJsonAnswer } from "../outbound.ts";
 
 /**
  * EXTERNAL VERIFICATION — THETA AS AN OIDC CLIENT (contracts §6)
@@ -200,12 +201,13 @@ async function getJson(url: string): Promise<unknown> {
   const response = await fetch(url, {
     headers: { accept: "application/json" },
     signal: AbortSignal.timeout(5000),
+    ...outboundInit(),
   });
   if (!response.ok) {
     await response.body?.cancel();
     throw new Error(`${url} answered ${response.status}`);
   }
-  return response.json();
+  return readJsonAnswer(response);
 }
 
 /** OIDC discovery for `issuer`. Throws when the document is unusable or names another issuer. */
@@ -312,9 +314,10 @@ export async function exchangeCode(
       code_verifier: flowSecret(state, "verifier"),
     }).toString(),
     signal: AbortSignal.timeout(10_000),
+    ...outboundInit(),
   });
   if (response.status === 400) {
-    const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
+    const body = (await readJsonAnswer(response).catch(() => null)) as { error?: unknown } | null;
     if (body?.error === "invalid_grant") return null;
     throw new Error(`token endpoint answered 400 ${String(body?.error ?? "(unparseable)")}`);
   }
@@ -322,7 +325,7 @@ export async function exchangeCode(
     await response.body?.cancel();
     throw new Error(`token endpoint answered ${response.status}`);
   }
-  const body = (await response.json()) as { id_token?: unknown };
+  const body = (await readJsonAnswer(response)) as { id_token?: unknown };
   if (typeof body.id_token !== "string") throw new Error("token response carried no id_token");
   return body.id_token;
 }

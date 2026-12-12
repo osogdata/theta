@@ -145,6 +145,19 @@ const GroupAvatarParams = z.object({
 
 const GroupAvatarQuery = z.object({ sig: z.string().min(16).max(128).optional() });
 
+/**
+ * The letter param, decoded once more as it always was. A `%` the router
+ * already decoded (`%25` in the URL) is not an escape, and `decodeURIComponent`
+ * throws on it: that is a 404 like any other bad media address, not a 500.
+ */
+function letterOf(param: string): string {
+  try {
+    return decodeURIComponent(param);
+  } catch {
+    throw new Problem("notFound");
+  }
+}
+
 /** `48.png` -> 48; anything that is not a sane pixel count is a 404. */
 function sizeOf(file: string): number {
   const size = Number.parseInt(file, 10);
@@ -288,7 +301,7 @@ export async function mediaRoutes(app: FastifyInstance): Promise<void> {
        */
       const size = snapToAllowedSize(sizeOf(file));
       // No colour in the URL: the letter's own (OSO-949 kept it served).
-      return sendPng(reply, await letterAvatarPng(decodeURIComponent(letter), null, size));
+      return sendPng(reply, await letterAvatarPng(letterOf(letter), null, size));
     },
   });
 
@@ -312,7 +325,7 @@ export async function mediaRoutes(app: FastifyInstance): Promise<void> {
         throw new Problem("notFound");
       }
       const size = snapToLetterAvatarSize(sizeOf(file));
-      return sendPng(reply, await letterAvatarPng(decodeURIComponent(letter), colour, size));
+      return sendPng(reply, await letterAvatarPng(letterOf(letter), colour, size));
     },
   });
 

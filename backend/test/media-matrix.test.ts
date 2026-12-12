@@ -608,6 +608,13 @@ describe("the signature matrix, on GET /media/{id}/{rendition}", () => {
     expect((await fetchAs("anon", "/api/v1/media/letter-avatars/N/12/96.png")).statusCode).toBe(404);
   });
 
+  it("404s a letter that is a lone `%` once the router has decoded it, in both forms", async () => {
+    // `%25` reaches the handler as `%`, which the second decode cannot read.
+    for (const path of ["/api/v1/media/letter-avatars/%25/48.png", "/api/v1/media/letter-avatars/%25/3/48.png"]) {
+      expect((await fetchAs("anon", path)).statusCode, path).toBe(404);
+    }
+  });
+
   // conversation composites (OSO-949)
 
   it("draws a composite of a current avatar and a letter, for anybody holding the URL", async () => {

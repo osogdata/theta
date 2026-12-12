@@ -9,6 +9,7 @@ import { groupPath } from "../../groups/path.ts";
 import { appUrl } from "../../mail/templates.ts";
 import { enqueue, QUEUES } from "../../notifications/queue.ts";
 import { isInteropEnabled } from "../flag.ts";
+import { outboundInit, readJsonAnswer } from "../outbound.ts";
 import { subForUser } from "../oidc/account.ts";
 import { decryptSecret } from "../secrets.ts";
 import { makeCloudEvent, signPayload, type CloudEvent } from "../signature.ts";
@@ -101,6 +102,7 @@ export async function postSignedEvent(
       body: raw,
       redirect: "manual",
       signal: AbortSignal.timeout(timeoutMs),
+      ...outboundInit(),
     });
   } catch (err) {
     const name = (err as { name?: string }).name;
@@ -112,8 +114,7 @@ export async function postSignedEvent(
   }
   let body: unknown = null;
   try {
-    const text = await res.text();
-    body = text ? (JSON.parse(text) as unknown) : null;
+    body = await readJsonAnswer(res);
   } catch {
     body = null;
   }

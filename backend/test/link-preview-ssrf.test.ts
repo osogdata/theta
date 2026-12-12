@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractMeta, isPrivateAddress } from "../src/modules/link-previews/fetch.ts";
+import { extractMeta, isAllowedUrl, isPrivateAddress } from "../src/modules/link-previews/fetch.ts";
 
 /**
  * The address filter behind `GET /api/v1/link-previews`.
@@ -58,6 +58,9 @@ describe("isPrivateAddress", () => {
     ["2001:0:4136:e378:8000:63bf:3fff:fdd2", "Teredo"],
     ["2001:2::1", "IPv6 benchmarking"],
     ["100::1", "IPv6 discard-only"],
+    ["::ffff:0:7f00:1", "IPv4-translated loopback"],
+    ["::ffff:0:127.0.0.1", "IPv4-translated loopback, dotted"],
+    ["::ffff:0:808:808", "IPv4-translated is refused outright, even around a public IPv4"],
   ];
 
   for (const [ip, why] of blocked) {
@@ -94,6 +97,14 @@ describe("isPrivateAddress", () => {
     expect(isPrivateAddress("nonsense")).toBe(true);
     expect(isPrivateAddress("1.2.3")).toBe(true);
     expect(isPrivateAddress("")).toBe(true);
+  });
+});
+
+describe("isAllowedUrl", () => {
+  it("refuses any port but the web's own, before a lookup", async () => {
+    for (const url of ["http://a.example:8080/", "https://a.example:22/", "http://a.example:6379/x"]) {
+      expect(await isAllowedUrl(url), url).toBeNull();
+    }
   });
 });
 
@@ -159,6 +170,45 @@ describe("extractMeta", () => {
       "https://www.dr.dk/nyheder/en-artikel",
     );
     expect(meta.imageUrl).toBe("https://www.dr.dk/billeder/a.jpg");
+  });
+
+  it("reads a tag in either attribute order, `name=` as well as `property=`, and the first tag wins", () => {
+    const meta = extractMeta(
+      `<HEAD><META CONTENT="Først" PROPERTY="OG:TITLE"><meta property="og:title" content="Anden">
+       <meta name='description' content = 'Vi er her, "og" det er > alt'>
+       <meta property="og:site_name" content="">
+       <meta property="og:image" content=/a.jpg></HEAD>`,
+      "https://a.dk/x",
+    );
+    expect(meta.title).toBe("Først");
+    expect(meta.description).toBe('Vi er her, "og" det er > alt');
+    expect(meta.siteName).toBeNull();
+    expect(meta.imageUrl).toBe("https://a.dk/a.jpg");
+  });
+
+  it("falls back from og: to twitter: to the <title>, and reads only the <head>", () => {
+    expect(
+      extractMeta(`<meta name="twitter:title" content="Fra Twitter"><title>Titel</title>`, "https://a.dk/").title,
+    ).toBe("Fra Twitter");
+    expect(extractMeta(`<title></title><TITLE lang="da"> Titel &amp; mere </TITLE>`, "https://a.dk/").title).toBe(
+      "Titel & mere",
+    );
+    const meta = extractMeta(
+      `<head><metadata property="og:description" content="Nej"></head>
+       <body><meta property="og:description" content="Nej"><title>Nej</title></body>`,
+      "https://a.dk/",
+    );
+    expect(meta).toEqual({ title: null, description: null, imageUrl: null, siteName: null });
+  });
+
+  it("reads a page of unclosed tags in linear time", () => {
+    // Inputs the patterns this replaced took seconds over. A page is cut at 96 KB.
+    for (const unit of ['<meta content="x" ', "<meta ", "<title", "<title>", '<meta name="', "<meta a='x"]) {
+      const html = unit.repeat(Math.ceil((96 * 1024) / unit.length));
+      const started = performance.now();
+      extractMeta(html, "https://a.dk/");
+      expect(performance.now() - started, unit).toBeLessThan(100);
+    }
   });
 
   it("answers null for a page that names no image", () => {
