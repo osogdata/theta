@@ -42,7 +42,7 @@ export interface ExternalPreview {
 
 const TIMEOUT_MS = 5_000;
 const MAX_REDIRECTS = 5;
-/** Enough for any real `<head>`; a page that hides its metadata past this is
+/** Enough for any real page's metadata; a page that hides it past this is
  *  hiding it from every other unfurler too. */
 const MAX_BYTES = 96 * 1024;
 
@@ -343,7 +343,7 @@ function decodeEntities(s: string): string {
 }
 
 /** A `<meta>` tag longer than this is not one a page meant to be read. */
-const MAX_TAG_CHARS = 4 * 1024;
+const MAX_TAG_CHARS = 16 * 1024;
 
 const isSpace = (c: string | undefined) => c === " " || c === "\t" || c === "\n" || c === "\r" || c === "\f";
 
@@ -390,7 +390,7 @@ function readAttributes(html: string, start: number, limit: number): { attrs: Ma
 }
 
 /**
- * The `content` of every `<meta>` in `head`, keyed by its `property` and its
+ * The `content` of every `<meta>` in `page`, keyed by its `property` and its
  * `name` (lowercased), the first tag in the page winning.
  *
  * A SCAN, NOT A REGEX. The patterns this replaced (`<meta[^>]+…content=…`)
@@ -399,7 +399,7 @@ function readAttributes(html: string, start: number, limit: number): { attrs: Ma
  * the size we download. Here a tag is read once, up to its `>` or
  * `MAX_TAG_CHARS`, and the search resumes where it ended.
  */
-function metaContents(head: string, lower: string): Map<string, string> {
+function metaContents(page: string, lower: string): Map<string, string> {
   const found = new Map<string, string>();
   let at = 0;
   for (;;) {
@@ -407,11 +407,11 @@ function metaContents(head: string, lower: string): Map<string, string> {
     if (open === -1) return found;
     const after = open + "<meta".length;
     // `<meta ` or `<meta/`, not `<metadata`.
-    if (!isSpace(head[after]) && head[after] !== "/") {
+    if (!isSpace(page[after]) && page[after] !== "/") {
       at = after;
       continue;
     }
-    const { attrs, end } = readAttributes(head, after, Math.min(head.length, after + MAX_TAG_CHARS));
+    const { attrs, end } = readAttributes(page, after, Math.min(page.length, after + MAX_TAG_CHARS));
     at = end;
     const content = attrs.get("content");
     if (content === undefined) continue;
@@ -426,46 +426,45 @@ function metaContents(head: string, lower: string): Map<string, string> {
  * The text of the first non-empty `<title>…</title>`. A candidate that fails
  * is skipped past its `>`, so no stretch of the page is read twice.
  */
-function firstTitle(head: string, lower: string): string | null {
+function firstTitle(page: string, lower: string): string | null {
   let at = 0;
   for (;;) {
     const open = lower.indexOf("<title", at);
     if (open === -1) return null;
-    const gt = head.indexOf(">", open + "<title".length);
+    const gt = page.indexOf(">", open + "<title".length);
     if (gt === -1) return null;
-    const lt = head.indexOf("<", gt + 1);
+    const lt = page.indexOf("<", gt + 1);
     if (lt === -1) return null;
-    if (lt > gt + 1 && lower.startsWith("</title>", lt)) return head.slice(gt + 1, lt);
+    if (lt > gt + 1 && lower.startsWith("</title>", lt)) return page.slice(gt + 1, lt);
     at = gt + 1;
   }
 }
 
 /**
- * The four fields, out of a page's `<head>`.
+ * The four fields, out of a page's metadata tags.
  *
  * EXPORTED FOR ITS TESTS, which is a claim worth defending: every failure here
  * is silent. A mangled title renders as mangled text, an undecoded image URL
  * renders as no image at all, and neither produces an error anywhere. The
  * fetch around it needs a network; this does not.
  *
- * ONLY THE HEAD IS READ: up to the first `</head>`, never past `MAX_BYTES`
- * characters, which is where the metadata lives.
+ * THE WHOLE WINDOW IS READ, never past `MAX_BYTES` characters, not only the
+ * `<head>`: Next.js streams per-request metadata into the `<body>` for any
+ * user agent it does not list as a bot, ours included. The first tag wins, so
+ * on an ordinary page the head's still does.
  */
 export function extractMeta(html: string, finalUrl: string): ExternalPreview {
   const window = html.slice(0, MAX_BYTES);
   // ASCII-only lowercasing keeps every index the same in both strings;
   // `toLowerCase` can lengthen a non-ASCII character.
-  const lowerWindow = window.replace(/[A-Z]+/g, (s) => s.toLowerCase());
-  const headEnd = lowerWindow.indexOf("</head>");
-  const head = headEnd === -1 ? window : window.slice(0, headEnd);
-  const lower = headEnd === -1 ? lowerWindow : lowerWindow.slice(0, headEnd);
+  const lower = window.replace(/[A-Z]+/g, (s) => s.toLowerCase());
 
-  const metas = metaContents(head, lower);
+  const metas = metaContents(window, lower);
   const get = (prop: string): string | null => metas.get(prop)?.trim() || null;
 
   const decode = (s: string | null): string | null => (s ? decodeEntities(s) : null);
 
-  const title = get("og:title") ?? get("twitter:title") ?? firstTitle(head, lower)?.trim() ?? null;
+  const title = get("og:title") ?? get("twitter:title") ?? firstTitle(window, lower)?.trim() ?? null;
 
   /**
    * DECODED LIKE EVERY OTHER FIELD, and it was not — which broke the picture

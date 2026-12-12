@@ -186,19 +186,43 @@ describe("extractMeta", () => {
     expect(meta.imageUrl).toBe("https://a.dk/a.jpg");
   });
 
-  it("falls back from og: to twitter: to the <title>, and reads only the <head>", () => {
+  it("falls back from og: to twitter: to the <title>", () => {
     expect(
       extractMeta(`<meta name="twitter:title" content="Fra Twitter"><title>Titel</title>`, "https://a.dk/").title,
     ).toBe("Fra Twitter");
     expect(extractMeta(`<title></title><TITLE lang="da"> Titel &amp; mere </TITLE>`, "https://a.dk/").title).toBe(
       "Titel & mere",
     );
-    const meta = extractMeta(
-      `<head><metadata property="og:description" content="Nej"></head>
-       <body><meta property="og:description" content="Nej"><title>Nej</title></body>`,
+    // `<metadata>` is not a `<meta>`.
+    const meta = extractMeta(`<head><metadata property="og:description" content="Nej"></head>`, "https://a.dk/");
+    expect(meta).toEqual({ title: null, description: null, imageUrl: null, siteName: null });
+  });
+
+  it("reads metadata Next.js streams into the <body>, and the head's tag still wins", () => {
+    // Next.js puts per-request metadata in the body for any user agent it does
+    // not list as a bot, ours included.
+    const streamed = extractMeta(
+      `<head><script>"</head>"</script></head><body><div id="x"></div>
+       <title>Next OG</title><meta name="description" content="Next desc">
+       <meta property="og:image" content="/og.png"></body>`,
+      "https://a.dk/side",
+    );
+    expect(streamed).toEqual({
+      title: "Next OG",
+      description: "Next desc",
+      imageUrl: "https://a.dk/og.png",
+      siteName: null,
+    });
+    const both = extractMeta(
+      `<head><meta property="og:title" content="Hoved"></head><body><meta property="og:title" content="Krop"></body>`,
       "https://a.dk/",
     );
-    expect(meta).toEqual({ title: null, description: null, imageUrl: null, siteName: null });
+    expect(both.title).toBe("Hoved");
+  });
+
+  it("reads a meta tag with a long description", () => {
+    const long = "a".repeat(5000);
+    expect(extractMeta(`<meta property="og:description" content="${long}">`, "https://a.dk/").description).toBe(long);
   });
 
   it("reads a page of unclosed tags in linear time", () => {
