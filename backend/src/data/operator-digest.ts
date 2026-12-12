@@ -25,8 +25,8 @@ export interface PendingFeedback {
 /**
  * Feedback since the last morning mail. Stamped and left out: a staff
  * submission (staff testing the widget is not news to the operator) and one
- * that is no longer open (somebody already triaged it). A deleted account's
- * feedback stays in, unnamed.
+ * that is no longer open (somebody already triaged it). Feedback goes with a
+ * deleted account (0210); a row from before that stays in, unnamed.
  */
 export async function takePendingFeedbackForJob(ctx: DataContext): Promise<PendingFeedback[]> {
   const rows = (await ctx.tx.execute(sql`
