@@ -180,7 +180,7 @@ export default function FeedClient({ recentDays }: { recentDays: DayCounts[] }) 
    * false in exactly those two cases).
    */
   const welcomePosts = useWelcomePosts();
-  // The "Nyheder fra Theta" card stands above the slot: its read too, or it lands on top later (OSO-2326).
+  // The "Nyt fra Theta" card stands above the slot: its read too, or it lands on top later (OSO-2326).
   const newsCardSettled = useThetaNewsCardSettled();
   const slotSettled =
     welcomeDismissed !== null &&
@@ -279,10 +279,11 @@ export default function FeedClient({ recentDays }: { recentDays: DayCounts[] }) 
             )}
           </div>
           <div className="space-y-4">
-          {/* "Nyheder fra Theta" (OSO-2326, D8): above everything, the welcome
-              posts and the slot's one prompt included, until it is seen. Its
-              own read (`/theta-news/top`), drawn with the slot once every read
-              the slot waits on has answered, so neither moves the other. */}
+          {/* "Nyt fra Theta: <overskrift> →" (OSO-2326): one slim line above
+              everything, the welcome posts and the slot's one prompt included,
+              until the article is opened or the card closed. Its own read
+              (`/theta-news/top`), drawn with the slot once every read the slot
+              waits on has answered, so neither moves the other. */}
           {slotSettled && <ThetaNewsFeedCard />}
           {!slotSettled || welcomeAt ? null : showWelcome && user ? (
             <Card className="p-6">

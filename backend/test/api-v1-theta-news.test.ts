@@ -117,45 +117,13 @@ describe("the read rule (D7)", () => {
       const res = await get(`/api/v1/posts/${id}`, who);
       expect(res.statusCode, res.body).toBe(200);
       const post = res.json().data;
-      expect(post.thetaNews).toMatchObject({ headline: "Nyt fra Theta", published: true, commentsClosed: false });
+      expect(post.thetaNews).toMatchObject({ headline: "Nyt fra Theta", published: true });
       expect(post.thetaNews.canManage).toBe(false);
       expect(post.permalink).toBe(`/om/nyheder/${id}`);
-      expect((await get(`/api/v1/posts/${id}/comments`, who)).statusCode).toBe(200);
+      expect(post.can).toMatchObject({ react: false, comment: false });
     }
-    const said = await send("POST", `/api/v1/posts/${id}/comments`, reader, { bodyMarkdown: "Læst og forstået" });
-    expect(said.statusCode, said.body).toBe(201);
-    const commentId = said.json().data.id as number;
-    // Signed in, the comments are there, whoever the reader is.
-    const readerThread = (await get(`/api/v1/posts/${id}/comments`, unverified)).json().data as {
-      id: number;
-      bodyHtml: string;
-    }[];
-    expect(readerThread.map((c) => c.id)).toEqual([commentId]);
-    expect(readerThread[0]!.bodyHtml).toContain("Læst og forstået");
     const list = (await get("/api/v1/theta-news")).json().data as { id: number }[];
     expect(list.map((p) => p.id)).toContain(id);
-  });
-
-  it("shows nobody signed out a comment, only the post (review round 2)", async () => {
-    const id = await news();
-    const said = await send("POST", `/api/v1/posts/${id}/comments`, reader, { bodyMarkdown: "Kun for indloggede" });
-    const commentId = said.json().data.id as number;
-
-    const anonThread = await get(`/api/v1/posts/${id}/comments`);
-    expect(anonThread.statusCode, anonThread.body).toBe(200);
-    expect(anonThread.json().data).toEqual([]);
-    expect(anonThread.body).not.toContain("Kun for indloggede");
-    expect((await get(`/api/v1/posts/${commentId}`)).statusCode).toBe(404);
-
-    const anonCards = (await get("/api/v1/theta-news")).json().data as { id: number; comments: unknown[] }[];
-    const card = anonCards.find((c) => c.id === id)!;
-    expect(card.comments).toEqual([]);
-    expect(JSON.stringify(card)).not.toContain("Kun for indloggede");
-    const anonPost = (await get(`/api/v1/posts/${id}`)).json().data;
-    expect(anonPost.comments ?? []).toEqual([]);
-
-    const signedIn = (await get("/api/v1/theta-news", unverified)).json().data as { id: number; comments: { id: number }[] }[];
-    expect(signedIn.find((c) => c.id === id)!.comments.map((c) => c.id)).toContain(commentId);
   });
 
   it("hides a scheduled post from everybody but site admins, at every address", async () => {
@@ -195,34 +163,26 @@ describe("the read rule (D7)", () => {
 });
 
 describe("taking part (D5, D6)", () => {
-  it("lets a verified non-member react and comment", async () => {
+  it("takes no reaction and no comment from anybody (v2)", async () => {
     const id = await news();
-    const post = (await get(`/api/v1/posts/${id}`, reader)).json().data;
-    expect(post.can).toMatchObject({ react: true, comment: true, edit: false, delete: false, pin: false });
-    const react = await send("PUT", `/api/v1/posts/${id}/reaction`, reader, { emoji: "👍" });
-    expect(react.statusCode, react.body).toBe(200);
-    const comment = await send("POST", `/api/v1/posts/${id}/comments`, reader, { bodyMarkdown: "Fint!" });
-    expect(comment.statusCode, comment.body).toBe(201);
-    expect(comment.json().data.can).toMatchObject({ reply: true, react: true });
+    for (const who of [reader, siteAdmin]) {
+      const post = (await get(`/api/v1/posts/${id}`, who)).json().data;
+      expect(post.can).toMatchObject({ react: false, comment: false });
+      const react = await send("PUT", `/api/v1/posts/${id}/reaction`, who, { emoji: "👍" });
+      expect(react.statusCode, react.body).toBe(403);
+      const comment = await send("POST", `/api/v1/posts/${id}/comments`, who, { bodyMarkdown: "Fint!" });
+      expect(comment.statusCode, comment.body).toBe(403);
+    }
+    const [rows] = await admin<{ n: number }[]>`SELECT count(*)::int AS n FROM posts WHERE parent_id = ${id}`;
+    expect(rows!.n).toBe(0);
   });
 
-  it("takes pictures under the theta_news scope, on the post and on a reader's comment", async () => {
-    const picture = async (owner: SeededUser) => {
-      const upload = await createUpload(undefined, owner.id);
-      await admin`UPDATE uploads SET scope_type = 'theta_news', scope_id = NULL WHERE id = ${upload.id}`;
-      return upload.id;
-    };
-    const id = await news({ attachments: [{ uploadId: await picture(siteAdmin) }] });
+  it("takes pictures under the theta_news scope", async () => {
+    const upload = await createUpload(undefined, siteAdmin.id);
+    await admin`UPDATE uploads SET scope_type = 'theta_news', scope_id = NULL WHERE id = ${upload.id}`;
+    const id = await news({ attachments: [{ uploadId: upload.id }] });
     const post = (await get(`/api/v1/posts/${id}`)).json().data;
     expect(post.attachments).toHaveLength(1);
-
-    const comment = await send("POST", `/api/v1/posts/${id}/comments`, reader, {
-      bodyMarkdown: "Se her",
-      attachments: [{ uploadId: await picture(reader) }],
-    });
-    expect(comment.statusCode, comment.body).toBe(201);
-    expect(comment.json().data.attachments).toHaveLength(1);
-
   });
 
   it("refuses an unverified member's comment and reaction, and a suspended account has no session", async () => {
@@ -239,43 +199,6 @@ describe("taking part (D5, D6)", () => {
     expect(card.can).toMatchObject({ react: false, comment: false });
   });
 
-  it("closes the comments, to new comments and replies alike", async () => {
-    const id = await news();
-    const first = await send("POST", `/api/v1/posts/${id}/comments`, reader, { bodyMarkdown: "Før" });
-    expect(first.statusCode).toBe(201);
-    const close = await send("PATCH", `/api/v1/theta-news/${id}`, otherAdmin, { commentsClosed: true });
-    expect(close.statusCode, close.body).toBe(200);
-    expect(close.json().data.thetaNews.commentsClosed).toBe(true);
-    expect(close.json().data.can.comment).toBe(false);
-
-    expect((await get(`/api/v1/posts/${id}`, reader)).json().data.can.comment).toBe(false);
-    const thread = (await get(`/api/v1/posts/${id}/comments`, reader)).json().data as { can: { reply: boolean } }[];
-    expect(thread[0]!.can.reply).toBe(false);
-    const again = await send("POST", `/api/v1/posts/${id}/comments`, reader, { bodyMarkdown: "Efter" });
-    expect(again.statusCode).toBe(403);
-    const reply = await send("POST", `/api/v1/posts/${first.json().data.id}/comments`, reader, { bodyMarkdown: "Svar" });
-    expect(reply.statusCode).toBe(403);
-  });
-
-  it("does not tell the author of each reaction or comment, but tells a commenter who is answered (D14)", async () => {
-    const id = await news();
-    await send("PUT", `/api/v1/posts/${id}/reaction`, reader, { emoji: "👍" });
-    const comment = await send("POST", `/api/v1/posts/${id}/comments`, reader, { bodyMarkdown: "Spørgsmål" });
-    const commentId = comment.json().data.id as number;
-    const [toAuthor] = await admin<{ n: number }[]>`
-      SELECT count(*)::int AS n FROM notifications WHERE user_id = ${siteAdmin.id} AND root_post_id = ${id}`;
-    expect(toAuthor!.n).toBe(0);
-
-    const answer = await send("POST", `/api/v1/posts/${commentId}/comments`, otherAdmin, { bodyMarkdown: "Svar" });
-    expect(answer.statusCode, answer.body).toBe(201);
-    const bell = (await get("/api/v1/notifications", reader)).json().data as Record<string, any>[];
-    const row = bell.find((n) => n.notificationType === "reply");
-    expect(row, JSON.stringify(bell)).toBeDefined();
-    expect(row!.href).toBe(`/om/nyheder/${id}#kommentar-${answer.json().data.id}`);
-    const [mailed] = await admin<{ n: number }[]>`
-      SELECT count(*)::int AS n FROM pending_notification_emails WHERE user_id = ${reader.id}`;
-    expect(mailed!.n).toBe(0);
-  });
 });
 
 describe("writes are site admins' (D4)", () => {
@@ -328,8 +251,8 @@ describe("the feed card, GET /theta-news/top (D8, D9)", () => {
     await publishedAgo(older, 60_000);
     const newest = await news({ headline: "Anden" });
     let top = (await get("/api/v1/theta-news/top", reader)).json().data;
-    expect(top.post?.id).toBe(newest);
-    expect(top.post.thetaNews.headline).toBe("Anden");
+    expect(top.post).toMatchObject({ id: newest, headline: "Anden" });
+    expect(Object.keys(top)).toEqual(["post"]);
 
     expect((await send("POST", "/api/v1/theta-news/seen", reader, { postId: newest })).statusCode).toBe(204);
     expect((await get("/api/v1/theta-news/top", reader)).json().data.post).toBeNull();
@@ -346,7 +269,7 @@ describe("the feed card, GET /theta-news/top (D8, D9)", () => {
     await news();
     const off = await send("PUT", "/api/v1/me/theta-news", reader, { inFeed: false });
     expect(off.json().data).toMatchObject({ inFeed: false });
-    expect((await get("/api/v1/theta-news/top", reader)).json().data).toEqual({ post: null, askPush: false });
+    expect((await get("/api/v1/theta-news/top", reader)).json().data).toEqual({ post: null });
   });
 
   it("shows nothing once the newest post is more than 7 days old", async () => {
@@ -356,19 +279,18 @@ describe("the feed card, GET /theta-news/top (D8, D9)", () => {
     expect((await get("/api/v1/theta-news/top", reader)).json().data.post).toBeNull();
   });
 
-  it("shows a newcomer no post from before they signed up, and the next one with the push question", async () => {
+  it("shows a newcomer no post from before they signed up, and the next one", async () => {
     const before = await news({ headline: "Før" });
     const newcomer = await createUser({ name: "Ny", email: `${randomUUID()}@example.org` });
     await verify(newcomer.id);
     cookies[newcomer.id] = await signIn(newcomer.id);
-    expect((await get("/api/v1/theta-news/top", newcomer)).json().data).toEqual({ post: null, askPush: false });
+    expect((await get("/api/v1/theta-news/top", newcomer)).json().data).toEqual({ post: null });
     // Somebody who was here already still gets it.
     expect((await get("/api/v1/theta-news/top", reader)).json().data.post?.id).toBe(before);
 
     const next = await news({ headline: "Efter" });
     const top = (await get("/api/v1/theta-news/top", newcomer)).json().data;
     expect(top.post?.id).toBe(next);
-    expect(top.askPush).toBe(true);
   });
 
   it("never shows a scheduled post, even to a site admin", async () => {
@@ -378,22 +300,17 @@ describe("the feed card, GET /theta-news/top (D8, D9)", () => {
   });
 });
 
-describe("the push answer (D10)", () => {
-  it("is not asked, then yes, then no", async () => {
-    await admin`DELETE FROM theta_news_readers`;
+describe("Notifikationer om nyheder (v2)", () => {
+  it("is on by default, then off, then on", async () => {
     await admin`UPDATE notification_preferences SET push_theta_news = NULL WHERE user_id = ${otherAdmin.id}`;
-    await news();
-    expect((await get("/api/v1/me/theta-news", otherAdmin)).json().data).toEqual({ push: null, inFeed: true });
-    expect((await get("/api/v1/theta-news/top", otherAdmin)).json().data.askPush).toBe(true);
-
-    const yes = await send("PUT", "/api/v1/me/theta-news", otherAdmin, { push: true });
-    expect(yes.json().data).toEqual({ push: true, inFeed: true });
-    expect((await get("/api/v1/theta-news/top", otherAdmin)).json().data.askPush).toBe(false);
+    expect((await get("/api/v1/me/theta-news", otherAdmin)).json().data).toEqual({ push: true, inFeed: true });
 
     const no = await send("PUT", "/api/v1/me/theta-news", otherAdmin, { push: false });
     expect(no.json().data).toEqual({ push: false, inFeed: true });
     expect((await get("/api/v1/me/theta-news", otherAdmin)).json().data.push).toBe(false);
-    expect((await get("/api/v1/theta-news/top", otherAdmin)).json().data.askPush).toBe(false);
+
+    const yes = await send("PUT", "/api/v1/me/theta-news", otherAdmin, { push: true });
+    expect(yes.json().data).toEqual({ push: true, inFeed: true });
 
     const bad = await send("PUT", "/api/v1/me/theta-news", otherAdmin, { push: null });
     expect(bad.statusCode).toBe(422);
@@ -401,13 +318,14 @@ describe("the push answer (D10)", () => {
 });
 
 describe("the publisher (D10, D11, D13)", () => {
-  it("pushes each due post once, to the members who said yes only, whatever their activity switch", async () => {
+  it("pushes each due post once, to everybody who has not turned it off, whatever their activity switch", async () => {
     // Everything earlier in the file is out already: start from nothing due.
     await runThetaNewsPublishJob();
     const yes = await createUser({ name: "Ja", email: `${randomUUID()}@example.org` });
     const no = await createUser({ name: "Nej", email: `${randomUUID()}@example.org` });
     const unasked = await createUser({ name: "Ved ikke", email: `${randomUUID()}@example.org` });
     cookies[yes.id] = await signIn(yes.id);
+    cookies[unasked.id] = await signIn(unasked.id);
     await admin`
       INSERT INTO notification_preferences (user_id, push_theta_news, push_activity, in_app_activity)
       VALUES (${yes.id}, true, false, false), (${no.id}, false, true, true)`;
@@ -427,7 +345,8 @@ describe("the publisher (D10, D11, D13)", () => {
     const recipients = rows.map((r) => Number(r.user_id));
     expect(recipients).toContain(yes.id);
     expect(recipients).not.toContain(no.id);
-    expect(recipients).not.toContain(unasked.id);
+    expect(recipients).toContain(unasked.id);
+    expect(rows.filter((r) => Number(r.user_id) === unasked.id)[0]!.in_bell).toBe(true);
     const mine = rows.filter((r) => Number(r.user_id) === yes.id);
     expect(mine).toHaveLength(1);
     expect(mine[0]!.data).toMatchObject({ text: "Nu er den her", href: `/om/nyheder/${due}` });
@@ -460,54 +379,17 @@ describe("the publisher (D10, D11, D13)", () => {
     expect(mail!.n).toBe(0);
 
     const audience = await get("/api/v1/theta-news/audience", siteAdmin);
-    expect(audience.json().data.pushCount).toBeGreaterThanOrEqual(1);
+    const [live] = await admin<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM users u
+        LEFT JOIN notification_preferences np ON np.user_id = u.id
+       WHERE u.deleted_at IS NULL AND NOT u.is_bot
+         AND (u.suspended_till IS NULL OR u.suspended_till <= now())
+         AND np.push_theta_news IS DISTINCT FROM false`;
+    expect(audience.json().data.pushCount).toBe(live!.n);
   });
 });
 
 describe("review round 1", () => {
-  it("gives a comment's author, a site admin and anybody else a comment's own `can` (D4 is the root's)", async () => {
-    const id = await news();
-    const made = await send("POST", `/api/v1/posts/${id}/comments`, reader, { bodyMarkdown: "Min kommentar" });
-    const commentId = made.json().data.id as number;
-    const canOf = async (who: SeededUser) => (await get(`/api/v1/posts/${commentId}`, who)).json().data.can;
-
-    expect(await canOf(reader)).toMatchObject({ edit: true, delete: true });
-    // A site admin is staff: may remove it, may not rewrite it.
-    expect(await canOf(otherAdmin)).toMatchObject({ edit: false, delete: true });
-    const third = await createUser({ name: "Tredje", email: `${randomUUID()}@example.org` });
-    await verify(third.id);
-    cookies[third.id] = await signIn(third.id);
-    expect(await canOf(third)).toMatchObject({ edit: false, delete: false });
-
-    // And what `can` says, the routes do.
-    expect((await send("PATCH", `/api/v1/posts/${commentId}`, reader, { bodyMarkdown: "Rettet" })).statusCode).toBe(200);
-    expect((await send("PATCH", `/api/v1/posts/${commentId}`, otherAdmin, { bodyMarkdown: "Nej" })).statusCode).toBe(403);
-  });
-
-  it("shows closed comments as closed in the previews of the list and the card", async () => {
-    await admin`DELETE FROM theta_news_readers`;
-    const id = await news({ headline: "Lukket tråd" });
-    await send("POST", `/api/v1/posts/${id}/comments`, reader, { bodyMarkdown: "Før lukning" });
-    const open = await news({ headline: "Åben tråd" });
-    await send("POST", `/api/v1/posts/${open}/comments`, reader, { bodyMarkdown: "Stadig åben" });
-    await publishedAgo(open, 60_000);
-    await send("PATCH", `/api/v1/theta-news/${id}`, siteAdmin, { commentsClosed: true });
-
-    type Card = { id: number; can: { comment: boolean }; comments: { can: { reply: boolean } }[] };
-    const list = (await get("/api/v1/theta-news", reader)).json().data as Card[];
-    const closedCard = list.find((c) => c.id === id)!;
-    expect(closedCard.can.comment).toBe(false);
-    expect(closedCard.comments[0]!.can.reply).toBe(false);
-    const openCard = list.find((c) => c.id === open)!;
-    expect(openCard.comments[0]!.can.reply).toBe(true);
-    // The list keeps its order: newest first.
-    expect(list.findIndex((c) => c.id === id)).toBeLessThan(list.findIndex((c) => c.id === open));
-
-    const top = (await get("/api/v1/theta-news/top", reader)).json().data as { post: Card | null };
-    expect(top.post?.id).toBe(id);
-    expect(top.post!.comments[0]!.can.reply).toBe(false);
-  });
-
   it("refuses a title or a poll on a Nyt post's edit", async () => {
     const id = await news();
     const titled = await send("PATCH", `/api/v1/posts/${id}`, siteAdmin, { title: "Titel" });
@@ -516,24 +398,6 @@ describe("review round 1", () => {
       polls: [{ name: "afstemning", options: ["Ja", "Nej"] }],
     });
     expect(polled.statusCode).toBe(422);
-  });
-
-  it("tells a comment's author when staff remove it, linking the post on the blog, and mails nothing", async () => {
-    const author = await createUser({ name: "Kommentator", email: `${randomUUID()}@example.org` });
-    await verify(author.id);
-    cookies[author.id] = await signIn(author.id);
-    const id = await news();
-    const made = await send("POST", `/api/v1/posts/${id}/comments`, author, { bodyMarkdown: "Upassende" });
-    const commentId = made.json().data.id as number;
-    expect((await send("DELETE", `/api/v1/posts/${commentId}`, otherAdmin)).statusCode).toBe(204);
-
-    const bell = (await get("/api/v1/notifications", author)).json().data as Record<string, any>[];
-    const row = bell.find((n) => n.notificationType === "post_rejected");
-    expect(row, JSON.stringify(bell)).toBeDefined();
-    expect(row!.href).toBe(`/om/nyheder/${id}`);
-    const [mailed] = await admin<{ n: number }[]>`
-      SELECT count(*)::int AS n FROM pending_notification_emails WHERE user_id = ${author.id}`;
-    expect(mailed!.n).toBe(0);
   });
 
   it("serves a published post's picture publicly and a scheduled post's to nobody signed out", async () => {
@@ -710,26 +574,8 @@ describe("review round 2", () => {
     expect(back.statusCode).toBe(403);
   });
 
-  it("serves no comment's picture to nobody signed out, and no held post's", async () => {
-    const id = await news();
-    const onComment = await picture(reader);
-    const said = await send("POST", `/api/v1/posts/${id}/comments`, reader, {
-      bodyMarkdown: "Med billede",
-      attachments: [{ uploadId: onComment }],
-    });
-    expect(said.statusCode, said.body).toBe(201);
-    const commentId = said.json().data.id as number;
-    // Staff hide it too: still nobody's signed out, and its author's signed in.
-    await admin`UPDATE posts SET hidden_at = now() WHERE id = ${commentId}`;
-
-    const signedOut = await get(`/api/v1/uploads/${onComment}/content`);
-    expect(signedOut.statusCode).toBe(404);
-    const author = await get(`/api/v1/uploads/${onComment}/content`, reader);
-    expect(author.statusCode).toBe(302);
-    // Not the public tier: a signed, private URL, never the immutable public one.
-    expect(String(author.headers.location)).toContain("sig=");
-
-    // A held root's pictures are not public either (OSO-931's rule).
+  it("serves no held post's picture to anybody signed out", async () => {
+    // A held root's pictures are not public (OSO-931's rule).
     const onHeld = await picture(siteAdmin);
     const held = await news({ attachments: [{ uploadId: onHeld }] });
     await admin`UPDATE posts SET hidden_at = now() WHERE id = ${held}`;

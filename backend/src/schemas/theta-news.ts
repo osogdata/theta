@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { THETA_NEWS_HEADLINE_MAX } from "../modules/theta-news/names.ts";
 import { entityId, timestamp } from "./common.ts";
-import { attachmentAltText, PostCardSchema } from "./posts.ts";
+import { attachmentAltText } from "./posts.ts";
 
 /**
  * "NYHEDER FRA THETA" (OSO-2326): the team's miniblog at `/om/nyheder`.
@@ -16,20 +16,16 @@ import { attachmentAltText, PostCardSchema } from "./posts.ts";
 export const ThetaNewsSettingsSchema = z
   .object({
     /**
-     * D10: the push answer. `null` = not asked yet (counts as no; the feed
-     * card asks), `true` = push and a bell row for each new post, `false` =
-     * neither. Never mailed.
+     * "Notifikationer om nyheder" (v2): a push and a bell row for each new
+     * article. ON unless the member turned it off. Never mailed.
      */
-    push: z.boolean().nullable(),
+    push: z.boolean(),
     /** D9: "Vis i mit feed". Off = never a feed card. Default on. */
     inFeed: z.boolean(),
   })
   .meta({ id: "ThetaNewsSettings" });
 
-/**
- * Each field given is written; absent ones stay. `push` takes `true` or
- * `false` only: an answer cannot be taken back to "not asked".
- */
+/** Each field given is written; absent ones stay. */
 export const UpdateThetaNewsSettingsBodySchema = z
   .strictObject({
     push: z.boolean().optional(),
@@ -37,24 +33,29 @@ export const UpdateThetaNewsSettingsBodySchema = z
   })
   .meta({ id: "UpdateThetaNewsSettings" });
 
-/** `GET /theta-news/top`: the feed card (D8) and the push question (D10). */
+/** The slim feed card's article (v2): "Nyt fra Theta: <headline> →". */
+export const ThetaNewsSlimSchema = z
+  .object({
+    id: entityId("post"),
+    headline: z.string(),
+    publishAt: timestamp(),
+  })
+  .meta({ id: "ThetaNewsSlim" });
+
+/** `GET /theta-news/top`: the slim feed card (D8, v2). */
 export const ThetaNewsTopSchema = z
   .object({
     /**
-     * The newest published post, or `null`: when "Vis i mit feed" is off,
-     * when the member has seen it (`POST /theta-news/seen`), or when it came
-     * out more than 7 days ago. A newer post brings a card back.
+     * The newest published article, or `null`: when "Vis i mit feed" is off,
+     * when the member opened it or closed the card (`POST /theta-news/seen`),
+     * when it came out more than 7 days ago, or before they signed up. A newer
+     * article brings a card back.
      */
-    post: PostCardSchema.nullable(),
-    /**
-     * Ask "Få en notifikation, når vi skriver nyt?" on the card: the member
-     * has not answered (`push` is `null`) and there is a card to ask on.
-     */
-    askPush: z.boolean(),
+    post: ThetaNewsSlimSchema.nullable(),
   })
   .meta({ id: "ThetaNewsTop" });
 
-/** `POST /theta-news/seen`: the card for this post was on screen, or its page opened. */
+/** `POST /theta-news/seen`: the article was opened, or its feed card closed with ×. */
 export const ThetaNewsSeenBodySchema = z
   .strictObject({ postId: entityId("post") })
   .meta({ id: "ThetaNewsSeen" });
@@ -81,8 +82,6 @@ export const CreateThetaNewsBodySchema = z
       .optional(),
     /** D13: absent or in the past = "Udgiv nu"; in the future = scheduled. */
     publishAt: timestamp().optional(),
-    /** D5: "luk for kommentarer". Default false. */
-    commentsClosed: z.boolean().optional(),
     dismissedLinkPreviewUrl: z.string().max(2048).nullish(),
   })
   .meta({ id: "CreateThetaNews" });
@@ -96,7 +95,6 @@ export const UpdateThetaNewsBodySchema = z
   .strictObject({
     headline: headline().optional(),
     publishAt: timestamp().optional(),
-    commentsClosed: z.boolean().optional(),
   })
   .meta({ id: "UpdateThetaNews" });
 

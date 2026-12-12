@@ -23978,8 +23978,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Kortet øverst i feedet: det nyeste opslag fra Theta.
-         * @description The feed card (D8), never inside `/feed`: the newest published post, or `post: null` when the member turned "Vis i mit feed" off, has seen it (`POST /theta-news/seen`), it came out more than 7 days ago, or before the member signed up. A newer post brings a card back. `askPush` (D10): the member has not answered the push question and there is a card to ask it on.
+         * Det smalle kort øverst i feedet: "Nyt fra Theta: <overskrift> →".
+         * @description The slim feed card (D8, v2), never inside `/feed`: the newest published article, or `post: null` when the member turned "Vis i mit feed" off, opened it or closed the card (`POST /theta-news/seen`), it came out more than 7 days ago, or before the member signed up. A newer article brings a card back.
          */
         get: {
             parameters: {
@@ -55457,14 +55457,12 @@ export interface components {
             }[];
             /** Format: date-time */
             publishAt?: string;
-            commentsClosed?: boolean;
             dismissedLinkPreviewUrl?: string | null;
         };
         UpdateThetaNewsInput: {
             headline?: string;
             /** Format: date-time */
             publishAt?: string;
-            commentsClosed?: boolean;
         };
         CreateFlagInput: {
             reason?: string | null;
@@ -57861,12 +57859,17 @@ export interface components {
             };
         };
         ThetaNewsSettings: {
-            push: boolean | null;
+            push: boolean;
             inFeed: boolean;
         };
+        ThetaNewsSlim: {
+            id: EntityId<"post">;
+            headline: string;
+            /** Format: date-time */
+            publishAt: string;
+        };
         ThetaNewsTop: {
-            post: components["schemas"]["PostCard"] | null;
-            askPush: boolean;
+            post: components["schemas"]["ThetaNewsSlim"] | null;
         };
         ThetaNewsAudience: {
             pushCount: number;

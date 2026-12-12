@@ -106,7 +106,7 @@ Getting builds to test users: [docs/test-users.md](docs/test-users.md).
 | `src/push.ts` | Permission, the Expo push token, tapped-notification paths |
 | `src/dm/` | The native Beskeder tab (OSO-758) — design in [docs/native-dms.md](docs/native-dms.md) |
 | `src/notifications/` | The native Notifikationer tab root (OSO-803): the list, its polling and mark-read hooks, fixtures |
-| `src/thetaNews/` | Nyheder fra Theta (OSO-2326): the blog's screen (`/om/nyheder`), its card at the top of the feed with the push question, and the two switches it shares with Notifikationer; a post on it is the post screen |
+| `src/thetaNews/` | Nyheder fra Theta (OSO-2326): the index screen (`/om/nyheder`), the slim card at the top of the feed, and the two switches it shares with Notifikationer; an article (`/om/nyheder/N`) is the web's page |
 | `src/experiments/` | Features on trial with a few people, one folder each with a README listing its touch points (the web's `next-app/experiments/` shape): `news/`, the feed's Nyheder tab (OSO-1075) |
 
 - **The app owns the session** (`src/auth/`, OSO-778): a native login screen

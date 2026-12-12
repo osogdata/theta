@@ -5,6 +5,8 @@ const da = {
   /** DELETE /posts/{id} on a Nyt post: it has its own address. */
   managedOnNews: "Opslag i Nyheder fra Theta slettes på siden Nyheder fra Theta.",
   commentsClosed: "Der er lukket for kommentarer på dette opslag.",
+  noComments: "Man kan ikke kommentere en nyhed fra Theta.",
+  noReactions: "Man kan ikke reagere på en nyhed fra Theta.",
   headlineMissing: "Skriv en overskrift.",
   headlineTooLong: (max: number) => `Overskriften må højst være ${max} tegn.`,
   alreadyPublished: "Opslaget er udgivet, så tidspunktet kan ikke ændres.",
@@ -18,6 +20,8 @@ export default defineMessages({
   en: {
     managedOnNews: "Posts in News from Theta are deleted on the News from Theta page.",
     commentsClosed: "Comments are closed on this post.",
+    noComments: "News from Theta can't be commented on.",
+    noReactions: "News from Theta can't be reacted to.",
     headlineMissing: "Write a headline.",
     headlineTooLong: (max: number) => `The headline can be at most ${max} characters.`,
     alreadyPublished: "The post is published, so its time can't be changed.",
@@ -29,6 +33,8 @@ export default defineMessages({
   klPending: [
     "managedOnNews",
     "commentsClosed",
+    "noComments",
+    "noReactions",
     "headlineMissing",
     "headlineTooLong",
     "alreadyPublished",

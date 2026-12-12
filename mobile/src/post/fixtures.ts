@@ -647,23 +647,22 @@ const grouplessPosts = [
 for (const x of grouplessPosts) Object.assign(x, { permalink: `/begivenheder/${GROUPLESS_EVENT_ID}/opslag/${x.id}`, discussionEvent: { id: GROUPLESS_EVENT_ID, groupless: true } });
 
 /**
- * OSO-2326: NYHEDER FRA THETA, the team's blog. Its posts are filed under the
- * server's hidden system group, which nothing may open or ask for; the blog
- * stands in for it (`thetaNews`, `/om/nyheder/N`). Nobody is a member: taking
- * part is signed in, reports go to Theta alone. The newest one is the feed's
- * card, asking about push until answered. Made last so no id moves (the
- * notification fixture's `theta_news` opens the newest, 3037).
+ * OSO-2326: NYHEDER FRA THETA, the team's articles. Filed under the server's
+ * hidden system group, which nothing may open or ask for; an article is the
+ * web's page (`thetaNews`, `/om/nyheder/N`). No comments, no reactions. The
+ * newest is the feed's slim card until opened or closed. Made last so no id
+ * moves (the notification fixture's `theta_news` opens the newest, 3037).
  */
 const NEWS_GROUP: GroupSummary = { id: eid<"group">(991), slug: "nyheder-fra-theta", name: "Nyheder fra Theta" };
-const reader = { ...member, flag: false };
-const newsMeta = (headline: string, minAgo: number, commentsClosed = false) => ({ headline, publishAt: ago(minAgo), published: true, commentsClosed, canManage: false });
+const reader = { ...member, flag: false, comment: false, react: false };
+const newsMeta = (headline: string, minAgo: number) => ({ headline, publishAt: ago(minAgo), published: true, commentsClosed: false, canManage: false });
 const newsPosts = [
-  testCase(post(NEWS_GROUP, PETER, 60 * 24 * 9, [p("Fra i dag står de ændringer, vi laver, på en side for sig. Der er link til den nederst på Nyheder fra Theta.")], { can: { ...reader, comment: false }, thetaNews: newsMeta("Alle ændringer har fået deres egen side", 60 * 24 * 9, true) })),
-  testCase(post(NEWS_GROUP, MAJA, 90, [p("Nu kan vi fortælle jer om det, vi arbejder på, her i appen. Skriv gerne en kommentar, hvis I har spørgsmål."), p("Vil du have besked, når vi skriver nyt? Slå det til øverst på siden.")], { can: reader, attachments: [image("theta-nyt", 1200, 800)], reactions: reactions(["❤️", 12], ["👍", 4]), thetaNews: newsMeta("Velkommen til Nyheder fra Theta", 90) })),
+  testCase(post(NEWS_GROUP, PETER, 60 * 24 * 9, [p("Fra i dag står de ændringer, vi laver, på en side for sig. Der er link til den nederst på Nyheder fra Theta.")], { can: reader, thetaNews: newsMeta("Alle ændringer har fået deres egen side", 60 * 24 * 9) })),
+  testCase(post(NEWS_GROUP, MAJA, 90, [p("Nu kan vi fortælle jer om det, vi arbejder på, her i appen."), p("Vil du ikke have besked, når vi skriver nyt? Slå det fra øverst på siden.")], { can: reader, attachments: [image("theta-nyt", 1200, 800)], thetaNews: newsMeta("Velkommen til Nyheder fra Theta", 90) })),
 ];
 for (const x of newsPosts) x.permalink = `/om/nyheder/${x.id}`;
 newsPosts.reverse(); // newest first, as the server lists them
-const newsState: { push: boolean | null; inFeed: boolean; seen: number | null } = { push: null, inFeed: true, seen: null };
+const newsState: { push: boolean; inFeed: boolean; seen: number | null } = { push: true, inFeed: true, seen: null };
 
 export const PREFS: NotificationPreferences = {
   pushActivity: true, pushReactions: true, pushMentions: true, pushGroups: true, pushEvents: true, pushModeration: true, pushMessages: true, pushPosts: true, pushInvites: true,
@@ -971,7 +970,7 @@ export function handlePostRequest({ method, path, query, body }: ApiRequest): Ap
   if (method === "GET" && path === "/theta-news") return ok(newsPosts, { page: {} });
   if (method === "GET" && path === "/theta-news/top") {
     const top = newsState.inFeed && newsState.seen !== newsPosts[0].id ? newsPosts[0] : null;
-    return ok({ post: top, askPush: !!top && newsState.push === null });
+    return ok({ post: top && { id: top.id, headline: top.thetaNews!.headline, publishAt: top.thetaNews!.publishAt } });
   }
   if (method === "POST" && path === "/theta-news/seen") {
     newsState.seen = Number(b.postId);

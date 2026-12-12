@@ -3287,9 +3287,6 @@
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
           },
-          "commentsClosed": {
-            "type": "boolean"
-          },
           "dismissedLinkPreviewUrl": {
             "anyOf": [
               {
@@ -3320,9 +3317,6 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
-          },
-          "commentsClosed": {
-            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -17252,14 +17246,7 @@
         "type": "object",
         "properties": {
           "push": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "type": "boolean"
           },
           "inFeed": {
             "type": "boolean"
@@ -17271,26 +17258,47 @@
         ],
         "additionalProperties": false
       },
+      "ThetaNewsSlim": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "x-theta-entity": "post"
+          },
+          "headline": {
+            "type": "string"
+          },
+          "publishAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "id",
+          "headline",
+          "publishAt"
+        ],
+        "additionalProperties": false
+      },
       "ThetaNewsTop": {
         "type": "object",
         "properties": {
           "post": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/PostCard"
+                "$ref": "#/components/schemas/ThetaNewsSlim"
               },
               {
                 "type": "null"
               }
             ]
-          },
-          "askPush": {
-            "type": "boolean"
           }
         },
         "required": [
-          "post",
-          "askPush"
+          "post"
         ],
         "additionalProperties": false
       },
@@ -49932,8 +49940,8 @@
     },
     "/theta-news/top": {
       "get": {
-        "summary": "Kortet øverst i feedet: det nyeste opslag fra Theta.",
-        "description": "The feed card (D8), never inside `/feed`: the newest published post, or `post: null` when the member turned \"Vis i mit feed\" off, has seen it (`POST /theta-news/seen`), it came out more than 7 days ago, or before the member signed up. A newer post brings a card back. `askPush` (D10): the member has not answered the push question and there is a card to ask it on.",
+        "summary": "Det smalle kort øverst i feedet: \"Nyt fra Theta: <overskrift> →\".",
+        "description": "The slim feed card (D8, v2), never inside `/feed`: the newest published article, or `post: null` when the member turned \"Vis i mit feed\" off, opened it or closed the card (`POST /theta-news/seen`), it came out more than 7 days ago, or before the member signed up. A newer article brings a card back.",
         "x-theta-visibility": "authenticated",
         "x-theta-tier": "stable",
         "responses": {

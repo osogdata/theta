@@ -69,34 +69,32 @@ export async function thetaNewsRoutes(app: FastifyInstance): Promise<void> {
     method: "GET",
     url: "/theta-news/top",
     visibility: AUTHENTICATED,
-    summary: "Kortet øverst i feedet: det nyeste opslag fra Theta.",
+    summary: "Det smalle kort øverst i feedet: \"Nyt fra Theta: <overskrift> →\".",
     description:
-      "The feed card (D8), never inside `/feed`: the newest published post, " +
-      "or `post: null` when the member turned \"Vis i mit feed\" off, has " +
-      "seen it (`POST /theta-news/seen`), it came out more than 7 days " +
-      "ago, or before the member signed up. A newer post brings a card back. `askPush` (D10): the member has " +
-      "not answered the push question and there is a card to ask it on.",
+      "The slim feed card (D8, v2), never inside `/feed`: the newest published " +
+      "article, or `post: null` when the member turned \"Vis i mit feed\" off, " +
+      "opened it or closed the card (`POST /theta-news/seen`), it came out more " +
+      "than 7 days ago, or before the member signed up. A newer article brings " +
+      "a card back.",
     response: { data: ThetaNewsTopSchema },
     handler: async (request) => {
       const user = request.optionalUser();
       if (!user) throw new Problem("unauthenticated");
       const top = await request.data(async (ctx) => {
+        const none = { post: null };
         const state = await thetaNewsRepo.readerState(ctx, user.id);
-        if (!state.inFeed) return { post: null, askPush: false };
+        if (!state.inFeed) return none;
         const newest = await thetaNewsRepo.newestPublished(ctx);
-        if (!newest) return { post: null, askPush: false };
-        if (Date.now() - newest.publishAt.getTime() > CARD_WINDOW_MS) return { post: null, askPush: false };
+        if (!newest) return none;
+        if (Date.now() - newest.publishAt.getTime() > CARD_WINDOW_MS) return none;
         // A newcomer's first screen is their welcome, not news from before
-        // they came: the next post is their first card (and push question).
-        if (state.signedUpAt && state.signedUpAt.getTime() > newest.publishAt.getTime()) {
-          return { post: null, askPush: false };
-        }
-        if (state.seenAt && state.seenAt.getTime() >= newest.publishAt.getTime()) {
-          return { post: null, askPush: false };
-        }
+        // they came: the next article is their first card.
+        if (state.signedUpAt && state.signedUpAt.getTime() > newest.publishAt.getTime()) return none;
+        if (state.seenAt && state.seenAt.getTime() >= newest.publishAt.getTime()) return none;
+        // Read through the card, so the read rule (D7) and the public id hold.
         const [card] = await thetaNewsCards(ctx, [newest.postId]);
-        if (!card) return { post: null, askPush: false };
-        return { post: card, askPush: state.push === null };
+        if (!card?.thetaNews) return none;
+        return { post: { id: card.id, headline: card.thetaNews.headline, publishAt: card.thetaNews.publishAt } };
       });
       return ok(top);
     },
@@ -242,7 +240,6 @@ export async function thetaNewsRoutes(app: FastifyInstance): Promise<void> {
         await thetaNewsRepo.updateThetaNewsPost(ctx, postId, {
           ...(body.headline !== undefined ? { headline: body.headline } : {}),
           ...(publishAt ? { publishAt } : {}),
-          ...(body.commentsClosed !== undefined ? { commentsClosed: body.commentsClosed } : {}),
         });
         const [updated] = await thetaNewsCards(ctx, [postId]);
         if (!updated) throw new Problem("internalError");

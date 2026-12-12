@@ -8,7 +8,6 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Checkbox } from "@/components/ui/Checkbox";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
@@ -63,11 +62,11 @@ function hasPassed(at: string): boolean {
 }
 
 /**
- * THE SITE ADMINS' COMPOSER (OSO-2326, D3, D5, D13): a headline, the body as
- * any post's (the post composer's text box and pictures, under the blog's own
- * upload scope), "Luk for kommentarer", and now or a chosen time. A preview
- * of the card under it, and a confirm that says who it goes to: "Udgiv og
- * send til N", N being the members who said yes to the push right now.
+ * THE SITE ADMINS' COMPOSER (OSO-2326, D3, D13): a headline, the body as any
+ * post's (the post composer's text box and pictures, under the blog's own
+ * upload scope), and now or a chosen time. A preview under it, and a confirm
+ * that says who it goes to: "Udgiv og send til N", N being the members whose
+ * "Notifikationer om nyheder" is on right now.
  *
  * The headline and text are drafts as every composer's are (`useDraft`):
  * they survive a trip to another page until the post goes out.
@@ -82,7 +81,6 @@ export function ThetaNewsComposer() {
   const setHeadline = headlineDraft.setValue;
   const body = bodyDraft.value;
   const setBody = bodyDraft.setValue;
-  const [closed, setClosed] = useState(false);
   const [when, setWhen] = useState<When>("now");
   const [at, setAt] = useState("");
   const [tried, setTried] = useState(false);
@@ -127,7 +125,6 @@ export function ThetaNewsComposer() {
         headline: headline.trim(),
         bodyMarkdown: editor.current?.getRaw() ?? body,
         attachments: files.uploadIds,
-        commentsClosed: closed,
         ...(when === "later" ? { publishAt: new Date(at).toISOString() } : {}),
       },
       {
@@ -136,7 +133,6 @@ export function ThetaNewsComposer() {
           setDone(when === "later" ? t.scheduled(whenText) : t.published);
           headlineDraft.clear();
           bodyDraft.clear();
-          setClosed(false);
           setWhen("now");
           setAt("");
           setTried(false);
@@ -221,8 +217,6 @@ export function ThetaNewsComposer() {
           )}
         </div>
 
-        <Checkbox label={t.closeComments} checked={closed} onChange={(e) => setClosed(e.target.checked)} />
-
         <div className="space-y-2">
           <Segmented
             label={t.when}
@@ -280,7 +274,6 @@ export function ThetaNewsComposer() {
                   )}
                 </div>
               )}
-              {closed && <p className="mt-2 text-sm text-muted-foreground">{t.commentsClosed}</p>}
             </div>
           </div>
         </section>

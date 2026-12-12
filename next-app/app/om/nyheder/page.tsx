@@ -12,9 +12,9 @@ import { ABOUT_COLUMN_CLASS } from "../aboutColumn";
 import { ThetaNewsBlog } from "./ThetaNewsBlog";
 
 /**
- * "NYHEDER FRA THETA" (OSO-2326, D1): the team's blog, public like the rest
- * of `/om` (D7). Signed in, the member's two switches at the top (D12); a
- * site admin also gets the composer (D13); then the posts as cards, and the
+ * "NYHEDER FRA THETA" (OSO-2326): the team's articles, public like the rest
+ * of `/om` (D7). Signed in, the member's two switches at the top; a site
+ * admin also gets the composer (D13); then the index of articles, and the
  * changelog that used to be this page, "Alle ændringer", at the bottom.
  *
  * DANISH, ALWAYS, for crawlers (`metadata`), as on /om; the tab title is the

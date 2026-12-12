@@ -188,9 +188,8 @@ export function postCapabilities(
 ): PostCapabilities {
   const can = groupPostCapabilities(post, viewer);
   if (!viewer.thetaNews) return can;
-  // OSO-2326 (D5): closed comments take no comment and no reply, at any depth.
-  const closed = post.commentsClosed === true || viewer.thetaNews.commentsClosed;
-  const open = { ...can, comment: can.comment && !closed };
+  // OSO-2326 (v2): an article from Theta takes no comment and no reaction.
+  const open = { ...can, comment: false, react: false };
   // A comment under a Nyt post is its author's, as anywhere (edit, delete),
   // and staff's to remove (`canModerate`).
   if (!post.thetaNewsRoot) return open;
@@ -412,7 +411,7 @@ export function commentCapabilities(
     // where a held comment's `can` block is actually rendered.
     react: participates(viewer) && !comment.isHidden,
     // OSO-2326 (D5): a Nyt post's closed comments take no more replies.
-    reply: participates(viewer) && !viewer.thetaNews?.commentsClosed,
+    reply: participates(viewer) && !viewer.thetaNews,
     // A COMMENT IS FLAGGABLE on exactly the same terms — `findFlaggablePost`
     // has never restricted reporting to root posts and
     // `moderation_flags.post_id` is any post — so the fourth arm is here too.

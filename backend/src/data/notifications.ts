@@ -359,7 +359,7 @@ const preferenceColumns = {
   pushMessages: notificationPreferences.pushMessages,
   pushPosts: notificationPreferences.pushPosts,
   pushInvites: notificationPreferences.pushInvites,
-  pushThetaNews: sql<boolean>`COALESCE(${notificationPreferences.pushThetaNews}, false)`,
+  pushThetaNews: sql<boolean>`COALESCE(${notificationPreferences.pushThetaNews}, true)`,
   inAppActivity: notificationPreferences.inAppActivity,
   inAppReactions: notificationPreferences.inAppReactions,
   inAppMentions: notificationPreferences.inAppMentions,

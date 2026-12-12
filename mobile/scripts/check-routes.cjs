@@ -345,19 +345,17 @@ assert.strictEqual(r.nativeRouteFor("/velkommen"), "/velkommen");
 // Ofte stillede spørgsmål (OSO-1989) is native; the rest of Om Theta stays web.
 assert.strictEqual(r.nativeRouteFor("/om/greatest-feedback"), "/om/greatest-feedback");
 assert.strictEqual(r.nativeRouteFor("/om"), null);
-// Nyheder fra Theta (OSO-2326) is native: the blog, and a post on it the post screen; the changelog stays web,
-// and so does an old link to a day of it (`#YYYY-MM-DD`), which the web forwards to the changelog.
+// Nyheder fra Theta (OSO-2326): the index is native; an article is the web's page (a web screen), and so are
+// the changelog and an old link to a day of it (`#YYYY-MM-DD`), which the web forwards to the changelog.
 eq(r.nativeRouteFor("/om/nyheder"), "/om/nyheder");
 eq(r.nativeRouteFor("/om/nyheder/"), "/om/nyheder");
 eq(r.nativeRouteFor("/om/nyheder#2026-05-04"), null);
-eq(r.nativeRouteFor("/om/nyheder/12"), "/opslag/12");
-eq(r.nativeRouteFor("/om/nyheder/12?fokus=1#kommentar-4"), "/opslag/12?kommentar=4&fokus=1");
+eq(r.nativeRouteFor("/om/nyheder/12"), null);
 eq(r.nativeRouteFor("/om/nyheder/changelog"), null);
 eq(r.nativeRouteFor("/om/nyheder/changelog#2026-05-04"), null);
 eq(r.hrefFor("/om/nyheder"), "/(tabs)/(feed)/om/nyheder");
-eq(r.hrefFor("/om/nyheder/12"), "/(tabs)/(feed)/opslag/12");
-eq(r.targetFor("/om/nyheder/12", { tab: "notifikationer" }), { kind: "push", tab: "notifikationer", route: "/opslag/12" });
-assert(same("/om/nyheder/12", "/opslag/12"));
+eq(r.hrefFor("/om/nyheder/12"), "/(tabs)/(feed)/web?path=%2Fom%2Fnyheder%2F12");
+eq(r.targetFor("/om/nyheder/12", { tab: "notifikationer" }), { kind: "push", tab: "notifikationer", route: "/web?path=%2Fom%2Fnyheder%2F12" });
 assert(fs.existsSync("app/(tabs)/(feed,grupper,begivenheder,notifikationer,profil)/om/nyheder/index.tsx"), "the blog's route file");
 // "Inviter til Theta" is the web's alone (2026-12-08): Native opens the web page.
 assert.strictEqual(r.nativeRouteFor("/inviter"), null);
@@ -474,8 +472,7 @@ eq(posted.map((m) => m.type + " " + m.path), ["route /grupper/haven", "open /ops
   assert(/<PageHeader back /.test(src("src/events/EventScreen.tsx")), "EventScreen: the pop-in header's ‹");
   assert(!/<GroupHeader\b[^\n]*\sback\b/.test(src("src/screens/PostScreen.tsx")), "a post's join card has its bar's ‹, not a round one");
   assert(/headerTitle: g\s*\?\s*\(\) => <GroupBarTitle/.test(src("src/screens/PostScreen.tsx")), "the post screen's bar title is its group");
-  assert(/const g = eventPost \|\| news \? undefined/.test(src("src/screens/PostScreen.tsx")), "an event's post, and a Nyheder fra Theta post, show no group in the bar");
-  assert(/<BarTitle name=\{tn\.title\}/.test(src("src/screens/PostScreen.tsx")), "a Nyheder fra Theta post's bar title is the blog (OSO-2326)");
+  assert(/const g = eventPost \? undefined/.test(src("src/screens/PostScreen.tsx")), "an event's post shows no group in the bar");
   assert(!/showGroup/.test(src("src/screens/PostScreen.tsx")), "the post screen has one band on top: no group tab under the bar");
   // Until the page is there (loading, failed, not found) there is no cover: the stack's bar keeps its "‹".
   assert(/headerShown: !loaded/.test(src("src/screens/GroupScreen.tsx")), "GroupScreen: the bar's ‹ until the group is there");

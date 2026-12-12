@@ -145,8 +145,8 @@ export const DEFAULT_PREFERENCES: PreferenceValues = Object.freeze({
   pushPosts: false,
   /** "<name> kom på Theta via dit link" — on, like the other kinds (drizzle/0087). */
   pushInvites: true,
-  /** Not asked counts as no (D10): `notification_preferences.push_theta_news` is null. */
-  pushThetaNews: false,
+  /** On unless turned off (v2): `notification_preferences.push_theta_news` null counts as yes. */
+  pushThetaNews: true,
   /** The bell's switches restate push's defaults (drizzle/0144): on, posts off. */
   inAppActivity: true,
   inAppReactions: true,
