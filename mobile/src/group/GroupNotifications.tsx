@@ -48,7 +48,7 @@ export function GroupNotificationsBody({
 }: {
   group: { id: number; slug: string };
   channels?: boolean;
-  /** The group card's: "Skal gruppen med i dit feed?" too, above Nulstil. */
+  /** The group card's: "Skal gruppen med i dit feed?" too, first of all. */
   feed?: Group;
 }) {
   const t = useTheme();
@@ -101,7 +101,10 @@ export function GroupNotificationsBody({
   }
   return (
     <>
-      {/* The two questions in sentence case, not as the list's uppercase
+      {/* First, as on the web: whether the group is in the feed at all is the
+          bigger choice, and it should not wait below the fold. */}
+      {feed && <FeedSwitch group={feed} />}
+      {/* The questions in sentence case, not as the list's uppercase
           section titles: they are questions the reader answers. */}
       <Question>{tm.whenQuestion}</Question>
       {/* All four off says so in words, not only in four switch positions. */}
@@ -129,7 +132,6 @@ export function GroupNotificationsBody({
             ))}
           </Section>
         ))}
-      {feed && <FeedSwitch group={feed} />}
       {stored?.can.remove && (
         <Section>
           <ButtonRow label={tm.reset} onPress={() => save(INHERIT)} />

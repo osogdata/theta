@@ -297,6 +297,18 @@ describe("the group header's notification bell", () => {
     expect(feed.getAttribute("aria-checked")).toBe("false");
   });
 
+  it("asks the feed question first, before the notification switches", () => {
+    render(<GroupNotificationBell groupId={42} groupSlug="nabohaven" hiddenFromFeed={false} />);
+    fireEvent.click(screen.getByRole("button", { name: BELL }));
+    // First in the panel: the panel is capped to the room below the bell, and
+    // on a laptop its bottom is below the fold.
+    const [first, ...rest] = screen.getAllByRole("switch");
+    expect(rest.length).toBeGreaterThan(0);
+    expect(first).toBe(
+      screen.getByRole("switch", { name: "Ja, vis opslag fra gruppen i mit feed" }),
+    );
+  });
+
   it("shows a hidden group's switch off, and no feed question where none was given", () => {
     render(<GroupNotificationBell groupId={42} groupSlug="nabohaven" hiddenFromFeed />);
     fireEvent.click(screen.getByRole("button", { name: BELL }));

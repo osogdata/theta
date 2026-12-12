@@ -326,7 +326,7 @@ export function GroupNotificationSettings({
   disabled?: boolean;
   /** Distinguishes the two surfaces' `aria-describedby` ids on one page. */
   idPrefix?: string;
-  /** The bell's "Skal gruppen med i dit feed?" (`GroupFeedSwitch`), above Nulstil. */
+  /** The bell's "Skal gruppen med i dit feed?" (`GroupFeedSwitch`), first of all. */
   feed?: ReactNode;
 }) {
   const t = useT(m);
@@ -335,7 +335,15 @@ export function GroupNotificationSettings({
 
   return (
     <div className="space-y-4">
-      <div role="group" aria-labelledby={`${idPrefix}-when`}>
+      {/* First: whether the group is in the feed at all is the bigger choice,
+          and the bell's panel is capped to the room below the bell, so its
+          bottom is what a laptop has to scroll to. */}
+      {feed}
+      <div
+        role="group"
+        aria-labelledby={`${idPrefix}-when`}
+        className={feed ? "border-t border-border pt-3" : undefined}
+      >
         {/* Smaller and grey, with room under it: a heading over the
             rows, not one more row in the same type as the switch labels. */}
         <p id={`${idPrefix}-when`} className="text-xs font-normal text-muted-foreground mb-1">
@@ -384,7 +392,6 @@ export function GroupNotificationSettings({
         />
       </div>
 
-      {feed}
 
       {onReset && (
         <button
@@ -419,7 +426,7 @@ export function GroupFeedSwitch({
   // The new position at once, until the group document has the answer.
   const [pending, setPending] = useState<boolean | null>(null);
   return (
-    <div role="group" aria-labelledby={`${idPrefix}-feed`} className="border-t border-border pt-3">
+    <div role="group" aria-labelledby={`${idPrefix}-feed`}>
       <p id={`${idPrefix}-feed`} className="text-xs font-normal text-muted-foreground mb-1">
         {t.feedQuestion}
       </p>
