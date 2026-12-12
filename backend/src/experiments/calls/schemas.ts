@@ -150,9 +150,10 @@ export const AdminCallsQuerySchema = z.strictObject({
 const AdminCallSeatSchema = z
   .object({
     /**
-     * The seat's number within this call, from 1; 1 is the caller. In place
-     * of a name or a user id (OSO-2335): it tells the seats of one call apart
-     * and joins to nothing outside it.
+     * The seat's number within this call, in place of a name or a user id
+     * (OSO-2335). 1 is the caller and nobody else: a call whose caller's
+     * account is gone starts at 2. A number names nobody, but the same pair
+     * keeps the same numbers from call to call.
      */
     seat: z.number().int().min(1),
     state: CallParticipantState,

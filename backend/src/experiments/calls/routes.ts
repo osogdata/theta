@@ -594,7 +594,7 @@ export async function callRoutes(app: FastifyInstance): Promise<void> {
       "calls first, each with every seat, what its client reported at leave " +
       "(`CallStats`, with the event log since 1.0.14) and its feedback, to " +
       "diagnose a failed call afterwards. A seat is a number within its call " +
-      "(1 is the caller), never a name or a user id. `?before=` takes `next` from the " +
+      "(1 is the caller, and missing when the caller's account is gone), never a name or a user id. `?before=` takes `next` from the " +
       "previous page; `?limit=` is 1 to 100, 50 by default.",
     schema: { querystring: AdminCallsQuerySchema },
     response: { data: AdminCallsPageSchema },

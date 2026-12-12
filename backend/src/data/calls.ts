@@ -486,9 +486,10 @@ export interface AdminCallRow {
  *
  * NO NAMES, NO USER IDS (OSO-2335). The page is for call quality, and a list
  * of who rang whom in private conversations is not. Each seat is numbered
- * within its call (1 is the caller, the rest in a fixed order), so the seats
- * of one call can be told apart and nothing joins one to an account or to
- * a seat in another call. `users` is not read at all.
+ * within its call: 1 is the caller, and only the caller (a caller whose
+ * account is gone leaves no seat, so the call starts at 2); the rest from 2 in
+ * user-id order. A number names nobody, but it is not unlinkable: the same
+ * pair keeps the same numbers from call to call. `users` is not read at all.
  */
 export async function listCallsForAdmin(
   ctx: DataContext,
@@ -501,10 +502,10 @@ export async function listCallsForAdmin(
   const rows = await ctx.tx.execute<Record<string, unknown>>(sql`
     SELECT c.id, c.kind, c.media, c.state, c.end_reason, c.created_at, c.answered_at, c.ended_at,
            COALESCE((SELECT json_agg(json_build_object(
-                               'state', p.state,
+                               'caller', p.user_id = c.created_by, 'state', p.state,
                                'joinedAt', p.joined_at, 'leftAt', p.left_at, 'stats', p.stats,
                                'feedback', p.feedback, 'feedbackAt', p.feedback_at)
-                             ORDER BY p.user_id IS NOT DISTINCT FROM c.created_by DESC, p.user_id)
+                             ORDER BY p.user_id)
                        FROM call_participants p
                       WHERE p.call_id = c.id), '[]'::json) AS participants
       FROM calls c
@@ -522,26 +523,34 @@ export async function listCallsForAdmin(
     createdAt: new Date(r.created_at as string),
     answeredAt: dateOrNull(r.answered_at),
     endedAt: dateOrNull(r.ended_at),
-    participants: (
-      (typeof r.participants === "string" ? JSON.parse(r.participants) : r.participants) as {
-        state: CallParticipantState;
-        joinedAt: string | null;
-        leftAt: string | null;
-        stats: CallStats | null;
-        feedback: CallFeedback | null;
-        feedbackAt: string | null;
-      }[]
-    ).map((p, i) => ({
-      seat: i + 1,
+    participants: adminSeats(r.participants),
+  }));
+  return { calls, next: all.length > opts.limit ? (calls.at(-1)?.id ?? null) : null };
+}
+
+/** The seats as `listCallsForAdmin` numbers them: the caller 1, the rest from 2 in the SQL's order. */
+function adminSeats(raw: unknown): AdminCallRow["participants"] {
+  const rows = (typeof raw === "string" ? JSON.parse(raw) : raw) as {
+    caller: boolean | null;
+    state: CallParticipantState;
+    joinedAt: string | null;
+    leftAt: string | null;
+    stats: CallStats | null;
+    feedback: CallFeedback | null;
+    feedbackAt: string | null;
+  }[];
+  let next = 2;
+  return rows
+    .map((p) => ({
+      seat: p.caller ? 1 : next++,
       state: p.state,
       joinedAt: dateOrNull(p.joinedAt),
       leftAt: dateOrNull(p.leftAt),
       stats: p.stats ?? null,
       feedback: p.feedback ?? null,
       feedbackAt: dateOrNull(p.feedbackAt),
-    })),
-  }));
-  return { calls, next: all.length > opts.limit ? (calls.at(-1)?.id ?? null) : null };
+    }))
+    .sort((a, b) => a.seat - b.seat);
 }
 
 /**
