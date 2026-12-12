@@ -179,7 +179,7 @@ export function TwoStepForm({
             <Button label={tm.paste} variant="secondary" onPress={() => void paste()} disabled={busy !== null} />
           )}
         </View>
-        <Text style={[styles.hint, { color: t.muted }]}>{tm.codeHint}</Text>
+        <Text style={[styles.hint, { color: t.muted }]}>{hasApp ? tm.codeHint : tm.recoveryOnlyHint}</Text>
       </View>
       {error && <LiveText style={[styles.error, { color: t.danger, backgroundColor: t.dangerBg }]}>{error}</LiveText>}
       <Button

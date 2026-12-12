@@ -843,7 +843,9 @@ export function LoginScreen() {
   } else if (card === "twoStep") {
     // Only passkeys on the account: this build either uses them, or says it cannot.
     const passkeyOnly = !!twoStep && !twoStep.methods.totp && twoStep.methods.passkey;
-    const said = !passkeyOnly ? tt.codeIntro : passkeysAvailable() ? tt.passkeyIntro : tt.noMethodHere;
+    // No app either (a passkey kept while passkeys are off): the recovery codes are what is left.
+    const codesOnly = !!twoStep && !twoStep.methods.totp && !twoStep.methods.passkey;
+    const said = codesOnly ? tt.recoveryOnlyIntro : !passkeyOnly ? tt.codeIntro : passkeysAvailable() ? tt.passkeyIntro : tt.noMethodHere;
     content = (
       <>
         <View style={styles.titled}>
