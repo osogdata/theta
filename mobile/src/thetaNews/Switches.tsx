@@ -9,9 +9,9 @@ import { ButtonRow, NavRow, Section, SwitchRow } from "../ui/List";
 import { useThetaNewsSettings, useTurnPushOn, useUpdateThetaNewsSettings } from "./hooks";
 
 /**
- * "NOTIFIKATION VED NYT" AND "VIS I MIT FEED" (D9, D10, D12): at the top of the
- * blog and in Indstillinger › Notifikationer, one stored value read through one
- * query. Nothing until it has loaded: a switch drawn off before it knows would
+ * "NOTIFIKATIONER OM NYHEDER" AND "VIS I MIT FEED": at the top of the index and
+ * in Indstillinger › Notifikationer, one stored value read through one query
+ * (push is on by default). Nothing until it has loaded: a switch drawn off before it knows would
  * read as the member's answer. `title`: the section's heading, in Notifikationer.
  *
  * Push on where this phone will not show it stays on (the bell rows come), and
@@ -29,7 +29,7 @@ export function ThetaNewsSwitches({ title }: { title?: string }) {
   const permission = usePushPermission();
   const s = settings.data;
   if (!s) return null;
-  const blocked = s.push === true && permission !== null && !permission.granted;
+  const blocked = s.push && permission !== null && !permission.granted;
   const turnOn = async () => {
     const { blocked: no } = await pushOn();
     permission?.refresh();
@@ -37,7 +37,7 @@ export function ThetaNewsSwitches({ title }: { title?: string }) {
   };
   return (
     <Section title={title} footer={blocked ? tm.pushBlocked : undefined}>
-      <SwitchRow label={tm.pushSwitch} value={s.push === true} onChange={(on) => (on ? turnOn() : update({ push: false }))} />
+      <SwitchRow label={tm.pushSwitch} value={s.push} onChange={(on) => (on ? turnOn() : update({ push: false }))} />
       {blocked && !title &&
         (permission.canAskAgain ? (
           <ButtonRow label={ts.turnOnPush} onPress={() => void Notifications.requestPermissionsAsync().then(permission.refresh)} />

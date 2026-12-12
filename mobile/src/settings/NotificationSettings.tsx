@@ -101,7 +101,7 @@ export function NotificationSettingsScreen() {
               <NavRow key={c.id} label={tm.category(c.id)} value={categorySummary(p, c, tm)} onPress={() => push(`/indstillinger/kategori/${c.id}`)} />
             ))}
           </Section>
-          {/* Nyheder fra Theta (OSO-2326, D12): the blog's two switches, the same value as at its top. */}
+          {/* Nyheder fra Theta (OSO-2326): the two switches, the same value as at the top of its index. */}
           <ThetaNewsSwitches title={tn.title} />
           <Section title={tm.newsHeading} footer={tm.newsHint}>
             <SwitchRow label={tm.newsToggle} value={p.emailNews} disabled={!p.can.update} onChange={(v) => update({ emailNews: v })} />
