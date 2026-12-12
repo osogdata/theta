@@ -49,7 +49,7 @@ import { EDGE } from "../ui/layout";
  * Verificering (next-app/app/indstillinger/verificering/page.tsx). Verifying
  * runs MitID in the system's auth session (./mitid.ts, OSO-846), which
  * refreshes the profile when it succeeds. A MitID is never removed or moved
- * here (drizzle/0198): the page says to write to support.
+ * here (drizzle/0201): the page says to write to support.
  * The status is on the profile document (`mitIdVerifiedAt`), not on /me.
  *
  * VERIFICATION IS REQUIRED TO TAKE PART (OSO-1577). Once the server names a
@@ -205,7 +205,7 @@ export function VerificationScreen() {
             />
             <CardText>{tw.badgeExplained}</CardText>
             <CardRule />
-            {/* A member does not remove their MitID (drizzle/0198): support moves it. */}
+            {/* A member does not remove their MitID (drizzle/0201): support moves it. */}
             <CardText>{tw.moveViaSupport}</CardText>
           </VerificationCard>
           {confirmedName}

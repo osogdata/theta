@@ -57,13 +57,6 @@ export const QUEUES = {
    */
   emailFlush: "theta.email-flush",
   /**
-   * The same job, ONE PER NOTIFICATION: what `emailFlush` replaced
-   * (2026-12-09). Nothing sends to it any more; it is still worked, by the
-   * same handler, so the jobs queued before the switch run. Delete it once
-   * it is empty in production.
-   */
-  email: "theta.email",
-  /**
    * Every ten minutes: a flush for every member with a queued row past its
    * hour (`runEmailFlushSweepJob`). The backstop for a flush that was never
    * queued: a send after the commit that failed, or a process that died
@@ -73,7 +66,7 @@ export const QUEUES = {
   /**
    * Deliver ONE already-composed message — see src/modules/mail/outbox.ts.
    *
-   * Distinct from `theta.email`, which decides WHETHER there is anything to
+   * Distinct from `theta.email-flush`, which decides WHETHER there is anything to
    * say to one member and composes it; this one only sends what it is given,
    * and it is the queue every transactional mail (invitation, activation,
    * password reset) rides. It lives in this enum rather than in the mail

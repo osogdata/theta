@@ -20,7 +20,7 @@ export interface VerifiedNameClaim {
   legalName: string;
   /**
    * MitID's legal name differs from the one the account's confirmed name
-   * already stands on (drizzle/0198): the pick that follows replaces it and
+   * already stands on (drizzle/0201): the pick that follows replaces it and
    * is free. Absent (false) when the confirmed name was off, or the same.
    */
   newLegalName?: boolean;

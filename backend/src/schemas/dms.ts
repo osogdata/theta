@@ -117,6 +117,13 @@ export const ConversationCapabilitiesSchema = z
      * experiment. The call routes refuse on the same predicate.
      */
     call: z.boolean(),
+    /**
+     * May I take a seat here? `POST /conversations/{id}/join`. True only on a
+     * PREVIEW (`Conversation.preview`): a group's chat read by an active
+     * member of the group who has not joined it — and then every other
+     * capability is false. False on every seat, which is already in.
+     */
+    join: z.boolean(),
   })
   .meta({ id: "ConversationCapabilities" });
 
@@ -335,10 +342,10 @@ export const ConversationSchema = z
      */
     isSelfConversation: z.boolean(),
     /**
-     * Set when this is a GROUP'S OWN CHAT (OSO-1016): every active member of
-     * the group is seated, and the seats follow membership. `name` and
-     * `avatar` are then the group's. A client says "the group's chat" here
-     * rather than listing who is in it.
+     * Set when this is a GROUP'S OWN CHAT (OSO-1016): its seats are the active
+     * members of the group who joined it (opt-in), and losing the membership
+     * takes the seat. `name` and `avatar` are then the group's. A client says
+     * "the group's chat" here rather than listing who is in it.
      */
     group: GroupSummarySchema.nullable(),
     createdBy: UserSummarySchema.nullable(),
@@ -432,6 +439,16 @@ export const ConversationSchema = z
      * it starts, when somebody joins or leaves, and when it ends.
      */
     activeCall: ActiveCallSchema.nullable(),
+    /**
+     * A PREVIEW: the viewer has NO SEAT and reads this group's chat as an
+     * active member of the group. Read-only — `can.join` is the one capability,
+     * it is not in the inbox, and nothing here notifies or counts as unread.
+     * The seat fields above are then fixed: `state: "left"`, `isRequest` and
+     * `muted` false, `postCardPush` null, `unreadCount` 0 — so a client from
+     * before this field draws it as a conversation it cannot write in. False
+     * on every seat.
+     */
+    preview: z.boolean(),
 
     can: ConversationCapabilitiesSchema,
   })

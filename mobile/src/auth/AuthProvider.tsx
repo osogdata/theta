@@ -59,7 +59,7 @@ export type Me = {
    */
   verification?: { isVerified: boolean; method: "mitid" | "theta" | null; requiredFrom: string | null; enforced: boolean };
   /**
-   * How many more times a name already set may change (drizzle/0198): one free change per account, and
+   * How many more times a name already set may change (drizzle/0201): one free change per account, and
    * support may give another. 0: the name fields are read-only. Optional: older servers omit it.
    */
   nameChangesLeft?: number;

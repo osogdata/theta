@@ -6,11 +6,11 @@ import type { DataContext } from "./context.ts";
 import { isValidPick, legalNameWords, namesOfPick, normaliseLegalName, pickOf } from "../modules/users/legal-name.ts";
 
 /**
- * "NAVN BEKRÆFTET" (drizzle/0196). The person's legal name is kept only while
+ * "NAVN BEKRÆFTET" (drizzle/0199). The person's legal name is kept only while
  * the confirmed name is on; their shown name is one of its words as the first
  * name and a LATER word as the last name, so a middle name may stand as the
  * last name and a second given name as the first. The rules of the one free
- * name change (drizzle/0198, decision 2026-12-10): turning it on is free,
+ * name change (drizzle/0201, decision 2026-12-10): turning it on is free,
  * turning it off is free, putting a NEW legal name under it after MitID
  * shows one is free, and re-picking other words of the same legal name
  * spends the change.
@@ -102,10 +102,10 @@ export async function turnOffVerifiedName(ctx: DataContext, userId: number): Pro
 }
 
 /**
- * "FORTRYD" (drizzle/0197): spend a name change's undo link, put the name
+ * "FORTRYD" (drizzle/0200): spend a name change's undo link, put the name
  * back as it was before the change, and give the change back: one more free
  * change, never more than the account had before it (`prev_name_changes_left`,
- * 0198), and never fewer than it has now (support may have given one since).
+ * 0201), and never fewer than it has now (support may have given one since).
  * `null`: the link is unknown, spent, expired, or its account gone.
  *
  * The legal name is not on the token (it is kept only while the confirmed

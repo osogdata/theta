@@ -166,7 +166,7 @@ describe("/indstillinger/verificering", () => {
     expect(screen.queryByText("Verificering uden MitID")).toBeNull();
   });
 
-  // drizzle/0198: a member no longer removes their MitID; support moves it.
+  // drizzle/0201: a member no longer removes their MitID; support moves it.
   it("offers no way to remove MitID, and says to write to support to move it", async () => {
     state.profile = { id: 7, mitIdVerifiedAt: "2026-05-01T08:00:00Z", thetaVerifiedAt: null };
     state.mine = { ...NONE, isVerified: true, method: "mitid" };

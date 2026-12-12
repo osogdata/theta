@@ -41,6 +41,8 @@ export default defineMessages({
     somebody: "Nogen",
     /** "Anne, Bo og 3 andre". */
     andOthers: (names: string, n: number) => `${names} og ${n} ${n === 1 ? "anden" : "andre"}`,
+    /** "Anne, Bo og mere end 100 andre": past `OTHERS_COUNTED_MAX` (render.ts). */
+    andMoreThanOthers: (names: string, n: number) => `${names} og mere end ${n} andre`,
     /** "Anne, Bo og Cy". */
     and: (names: string, last: string) => `${names} og ${last}`,
 
@@ -108,6 +110,9 @@ export default defineMessages({
         fraud: "Svindel",
         other: "Andet ulovligt",
       })[category] ?? category,
+    /** drizzle/0194: the seat the opt-in cleanup took. */
+    groupChatOptIn: (group: string | null) =>
+      `Chatten i ${group ?? "gruppen"} er nu frivillig. Deltag igen, når du vil`,
     /** Contracts §4: the app's own sentence, under its name. */
     appNotification: (app: string, text: string) => `${app}: ${text}`,
     membershipRequest: (actor: string, group: string | null) =>
@@ -263,6 +268,7 @@ export default defineMessages({
   en: {
     somebody: "Someone",
     andOthers: (names, n) => `${names} and ${n} ${n === 1 ? "other" : "others"}`,
+    andMoreThanOthers: (names, n) => `${names} and more than ${n} others`,
     and: (names, last) => `${names} and ${last}`,
 
     reaction: (actors, onComment, emoji) =>
@@ -303,6 +309,8 @@ export default defineMessages({
         fraud: "Fraud",
         other: "Other illegal content",
       })[category] ?? category,
+    groupChatOptIn: (group) =>
+      `The chat in ${group ?? "the group"} is now optional. Join again whenever you like`,
     appNotification: (app, text) => `${app}: ${text}`,
     membershipRequest: (actor, group) =>
       group ? `${actor} is asking to join ${group}` : `${actor} is asking to join the group`,
@@ -415,6 +423,7 @@ export default defineMessages({
   kl: {
     somebody: "Arlaat",
     andOthers: (names, n) => (n === 1 ? `${names} aamma alla 1` : `${names} aamma allat ${n}`),
+    andMoreThanOthers: (names, n) => `${names} aamma allat ${n}+`,
     and: (names, last) => `${names} aamma ${last}`,
 
     reaction: (actors, onComment, emoji) => {
@@ -462,6 +471,9 @@ export default defineMessages({
         fraud: "Peqquserlunneq",
         other: "Inerteqqutaasut allat",
       })[category] ?? category,
+    // drizzle/0194: unreviewed draft, shown in Danish (klPending) until a speaker has read it.
+    groupChatOptIn: (group) =>
+      `${group ? klIn(group) : "Eqimattami"} oqaloqatigiiffik piumassuseqarfiulerpoq. Kissaatigigukku ilanngutiqqigit`,
     appNotification: (app, text) => `${app}: ${text}`,
     membershipRequest: (actor, group) =>
       group
@@ -646,5 +658,6 @@ export default defineMessages({
     "eventPost", "eventSeriesCreated", "seriesWhen",
     "postShared",
     "contentRemovedByTheta", "contentReportDismissed", "contentReportRemoved", "groupContentRemovedByTheta", "illegalCategory",
+    "groupChatOptIn",
   ],
 });

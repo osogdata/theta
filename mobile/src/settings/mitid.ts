@@ -57,7 +57,7 @@ import { mitidEarlier, mitidFailure, mitidLinkDetail, mitidOlderLink, mitidRefus
  * own choice: no message, no report.
  *
  * A MITID THAT VERIFIES ANOTHER ACCOUNT is refused (`409 cprAlreadyBound`):
- * a MitID never moves between accounts (drizzle/0198); the member is told to
+ * a MitID never moves between accounts (drizzle/0201); the member is told to
  * sign in to that account, or to write to support to have it moved.
  *
  * TWO PURPOSES, ONE FLOW. "Navn bekræftet" reads the legal name from the same
@@ -79,7 +79,7 @@ import { mitidEarlier, mitidFailure, mitidLinkDetail, mitidOlderLink, mitidRefus
 export type MitidPurpose = "verify" | "name";
 /** The words of MitID's name and the sealed token for `PUT /me/verified-name`; `at`: when it came (it lasts ten minutes). */
 /** `afterVerify`: it came with verifying ("Verificér med navn"), so the picker's way out is "Spring over". */
-/** `sameLegalName`: the confirmed name is on and MitID's legal name is the one it stands on (drizzle/0198). */
+/** `sameLegalName`: the confirmed name is on and MitID's legal name is the one it stands on (drizzle/0201). */
 export type NameOffer = { token: string; words: string[]; at: number; afterVerify?: boolean; sameLegalName?: boolean };
 /** `again`: the link came from an older attempt's tab and cannot answer; `start` opens MitID once more (logic.ts `mitidOlderLink`). */
 /** `text`: the server's own words for a refusal it explains (under 18, no birthdate), shown instead of `failed`'s. */

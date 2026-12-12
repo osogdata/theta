@@ -525,7 +525,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
     status: 201,
     summary: "Giv en bruger et ekstra navneskift.",
     description:
-      "Site admins only (drizzle/0198). Each account may change a name it " +
+      "Site admins only (drizzle/0201). Each account may change a name it " +
       "already has once, for free (`Me.nameChangesLeft`); this gives one " +
       "more. `note` (optional) says why and is kept with who did it, in the " +
       "person card's `supportLog`. Answers the person's verification as " +
@@ -557,7 +557,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
     status: 201,
     summary: "Frigiv en brugers MitID, så det kan bruges på en anden konto.",
     description:
-      "Site admins only (drizzle/0198). A MitID never moves between " +
+      "Site admins only (drizzle/0201). A MitID never moves between " +
       "accounts by itself; this is support's way to free one, when a person " +
       "asks to have it on another account. The account loses its MitID " +
       "verification and, with it, a confirmed name from MitID, and the " +
@@ -600,7 +600,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
     tier: "internal",
     summary: "Bekræft navnet på en person, Theta har verificeret.",
     description:
-      "Site admins only (drizzle/0196). For a person verified by Theta in a " +
+      "Site admins only (drizzle/0199). For a person verified by Theta in a " +
       "meeting who asked for a confirmed name: `legalName` as it is on the " +
       "ID shown, at least two words. Turns the confirmed name on at once, " +
       "showing the first and the last word; the person can pick other words " +

@@ -161,7 +161,7 @@ export const GrantThetaVerificationBodySchema = z
   })
   .meta({ id: "GrantThetaVerificationBody" });
 
-/** What Theta's support did for a person on /admin (drizzle/0198). */
+/** What Theta's support did for a person on /admin (drizzle/0201). */
 export const SupportActionKindSchema = z.enum(["name_change", "mitid_release"]).meta({ id: "SupportActionKind" });
 
 /** The `verification` stanza of the admin's person card. */
@@ -181,7 +181,7 @@ export const AdminUserVerificationSchema = z
     /** Their open request for the meeting, if any. */
     request: VerificationRequestSchema.nullable(),
     /**
-     * The person's free name changes left (drizzle/0198): one per account,
+     * The person's free name changes left (drizzle/0201): one per account,
      * and "Giv et ekstra navneskift" adds one.
      */
     nameChangesLeft: z.number().int(),
@@ -206,7 +206,7 @@ export const AdminUserVerificationSchema = z
         })
         .meta({ id: "AdminSupportAction" }),
     ),
-    /** The confirmed name, when on (drizzle/0196): the legal name and whose ID it was checked against. */
+    /** The confirmed name, when on (drizzle/0199): the legal name and whose ID it was checked against. */
     verifiedName: VerifiedNameSchema.nullable(),
   })
   .meta({ id: "AdminUserVerification" });

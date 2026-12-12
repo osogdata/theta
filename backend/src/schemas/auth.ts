@@ -383,11 +383,10 @@ export const RegistrationSchema = z
   .object({
     user: UserSummarySchema,
     /**
-     * `null` when the account still has to be activated. Today it never is —
-     * an invited address is already proven, so the account is created active
-     * and signed in (the plugin's own reasoning, `signup_controller.rb:47`) —
-     * but the field exists so that turning activation on is a policy change
-     * and not a contract break.
+     * `null` when the account still has to be activated: a signup through an
+     * invitation link the admin copied, which proves no address (OSO-2228).
+     * The invitation mail's own link proves it, and that account is created
+     * active and signed in.
      */
     session: SessionCredentialsSchema.nullable(),
     requiresActivation: z.boolean(),

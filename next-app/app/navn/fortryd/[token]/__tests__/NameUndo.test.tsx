@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThetaError } from "@theta/api-client";
 
 /**
- * Where a name change's mail lands (backend drizzle/0197). Nothing happens on
+ * Where a name change's mail lands (backend drizzle/0200). Nothing happens on
  * load (a mail scanner opens every link); the press undoes, and the page says
  * the name is back and every device signed out.
  */

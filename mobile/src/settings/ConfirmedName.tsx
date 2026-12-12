@@ -36,7 +36,7 @@ const OFFER_MS = 10 * 60_000;
  * and picked as any re-pick). The picker comes up in a drawer, as the web's
  * dialog; right after "Verificér med navn" it is the page's own (the web's
  * /verificer). A re-pick spends the account's one free name change
- * (`Me.nameChangesLeft`, drizzle/0198): with none left the drawer says so and
+ * (`Me.nameChangesLeft`, drizzle/0201): with none left the drawer says so and
  * points to support. /me is read again after each change.
  */
 export function ConfirmedNameSection({

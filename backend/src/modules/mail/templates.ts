@@ -1260,11 +1260,11 @@ export function buildEmailChangedEmail(args: { to: string }): ComposedEmail {
 
 /**
  * "Dit navn er ændret": to the account's own address, at every real name
- * change (drizzle/0197): the shown name renamed, other words of a confirmed
+ * change (drizzle/0200): the shown name renamed, other words of a confirmed
  * name picked, or the confirmed name turned off (`from` null: the words stay,
  * so the body says it was turned off, and no change was spent to give back).
  * The button opens a page whose press puts the previous name back and gives
- * the free name change back (drizzle/0198); a mail scanner opening the link
+ * the free name change back (drizzle/0201); a mail scanner opening the link
  * spends nothing.
  */
 export function buildNameChangedEmail(args: {

@@ -129,14 +129,19 @@ describe("Arrangør", () => {
   );
   const choices = () => screen.queryAllByRole("radio").map((r) => r.closest("label")!.textContent);
 
-  // OSO-1488: Afsender and Arrangør are one field.
-  it("picks the group the event belongs to from the reader's groups", () => {
-    const onGroupChange = vi.fn();
-    render(field({ onGroupChange, editEvent: base }));
-    const select = screen.getByLabelText("Arrangør *") as HTMLSelectElement;
-    expect([...select.options].map((o) => o.text)).toEqual(["Vælg en gruppe", "Haven", "Køkkenet"]);
-    fireEvent.change(select, { target: { value: "21" } });
-    expect(onGroupChange).toHaveBeenCalledWith(21);
+  // An edit's groups in ONE search, the first the Arrangør (OSO-1488).
+  it("searches an edit's groups in one field, past the first only those the reader administers", () => {
+    const onGroupsChange = vi.fn();
+    render(field({ onGroupsChange, groupIds: [20 as never], editEvent: base }));
+    const search = screen.getByRole("combobox", { name: "Arrangør *" });
+    fireEvent.focus(search);
+    const kokkenet = within(screen.getByRole("listbox", { name: "Forslag" })).getByRole("option", { name: /^Køkkenet/ });
+    expect(kokkenet).toHaveAttribute("aria-disabled", "true");
+    expect(kokkenet).toHaveTextContent("Kun grupper, du er admin af.");
+    expect(screen.getByText("Den første gruppe er arrangør. Flere grupper kan kun være nogle, du er admin af.")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Fjern Haven" }));
+    expect(onGroupsChange).toHaveBeenCalledWith([]);
   });
 
   // OSO-1714: a new event's is searched for; a pick takes the chosen one's place, ✕ empties it.
@@ -174,18 +179,18 @@ describe("Arrangør", () => {
 
   it("is locked on an organizing group the reader does not administer", () => {
     const event = { ...base, hostGroup: { id: 21, slug: "21", name: "Køkkenet", imageUrl: null } } as ThetaEvent;
-    render(field({ groupId: 21 as never, hostGroupId: 21 as never, editEvent: event, viewerId: 9 }));
-    expect((screen.getByLabelText("Arrangør *") as HTMLSelectElement).disabled).toBe(true);
+    render(field({ groupId: 21 as never, groupIds: [21 as never], hostGroupId: 21 as never, editEvent: event, viewerId: 9 }));
+    expect(screen.getByText("Køkkenet", { selector: "span" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Fjern Køkkenet" })).toBeNull();
     expect(screen.getByText("Vises som:").parentElement!.textContent).toBe("Vises som: Køkkenet");
     expect(screen.getByText("Kun gruppens administratorer kan ændre arrangøren.")).toBeDefined();
   });
 
   it("names an edit's group the reader is not in, and does not let it be moved", () => {
     const event = { ...base, groups: [{ id: 30, slug: "30", name: "Hemmelig" }] } as unknown as ThetaEvent;
-    render(field({ groupId: 30 as never, editEvent: event }));
-    const select = screen.getByLabelText("Arrangør *") as HTMLSelectElement;
-    expect(select.disabled).toBe(true);
-    expect(select.selectedOptions[0]!.text).toBe("Hemmelig");
+    render(field({ groupId: 30 as never, groupIds: [30 as never], editEvent: event }));
+    expect(screen.getByText("Hemmelig")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Fjern Hemmelig" })).toBeNull();
   });
 
   it("says why there is nothing to choose from", () => {
@@ -252,12 +257,11 @@ describe("Arrangør: Ny gruppe", () => {
     createGroup.mockClear();
   });
 
-  // Not an option in the select: arrowing through a select picks as it goes.
-  it("offers Ny gruppe as a button under the select, not in it", () => {
+  it("offers Ny gruppe as a button under the search, not in it", () => {
     const onGroupChange = vi.fn();
-    setup({ onGroupChange, editEvent: base });
-    const select = screen.getByLabelText("Arrangør *") as HTMLSelectElement;
-    expect([...select.options].map((o) => o.text)).toEqual(["Vælg en gruppe", "Haven"]);
+    setup({ onGroupChange });
+    fireEvent.focus(screen.getByRole("combobox", { name: "Arrangør *" }));
+    expect(screen.queryByRole("option", { name: /Ny gruppe/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "+ Ny gruppe" }));
     expect(screen.getByRole("dialog", { name: "Ny gruppe" })).toBeDefined();
     expect(onGroupChange).not.toHaveBeenCalled();

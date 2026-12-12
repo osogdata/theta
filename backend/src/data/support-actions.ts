@@ -4,7 +4,7 @@ import { forgetSessionsOf } from "../auth/session-cache.ts";
 import type { DataContext } from "./context.ts";
 
 /**
- * ONE MITID, ONE ACCOUNT; ONE FREE NAME CHANGE (drizzle/0198), and what
+ * ONE MITID, ONE ACCOUNT; ONE FREE NAME CHANGE (drizzle/0201), and what
  * Theta's support may do about either on /admin.
  *
  * A MitID identity never moves between accounts: the trigger on
@@ -21,7 +21,7 @@ export const MITID_BINDING_KEPT_DAYS = 30;
 
 export type SupportActionKind = "name_change" | "mitid_release";
 
-/** The log's kinds as the wire names them; 0193's 'mitid_move' lifts are not shown. */
+/** The log's kinds as the wire names them; 0196's 'mitid_move' lifts are not shown. */
 const KIND_OF_ROW: Record<string, SupportActionKind | undefined> = {
   name: "name_change",
   mitid_release: "mitid_release",
@@ -90,7 +90,7 @@ export async function grantNameChange(
 
 /**
  * The identity this account holds, or its binding row still names (an
- * unbind before drizzle/0198), or `null`: what "Frigiv MitID" would free.
+ * unbind before drizzle/0201), or `null`: what "Frigiv MitID" would free.
  */
 export async function mitidHashHeldBy(ctx: DataContext, userId: number): Promise<string | null> {
   const [profile] = await ctx.tx
@@ -109,7 +109,7 @@ export async function mitidHashHeldBy(ctx: DataContext, userId: number): Promise
 
 /**
  * "FRIGIV MITID": the account loses its MitID verification, and with it a
- * confirmed name from MitID (the 0196 trigger), and the identity's row is
+ * confirmed name from MitID (the 0199 trigger), and the identity's row is
  * deleted, so the identity may bind to another account at once. Logged with
  * who and why. The caller has refused a staff-banned identity. `false`, and
  * nothing logged, when the account holds no identity. Platform admins only
@@ -145,7 +145,7 @@ export async function releaseMitid(
 
 /**
  * The nightly purge: an identity unbound more than 30 days ago (its account
- * deleted itself, or it was unbound before drizzle/0198) is forgotten, as
+ * deleted itself, or it was unbound before drizzle/0201) is forgotten, as
  * the privacy policy says, and may then verify a new account. SYSTEM
  * CONTEXT ONLY (`withSystemData`).
  */

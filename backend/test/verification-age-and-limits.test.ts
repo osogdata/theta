@@ -12,7 +12,7 @@ import { signIn } from "./groups-factories.ts";
 import { installMailOutbox, restoreMailOutbox } from "./mail-helpers.ts";
 
 /**
- * 18+, ONE MITID PER ACCOUNT AND ONE FREE NAME CHANGE (drizzle/0193, 0198).
+ * 18+, ONE MITID PER ACCOUNT AND ONE FREE NAME CHANGE (drizzle/0196, 0201).
  *
  * Pinned: a MitID token says the holder is 18 or older, or nothing is bound;
  * a MitID never moves between accounts: bound to another account, kept for a

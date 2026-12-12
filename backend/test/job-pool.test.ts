@@ -57,7 +57,6 @@ beforeAll(async () => {
   await boss.start();
   await boss.createQueue(queue);
   await boss.createQueue(QUEUES.mail);
-  await boss.createQueue(QUEUES.email);
   await boss.createQueue(QUEUES.emailFlush, QUEUE_OPTIONS[QUEUES.emailFlush]);
   await boss.createQueue(QUEUES.transcode);
   await boss.createQueue(QUEUES.bunnyMigration, QUEUE_OPTIONS[QUEUES.bunnyMigration]);
@@ -402,16 +401,17 @@ describe("the push pool", () => {
   }, 30_000);
 
   it("flushes several members' bundles at once, one run per member at a time", async () => {
-    // A member with three queued runs (one per notification) and two others.
-    // Their runs would only queue on the take's per-member advisory lock.
-    for (const n of [1, 2, 3]) await boss.send(QUEUES.email, { userId: 7, n }, { retryLimit: 0 });
-    await boss.send(QUEUES.email, { userId: 8, n: 4 }, { retryLimit: 0 });
-    await boss.send(QUEUES.email, { userId: 9, n: 5 }, { retryLimit: 0 });
+    // The flush pool's options on a plain queue: the flush queue itself keeps
+    // one waiting job per member, so three for one member is a retry and a
+    // come-back racing, the case `serializeBy` is for.
+    for (const n of [1, 2, 3]) await boss.send(queue, { userId: 7, n }, { retryLimit: 0 });
+    await boss.send(queue, { userId: 8, n: 4 }, { retryLimit: 0 });
+    await boss.send(queue, { userId: 9, n: 5 }, { retryLimit: 0 });
 
     const events: string[] = [];
     let running = 0;
     let most = 0;
-    pool = startJobPool(boss, QUEUES.email, async (data) => {
+    pool = startJobPool(boss, queue, async (data) => {
       running += 1;
       most = Math.max(most, running);
       events.push(`start ${data.n}`);

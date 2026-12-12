@@ -74,7 +74,7 @@ export async function fetchNameOffer(idToken: string): Promise<VerifiedNameOffer
  * order; the last kept is the last name). With the offer's `token` this turns
  * the confirmed name on, or puts a new legal name under it, for free; without
  * (or with a `sameLegalName` offer) it re-picks words of the stored name,
- * which spends the free name change (`422` with none left, drizzle/0198).
+ * which spends the free name change (`422` with none left, drizzle/0201).
  */
 export function usePickVerifiedName() {
   const queryClient = useQueryClient();

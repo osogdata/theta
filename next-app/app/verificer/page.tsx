@@ -238,7 +238,7 @@ function VerificationFlow() {
            * vocabulary now, so this is `isThetaError`, never a string match on
            * a message.
            */
-          // A MitID bound to another account never moves here (drizzle/0198): `cprAlreadyBound` says so.
+          // A MitID bound to another account never moves here (drizzle/0201): `cprAlreadyBound` says so.
           fail(err);
         });
     }
@@ -366,7 +366,7 @@ function SuccessState({
  * KEYED ON THE PROBLEM CODE, not on a message. `cprAlreadyBound` is the only
  * one that says anything about another account, and it is the one case a user
  * genuinely has to act on: a MitID never moves between accounts, so they sign
- * in to the other one, or write to support (drizzle/0198). Re-verifying an identity already bound to YOURSELF
+ * in to the other one, or write to support (drizzle/0201). Re-verifying an identity already bound to YOURSELF
  * SUCCEEDS — deliberately, so a phone retrying a request it never saw the
  * answer to is not told it failed — so there is no "already verified" arm any
  * more; that path now reaches `SuccessState`.

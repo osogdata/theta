@@ -14,7 +14,7 @@ const PUBLIC_PATHS = [
   /** An event sign-up's confirmation link (OSO-785): its reader has no session yet. */
   "/tilmelding",
   /**
-   * A name change's "Fortryd" link (backend drizzle/0197): pressing it signs
+   * A name change's "Fortryd" link (backend drizzle/0200): pressing it signs
    * every session of the account out, and its reader may have none.
    */
   "/navn/fortryd",
@@ -238,8 +238,9 @@ function isBrowserNavigation(request: NextRequest) {
 async function legacyRedirect(request: NextRequest): Promise<NextResponse | null> {
   const parts = planLegacyRedirect(request.nextUrl.pathname, request.nextUrl.searchParams);
   if (parts.length === 0) return null;
-  const cookie = request.headers.get("cookie");
-  const resolved = await Promise.all(parts.map((p) => resolveLegacyId(p.kind, p.old, cookie)));
+  const resolved = await Promise.all(
+    parts.map((p) => resolveLegacyId(p.kind, p.old, request.headers)),
+  );
   const target = applyLegacyPlan(parts, resolved, request.nextUrl);
   return target ? NextResponse.redirect(target, 308) : null;
 }
@@ -382,7 +383,9 @@ export const config = {
      * a page that merely starts with the word.
      *
      * `.well-known/` IS THE APP LINK HANDSHAKE (lib/appLinks.ts). Apple's CDN
-     * refuses a redirect, and the files are the same for every caller.
+     * refuses a redirect, and the files are the same for every caller. It also
+     * serves security.txt (lib/securityTxt.ts), which must reach a signed-out
+     * reader, so keep the whole prefix exempt.
      *
      * `emoji/noto/` ARE THE REACTION FACES (OSO-1293, lib/emoji/noto.ts),
      * which the app fetches with expo-image: a cookieless request with no

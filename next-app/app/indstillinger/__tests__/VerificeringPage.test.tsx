@@ -91,7 +91,7 @@ describe("/indstillinger/verificering", () => {
     expect(reads).toBe(0);
   });
 
-  // drizzle/0198: no "Fjern verificering" any more; support moves a MitID.
+  // drizzle/0201: no "Fjern verificering" any more; support moves a MitID.
   it("offers no way to remove the verification", async () => {
     queryClient.setQueryData(["v1", "user", 4711], { id: 4711, name: "Ida", mitIdVerifiedAt: verifiedAt });
 

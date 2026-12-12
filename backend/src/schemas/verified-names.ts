@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/* #11c. "Navn bekræftet" (drizzle/0196). */
+/* #11c. "Navn bekræftet" (drizzle/0199). */
 
 /** Whose ID a confirmed name was checked against. */
 export const VerifiedNameSourceSchema = z.enum(["mitid", "theta"]).meta({ id: "VerifiedNameSource" });
@@ -39,7 +39,7 @@ export const VerifiedNameOfferSchema = z
     words: z.array(z.string()),
     /**
      * The confirmed name is on, and MitID's legal name is the same as the one
-     * it stands on (drizzle/0198): "Dit navn i MitID er det samme som før."
+     * it stands on (drizzle/0201): "Dit navn i MitID er det samme som før."
      * Picking other words is then a name change like any other. `false`
      * otherwise: turning it on, or a NEW legal name, whose pick is free.
      */
@@ -70,8 +70,8 @@ export const AdminVerifiedNameBodySchema = z
 
 /**
  * A name change undone from its mail (`POST /name-changes/undo`,
- * drizzle/0197): the name now shown, put back as it was before the change,
- * and the free name change given back (0198). `verifiedNameOff`: the change
+ * drizzle/0200): the name now shown, put back as it was before the change,
+ * and the free name change given back (0201). `verifiedNameOff`: the change
  * undone was turning the confirmed name off; the words are back, the
  * confirmed name is not (its legal name is not kept while it is off), and
  * MitID turns it on again for free.

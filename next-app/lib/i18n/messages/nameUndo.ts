@@ -3,7 +3,7 @@ import { defineMessages } from "../core";
 /**
  * "Fortryd navneskift" (`/navn/fortryd/<token>`): the page a name change's
  * mail links to, whose button puts the previous name back and gives the free
- * name change back (backend drizzle/0197, 0198). "For mange forsøg" and "Noget gik galt" are
+ * name change back (backend drizzle/0200, 0201). "For mange forsøg" and "Noget gik galt" are
  * `auth`'s.
  */
 export default defineMessages({

@@ -91,7 +91,7 @@ export function useGrantThetaVerification() {
   });
 }
 
-/** "Giv et ekstra navneskift" (drizzle/0198): one more free name change, with an optional why. */
+/** "Giv et ekstra navneskift" (drizzle/0201): one more free name change, with an optional why. */
 export function useGrantNameChange() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -107,7 +107,7 @@ export function useGrantNameChange() {
 }
 
 /**
- * "Frigiv MitID" (drizzle/0198): the account loses its MitID verification and
+ * "Frigiv MitID" (drizzle/0201): the account loses its MitID verification and
  * confirmed name, and the MitID may then verify another account.
  */
 export function useReleaseMitid() {

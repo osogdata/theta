@@ -95,7 +95,7 @@ export default function VerificeringPage() {
               {t.confirmedWithMitid}
             </p>
             <p className="text-sm text-muted-foreground">{t.badgeExplained}</p>
-            {/* A MitID never moves between accounts by itself (drizzle/0198); support moves it. */}
+            {/* A MitID never moves between accounts by itself (drizzle/0201); support moves it. */}
             <p className="border-t border-border pt-4 text-sm text-muted-foreground">{t.moveViaSupport}</p>
           </div>
         ) : thetaVerifiedAt ? (

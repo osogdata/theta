@@ -294,7 +294,7 @@ export function userSummary(row: {
    */
   isBot: boolean;
   /**
-   * REQUIRED, like `isBot`: `users.name_verified` (drizzle/0196). A default
+   * REQUIRED, like `isBot`: `users.name_verified` (drizzle/0199). A default
    * would let a reader that forgot the column hide the badge of a person
    * whose name is confirmed. Every row that names a person selects it.
    */

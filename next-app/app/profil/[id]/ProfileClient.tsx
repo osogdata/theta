@@ -289,7 +289,7 @@ export default function ProfileClient({
   const updateMe = useUpdateMe();
   /**
    * A name already given changes once per account, for free
-   * (`Me.nameChangesLeft`, drizzle/0198); with none left the fields are
+   * (`Me.nameChangesLeft`, drizzle/0201); with none left the fields are
    * read-only. Naming an unnamed account is free and always open.
    */
   const hasName = me?.firstName != null || me?.lastName != null;

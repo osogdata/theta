@@ -47,7 +47,7 @@ export async function isIdentityBanned(
 }
 
 /**
- * The nightly purge of drizzle/0199's carried group bans: a timed ban kept
+ * The nightly purge of drizzle/0202's carried group bans: a timed ban kept
  * past its account's own deletion is forgotten when it ends. A permanent one,
  * and a carried DM block, last until the group or the blocker is deleted
  * (the FKs cascade). SYSTEM CONTEXT ONLY (`withSystemData`).

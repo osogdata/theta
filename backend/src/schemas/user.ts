@@ -111,7 +111,7 @@ export const UserSummarySchema = z
      */
     isBot: z.boolean(),
     /**
-     * The person shows a confirmed name ("Navn bekræftet", drizzle/0196):
+     * The person shows a confirmed name ("Navn bekræftet", drizzle/0199):
      * words of a legal name checked against MitID or an ID. `users.name_verified`,
      * threaded through every reader that names a person. Drives the blue badge.
      * The legal name itself is only on the owner's own `Me.verifiedName`.
@@ -283,14 +283,14 @@ export const MeSchema = z
     lastName: z.string().nullable(),
     /**
      * How many more times the person may change a name they already have
-     * (drizzle/0198): one per account. `0`: `PATCH /me` with another name,
+     * (drizzle/0201): one per account. `0`: `PATCH /me` with another name,
      * and picking other words of a confirmed name, are `422` until support
      * gives another. Naming an unnamed account, and turning a confirmed name
      * on or off, are free.
      */
     nameChangesLeft: z.number().int(),
     /**
-     * "Navn bekræftet" (drizzle/0196): the legal name the shown name is
+     * "Navn bekræftet" (drizzle/0199): the legal name the shown name is
      * picked from, and whose ID it was checked against. `null` when off;
      * while on, `firstName`/`lastName` change only through
      * `PUT /me/verified-name`.
@@ -553,7 +553,7 @@ export const UserProfileSchema = z
      */
     thetaVerifiedAt: timestamp().nullable(),
     /**
-     * "Navn bekræftet" (drizzle/0196): whose check the shown name stands on
+     * "Navn bekræftet" (drizzle/0199): whose check the shown name stands on
      * (MitID or Theta). `null` when off. NOT the legal name: that is the
      * owner's alone (`Me.verifiedName`).
      */

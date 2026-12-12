@@ -405,40 +405,37 @@ describe("EventDetailClient — editing in place", () => {
     await renderPage();
     expect(screen.queryByRole("button", { name: "Redigér begivenhed" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Redigér beskrivelse" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Redigér grupper" })).toBeNull();
     expect(screen.queryByTestId("composer-cover")).toBeNull();
     expect(screen.queryByText("Beskrivelse")).toBeNull();
   });
 
-  it("gives an editor Skift coverbillede, and an edit button on the card, Detaljer and Grupper — no Redigér dialog", async () => {
+  it("gives an editor Skift coverbillede, and an edit button on the card and Detaljer — no Redigér dialog", async () => {
     Object.assign(event, { can: { ...can, edit: true, manageEditors: true } });
     await renderPage();
     expect(screen.getByTestId("composer-cover")).toBeDefined();
     expect(screen.getByRole("button", { name: "Redigér begivenhed" })).toBeDefined();
     expect(screen.getByRole("button", { name: "Redigér beskrivelse" })).toBeDefined();
-    expect(screen.getByRole("button", { name: "Redigér grupper" })).toBeDefined();
+    // The groups are edited in "Redigér begivenhed": "Arrangeret af" only shows them.
+    expect(screen.getByRole("heading", { name: "Arrangeret af" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Redigér grupper" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Redigér" })).toBeNull();
     // An empty description says what it asks for, to the one who can fill it in.
     expect(screen.getByText("Fortæl mere om begivenheden...")).toBeDefined();
   });
 
-  // OSO-1228: the server takes `groupIds` only from who may manage the editors.
-  it("gives a co-editor no Grupper edit button, and no groups form from `?rediger=groups`", async () => {
-    Object.assign(event, { can: { ...can, edit: true, manageEditors: false } });
+  it("opens Redigér begivenhed, where the groups are now, from an older app's `?rediger=groups`", async () => {
+    Object.assign(event, { can: { ...can, edit: true, manageEditors: true } });
     search = "rediger=groups";
     await renderPage();
-    expect(screen.queryByRole("button", { name: "Redigér grupper" })).toBeNull();
+    expect(screen.getByTestId("composer-info")).toBeDefined();
     expect(screen.queryByTestId("composer-groups")).toBeNull();
-    // Nothing is being edited, so the parts they may edit keep their buttons.
-    expect(screen.getByRole("button", { name: "Redigér begivenhed" })).toBeDefined();
-    expect(screen.getByRole("button", { name: "Redigér beskrivelse" })).toBeDefined();
   });
 
   it("edits one part at a time, in its place, and hides the other edit buttons meanwhile", async () => {
     Object.assign(event, { can: { ...can, edit: true, manageEditors: true } });
     await renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "Redigér grupper" }));
-    expect(screen.getByTestId("composer-groups")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Redigér beskrivelse" }));
+    expect(screen.getByTestId("composer-details")).toBeDefined();
     expect(screen.queryByTestId("composer-info")).toBeNull();
     expect(screen.queryByRole("button", { name: "Redigér begivenhed" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Redigér beskrivelse" })).toBeNull();

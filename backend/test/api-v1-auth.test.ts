@@ -26,7 +26,8 @@ import { addressProvenance, parseTrustProxy } from "../src/auth/trust-proxy.ts";
 import { hashToken, mintToken } from "../src/auth/tokens.ts";
 import { clearJwksCache, fetchJwks } from "../src/modules/auth/jwt.ts";
 import { resetAuthEnv } from "../src/modules/auth/env.ts";
-import { shortInviteToken } from "../src/modules/auth/tokens.ts";
+import { copiedInviteToken, shortInviteToken } from "../src/modules/auth/tokens.ts";
+import { claimsFor } from "../src/modules/interop/oidc/account.ts";
 import { buildServer } from "../src/server.ts";
 import {
   admin,
@@ -1009,6 +1010,34 @@ describe("password reset", () => {
     ).toBe(201);
   });
 
+  // OSO-2230: a second request spends the first link.
+  it("only the newest reset link works: asking again spends the earlier one", async () => {
+    const user = await seedAccount();
+    const request = () =>
+      call({ method: "POST", url: "/api/v1/password-resets", payload: { login: user.email } });
+    const linkIn = (text: string) => /\/u\/password-reset\/(k[0-9]+\.[a-f0-9]+)/.exec(text)?.[1];
+    const redeem = (token: string | undefined) =>
+      call({
+        method: "POST",
+        url: "/api/v1/password-resets/redeem",
+        payload: { token, password: NEW_PASSWORD },
+      });
+
+    expect((await request()).statusCode).toBe(202);
+    expect((await request()).statusCode).toBe(202);
+    const [first, second] = outbox.to(user.email).map((mail) => linkIn(mail.text));
+    expect(first).toBeTruthy();
+    expect(second).toBeTruthy();
+    expect(second).not.toBe(first);
+
+    const stale = await redeem(first);
+    const unknown = await redeem("a".repeat(64));
+    expect(stale.statusCode).toBe(410);
+    expect(strip(stale.body)).toBe(strip(unknown.body));
+
+    expect((await redeem(second)).statusCode).toBe(200);
+  });
+
   it("a reset token is single-use, and a spent one is the same 410 as an unknown one", async () => {
     const user = await seedAccount();
     const token = await createEmailToken({
@@ -1212,6 +1241,120 @@ describe("POST /api/v1/registrations", () => {
       headers: { authorization: `Bearer ${data.session!.token}` },
     });
     expect(me.json<{ data: { id: number } | null }>().data?.id).toBe(data.user.id);
+    expect((await claimsFor(String(data.user.id), "openid email", null))!.email_verified).toBe(true);
+  });
+
+  it("confirms the address by mail first when the link was COPIED by the admin (OSO-2228)", async () => {
+    const email = `${uniq("kopieret")}@example.test`;
+    const invite = await createInvite({ groupId: group.id, invitedById: inviter.id, email });
+    const membership = async (userId: number) =>
+      (await admin<{ status: string }[]>`
+        SELECT status FROM memberships WHERE user_id = ${userId} AND group_id = ${group.id}`)[0]?.status;
+
+    const res = await call({
+      method: "POST",
+      url: "/api/v1/registrations",
+      payload: body({ email, inviteToken: copiedInviteToken(invite.id, invite.token) }),
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    const data = res.json<{ data: { user: { id: number }; session: unknown; requiresActivation: boolean } }>().data;
+    expect(data.requiresActivation).toBe(true);
+    expect(data.session).toBeNull();
+    expect(res.cookies.find((c) => c.name === "_t")).toBeUndefined();
+
+    // Inactive, and the form's password was not kept: whoever opens the mail chooses it.
+    const row = await passwordRow(data.user.id);
+    expect(row.active).toBe(false);
+    expect(row.password_hash).toBeNull();
+    expect(await membership(data.user.id)).toBeUndefined();
+    expect((await claimsFor(String(data.user.id), "openid email", null))!.email_verified).toBe(false);
+
+    const mail = outbox.to(email);
+    expect(mail).toHaveLength(1);
+    const token = /\/login\/opret-konto\/([\w.-]+)/.exec(mail[0]!.text)![1]!;
+    const activated = await call({
+      method: "POST",
+      url: "/api/v1/registrations/activate",
+      payload: { token, password: NEW_PASSWORD },
+    });
+    expect(activated.statusCode, activated.body).toBe(200);
+
+    // The mail proved the address: the account is on, and in the group it was invited to.
+    expect((await passwordRow(data.user.id)).active).toBe(true);
+    expect(await membership(data.user.id)).toBe("active");
+    const [accepted] = await admin<{ accepted_at: Date | null }[]>`
+      SELECT accepted_at FROM invites WHERE id = ${invite.id}`;
+    expect(accepted!.accepted_at).not.toBeNull();
+    expect((await claimsFor(String(data.user.id), "openid email", null))!.email_verified).toBe(true);
+    const typedAtSignup = await call({ method: "POST", url: "/api/v1/sessions", payload: { login: email, password: PASSWORD } });
+    expect(typedAtSignup.statusCode).toBe(401);
+  });
+
+  /** A signup through the copied link: the inactive, password-less account it leaves. */
+  async function copiedSignup(invite: { id: number; token: string }, email: string): Promise<number> {
+    const res = await call({
+      method: "POST",
+      url: "/api/v1/registrations",
+      payload: body({ email, firstName: "Fra", lastName: "Kopien", inviteToken: copiedInviteToken(invite.id, invite.token) }),
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    return res.json<{ data: { user: { id: number } } }>().data.user.id;
+  }
+  const memberOf = async (userId: number, groupId: number) =>
+    (await admin<{ status: string }[]>`
+      SELECT status FROM memberships WHERE user_id = ${userId} AND group_id = ${groupId}`)[0]?.status;
+
+  it("answers 409 to an address with a waiting account, through the mail or the copy, and changes nothing", async () => {
+    const email = `${uniq("venter")}@example.test`;
+    const invite = await createInvite({ groupId: group.id, invitedById: inviter.id, email });
+    const userId = await copiedSignup(invite, email);
+
+    // Neither token finishes it: the activation mail at the address is the way in.
+    for (const inviteToken of [shortInviteToken(invite.id, invite.token), copiedInviteToken(invite.id, invite.token)]) {
+      const res = await call({
+        method: "POST",
+        url: "/api/v1/registrations",
+        payload: body({ email, firstName: "Ejer", lastName: "Selv", password: NEW_PASSWORD, inviteToken }),
+      });
+      expect(res.statusCode, res.body).toBe(409);
+    }
+    const [row] = await admin<{ active: boolean; password_hash: string | null; first_name: string }[]>`
+      SELECT active, password_hash, first_name FROM users WHERE id = ${userId}`;
+    expect(row).toEqual({ active: false, password_hash: null, first_name: "Fra" });
+    expect(await memberOf(userId, group.id)).toBeUndefined();
+    const [pending] = await admin<{ accepted_at: Date | null }[]>`
+      SELECT accepted_at FROM invites WHERE id = ${invite.id}`;
+    expect(pending!.accepted_at).toBeNull();
+  });
+
+  it("drops the kept invitation if it is revoked before the mail is answered", async () => {
+    const email = `${uniq("tilbage")}@example.test`;
+    const invite = await createInvite({ groupId: group.id, invitedById: inviter.id, email });
+    const userId = await copiedSignup(invite, email);
+    await admin`DELETE FROM invites WHERE id = ${invite.id}`;
+
+    const token = /\/login\/opret-konto\/([\w.-]+)/.exec(outbox.to(email)[0]!.text)![1]!;
+    const activated = await call({
+      method: "POST",
+      url: "/api/v1/registrations/activate",
+      payload: { token, password: NEW_PASSWORD },
+    });
+    expect(activated.statusCode, activated.body).toBe(200);
+    expect((await passwordRow(userId)).active).toBe(true);
+    expect(await memberOf(userId, group.id)).toBeUndefined();
+    expect(await admin`SELECT 1 FROM held_joins WHERE user_id = ${userId}`).toHaveLength(0);
+  });
+
+  it("is no open link: the copied token is refused there", async () => {
+    const email = `${uniq("aaben")}@example.test`;
+    const invite = await createInvite({ groupId: group.id, invitedById: inviter.id, email });
+    const res = await call({
+      method: "POST",
+      url: `/api/v1/invite-links/token/${copiedInviteToken(invite.id, invite.token)}/registrations`,
+      payload: { email, firstName: "Fra", lastName: "Kopien" },
+    });
+    expect(res.statusCode).toBe(404);
+    expect(await admin`SELECT 1 FROM users WHERE lower(email) = ${email.toLowerCase()}`).toHaveLength(0);
   });
 
   /**
@@ -1843,7 +1986,7 @@ describe("POST /api/v1/me/identity-verification", () => {
     expect(res.statusCode).toBe(409);
     const error = res.json<{ error: { code: string; message: string; takeover?: unknown } }>().error;
     expect(error.code).toBe("cprAlreadyBound");
-    // A MitID never moves between accounts (drizzle/0198): where to go instead, and no offer.
+    // A MitID never moves between accounts (drizzle/0201): where to go instead, and no offer.
     expect(error.message).toContain("support@theta.dk");
     expect(error.takeover).toBeUndefined();
     expect(res.body).not.toContain(first.email);
@@ -1972,7 +2115,7 @@ describe("POST /api/v1/me/identity-verification", () => {
   });
 });
 
-// OSO-566's DELETE /me/identity-verification is gone (drizzle/0198): a member
+// OSO-566's DELETE /me/identity-verification is gone (drizzle/0201): a member
 // no longer removes their MitID; support releases it ("Frigiv MitID"), tested
 // in test/verification-age-and-limits.test.ts.
 

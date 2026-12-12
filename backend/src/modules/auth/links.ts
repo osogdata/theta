@@ -113,7 +113,7 @@ export function groupCreationConfirmUrl(token: string): string {
 }
 
 /**
- * Where a name change's mail goes (drizzle/0197): a page with one "Fortryd
+ * Where a name change's mail goes (drizzle/0200): a page with one "Fortryd
  * ændringen" button, scanner-safe like `/tilmelding`. Not under a prefix the
  * app claims, so it opens in the browser.
  */

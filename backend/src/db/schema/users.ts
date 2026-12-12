@@ -91,19 +91,19 @@ export const users = pgTable(
     legacyPasswordIterations: integer(),
     passwordChangedAt: ts(),
     /**
-     * The 30-day name wait of drizzle/0193, replaced by `nameChangesLeft`
-     * (0198). Read and written by nothing; dropped in a later migration.
+     * The 30-day name wait of drizzle/0196, replaced by `nameChangesLeft`
+     * (0201). Read and written by nothing; dropped in a later migration.
      */
     nameChangedAt: ts(),
     /**
      * How many times the person may still change a name they already have
-     * (drizzle/0198): one, for free, per account. `PATCH /me` and re-picking
+     * (drizzle/0201): one, for free, per account. `PATCH /me` and re-picking
      * a confirmed name's words spend it; support gives another on /admin, and
      * a change's undo link gives it back.
      */
     nameChangesLeft: smallint().notNull().default(1),
     /**
-     * The person shows a confirmed name (drizzle/0196): a row in
+     * The person shows a confirmed name (drizzle/0199): a row in
      * `verified_names`, kept in step by trigger. The blue badge's flag, read
      * wherever a name is; the legal name itself is read only for the profile.
      */
@@ -340,7 +340,7 @@ export const emailTokens = pgTable(
     /**
      * With a 'signup' `eventId`: the name the form was given, written to the
      * account only at the click — whoever typed it is not proved to own the
-     * address until then. On a 'name_undo' token (drizzle/0197): the shown
+     * address until then. On a 'name_undo' token (drizzle/0200): the shown
      * name before the change, which the undo puts back.
      */
     firstName: text(),
@@ -351,7 +351,7 @@ export const emailTokens = pgTable(
      */
     eventNote: text(),
     /**
-     * A 'name_undo' token (drizzle/0198): `users.name_changes_left` before the
+     * A 'name_undo' token (drizzle/0201): `users.name_changes_left` before the
      * change. The undo gives the change back, never beyond this. NULL for
      * every other token.
      */

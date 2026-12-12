@@ -233,7 +233,7 @@ export async function redeemGroupCreationCode(email: string, code: string): Prom
 export type NameUndone = Schemas["NameUndone"];
 
 /**
- * Undo a name change by its mailed link (backend drizzle/0197): the previous
+ * Undo a name change by its mailed link (backend drizzle/0200): the previous
  * name and the 30-day wait come back, and every session of the account is
  * signed out. Sent only on a press, as `redeemEventSignup` is. Spent, expired
  * and unknown are one `410`. If this browser held one of those sessions,

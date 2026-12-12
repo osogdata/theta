@@ -11,7 +11,7 @@ import { signIn } from "./groups-factories.ts";
 import { installMailOutbox, restoreMailOutbox } from "./mail-helpers.ts";
 
 /**
- * EXCLUSIONS AND BLOCKS SURVIVE AN ACCOUNT'S OWN DELETION (drizzle/0199).
+ * EXCLUSIONS AND BLOCKS SURVIVE AN ACCOUNT'S OWN DELETION (drizzle/0202).
  *
  * Pinned: deleting one's own account carries every group ban that still runs
  * and every block others made against it, under the person's MitID hash and

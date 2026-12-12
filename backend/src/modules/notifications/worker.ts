@@ -35,6 +35,7 @@ const RETIRED_SCHEDULES: readonly string[] = [
 ];
 import { notificationsConfig } from "./config.ts";
 import {
+  jobQueue,
   QUEUES,
   setJobQueue,
   type EnqueueOptions,
@@ -319,6 +320,7 @@ export class PgBossQueue implements JobQueue {
  *
  *   theta.mail    n=39   wait avg 1.28 s  max 4.35 s   run avg 0.006 s
  *   theta.email   n=17   wait avg 1.17 s  max 2.43 s   run avg 0.024 s
+ *   (theta.email: the per-notification mail queue, retired 2026-12-09)
  *   (every other queue, the same ~0.95–1.0 s avg / ~2.0 s max)
  *
  * The wait is ENTIRELY the poll — the run is three orders of magnitude
@@ -334,29 +336,25 @@ export class PgBossQueue implements JobQueue {
  * per message. (It used to be `batchSize: 5`, which pg-boss settled as a
  * unit: one failed mail re-sent the ones before it.)
  *
- * `theta.mail` RUNS THREE AT ONCE, `theta.email` ONE. Prod sends over
- * Resend's HTTP API at ~0.7 s a message, so a serial `theta.mail` drained a
- * 500-job fan-out in about six minutes — with every login code behind it.
- * Urgent kinds now jump the queue (`URGENT_MAIL_KINDS`, mail/outbox.ts) and
- * three in flight cut the drain to about two. Resend documents 10 requests a
- * second per team (2026-11): three here (~4/s), one bundled-notification
- * flush and the digest sweep stay under it on the single worker replica, and
- * `ResendApiTransport` waits out a 429 rather than failing the job if the
- * team's limit turns out lower.
+ * HOW MANY RUN AT ONCE is each pool's own comment: `theta.mail` a Resend
+ * batch (TRANSACTIONAL_MAIL_POOL), the notification mail eight (EMAIL_POOL).
+ * It was three and one when a serial `theta.mail` at ~0.7 s a message drained
+ * a 500-job fan-out in six minutes, with every login code behind it; urgent
+ * kinds jump the queue since (`URGENT_MAIL_KINDS`, mail/outbox.ts). Resend's
+ * limit, 10 requests a second per team (2026-11), no longer depends on these
+ * numbers: `ResendBatchTransport` posts from one paced loop per process, and
+ * `ResendApiTransport` waits out a 429 rather than failing the job.
  * Over SMTP (not prod) `maxConnections: 5` gives each of the five possible
  * senders a connection of its own. Five minutes is far past nodemailer's own
  * timeouts (OSO-574): a backstop, not a budget.
  */
 const MAIL_POOL: PoolOptions = { concurrency: 1, idleMs: 1_000, timeoutMs: 5 * 60_000 };
 /**
- * THE NOTIFICATION MAIL RUNS EIGHT AT ONCE per queue, one per member at a
- * time within each. Sixteen while the old `theta.email` drains after the
- * deploy (about an hour of per-notification jobs), then eight. On 2026-12-08 the old queue, one job per notification and
- * worked serially, fell half a day behind on runs that found nothing due.
- * `theta.email-flush` keeps one waiting job per member instead (service.ts
- * `scheduleEmailFlush`). A member with a job on both queues can have two runs
- * at once; the advisory lock keeps them apart, for as long as the old queue
- * lasts.
+ * THE NOTIFICATION MAIL RUNS EIGHT AT ONCE, one per member at a time. On
+ * 2026-12-08 the queue before `theta.email-flush`, `theta.email` with one job
+ * per notification and worked serially, fell half a day behind on runs that
+ * found nothing due. `theta.email-flush` keeps one waiting job per member
+ * instead (service.ts `scheduleEmailFlush`).
  *
  * Keyed by member, because `takeEmailBatchForJob` takes a per-member advisory
  * lock: two runs for one member side by side would only hold two connections
@@ -426,9 +424,6 @@ export const POOLS: Partial<Record<QueueName, PoolOptions>> = {
   [QUEUES.push]: { concurrency: 20, idleMs: 250, timeoutMs: 60_000 },
   [QUEUES.mail]: TRANSACTIONAL_MAIL_POOL,
   [QUEUES.emailFlush]: EMAIL_POOL,
-  // Draining what was queued before `emailFlush`: a deploy finds an hour of
-  // per-notification jobs coming due, which two would take hours to work.
-  [QUEUES.email]: EMAIL_POOL,
   // OSO-1442: one per member who read something, so a busy @alle's reads
   // would queue for half an hour on pg-boss's one-job-per-poll loop.
   [QUEUES.badgeSync]: { concurrency: 5, idleMs: 1_000, timeoutMs: 30_000 },
@@ -665,9 +660,28 @@ async function grantEnqueueToRequestRole(instance: PgBoss): Promise<boolean> {
   }
 }
 
+/**
+ * Open the queue and, per `options`, work it and schedule its crons.
+ *
+ * THE JOB QUEUE IS ARMED PART-WAY THROUGH (see `bootNotificationJobs`), so a
+ * boot that throws after that point would leave `jobQueue()` on an instance
+ * the caller is about to stop: every enqueue would then throw on a closed
+ * pool instead of reaching `UnconfiguredQueue`'s defined drop-and-warn.
+ * Whatever was installed before the boot is put back.
+ */
 export async function startNotificationJobs(
   options: StartOptions = {},
 ): Promise<PgBoss> {
+  const previousQueue = jobQueue();
+  try {
+    return await bootNotificationJobs(options);
+  } catch (err) {
+    setJobQueue(previousQueue);
+    throw err;
+  }
+}
+
+async function bootNotificationJobs(options: StartOptions): Promise<PgBoss> {
   if (boss) return boss;
 
   // This boot's own flag — see `stopRequested`. A stop that was asked for
@@ -731,6 +745,18 @@ export async function startNotificationJobs(
   }
 
   const inTx = await grantEnqueueToRequestRole(instance);
+  // BEFORE the first worker or pool, not after the schedules: a job that
+  // runs during the rest of the boot and queues a follow-up (the mail
+  // flush's come-back) would otherwise reach UnconfiguredQueue, which drops
+  // it ("theta.email-flush was enqueued but no queue is configured" on every
+  // worker boot, 2026-12-09). Every queue exists by now.
+  //
+  // `stopRequested` AGAIN, for a stop that landed during the queue
+  // declarations or the grant: the check after `start()` cannot see it, and
+  // arming after the shutdown is what OSO-667 forbids. If anything below
+  // throws, `startNotificationJobs` puts the previous queue back.
+  if (stopRequested) throw new Error("queue stopped during boot");
+  setJobQueue(new PgBossQueue(instance, { inTx }));
 
   const works = (queue: QueueName) =>
     options.only ? queue === options.only : !DEDICATED_QUEUES.has(queue);
@@ -823,7 +849,6 @@ export async function startNotificationJobs(
   }
 
   boss = instance;
-  setJobQueue(new PgBossQueue(instance, { inTx }));
   // theta_queue_jobs, from the process that works the queues (src/lib/metrics.ts).
   if (work && !options.only) {
     const names = new Set<string>(Object.values(QUEUES));

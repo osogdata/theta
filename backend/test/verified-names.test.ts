@@ -12,19 +12,19 @@ import { signIn } from "./groups-factories.ts";
 import { installMailOutbox, restoreMailOutbox, type MailOutbox } from "./mail-helpers.ts";
 
 /**
- * "NAVN BEKRÆFTET" (drizzle/0196).
+ * "NAVN BEKRÆFTET" (drizzle/0199).
  *
  * Pinned: MitID's legal name comes back as words and a sealed token, for
  * THIS account's own identity only, and nothing is stored until the pick is
  * saved; the shown name is a word and a later word; turning on and off is
- * free, re-picking spends the one free name change (drizzle/0198); MitID run
+ * free, re-picking spends the one free name change (drizzle/0201); MitID run
  * again while on puts a NEW legal name under it for free, and says so when the
  * name is the same; free text is refused while on; the legal name goes with
  * its MitID (support's release) or Theta grant (revoke); staff confirm a
  * Theta-verified person's name, for free; every name carries the flag, and
  * the legal name is only on the profile and `Me`.
  *
- * And "Fortryd" (drizzle/0197): every real name change mails the account a
+ * And "Fortryd" (drizzle/0200): every real name change mails the account a
  * link that puts the name back, gives the change back (never more than
  * before) and signs every session out; naming an unnamed account and turning
  * the confirmed name on mail nothing.
@@ -387,7 +387,7 @@ describe("what others see", () => {
   });
 });
 
-describe("a name change can be undone from its mail (drizzle/0197)", () => {
+describe("a name change can be undone from its mail (drizzle/0200)", () => {
   it("mails the old and the new name, and the undo puts the name back and gives the change back", async () => {
     const user = await createUser({ name: "Bo Hansen" });
     expect((await nameOf(user.id)).name_changes_left).toBe(1);

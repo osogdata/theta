@@ -1751,7 +1751,7 @@
             "properties": {
               "ids": {
                 "minItems": 1,
-                "maxItems": 100,
+                "maxItems": 104,
                 "type": "array",
                 "items": {
                   "type": "integer",
@@ -1816,7 +1816,7 @@
         "properties": {
           "ids": {
             "minItems": 1,
-            "maxItems": 100,
+            "maxItems": 104,
             "type": "array",
             "items": {
               "type": "integer",
@@ -1836,7 +1836,7 @@
         "properties": {
           "ids": {
             "minItems": 1,
-            "maxItems": 100,
+            "maxItems": 104,
             "type": "array",
             "items": {
               "type": "integer",
@@ -10924,6 +10924,9 @@
           },
           "call": {
             "type": "boolean"
+          },
+          "join": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -10939,7 +10942,8 @@
           "removeParticipants",
           "rename",
           "report",
-          "call"
+          "call",
+          "join"
         ],
         "additionalProperties": false
       },
@@ -11558,6 +11562,9 @@
               }
             ]
           },
+          "preview": {
+            "type": "boolean"
+          },
           "can": {
             "$ref": "#/components/schemas/ConversationCapabilities"
           }
@@ -11587,6 +11594,7 @@
           "hasUnseenActivity",
           "lastReadMessageId",
           "activeCall",
+          "preview",
           "can"
         ],
         "additionalProperties": false
@@ -12867,7 +12875,9 @@
           "event_post",
           "content_removed_by_theta",
           "group_content_removed_by_theta",
-          "content_report_resolved"
+          "content_report_resolved",
+          "theta_message",
+          "group_chat_opt_in"
         ],
         "x-theta-open-enum": true
       },
@@ -19158,6 +19168,9 @@
               }
             ]
           },
+          "joined": {
+            "type": "boolean"
+          },
           "can": {
             "type": "object",
             "properties": {
@@ -19174,6 +19187,7 @@
         "required": [
           "conversationId",
           "messageCount",
+          "joined",
           "can"
         ],
         "additionalProperties": false
@@ -20568,6 +20582,60 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 9007199254740991
+                },
+                "groupCount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "dmMessageCount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "totals": {
+                  "type": "object",
+                  "properties": {
+                    "userCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "groupCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "postCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "commentCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "eventCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "dmMessageCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "userCount",
+                    "groupCount",
+                    "postCount",
+                    "commentCount",
+                    "eventCount",
+                    "dmMessageCount"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -20575,7 +20643,10 @@
                 "userCount",
                 "postCount",
                 "commentCount",
-                "eventCount"
+                "eventCount",
+                "groupCount",
+                "dmMessageCount",
+                "totals"
               ],
               "additionalProperties": false
             }
@@ -26744,7 +26815,7 @@
       },
       "patch": {
         "summary": "Ret din egen profil og dit profilbillede.",
-        "description": "MERGES the avatar (§2.1 #10) and the profile (§2.2 #13) into ONE partial update — §2.14 deletes `avatar/pick.json` in favour of it. §1.7: a key that is absent is untouched, `null` clears. The answer is the full `Me` document, so the settings screens splice instead of refetching. Editing SOMEBODY ELSE'S profile has no route at all: the legacy platform-admin path is deliberately not replaced. Changing a name the account already had spends its one free name change (`Me.nameChangesLeft`, drizzle/0198; `422` with none left) and mails the account a link that undoes the change and gives it back (`POST /name-changes/undo`); naming an unnamed account does neither.",
+        "description": "MERGES the avatar (§2.1 #10) and the profile (§2.2 #13) into ONE partial update — §2.14 deletes `avatar/pick.json` in favour of it. §1.7: a key that is absent is untouched, `null` clears. The answer is the full `Me` document, so the settings screens splice instead of refetching. Editing SOMEBODY ELSE'S profile has no route at all: the legacy platform-admin path is deliberately not replaced. Changing a name the account already had spends its one free name change (`Me.nameChangesLeft`, drizzle/0201; `422` with none left) and mails the account a link that undoes the change and gives it back (`POST /name-changes/undo`); naming an unnamed account does neither.",
         "requestBody": {
           "required": true,
           "content": {
@@ -29139,7 +29210,7 @@
     "/registrations": {
       "post": {
         "summary": "Opret en konto med en invitation.",
-        "description": "Invite-only, which is the observed production state (quirk A2). Every refusal — no token, unknown token, spent token, a token for another address — is the SAME 403 with the same sentence, and the password is hashed before any of them is evaluated so they take the same time. The account is created ACTIVE and signed in immediately: the only way to reach this endpoint is with an invitation an admin sent to that exact address, so the address is already proven and a confirmation email would confirm nothing. THE INVITE IS APPLIED IN THE SAME TRANSACTION as the account (quirk A4: the plugin wrapped it in `rescue StandardError` and logged a warning, so a failure produced an account that had accepted an invitation into a group it was not a member of, and told the user everything went fine).",
+        "description": "Invite-only, which is the observed production state (quirk A2). Every refusal — no token, unknown token, spent token, a token for another address — is the SAME 403 with the same sentence, and the password is hashed before any of them is evaluated so they take the same time. With the token from the invitation MAIL the account is created ACTIVE and signed in immediately: the mail went to that exact address, so the address is already proven and a confirmation email would confirm nothing. With the token an admin copied (`POST /invites/{id}/link`, OSO-2228) it is not: the account is created INACTIVE and without the password, `session` is null, `requiresActivation` is true, and the activation mail sets the password and takes up the invitation. THE INVITE IS APPLIED IN THE SAME TRANSACTION as the account (quirk A4: the plugin wrapped it in `rescue StandardError` and logged a warning, so a failure produced an account that had accepted an invitation into a group it was not a member of, and told the user everything went fine).",
         "requestBody": {
           "required": true,
           "content": {
@@ -29293,7 +29364,7 @@
     "/registrations/activate": {
       "post": {
         "summary": "Aktivér en konto med et aktiveringslink.",
-        "description": "Confirms a `signup`-scoped email token, activates the account and signs it in — the activation page redirects straight to the feed and would land on a login wall otherwise. The token is in the BODY, not the path (§2.1). An unknown, spent or expired token is the same `410`. The token is minted by the open-link signup (OSO-409) and by its resend; an invited account is created active and gets none. `password` is REQUIRED for an account that has none — the open-link signup (OSO-409) creates one that way on purpose — and IGNORED for one that does; the check happens BEFORE the token is spent, so a refusal does not burn the link.",
+        "description": "Confirms a `signup`-scoped email token, activates the account and signs it in — the activation page redirects straight to the feed and would land on a login wall otherwise. The token is in the BODY, not the path (§2.1). An unknown, spent or expired token is the same `410`. The token is minted by the open-link signup (OSO-409) and by its resend, and by a signup through a copied invitation link (OSO-2228); a signup from the invitation mail is active and gets none. `password` is REQUIRED for an account that has none — the open-link signup (OSO-409) creates one that way on purpose — and IGNORED for one that does; the check happens BEFORE the token is spent, so a refusal does not burn the link.",
         "requestBody": {
           "required": true,
           "content": {
@@ -29755,7 +29826,7 @@
     "/me/identity-verification": {
       "post": {
         "summary": "Bekræft din identitet med MitID.",
-        "description": "Verifies an RS256 id token against the broker's JWKS (src/modules/auth/jwt.ts: `alg` comes from OUR list and never from the token, the issuer is exact, the audience must contain our client id). THE CPR IS NEVER STORED — what is stored is HMAC-SHA256(secret, sub), so the uniqueness constraint that stops one identity backing two accounts works without the service ever holding the identifier. An identity already bound to SOMEBODY ELSE, or kept for an account that deleted itself in the last 30 days, is `409 cprAlreadyBound`: a MitID never moves between accounts (drizzle/0198), only support frees one. re-verifying an identity already bound to YOU succeeds, because a phone retrying a request it never saw the answer to must not be told it failed. D5 killed the machine-code error body the legacy endpoint had (quirk A5) — every endpoint has codes now. With `withName` (\"Verificér med navn\"), the same token's `name` comes back as `nameOffer` for `PUT /me/verified-name`, so one MitID does both; nothing of it is stored here.",
+        "description": "Verifies an RS256 id token against the broker's JWKS (src/modules/auth/jwt.ts: `alg` comes from OUR list and never from the token, the issuer is exact, the audience must contain our client id). THE CPR IS NEVER STORED — what is stored is HMAC-SHA256(secret, sub), so the uniqueness constraint that stops one identity backing two accounts works without the service ever holding the identifier. An identity already bound to SOMEBODY ELSE, or kept for an account that deleted itself in the last 30 days, is `409 cprAlreadyBound`: a MitID never moves between accounts (drizzle/0201), only support frees one. re-verifying an identity already bound to YOU succeeds, because a phone retrying a request it never saw the answer to must not be told it failed. D5 killed the machine-code error body the legacy endpoint had (quirk A5) — every endpoint has codes now. With `withName` (\"Verificér med navn\"), the same token's `name` comes back as `nameOffer` for `PUT /me/verified-name`, so one MitID does both; nothing of it is stored here.",
         "requestBody": {
           "required": true,
           "content": {
@@ -30513,7 +30584,7 @@
     "/me/verified-name": {
       "put": {
         "summary": "Slå Bekræftet navn til, eller vis andre dele af dit navn.",
-        "description": "With `token` (from an offer): turns the confirmed name on, free. While it is on, a `token` whose legal name is NEW (MitID shows another name than the one it stands on, `sameLegalName: false`) puts that name under it and shows the picked words, also free; a `token` with the same legal name is a re-pick. Without `token`: shows other words of the legal name already on. A re-pick that changes the shown name spends the account's free name change (`Me.nameChangesLeft`, drizzle/0198; `422` with none left) and mails a link that undoes it (`POST /name-changes/undo`). `keep` lists the words shown, at least two, in the name's order; the last is the last name.",
+        "description": "With `token` (from an offer): turns the confirmed name on, free. While it is on, a `token` whose legal name is NEW (MitID shows another name than the one it stands on, `sameLegalName: false`) puts that name under it and shows the picked words, also free; a `token` with the same legal name is a re-pick. Without `token`: shows other words of the legal name already on. A re-pick that changes the shown name spends the account's free name change (`Me.nameChangesLeft`, drizzle/0201; `422` with none left) and mails a link that undoes it (`POST /name-changes/undo`). `keep` lists the words shown, at least two, in the name's order; the last is the last name.",
         "requestBody": {
           "required": true,
           "content": {
@@ -30664,7 +30735,7 @@
       },
       "delete": {
         "summary": "Slå Bekræftet navn fra.",
-        "description": "Deletes the legal name; the shown name stays as it is and becomes free text again. Free: no name change is spent (drizzle/0198). The account is mailed a link that undoes it (`POST /name-changes/undo`). Idempotent: turning off what is off changes and mails nothing.",
+        "description": "Deletes the legal name; the shown name stays as it is and becomes free text again. Free: no name change is spent (drizzle/0201). The account is mailed a link that undoes it (`POST /name-changes/undo`). Idempotent: turning off what is off changes and mails nothing.",
         "x-theta-visibility": "authenticated",
         "x-theta-tier": "stable",
         "x-theta-unverified": "allowed",
@@ -30793,7 +30864,7 @@
     "/name-changes/undo": {
       "post": {
         "summary": "Fortryd et navneskift med linket fra mailen.",
-        "description": "Spends the link a name change mails the account (drizzle/0197), puts the name back as it was before the change, and gives the free name change back (drizzle/0198), never more than the account had before it. EVERY SESSION OF THE ACCOUNT IS SIGNED OUT: whoever made the change at an open browser is likely still signed in there, and the person pressing may not be signed in at all. Undoing a turned-off confirmed name puts the words back but not the confirmed name (`verifiedNameOff`): its legal name is not kept while it is off. While the confirmed name is on, only words of it can be put back: another name is `409 conflict`. The token is in the BODY and the page sends it only on a press, so a mail scanner opening the link spends nothing. Only the newest name change's link works; an unknown, spent or expired one is the same `410`.",
+        "description": "Spends the link a name change mails the account (drizzle/0200), puts the name back as it was before the change, and gives the free name change back (drizzle/0201), never more than the account had before it. EVERY SESSION OF THE ACCOUNT IS SIGNED OUT: whoever made the change at an open browser is likely still signed in there, and the person pressing may not be signed in at all. Undoing a turned-off confirmed name puts the words back but not the confirmed name (`verifiedNameOff`): its legal name is not kept while it is off. While the confirmed name is on, only words of it can be put back: another name is `409 conflict`. The token is in the BODY and the page sends it only on a press, so a mail scanner opening the link spends nothing. Only the newest name change's link works; an unknown, spent or expired one is the same `410`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -32280,7 +32351,7 @@
     "/admin/users/{id}/name-changes": {
       "post": {
         "summary": "Giv en bruger et ekstra navneskift.",
-        "description": "Site admins only (drizzle/0198). Each account may change a name it already has once, for free (`Me.nameChangesLeft`); this gives one more. `note` (optional) says why and is kept with who did it, in the person card's `supportLog`. Answers the person's verification as `GET /admin/users/lookup` shows it.",
+        "description": "Site admins only (drizzle/0201). Each account may change a name it already has once, for free (`Me.nameChangesLeft`); this gives one more. `note` (optional) says why and is kept with who did it, in the person card's `supportLog`. Answers the person's verification as `GET /admin/users/lookup` shows it.",
         "requestBody": {
           "required": true,
           "content": {
@@ -32446,7 +32517,7 @@
     "/admin/users/{id}/mitid-release": {
       "post": {
         "summary": "Frigiv en brugers MitID, så det kan bruges på en anden konto.",
-        "description": "Site admins only (drizzle/0198). A MitID never moves between accounts by itself; this is support's way to free one, when a person asks to have it on another account. The account loses its MitID verification and, with it, a confirmed name from MitID, and the identity's binding is deleted, so it may verify another account at once. `note` (optional) is kept with who did it, in the person card's `supportLog`. `404` when the account holds no MitID; `409 conflict` for an identity Theta's staff barred by suspending or deleting the person. Answers the person's verification as `GET /admin/users/lookup` shows it.",
+        "description": "Site admins only (drizzle/0201). A MitID never moves between accounts by itself; this is support's way to free one, when a person asks to have it on another account. The account loses its MitID verification and, with it, a confirmed name from MitID, and the identity's binding is deleted, so it may verify another account at once. `note` (optional) is kept with who did it, in the person card's `supportLog`. `404` when the account holds no MitID; `409 conflict` for an identity Theta's staff barred by suspending or deleting the person. Answers the person's verification as `GET /admin/users/lookup` shows it.",
         "requestBody": {
           "required": true,
           "content": {
@@ -32612,7 +32683,7 @@
     "/admin/users/{id}/verified-name": {
       "put": {
         "summary": "Bekræft navnet på en person, Theta har verificeret.",
-        "description": "Site admins only (drizzle/0196). For a person verified by Theta in a meeting who asked for a confirmed name: `legalName` as it is on the ID shown, at least two words. Turns the confirmed name on at once, showing the first and the last word; the person can pick other words in their settings. Free: it spends none of the person's name changes. A MitID-verified person turns it on themself. Answers the person's verification as `GET /admin/users/lookup` shows it.",
+        "description": "Site admins only (drizzle/0199). For a person verified by Theta in a meeting who asked for a confirmed name: `legalName` as it is on the ID shown, at least two words. Turns the confirmed name on at once, showing the first and the last word; the person can pick other words in their settings. Free: it spends none of the person's name changes. A MitID-verified person turns it on themself. Answers the person's verification as `GET /admin/users/lookup` shows it.",
         "requestBody": {
           "required": true,
           "content": {
@@ -41399,7 +41470,7 @@
     "/invites/{id}/link": {
       "post": {
         "summary": "Hent invitationens link.",
-        "description": "The ONE place a token leaves the server on demand, for ONE invitation, when an admin clicks 'copy link'. §2.5 calls this 'once, audited' and it is honestly neither: the token is a key-ring HMAC of the id (A9), so it is derived rather than stored and can be re-derived; there is no audit table in this schema to write an access record to. What it buys is that the credential is no longer riding on every read of the invitation list.",
+        "description": "The ONE place a token leaves the server on demand, for ONE invitation, when an admin clicks 'copy link'. §2.5 calls this 'once, audited' and it is honestly neither: the token is a key-ring HMAC of the id (A9), so it is derived rather than stored and can be re-derived; there is no audit table in this schema to write an access record to. What it buys is that the credential is no longer riding on every read of the invitation list. The link is NOT the one in the mail (OSO-2228): it opens the same invitation, but a signup through it confirms the address by mail first, because the admin who copied it could type any address into the form.",
         "parameters": [
           {
             "schema": {
@@ -52120,7 +52191,7 @@
     "/groups/{ref}/chat": {
       "get": {
         "summary": "Gruppens egen chat.",
-        "description": "The chat's conversation id when it exists and the viewer has a seat in it (every active member does), whether the viewer may turn it on, and with `?count=true`, for an admin who may delete it, how many messages it holds.",
+        "description": "The chat's conversation id when it exists and the viewer is an active member of the group — seated or not: a member without a seat previews it, read-only, and joins with `POST /conversations/{id}/join`. `joined` says whether the viewer has a seat. Anybody else, a public group's outsiders included, gets `conversationId: null`. And whether the viewer may turn it on, and with `?count=true`, for an admin who may delete it, how many messages it holds.",
         "parameters": [
           {
             "schema": {
@@ -52285,7 +52356,7 @@
       },
       "put": {
         "summary": "Slå gruppens chat til.",
-        "description": "Group admins who are members. Seats every active member; from then on a trigger on `memberships` keeps the seats equal to the members. Idempotent — a second call answers the chat that exists. `DELETE` deletes it again.",
+        "description": "Group admins who are members. Seats the admin who turned it on, and no other person (the group's bot, if it has one, is seated too: it cannot join by itself): the group's other active members preview it and join when they want to (`POST /conversations/{id}/join`), and a membership that ends takes its seat. Idempotent — a second call answers the chat that exists. `DELETE` deletes it again.",
         "parameters": [
           {
             "schema": {
@@ -58126,7 +58197,7 @@
     "/conversations/{id}": {
       "get": {
         "summary": "Én samtale: deltagere, fælles grupper, læsestatus og rettigheder.",
-        "description": "`/details` IS FOLDED IN (§2.14): `sharedGroups` carries tenure. The legacy split existed because the thread polls at 1 Hz and tenure changes about once a year; in v1 the 1 Hz poll targets `/messages`, so the split was a cadence choice rather than two resources. NOT pollable, for the same reason. A non-participant gets 404, never 403, and platform staff are not exempt. A DECLINED participant still reads it, so a bookmarked URL does not 404; one who has LEFT gets 404.",
+        "description": "`/details` IS FOLDED IN (§2.14): `sharedGroups` carries tenure. The legacy split existed because the thread polls at 1 Hz and tenure changes about once a year; in v1 the 1 Hz poll targets `/messages`, so the split was a cadence choice rather than two resources. NOT pollable, for the same reason. A non-participant gets 404, never 403, and platform staff are not exempt. A DECLINED participant still reads it, so a bookmarked URL does not 404; one who has LEFT gets 404. A group's chat is also read by an active member of the group who has no seat in it: a PREVIEW (`preview: true`, `can.join` the only capability).",
         "parameters": [
           {
             "schema": {
@@ -58456,7 +58527,7 @@
     "/conversations/{id}/messages": {
       "get": {
         "summary": "Beskeder i samtalen — et stabilt udsnit, ikke 'de nyeste N'.",
-        "description": "§4.1's single biggest correctness win. Every arm is anchored on a message id the caller named: `?before=` pages toward OLDER, `?after=` toward NEWER, and `?cursor=` is the opaque form of both (`prevCursor` goes back, `nextCursor` goes forward). Only the first request of a session is unanchored, and it gets the newest `limit`. Rows come back ASCENDING by id in every arm. Consecutive polls overlap BY CONSTRUCTION — `?after=<last id I hold>` cannot skip a message however long the gap — which is what the legacy sliding window could not promise. `post_number` is gone entirely (§2.14, SQ 3). An UNACCEPTED conversation still serves its messages: withholding them is a presentation rule in the thread view, not an access rule.",
+        "description": "§4.1's single biggest correctness win. Every arm is anchored on a message id the caller named: `?before=` pages toward OLDER, `?after=` toward NEWER, and `?cursor=` is the opaque form of both (`prevCursor` goes back, `nextCursor` goes forward). Only the first request of a session is unanchored, and it gets the newest `limit`. Rows come back ASCENDING by id in every arm. Consecutive polls overlap BY CONSTRUCTION — `?after=<last id I hold>` cannot skip a message however long the gap — which is what the legacy sliding window could not promise. `post_number` is gone entirely (§2.14, SQ 3). An UNACCEPTED conversation still serves its messages: withholding them is a presentation rule in the thread view, not an access rule. A group's chat serves them to its PREVIEW too (an active member without a seat), with every message's `can` false.",
         "parameters": [
           {
             "schema": {
@@ -59680,7 +59751,7 @@
     "/conversations/{id}/leave": {
       "post": {
         "summary": "Forlad samtalen. Pladsen bliver stående.",
-        "description": "POST, NOT DELETE, and it answers with the conversation (§2.10 #93): leaving KEEPS THE SEAT — `leftAt` plus a system line — so the thread history stays attributable (quirk D11). Allowed even for the last participant; the conversation is simply orphaned. Afterwards every read of it 404s for you.",
+        "description": "POST, NOT DELETE, and it answers with the conversation (§2.10 #93): leaving KEEPS THE SEAT — `leftAt` plus a system line — so the thread history stays attributable (quirk D11). Allowed even for the last participant; the conversation is simply orphaned. Afterwards every read of it 404s for you. A GROUP'S CHAT IS LEFT DIFFERENTLY: the seat is deleted, silently (no system line, no notification), and the answer is the chat as you now see it — a preview, since you are still a member of the group — from which `POST /conversations/{id}/join` takes you back in.",
         "parameters": [
           {
             "schema": {
@@ -59696,6 +59767,161 @@
         "x-theta-visibility": "authenticated",
         "x-theta-tier": "stable",
         "x-theta-unverified": "allowed",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Conversation"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/conversations/{id}/join": {
+      "post": {
+        "summary": "Deltag i en gruppes chat.",
+        "description": "An active member of the chat's group takes a seat in it (drizzle/0193): accepted, not muted, and caught up — the read marker at the latest message, so joining a busy chat opens on nothing unread. Silent: no system line, no notification. Answers the conversation as the seat now sees it. Idempotent: a seat already there is answered as it is. 404 for anybody who can neither preview the chat nor already sits in it (a public group's outsiders included); 422 for a conversation that is not a group's chat. A suspended member may join, and still not write.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
         "responses": {
           "200": {
             "description": "Default Response",

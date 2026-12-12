@@ -1,27 +1,27 @@
 "use client";
 
 import { isMuted } from "@/lib/conversationMute";
-import { opensElsewhere } from "@/lib/opensElsewhere";
-import type { MouseEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { components, Group } from "@theta/api-client";
-import { useChatDock } from "@/components/ChatDock";
 import { dataOf, thetaApi } from "@/lib/api/theta";
 import { useConversation } from "./useConversation";
 import { groupDocumentKey } from "./useGroupPage";
 import { conversationsKey } from "./useConversations";
 import { retryUnlessRefused } from "./queryRetry";
+import { groupChatKey } from "./groupChatKeys";
 
 /**
- * A GROUP'S OWN CHAT (OSO-1016): one conversation per group, every active
- * member seated. Any group's admin turns it on (Gruppechat), and may delete it
- * again (OSO-1693). Seeding it from Messenger is an experiment (experiments/messenger-import).
+ * A GROUP'S OWN CHAT (OSO-1016): one conversation per group. Being in the
+ * group never seats you in it (group chat opt-in): an active member reads it
+ * from the group's Chat tab and joins when they want to. Any group's admin
+ * turns it on (Gruppechat), and may delete it again (OSO-1693). Seeding it
+ * from Messenger is an experiment (experiments/messenger-import).
  */
 export type GroupChat = components["schemas"]["GroupChat"];
 
-export const groupChatKey = (ref: string) => ["v1", "group", ref, "chat"] as const;
+export { groupChatKey };
 
-/** The chat's conversation id when it exists and the viewer has a seat, and whether they may turn it on. */
+/** The chat's conversation id when it exists (for any active member), whether the viewer has joined it, and whether they may turn it on. */
 export function useGroupChat(ref: string, enabled = true) {
   return useQuery({
     queryKey: groupChatKey(ref),
@@ -74,28 +74,21 @@ export function useDeleteGroupChat(ref: string) {
 }
 
 /**
- * The group page's Chat tab, once the group has its chat: where it goes,
- * how many messages wait there, and what a click does — the pop-up in the
- * corner on a desktop, the page on a phone (`openConversation`, as the
- * messages menu opens one). A click with a modifier key stays the link's, so
- * a new tab still opens. A muted chat counts nothing, as in the header's badge.
+ * The group page's Chat tab, once the group has its chat: the group's own
+ * page for it, `/grupper/{slug}/chat` (group chat opt-in), and how many
+ * messages wait there. Only a member who has JOINED is counted for — a member
+ * reading along has no unread count, and their conversation is not even asked
+ * for — and a muted chat counts nothing, as in the header's badge.
  */
-export function useGroupChatLink(
-  group: Group,
-): { href: string; unread: number; onClick: (e: MouseEvent) => void } | null {
+export function useGroupChatLink(group: Group): { href: string; unread: number } | null {
   const member = group.viewerMembership?.status === "active";
   const { data } = useGroupChat(group.slug, member);
   const id = data?.conversationId ?? 0;
-  const { data: conversation } = useConversation(id, { refetchMs: 60_000 });
-  const { openConversation } = useChatDock();
+  const joined = data?.joined === true;
+  const { data: conversation } = useConversation(joined ? id : 0, { refetchMs: 60_000 });
   if (!id) return null;
   return {
-    href: `/beskeder/${id}`,
-    unread: conversation && !isMuted(conversation) ? conversation.unreadCount : 0,
-    onClick: (e) => {
-      if (opensElsewhere(e)) return;
-      e.preventDefault();
-      openConversation(id);
-    },
+    href: `/grupper/${group.slug}/chat`,
+    unread: joined && conversation && !isMuted(conversation) ? conversation.unreadCount : 0,
   };
 }

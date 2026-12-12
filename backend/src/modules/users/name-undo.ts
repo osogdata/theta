@@ -7,8 +7,8 @@ import { mintEmailToken } from "../auth/tokens.ts";
 import { buildNameChangedEmail, sendEmailInTx, type MailLogger } from "../mail/index.ts";
 
 /**
- * "FORTRYD" (drizzle/0197). A name change spends the account's one free
- * change (0198), so a prank from an open, signed-in browser would stick and
+ * "FORTRYD" (drizzle/0200). A name change spends the account's one free
+ * change (0201), so a prank from an open, signed-in browser would stick and
  * spend it. Every real change now mails the account a link that puts the
  * previous name back and gives the change back (`POST /name-changes/undo`);
  * there is no confirmation step before the change itself.

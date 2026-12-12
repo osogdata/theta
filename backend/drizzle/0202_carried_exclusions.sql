@@ -5,7 +5,7 @@
 -- A group ban (`memberships.status = 'banned'`) and a DM block against a
 -- person (`dm_blocks.blocked_user_id`) were keyed by user id and cascaded
 -- away with the account: a person could delete their account, wait for the
--- MitID binding's purge (0195, 0198) and come back clean.
+-- MitID binding's purge (0198, 0201) and come back clean.
 --
 -- 1. `carried_group_bans` / `carried_dm_blocks`: on the way out, every live
 --    ban of the account and every block OTHERS made against it is copied
@@ -172,7 +172,7 @@ END
 $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION app_apply_carried_exclusions(text, text, bigint) FROM PUBLIC;--> statement-breakpoint
 
--- 0198's body, but for the apply after a binding is recorded.
+-- 0201's body, but for the apply after a binding is recorded.
 CREATE OR REPLACE FUNCTION app_track_mitid_binding()
 RETURNS trigger
 LANGUAGE plpgsql

@@ -2,7 +2,7 @@
 -- A MITID NEVER MOVES BETWEEN ACCOUNTS; ONE FREE NAME CHANGE (2026-12-10)
 -- ===========================================================================
 --
--- Replaces the two 30-day waits of 0193-0195.
+-- Replaces the two 30-day waits of 0196-0198.
 --
 -- 1. A MitID identity stays with the account it was first bound to. Binding
 --    an identity whose `mitid_bindings` row names ANOTHER holder, or a holder
@@ -19,7 +19,7 @@
 --    off, and the pick after MitID shows a new legal name are free; support
 --    gives an extra change on /admin. Everyone starts with one.
 --
--- 3. `email_tokens.prev_name_changes_left`: a name change's undo link (0197)
+-- 3. `email_tokens.prev_name_changes_left`: a name change's undo link (0200)
 --    gives the change back, never beyond what the account had before it.
 --
 -- 4. `cooldown_resets` becomes the log of support's two actions: kind 'name'

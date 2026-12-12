@@ -21,7 +21,7 @@ import { __resetGrupperUrl, noteGrupperUrlWritten } from "@/lib/grupperUrl";
 const copyText = vi.hoisted(() => vi.fn());
 // The group's own chat (OSO-1016) is an experiment with its own query; outside it the button is "Ny besked".
 vi.mock("@/lib/hooks/useGroupChat", () => ({ useGroupChatLink: () => groupChatLink }));
-let groupChatLink: { href: string; unread: number; onClick: (e: { preventDefault: () => void }) => void } | null = null;
+let groupChatLink: { href: string; unread: number } | null = null;
 vi.mock("@/lib/clipboard", () => ({ copyToClipboard: copyText }));
 vi.mock("next/link", () => ({
   __esModule: true,
@@ -658,24 +658,46 @@ describe("GroupHeader — the chat tab and Del gruppen", () => {
     expect(document.querySelector('a[href^="/beskeder/ny"]')).toBeNull();
   });
 
-  it("has the group's own chat as the last tab, with its unread count (OSO-1016)", () => {
-    const onClick = vi.fn((e: { preventDefault: () => void }) => e.preventDefault());
-    groupChatLink = { href: "/beskeder/77", unread: 3, onClick };
+  it("has the group's chat as the tab right after Opslag, with its unread count", () => {
+    groupChatLink = { href: "/grupper/test-group/chat", unread: 3 };
     try {
       render(<GroupHeader group={makeGroup()} />);
       const tab = screen.getByRole("link", { name: "Chat, 3 ulæste beskeder" });
-      // The last of the tab row's links, after the group's own pages.
       const row = Array.from(tab.parentElement!.querySelectorAll("a"));
-      expect(row.at(-1)).toBe(tab);
-      expect(row.map((a) => a.textContent)).toContain("Opslag");
-      expect(tab).toHaveAttribute("href", "/beskeder/77");
-      // The pop-up, not a page: no placeholder for it, and never the current tab.
-      expect(tab).toHaveAttribute("data-own-pending");
+      const opslag = row.findIndex((a) => a.textContent === "Opslag");
+      expect(row[opslag + 1]).toBe(tab);
+      expect(tab).toHaveAttribute("href", "/grupper/test-group/chat");
+      // A page of the group like the others: not the current one from Opslag.
       expect(tab).not.toHaveAttribute("aria-current");
-      fireEvent.click(tab);
-      expect(onClick).toHaveBeenCalled();
+      expect(tab).not.toHaveAttribute("data-own-pending");
     } finally {
       groupChatLink = null;
+    }
+  });
+
+  it("is the current tab on the chat's own page", () => {
+    groupChatLink = { href: "/grupper/test-group/chat", unread: 0 };
+    route.pathname = "/grupper/test-group/chat";
+    try {
+      render(<GroupHeader group={makeGroup()} />);
+      const tab = screen.getByRole("link", { name: "Chat" });
+      expect(tab).toHaveAttribute("aria-current", "page");
+      expect(screen.getByRole("link", { name: "Opslag" })).not.toHaveAttribute("aria-current");
+    } finally {
+      groupChatLink = null;
+      route.pathname = "/grupper/test-group";
+    }
+  });
+
+  it("is the current tab on the group's number address too, where the opt-in notice links", () => {
+    groupChatLink = { href: "/grupper/test-group/chat", unread: 0 };
+    route.pathname = "/grupper/1/chat";
+    try {
+      render(<GroupHeader group={makeGroup()} />);
+      expect(screen.getByRole("link", { name: "Chat" })).toHaveAttribute("aria-current", "page");
+    } finally {
+      groupChatLink = null;
+      route.pathname = "/grupper/test-group";
     }
   });
 

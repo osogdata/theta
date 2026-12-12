@@ -97,6 +97,13 @@ export function MessageComposer({
   const placeholder = placeholderProp ?? t.composerPlaceholder;
   const submitLabel = submitLabelProp ?? tc.send;
   const mentionRef = useRef<RichTextInputHandle>(null);
+  // The caret, not the page: the composer stands at the bottom of a frame
+  // that is already on screen (a group's Chat tab, /beskeder), and a focus
+  // that scrolls pulled the page up from under the thread. On mount and on
+  // every flip to true, as `RichTextInput`'s own `autoFocus`.
+  useEffect(() => {
+    if (autoFocus) mentionRef.current?.focus({ preventScroll: true });
+  }, [autoFocus]);
   const draft = useDraft(draftScope);
   const body = draft.value;
   const setBody = draft.setValue;
@@ -229,7 +236,6 @@ export function MessageComposer({
         <RichTextInput
           ref={mentionRef}
           ariaLabel={t.composerLabel}
-          autoFocus={autoFocus}
           value={body}
           onChange={setBody}
           // Like the comment field: Enter breaks the line, Cmd/Ctrl+Enter

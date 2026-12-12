@@ -6076,7 +6076,13 @@ describe("capabilities and the refusal matrix", () => {
       // the call routes refuse. test/experiments/calls/eligibility.test.ts
       // covers the true side.
       call: false,
+      // FALSE on every seat: only a group chat's preview joins (drizzle/0193),
+      // and a plain conversation refuses it.
+      join: false,
     });
+
+    const refusedJoin = await send("POST", `/api/v1/conversations/${conversation.id}/join`, a);
+    expect(refusedJoin.statusCode).toBe(422);
 
     const refusedRename = await send(
       "PATCH",

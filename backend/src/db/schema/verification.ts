@@ -254,7 +254,7 @@ export const bannedIdentities = pgTable(
 );
 
 /**
- * A GROUP EXCLUSION THAT OUTLIVED ITS ACCOUNT'S OWN DELETION (drizzle/0199).
+ * A GROUP EXCLUSION THAT OUTLIVED ITS ACCOUNT'S OWN DELETION (drizzle/0202).
  *
  * When an account is deleted while banned from a group, the ban is copied
  * here under the person's identity hashes (`mitidHash` from the profile,
@@ -264,7 +264,7 @@ export const bannedIdentities = pgTable(
  * recreates the membership as banned with the same end and reason, and
  * deletes the row. No user id. Kept until `bannedUntil` passes (the nightly
  * purge) or the group is deleted; NULL is for as long as the group lasts.
- * Written and read only by the SECURITY DEFINER triggers in 0199; RLS admits
+ * Written and read only by the SECURITY DEFINER triggers in 0202; RLS admits
  * platform admins alone, and nothing on the wire reads it.
  */
 export const carriedGroupBans = pgTable(
@@ -294,7 +294,7 @@ export const carriedGroupBans = pgTable(
 
 /**
  * A DM BLOCK AGAINST A PERSON THAT OUTLIVED THEIR ACCOUNT'S OWN DELETION
- * (drizzle/0199). As `carriedGroupBans`: the blocker, and the blocked
+ * (drizzle/0202). As `carriedGroupBans`: the blocker, and the blocked
  * person's identity hashes. Recreated as an ordinary `dm_blocks` row when
  * either hash is bound to an account again; kept until then, or until the
  * blocker's account is deleted. The deleted person's own blocks are not kept.
@@ -319,30 +319,30 @@ export const carriedDmBlocks = pgTable(
 );
 
 /**
- * WHICH ACCOUNT EACH MITID IDENTITY IS BOUND TO (drizzle/0193, 0198).
+ * WHICH ACCOUNT EACH MITID IDENTITY IS BOUND TO (drizzle/0196, 0201).
  *
  * A MitID never moves between accounts: binding an identity whose row names
  * another account, or one that deleted itself (`userId` NULL), is refused by
  * the trigger on `user_profiles`, which alone writes this table. Only support
  * frees an identity, by deleting its row ("Frigiv MitID"). The row outlives
  * its account's own deletion and is forgotten by the nightly purge 30 days
- * after `unboundAt`. `movedAt` is the 30-day move wait of 0193, no longer
+ * after `unboundAt`. `movedAt` is the 30-day move wait of 0196, no longer
  * written. RLS admits platform admins alone; the routes ask
  * `app_mitid_bound_elsewhere`.
  */
 export const mitidBindings = pgTable("mitid_bindings", {
   cprHash: text().primaryKey(),
-  // NULL once the account that last held it deleted itself (drizzle/0195).
+  // NULL once the account that last held it deleted itself (drizzle/0198).
   userId: fk().references(() => users.id, { onDelete: "set null" }),
   movedAt: ts(),
   unboundAt: ts(),
 });
 
 /**
- * WHAT SUPPORT DID FOR A PERSON on /admin, and why (drizzle/0193, 0198):
- * `kind` 'name' gave an extra name change (before 0198: lifted the name
+ * WHAT SUPPORT DID FOR A PERSON on /admin, and why (drizzle/0196, 0201):
+ * `kind` 'name' gave an extra name change (before 0201: lifted the name
  * wait), 'mitid_release' freed their MitID for another account, and
- * 'mitid_move' (0193 only) lifted the move wait. Who did it, and an
+ * 'mitid_move' (0196 only) lifted the move wait. Who did it, and an
  * optional note. Platform admins only.
  */
 export const cooldownResets = pgTable(
@@ -364,7 +364,7 @@ export const cooldownResets = pgTable(
 );
 
 /**
- * "NAVN BEKRÆFTET" (drizzle/0196): the person's legal name, from MitID's
+ * "NAVN BEKRÆFTET" (drizzle/0199): the person's legal name, from MitID's
  * `name` claim or typed by Theta staff from an ID, ONLY WHILE THE CONFIRMED
  * NAME IS ON. Their shown name is words picked from it. Triggers delete the
  * row when its source goes (MitID unbound or moved; Theta grant revoked) and

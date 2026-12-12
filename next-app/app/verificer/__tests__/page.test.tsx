@@ -125,7 +125,7 @@ describe("/verificer reports failures to Sentry", () => {
   });
 });
 
-/** drizzle/0198: a MitID bound to another account never moves here; support moves it. */
+/** drizzle/0201: a MitID bound to another account never moves here; support moves it. */
 describe("/verificer, when the MitID is bound to another account", () => {
   it("says to sign in to that account or write to support, offers no move, and does not report it", async () => {
     result = { id_token: "tok" };

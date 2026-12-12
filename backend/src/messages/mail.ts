@@ -170,7 +170,7 @@ export default defineMessages({
       "til den nye adresse.",
     emailChangedNotYou: "Var det ikke dig, der skiftede adressen, så skriv til support@theta.dk.",
 
-    /** A name change's mail, with its "Fortryd" link (drizzle/0197). Names arrive rendered. */
+    /** A name change's mail, with its "Fortryd" link (drizzle/0200). Names arrive rendered. */
     nameChangedSubject: "Dit navn på Theta er ændret",
     nameChangedHeading: "Dit navn er ændret",
     nameChangedBody: (from: string, to: string) => `Dit navn på Theta er ændret fra ${from} til ${to}.`,

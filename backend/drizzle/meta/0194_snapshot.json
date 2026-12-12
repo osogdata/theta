@@ -1,6 +1,6 @@
 {
-  "id": "18f2ca08-fc66-4a9a-b7c0-59854974d7e2",
-  "prevId": "35d9db3e-63a5-4c3e-891a-d7ed658e73db",
+  "id": "e28180e4-0c9b-4ac5-92b3-71bfc5427205",
+  "prevId": "9be50614-216c-40bb-a281-094d13186426",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2196,115 +2196,6 @@
         "conversations_name_shape": {
           "name": "conversations_name_shape",
           "value": "\"conversations\".\"name\" IS NULL OR \"conversations\".\"name\" LIKE 'dm1.%'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.cooldown_resets": {
-      "name": "cooldown_resets",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "byDefault",
-            "name": "cooldown_resets_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reset_by_id": {
-          "name": "reset_by_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "cooldown_resets_user_id_idx": {
-          "name": "cooldown_resets_user_id_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "cooldown_resets_user_id_users_id_fk": {
-          "name": "cooldown_resets_user_id_users_id_fk",
-          "tableFrom": "cooldown_resets",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "cooldown_resets_reset_by_id_users_id_fk": {
-          "name": "cooldown_resets_reset_by_id_users_id_fk",
-          "tableFrom": "cooldown_resets",
-          "tableTo": "users",
-          "columnsFrom": [
-            "reset_by_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "cooldown_resets_kind_check": {
-          "name": "cooldown_resets_kind_check",
-          "value": "\"cooldown_resets\".\"kind\" IN ('name', 'mitid_move')"
         }
       },
       "isRLSEnabled": false
@@ -10111,57 +10002,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.mitid_bindings": {
-      "name": "mitid_bindings",
-      "schema": "",
-      "columns": {
-        "cpr_hash": {
-          "name": "cpr_hash",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "moved_at": {
-          "name": "moved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "unbound_at": {
-          "name": "unbound_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "mitid_bindings_user_id_users_id_fk": {
-          "name": "mitid_bindings_user_id_users_id_fk",
-          "tableFrom": "mitid_bindings",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.moderation_flags": {
       "name": "moderation_flags",
       "schema": "",
@@ -14877,19 +14717,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "name_changed_at": {
-          "name": "name_changed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "name_verified": {
-          "name": "name_verified",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "avatar_upload_id": {
           "name": "avatar_upload_id",
           "type": "bigint",
@@ -15543,86 +15370,6 @@
         "verification_requests_closed_reason_check": {
           "name": "verification_requests_closed_reason_check",
           "value": "\"verification_requests\".\"closed_reason\" IS NULL OR \"verification_requests\".\"closed_reason\" IN ('granted', 'verified', 'dismissed')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.verified_names": {
-      "name": "verified_names",
-      "schema": "",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "legal_name": {
-          "name": "legal_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "set_by_id": {
-          "name": "set_by_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "confirmed_at": {
-          "name": "confirmed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "verified_names_user_id_users_id_fk": {
-          "name": "verified_names_user_id_users_id_fk",
-          "tableFrom": "verified_names",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "verified_names_set_by_id_users_id_fk": {
-          "name": "verified_names_set_by_id_users_id_fk",
-          "tableFrom": "verified_names",
-          "tableTo": "users",
-          "columnsFrom": [
-            "set_by_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "verified_names_source_check": {
-          "name": "verified_names_source_check",
-          "value": "\"verified_names\".\"source\" IN ('mitid', 'theta')"
-        },
-        "verified_names_legal_name_check": {
-          "name": "verified_names_legal_name_check",
-          "value": "btrim(\"verified_names\".\"legal_name\") <> '' AND length(\"verified_names\".\"legal_name\") <= 300"
         }
       },
       "isRLSEnabled": false

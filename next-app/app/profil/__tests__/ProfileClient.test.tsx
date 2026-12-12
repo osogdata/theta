@@ -344,7 +344,7 @@ describe("ProfileClient", () => {
     expect(screen.getByText(/^Vi anbefaler at du bruger dit rigtige navn\. Du kan skifte navn én gang\. Vi sender en mail, så du kan fortryde, hvis det ikke var dig\.$/)).toBeDefined();
   });
 
-  // drizzle/0198: one free name change; once used, the fields are read-only.
+  // drizzle/0201: one free name change; once used, the fields are read-only.
   it("shows the name read-only, with where to ask, once the free name change is used", async () => {
     mockCurrentUser = { id: 181, username: "10181", name: "Anne", avatar_template: "" };
     meExtra.value = { firstName: "Anne", lastName: "Jensen", nameChangesLeft: 0 };

@@ -1,6 +1,6 @@
 {
-  "id": "0c0ea369-f8fa-4deb-8adf-159bfbab4756",
-  "prevId": "3f36451f-ba99-4457-b030-a56f1600c034",
+  "id": "35d9db3e-63a5-4c3e-891a-d7ed658e73db",
+  "prevId": "30fffd7b-7651-4de6-892e-37763fb854fa",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2237,7 +2237,7 @@
           "name": "note",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "reset_by_id": {
           "name": "reset_by_id",
@@ -2304,7 +2304,7 @@
       "checkConstraints": {
         "cooldown_resets_kind_check": {
           "name": "cooldown_resets_kind_check",
-          "value": "\"cooldown_resets\".\"kind\" IN ('name', 'mitid_move', 'mitid_release')"
+          "value": "\"cooldown_resets\".\"kind\" IN ('name', 'mitid_move')"
         }
       },
       "isRLSEnabled": false
@@ -3718,12 +3718,6 @@
         "event_note": {
           "name": "event_note",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "prev_name_changes_left": {
-          "name": "prev_name_changes_left",
-          "type": "smallint",
           "primaryKey": false,
           "notNull": false
         },
@@ -14889,20 +14883,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "name_changes_left": {
-          "name": "name_changes_left",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "name_verified": {
-          "name": "name_verified",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "avatar_upload_id": {
           "name": "avatar_upload_id",
           "type": "bigint",
@@ -15211,10 +15191,6 @@
         "users_locale_known": {
           "name": "users_locale_known",
           "value": "\"users\".\"locale\" IN ('da', 'en', 'kl')"
-        },
-        "users_name_changes_left_check": {
-          "name": "users_name_changes_left_check",
-          "value": "\"users\".\"name_changes_left\" >= 0"
         },
         "users_theme_known": {
           "name": "users_theme_known",
@@ -15563,86 +15539,6 @@
         }
       },
       "isRLSEnabled": false
-    },
-    "public.verified_names": {
-      "name": "verified_names",
-      "schema": "",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "legal_name": {
-          "name": "legal_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "set_by_id": {
-          "name": "set_by_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "confirmed_at": {
-          "name": "confirmed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "verified_names_user_id_users_id_fk": {
-          "name": "verified_names_user_id_users_id_fk",
-          "tableFrom": "verified_names",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "verified_names_set_by_id_users_id_fk": {
-          "name": "verified_names_set_by_id_users_id_fk",
-          "tableFrom": "verified_names",
-          "tableTo": "users",
-          "columnsFrom": [
-            "set_by_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "verified_names_source_check": {
-          "name": "verified_names_source_check",
-          "value": "\"verified_names\".\"source\" IN ('mitid', 'theta')"
-        },
-        "verified_names_legal_name_check": {
-          "name": "verified_names_legal_name_check",
-          "value": "btrim(\"verified_names\".\"legal_name\") <> '' AND length(\"verified_names\".\"legal_name\") <= 300"
-        }
-      },
-      "isRLSEnabled": false
     }
   },
   "enums": {
@@ -15760,8 +15656,7 @@
         "password_reset",
         "email_change",
         "login",
-        "account_proof",
-        "name_undo"
+        "account_proof"
       ]
     },
     "public.emoji_add_policy": {

@@ -31,7 +31,8 @@ import { SQUARE_VARIANT_2X } from "../media/variants.ts";
 import { publicTierSet } from "../media/tier.ts";
 import { legacyMediaIds, relocateEmojiUrl } from "../media/relocate.ts";
 import { notificationExcerpt, renderNotification, type RenderInput } from "./render.ts";
-import { muteCategoryFor, NOTIFICATION_TYPES, wireNameFor } from "./types.ts";
+import { appUrl } from "../mail/templates.ts";
+import { muteCategoryFor, NOTIFICATION_TYPES, THETA_LOGO_PATH, THETA_NAME, wireNameFor } from "./types.ts";
 
 /**
  * ASSEMBLING A PAGE OF THE BELL — BATCHED, NEVER PER ROW
@@ -453,11 +454,17 @@ function serializeOne(
   };
 }
 
-/** Contracts §4: an `appNotification` names its app (stored with it, see notify.ts). */
+/**
+ * Contracts §4: an `appNotification` names its app (stored with it, see
+ * notify.ts). A `thetaMessage` is shown the same way, as Theta with its icon.
+ */
 function appOf(
   notificationType: number,
   data: Record<string, unknown>,
 ): { name: string; logoUrl: string | null } | null {
+  if (notificationType === NOTIFICATION_TYPES.thetaMessage) {
+    return { name: THETA_NAME, logoUrl: appUrl(THETA_LOGO_PATH) };
+  }
   if (notificationType !== NOTIFICATION_TYPES.appNotification) return null;
   const name = typeof data["app_name"] === "string" ? data["app_name"] : null;
   if (!name) return null;

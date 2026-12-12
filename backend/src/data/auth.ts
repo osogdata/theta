@@ -175,7 +175,7 @@ export async function findUserByEmail(
  * person removes theirs (§1.7 — `null` clears). Each half is written only
  * when the caller sent it, so the two stay independently patchable.
  *
- * ONE FREE CHANGE PER ACCOUNT (drizzle/0198). Changing a name the account
+ * ONE FREE CHANGE PER ACCOUNT (drizzle/0201). Changing a name the account
  * already had spends one of `users.name_changes_left`; with none left it
  * writes nothing and answers `{ noChangesLeft }`. Naming an unnamed account,
  * or sending the name it already has, is not a change. While a confirmed
@@ -183,7 +183,7 @@ export async function findUserByEmail(
  *
  * A change that spends one answers `previous`: the name and the count
  * before it, which the caller mails as the change's "Fortryd" link
- * (`modules/users/name-undo.ts`, drizzle/0197).
+ * (`modules/users/name-undo.ts`, drizzle/0200).
  */
 export async function setUserName(
   ctx: DataContext,
@@ -209,7 +209,7 @@ export async function setUserName(
   if (parts.firstName !== undefined && !same(parts.firstName, current.firstName)) patch.firstName = parts.firstName;
   if (parts.lastName !== undefined && !same(parts.lastName, current.lastName)) patch.lastName = parts.lastName;
   if (Object.keys(patch).length === 0) return { changed: false };
-  // A confirmed name (drizzle/0196) is changed by picking other words of the
+  // A confirmed name (drizzle/0199) is changed by picking other words of the
   // legal name, never by free text: `verified-names.ts` passes the option.
   if (current.nameVerified && !options.allowWhileVerified) return { verifiedNameOn: true };
 
@@ -415,7 +415,7 @@ export interface EmailTokenRow {
   lastName: string | null;
   /** An invite-only event's request note, used if the click lands as a request. */
   eventNote: string | null;
-  /** A 'name_undo' token's free name changes before the change (drizzle/0198); `firstName`/`lastName` are the name. */
+  /** A 'name_undo' token's free name changes before the change (drizzle/0201); `firstName`/`lastName` are the name. */
   prevNameChangesLeft: number | null;
 }
 
@@ -437,7 +437,7 @@ export async function createEmailToken(
     firstName?: string | null;
     lastName?: string | null;
     eventNote?: string | null;
-    /** A name change's undo (drizzle/0198). */
+    /** A name change's undo (drizzle/0201). */
     prevNameChangesLeft?: number | null;
   },
 ): Promise<number> {
@@ -1535,7 +1535,7 @@ export async function setMitidVerification(
     // — the losing writer leaves nothing behind.
     if (isCprHashConflict(error)) throw new CprAlreadyBoundError();
     // The identity's binding row names another account, or a deleted one
-    // (drizzle/0198): it never moves, so the same refusal.
+    // (drizzle/0201): it never moves, so the same refusal.
     if (checkViolationConstraint(error) === "mitid_bound_elsewhere") throw new CprAlreadyBoundError();
     throw error;
   }

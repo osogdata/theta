@@ -43,8 +43,8 @@ import {
   trimMentionBeforeCaret,
   applyLeadingHighlight,
 } from "@/lib/richText/editorDom";
-import { customEmojiImg, mentionLabelsFromHtml } from "@/lib/richText/editorDom";
-import type { InlineTag } from "@/lib/richText/editorDom";
+import { customEmojiImg, mentionLabelsFromEditor, mentionLabelsFromHtml } from "@/lib/richText/editorDom";
+import type { InlineTag, MentionLabels } from "@/lib/richText/editorDom";
 import { activeBlock, liftBlockAtStart, splitBlockAtCaret, toggleBlock, type BlockFormat } from "@/lib/richText/blocks";
 import { pasteBlocks, pastedCustomEmojis, pastedHtmlToEditor } from "@/lib/richText/paste";
 import { RichTextLinkForm } from "./RichTextLinkForm";
@@ -59,10 +59,12 @@ import { pastedAltTexts } from "@/lib/pastedAltText";
 export interface RichTextInputHandle {
   /** Return the text with @DisplayName mentions converted to `@[id]` and inline emoji imgs to :shortcode:. */
   getRaw: () => string;
+  /** The names the mention chips show, keyed by the `@[…]` token's body: for the comment placeholder. */
+  getMentionLabels: () => MentionLabels;
   /** Clear internal state — called after a successful submit. */
   clearMentions: () => void;
   /** Focus the input. */
-  focus: () => void;
+  focus: (options?: FocusOptions) => void;
   /** Take focus off the input, leaving its text alone. */
   blur: () => void;
   /**
@@ -717,11 +719,13 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
         if (!el) return value;
         return serializeEditorToRaw(el);
       },
+      getMentionLabels: () =>
+        editorRef.current ? mentionLabelsFromEditor(editorRef.current) : new Map(),
       clearMentions: () => {
         // No-op: with contenteditable, mention state is in the DOM and clears
         // when the editor is reset to "".
       },
-      focus: () => editorRef.current?.focus(),
+      focus: (options) => editorRef.current?.focus(options),
       blur: () => editorRef.current?.blur(),
       insertEmoji: (text) => {
         const el = editorRef.current;

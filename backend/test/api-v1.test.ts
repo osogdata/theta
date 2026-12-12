@@ -373,6 +373,7 @@ describe("GET /api/v1/openapi.json", () => {
       "/conversations/{id}/decline",
       "/conversations/{id}/invite-link",
       "/conversations/{id}/invite-link/link",
+      "/conversations/{id}/join",
       "/conversations/{id}/leave",
       "/conversations/{id}/messages",
       "/conversations/{id}/participants",

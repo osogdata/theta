@@ -51,7 +51,7 @@ function startingPick(words: string[], current: { firstName?: string | null; las
  *    words, and the picker;
  *  - off, verified by Theta: Theta confirms the name from an ID, so text only;
  *  - on: the legal name and the shown one, "Skift viste navn" (the picker over
- *    the stored name, which spends the one free name change, drizzle/0198),
+ *    the stored name, which spends the one free name change, drizzle/0201),
  *    "Har du skiftet navn?" (MitID again: a NEW legal name is picked from for
  *    free, the same one says so and is a re-pick), and "Slå fra" (free).
  *

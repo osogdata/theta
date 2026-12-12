@@ -111,7 +111,7 @@ const da = {
 
   // 6. Start gruppens chat
   chatTitle: "Sådan starter du en chat for gruppen",
-  chatIntro: "Gruppechatten er en chat for alle gruppens medlemmer. Den ligger som fanen **Chat** i gruppen. Kun en administrator af gruppen kan slå den til.",
+  chatIntro: "Gruppechatten er en chat for gruppens medlemmer, som selv deltager, når de vil. Den ligger som fanen **Chat** i gruppen, lige efter Opslag. Kun en administrator af gruppen kan slå den til.",
   chatWeb1: "Gå til gruppen, og vælg fanen **Admin**.",
   chatApp1: "Gå til gruppen, og tryk på **Admin** ved siden af gruppens navn.",
   chatAppMenu: "Tryk på **Gruppechat**.",
@@ -233,7 +233,7 @@ const en: typeof da = {
     "Tap **Share link**, or let them scan the QR code. Once they have signed up to Theta, they join the conversation.",
 
   chatTitle: "How to start a chat for the group",
-  chatIntro: "The group chat is a chat for all the group's members. It is the group's **Chat** tab. Only an admin of the group can turn it on.",
+  chatIntro: "The group chat is a chat for the group's members, who join it themselves when they want to. It is the group's **Chat** tab, right after Posts. Only an admin of the group can turn it on.",
   chatWeb1: "Go to the group and choose the **Admin** tab.",
   chatApp1: "Go to the group and tap **Admin** next to the group's name.",
   chatAppMenu: "Tap **Group chat**.",
@@ -358,7 +358,7 @@ const kl: typeof da = {
     "**Linki siammaruk** tooruk, imaluunniit QR-kodi scannerisitsiuk. Theta-mi nalunaarsoreerunik oqaloqatigiinnermut ilanngussapput.",
 
   chatTitle: "Eqimattamut chat-imik qanoq aallartitsisinnaavit",
-  chatIntro: "Eqimattap oqaloqatigiinnera eqimattap ilaasortaasa tamarmik oqaloqatigiiffiat. Eqimattami ilivittut **Eqimattat oqaloqatigiinnerat**-iuvoq. Eqimattap aqutsisuata kisimi ikisinnaavaa.",
+  chatIntro: "Eqimattap oqaloqatigiinnera eqimattap ilaasortaasa oqaloqatigiiffiat. Eqimattami ilivittut **Eqimattat oqaloqatigiinnerat**-iuvoq. Eqimattap aqutsisuata kisimi ikisinnaavaa.",
   chatWeb1: "Eqimattamut ikaarit, **Aqutsineq** toqqaruk.",
   chatApp1: "Eqimattamut ikaarit, eqimattap aqqata saniani **Aqutsineq** tooruk.",
   chatAppMenu: "**Eqimattami oqaloqatigiinneq** tooruk.",

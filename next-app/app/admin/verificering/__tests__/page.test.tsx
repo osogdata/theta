@@ -292,7 +292,7 @@ describe("/admin/verificering", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Ingen person med den e-mail eller det id.");
   });
 
-  /** drizzle/0198: support gives a name change back and releases a MitID, each logged. */
+  /** drizzle/0201: support gives a name change back and releases a MitID, each logged. */
   it("gives an extra name change with an optional note, and shows the log", async () => {
     lookedUp = {
       id: 77,

@@ -6,6 +6,7 @@ import {
   GROUPABLE_TYPE_IDS,
   NOTIFICATION_TYPES,
   notificationTypeName,
+  THETA_NAME,
   wireNameFor,
   type NotificationTypeName,
 } from "./types.ts";
@@ -185,6 +186,17 @@ function firstName(name: string): string {
 }
 
 /**
+ * PAST THIS MANY OTHERS THE COUNT IS A FLOOR, and the sentence says so: "Ada,
+ * Bo, Cy og mere end 100 andre". The bell counts people over the newest
+ * `NOTIFICATION_GROUP_MEMBER_LIMIT` members only, so a row of five hundred
+ * reactions used to read "… og 97 andre" — a precise number that was wrong.
+ * That cap is 104 so that three named people plus 101 others fit inside it:
+ * "mere end 100" is only said when it is known to be true. Below it the number
+ * is exact, except where one person is behind several of the members.
+ */
+export const OTHERS_COUNTED_MAX = 100;
+
+/**
  * "Ada Nielsen", "Ada og Bo", "Ada, Bo og 3 andre".
  *
  * This is `formatActorNames` from `next-app/lib/hooks/useNotifications.ts`,
@@ -220,6 +232,9 @@ export function formatActorNames(
 
   const named = all.map(firstName);
   const remaining = Math.max(0, totalActors - named.length);
+  if (remaining > OTHERS_COUNTED_MAX) {
+    return t(notificationMessages).andMoreThanOthers(named.join(", "), OTHERS_COUNTED_MAX);
+  }
   if (remaining > 0) return t(notificationMessages).andOthers(named.join(", "), remaining);
   if (named.length === 1) return named[0] || somebody();
   return t(notificationMessages).and(named.slice(0, -1).join(", "), named.at(-1) ?? "");
@@ -382,6 +397,11 @@ export function renderNotification(input: RenderInput): RenderedNotification {
       text = removed ? m.contentReportRemoved(storedIsComment, named) : m.contentReportDismissed(storedIsComment, named);
       break;
     }
+    // drizzle/0194: the seat the opt-in cleanup took.
+    case "groupChatOptIn":
+      set("groupName", groupName);
+      text = m.groupChatOptIn(groupName);
+      break;
 
     case "membershipRequest":
       set("actorName", actorName);
@@ -580,6 +600,15 @@ export function renderNotification(input: RenderInput): RenderedNotification {
       set("appName", appName);
       set("text", appText);
       text = m.appNotification(appName, appText);
+      break;
+    }
+
+    /** Theta's staff's own sentence, under Theta's name, as an app's is under its. */
+    case "thetaMessage": {
+      const messageText = str(d["text"]) ?? "";
+      set("appName", THETA_NAME);
+      set("text", messageText);
+      text = m.appNotification(THETA_NAME, messageText);
       break;
     }
 
@@ -790,7 +819,7 @@ export function notificationHref(input: {
    * on Theta — checked when it was written (`modules/interop/apps/notify.ts`).
    * First, because it is the only arm whose address is not Theta's to build.
    */
-  if (type === "appNotification") {
+  if (type === "appNotification" || type === "thetaMessage") {
     const href = str(d["href"]);
     if (href) return href;
   }
@@ -884,6 +913,8 @@ export function notificationHref(input: {
   if (type === "contentRemovedByTheta") return `/afgoerelser/${input.notificationId}`;
   // OSO-1495: the parent's members, where the "Kom ind via" tag is.
   if (type === "joinedViaSubGroup" && group) return `${group}/admin/medlemmer`;
+  // drizzle/0194: the group's chat tab, where they can join again.
+  if (type === "groupChatOptIn" && group) return `${group}/chat`;
   if (type === "membershipRequest" && group) {
     return `${group}/admin/anmodninger`;
   }

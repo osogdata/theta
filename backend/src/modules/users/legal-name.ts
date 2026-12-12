@@ -1,5 +1,5 @@
 /**
- * The words of a legal name, for "Navn bekræftet" (drizzle/0196): pure
+ * The words of a legal name, for "Navn bekræftet" (drizzle/0199): pure
  * rules, shared by the repository and the routes.
  */
 
@@ -37,7 +37,7 @@ export function defaultPick(words: string[]): number[] | null {
 
 /**
  * The pick that shows `name`, or `null` when it is not words of the legal
- * name kept in order (a name change's undo, drizzle/0197, puts back only a
+ * name kept in order (a name change's undo, drizzle/0200, puts back only a
  * name the confirmed name could show). The last name is one word.
  */
 export function pickOf(words: string[], name: { firstName: string | null; lastName: string | null }): number[] | null {

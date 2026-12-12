@@ -2,7 +2,7 @@
   "expo": {
     "name": "Theta",
     "slug": "theta",
-    "version": "1.0.14",
+    "version": "1.0.15",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",

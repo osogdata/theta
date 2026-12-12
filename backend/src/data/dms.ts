@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { thetaVerifiedAtOf } from "../db/verified.ts";
 import { mutedNow, mutedUntilNow } from "../db/seat-mute.ts";
-import { alias } from "drizzle-orm/pg-core";
+import { alias, type PgColumn } from "drizzle-orm/pg-core";
 import {
   conversationParticipants,
   conversations,
@@ -18,6 +18,7 @@ import {
   users,
 } from "../db/schema/index.ts";
 import {
+  conversationPreviewable,
   conversationReadable,
   conversationVisible,
   eventVisible,
@@ -62,6 +63,7 @@ import { reservePublicId } from "./public-ids.ts";
 import { customEmojiMap } from "./reactions.ts";
 import type { UploadHost, UploadStatus } from "./uploads.ts";
 import { featureOnSql } from "../db/feature-flags.ts";
+import { Problem } from "../http/problems.ts";
 
 /**
  * DIRECT MESSAGES — the repository.
@@ -286,6 +288,17 @@ function listedAsLastMessage(alias: string, viewer: number): SQL {
   return sql`(${personMessage(alias)} OR ${cardVisible(alias, viewer)})`;
 }
 
+/**
+ * WHO MAY READ THE THREAD: a live seat (`conversationReadable`), or — for a
+ * group's chat the viewer previews without one (drizzle/0193) — an active
+ * membership of its group (`conversationPreviewable`). The thread's readers
+ * take `preview` from the route, which decided it once (`requireSeatOrPreview`);
+ * nothing a preview reads is the viewer's own, and nothing it reads writes.
+ */
+function threadReadable(column: PgColumn | SQL, viewer: number, preview: boolean | undefined): SQL {
+  return preview ? conversationPreviewable(column, viewer) : conversationReadable(column, viewer);
+}
+
 /** `alias` is in the thread `viewer` reads: anything but a card whose post they may not see. */
 function inThread(alias: string, viewer: number): SQL {
   // nosemgrep: theta-drizzle-sql-raw-dynamic -- `alias` is a table alias; the three callers in this file pass the literals "m" and "messages"
@@ -446,7 +459,19 @@ async function loadUserRefs(
 async function reactionTotals(
   ctx: DataContext,
   messageIds: number[],
+  opts: {
+    /** A group chat's preview (`threadReadable`): membership, not a seat, admits the rows. */
+    preview?: boolean;
+    /**
+     * The one conversation every id is in, when the caller knows it. Without
+     * it a previewer's plan started from their memberships and read every
+     * message of all their groups' chats (627 ms on a 17k-message chat);
+     * with it, the one chat's rows.
+     */
+    conversationId?: number;
+  } = {},
 ): Promise<Map<number, ReactionTotal[]>> {
+  const { preview = false, conversationId } = opts;
   const viewer = ctx.viewer.id;
   if (viewer == null || messageIds.length === 0) return new Map();
 
@@ -463,7 +488,10 @@ async function reactionTotals(
     .where(
       and(
         inArray(messageReactions.messageId, messageIds),
-        conversationVisible(messages.conversationId, viewer),
+        conversationId === undefined ? undefined : eq(messages.conversationId, conversationId),
+        preview
+          ? conversationPreviewable(messages.conversationId, viewer)
+          : conversationVisible(messages.conversationId, viewer),
       ),
     )
     .orderBy(asc(messageReactions.createdAt));
@@ -839,13 +867,17 @@ export async function insertPostCard(
 
 /**
  * Whether the group's chat already holds this post's card, as far as the
- * viewer can see: a chat they hold no seat in reads as none (RLS). The
- * refusal `POST /posts/{id}/share-in-chat` names (OSO-1634).
+ * viewer's SEAT can see: a chat they hold no seat in reads as none. The
+ * refusal `POST /posts/{id}/share-in-chat` names (OSO-1634). Asked of the
+ * seat explicitly since drizzle/0193, whose preview policies let an active
+ * member without one read the chat: they are refused for having no seat, not
+ * told about a card.
  */
 export async function groupChatHasPost(ctx: DataContext, groupId: number, postId: number): Promise<boolean> {
   const rows = await ctx.tx.execute(sql`
     SELECT 1 FROM messages m JOIN conversations c ON c.id = m.conversation_id
-     WHERE c.group_id = ${groupId} AND m.post_id = ${postId}`);
+     WHERE c.group_id = ${groupId} AND m.post_id = ${postId}
+       AND ${conversationReadable(sql`c.id`, ctx.viewer.id)}`);
   return [...rows].length > 0;
 }
 
@@ -897,7 +929,7 @@ export async function postCardsMark(
                       WHERE anycard.conversation_id = ${conversationId} AND anycard.post_id IS NOT NULL)
          AND m.conversation_id = ${conversationId}
          AND m.deleted_at IS NULL
-         AND ${conversationReadable(sql`m.conversation_id`, viewer)}
+         AND ${threadReadable(sql`m.conversation_id`, viewer, opts.preview)}
          AND ${publishedSql("m", viewer)}
          AND ${inThread("m", viewer)}
          AND ${bounds}
@@ -973,7 +1005,7 @@ export async function appendMessage(
   });
 
   // The sender's own message must never count as unread for them.
-  await ctx.tx
+  const seat = await ctx.tx
     .update(conversationParticipants)
     .set({ lastReadMessageId: messageId })
     .where(
@@ -981,7 +1013,17 @@ export async function appendMessage(
         eq(conversationParticipants.conversationId, conversationId),
         eq(conversationParticipants.userId, authorId),
       ),
-    );
+    )
+    .returning({ id: conversationParticipants.id });
+  /**
+   * NO SEAT ANY MORE: refused like a non-participant, and the message rolls
+   * back with the transaction. The seat was there when the INSERT above
+   * passed RLS, and went before this UPDATE could take it: the one-time
+   * opt-in trim (drizzle/0194) held it locked and deleted it, and this
+   * UPDATE waited, then found nothing. Committing would leave a message
+   * from a member with no seat, who was just told the chat is optional.
+   */
+  if (seat.length === 0) throw new Problem("notFound");
 
   await insertMessageAttachments(ctx, messageId, conversationId, key, attachments);
   return messageId;
@@ -1331,7 +1373,7 @@ export async function unpublishedWithNothingPendingForJob(
  * WHICH message it is about, and the argument is written out on
  * `markReadThrough`.
  */
-async function markDmNotificationsRead(
+export async function markDmNotificationsRead(
   ctx: DataContext,
   conversationId: number,
   userId: number,
@@ -1777,6 +1819,19 @@ export async function blockedByIds(
     .select({ userId: dmBlocks.userId })
     .from(dmBlocks)
     .where(and(inArray(dmBlocks.userId, unique), eq(dmBlocks.blockedUserId, authorId)));
+  return rows.map((r) => r.userId);
+}
+
+/**
+ * Everyone who has blocked `userId`. Asked from the blocked side, so it is one
+ * bind parameter whatever the audience (`dm_blocks_blocked_user_id_idx`): the
+ * notification chokepoint asks it for fan-outs of thousands (OSO-2231).
+ */
+export async function blockersOf(ctx: DataContext, userId: number): Promise<number[]> {
+  const rows = await ctx.tx
+    .select({ userId: dmBlocks.userId })
+    .from(dmBlocks)
+    .where(eq(dmBlocks.blockedUserId, userId));
   return rows.map((r) => r.userId);
 }
 
@@ -2285,7 +2340,7 @@ export async function seatedParticipantsForBot(
   conversationId: number,
 ): Promise<SeatedParticipantsForBot> {
   // ONE STATEMENT, counted and filtered in SQL rather than read seat by seat:
-  // a group's chat seats every member, and this runs on every message sent
+  // a group's chat can seat thousands of members, and this runs on every message sent
   // (OSO-1035). `publishMessage` hands the count on to the notification, so
   // a 1:1 pays for one seat read, not two.
   const [row] = await ctx.tx
@@ -2920,6 +2975,13 @@ export interface MessageRangeOpts {
   before?: number;
   /** Strictly NEWER than this message id. */
   after?: number;
+  /**
+   * A group's chat, read by an active member WITHOUT a seat (drizzle/0193):
+   * every row is admitted by `conversationPreviewable` instead of
+   * `conversationReadable`. Set by the route only, once it has decided the
+   * viewer previews (`requireSeatOrPreview`).
+   */
+  preview?: boolean;
 }
 
 /** A card's sharer (OSO-1634), joined beside the row's author. */
@@ -2984,6 +3046,8 @@ export interface MessageRangePage {
   hasOlder: boolean;
   /** Is there anything after the last row of this page? */
   hasNewer: boolean;
+  /** Read as a preview (`MessageRangeOpts.preview`): the page's assembly reads the same way. */
+  preview: boolean;
 }
 
 /**
@@ -3022,9 +3086,10 @@ export async function messagesRange(
   opts: MessageRangeOpts,
 ): Promise<MessageRangePage> {
   const viewer = ctx.viewer.id;
-  if (viewer == null) return { items: [], keys: new Map(), hasOlder: false, hasNewer: false };
+  const preview = opts.preview ?? false;
+  if (viewer == null) return { items: [], keys: new Map(), hasOlder: false, hasNewer: false, preview };
 
-  const readable = conversationReadable(messages.conversationId, viewer);
+  const readable = threadReadable(messages.conversationId, viewer, preview);
   const base = [
     eq(messages.conversationId, conversationId),
     isNull(messages.deletedAt),
@@ -3102,17 +3167,17 @@ export async function messagesRange(
   const hasOlder = ascending
     ? olderBound == null
       ? false
-      : await existsMessage(ctx, conversationId, sql`${messages.id} < ${olderBound}`)
+      : await existsMessage(ctx, conversationId, sql`${messages.id} < ${olderBound}`, preview)
     : overflow;
 
   const hasNewer = ascending
     ? overflow
     : newerBound == null
       ? false
-      : await existsMessage(ctx, conversationId, sql`${messages.id} > ${newerBound}`);
+      : await existsMessage(ctx, conversationId, sql`${messages.id} > ${newerBound}`, preview);
 
   if (kept.length === 0) {
-    return { items: [], keys: new Map(), hasOlder, hasNewer };
+    return { items: [], keys: new Map(), hasOlder, hasNewer, preview };
   }
 
   const ids = kept.map((r) => r.id);
@@ -3123,8 +3188,8 @@ export async function messagesRange(
   // ONE key for the whole page — every row is this conversation's.
   const key = (await conversationKeys(ctx, [conversationId])).get(conversationId);
   const [reactions, previews, calls] = await Promise.all([
-    reactionTotals(ctx, ids),
-    replyPreviewsV1(ctx, conversationId, targets, key),
+    reactionTotals(ctx, ids, { preview, conversationId }),
+    replyPreviewsV1(ctx, conversationId, targets, key, preview),
     callsForMessages(
       ctx,
       kept.map((r) => r.callId).filter((v): v is number => v != null),
@@ -3180,6 +3245,7 @@ export async function messagesRange(
     keys: key ? new Map([[conversationId, key]]) : new Map(),
     hasOlder,
     hasNewer,
+    preview,
   };
 }
 
@@ -3195,6 +3261,7 @@ async function existsMessage(
   ctx: DataContext,
   conversationId: number,
   extra: SQL,
+  preview: boolean,
 ): Promise<boolean> {
   const viewer = ctx.viewer.id;
   if (viewer == null) return false;
@@ -3205,7 +3272,7 @@ async function existsMessage(
       and(
         eq(messages.conversationId, conversationId),
         isNull(messages.deletedAt),
-        conversationReadable(messages.conversationId, viewer),
+        threadReadable(messages.conversationId, viewer, preview),
         publishedRow(messages.publishedAt, messages.authorId, ctx.viewer),
         inThread("messages", viewer),
         extra,
@@ -3229,6 +3296,7 @@ async function replyPreviewsV1(
   conversationId: number,
   targetIds: number[],
   key: Buffer | undefined,
+  preview: boolean,
 ): Promise<Map<number, ReplyPreviewV1Row>> {
   const viewer = ctx.viewer.id;
   const unique = [...new Set(targetIds)];
@@ -3260,7 +3328,7 @@ async function replyPreviewsV1(
         inArray(messages.id, unique),
         isNull(messages.deletedAt),
         eq(messages.kind, "regular"),
-        conversationReadable(messages.conversationId, viewer),
+        threadReadable(messages.conversationId, viewer, preview),
         publishedRow(messages.publishedAt, messages.authorId, ctx.viewer),
       ),
     );
@@ -3325,6 +3393,8 @@ async function replyPreviewsV1(
 export async function conversationMessagesFingerprint(
   ctx: DataContext,
   conversationId: number,
+  /** A group chat's preview: see `MessageRangeOpts.preview`. */
+  opts: { preview?: boolean } = {},
 ): Promise<{
   maxId: number;
   count: number;
@@ -3419,7 +3489,7 @@ export async function conversationMessagesFingerprint(
           AND EXISTS (SELECT 1 FROM messages cm WHERE cm.call_id = c.id)) AS calls_mark
       FROM messages m
      WHERE m.conversation_id = ${conversationId}
-       AND ${conversationReadable(sql`m.conversation_id`, viewer)}
+       AND ${threadReadable(sql`m.conversation_id`, viewer, opts.preview)}
        -- OSO-490 §4, on the FROM clause and not on one aggregate, so that
        -- max_id, the count and both max timestamps describe the same rows the
        -- thread RENDERS for this viewer. A predicate on the count alone would
@@ -3953,6 +4023,13 @@ export interface SeatView {
 
 export interface ViewerSeat {
   state: ConversationState;
+  /**
+   * NO SEAT AT ALL: a group's chat read by an active member of the group who
+   * has not joined it (drizzle/0193), `findGroupChatPreviewV1`. The seat is
+   * then synthetic — `left`, unmuted, nothing read — and every capability but
+   * `join` is off.
+   */
+  preview: boolean;
   /** In force now: see `mutedNow`. */
   muted: boolean;
   /** When a timed mute ends (OSO-1640); `null` unmuted or muted indefinitely. */
@@ -4207,16 +4284,27 @@ async function senderContextsFor(
 export async function conversationViewsV1(
   ctx: DataContext,
   ids: number[],
-  opts: { includeLeft?: boolean } = {},
+  opts: { includeLeft?: boolean; preview?: boolean } = {},
 ): Promise<ConversationV1View[]> {
   const viewer = ctx.viewer.id;
   if (viewer == null || ids.length === 0) return [];
 
-  const shellConditions = [
-    inArray(conversations.id, ids),
-    conversationVisible(conversations.id, viewer),
-  ];
-  if (!opts.includeLeft) {
+  /**
+   * `preview` (drizzle/0193, `findGroupChatPreviewV1` only): a group's chat
+   * the viewer is an active member of and has NO seat in. Every read below
+   * that asks "is the viewer in this conversation" asks "may they preview
+   * it" instead, and the viewer's own seat is not joined, because there is
+   * none — it is made up after the reads, the same for every previewer.
+   */
+  const preview = opts.preview ?? false;
+  const visible = (column: PgColumn | SQL) =>
+    preview ? conversationPreviewable(column, viewer) : conversationVisible(column, viewer);
+
+  const shellConditions = [inArray(conversations.id, ids), visible(conversations.id)];
+  if (preview) {
+    // A seat — any seat — is read as the seat, never as a preview of it.
+    shellConditions.push(isNull(conversationParticipants.id));
+  } else if (!opts.includeLeft) {
     shellConditions.push(ne(conversationParticipants.state, "left"));
   }
 
@@ -4257,7 +4345,7 @@ export async function conversationViewsV1(
       ), false)`,
     })
     .from(conversations)
-    .innerJoin(
+    .leftJoin(
       conversationParticipants,
       and(
         eq(conversationParticipants.conversationId, conversations.id),
@@ -4272,7 +4360,8 @@ export async function conversationViewsV1(
   if (shells.length === 0) return [];
   const visibleIds = shells.map((s) => s.id);
   /**
-   * A GROUP'S OWN CHAT SEATS THE WHOLE GROUP (OSO-1016), and every read of it —
+   * A GROUP'S OWN CHAT CAN SEAT THE WHOLE GROUP (OSO-1016; opt-in since
+   * drizzle/0193, but a busy group's chat still seats hundreds), and every read of it —
    * the inbox, the thread's header, the group page's badge poll — would carry
    * thousands of seats with their names and faces, and work out shared groups
    * for each (OSO-1029). Its roster is the group's member list, one tap away;
@@ -4295,7 +4384,7 @@ export async function conversationViewsV1(
       .where(
         and(
           inArray(conversationParticipants.conversationId, forIds),
-          conversationVisible(conversationParticipants.conversationId, viewer),
+          visible(conversationParticipants.conversationId),
         ),
       )
       // Seat order — by user id until OSO-883 made ids random.
@@ -4318,7 +4407,7 @@ export async function conversationViewsV1(
         and(
           inArray(conversationParticipants.conversationId, forIds),
           isNull(conversationParticipants.userId),
-          conversationVisible(conversationParticipants.conversationId, viewer),
+          visible(conversationParticipants.conversationId),
         ),
       )
       .groupBy(conversationParticipants.conversationId);
@@ -4366,7 +4455,7 @@ export async function conversationViewsV1(
         // member: it is in their thread, it just is not unread (OSO-1610).
         listedAsLastMessage("messages", viewer),
         isNull(messages.deletedAt),
-        conversationVisible(messages.conversationId, viewer),
+        visible(messages.conversationId),
         // OSO-490 §4, and it has to be in BOTH places. The outer conjunct
         // stops a message that is still transcoding from being somebody
         // else's inbox excerpt; the one inside the subquery is what makes the
@@ -4419,7 +4508,8 @@ export async function conversationViewsV1(
     ? shells.filter((s) => s.groupId == null && s.state === "accepted").map((s) => s.id)
     : [];
   const [unread, people, sharedGroups, callable, activeCalls] = await Promise.all([
-    unreadRows(ctx, visibleIds),
+    // Nothing is unread in a preview: there is no read marker to count from.
+    preview ? Promise.resolve(new Map<number, number>()) : unreadRows(ctx, visibleIds),
     loadUserRefs(
       ctx,
       shells.flatMap((s) => [s.createdById, s.addedById]).filter((id): id is number => id != null),
@@ -4472,20 +4562,43 @@ export async function conversationViewsV1(
       formerSeats: formerByConversation.get(shell.id) ?? [],
       deletedSeatCount: namelessByConversation.get(shell.id) ?? 0,
       participantCount: groupSeatCounts.get(shell.id) ?? seats.length,
-      viewer: {
-        state: shell.state as ConversationState,
-        muted: shell.muted,
-        mutedUntil: shell.mutedUntil,
-        lastReadMessageId: shell.lastReadMessageId,
-        hasUnseenActivity: shell.hasUnseenActivity,
-        stateChangedAt: shell.stateChangedAt,
-        leftAt: shell.leftAt,
-        addedBy: shell.addedById == null ? null : (people.get(shell.addedById) ?? null),
-        suspendedUntil: shell.suspendedUntil,
-        postCardPush: shell.postCardPush,
-        callsEnabled: shell.callsEnabled,
-        strangersRevoked: shell.strangersRevoked,
-      },
+      viewer: preview
+        ? {
+            // THE SYNTHETIC SEAT. `left` is what an app built before 0193
+            // already draws as read-only (no composer), so it previews the
+            // chat without knowing what a preview is.
+            state: "left",
+            preview: true,
+            muted: false,
+            mutedUntil: null,
+            lastReadMessageId: null,
+            hasUnseenActivity: false,
+            stateChangedAt: null,
+            leftAt: null,
+            addedBy: null,
+            // Read like a seat's: a suspended member may preview, and joins
+            // into a seat that cannot write (OSO-1105).
+            suspendedUntil: shell.suspendedUntil,
+            postCardPush: null,
+            callsEnabled: shell.callsEnabled,
+            strangersRevoked: shell.strangersRevoked,
+          }
+        : {
+            state: shell.state as ConversationState,
+            preview: false,
+            muted: shell.muted,
+            mutedUntil: shell.mutedUntil,
+            lastReadMessageId: shell.lastReadMessageId,
+            // Never null here (the seat is joined), only typed so for the preview's sake.
+            hasUnseenActivity: shell.hasUnseenActivity ?? false,
+            stateChangedAt: shell.stateChangedAt,
+            leftAt: shell.leftAt,
+            addedBy: shell.addedById == null ? null : (people.get(shell.addedById) ?? null),
+            suspendedUntil: shell.suspendedUntil,
+            postCardPush: shell.postCardPush,
+            callsEnabled: shell.callsEnabled,
+            strangersRevoked: shell.strangersRevoked,
+          },
       unreadCount: unread.get(shell.id) ?? 0,
       lastMessage: last
         ? {
@@ -4623,6 +4736,38 @@ export async function findConversationV1(
 ): Promise<ConversationV1View | null> {
   const views = await conversationViewsV1(ctx, [id], opts);
   return views[0] ?? null;
+}
+
+/**
+ * A GROUP'S CHAT AS AN ACTIVE MEMBER WITHOUT A SEAT SEES IT (drizzle/0193):
+ * `findConversationV1`'s shape, with the synthetic seat `ViewerSeat.preview`
+ * describes. `null` when the viewer may not preview it — not a group's chat,
+ * not an active member — or holds a seat, which is read as the seat.
+ *
+ * `viewerId` must be the context's viewer: it is asserted rather than
+ * trusted, since every predicate below binds `ctx.viewer.id`.
+ */
+export async function findGroupChatPreviewV1(
+  ctx: DataContext,
+  conversationId: number,
+  viewerId: number,
+): Promise<ConversationV1View | null> {
+  if (ctx.viewer.id !== viewerId) return null;
+  const views = await conversationViewsV1(ctx, [conversationId], { preview: true });
+  return views[0] ?? null;
+}
+
+/**
+ * MAY THE VIEWER PREVIEW THIS CONVERSATION? `conversationPreviewable`, as one
+ * probe — what `requireSeatOrPreview` asks once it has found no seat.
+ */
+export async function canPreviewGroupChat(ctx: DataContext, conversationId: number): Promise<boolean> {
+  const viewer = ctx.viewer.id;
+  if (viewer == null) return false;
+  const rows = await ctx.tx.execute(
+    sql`SELECT 1 WHERE ${conversationPreviewable(sql`${conversationId}::bigint`, viewer)}`,
+  );
+  return [...rows].length > 0;
 }
 
 /**
@@ -4978,6 +5123,8 @@ export async function messageAttachmentsFor(
    * lookup. Absent: a caller that only counts the rows, and gets `altText: null`.
    */
   keys?: ReadonlyMap<number, Buffer>,
+  /** A group chat's preview: see `MessageRangeOpts.preview`. */
+  opts: { preview?: boolean } = {},
 ): Promise<Map<number, MessageAttachmentRow[]>> {
   const byMessage = new Map<number, MessageAttachmentRow[]>();
   const viewer = ctx.viewer.id;
@@ -5011,7 +5158,7 @@ export async function messageAttachmentsFor(
     .where(
       and(
         inArray(messageAttachments.messageId, messageIds),
-        conversationReadable(messages.conversationId, viewer),
+        threadReadable(messages.conversationId, viewer, opts.preview),
         /**
          * OSO-490 §4, the same conjunct as `attachmentsFor`: a message that is
          * already delivered and later carries a non-ready attachment shows it

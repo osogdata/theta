@@ -118,6 +118,8 @@ const all: Notification[] = [
   row({ type: "invitee_joined", text: "Peter Vang kom på Theta via dit link", href: `/profil/${PETER.id}`, min: 60 * 49, actor: PETER }),
   // OSO-1495: to a parent group's admins, when a sub-group's invitation brought somebody in.
   row({ type: "joined_via_sub_group", text: "Jonas Friis kom ind i Fælleshaven via Køkkenhaven", href: "/grupper/faelleshaven/admin/medlemmer", min: 60 * 50, actor: JONAS, group: HAVE }),
+  // drizzle/0193: once, to whoever's group chat seat the opt-in cleanup took. No actor: the group's face.
+  row({ type: "group_chat_opt_in", text: "Chatten i Fælleshaven er nu frivillig. Deltag igen, når du vil", href: "/grupper/faelleshaven/chat", min: 60 * 51, group: HAVE }),
   row({ type: "content_flagged", text: "Anmeldt indhold i Fælleshaven", href: "/grupper/faelleshaven/admin/moderering", min: 60 * 52, group: HAVE }),
   row({ type: "pending_approval", text: "Nyt opslag venter på godkendelse i Fælleshaven", href: "/grupper/faelleshaven/admin/moderering", min: 60 * 56, group: HAVE }),
   row({ type: "dm_report", text: "Spam-anmeldelse i Fælleshaven", href: "/grupper/faelleshaven/admin/spam", min: 60 * 60, group: HAVE }),
@@ -149,12 +151,13 @@ const all: Notification[] = [
   row({ type: "content_report_resolved", text: "Theta har fjernet det opslag, du anmeldte i Cykelværkstedet", href: "/grupper/cykelvaerkstedet", min: 60 * 79, group: CYKEL }),
   row({ type: "media_failed", text: "Videoen i dit opslag kunne ikke behandles", href: "/grupper/cykelvaerkstedet", min: 60 * 80, group: CYKEL }),
   row({ type: "app_notification", text: "Kalenderen: Din kalender er synkroniseret", href: "/notifikationer", min: 60 * 85 }),
+  row({ type: "theta_message", text: "Theta: Der er nu en gruppe for administratorer på Theta", href: "/grupper/cykelvaerkstedet", min: 60 * 87 }),
   row({ type: "unknown", text: "Ny notifikation", href: "/notifikationer", min: 60 * 90 }),
   // A type from a newer server than this build: the server's sentence is all it takes.
   row({ type: "poll_closed", text: "Afstemningen «Hvornår holder vi høstfest?» er lukket", href: POST, min: 60 * 100, actor: ANNA, group: HAVE }),
 ];
 
-const PAGE = 20; // two pages hold every fixture (scripts/check-notifications.cjs reads two)
+const PAGE = 25; // two pages hold every fixture (scripts/check-notifications.cjs reads two)
 let version = 1;
 const ok = (data: unknown, extra: object = {}): ApiResponse => ({ status: 200, body: { data, meta: { state: `n${version}`, pollAfterMs: 5000 }, ...extra } });
 
