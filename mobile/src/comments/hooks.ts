@@ -7,7 +7,7 @@ import { isSignedOut, useApi, useOnScreen } from "../dm/hooks";
 import { ApiError, newIdempotencyKey } from "../dm/transport";
 import { myGroupsKey } from "../groups/hooks";
 import { dropPostEverywhere, patchPostEverywhere } from "../post/hooks";
-import type { Attachment, CardPost, Comment, Post, UserSummary } from "../post/types";
+import type { Attachment, Block, CardPost, Comment, Post, UserSummary } from "../post/types";
 import type { Envelope } from "../dm/types";
 import type { AttachmentInput } from "../dm/attachments";
 
@@ -164,8 +164,10 @@ export function useGroupEmojis(groupId: number, enabled: boolean) {
 
 export type NewComment = {
   bodyMarkdown: string;
-  /** What the box showed (`@Anna Holm`, not `@[42]`): the placeholder's text. */
+  /** What the box showed (`@Anna Holm`, not `@[42]`): the placeholder's text when it has no blocks. */
   displayText: string;
+  /** The markdown as the server's blocks (`markdownToBlocks`): the placeholder drawn formatted. */
+  bodyBlocks?: Block[];
   /** What the write sends: the uploads, with each picture's description (OSO-1339). */
   uploads: AttachmentInput[];
   /** The tray's own attachments, drawn on the placeholder until the server's arrive. */
@@ -225,9 +227,11 @@ export function useThreadWrites(postId: number, me: UserSummary | null) {
         anonymousAuthorRef: null,
         byAnonymousPostAuthor: c.isAnonymous && c.ownAnonymousPost === true,
         bodyHtml: "",
-        // No html until the server renders it: the typed text, as one paragraph.
+        // No html until the server renders it: the markdown as its blocks, so
+        // bold, lists and line breaks show as they will (2026-12-08); failing
+        // that, the typed text as one paragraph.
         bodyFormat: 1,
-        bodyBlocks: c.displayText ? [{ type: "paragraph", content: [{ type: "text", text: c.displayText }] }] : [],
+        bodyBlocks: c.bodyBlocks ?? (c.displayText ? [{ type: "paragraph", content: [{ type: "text", text: c.displayText }] }] : []),
         dismissedLinkPreviewUrl: c.dismissedLinkPreviewUrl,
         attachments: c.attachments,
         createdAt: now,
