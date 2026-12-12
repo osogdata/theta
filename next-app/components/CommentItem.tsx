@@ -13,6 +13,7 @@ import { AppLogo } from "./interop/AppLogo";
 import { HiddenChip } from "./HiddenChip";
 import { PostAuthorChip, useNamedReactionCheck, useOwnAnonymousPost } from "./OwnAnonymousPost";
 import { BotBadge } from "./BotBadge";
+import { NameBadge } from "./NameBadge";
 import { BotTranscriptButton } from "./BotTranscriptButton";
 import { TimeAgo, EditedLabel } from "./TimeAgo";
 import { EmojiReactionPicker } from "./EmojiReactionPicker";
@@ -611,6 +612,7 @@ export function CommentItem({
                         <span className={cn("font-semibold text-foreground", row ? "text-sm" : "text-xs")}>{authorName}</span>
                       )}
                     </ProfileHoverCard>
+                    <NameBadge nameVerified={comment.author?.nameVerified} className="ml-1" />
                     {comment.author?.isBot && (
                       <>
                         <BotBadge className="ml-1.5 align-middle" />

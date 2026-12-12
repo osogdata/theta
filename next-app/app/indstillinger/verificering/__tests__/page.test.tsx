@@ -18,7 +18,6 @@ vi.mock("next/link", () => ({
 vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
 vi.mock("@/components/SettingsSidebar", () => ({ SettingsPage: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock("@/components/interop/MembershipSettings", () => ({ MembershipSettings: () => null }));
-vi.mock("@/lib/api/session", () => ({ removeIdentityVerification: vi.fn() }));
 
 const state = vi.hoisted(() => ({
   profile: {} as Record<string, unknown>,
@@ -153,16 +152,49 @@ describe("/indstillinger/verificering", () => {
     expect(await screen.findByText("Verificeret af Theta")).toBeInTheDocument();
     expect(screen.getByText(/Bekræftet af Theta den 10\. januar 2027/)).toBeInTheDocument();
     expect(screen.queryByText("Verificering uden MitID")).toBeNull();
-    expect(screen.getByRole("link", { name: /Verificér/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "MitID Verificér med navn" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Bekræftet uden navn" }));
+    expect(screen.getByRole("link", { name: "MitID Bekræft uden navn" })).toBeInTheDocument();
   });
 
   it("shows MitID when the person has both, and no request form", async () => {
     state.profile = { id: 7, mitIdVerifiedAt: "2026-05-01T08:00:00Z", thetaVerifiedAt: "2027-01-10T09:00:00Z" };
     state.mine = { ...NONE, isVerified: true, method: "mitid" };
     renderPage();
-    expect(await screen.findByRole("button", { name: "Fjern verificering" })).toBeInTheDocument();
+    expect(await screen.findByText("Bekræftet med MitID")).toBeInTheDocument();
     expect(screen.queryByText("Verificeret af Theta")).toBeNull();
     expect(screen.queryByText("Verificering uden MitID")).toBeNull();
+  });
+
+  // drizzle/0201: a member no longer removes their MitID; support moves it.
+  it("offers no way to remove MitID, and says to write to support to move it", async () => {
+    state.profile = { id: 7, mitIdVerifiedAt: "2026-05-01T08:00:00Z", thetaVerifiedAt: null };
+    state.mine = { ...NONE, isVerified: true, method: "mitid" };
+    renderPage();
+    expect(
+      await screen.findByText("Skal dit MitID flyttes til en anden konto, så skriv til support@theta.dk."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Fjern/ })).toBeNull();
+  });
+
+  // Tier 2, "Navn bekræftet": a verified person's, never an unverified one's.
+  it("offers Bekræftet navn to somebody verified, by MitID with the button and by Theta without, and not to anybody else", async () => {
+    state.profile = { id: 7, mitIdVerifiedAt: "2026-05-01T08:00:00Z", thetaVerifiedAt: null };
+    const mitid = renderPage();
+    expect(await screen.findByRole("heading", { name: "Vis bekræftet navn" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Vis bekræftet navn" })).toBeInTheDocument();
+    mitid.unmount();
+
+    state.profile = { id: 7, mitIdVerifiedAt: null, thetaVerifiedAt: "2027-01-09T23:30:00Z" };
+    const theta = renderPage();
+    expect(await screen.findByRole("heading", { name: "Bekræftet navn" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Vis bekræftet navn" })).toBeNull();
+    theta.unmount();
+
+    state.profile = { id: 7, mitIdVerifiedAt: null, thetaVerifiedAt: null };
+    renderPage();
+    expect(await screen.findByText("Verificering uden MitID")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Bekræftet navn" })).toBeNull();
   });
 
   it("runs what is still kept for somebody already verified, once", async () => {

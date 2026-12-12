@@ -41,7 +41,6 @@ export function settingsCalls(call: Call) {
     /** Newest first, at most five. */
     dataExports: () => call<DataExport[]>({ method: "GET", path: "/me/data-exports" }),
     requestDataExport: (include: DataExportInclude) => call<DataExport>({ method: "POST", path: "/me/data-exports", body: { include } }),
-    removeIdentityVerification: () => call<null>({ method: "DELETE", path: "/me/identity-verification" }),
     /**
      * MitID in a native auth session (OSO-846, src/settings/mitid.ts). Typed
      * here until the endpoints are in the generated client. `state` comes back
@@ -49,11 +48,33 @@ export function settingsCalls(call: Call) {
      */
     startMitidAppFlow: () =>
       call<{ authorizeUrl: string; state: string }>({ method: "POST", path: "/me/identity-verification/app-flow", body: {} }),
-    completeMitidAppFlow: (code: string, state: string) =>
-      call<{ verifiedAt: string; completed?: S["VerificationCompleted"] }>({ method: "POST", path: "/me/identity-verification/app-flow/complete", body: { code, state } }),
-    /** OSO-1606: move the MitID verification here from the account that has it; `token` came on the `409 cprAlreadyBound`. */
-    takeOverMitid: (token: string) =>
-      call<{ verifiedAt: string; completed?: S["VerificationCompleted"] }>({ method: "POST", path: "/me/identity-verification/takeover", body: { token } }),
+    /**
+     * `withName`: "Verificér med navn"; the answer's `nameOffer` then carries MitID's name for the picker
+     * (null when MitID gave no name of two words or more). A server from before it answers none at all.
+     */
+    completeMitidAppFlow: (code: string, state: string, withName?: boolean) =>
+      call<{ verifiedAt: string; completed?: S["VerificationCompleted"]; nameOffer?: S["VerifiedNameOffer"] | null }>({
+        method: "POST",
+        path: "/me/identity-verification/app-flow/complete",
+        body: { code, state, ...(withName && { withName: true }) },
+      }),
+    /**
+     * "Navn bekræftet": the name purpose's end of the same MitID app flow (`startMitidAppFlow` starts it).
+     * The words of MitID's name and a sealed ten-minute token; nothing is stored yet. 422: refused, in the server's words.
+     */
+    completeVerifiedNameAppFlow: (code: string, state: string) =>
+      call<S["VerifiedNameOffer"]>({ method: "POST", path: "/me/verified-name/app-flow/complete", body: { code, state } }),
+    /**
+     * Save a pick: `keep` indexes the legal name's words to show, at least two, strictly increasing; the last
+     * kept word is the last name, the others the first name. With `token` it turns the
+     * confirmed name on (or puts a new legal name under it, free); without, or with a token whose
+     * name is the same (`sameLegalName`), it re-picks words of the stored name, which spends the one
+     * free name change (422 with none left, in the server's words).
+     */
+    putVerifiedName: (body: { token?: string; keep: number[] }) =>
+      call<unknown>({ method: "PUT", path: "/me/verified-name", body }),
+    /** 204: off. Free: no name change is spent. */
+    deleteVerifiedName: () => call<null>({ method: "DELETE", path: "/me/verified-name" }),
     /** OSO-1577: how the caller is verified, their request for the meeting, and what is kept until they are verified. */
     myVerification: () => call<S["MyIdentityVerification"]>({ method: "GET", path: "/me/verification" }),
     /** Ask for the meeting ("Verificeret af Theta"). 409: one is already open, or the caller is verified. */

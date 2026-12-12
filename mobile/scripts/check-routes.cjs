@@ -60,6 +60,10 @@ for (const web of ["/grupper/mine", "/grupper/opret?parent_group_id=4&parent_nam
 // The rest of the app (spec 2026-09-25 §4.1): queries kept, hashes not.
 eq(r.nativeRouteFor("/grupper/haven/medlemmer"), "/grupper/haven/medlemmer");
 eq(r.nativeRouteFor("/grupper/haven/medier/"), "/grupper/haven/medier");
+// The group's chat tab (group chat opt-in): the opt-in notice's `/grupper/{id}/chat` opens the group on it.
+eq(r.nativeRouteFor("/grupper/7/chat"), "/grupper/7/chat");
+eq(r.nativeRouteFor("/grupper/haven/chat/"), "/grupper/haven/chat");
+eq(r.nativeRouteFor("/grupper/haven/chat/x"), null);
 eq(r.nativeRouteFor("/grupper/haven/dokumenter/12"), "/grupper/haven/dokumenter/12");
 eq(r.nativeRouteFor("/grupper/haven/admin"), "/grupper/haven/admin");
 eq(r.nativeRouteFor("/grupper/haven/admin/medlemmer?search=Anna"), "/grupper/haven/admin/medlemmer?search=Anna");
@@ -427,6 +431,8 @@ eq(posted.map((m) => m.type + " " + m.path), ["route /grupper/haven", "open /ops
   const stack = (...below) => [...below.map(([name, params], i) => ({ key: `k${i}`, name, params })), { key: "post", name: "grupper/[slug]/opslag/[id]", params: { slug: "haven", id: "9" } }];
   assert(r.groupPageBelow(stack(["grupper/[slug]/index", { slug: "haven" }]), "post", haven));
   assert(r.groupPageBelow(stack(["grupper/[slug]/om", { slug: "haven" }]), "post", haven));
+  assert(r.groupPageBelow(stack(["grupper/[slug]/chat", { slug: "haven" }]), "post", haven), "the chat tab draws GroupScreen");
+  assert(/<GroupScreen slug=\{slug\} tab="chat" \/>/.test(fs.readFileSync("app/(tabs)/(feed,grupper,begivenheder,notifikationer,profil)/grupper/[slug]/chat.tsx", "utf8")), "chat.tsx opens the group on its Chat tab");
   assert(r.groupPageBelow(stack(["grupper/[slug]/index", { slug: "7" }]), "post", haven));
   assert(!r.groupPageBelow(stack(["grupper/[slug]/index", { slug: "skoven" }]), "post", haven));
   assert(!r.groupPageBelow(stack(["feed"]), "post", haven));

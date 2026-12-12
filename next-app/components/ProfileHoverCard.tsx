@@ -16,6 +16,7 @@ import { cn } from "./ui/cn";
 import { AffiliationChip } from "./AffiliationChip";
 import { BotBadge } from "./BotBadge";
 import { VerifiedBadge } from "./MitidBadge";
+import { NameConfirmedPill } from "./NameBadge";
 import { SignInToSee } from "./SignInToSee";
 import { retryUnlessRefused } from "@/lib/hooks/queryRetry";
 import { useGrouplessEventId } from "@/lib/hooks/useGrouplessEvent";
@@ -405,7 +406,7 @@ export function ProfileHoverCardPanel({
                 <span className="truncate">{profile.name}</span>
                 {profile.isBot && <BotBadge />}
               </h3>
-              {(profile.mitIdVerifiedAt || profile.thetaVerifiedAt || roleBadge) && (
+              {(profile.mitIdVerifiedAt || profile.thetaVerifiedAt || profile.verifiedName || roleBadge) && (
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   {roleBadge && (
                     <span
@@ -414,7 +415,8 @@ export function ProfileHoverCardPanel({
                       {t[roleBadge.label]}
                     </span>
                   )}
-                  <VerifiedBadge person={profile} mitidLabel={t.verifiedWithMitId} />
+                  <VerifiedBadge person={profile} />
+                  <NameConfirmedPill verifiedName={profile.verifiedName} />
                 </div>
               )}
               {affiliation && (

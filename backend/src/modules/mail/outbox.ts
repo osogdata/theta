@@ -80,6 +80,7 @@ const MAIL_JOB_KINDS = [
   "login_code",
   "email_change_code",
   "email_changed",
+  "name_changed",
   "mitid_moved",
   "two_step_changed",
   "account_deleted",

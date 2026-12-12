@@ -1354,24 +1354,94 @@
       "breakpoints": true
     },
     {
+      "idx": 193,
+      "version": "7",
+      "when": 1796796596566,
+      "tag": "0193_group_chat_opt_in",
+      "breakpoints": true
+    },
+    {
+      "idx": 194,
+      "version": "7",
+      "when": 1796796656566,
+      "tag": "0194_group_chat_keep_writers",
+      "breakpoints": true
+    },
+    {
+      "idx": 195,
+      "version": "7",
+      "when": 1796796716566,
+      "tag": "0195_admin_stats_cumulative",
+      "breakpoints": true
+    },
+    {
+      "idx": 196,
+      "version": "7",
+      "when": 1796800958042,
+      "tag": "0196_mitid_move_and_name_cooldowns",
+      "breakpoints": true
+    },
+    {
+      "idx": 197,
+      "version": "7",
+      "when": 1796808870652,
+      "tag": "0197_mitid_move_cooldown_enforced",
+      "breakpoints": true
+    },
+    {
+      "idx": 198,
+      "version": "7",
+      "when": 1796811657099,
+      "tag": "0198_mitid_binding_survives_deletion",
+      "breakpoints": true
+    },
+    {
+      "idx": 199,
+      "version": "7",
+      "when": 1796812352674,
+      "tag": "0199_verified_names",
+      "breakpoints": true
+    },
+    {
       "idx": 200,
       "version": "7",
-      "when": 1796797016566,
-      "tag": "0200_two_step",
+      "when": 1796812952674,
+      "tag": "0200_name_undo",
       "breakpoints": true
     },
     {
       "idx": 201,
       "version": "7",
-      "when": 1796797076566,
-      "tag": "0201_two_step_admin_reset",
+      "when": 1796813952674,
+      "tag": "0201_one_mitid_one_account",
       "breakpoints": true
     },
     {
       "idx": 202,
       "version": "7",
-      "when": 1796797136566,
-      "tag": "0202_two_step_setup",
+      "when": 1796814952674,
+      "tag": "0202_carried_exclusions",
+      "breakpoints": true
+    },
+    {
+      "idx": 203,
+      "version": "7",
+      "when": 1796815012674,
+      "tag": "0203_two_step",
+      "breakpoints": true
+    },
+    {
+      "idx": 204,
+      "version": "7",
+      "when": 1796815072674,
+      "tag": "0204_two_step_admin_reset",
+      "breakpoints": true
+    },
+    {
+      "idx": 205,
+      "version": "7",
+      "when": 1796815132674,
+      "tag": "0205_two_step_setup",
       "breakpoints": true
     }
   ]

@@ -148,13 +148,6 @@ export default defineMessages({
     emailChangeFine:
       "Har du ikke bedt om det, kan du roligt ignorere denne e-mail. Intet ændres uden koden.",
 
-    mitidMovedSubject: "Din MitID-verificering på Theta er flyttet",
-    mitidMovedHeading: "Din verificering er flyttet",
-    mitidMovedBody:
-      "MitID-verificeringen på denne Theta-konto er flyttet til en anden konto. Det er sket med det " +
-      "samme MitID, som kontoen blev verificeret med. Denne konto er derfor ikke længere verificeret.",
-    mitidMovedNotYou: "Var det ikke dig, der flyttede verificeringen, så skriv til support@theta.dk.",
-
     // Totrinsbekræftelse (OSO-2223, D9): one mail per change, sent at once.
     twoStepEnabledSubject: "Totrinsbekræftelse er slået til på din Theta-konto",
     twoStepEnabledBody:
@@ -204,6 +197,17 @@ export default defineMessages({
       "Din Theta-konto bruger ikke længere denne e-mailadresse. Mails fra Theta går nu " +
       "til den nye adresse.",
     emailChangedNotYou: "Var det ikke dig, der skiftede adressen, så skriv til support@theta.dk.",
+
+    /** A name change's mail, with its "Fortryd" link (drizzle/0200). Names arrive rendered. */
+    nameChangedSubject: "Dit navn på Theta er ændret",
+    nameChangedHeading: "Dit navn er ændret",
+    nameChangedBody: (from: string, to: string) => `Dit navn på Theta er ændret fra ${from} til ${to}.`,
+    nameChangedVerifiedOffBody: (to: string) => `Bekræftet navn er slået fra, og dit navn er nu ${to}.`,
+    nameChangedNotYou:
+      "Var det ikke dig? Så kan du fortryde ændringen. Så får du også dit navneskift tilbage.",
+    nameChangedNotYouOff: "Var det ikke dig? Så kan du fortryde ændringen.",
+    nameChangedCta: "Fortryd ændringen",
+    nameChangedFine: "Linket virker i 30 dage, eller indtil du skifter navn igen.",
 
     staffDmReportSubject: "Ny anmeldelse af en besked til Theta",
     staffDmReportHeading: "En anmeldelse venter",
@@ -414,13 +418,6 @@ export default defineMessages({
     emailChangeFine:
       "If you didn't ask for this, you can safely ignore this email. Nothing changes without the code.",
 
-    mitidMovedSubject: "Your MitID verification on Theta has been moved",
-    mitidMovedHeading: "Your verification has been moved",
-    mitidMovedBody:
-      "The MitID verification on this Theta account has been moved to another account. It was done with " +
-      "the same MitID the account was verified with. This account is therefore no longer verified.",
-    mitidMovedNotYou: "If you didn't move the verification, write to support@theta.dk.",
-
     twoStepEnabledSubject: "Two-step verification is on for your Theta account",
     twoStepEnabledBody:
       "From now on Theta asks for an extra step when you sign in. Keep your recovery codes somewhere safe.",
@@ -467,6 +464,16 @@ export default defineMessages({
       "Your Theta account no longer uses this email address. Email from Theta now goes " +
       "to the new address.",
     emailChangedNotYou: "If you didn't change the address, write to support@theta.dk.",
+
+    nameChangedSubject: "Your name on Theta has changed",
+    nameChangedHeading: "Your name has changed",
+    nameChangedBody: (from, to) => `Your name on Theta has been changed from ${from} to ${to}.`,
+    nameChangedVerifiedOffBody: (to) => `Confirmed name has been turned off, and your name is now ${to}.`,
+    nameChangedNotYou:
+      "Wasn't it you? Then you can undo the change. You also get your name change back.",
+    nameChangedNotYouOff: "Wasn't it you? Then you can undo the change.",
+    nameChangedCta: "Undo the change",
+    nameChangedFine: "The link works for 30 days, or until you change your name again.",
 
     staffDmReportSubject: "New message report to Theta",
     staffDmReportHeading: "A report is waiting",
@@ -705,13 +712,6 @@ export default defineMessages({
     emailChangeFine:
       "Qinnuteqarsimanngikkuit e-mail una soqutiginnginnarsinnaavat. Kodi atorneqanngippat allannguuteqassanngilaq.",
 
-    mitidMovedSubject: "Theta-mi MitID-ikkut uppernarsaanerit nuunneqarpoq",
-    mitidMovedHeading: "Uppernarsaanerit nuunneqarpoq",
-    mitidMovedBody:
-      "Theta-mi kontomi uani MitID-ikkut uppernarsaaneq kontomut allamut nuunneqarpoq. MitID kontop uppernarsarneqarnerani " +
-      "atorneqartoq taannarpiaq atorlugu nuunneqarpoq. Taamaattumik konto una uppernarsagaajunnaarpoq.",
-    mitidMovedNotYou: "Uppernarsaaneq illit nuussimanngikkukku uunga allagit: support@theta.dk.",
-
     // English until translated: no guessed Greenlandic (klPending shows the Danish).
     twoStepEnabledSubject: "Two-step verification is on for your Theta account",
     twoStepEnabledBody:
@@ -759,6 +759,17 @@ export default defineMessages({
       "Thetami kontoppit emaili una atorunnaarpaa. Thetamit e-mailisiat " +
       "e-mailinnut nutaamut nassiunneqassapput.",
     emailChangedNotYou: "E-mailit illit allanngortissimanngikkukku support@theta.dk-mut allagit.",
+
+    // Danish until the translator has a draft (klPending).
+    nameChangedSubject: "Dit navn på Theta er ændret",
+    nameChangedHeading: "Dit navn er ændret",
+    nameChangedBody: (from, to) => `Dit navn på Theta er ændret fra ${from} til ${to}.`,
+    nameChangedVerifiedOffBody: (to) => `Bekræftet navn er slået fra, og dit navn er nu ${to}.`,
+    nameChangedNotYou:
+      "Var det ikke dig? Så kan du fortryde ændringen. Så får du også dit navneskift tilbage.",
+    nameChangedNotYouOff: "Var det ikke dig? Så kan du fortryde ændringen.",
+    nameChangedCta: "Fortryd ændringen",
+    nameChangedFine: "Linket virker i 30 dage, eller indtil du skifter navn igen.",
 
     staffDmReportSubject: "Theta-mut oqariartuummik nalunaarutiginninneq nutaaq",
     staffDmReportHeading: "Nalunaarutiginninneq utaqqivoq",
@@ -835,8 +846,7 @@ export default defineMessages({
     "conversationLinkActivationBody", "conversationLinkActivationSubject",
     "contentRemovedBody", "contentRemovedCategory", "contentRemovedCta", "contentRemovedExcerpt", "contentRemovedHeading", "contentRemovedNote", "contentRemovedReply", "contentRemovedSubject",
     "conversationLinkExistingBody", "conversationLinkExistingCta", "conversationLinkExistingFine",
-    "conversationLinkExistingSubject", "loginBody", "loginFine", "mitidMovedBody",
-    "mitidMovedHeading", "mitidMovedNotYou", "mitidMovedSubject",
+    "conversationLinkExistingSubject", "loginBody", "loginFine",
     "twoStepDisabledBody", "twoStepDisabledSubject", "twoStepEnabledBody", "twoStepEnabledSubject",
     "twoStepFactorAddedBody", "twoStepFactorAddedSubject", "twoStepFactorRemovedBody",
     "twoStepFactorRemovedSubject", "twoStepNotYou", "twoStepRecoveryCodeUsedBody",
@@ -854,5 +864,7 @@ export default defineMessages({
     "signupCodeNoReply",
     "signupCodeBody",
     "signupCodeSubject", "signupCodeTrouble", "signupCodeHelp",
+    "nameChangedSubject", "nameChangedHeading", "nameChangedBody", "nameChangedVerifiedOffBody",
+    "nameChangedNotYou", "nameChangedNotYouOff", "nameChangedCta", "nameChangedFine",
   ],
 });

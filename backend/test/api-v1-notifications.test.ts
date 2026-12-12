@@ -403,6 +403,18 @@ describe("GET /api/v1/notifications", () => {
     expect(me.json().data.badges.unreadNotificationCount).toBe(1);
   });
 
+  // Group chats became opt-in (drizzle/0194): those whose seat was taken are told, once.
+  it("renders the opt-in notice", async () => {
+    await seedNotification({ userId: ada.id, type: NOTIFICATION_TYPES.groupChatOptIn, groupId: publicG.id, data: { conversation_id: 4242 } });
+    const { body } = await bell(ada);
+    expect(body.data).toHaveLength(1);
+    const [row] = body.data;
+    expect(row.notificationType).toBe("group_chat_opt_in");
+    expect(row.template.key).toBe("group_chat_opt_in");
+    expect(row.text).toBe(`Chatten i ${publicG.name} er nu frivillig. Deltag igen, når du vil`);
+    expect(row.href).toBe(`/grupper/${publicG.id}/chat`);
+  });
+
   // OSO-1495: joins through sub-groups collapse per PARENT group.
   it("collapses joins through sub-groups into one row per parent, linking to its members", async () => {
     const sub = { sub_group_id: 77, sub_group_name: "Strikkeklubben" };

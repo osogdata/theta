@@ -64,9 +64,16 @@ export interface ConversationViewer {
   viewerId: number;
   /**
    * The viewer's own seat. `left` never reaches here — a left participant is
-   * a 404 on every operation, decided before any capability is computed.
+   * a 404 on every operation, decided before any capability is computed —
+   * except as a preview's synthetic seat, and on `/leave`'s own answer.
    */
   seatState: ConversationState;
+  /**
+   * NO SEAT: a group's chat read by an active member of the group who has not
+   * joined it (drizzle/0193, `ViewerSeat.preview`). They may read and join,
+   * and do nothing else until they have.
+   */
+  preview: boolean;
   /** Seats that are not `left`, INCLUDING the viewer. */
   participantCount: number;
   /**
@@ -76,10 +83,11 @@ export interface ConversationViewer {
    */
   name: string | null;
   /**
-   * A GROUP'S OWN CHAT (OSO-1016). Its seats are the group's active members,
-   * kept so by a trigger on `memberships`, so nobody leaves it, adds to it or
-   * renames it from here: membership decides who is in it, and its name is the
-   * group's. Muting is the way to quiet it.
+   * A GROUP'S OWN CHAT (OSO-1016). Its seats are those of the group's active
+   * members who joined it (opt-in since drizzle/0193): each joins and leaves
+   * on their own, and losing the membership takes the seat (a trigger on
+   * `memberships`). Nobody adds to it or renames it from here: membership
+   * decides who MAY be in it, and its name is the group's.
    */
   isGroupChat: boolean;
   /** OSO-1105: suspended in the group whose chat this is. Reads, does not write. */
@@ -117,6 +125,31 @@ export interface ConversationViewer {
 export function conversationCapabilities(
   viewer: ConversationViewer,
 ): ConversationCapabilities {
+  /**
+   * A PREVIEW MAY JOIN, AND NOTHING ELSE. Every route behind the other
+   * capabilities starts at `requireSeat`, which a previewer fails — so each is
+   * false here, and `join` is the one way in. The synthetic seat is `left`, so
+   * `live` below would say the same; it is spelled out so the rule does not
+   * hang on a placeholder state.
+   */
+  if (viewer.preview) {
+    return {
+      reply: false,
+      accept: false,
+      decline: false,
+      leave: false,
+      mute: false,
+      markRead: false,
+      markUnread: false,
+      addParticipants: false,
+      inviteLink: false,
+      removeParticipants: false,
+      rename: false,
+      report: false,
+      call: false,
+      join: true,
+    };
+  }
   const live = viewer.seatState !== "left";
   const addParticipants =
     viewer.seatState === "accepted" &&
@@ -136,7 +169,13 @@ export function conversationCapabilities(
     reply: live && !viewer.suspendedInGroup,
     accept: live,
     decline: live,
-    leave: live && !viewer.isGroupChat && !viewer.isSelfConversation,
+    /**
+     * A GROUP'S CHAT TOO, since drizzle/0193: its seat is the member's own
+     * choice, so leaving it is one call (the seat is deleted, silently, and
+     * what the member is left with is a preview). Not a note to yourself:
+     * left, it would be lost.
+     */
+    leave: live && !viewer.isSelfConversation,
     mute: live,
     markRead: live,
     markUnread: live,
@@ -226,6 +265,8 @@ export function conversationCapabilities(
       !viewer.isSelfConversation &&
       !viewer.suspendedInGroup &&
       viewer.callableOthers >= 1,
+    // Only a preview joins (above); a seat is already in.
+    join: false,
   };
 }
 

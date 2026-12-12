@@ -30,13 +30,13 @@ const av = (seed: string) => {
   const u = STORE_SHOTS ? "" : `https://i.pravatar.cc/128?u=${seed}`; // initials in the store screenshots
   return { small: u, medium: u, large: u };
 };
-const ME: UserSummary = { id: eid<"user">(1), name: "Jakob Ørum", avatar: av("jakob"), isBot: false };
-const ANNA: UserSummary = { id: eid<"user">(2), name: "Anna Holm", avatar: av("anna"), isBot: false };
-const JONAS: UserSummary = { id: eid<"user">(3), name: "Jonas Friis", avatar: av("jonas"), isBot: false };
-const MAJA: UserSummary = { id: eid<"user">(4), name: "Maja Lund", avatar: av("maja"), isBot: false };
-const KAREN: UserSummary = { id: eid<"user">(6), name: "Karen Dahl", avatar: av("karen"), isBot: false };
-const PETER: UserSummary = { id: eid<"user">(5), name: "Peter Vang", avatar: av("peter"), isBot: false };
-const HJAELPEREN: UserSummary = { id: eid<"user">(7), name: "Hjælperen", avatar: av("hjaelperen"), isBot: true };
+const ME: UserSummary = { id: eid<"user">(1), name: "Jakob Ørum", avatar: av("jakob"), isBot: false, nameVerified: false };
+const ANNA: UserSummary = { id: eid<"user">(2), name: "Anna Holm", avatar: av("anna"), isBot: false, nameVerified: false };
+const JONAS: UserSummary = { id: eid<"user">(3), name: "Jonas Friis", avatar: av("jonas"), isBot: false, nameVerified: false };
+const MAJA: UserSummary = { id: eid<"user">(4), name: "Maja Lund", avatar: av("maja"), isBot: false, nameVerified: false };
+const KAREN: UserSummary = { id: eid<"user">(6), name: "Karen Dahl", avatar: av("karen"), isBot: false, nameVerified: false };
+const PETER: UserSummary = { id: eid<"user">(5), name: "Peter Vang", avatar: av("peter"), isBot: false, nameVerified: false };
+const HJAELPEREN: UserSummary = { id: eid<"user">(7), name: "Hjælperen", avatar: av("hjaelperen"), isBot: true, nameVerified: false };
 
 const now = Date.now();
 const ago = (min: number) => new Date(now - min * 60_000).toISOString();
@@ -252,7 +252,8 @@ function conv(cid: number, others: UserSummary[], extra: Partial<Conversation> =
     unreadCount: 0,
     hasUnseenActivity: false,
     lastReadMessageId: last.id,
-    can: { reply: true, accept: false, decline: false, leave: true, mute: true, markRead: true, markUnread: true, addParticipants: true, rename: others.length > 1 || !!extra.name, report: true, call: false, inviteLink: others.length > 1, removeParticipants: others.length > 1 },
+    preview: false,
+    can: { reply: true, accept: false, decline: false, leave: true, mute: true, markRead: true, markUnread: true, addParticipants: true, rename: others.length > 1 || !!extra.name, report: true, call: false, inviteLink: others.length > 1, removeParticipants: others.length > 1, join: false },
     ...extra,
   };
 }
@@ -260,7 +261,7 @@ function conv(cid: number, others: UserSummary[], extra: Partial<Conversation> =
 const conversations = new Map<number, Conversation>([
   [11, conv(11, [ANNA], { unreadCount: 1, lastReadMessageId: a[a.length - 2].id })],
   [12, conv(12, [JONAS, MAJA, PETER], { name: "Haveudvalget" })],
-  [13, conv(13, [PETER], { state: "pending", isRequest: true, unreadCount: 1, lastReadMessageId: null, can: { reply: true, accept: true, decline: true, leave: false, mute: false, markRead: true, markUnread: false, addParticipants: false, rename: false, report: true, call: false, inviteLink: false, removeParticipants: false } })],
+  [13, conv(13, [PETER], { state: "pending", isRequest: true, unreadCount: 1, lastReadMessageId: null, can: { reply: true, accept: true, decline: true, leave: false, mute: false, markRead: true, markUnread: false, addParticipants: false, rename: false, report: true, call: false, inviteLink: false, removeParticipants: false, join: false } })],
   [14, (() => {
     messages.set(14, [
       // Still with "Bunny": held back from Maja, shown only to its author.

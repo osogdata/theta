@@ -221,6 +221,13 @@ describe("middleware: an event sign-up's confirmation link (OSO-785)", () => {
   });
 });
 
+describe("middleware: a name change's undo link (drizzle/0200)", () => {
+  it("lets a signed-out browser open it: the undo signs every session out anyway", async () => {
+    const res = await middleware(request("/navn/fortryd/k1.abc", "GET", BROWSER));
+    expect(res.status).toBe(200);
+  });
+});
+
 describe("middleware: the launch page (OSO-1500)", () => {
   it("lets a signed-out browser open the page and its confirm link", async () => {
     expect((await middleware(request("/opret-faellesskab", "GET", BROWSER))).status).toBe(200);
@@ -532,10 +539,17 @@ describe("middleware: legacy addresses", () => {
     expect(location).toBe(`https://app.theta.dk/grupper/${G}`);
   });
 
-  it("forwards the visitor's cookie, since the mapping is viewer-scoped", async () => {
+  it("hands the lookup the visitor's cookie and address", async () => {
     resolves({ "group/hemmelig": Number(G) });
-    await redirectOf("/grupper/hemmelig", { ...BROWSER, cookie: "_t=abc; other=1" });
-    expect(resolve).toHaveBeenCalledWith("group", "hemmelig", "_t=abc; other=1");
+    await redirectOf("/grupper/hemmelig", {
+      ...BROWSER,
+      cookie: "_t=abc; other=1",
+      "x-forwarded-for": "203.0.113.7",
+    });
+    const incoming = resolve.mock.calls[0]![2];
+    expect(resolve.mock.calls[0]!.slice(0, 2)).toEqual(["group", "hemmelig"]);
+    expect(incoming.get("cookie")).toBe("_t=abc; other=1");
+    expect(incoming.get("x-forwarded-for")).toBe("203.0.113.7");
   });
 
   it("passes an old slug that does not resolve through, to 404 as before", async () => {

@@ -24,6 +24,8 @@ import { CARD_INSET, GUTTER } from "../ui/layout";
 import { Arrive, Loader, useLoadGate } from "../ui/Loading";
 import { PendingRequests, pendingRequestsKey } from "../admin/RequestsScreen";
 import { usePageColor } from "../shell/sides";
+import { NameBadge } from "../profile/MitidBadge";
+import verifiedName from "../i18n/messages/verifiedName";
 
 function roleTone(role: Membership["role"]): ChipTone {
   if (role === "admin") return "primary";
@@ -50,6 +52,7 @@ export function MembersTab({ group, header, refreshGroup }: TabProps) {
   // The role pill says "Admin", as the admin screens do (not the header's "Administrator").
   const tr = useT(adminMembers);
   const tp = useT(postMessages);
+  const tn = useT(verifiedName);
   const api = useApi();
   const { openPath } = useShell();
   const [search, setSearch] = useState("");
@@ -134,7 +137,7 @@ export function MembersTab({ group, header, refreshGroup }: TabProps) {
           <Pressable
             onPress={() => openPath(`/profil/${m.user.id}`)}
             accessibilityRole="link"
-            accessibilityLabel={[m.user.name, tr.role(m.role), m.user.isBot && tm.aiBot, m.isInherited && m.inheritedFrom && tp.parentGroupAdmin(m.inheritedFrom.name), suspended].filter(Boolean).join(", ")}
+            accessibilityLabel={[m.user.name, m.user.nameVerified && tn.badge, tr.role(m.role), m.user.isBot && tm.aiBot, m.isInherited && m.inheritedFrom && tp.parentGroupAdmin(m.inheritedFrom.name), suspended].filter(Boolean).join(", ")}
             style={({ pressed }) => [styles.row, pressed && { backgroundColor: t.surface }]}
           >
             <Avatar user={m.user} size={44} />
@@ -143,6 +146,7 @@ export function MembersTab({ group, header, refreshGroup }: TabProps) {
                 <Text numberOfLines={1} style={{ color: t.text, fontSize: 16, fontWeight: "500", flexShrink: 1 }}>
                   {m.user.name}
                 </Text>
+                {m.user.nameVerified && <NameBadge size={16} />}
                 {m.user.isBot && <Chip label="AI" tone="primary" /> /* i18n-ignore: same in both */}
               </View>
               {suspended && <Chip label={suspended} tone="warn" />}

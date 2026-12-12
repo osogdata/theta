@@ -14,7 +14,7 @@ import { signIn } from "./groups-factories.ts";
 import { installMailOutbox, restoreMailOutbox, type MailOutbox } from "./mail-helpers.ts";
 
 /**
- * THE SETUP WIZARD AND THE OFFER AFTER SIGN-IN (drizzle/0202).
+ * THE SETUP WIZARD AND THE OFFER AFTER SIGN-IN (drizzle/0205).
  *
  *  1. `Me.twoStepOffer`: live, no two-step, MitID, "Ikke nu" at most once and
  *     30 days ago; false for a session waiting for two-step.

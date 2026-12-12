@@ -17,7 +17,7 @@ import { sessions, users } from "./users.ts";
 /**
  * TOTRINSBEKRÆFTELSE (OSO-2222, spec
  * theta-internal/plans/superpowers/specs/2026-12-09-totrinsbekraeftelse-design.md).
- * drizzle/0200 creates these, with RLS; `sessions.two_step_at` is in users.ts.
+ * drizzle/0203 creates these, with RLS; `sessions.two_step_at` is in users.ts.
  */
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
@@ -52,7 +52,7 @@ export const twoStepFactors = pgTable(
     secretCiphertext: text(),
     lastUsedStep: bigint({ mode: "number" }),
     /**
-     * drizzle/0202: set, the factor is the FIRST one, WAITING for
+     * drizzle/0205: set, the factor is the FIRST one, WAITING for
      * `POST /me/two-step/activate` from this session; it counts for nothing
      * until then. NULL = active.
      */

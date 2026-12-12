@@ -17,13 +17,12 @@ import { INTL_TAG } from "@/lib/i18n/core";
 import m from "@/lib/i18n/messages/admin";
 import { GroupInitial } from "@/components/GroupInitial";
 import {
-  LineChart,
-  Line,
+  AreaChart,
+  Area,
   XAxis,
   YAxis,
   Tooltip,
   ResponsiveContainer,
-  Legend,
 } from "recharts";
 import { PHONE_HIDDEN_TITLE } from "@/components/SectionPageTitle";
 
@@ -57,7 +56,7 @@ export default function AdminPage() {
             stats ? (
               <>
                 <StatsCards totals={stats.totals} />
-                <ActivityChart data={stats.activity} days={stats.activityDays} />
+                <ActivityCharts data={stats.activity} days={stats.activityDays} />
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                   <NewUsers users={stats.newUsers} />
                   <NewGroups groups={stats.newGroups} />
@@ -100,34 +99,119 @@ function StatsCards({ totals }: { totals: AdminTotals }) {
   );
 }
 
-function ActivityChart({ data, days }: { data: ActivityDay[]; days: number }) {
+/**
+ * The days the "pr. dag" figure averages over: the four whole days before
+ * today. Today is left out because it is not over, and would pull the
+ * average down every morning.
+ */
+const AVERAGE_DAYS = 4;
+
+type Kind = keyof ActivityDay["totals"];
+
+/** New per day over the `AVERAGE_DAYS` whole days before the last (today's) point, or null with too few days. */
+function averagePerDay(data: ActivityDay[], kind: Kind): number | null {
+  const whole = data.slice(0, -1).slice(-AVERAGE_DAYS);
+  if (whole.length < AVERAGE_DAYS) return null;
+  return whole.reduce((sum, day) => sum + day[kind], 0) / AVERAGE_DAYS;
+}
+
+/**
+ * One chart per kind: the running total at each day's end, so the last point
+ * is the figure on the card above. Beside the title, the average new per day
+ * over the last four whole days (drizzle/0195 gives both).
+ */
+function ActivityCharts({ data, days }: { data: ActivityDay[]; days: number }) {
   const t = useT(m);
+  const kinds: { kind: Kind; label: string }[] = [
+    { kind: "userCount", label: t.users },
+    { kind: "groupCount", label: t.groups },
+    { kind: "postCount", label: t.posts },
+    { kind: "commentCount", label: t.comments },
+    { kind: "eventCount", label: t.events },
+    { kind: "dmMessageCount", label: t.dmMessages },
+  ];
   return (
-    <Card title={t.activity} subtitle={t.lastDays(days)}>
-      <div className="h-72">
+    <section aria-labelledby="admin-activity-heading" className="space-y-3">
+      <div>
+        <h3 id="admin-activity-heading" className="text-lg font-bold text-foreground">{t.activity}</h3>
+        <p className="text-sm text-muted-foreground mt-0.5">{t.activityIntro(days, AVERAGE_DAYS)}</p>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+        {kinds.map(({ kind, label }) => (
+          <KindChart key={kind} data={data} kind={kind} label={label} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function KindChart({ data, kind, label }: { data: ActivityDay[]; kind: Kind; label: string }) {
+  const t = useT(m);
+  const locale = useLocale();
+  const tag = INTL_TAG[locale];
+  const whole = new Intl.NumberFormat(tag);
+  const oneDecimal = new Intl.NumberFormat(tag, { maximumFractionDigits: 1 });
+  const average = averagePerDay(data, kind);
+  const points = data.map((day) => ({ date: day.date, total: day.totals[kind], added: day[kind] }));
+  const gradientId = `admin-activity-${kind}`;
+
+  return (
+    <Frame className="p-5">
+      <div className="flex items-baseline justify-between gap-3">
+        <h4 className="text-base font-bold text-foreground">{label}</h4>
+        <p className="text-sm text-muted-foreground tabular-nums text-right">
+          <span className="font-bold text-foreground">
+            {average === null ? "–" : oneDecimal.format(average)}
+          </span>{" "}
+          {t.perDay}
+        </p>
+      </div>
+      <div className="h-40 mt-3">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={data} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
+          <AreaChart data={points} margin={{ top: 5, right: 5, bottom: 0, left: 0 }}>
+            <defs>
+              <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.25} />
+                <stop offset="100%" stopColor="var(--primary)" stopOpacity={0} />
+              </linearGradient>
+            </defs>
             <XAxis
               dataKey="date"
               tickFormatter={(d: string) => d.slice(5)}
               tick={{ fontSize: 11 }}
-              stroke="#9ca3af"
+              stroke="var(--muted-foreground)"
+              minTickGap={24}
             />
-            <YAxis tick={{ fontSize: 11 }} stroke="#9ca3af" />
+            <YAxis
+              tick={{ fontSize: 11 }}
+              stroke="var(--muted-foreground)"
+              allowDecimals={false}
+              domain={["dataMin", "auto"]}
+              tickFormatter={(n: number) => whole.format(n)}
+              width={52}
+            />
             <Tooltip
-              contentStyle={{ backgroundColor: "#1f2937", border: "none", borderRadius: 8, fontSize: 12 }}
-              labelStyle={{ color: "#f3f4f6" }}
-              itemStyle={{ color: "#f3f4f6" }}
+              contentStyle={{ backgroundColor: "var(--surface)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12 }}
+              labelStyle={{ color: "var(--foreground)" }}
+              itemStyle={{ color: "var(--foreground)" }}
+              formatter={(value, _name, item) => [
+                `${whole.format(Number(value))} (${t.addedThatDay(whole.format(Number((item.payload as { added?: number } | undefined)?.added ?? 0)))})`,
+                t.total,
+              ]}
             />
-            <Legend wrapperStyle={{ fontSize: 12 }} />
-            <Line type="monotone" dataKey="userCount" name={t.newUsers} stroke="#6e31ff" strokeWidth={2} dot={false} />
-            <Line type="monotone" dataKey="postCount" name={t.posts} stroke="#10b981" strokeWidth={2} dot={false} />
-            <Line type="monotone" dataKey="commentCount" name={t.comments} stroke="#f59e0b" strokeWidth={2} dot={false} />
-            <Line type="monotone" dataKey="eventCount" name={t.events} stroke="#2b7e65" strokeWidth={2} dot={false} />
-          </LineChart>
+            <Area
+              type="monotone"
+              dataKey="total"
+              name={t.total}
+              stroke="var(--primary)"
+              strokeWidth={2}
+              fill={`url(#${gradientId})`}
+              dot={false}
+            />
+          </AreaChart>
         </ResponsiveContainer>
       </div>
-    </Card>
+    </Frame>
   );
 }
 

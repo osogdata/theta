@@ -359,6 +359,7 @@ describe("sw.js — pages that are never cached (OSO-1616)", () => {
     "/u/activate-account/tok3n",
     "/tilmelding/tok3n?begivenhed=5",
     "/opret-faellesskab/bekraeft/tok3n",
+    "/navn/fortryd/tok3n",
     "/invitationer/tok3n",
     "/invitationer/link/tok3n",
     "/invitationer/personlig/tok3n",
@@ -415,7 +416,7 @@ describe("sw.js — pages that are never cached (OSO-1616)", () => {
   ];
   const NOT_CACHED = [
     // A one-time credential in the address.
-    "adgang", "email-indstillinger", "invitationer", "login", "opret-faellesskab", "tilmelding", "u", "verificer",
+    "adgang", "email-indstillinger", "invitationer", "login", "navn", "opret-faellesskab", "tilmelding", "u", "verificer",
     // The account's own settings, a consent screen, the site administration.
     "indstillinger", "forbind", "admin",
   ];

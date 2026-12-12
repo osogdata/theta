@@ -241,6 +241,16 @@ export const NOTIFICATION_TYPES = {
    * mailed, and behind the `activity` switch like `appNotification`.
    */
   thetaMessage: 1038,
+  /**
+   * YOUR SEAT IN A GROUP'S CHAT WAS TAKEN WHEN IT BECAME OPT-IN — drizzle/0194.
+   * Written once, by `app_group_chat_keep_writers` (run by
+   * tools/group-chat-opt-in-trim.ts after the deploy), never by `notify()`:
+   * one row per group chat a member was seated in by the old rule and never
+   * wrote in. BELL ONLY, never pushed or mailed. No actor;
+   * `group_id` is the chat's group, `data.conversation_id` the chat. Links to
+   * the group's chat tab, where they can join again.
+   */
+  groupChatOptIn: 1039,
 } as const satisfies Record<string, number>;
 
 /** The name a `thetaMessage` is shown under, in every language. */
@@ -349,6 +359,7 @@ export const WIRE_NAMES: Record<NotificationTypeName, string> = {
   groupContentRemovedByTheta: "group_content_removed_by_theta",
   contentReportResolved: "content_report_resolved",
   thetaMessage: "theta_message",
+  groupChatOptIn: "group_chat_opt_in",
 };
 
 /**
@@ -476,6 +487,8 @@ export const BELL_TYPES: readonly NotificationTypeName[] = [
   "contentRemovedByTheta",
   "groupContentRemovedByTheta",
   "contentReportResolved",
+  // drizzle/0194: written only by the one-time trim, never pushed: the bell is its one surface.
+  "groupChatOptIn",
   // OSO-991: pushed, so findable again. Sign-ups collapse by event
   // (GROUPABLE_BY_EVENT_TYPES).
   ...RSVP_FOLLOWING_EVENT_TYPES,
@@ -702,6 +715,7 @@ export const PREFERENCE_GROUP: Partial<
   membershipRequest: "groups",
   inviteAccepted: "groups",
   joinedViaSubGroup: "groups",
+  groupChatOptIn: "groups",
   eventCreated: "events",
   eventReminder: "events",
   eventUpdated: "events",

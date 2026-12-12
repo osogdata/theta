@@ -343,6 +343,7 @@ export async function authorsOf(ctx: DataContext, importId: number): Promise<Aut
       userName: users.name,
       avatarUploadId: users.avatarUploadId,
       isBot: users.isBot,
+      nameVerified: users.nameVerified,
       claimedAt: messengerImportAuthors.claimedAt,
       claimTokenHash: messengerImportAuthors.claimTokenHash,
       claimNonce: messengerImportAuthors.claimNonce,
@@ -363,7 +364,7 @@ export async function authorsOf(ctx: DataContext, importId: number): Promise<Aut
     user:
       r.userId == null
         ? null
-        : { id: r.userId, name: r.userName, avatarUploadId: r.avatarUploadId, isBot: r.isBot ?? false },
+        : { id: r.userId, name: r.userName, avatarUploadId: r.avatarUploadId, isBot: r.isBot ?? false, nameVerified: r.nameVerified ?? false },
     messageCount: r.messageCount,
     claimedAt: r.claimedAt,
     claim:
