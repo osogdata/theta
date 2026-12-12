@@ -149,6 +149,8 @@ export function LoginScreen() {
   const { state, login, requestCode, loginWithCode, requestSignup, signupWithCode, requestPasswordReset, logout, passTwoStep, twoStepDone, loginWithPasskey } = useAuth();
   const tt = useT(twoStepMessages);
   const [card, setCard] = useState<Card>(null);
+  // The two-step card shows the recovery code's field, not the app's boxes (kept across the help card).
+  const [recoveryShown, setRecoveryShown] = useState(false);
   // Whether the sign-out notice fits the room above the buttons (styles.noticeRoom).
   const [noticeFits, setNoticeFits] = useState(true);
   /** Where "Tjek din mail" of the login steps back to: the login, or the step that asked for the address. */
@@ -226,7 +228,10 @@ export function LoginScreen() {
       return;
     }
     if (state.status === "pending" && state.email && !email) setEmail(state.email);
-    if (!TWO_STEP_CARDS.includes(openCard.current)) show("twoStep");
+    if (!TWO_STEP_CARDS.includes(openCard.current)) {
+      setRecoveryShown(false);
+      show("twoStep");
+    }
     let gone = false;
     const read = () => void readTwoStep(pendingToken).then((doc) => !gone && doc && setTwoStep(doc));
     read();
@@ -845,14 +850,14 @@ export function LoginScreen() {
     const passkeyOnly = !!twoStep && !twoStep.methods.totp && twoStep.methods.passkey;
     // No app either (a passkey kept while passkeys are off): the recovery codes are what is left.
     const codesOnly = !!twoStep && !twoStep.methods.totp && !twoStep.methods.passkey;
-    const said = codesOnly ? tt.recoveryOnlyIntro : !passkeyOnly ? tt.codeIntro : passkeysAvailable() ? tt.passkeyIntro : tt.noMethodHere;
+    const said = codesOnly || (recoveryShown && !passkeyOnly) ? tt.recoveryOnlyIntro : !passkeyOnly ? tt.codeIntro : passkeysAvailable() ? tt.passkeyIntro : tt.noMethodHere;
     content = (
       <>
         <View style={styles.titled}>
           {heading(tt.heading)}
           {intro(said)}
         </View>
-        <TwoStepForm methods={twoStep?.methods ?? null} verify={checkTwoStep} />
+        <TwoStepForm methods={twoStep?.methods ?? null} verify={checkTwoStep} recovery={recoveryShown} onRecovery={setRecoveryShown} />
         {errorLine}
         <View style={styles.links}>
           <TextButton label={tt.cantUse} onPress={() => show("twoStepHelp")} hitSlop={12} style={styles.link} />
@@ -868,7 +873,12 @@ export function LoginScreen() {
           {twoStep?.methods.recoveryCode !== false && intro(tt.helpIntro)}
         </View>
         {twoStep?.methods.recoveryCode !== false && (
-          <Button label={tt.useRecoveryCode} variant="secondary" onPress={() => show("twoStep")} disabled={resetting} />
+          <Button label={tt.useRecoveryCode} variant="secondary" onPress={() => {
+              setRecoveryShown(true);
+              show("twoStep");
+            }}
+            disabled={resetting}
+          />
         )}
         {twoStep?.methods.mitid && (
           <View style={styles.titled}>

@@ -67,9 +67,14 @@ export function codeIn(text: string, totp = true): string | null {
 export function TwoStepForm({
   methods,
   verify,
+  recovery: shownRecovery,
+  onRecovery,
 }: {
   methods: TwoStep["methods"] | null;
   verify: (method: TwoStepMethod, code?: string) => Promise<VerifyRefusal | null>;
+  /** The recovery code's field rather than the boxes, when the caller keeps it (the login card: its help's "Brug en reservekode", and the intro above). */
+  recovery?: boolean;
+  onRecovery?: (recovery: boolean) => void;
 }) {
   const t = useTheme();
   const tm = useT(m);
@@ -124,8 +129,10 @@ export function TwoStepForm({
   // Before the server has said (a slow line): the app's code, as most will have.
   const hasApp = methods?.totp !== false;
   const hasCodes = methods?.recoveryCode !== false;
-  // The recovery code's field instead of the boxes.
-  const [recovery, setRecovery] = useState(!hasApp);
+  // The recovery code's field instead of the boxes: the caller's, else this form's own (the step-up sheet).
+  const [ownRecovery, setOwnRecovery] = useState(false);
+  const recovery = shownRecovery ?? ownRecovery;
+  const setRecovery = (on: boolean) => (onRecovery ? onRecovery(on) : setOwnRecovery(on));
   const showRecovery = recovery || !hasApp;
   const switchTo = (toRecovery: boolean) => {
     setRecovery(toRecovery);
@@ -152,7 +159,8 @@ export function TwoStepForm({
     if (!text) return;
     const found = codeIn(text, hasApp);
     const read = found ? readCode(found, hasApp) : null;
-    if (!read) return setError(tm.pasteNoCode);
+    // A recovery code where none is left (an old copied list) would only spend a try.
+    if (!read || (read.method === "recoveryCode" && !hasCodes)) return setError(tm.pasteNoCode);
     // Either kind, wherever it was pasted: shown where it belongs, and sent.
     setRecovery(read.method === "recoveryCode");
     setCode(read.method === "totp" ? read.code : (found ?? "").replace(/\s+/g, ""));
@@ -215,7 +223,7 @@ export function TwoStepForm({
         busy={codeBusy}
         disabled={!readCode(code, !showRecovery) || (busy !== null && !codeBusy)}
       />
-      {hasApp && hasCodes && (
+      {hasApp && (hasCodes || showRecovery) && (
         <TextButton
           label={showRecovery ? tm.useAppCode : tm.useRecoveryCode}
           onPress={() => switchTo(!showRecovery)}
