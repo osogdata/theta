@@ -144,6 +144,9 @@ export default defineMessages({
     newsFeature: "Nyheder-fanen",
     newsFeatureIntro:
       "En Nyheder-fane ved siden af personens feed, med lokale og landsdækkende nyheder, hvis de selv slår den til.",
+    organisationsFeature: "Organisationskonti",
+    organisationsFeatureIntro:
+      "Må oprette en organisationskonto med MitID Erhverv under Indstillinger → Organisationer. Ikke et eksperiment, personen skal ikke slå noget til.",
     callsFeature: "Opkald",
     callsFeatureIntro:
       "Lyd- og videoopkald i beskeder, med folk der også har adgang, hvis de selv slår det til.",
@@ -300,6 +303,9 @@ export default defineMessages({
     newsFeature: "The News tab",
     newsFeatureIntro:
       "A News tab beside the person's feed, with local and national news, if they turn it on themselves.",
+    organisationsFeature: "Organisation accounts",
+    organisationsFeatureIntro:
+      "May create an organisation account with MitID Erhverv under Settings → Organisations. Not an experiment; the person does not turn anything on.",
     callsFeature: "Calls",
     callsFeatureIntro:
       "Voice and video calls in messages, with people who also have access, if they turn it on themselves.",
@@ -460,6 +466,9 @@ export default defineMessages({
     newsFeature: "Nutaarsiassat",
     newsFeatureIntro:
       "Inuup saqqaata saniani nutaarsiassanut immikkoortoq, najukkami nunamilu nutaarsiassat, namminerlu ikikkuniuk.",
+    organisationsFeature: "Organisation accounts",
+    organisationsFeatureIntro:
+      "May create an organisation account with MitID Erhverv under Settings → Organisations. Not an experiment; the person does not turn anything on.",
     callsFeature: "Sianerneq",
     callsFeatureIntro:
       "Allagarsiani sianerneq nipilik videolillu, inunnut aamma periarfissaqartunut, namminerlu ikikkuniuk.",
@@ -485,6 +494,7 @@ export default defineMessages({
     "callsFeature", "callsFeatureIntro", "navCalls", "dmMessages",
     // /admin: the cumulative charts
     "activityIntro", "perDay", "total", "addedThatDay",
+    "organisationsFeature", "organisationsFeatureIntro",
     // /admin/brugere
     "navUsers",
     "usersPageTitle",

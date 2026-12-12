@@ -596,6 +596,8 @@ export interface CurrentUser {
   /** A finished URL, not a template. See above. */
   avatar_template: string;
   admin?: boolean;
+  /** Signed in as an organisation's own account (drizzle/0210): the header's avatar wears a building. */
+  isOrganisation?: boolean;
 }
 
 export function toCurrentUser(me: Me): CurrentUser {
@@ -606,5 +608,6 @@ export function toCurrentUser(me: Me): CurrentUser {
     avatar_template: me.avatar.medium,
     // The server's own predicate, not a role the client re-derives (D11).
     admin: me.can.administerSite,
+    ...(me.organisation ? { isOrganisation: true } : {}),
   };
 }

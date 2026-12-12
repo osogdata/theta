@@ -69,6 +69,8 @@ export interface UserRelationship {
    * dm_strangers_revoked`, set from the staff report queue.
    */
   viewerStrangersRevoked: boolean;
+  /** The viewer or the subject is an organisation's account (drizzle/0210). */
+  eitherIsOrganisation: boolean;
 }
 
 export type MessagingRefusal = "no_shared_group" | "recipient_setting";
@@ -123,6 +125,10 @@ export function messagingVerdict(rel: UserRelationship): MessagingVerdict {
   // Yourself: always. Nobody else reads a note-to-self conversation, so the
   // recipient's rules have nobody to protect.
   if (rel.viewerId === rel.subjectId) return { canMessage: true, reason: null };
+  // An organisation's account takes part in no direct conversation, shared
+  // group or not (drizzle/0210): its login is shared, and nobody could tell
+  // who answered. Groups and their chats are where it speaks.
+  if (rel.eitherIsOrganisation) return { canMessage: false, reason: "no_shared_group" };
   // A shared group: always, as before OSO-1341.
   if (rel.sharesGroup) return { canMessage: true, reason: null };
   // No shared group from here on. Staff revoked this sender's stranger DMs

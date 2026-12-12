@@ -170,6 +170,7 @@ export interface FeedPostRow {
   authorAvatarUploadId: number | null;
   authorIsBot: boolean | null;
   authorNameVerified: boolean | null;
+  authorIsOrganisation?: boolean | null;
   broadcastId: number | null;
   broadcastParentId: number | null;
   broadcastParentName: string | null;
@@ -251,6 +252,7 @@ export interface CommentRow {
   authorAvatarUploadId: number | null;
   authorIsBot: boolean | null;
   authorNameVerified: boolean | null;
+  authorIsOrganisation?: boolean | null;
 }
 
 export interface AttachmentRow {
@@ -444,6 +446,7 @@ const authorColumns = {
   authorAvatarUploadId: users.avatarUploadId,
   authorIsBot: users.isBot,
   authorNameVerified: users.nameVerified,
+  authorIsOrganisation: users.isOrganisation,
 };
 
 /**
@@ -4190,6 +4193,7 @@ export interface CommentPreviewRow {
   authorAvatarUploadId: number | null;
   authorIsBot: boolean | null;
   authorNameVerified: boolean | null;
+  authorIsOrganisation?: boolean | null;
   isAnonymous: boolean;
   /** OSO-1663 — `byAnonymousRootAuthorSql` (src/data/thread.ts). */
   byAnonymousPostAuthor: boolean;
@@ -4653,6 +4657,7 @@ export async function commentPreviewsFor(
     author_avatar_upload_id: string | number | null;
     author_is_bot: boolean | null;
     author_name_verified: boolean | null;
+    author_is_organisation: boolean | null;
     by_anonymous_post_author: boolean;
     body_html: string | null;
     body_blocks: Block[] | null;
@@ -4665,6 +4670,7 @@ export async function commentPreviewsFor(
            u.avatar_upload_id AS author_avatar_upload_id,
            u.is_bot AS author_is_bot,
            u.name_verified AS author_name_verified,
+           u.is_organisation AS author_is_organisation,
            ${byAnonymousRootAuthorSql({ isAnonymous: sql`p.is_anonymous`, authorId: sql`p.author_id` }, sql`k.root_id`)}
              AS by_anonymous_post_author,
            p.body_html, p.body_blocks, p.dismissed_link_preview_url, p.edited_at,
@@ -4686,6 +4692,7 @@ export async function commentPreviewsFor(
       raw.author_avatar_upload_id == null ? null : Number(raw.author_avatar_upload_id);
     node.authorIsBot = raw.author_is_bot;
     node.authorNameVerified = raw.author_name_verified;
+    node.authorIsOrganisation = raw.author_is_organisation;
     node.byAnonymousPostAuthor = raw.by_anonymous_post_author;
     node.bodyHtml = raw.body_html ?? "";
     node.bodyBlocks = raw.body_blocks;

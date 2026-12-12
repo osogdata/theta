@@ -82,6 +82,7 @@ import {
 import { t } from "../../lib/i18n.ts";
 import { sqlStateOf } from "../../lib/pg-errors.ts";
 import conversationMessages from "../../messages/conversations.ts";
+import organisationMessages from "../../messages/organisations.ts";
 
 /**
  * CONVERSATIONS — spec §2.10
@@ -732,6 +733,8 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
     response: { data: ConversationSchema },
     handler: async (request, reply) => {
       const user = requireUser(request);
+      // An organisation's account (drizzle/0210) is in no direct conversation, not even one to itself or an empty named one.
+      if (request.optionalUser()?.isOrganisation) throw new Problem("forbidden", { message: t(organisationMessages).noDms });
       const body = request.body;
 
       const asked = [...new Set(body.recipientUserIds)];

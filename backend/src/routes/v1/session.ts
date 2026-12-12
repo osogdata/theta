@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { AuthUser } from "../../auth/session.ts";
 import type { DataContext } from "../../data/context.ts";
 import type { VerificationMethod } from "../../data/identity-verification.ts";
-import { authRepo, dmsRepo, groupsRepo, identityVerificationRepo, notificationsRepo, personalInvitesRepo, twoStepRepo, userFeaturesRepo, usersRepo, verifiedNamesRepo } from "../../data/index.ts";
+import { authRepo, dmsRepo, groupsRepo, identityVerificationRepo, notificationsRepo, organisationsRepo, personalInvitesRepo, twoStepRepo, userFeaturesRepo, usersRepo, verifiedNamesRepo } from "../../data/index.ts";
 import { AUTHENTICATED, defineRoute, VIEWER_SCOPED } from "../../http/define-route.ts";
 import { ok, unchanged } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
@@ -270,5 +270,19 @@ export async function buildMe(
     },
     staffLocked: user.staffLocked,
     twoStepOffer: twoStepOffered(offer, verified),
+    organisation: user.isOrganisation ? await meOrganisation(ctx, user.id) : null,
+  };
+}
+
+/** `Me.organisation` for an organisation's own session (drizzle/0210). */
+async function meOrganisation(ctx: DataContext, userId: number): Promise<Me["organisation"]> {
+  const row = await organisationsRepo.findByUserId(ctx, userId);
+  if (!row) return null;
+  return {
+    id: row.id,
+    officialName: row.officialName,
+    cvr: row.cvr,
+    needsTwoStep: !row.hasTwoStep,
+    ownerActive: row.ownerActive && !row.closedAt,
   };
 }

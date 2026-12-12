@@ -3716,6 +3716,7 @@ describe("admin — per-user experiment grants", () => {
       { feature: "news", enabled: false },
       { feature: "channels", enabled: false },
       { feature: "calls", enabled: false },
+      { feature: "organisations", enabled: false },
     ]);
     expect(await experimentsOf(member)).toEqual([]);
   });
@@ -3729,6 +3730,7 @@ describe("admin — per-user experiment grants", () => {
       { feature: "news", enabled: true },
       { feature: "channels", enabled: false },
       { feature: "calls", enabled: false },
+      { feature: "organisations", enabled: false },
     ]);
     expect(await experimentsOf(member)).toEqual(["news"]);
     // Somebody else's grant is not yours.
@@ -3743,6 +3745,7 @@ describe("admin — per-user experiment grants", () => {
       { feature: "news", enabled: false },
       { feature: "channels", enabled: false },
       { feature: "calls", enabled: false },
+      { feature: "organisations", enabled: false },
     ]);
     expect(await experimentsOf(member)).toEqual([]);
   });

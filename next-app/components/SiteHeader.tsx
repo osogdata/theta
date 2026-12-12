@@ -24,6 +24,7 @@ import { MessagesDropdown } from "@/components/MessagesDropdown";
 import { TimeAgo } from "./TimeAgo";
 import { useLogout } from "@/lib/hooks/useLogout";
 import { Avatar } from "./ui/Avatar";
+import { OrganisationAvatarCorner } from "./OrganisationBadge";
 import { OverlayScrollArea, PANEL_INSET } from "./ui/OverlayScrollArea";
 import { DropdownHeader } from "./ui/DropdownHeader";
 import { HEADER_ICON_BUTTON, HEADER_ICON_NOT_READY_CLASS, HEADER_ICON_PLACEHOLDER, headerAvatarButtonClass, headerAvatarRingClass, headerIconClass } from "./ui/headerIcon";
@@ -901,12 +902,13 @@ export function SiteHeader() {
               aria-current={onOwnProfile ? "page" : undefined}
               className={`lg:hidden native:hidden ${headerAvatarButtonClass(onOwnProfile)}`}
             >
-              <span className={headerAvatarRingClass(onOwnProfile)}>
+              <span className={`relative ${headerAvatarRingClass(onOwnProfile)}`}>
                 <Avatar
                   url={resolvedAvatar}
                   name={user.name || user.username}
                   size="header"
                 />
+                {user.isOrganisation && <OrganisationAvatarCorner />}
               </span>
             </Link>
             <div
@@ -931,12 +933,13 @@ export function SiteHeader() {
                 aria-controls="brugermenu"
                 className={`flex items-center gap-2 ${headerAvatarButtonClass(dropdownOpen)}`}
               >
-                <span className={headerAvatarRingClass(dropdownOpen)}>
+                <span className={`relative ${headerAvatarRingClass(dropdownOpen)}`}>
                   <Avatar
                     url={resolvedAvatar}
                     name={user.name || user.username}
                     size="header"
                   />
+                  {user.isOrganisation && <OrganisationAvatarCorner />}
                 </span>
               </button>
 

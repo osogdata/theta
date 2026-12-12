@@ -152,3 +152,19 @@ GET /notifications/{id} added the new `theta_news` enum value to the `data/notif
 POST /uploads added `subschema #11` to the `data/scope/anyOf[#/components/schemas/UploadScope]` response property `oneOf` list for the response status `201`
 POST /uploads/video added `subschema #11` to the `data/upload/scope/anyOf[#/components/schemas/UploadScope]` response property `oneOf` list for the response status `201`
 GET /uploads/{id} added `subschema #11` to the `data/scope/anyOf[#/components/schemas/UploadScope]` response property `oneOf` list for the response status `200`
+# Organisationskonti v1: `UserFeature` gains `organisations`, a grant (not an experiment) that opens
+# "Opret organisationskonto". Clients only ask `experiments.includes(name)`, as for `calls` above.
+GET /admin/users/{id}/features added the new `organisations` enum value to the `data/features/items/feature` response property for the response status `200`
+GET /me added the new `organisations` enum value to the `data/anyOf[#/components/schemas/Me]/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/anyOf[#/components/schemas/Me]/experiments/items`)
+PATCH /me added the new `organisations` enum value to the `data/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/experiments/items`)
+POST /event-signups/redeem added the new `organisations` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /group-creation-requests/redeem added the new `organisations` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /group-creation-requests/redeem-code added the new `organisations` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /login-codes/redeem added the new `organisations` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /login-links/redeem added the new `organisations` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /me/email-change/confirm added the new `organisations` enum value to the `data/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/experiments/items`)
+POST /password-resets/redeem added the new `organisations` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /registrations/activate added the new `organisations` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /sessions added the new `organisations` enum value to the `data/user/enabledExperiments/items` response property for the response status `201` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /signup-requests/redeem-code added the new `organisations` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+PUT /admin/users/{id}/features/{feature} added the new `organisations` enum value to the `data/features/items/feature` response property for the response status `200`

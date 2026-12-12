@@ -9,6 +9,7 @@ import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/admin";
 import mf from "@/lib/i18n/messages/adminFeedback";
 import mv from "@/lib/i18n/messages/adminVerification";
+import mo from "@/lib/i18n/messages/organisations";
 import { PHONE_HIDDEN_TITLE } from "@/components/SectionPageTitle";
 import { useStaffDmReportCount, useStaffGroupReportCount } from "@/lib/hooks/useStaffDmReports";
 
@@ -22,6 +23,7 @@ import { useStaffDmReportCount, useStaffGroupReportCount } from "@/lib/hooks/use
 function useAdminItems(): SectionItem[] {
   const t = useT(m);
   const tv = useT(mv);
+  const to = useT(mo);
   const waiting = (useStaffDmReportCount() ?? 0) + (useStaffGroupReportCount() ?? 0);
   return [
     {
@@ -80,6 +82,19 @@ function useAdminItems(): SectionItem[] {
         <>
           <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
           <polyline points="9 12 11 14 15 10" />
+        </>
+      ),
+    },
+    {
+      // Organisationskonti (drizzle/0210): the list, and creating one without MitID Erhverv.
+      href: "/admin/organisationer",
+      label: to.adminTitle,
+      // A building.
+      icon: (
+        <>
+          <path d="M3 21h18" />
+          <path d="M5 21V7l7-4 7 4v14" />
+          <path d="M9 21v-6h6v6" />
         </>
       ),
     },

@@ -1,6 +1,6 @@
 import type { DataContext } from "../../data/context.ts";
 import { profileBadgesFor } from "../interop/verification/badges.ts";
-import { authRepo, dmsRepo, usersRepo } from "../../data/index.ts";
+import { authRepo, dmsRepo, organisationsRepo, usersRepo } from "../../data/index.ts";
 import { Problem } from "../../http/problems.ts";
 import { avatarObject } from "../../http/serialize.ts";
 import { mediaUrlV1VariantOrNull } from "../media/sign-url.ts";
@@ -92,6 +92,9 @@ export async function serializeUserProfile(
     // Contracts §6. Empty with THETA_INTEROP off.
     profileBadgesFor(ctx, profile.id),
   ]);
+  const organisation = profile.isOrganisation
+    ? ((await organisationsRepo.factsByUserIds(ctx, [profile.id])).get(profile.id) ?? null)
+    : null;
 
   const hasMoreGroups = groups.length > PROFILE_GROUP_LIMIT;
   const shown = hasMoreGroups ? groups.slice(0, PROFILE_GROUP_LIMIT) : groups;
@@ -164,6 +167,14 @@ export async function serializeUserProfile(
       : null,
     can: userCapabilities(rel),
     isBot: profile.isBot,
+    organisation: organisation
+      ? {
+          officialName: organisation.officialName,
+          cvr: organisation.cvr,
+          verifiedBy: organisation.method === "mitid_erhverv" ? "mitidErhverv" : "theta",
+          verified: organisation.verified,
+        }
+      : null,
   };
 }
 
@@ -299,12 +310,15 @@ export function userSummary(row: {
    * whose name is confirmed. Every row that names a person selects it.
    */
   nameVerified: boolean;
+  /** `users.is_organisation` where the row carries it (drizzle/0210); left off the wire otherwise. */
+  isOrganisation?: boolean | null | undefined;
 }): {
   id: number;
   name: string;
   avatar: { small: string; medium: string; large: string };
   isBot: boolean;
   nameVerified: boolean;
+  isOrganisation?: boolean;
 } {
   const label = displayName(row);
   return {
@@ -313,5 +327,7 @@ export function userSummary(row: {
     avatar: avatarObject({ name: label, avatarUploadId: row.avatarUploadId }),
     isBot: row.isBot,
     nameVerified: row.nameVerified,
+    // Only when it is one, as `toUserSummary` (src/data/users.ts) does.
+    ...(row.isOrganisation ? { isOrganisation: true } : {}),
   };
 }

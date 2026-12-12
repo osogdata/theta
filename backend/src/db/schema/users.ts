@@ -132,6 +132,14 @@ export const users = pgTable(
      */
     isBot: boolean().notNull().default(false),
 
+    /**
+     * An organisation's account, not a person's (drizzle/0210). Explicit, as
+     * `is_bot` is, because it drives behaviour: no DMs either way, not in the
+     * person search, only ever a group's admin, and verified by its
+     * `organisations` row (src/db/verified.ts) instead of by MitID.
+     */
+    isOrganisation: boolean().notNull().default(false),
+
     suspendedAt: ts(),
     suspendedTill: ts(),
 

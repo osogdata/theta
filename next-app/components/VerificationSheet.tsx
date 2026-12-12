@@ -10,6 +10,8 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { INTL_TAG, type Locale } from "@/lib/i18n/core";
 import m from "@/lib/i18n/messages/verificationGate";
 import settingsVerification from "@/lib/i18n/messages/settingsVerification";
+import orgMessages from "@/lib/i18n/messages/organisations";
+import { useMe } from "@/lib/hooks/useCurrentUser";
 import {
   closeVerificationSheet,
   openVerificationSheet,
@@ -179,8 +181,12 @@ export function VerificationSheetHost() {
   const pathname = usePathname();
   useEffect(() => closeVerificationSheet, [pathname]);
   useKeptJoinsSync();
+  const { data: me } = useMe();
+  if (!view) return null;
+  // An organisation's account is verified by two-step and its owner, never MitID (drizzle/0210).
+  if (me?.organisation) return <OrganisationSheet ownerActive={me.organisation.ownerActive} />;
   // A component of its own, so the "Har du ikke MitID?" step starts over each time the sheet opens.
-  return view ? <Sheet held={view === "held"} /> : null;
+  return <Sheet held={view === "held"} />;
 }
 
 /** Why Theta verifies, at the foot of the settings page. */
@@ -190,6 +196,31 @@ const toWhy = () => {
   closeVerificationSheet();
   document.getElementById("hvorfor")?.scrollIntoView();
 };
+/** The sheet for an organisation's own account: what makes it able to write, and the way to two-step. */
+function OrganisationSheet({ ownerActive }: { ownerActive: boolean }) {
+  const t = useT(orgMessages);
+  return (
+    <Dialog open onClose={closeVerificationSheet} className="max-w-md">
+      <DialogHeader onClose={closeVerificationSheet}>
+        <DialogTitle>{t.setUpTwoStep}</DialogTitle>
+      </DialogHeader>
+      <DialogBody className="space-y-6">
+        <DialogDescription as="div" className="space-y-2">
+          <p>{t.gateBody}</p>
+          {!ownerActive && <p>{t.ownerInactive}</p>}
+        </DialogDescription>
+        <Button asChild>
+          <Link href={TWO_STEP_SETTINGS} onClick={closeVerificationSheet}>
+            {t.setUpTwoStep}
+          </Link>
+        </Button>
+      </DialogBody>
+    </Dialog>
+  );
+}
+
+/** Where two-step is turned on (the two-step stack's settings page). */
+export const TWO_STEP_SETTINGS = "/indstillinger/konto/totrinsbekraeftelse";
 
 function Sheet({ held }: { held: boolean }) {
   const t = useT(m);

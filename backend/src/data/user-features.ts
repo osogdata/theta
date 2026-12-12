@@ -8,7 +8,7 @@ import type { DataContext } from "./context.ts";
  * over a free-text column, for the reason `GROUP_FEATURES` gives: adding one
  * is a line here, retiring one is deleting the line and its rows.
  */
-export const USER_FEATURES = ["news", "channels", "calls"] as const;
+export const USER_FEATURES = ["news", "channels", "calls", "organisations"] as const;
 export type UserFeature = (typeof USER_FEATURES)[number];
 
 function isUserFeature(feature: string): feature is UserFeature {
@@ -36,6 +36,21 @@ export async function listGrantedFeatures(
   return rows.filter((r): r is { feature: UserFeature; optedIn: boolean } =>
     isUserFeature(r.feature),
   );
+}
+
+/**
+ * GRANTED, whether or not the person switched it on: for a grant that is a
+ * permission rather than an experiment. `organisations` (drizzle/0210) is
+ * one: it lets a verified person make an organisation account while the
+ * rollout is a handful of hand-picked organisations.
+ */
+export async function isGranted(ctx: DataContext, userId: number, feature: UserFeature): Promise<boolean> {
+  const rows = await ctx.tx
+    .select({ one: sql<number>`1` })
+    .from(userFeatures)
+    .where(and(eq(userFeatures.userId, userId), eq(userFeatures.feature, feature), eq(userFeatures.enabled, true)))
+    .limit(1);
+  return rows.length > 0;
 }
 
 /** `featureOnSql` as one question. */

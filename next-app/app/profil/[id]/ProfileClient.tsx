@@ -1,5 +1,6 @@
 "use client";
 
+import { OrganisationFactsBlock } from "@/components/OrganisationBadge";
 import { VerificationBadge } from "@/components/interop/VerificationBadge";
 import { MessagesIcon } from "@/components/HeaderIcons";
 import { useState, useEffect, useCallback, useMemo } from "react";
@@ -19,7 +20,7 @@ import { ImageCropper, croppedFile } from "@/components/ImageCropper";
 import { CoverFlow } from "@/components/krea/CoverFlow";
 import { VerificationBadges } from "@/components/MitidBadge";
 import vn from "@/lib/i18n/messages/verifiedName";
-import { MitidAsk } from "@/components/WelcomePosts";
+import { MitidAsk, TwoStepAsk } from "@/components/WelcomePosts";
 import { LocationPicker } from "@/components/LocationPicker";
 import { Input } from "@/components/ui/Input";
 import { SignInToSee } from "@/components/SignInToSee";
@@ -31,6 +32,7 @@ import { ProfileLoading, useKnownPerson } from "@/components/ProfileLoading";
 import { useLoadGate } from "@/components/ui/Loading";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/profile";
+import orgMessages from "@/lib/i18n/messages/organisations";
 import common from "@/lib/i18n/messages/common";
 import strangerMessages from "@/lib/i18n/messages/strangerDms";
 import inviterMessages from "@/lib/i18n/messages/inviter";
@@ -107,6 +109,7 @@ export default function ProfileClient({
   const { data: me } = useMe();
   const tr = useT(roleMessages);
   const t = useT(m);
+  const to = useT(orgMessages);
   const ts = useT(strangerMessages);
   const queryClient = useQueryClient();
   const logout = useLogout();
@@ -314,7 +317,7 @@ export default function ProfileClient({
           ? {}
           : {
               firstName: firstName.trim() === "" ? null : firstName.trim(),
-              lastName: lastName.trim() === "" ? null : lastName.trim(),
+              lastName: profile?.organisation || lastName.trim() === "" ? null : lastName.trim(),
             }),
         bioText: bio,
         baseLocation,
@@ -650,6 +653,26 @@ export default function ProfileClient({
           {editing ? (
             <div className="space-y-3 mb-4">
               <div>
+                {profile.organisation ? (
+                  <>
+                {/* An organisation's account: one name, kept as the first name, no last name. */}
+                <div className="max-w-sm">
+                  <label htmlFor="profil-navn" className="block text-xs font-medium text-muted-foreground mb-1">
+                    {to.profileName}
+                  </label>
+                  <Input
+                    id="profil-navn"
+                    type="text"
+                    readOnly={nameLocked}
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-border rounded-xl bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:border-transparent"
+                  />
+                </div>
+                <p className="mt-1 text-xs text-subtle-foreground">{to.profileNameHint}</p>
+                  </>
+                ) : (
+                  <>
                 <div className="flex gap-2 max-w-sm">
                   <div className="flex-1 min-w-0">
                     <label
@@ -703,6 +726,8 @@ export default function ProfileClient({
                     `${t.realNameHint}.`
                   )}
                 </p>
+                  </>
+                )}
               </div>
               <div>
                 <label htmlFor="profil-om-dig" className="block text-xs font-medium text-muted-foreground mb-1">
@@ -762,6 +787,8 @@ export default function ProfileClient({
                 {profile.name}
               </h1>
               <VerificationBadges person={profile} className="mt-1.5" />
+              {/* An organisation: what was checked, under the name it chose itself. */}
+              {profile.organisation && <OrganisationFactsBlock facts={profile.organisation} className="mt-1.5" />}
               {/* Contracts §6: memberships confirmed by an organisation. */}
               {profile.verificationBadges && profile.verificationBadges.length > 0 && (
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -839,10 +866,9 @@ export default function ProfileClient({
           )}
 
           {/* The MitID ask (own, unverified profile only): the feed card's box (WelcomePosts' MitidAsk), one look for one question. */}
-          {isOwn && !editing && !profile.mitIdVerifiedAt && !profile.thetaVerifiedAt && (
-            <div className="mt-5">
-              <MitidAsk />
-            </div>
+          {/* An organisation's account never uses MitID: two-step is its ask, until it is verified. */}
+          {isOwn && !editing && (profile.organisation ? !profile.organisation.verified : !profile.mitIdVerifiedAt && !profile.thetaVerifiedAt) && (
+            <div className="mt-5">{profile.organisation ? <TwoStepAsk /> : <MitidAsk />}</div>
           )}
         </div>
       </div>

@@ -34,6 +34,14 @@ import {
 import vn from "@/lib/i18n/messages/verifiedName";
 import type { VerifiedNameOffer } from "@/lib/hooks/useVerifiedName";
 import { NamePicker } from "@/app/indstillinger/verificering/VerifiedNameSection";
+import {
+  ERHVERV_PURPOSE,
+  ORGANISATIONS_PATH,
+  erhvervLogin,
+  erhvervUnderWay,
+  keepErhvervLogin,
+  markErhverv,
+} from "@/lib/api/organisations";
 
 type Status = "loading" | "success" | "error";
 
@@ -122,6 +130,28 @@ function VerificationFlow() {
   const [nameMissing, setNameMissing] = useState(false);
   const [completed, setCompleted] = useState<VerificationCompleted | null>(null);
   const [resetOutcome, setResetOutcome] = useState<ResetOutcome | null>(null);
+  /** The server's own sentence, for a refused MitID Erhverv login (it says why). */
+  const [errorDetail, setErrorDetail] = useState<string | null>(null);
+
+  /**
+   * MITID ERHVERV FOR AN ORGANISATION ACCOUNT (backend drizzle/0210), not a
+   * verification of this person: started from Indstillinger → Organisationer
+   * with `?formaal=organisation`, remembered for this tab through the trip to
+   * MitID as the two-step reset below is. The answer goes back to that page.
+   */
+  const [erhverv] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("formaal") === ERHVERV_PURPOSE) {
+      markErhverv(true);
+      return true;
+    }
+    if (!params.has("code") && !params.has("error")) {
+      markErhverv(false);
+      return false;
+    }
+    return erhvervUnderWay();
+  });
 
   /**
    * A TWO-STEP RESET (OSO-2225, spec D7.2), not a verification: started from
@@ -193,6 +223,10 @@ function VerificationFlow() {
     if (result) return;
     const hasCode = new URLSearchParams(window.location.search).has("code");
     if (hasCode) return;
+    if (erhverv) {
+      loginWithRedirect({ acrValues: "urn:grn:authn:dk:mitid:business" });
+      return;
+    }
     const acrValues = "urn:grn:authn:dk:mitid:substantial";
     if (!resetting) {
       loginWithRedirect({ acrValues });
@@ -233,8 +267,26 @@ function VerificationFlow() {
         setResetOutcome({ kind: "failed" });
         return;
       }
+      if (erhverv) markErhverv(false);
       setErrorReason(reason);
       setStatus("error");
+      return;
+    }
+
+    if (result.id_token && erhverv) {
+      erhvervLogin(result.id_token)
+        .then((login) => {
+          markErhverv(false);
+          keepErhvervLogin(login);
+          window.location.replace(ORGANISATIONS_PATH);
+        })
+        .catch((err: unknown) => {
+          markErhverv(false);
+          // 403/422: not granted, not verified, a private login; the server's sentence says which.
+          if (isThetaError(err) && (err.status === 403 || err.status === 422)) setErrorDetail(err.message);
+          setErrorReason(isThetaError(err) ? err.code : "internalError");
+          setStatus("error");
+        });
       return;
     }
 
@@ -318,8 +370,8 @@ function VerificationFlow() {
     return (
       <ErrorState
         reason={errorReason}
-        serverMessage={serverMessage}
-        returnTo={returnTo}
+        serverMessage={errorDetail ?? serverMessage}
+        returnTo={erhverv ? ORGANISATIONS_PATH : returnTo}
         retryHref={forName ? NAME_MITID_HREF : undefined}
       />
     );

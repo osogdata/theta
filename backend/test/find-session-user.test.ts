@@ -38,6 +38,7 @@ async function drizzleFindSessionUser(ctx: DataContext, tokenHash: string) {
       textSize: users.textSize,
       boldText: users.boldText,
       highContrast: users.highContrast,
+      isOrganisation: users.isOrganisation,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))

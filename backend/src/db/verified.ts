@@ -37,7 +37,12 @@ export function thetaVerifiedAtOf(userId: SQL): SQL<Date | null> {
  * THE RULE. MitID wins when both exist (it is what the badge then says). A
  * bot and an app-store review account are never asked to verify: neither is
  * a person with a CPR number. Both come out as `"bot"`, which the wire shows
- * as verified with no method, so no badge.
+ * as verified with no method, so no person badge.
+ *
+ * An ORGANISATION's account (drizzle/0210) comes out as `"bot"` too, but only
+ * while `app_organisation_verified` holds: open, its owner a verified person
+ * who is not deleted or suspended, and two-step set up. Its own badge is
+ * `isOrganisation` and the profile's `organisation`, not a method.
  */
 export function verificationMethodOf(userId: SQL): SQL<VerificationMethod | null> {
   return sql<VerificationMethod | null>`(CASE
@@ -46,5 +51,6 @@ export function verificationMethodOf(userId: SQL): SQL<VerificationMethod | null
     WHEN EXISTS (SELECT 1 FROM theta_verifications tv
                   WHERE tv.user_id = ${userId} AND tv.revoked_at IS NULL) THEN 'theta'
     WHEN (SELECT vu.is_bot OR vu.review_account FROM users vu WHERE vu.id = ${userId}) THEN 'bot'
+    WHEN app_organisation_verified(${userId}) THEN 'bot'
     ELSE NULL END)`;
 }

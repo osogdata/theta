@@ -155,6 +155,7 @@ interface SessionUserRow {
   textSize: UserRecord["textSize"];
   boldText: boolean | null;
   highContrast: boolean | null;
+  isOrganisation: boolean;
 }
 
 /** As drizzle's `timestamp({ withTimezone: true, mode: "date" })` maps it. */
@@ -217,6 +218,7 @@ export async function findSessionUser(
               WHEN EXISTS (SELECT 1 FROM theta_verifications tv
                             WHERE tv.user_id = users.id AND tv.revoked_at IS NULL) THEN 'theta'
               WHEN (SELECT vu.is_bot OR vu.review_account FROM users vu WHERE vu.id = users.id) THEN 'bot'
+              WHEN app_organisation_verified(users.id) THEN 'bot'
               ELSE NULL END) AS "verification",
            s.two_step_at AS "twoStepAt",
            app_has_two_step(users.id) AS "twoStepEnrolled",
@@ -235,7 +237,8 @@ export async function findSessionUser(
            users.theme AS "theme",
            users.text_size AS "textSize",
            users.bold_text AS "boldText",
-           users.high_contrast AS "highContrast"
+           users.high_contrast AS "highContrast",
+           users.is_organisation AS "isOrganisation"
       FROM sessions s
       JOIN users ON users.id = s.user_id
      WHERE s.token_hash = ${tokenHash}
@@ -272,6 +275,7 @@ export async function findSessionUser(
       textSize: row.textSize,
       boldText: row.boldText,
       highContrast: row.highContrast,
+      isOrganisation: row.isOrganisation,
     },
   };
 }

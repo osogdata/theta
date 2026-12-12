@@ -55,11 +55,13 @@ export function profileGaps(profile: {
   lastName: string | null;
   avatarUrl: string | null;
   bioText: string | null;
+  /** An organisation's account has one name, kept as `firstName`, and no last name. */
+  isOrganisation?: boolean;
 }): ProfileGap[] {
   const gaps: ProfileGap[] = [];
   if (
     (profile.firstName?.trim() ?? "") === "" ||
-    (profile.lastName?.trim() ?? "") === ""
+    (!profile.isOrganisation && (profile.lastName?.trim() ?? "") === "")
   ) {
     gaps.push("name");
   }
@@ -152,9 +154,12 @@ export function ProfileCompletionNudge() {
     lastName: profile.lastName,
     avatarUrl: profile.avatar?.large ?? null,
     bioText: profile.bioText,
+    isOrganisation: !!profile.organisation,
   });
   // MitID is asked here now, not in a banner across the site (2026-11-30).
-  const verified = !!profile.mitIdVerifiedAt || !!profile.thetaVerifiedAt || !!verification?.isVerified;
+  // An organisation's account never verifies with MitID (drizzle/0210): its two-step is asked for elsewhere.
+  const verified =
+    !!profile.organisation || !!profile.mitIdVerifiedAt || !!profile.thetaVerifiedAt || !!verification?.isVerified;
   if (!shouldNudge(gaps) && verified) return null;
 
   function dismiss() {

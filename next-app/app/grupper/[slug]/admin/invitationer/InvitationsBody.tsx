@@ -19,6 +19,7 @@ import { INTL_TAG } from "@/lib/i18n/core";
 import m from "@/lib/i18n/messages/groupsAdmin2";
 import { AdminPage } from "@/components/GroupAdminFrame";
 import { InvitePerson, OpenInviteLink } from "@/components/GroupInvite";
+import { OrganisationAdmins } from "@/components/OrganisationAdmins";
 import { Badge } from "@/components/ui/Badge";
 import { Notice } from "@/components/ui/Notice";
 
@@ -117,6 +118,7 @@ export function InvitationsBody({ slug }: { slug: string }) {
       <InvitePerson group={group}>
         <SentInvitations slug={slug} query={invitesQuery} />
       </InvitePerson>
+      <OrganisationAdmins group={group} />
       {/* A public group lets every member invite: there is nothing to choose. */}
       {/* Not a members-only sub-group: only its admins invite there, whatever it says. */}
       {group.privacyLevel !== "public_group" && group.audience !== "members_only" && <WhoCanInvite group={group} />}

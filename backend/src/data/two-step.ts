@@ -600,7 +600,9 @@ export type SecurityEventKind =
   // Verified names' support acts (drizzle/0199-0201), on main before two-step reached them.
   | "name_change_granted"
   | "mitid_released"
-  | "verified_name_set";
+  | "verified_name_set"
+  | "two_step_reset_by_owner"
+  | "organisation_owner_changed";
 
 export interface SecurityEventRow {
   id: number;

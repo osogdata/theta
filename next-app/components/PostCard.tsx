@@ -18,6 +18,7 @@ import { CardTab, GroupTab } from "./GroupTab";
 import { Badge } from "./ui/Badge";
 import { BotBadge } from "./BotBadge";
 import { NameBadge } from "./NameBadge";
+import { OrganisationBadge } from "./OrganisationBadge";
 import { BotTranscriptButton } from "./BotTranscriptButton";
 import { TimeAgo, EditedLabel } from "./TimeAgo";
 import { ReactionChips } from "./ReactionChips";
@@ -1309,6 +1310,7 @@ function PostCardBody({
                 <span className="sr-only">: {tn.badgeHint}</span>
               </Badge>
             )}
+            {post.author?.isOrganisation && !byApp && <OrganisationBadge className="shrink-0" />}
             {post.author?.isBot && !byApp && (
               <>
                 <BotBadge className="shrink-0" />
