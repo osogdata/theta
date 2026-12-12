@@ -126,10 +126,45 @@ export function excerptCutAnywhere(raw: string, length: number): string {
   return flat.length <= length ? flat : `${flat.slice(0, length - 1).trimEnd()}…`;
 }
 
+/**
+ * What `/!\[[^\]]*\]\([^)]*\)/g -> ""` (images) and
+ * `/\[([^\]]*)\]\([^)]*\)/g -> "$1"` (links, to their text) did, to the
+ * character, in one pass. The patterns scanned from every `[` to the end of
+ * the text when no `]` or `)` followed, which made a body of brackets cost
+ * seconds; `excerptCutAnywhere` still has to reproduce their output exactly.
+ *
+ * Each `[` takes the first `]` after it, which must be followed by `(`, and
+ * then the first `)` after that. Those "first after" positions only move
+ * forward, so each is looked up once and reused until passed.
+ */
+function markdownLinks(text: string, kind: "image" | "link"): string {
+  const open = kind === "image" ? "![" : "[";
+  let bracket = -2; // first `]` at or after the last position asked; -1: none left
+  let paren = -2;
+  const firstAfter = (cached: number, ch: string, at: number) =>
+    cached === -1 || cached >= at ? cached : text.indexOf(ch, at);
+  let out = "";
+  let copied = 0;
+  let at = 0;
+  for (;;) {
+    const start = text.indexOf(open, at);
+    if (start === -1) break;
+    bracket = firstAfter(bracket, "]", start + open.length);
+    if (bracket === -1) break;
+    if (text[bracket + 1] !== "(") {
+      at = start + 1;
+      continue;
+    }
+    paren = firstAfter(paren, ")", bracket + 2);
+    if (paren === -1) break;
+    out += text.slice(copied, start) + (kind === "link" ? text.slice(start + 1, bracket) : "");
+    copied = at = paren + 1;
+  }
+  return out + text.slice(copied);
+}
+
 function flatten(raw: string): string {
-  return raw
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, "") // images
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1") // links -> their text
+  return markdownLinks(markdownLinks(raw, "image"), "link")
     .replace(/[*_`>#]/g, "")
     .replace(/\s+/g, " ")
     .trim();
