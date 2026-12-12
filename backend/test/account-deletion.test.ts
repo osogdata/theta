@@ -240,6 +240,8 @@ describe("DELETE /api/v1/me", () => {
     expect(othersFeedback).toEqual({ message: "andens feedback", voice_upload_id: String(kept.uploads[0]) });
     expect(await admin`SELECT 1 FROM feedback_uploads WHERE feedback_id = ${kept.id}`).toHaveLength(1);
     expect(await admin`SELECT 1 FROM feedback_replies WHERE feedback_id = ${kept.id}`).toHaveLength(1);
+    // Due as far as the reaper's clock goes, yet still referenced: kept.
+    await admin`UPDATE uploads SET reap_after = now() WHERE id IN ${admin(kept.uploads)}`;
     for (const id of kept.uploads) expect(await reap(id)).toBe(false);
   });
 
