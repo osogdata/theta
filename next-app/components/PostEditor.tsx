@@ -9,6 +9,7 @@ import { AttachmentTray, AddAttachmentButton } from "./AttachmentTray";
 import { Dialog, DialogHeader, DialogTitle } from "./ui/Dialog";
 import { updatePost } from "@/lib/api/posts";
 import { showNotice } from "@/lib/notice";
+import { errorText } from "@/lib/errors";
 import { useAttachments } from "@/lib/hooks/useAttachments";
 import { ThetaNewsContext, useContentUploadScope } from "@/lib/hooks/useGrouplessEvent";
 import { PICTURE_TYPES, picturesOnly } from "./thetaNews/picturesOnly";
@@ -114,8 +115,8 @@ export function PostEditor({
       // The edit brought in one of the group's flagged words and is held (OSO-1535).
       if (updated.isHidden && !hidden) showNotice(t.heldAfterEdit);
       onSaved();
-    } catch {
-      setSaveError(t.saveFailed);
+    } catch (err) {
+      setSaveError(errorText(err, t.saveFailed));
       setSaving(false);
     }
   };

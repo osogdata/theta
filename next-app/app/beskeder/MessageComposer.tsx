@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/Button";
 import { useVerificationGate } from "@/lib/hooks/useVerification";
 import gate from "@/lib/i18n/messages/verificationGate";
 import { openVerificationSheet } from "@/lib/verificationSheet";
+import { errorText } from "@/lib/errors";
 
 /**
  * The DM composer. A close cousin of CommentComposer with three deliberate
@@ -186,13 +187,9 @@ export function MessageComposer({
       const putBack = (now: string) => (now.trim() ? `${shown}\n${now}` : shown);
       setBody(putBack);
       updateSavedDraft(draftScope, putBack);
-      // One error shape now (`ThetaError extends Error`), so the server's own
-      // Danish message comes through wherever it sent one.
-      setError(
-        e instanceof Error && e.message
-          ? e.message
-          : t.sendFailed
-      );
+      // The server's own Danish words, the field's ahead of the envelope's
+      // "Ugyldige felter."; a plain Error (a new conversation's) says its own.
+      setError(errorText(e, e instanceof Error && e.message ? e.message : t.sendFailed));
     } finally {
       setSending(false);
     }
