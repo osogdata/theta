@@ -32,12 +32,18 @@ export function sendAsMessageHref(path: string, members?: { slug: string }): str
 }
 
 /**
+ * A post's own address, as "Del i en gruppe" and "Send som besked" hand it on:
+ * `/opslag/123`, or an article from Theta's `/om/nyheder/123` (OSO-2326).
+ */
+export const SHARED_POST_PATH = /^\/(?:opslag|om\/nyheder)\/\d+$/;
+
+/**
  * What `?del=` may carry: one of our own posts' or groups' addresses, and
  * nothing else — a hand-made link must not put somebody's URL into a message
  * under the reader's name.
  */
 export function sharedPathFrom(raw: string | null): string | null {
-  return raw && /^\/(?:opslag\/\d+|grupper\/[^/?#\s]+)$/.test(raw) ? raw : null;
+  return raw && (SHARED_POST_PATH.test(raw) || /^\/grupper\/[^/?#\s]+$/.test(raw)) ? raw : null;
 }
 
 /**

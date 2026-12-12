@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   useInfiniteQuery,
@@ -59,10 +59,9 @@ export function useThetaNewsList(seed?: Page<PostCard> | null) {
 }
 
 /**
- * THE FEED CARD (D8). Not refetched on focus or reconnect: the member is
- * reading it, and a card they have just seen would vanish under them. A seen
- * card leaves the cache when it leaves the screen (`dropSeenFromTop`), so the
- * feed is not drawn with it and then without it.
+ * THE SLIM FEED CARD (v2): `{ id, headline, publishAt }` or `null`. Not
+ * refetched on focus or reconnect: a card the member is about to tap must not
+ * be swapped under their finger.
  */
 export function useThetaNewsTop() {
   const { data: user } = useCurrentUser();
@@ -77,9 +76,9 @@ export function useThetaNewsTop() {
 }
 
 /**
- * The seen post is no longer the feed's card: the answer the server would
- * give now, put in the cache so a feed drawn from it (back from the post's
- * page, say) never shows the card and then takes it away.
+ * The article was opened, or its card closed: the server's next answer is no
+ * card, so the cache says so at once, and the feed drawn again (back from the
+ * article, say) does not show it and then take it away.
  */
 export function dropSeenFromTop(queryClient: QueryClient, postId: number) {
   queryClient.setQueryData<ThetaNewsTop>(thetaNewsTopKey, (top) =>
@@ -87,42 +86,41 @@ export function dropSeenFromTop(queryClient: QueryClient, postId: number) {
   );
 }
 
+/** Articles whose seen this page has sent: the card's link and the article page's mount are one write. */
+const seenSent = new Set<number>();
+
 /**
- * The card was on screen, or its page was opened: once per post per visit.
- * `dropNow` is for the post's own page, where no card is being read; the feed
- * card drops it itself when it unmounts.
+ * `POST /theta-news/seen` for one article, once per page load, and the card
+ * out of the cache at once unless `keepCard` (the card's own link: it stays
+ * drawn while the article loads, and the article page takes it out). Fire and
+ * forget: a failed write only brings the card back on the next load.
  */
-export function useMarkThetaNewsSeen(
-  post: Pick<PostCard, "id" | "thetaNews"> | null | undefined,
-  { dropNow = false }: { dropNow?: boolean } = {},
-) {
+export function useMarkThetaNewsSeen() {
   const queryClient = useQueryClient();
-  const { data: user } = useCurrentUser();
-  const sent = useRef<number | null>(null);
-  const mark = useMutation({
-    mutationFn: markThetaNewsSeen,
-    onSuccess: (_result, id) => {
-      if (dropNow) dropSeenFromTop(queryClient, id);
+  return useCallback(
+    (postId: number, { keepCard = false }: { keepCard?: boolean } = {}) => {
+      if (!keepCard) dropSeenFromTop(queryClient, postId);
+      if (seenSent.has(postId)) return;
+      seenSent.add(postId);
+      markThetaNewsSeen(postId).catch(() => seenSent.delete(postId));
     },
-  });
-  const { mutate } = mark;
+    [queryClient],
+  );
+}
+
+/** Opening an article counts as seeing it: signed in and published only. */
+export function useSeenOnOpen(post: Pick<PostCard, "id" | "thetaNews"> | null | undefined) {
+  const { data: user } = useCurrentUser();
+  const markSeen = useMarkThetaNewsSeen();
   const id = post?.id ?? null;
   const published = post?.thetaNews?.published === true;
   const signedIn = !!user;
-  return useCallback(() => {
-    if (!signedIn || id == null || !published || sent.current === id) return;
-    sent.current = id;
-    mutate(id);
-  }, [signedIn, id, published, mutate]);
+  useEffect(() => {
+    if (signedIn && id != null && published) markSeen(id);
+  }, [signedIn, id, published, markSeen]);
 }
 
-/** Opening a Nyt post's own page counts as seeing it (D8). */
-export function useSeenOnOpen(post: Pick<PostCard, "id" | "thetaNews"> | null | undefined) {
-  const markSeen = useMarkThetaNewsSeen(post, { dropNow: true });
-  useEffect(() => markSeen(), [markSeen]);
-}
-
-/** The member's two switches (D9, D10, D12). */
+/** The member's two switches: "Notifikationer om nyheder" and "Vis i mit feed". */
 export function useThetaNewsSettings() {
   const { data: user } = useCurrentUser();
   return useQuery({
@@ -139,9 +137,6 @@ export function useThetaNewsSettings() {
  * the browser's own question) unless it is already on here, was refused here,
  * or this is the app, which pushes natively. Asked IN the click, before any
  * await, or Safari no longer counts it as the member's own gesture.
- *
- * Either push answer also takes the feed card's question away (D10) without
- * reading the card again, which could take the card itself away mid-read.
  *
  * Each write rolls back and settles only ITS OWN fields: two switches flipped
  * quickly are two writes, and the first one failing or answering must not
@@ -186,9 +181,6 @@ export function useUpdateThetaNewsSettings() {
         ...(change.push !== undefined ? { push: settings.push } : {}),
         ...(change.inFeed !== undefined ? { inFeed: settings.inFeed } : {}),
       }));
-      if (change.push !== undefined) {
-        queryClient.setQueryData<ThetaNewsTop>(thetaNewsTopKey, (top) => (top ? { ...top, askPush: false } : top));
-      }
       if (change.inFeed !== undefined) void queryClient.invalidateQueries({ queryKey: thetaNewsTopKey });
     },
   });
@@ -237,7 +229,7 @@ export function useCreateThetaNews() {
   return useBlogWrite((input: CreateThetaNewsInput) => createThetaNews(input));
 }
 
-/** Headline, time or closed comments (D13). The body is the post's own edit. */
+/** Headline or time (D13). The body is `PATCH /posts/{id}`, the post editor's. */
 export function useUpdateThetaNews() {
   return useBlogWrite(
     ({ id, change }: { id: number; change: UpdateThetaNewsInput }) => updateThetaNews(id, change),

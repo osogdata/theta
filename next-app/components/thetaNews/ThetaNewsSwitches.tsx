@@ -9,12 +9,12 @@ import m from "@/lib/i18n/messages/thetaNews";
 import { usePushHereHint } from "./pushHint";
 
 /**
- * "NOTIFIKATION VED NYT" AND "VIS I MIT FEED" (OSO-2326, D9, D10, D12): one
- * stored value, drawn at the top of `/om/nyheder` and in Indstillinger ›
+ * "NOTIFIKATIONER OM NYHEDER" AND "VIS I MIT FEED" (OSO-2326 v2): one stored
+ * value, drawn at the top of `/om/nyheder` and in Indstillinger ›
  * Notifikationer, both on `["v1", "me", "theta-news"]` so the two agree.
- * A push never answered (`null`) is drawn off: not asked counts as no. On in
- * a browser that cannot show it, the switch stays on (the member's phone may)
- * and a line under it says so.
+ * Notifications (a push and a bell row) are on until the member turns them
+ * off. On in a browser that cannot show a push, the switch stays on (the
+ * member's phone may) and a line under it says so.
  */
 export function ThetaNewsSwitches({ className }: { className?: string }) {
   const t = useT(m);
@@ -28,7 +28,7 @@ export function ThetaNewsSwitches({ className }: { className?: string }) {
     {
       id: pushId,
       label: t.pushSwitch,
-      checked: data?.push === true,
+      checked: data?.push ?? true,
       change: (v: boolean) => save({ push: v }),
       hint: data?.push === true ? hint : null,
     },

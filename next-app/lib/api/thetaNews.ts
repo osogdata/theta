@@ -2,14 +2,15 @@ import type { components, Page, PostCard } from "@theta/api-client";
 import { dataOf, pageOf, thetaApi, unwrapV1 } from "./theta";
 
 /**
- * "NYHEDER FRA THETA" (OSO-2326): the blog's own routes. The posts themselves
- * are read, reacted to, commented on and (their body) edited through the
- * ordinary `/posts/{id}` routes; these are the list, the feed card, the
+ * "NYHEDER FRA THETA" (OSO-2326): the blog's own routes. An article is read
+ * and (its body) edited through the ordinary `/posts/{id}` routes, and takes
+ * no comment or reaction; these are the index, the slim feed card, the
  * member's two switches and the site admins' composer.
  */
 
 type Schemas = components["schemas"];
 export type ThetaNewsTop = Schemas["ThetaNewsTop"];
+export type ThetaNewsSlim = Schemas["ThetaNewsSlim"];
 export type ThetaNewsSettings = Schemas["ThetaNewsSettings"];
 export type CreateThetaNewsInput = Schemas["CreateThetaNewsInput"];
 export type UpdateThetaNewsInput = Schemas["UpdateThetaNewsInput"];
@@ -21,7 +22,7 @@ export async function fetchThetaNews(cursor: string | null): Promise<Page<PostCa
   );
 }
 
-/** The feed card: the newest post the member has not seen, and whether to ask about push. */
+/** The slim feed card: the newest article the member has not opened or closed, or `null`. */
 export async function fetchThetaNewsTop(): Promise<ThetaNewsTop> {
   return dataOf<ThetaNewsTop>(await thetaApi.http.GET("/theta-news/top", {}));
 }
@@ -44,7 +45,7 @@ export async function updateThetaNewsSettings(
   return dataOf<ThetaNewsSettings>(await thetaApi.http.PUT("/me/theta-news", { body }));
 }
 
-/** "Udgiv og send til N": the members who said yes to the push right now. */
+/** "Udgiv og send til N": the members who would get the push right now. */
 export async function fetchThetaNewsAudience(): Promise<number> {
   return dataOf<Schemas["ThetaNewsAudience"]>(await thetaApi.http.GET("/theta-news/audience", {}))
     .pushCount;

@@ -119,7 +119,8 @@ describe("ThetaNewsComposer (OSO-2326)", () => {
     renderComposer();
     fireEvent.change(screen.getByLabelText("Overskrift"), { target: { value: "Afstemninger i chatten" } });
     typeBody("Nu kan I lave afstemninger i chatten.");
-    fireEvent.click(screen.getByRole("checkbox", { name: "Luk for kommentarer" }));
+    // No comments on an article, so nothing to close them with.
+    expect(screen.queryByRole("checkbox")).toBeNull();
     // The preview shows the card as it will be.
     expect(screen.getAllByText("Afstemninger i chatten").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Udgiv" }));
@@ -133,7 +134,6 @@ describe("ThetaNewsComposer (OSO-2326)", () => {
           headline: "Afstemninger i chatten",
           bodyMarkdown: "Nu kan I lave afstemninger i chatten.",
           attachments: [],
-          commentsClosed: true,
         },
       ]),
     );

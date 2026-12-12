@@ -2096,9 +2096,12 @@ export async function requireMembership(
    */
   participate = true,
 ): Promise<void> {
-  // OSO-2326: a Nyt post's readers take part without a membership (D6); the
-  // route is signed-in only, and a suspended account has no session.
-  if (post.inThetaNews) return;
+  // OSO-2326 (v2): an article from Theta takes no reactions (nor votes: it has
+  // no poll). Taking one's own reaction back, and the read-only callers, pass.
+  if (post.inThetaNews) {
+    if (participate) throw new Problem("forbidden", { message: t(thetaNewsMessages).noReactions });
+    return;
+  }
   // An event post is the event's: a member of any group it is shared in.
   if (post.containerType === "event") {
     const viewer = await eventPostViewer(ctx, post.containerId);

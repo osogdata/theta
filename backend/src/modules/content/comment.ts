@@ -140,9 +140,9 @@ export async function createComment(
   }
   // OSO-1105: a member, suspended. `can.comment` says the same.
   if (viewer.suspendedUntil != null) throw suspendedProblem(viewer.suspendedUntil);
-  // OSO-2326 (D5): the author closed the comments. `can.comment` and `can.reply` say the same.
-  if (parent.thetaNewsCommentsClosed) {
-    throw new Problem("forbidden", { message: t(thetaNewsMessages).commentsClosed });
+  // OSO-2326 (v2): an article from Theta takes no comments. `can.comment` and `can.reply` say the same.
+  if (parent.inThetaNews) {
+    throw new Problem("forbidden", { message: t(thetaNewsMessages).noComments });
   }
 
   const composed = await composePost(ctx, {

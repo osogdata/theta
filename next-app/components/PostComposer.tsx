@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useMemo, useEffect } from "react";
+import { SHARED_POST_PATH } from "@/lib/shareMessage";
 import { createPortal } from "react-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { PostCard } from "@theta/api-client";
@@ -218,7 +219,7 @@ export function PostComposer({
    */
   const prefilled = useRef(false);
   useEffect(() => {
-    if (prefilled.current || !prefillPath || !/^\/opslag\/\d+$/.test(prefillPath) || !hydrated) return;
+    if (prefilled.current || !prefillPath || !SHARED_POST_PATH.test(prefillPath) || !hydrated) return;
     prefilled.current = true;
     const link = `${window.location.origin}${prefillPath}`;
     if (body.includes(link)) return;

@@ -159,7 +159,7 @@ export function FeedScreen() {
     refetchOnWindowFocus: false,
     retry: (n, e) => !isSignedOut(e) && n < 2,
   });
-  // NYHEDER FRA THETA (OSO-2326, D8): the team's newest post above everything, the welcome posts too, until seen.
+  // NYHEDER FRA THETA (OSO-2326): the slim card above everything, the welcome posts too, until opened or closed.
   const thetaTop = useThetaNewsTop();
 
   /**
@@ -262,7 +262,6 @@ export function FeedScreen() {
   const refresh = async () => {
     setRefreshing(true);
     qc.setQueryData<Feed>(key, (d) => d && { pages: d.pages.slice(0, 1), pageParams: d.pageParams.slice(0, 1) });
-    // Nyheder fra Theta's card too: gone once seen (OSO-2326, D8).
     void thetaTop.refetch();
     // A new visit only if the fresh list is really there.
     if (!(await q.refetch()).isError) {
@@ -313,9 +312,10 @@ export function FeedScreen() {
   // --- which cards are on screen (media pause, dwell read marks) ----------------
   const [visible, setVisible] = useState<ReadonlySet<number>>(new Set());
   const onViewableItemsChanged = useCallback(({ viewableItems }: { viewableItems: ViewToken<FeedRow>[] }) => {
-    setVisible(new Set(viewableItems.flatMap((v) => ("post" in v.item ? [v.item.post.id as number] : "thetaNews" in v.item ? [v.item.thetaNews.id as number] : []))));
+    setVisible(new Set(viewableItems.flatMap((v) => ("post" in v.item ? [v.item.post.id as number] : []))));
   }, []);
 
+  const extraData = useMemo(() => ({ visible, fresh, onScreen, visit }), [visible, fresh, onScreen, visit]);
   /**
    * Opening a post from the feed reads its thread: its remembered "N nye" is
    * over. The card takes a new baseline when it is on screen again, from the
@@ -337,16 +337,7 @@ export function FeedScreen() {
   // Nothing for a second, then the loader; the first cards fade in (`ui/Loading`).
   const gate = useLoadGate(!!q.data || !q.isLoading);
   const renderItem = ({ item }: { item: FeedRow }) =>
-    "thetaNews" in item ? (
-      <Arrive fade={gate.fade}>
-        <ThetaNewsFeedCard post={item.thetaNews} askPush={item.askPush} active={onScreen && visible.has(item.thetaNews.id)} actions={cardActions} />
-      </Arrive>
-    ) : "prompts" in item ? (
-      <>
-        {update && <UpdateCard t={t} stores={update.stores} onDismiss={update.dismiss} />}
-        {prompts.nudge && <ProfileNudge t={t} profile={prompts.nudge} verified={prompts.verified} onDismiss={() => prompts.dismiss("profileCard")} />}
-      </>
-    ) : !("post" in item) ? (
+    !("post" in item) ? (
       <Arrive fade={gate.fade}>
         {prompts.profile && prompts.welcomeAt ? <WelcomePosts t={t} profile={prompts.profile} at={prompts.welcomeAt} /> : null}
       </Arrive>
@@ -376,18 +367,7 @@ export function FeedScreen() {
   const prompts = useFeedPrompts(focused, q.data ? entries.length === 0 : undefined);
   const update = useAppUpdate();
   const newsPost = thetaTop.data?.post ?? null;
-  const askPush = thetaTop.data?.askPush ?? false;
-  const newsRow = useMemo<NewsRow | null>(() => (newsPost ? { thetaNews: newsPost, askPush } : null), [newsPost, askPush]);
-  // Where the feed has no list (empty, or a newcomer's welcome alone), the card heads what is there; on screen with the feed.
-  const newsCard = newsRow ? <ThetaNewsFeedCard post={newsRow.thetaNews} askPush={newsRow.askPush} active={onScreen} actions={cardActions} /> : null;
-  // The prompts' row draws what these say (`useAppUpdate`'s answer is a new object each time: whether it is there).
-  const nudge = prompts.nudge;
-  const verified = prompts.verified;
-  const updateShown = !!update;
-  const extraData = useMemo(() => ({ visible, fresh, onScreen, visit, updateShown, nudge, verified }), [visible, fresh, onScreen, visit, updateShown, nudge, verified]);
-  // The app's update card and the profile nudge come right under it: a row, not the list's header, so the
-  // card above them is a row whose time on screen the list can tell (D8's "seen").
-  const hasPrompts = updateShown || !!nudge;
+  const newsCard = newsPost ? <ThetaNewsFeedCard post={newsPost} /> : null;
   /**
    * A NEW MEMBER'S WELCOME POSTS stand among the posts at their sign-up (the
    * web's FeedClient): before the first post older than it, by the time the
@@ -395,13 +375,12 @@ export function FeedScreen() {
    * yet. None older and none to read: last.
    */
   const rows = useMemo<FeedRow[]>(() => {
-    const head = [...(newsRow ? [newsRow] : []), ...(hasPrompts ? [PROMPTS_ROW] : [])];
-    if (!prompts.welcomeAt || !prompts.profile) return [...head, ...entries];
+    if (!prompts.welcomeAt || !prompts.profile) return entries;
     const signedUp = Date.parse(prompts.welcomeAt);
     const older = entries.findIndex((e) => Date.parse(e.sortedAt) < signedUp);
     const at = older >= 0 ? older : q.hasNextPage ? -1 : entries.length;
-    return [...head, ...(at < 0 ? entries : [...entries.slice(0, at), WELCOME_ROW, ...entries.slice(at)])];
-  }, [entries, prompts.welcomeAt, prompts.profile, q.hasNextPage, newsRow, hasPrompts]);
+    return at < 0 ? entries : [...entries.slice(0, at), WELCOME_ROW, ...entries.slice(at)];
+  }, [entries, prompts.welcomeAt, prompts.profile, q.hasNextPage]);
 
   const renderBody = (scroll: Scroll) => {
   let body: ReactNode;
@@ -449,8 +428,8 @@ export function FeedScreen() {
       <FeedList
         ref={list}
         data={rows}
-        keyExtractor={(e) => ("post" in e ? String(e.post.id) : "thetaNews" in e ? "theta-news" : "prompts" in e ? "prompts" : "welcome-posts")}
-        getItemType={(e) => ("post" in e ? "post" : "thetaNews" in e ? "theta-news" : "prompts" in e ? "prompts" : "welcome")}
+        keyExtractor={(e) => ("post" in e ? String(e.post.id) : "welcome-posts")}
+        getItemType={(e) => ("post" in e ? "post" : "welcome")}
         renderItem={renderItem}
         extraData={extraData}
         // A tap in a post's sheet (Send som besked) acts on the first tap, not only closes the keyboard (OSO-1468).
@@ -459,7 +438,14 @@ export function FeedScreen() {
         viewabilityConfig={VIEWABILITY}
         onScroll={scroll.onScroll}
         scrollEventThrottle={scroll.scrollEventThrottle}
-        ListHeaderComponent={<HeaderSpace />}
+        ListHeaderComponent={
+          <>
+            <HeaderSpace />
+            {newsCard}
+            {update && <UpdateCard t={t} stores={update.stores} onDismiss={update.dismiss} />}
+            {prompts.nudge && <ProfileNudge t={t} profile={prompts.nudge} verified={prompts.verified} onDismiss={() => prompts.dismiss("profileCard")} />}
+          </>
+        }
         onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && q.fetchNextPage()}
         onEndReachedThreshold={1.5}
         refreshControl={<PullRefresh refreshing={refreshing} onRefresh={refresh} tintColor={t.muted} />}
@@ -519,11 +505,9 @@ export function FeedScreen() {
   );
 }
 
-/** A row of the feed's list: a post, the place a new member's welcome posts stand (`rows`), Nyheder fra Theta's card on top, or the prompts under it. */
-type FeedRow = FeedEntry | { welcome: true } | { prompts: true } | NewsRow;
-type NewsRow = { thetaNews: CardPost; askPush: boolean };
+/** A row of the feed's list: a post, or the place a new member's welcome posts stand (`rows`). */
+type FeedRow = FeedEntry | { welcome: true };
 const WELCOME_ROW: FeedRow = { welcome: true };
-const PROMPTS_ROW: FeedRow = { prompts: true };
 
 /** The row's buttons centred at a top bar's middle (BAR_MID), as on every page. */
 const LOGO_TOP = BAR_MID - 22;

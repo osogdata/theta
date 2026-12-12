@@ -1,96 +1,68 @@
-import { useEffect, useState } from "react";
-import { AccessibilityInfo, Alert, Linking, StyleSheet, View } from "react-native";
+import type { components } from "@theta/api-client";
+import { AccessibilityInfo, Pressable, StyleSheet, View } from "react-native";
 
 import { useT } from "../i18n";
 import m from "../i18n/messages/thetaNews";
-import { PostCard, type PostCardProps } from "../post/PostCard";
-import type { CardPost } from "../post/types";
-import { Button } from "../ui/Button";
+import { useShell } from "../shell/Shell";
+import { Ionicons } from "../ui/icons";
 import { CARD_INSET, GUTTER } from "../ui/layout";
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
-import { useToast } from "../ui/Toast";
-import ui from "../i18n/messages/ui";
-import settingsNotifications from "../i18n/messages/settingsNotifications";
-import { useMarkThetaNewsSeen, useTurnPushOn, useUpdateThetaNewsSettings } from "./hooks";
+import { thetaNewsPostPath, useMarkThetaNewsSeen } from "./hooks";
 
-type Actions = Omit<PostCardProps, "post" | "variant" | "showGroup" | "highlightUnread" | "showPinned" | "active" | "baselineReady" | "memory">;
+type Slim = components["schemas"]["ThetaNewsSlim"];
 
 /**
- * THE NEWEST "NYHEDER FRA THETA" POST AT THE TOP OF THE FEED (OSO-2326, D8),
- * above everything, its "Nyheder fra Theta" tab where a group post has its
- * group's. A second on screen is seen (`POST /theta-news/seen`): the server
- * stops sending it, and it goes with the feed's next read, not under the
- * reader's eyes. `askPush`: the push question under it (D10), until answered.
+ * THE SLIM VIOLET CARD AT THE TOP OF THE FEED (OSO-2326): "Nyt fra Theta:
+ * <headline> ›" on one line, never the article itself. A tap opens the
+ * article (a web page inside the app) and counts as read; × closes it. Either
+ * tells the server (`POST /theta-news/seen`), which stops sending it until a
+ * newer article. Violet from the theme: primary ink on its muted fill, 7:1 or
+ * more in every scheme.
  */
-export function ThetaNewsFeedCard({ post, askPush, active, actions }: { post: CardPost; askPush: boolean; active: boolean; actions: Actions }) {
-  const t = useTheme();
-  const markSeen = useMarkThetaNewsSeen();
-  useEffect(() => {
-    if (!active) return;
-    const timer = setTimeout(() => markSeen(post.id), 1000);
-    return () => clearTimeout(timer);
-  }, [active, markSeen, post.id]);
-  return (
-    <View style={[styles.wrap, { backgroundColor: t.ground }]}>
-      <PostCard post={post} showGroup active={active} {...actions} />
-      {askPush && <PushQuestion />}
-    </View>
-  );
-}
-
-/**
- * "Få en notifikation, når vi skriver nyt? [Ja tak] [Nej tak]": either answer
- * is kept for good, and the switches stay where they are (D10, D12). Ja tak
- * asks for the phone's permission first where it is needed. A box of its own
- * under the card, not inside it: the feed's card is one element to a screen
- * reader, and these are two buttons. Ja tak on a phone that will not show
- * the push (refused now, or for good before) is still the member's yes, so
- * the bell rows come, but it says so, with the way to the phone's settings.
- */
-function PushQuestion() {
+export function ThetaNewsFeedCard({ post }: { post: Slim }) {
   const t = useTheme();
   const tm = useT(m);
-  const tu = useT(ui);
-  const ts = useT(settingsNotifications);
-  const toast = useToast();
-  const update = useUpdateThetaNewsSettings();
-  const turnOn = useTurnPushOn();
-  const [busy, setBusy] = useState<"yes" | "no" | null>(null);
-  const answer = async (yes: boolean) => {
-    if (busy) return;
-    setBusy(yes ? "yes" : "no");
-    try {
-      const blocked = yes ? (await turnOn()).blocked : (await update({ push: false }), false);
-      if (blocked) {
-        Alert.alert(tm.pushOn, tm.pushBlocked, [
-          { text: tm.ok, style: "cancel" },
-          { text: ts.openSettings, onPress: () => void Linking.openSettings() },
-        ]);
-      } else {
-        // The row is gone: what it did is said, or a screen reader hears nothing.
-        AccessibilityInfo.announceForAccessibility(yes ? tm.pushOn : tm.pushOff);
-      }
-    } catch {
-      toast(tu.changeNotSaved);
-    }
-    setBusy(null);
-  };
+  const { openPath } = useShell();
+  const markSeen = useMarkThetaNewsSeen();
   return (
-    <View style={[styles.question, { backgroundColor: t.card, borderColor: t.feedEdge }]}>
-      <Text style={[styles.questionText, { color: t.text }]}>{tm.pushQuestion}</Text>
-      <View style={styles.buttons}>
-        <Button label={tm.yes} onPress={() => void answer(true)} busy={busy === "yes"} disabled={busy === "no"} style={styles.button} />
-        <Button label={tm.no} variant="secondary" onPress={() => void answer(false)} busy={busy === "no"} disabled={busy === "yes"} style={styles.button} />
-      </View>
+    <View style={[styles.card, { backgroundColor: t.primaryMuted, borderColor: t.primary }]}>
+      <Pressable
+        onPress={() => {
+          markSeen(post.id);
+          openPath(thetaNewsPostPath(post.id));
+        }}
+        style={({ pressed }) => [styles.open, pressed && { opacity: 0.7 }]}
+        accessibilityRole="link"
+        accessibilityLabel={`${tm.cardLead} ${post.headline}`}
+      >
+        <Text numberOfLines={1} style={[styles.text, { color: t.primary }]}>
+          <Text style={styles.lead}>{tm.cardLead}</Text> {post.headline}
+        </Text>
+        <Ionicons name="chevron-forward" size={18} color={t.primary} />
+      </Pressable>
+      <Pressable
+        onPress={() => {
+          markSeen(post.id);
+          // The card goes from under the finger: said, or a screen reader hears nothing.
+          AccessibilityInfo.announceForAccessibility(tm.closed);
+        }}
+        style={styles.close}
+        accessibilityRole="button"
+        accessibilityLabel={tm.closeCard}
+      >
+        <Ionicons name="close" size={20} color={t.primary} />
+      </Pressable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingTop: 8 },
-  question: { marginHorizontal: CARD_INSET, marginTop: 6, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: GUTTER, paddingVertical: 12, gap: 10 },
-  questionText: { fontSize: 15, fontWeight: "500" },
-  buttons: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
-  button: { flexGrow: 1 },
+  // The post cards' inset, so it sits in line with them.
+  card: { flexDirection: "row", alignItems: "center", marginHorizontal: CARD_INSET, marginTop: 8, borderRadius: 12, borderWidth: 1, minHeight: 48 },
+  open: { flex: 1, minWidth: 0, minHeight: 48, flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: GUTTER, paddingVertical: 10 },
+  text: { flex: 1, minWidth: 0, fontSize: 15 },
+  lead: { fontWeight: "600" },
+  // 44pt to tap.
+  close: { width: 44, minHeight: 48, alignItems: "center", justifyContent: "center" },
 });
