@@ -36,9 +36,9 @@ import { PAGE_TITLE } from "@/components/ui/PageHeader";
  * self-hosted on our own storage since 2026-11-10 (OSO-1450), so Bunny is
  * no longer a processor.
  */
-const UPDATED = "10. december 2026";
+const UPDATED = "12. december 2026";
 /** The same day, in the English text. */
-const UPDATED_EN = "10 December 2026";
+const UPDATED_EN = "12 December 2026";
 
 export async function generateMetadata(): Promise<Metadata> {
   return (await getLocale()) === "en"
@@ -234,7 +234,12 @@ export default async function PrivatlivspolitikPage() {
             </li>
             <li>
               <strong>Din profil og medlemslister:</strong> kun for personer,
-              der er logget ind på Theta.
+              der er logget ind på Theta. Er man ikke medlem af en gruppe, ser
+              man kun de første 20 på listen og kan søge efter et navn. Hvornår
+              du meldte dig ind, ser kun gruppens administratorer og
+              moderatorer. For at ingen kan hente medlemslister i stort omfang,
+              tæller vi, hvor mange medlemmer hver konto får vist i dag, og
+              sletter tallet igen dagen efter.
             </li>
             <li>
               <strong>Beskeder:</strong> kun deltagerne i samtalen. Beskeder,
