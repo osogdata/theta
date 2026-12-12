@@ -32,7 +32,7 @@ export default defineMessages({
     pinFailed: "Opslaget kunne ikke fastgøres. Prøv igen.",
     unpinFailed: "Opslaget kunne ikke frigøres. Prøv igen.",
     sharedInChat: "Opslaget er delt i gruppechatten",
-    /** Gemte opslag: the ⋯ menu's save, said at once; the failure when the server did not take it. */
+    /** Gemte opslag: the ⋮ menu's save, said at once; the failure when the server did not take it. */
     bookmarked: "Gemt",
     unbookmarked: "Fjernet fra gemte",
     bookmarkFailed: "Opslaget kunne ikke gemmes. Prøv igen.",
@@ -313,7 +313,7 @@ export default defineMessages({
     pinFailed: "Allagarsiussaq nipputinneqarsinnaanngilaq. Misileeqqigit.",
     unpinFailed: "Allagarsiussaq kaanngartinneqarsinnaanngilaq. Misileeqqigit.",
     sharedInChat: "Allagarsiussaq eqimattami oqaloqatigiinnermi siammarneqarpoq",
-    // Unreviewed Greenlandic (2026-12-12); the ⋯ rows themselves (`menu`) say the Danish until reviewed.
+    // Unreviewed Greenlandic (2026-12-12); the ⋮ rows themselves (`menu`) say the Danish until reviewed.
     bookmarked: "Toqqorneqarpoq",
     unbookmarked: "Toqqorsimasanit peerneqarpoq",
     bookmarkFailed: "Allagarsiussaq toqqorneqarsinnaanngilaq. Misileeqqigit.",

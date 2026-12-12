@@ -372,7 +372,7 @@ export function ProfileScreen({ id }: { id: number }) {
         {own && (
           <View style={styles.pageButtons}>
             <Button variant="secondary" icon="settings-outline" label={tm.settings} onPress={() => openPath("/indstillinger")} style={styles.button} />
-            {/* The posts you saved from a card's ⋯: private, so on your own profile only. */}
+            {/* The posts you saved from a card's ⋮: private, so on your own profile only. */}
             <Button variant="secondary" icon="bookmark-outline" label={tb.title} onPress={() => openPath("/gemte")} style={styles.button} />
             {/* The site administration (the web header's shield), here rather than in the dock (OSO-961). */}
             {me?.can.administerSite && <Button variant="secondary" icon="shield-outline" label={tm.admin} onPress={() => openPath("/admin")} style={styles.button} />}
