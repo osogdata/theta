@@ -159,6 +159,18 @@ describe("the session cache", () => {
     expect(await listSessions(cookie(token))).toBe(200);
   });
 
+  it("never stores a session waiting for two-step: a pass on another pod counts at once", async () => {
+    const user = await createUser();
+    const { token } = await session(user.id);
+    await admin`
+      INSERT INTO two_step_factors (user_id, kind, name, secret_ciphertext)
+      VALUES (${user.id}, 'totp', 'App', 'not-a-real-secret')`;
+    expect(await listSessions(cookie(token))).toBe(403);
+    // Another pod's verify: this process never heard of it.
+    await admin`UPDATE sessions SET two_step_at = now() WHERE token_hash = ${hashToken(token)}`;
+    expect(await listSessions(cookie(token))).toBe(200);
+  });
+
   it("does not serve a session past its own expiry, inside the TTL", async () => {
     const user = await createUser();
     const { token } = await session(user.id, "1.2 seconds");
@@ -211,9 +223,11 @@ describe("forgetSessionsOf", () => {
       id: userId, name: null, firstName: null, lastName: null, email: "a@example.org",
       admin: false, moderator: false, avatarUploadId: null, locale: null,
       theme: null, textSize: null, boldText: null, highContrast: null,
+      active: true, suspendedTill: null,
     },
     sessionId: 1,
     verification: null,
+    twoStep: { enrolled: false, at: null, app: false },
     sessionSeenAt: Date.now(),
     userSeenAt: Date.now(),
   });

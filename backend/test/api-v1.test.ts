@@ -177,6 +177,7 @@ describe("GET /api/v1/me", () => {
       "locale",
       "name",
       "nameChangesLeft",
+      "staffLocked",
       "textSize",
       "theme",
       "verification",
@@ -347,6 +348,7 @@ describe("GET /api/v1/openapi.json", () => {
       "/admin/users/{id}/mitid-release",
       "/admin/users/{id}/name-changes",
       "/admin/users/{id}/review-account",
+      "/admin/users/{id}/security-events",
       "/admin/users/{id}/suspension",
       "/admin/users/{id}/theta-verification",
       "/admin/users/{id}/verified-name",
@@ -510,6 +512,11 @@ describe("GET /api/v1/openapi.json", () => {
       "/me/password",
       "/me/push-subscriptions",
       "/me/push-subscriptions/{id}",
+      "/me/two-step",
+      "/me/two-step/factors/{id}",
+      "/me/two-step/recovery-codes",
+      "/me/two-step/totp",
+      "/me/two-step/totp/confirm",
       "/me/verification",
       "/me/verification-request",
       "/me/verification/complete-held",
@@ -587,6 +594,7 @@ describe("GET /api/v1/openapi.json", () => {
       "/sessions/{id}",
       "/signup-requests",
       "/signup-requests/redeem-code",
+      "/two-step/verify",
       "/uploads",
       "/uploads/video",
       "/uploads/{id}",
@@ -663,6 +671,7 @@ describe("visibility is required, and enforced", () => {
       textSize: null,
       boldText: null,
       highContrast: null,
+      staffLocked: null,
     };
     local.decorateRequest("optionalUser", function () {
       return this.headers["x-test-user"] ? stubUser : null;

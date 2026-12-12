@@ -83,8 +83,17 @@ async function expectSame(hash: string) {
   const { raw, drizzle } = await both(hash);
   expect(drizzle).not.toBeNull();
   expect(raw).not.toBeNull();
-  const { sessionExpiresAt, ...rest } = raw!;
+  // `twoStepAt` / `twoStepEnrolled` (OSO-2223) are new, so the old query has neither.
+  const { sessionExpiresAt, twoStepAt, twoStepEnrolled, appSession, ...rest } = raw!;
   expect(rest).toStrictEqual(drizzle);
+  const [two] = await admin<{ at: Date | null; enrolled: boolean; app: boolean }[]>`
+    SELECT s.two_step_at AS at,
+           EXISTS (SELECT 1 FROM two_step_factors f WHERE f.user_id = s.user_id) AS enrolled,
+           s.app_session AS app
+      FROM sessions s WHERE s.token_hash = ${hash}`;
+  expect(twoStepAt).toStrictEqual(two!.at);
+  expect(twoStepEnrolled).toBe(two!.enrolled);
+  expect(appSession).toBe(two!.app);
   const [row] = await admin<{ expires: Date }[]>`
     SELECT expires_at AS expires FROM sessions WHERE token_hash = ${hash}`;
   expect(sessionExpiresAt).toStrictEqual(row!.expires);
@@ -125,6 +134,20 @@ describe("findSessionUser, raw, against the drizzle query it replaced", () => {
     expect(found.user.suspendedTill).toBeInstanceOf(Date);
     expect(found.sessionLastSeenAt).toBeInstanceOf(Date);
     expect(found.userLastSeenAt).toBeInstanceOf(Date);
+  });
+
+  it("reads two-step through the definer, which the anonymous lookup needs (OSO-2223)", async () => {
+    const user = await createUser();
+    const hash = await session(user.id);
+    expect((await expectSame(hash)).twoStepEnrolled).toBe(false);
+    await admin`
+      INSERT INTO two_step_factors (user_id, kind, name, secret_ciphertext)
+      VALUES (${user.id}, 'totp', 'App', 'local:v1:x')`;
+    const pending = await expectSame(hash);
+    expect(pending.twoStepEnrolled).toBe(true);
+    expect(pending.twoStepAt).toBeNull();
+    await admin`UPDATE sessions SET two_step_at = now() WHERE token_hash = ${hash}`;
+    expect((await expectSame(hash)).twoStepAt).toBeInstanceOf(Date);
   });
 
   it("refuses an unknown token, an expired session and a revoked one alike", async () => {

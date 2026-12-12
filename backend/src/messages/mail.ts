@@ -148,6 +148,21 @@ export default defineMessages({
     emailChangeFine:
       "Har du ikke bedt om det, kan du roligt ignorere denne e-mail. Intet ændres uden koden.",
 
+    // Totrinsbekræftelse (OSO-2223, D9): one mail per change, sent at once.
+    twoStepEnabledSubject: "Totrinsbekræftelse er slået til på din Theta-konto",
+    twoStepEnabledBody:
+      "Fra nu af beder Theta om et ekstra trin, når du logger ind. Gem dine reservekoder et sikkert sted.",
+    twoStepDisabledSubject: "Totrinsbekræftelse er slået fra på din Theta-konto",
+    twoStepDisabledBody: "Theta beder ikke længere om et ekstra trin, når du logger ind.",
+    twoStepFactorAddedSubject: "Ny måde at bekræfte, at det er dig, på Theta",
+    twoStepFactorAddedBody: (name) => `${name} kan nu bruges til totrinsbekræftelse på din Theta-konto.`,
+    twoStepFactorRemovedSubject: "En måde at bekræfte, at det er dig, er fjernet på Theta",
+    twoStepFactorRemovedBody: (name) =>
+      `${name} kan ikke længere bruges til totrinsbekræftelse på din Theta-konto.`,
+    twoStepRecoveryCodeUsedSubject: "En reservekode er brugt på din Theta-konto",
+    twoStepRecoveryCodeUsedBody: (left) =>
+      `Der er lige brugt en af dine reservekoder på din Theta-konto. Du har ${left} tilbage.`,
+    twoStepNotYou: "Var det ikke dig, så skriv til support@theta.dk.",
     contentRemovedSubject: (isComment: boolean): string =>
       isComment ? "Theta har fjernet din kommentar" : "Theta har fjernet dit opslag",
     contentRemovedHeading: (isComment: boolean, removal: string) =>
@@ -390,6 +405,20 @@ export default defineMessages({
     emailChangeFine:
       "If you didn't ask for this, you can safely ignore this email. Nothing changes without the code.",
 
+    twoStepEnabledSubject: "Two-step verification is on for your Theta account",
+    twoStepEnabledBody:
+      "From now on Theta asks for an extra step when you sign in. Keep your recovery codes somewhere safe.",
+    twoStepDisabledSubject: "Two-step verification is off for your Theta account",
+    twoStepDisabledBody: "Theta no longer asks for an extra step when you sign in.",
+    twoStepFactorAddedSubject: "A new way to confirm it's you on Theta",
+    twoStepFactorAddedBody: (name) => `${name} can now be used for two-step verification on your Theta account.`,
+    twoStepFactorRemovedSubject: "A way to confirm it's you was removed on Theta",
+    twoStepFactorRemovedBody: (name) =>
+      `${name} can no longer be used for two-step verification on your Theta account.`,
+    twoStepRecoveryCodeUsedSubject: "A recovery code was used on your Theta account",
+    twoStepRecoveryCodeUsedBody: (left) =>
+      `One of your recovery codes was just used on your Theta account. You have ${left} left.`,
+    twoStepNotYou: "If this wasn't you, write to support@theta.dk.",
     contentRemovedSubject: (isComment) => (isComment ? "Theta has removed your comment" : "Theta has removed your post"),
     contentRemovedHeading: (isComment, removal) =>
       `${isComment ? "Your comment" : "Your post"} has been ${removal === "deleted" ? "deleted" : "hidden"}`,
@@ -657,6 +686,21 @@ export default defineMessages({
     emailChangeFine:
       "Qinnuteqarsimanngikkuit e-mail una soqutiginnginnarsinnaavat. Kodi atorneqanngippat allannguuteqassanngilaq.",
 
+    // English until translated: no guessed Greenlandic (klPending shows the Danish).
+    twoStepEnabledSubject: "Two-step verification is on for your Theta account",
+    twoStepEnabledBody:
+      "From now on Theta asks for an extra step when you sign in. Keep your recovery codes somewhere safe.",
+    twoStepDisabledSubject: "Two-step verification is off for your Theta account",
+    twoStepDisabledBody: "Theta no longer asks for an extra step when you sign in.",
+    twoStepFactorAddedSubject: "A new way to confirm it's you on Theta",
+    twoStepFactorAddedBody: (name) => `${name} can now be used for two-step verification on your Theta account.`,
+    twoStepFactorRemovedSubject: "A way to confirm it's you was removed on Theta",
+    twoStepFactorRemovedBody: (name) =>
+      `${name} can no longer be used for two-step verification on your Theta account.`,
+    twoStepRecoveryCodeUsedSubject: "A recovery code was used on your Theta account",
+    twoStepRecoveryCodeUsedBody: (left) =>
+      `One of your recovery codes was just used on your Theta account. You have ${left} left.`,
+    twoStepNotYou: "If this wasn't you, write to support@theta.dk.",
     contentRemovedSubject: (isComment) => (isComment ? "Theta-p oqaaseqaatit peerpaa" : "Theta-p allagarsiussat peerpaa"),
     contentRemovedHeading: (isComment, removal) =>
       `${isComment ? "Oqaaseqaatit" : "Allagarsiussat"} ${removal === "deleted" ? "peerneqarpoq" : "isertorneqarpoq"}`,
@@ -764,6 +808,10 @@ export default defineMessages({
     "contentRemovedBody", "contentRemovedCategory", "contentRemovedCta", "contentRemovedExcerpt", "contentRemovedHeading", "contentRemovedNote", "contentRemovedReply", "contentRemovedSubject",
     "conversationLinkExistingBody", "conversationLinkExistingCta", "conversationLinkExistingFine",
     "conversationLinkExistingSubject", "loginBody", "loginFine",
+    "twoStepDisabledBody", "twoStepDisabledSubject", "twoStepEnabledBody", "twoStepEnabledSubject",
+    "twoStepFactorAddedBody", "twoStepFactorAddedSubject", "twoStepFactorRemovedBody",
+    "twoStepFactorRemovedSubject", "twoStepNotYou", "twoStepRecoveryCodeUsedBody",
+    "twoStepRecoveryCodeUsedSubject",
     "verificationAnnouncementPassedAdmins", "verificationAnnouncementPassedBody",
     "verificationAnnouncementPassedHeading", "verificationAnnouncementPassedSubject",
     "staffDmReportBody",

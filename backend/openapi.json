@@ -4496,6 +4496,74 @@
         ],
         "additionalProperties": false
       },
+      "TotpConfirmBodyInput": {
+        "type": "object",
+        "properties": {
+          "enrolment": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "currentPassword": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "emailCode": {
+            "type": "string",
+            "maxLength": 32
+          }
+        },
+        "required": [
+          "enrolment",
+          "code"
+        ],
+        "additionalProperties": false
+      },
+      "RenameTwoStepFactorBodyInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "TwoStepVerifyBodyInput": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "totp",
+              "recoveryCode",
+              "passkey"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "method"
+        ],
+        "additionalProperties": false
+      },
       "EventSignupBodyInput": {
         "type": "object",
         "properties": {
@@ -4821,6 +4889,9 @@
               "signupCodeExpired",
               "signupCodeTooManyTries",
               "clientHeaderRequired",
+              "twoStepRequired",
+              "twoStepStepUpRequired",
+              "appUpdateRequired",
               "notFound",
               "conflict",
               "alreadyMember",
@@ -4935,6 +5006,9 @@
               "signupCodeExpired",
               "signupCodeTooManyTries",
               "clientHeaderRequired",
+              "twoStepRequired",
+              "twoStepStepUpRequired",
+              "appUpdateRequired",
               "notFound",
               "conflict",
               "alreadyMember",
@@ -8162,6 +8236,20 @@
           },
           "verification": {
             "$ref": "#/components/schemas/MeVerification"
+          },
+          "staffLocked": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "enrol",
+                  "verify"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -8186,7 +8274,8 @@
           "enabledExperiments",
           "welcome",
           "groupActivity",
-          "verification"
+          "verification",
+          "staffLocked"
         ],
         "additionalProperties": false
       },
@@ -20145,6 +20234,9 @@
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
           },
+          "twoStepRequired": {
+            "type": "boolean"
+          },
           "user": {
             "$ref": "#/components/schemas/Me"
           }
@@ -20152,6 +20244,7 @@
         "required": [
           "sessionId",
           "expiresAt",
+          "twoStepRequired",
           "user"
         ],
         "additionalProperties": false
@@ -20174,6 +20267,9 @@
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
           },
+          "twoStepRequired": {
+            "type": "boolean"
+          },
           "user": {
             "$ref": "#/components/schemas/Me"
           },
@@ -20191,6 +20287,7 @@
         "required": [
           "sessionId",
           "expiresAt",
+          "twoStepRequired",
           "user",
           "redirect"
         ],
@@ -20460,6 +20557,9 @@
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
           },
+          "twoStepRequired": {
+            "type": "boolean"
+          },
           "user": {
             "$ref": "#/components/schemas/Me"
           },
@@ -20492,6 +20592,7 @@
         "required": [
           "sessionId",
           "expiresAt",
+          "twoStepRequired",
           "user",
           "group",
           "redirect"
@@ -21731,6 +21832,238 @@
           }
         ]
       },
+      "TwoStepFactor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "x-theta-entity": "twoStepFactor"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "passkey",
+              "totp"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "lastUsedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "createdAt",
+          "lastUsedAt"
+        ],
+        "additionalProperties": false
+      },
+      "TwoStep": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "pending": {
+            "type": "boolean"
+          },
+          "methods": {
+            "type": "object",
+            "properties": {
+              "totp": {
+                "type": "boolean"
+              },
+              "passkey": {
+                "type": "boolean"
+              },
+              "recoveryCode": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "totp",
+              "passkey",
+              "recoveryCode"
+            ],
+            "additionalProperties": false
+          },
+          "factors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TwoStepFactor"
+            }
+          },
+          "recoveryCodesLeft": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verifiedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mayEnrol": {
+            "type": "boolean"
+          },
+          "live": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "pending",
+          "methods",
+          "factors",
+          "recoveryCodesLeft",
+          "verifiedAt",
+          "mayEnrol",
+          "live"
+        ],
+        "additionalProperties": false
+      },
+      "TotpEnrolment": {
+        "type": "object",
+        "properties": {
+          "secret": {
+            "type": "string"
+          },
+          "otpauthUri": {
+            "type": "string"
+          },
+          "enrolment": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "secret",
+          "otpauthUri",
+          "enrolment"
+        ],
+        "additionalProperties": false
+      },
+      "TotpConfirmed": {
+        "type": "object",
+        "properties": {
+          "factor": {
+            "$ref": "#/components/schemas/TwoStepFactor"
+          },
+          "recoveryCodes": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "factor",
+          "recoveryCodes"
+        ],
+        "additionalProperties": false
+      },
+      "RecoveryCodes": {
+        "type": "object",
+        "properties": {
+          "recoveryCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "recoveryCodes"
+        ],
+        "additionalProperties": false
+      },
+      "SecurityEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "x-theta-entity": "securityEvent"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "actorId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991,
+                "x-theta-entity": "user"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detail": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "actorId",
+          "detail",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
       "Renditions": {
         "type": "object",
         "properties": {
@@ -21990,6 +22323,9 @@
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
           },
+          "twoStepRequired": {
+            "type": "boolean"
+          },
           "user": {
             "$ref": "#/components/schemas/Me"
           },
@@ -22012,6 +22348,7 @@
         "required": [
           "sessionId",
           "expiresAt",
+          "twoStepRequired",
           "user",
           "outcome",
           "requestPending",
@@ -25714,7 +26051,7 @@
     "/admin/users/{id}/review-account": {
       "put": {
         "summary": "Gør en bruger til app-review-kontoen, eller ikke længere.",
-        "description": "Staff only. On, the account stays in the groups it is already in: joining, applying, invitations, invitation links, answering an event outside them and creating a group are refused (`403`). On also turns \"Kan invitere\" off, revoking its personal links, and withdraws its pending applications; off leaves both as they are. 404 for an unknown user. Answers with the person as `GET /admin/users/lookup` does.",
+        "description": "Staff only. On, the account stays in the groups it is already in: joining, applying, invitations, invitation links, answering an event outside them and creating a group are refused (`403`). On also turns \"Kan invitere\" off, revoking its personal links, and withdraws its pending applications; off leaves both as they are. 404 for an unknown user. Needs a step-up (`403 twoStepStepUpRequired`, OSO-2223): a review account is exempt from verification. Answers with the person as `GET /admin/users/lookup` does.",
         "requestBody": {
           "required": true,
           "content": {
@@ -27277,6 +27614,7 @@
         "x-theta-visibility": "public",
         "x-theta-tier": "stable",
         "x-theta-unverified": "allowed",
+        "x-theta-two-step-pending": "anonymous",
         "responses": {
           "201": {
             "description": "Default Response",
@@ -27580,6 +27918,146 @@
             }
           }
         }
+      },
+      "delete": {
+        "summary": "Log ud alle andre steder.",
+        "description": "`?scope=others` (required): revokes every session of the account but the one this request is authenticated by, which stays signed in. 204. Not open to a pending session: one factor must not be enough to sign the owner out everywhere.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "others"
+              ]
+            },
+            "in": "query",
+            "name": "scope",
+            "required": true
+          }
+        ],
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "x-theta-unverified": "allowed",
+        "responses": {
+          "204": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/sessions/current": {
@@ -27589,6 +28067,7 @@
         "x-theta-visibility": "viewerScoped",
         "x-theta-tier": "stable",
         "x-theta-unverified": "allowed",
+        "x-theta-two-step-pending": "allowed",
         "responses": {
           "204": {
             "description": "Default Response",
@@ -28299,6 +28778,1359 @@
         }
       }
     },
+    "/me/two-step": {
+      "get": {
+        "summary": "Min totrinsbekræftelse.",
+        "description": "Whether two-step is on, how this session stands (`pending`: it has not passed it, and only the two-step routes answer), the methods the two-step screen may offer, and, once passed, the factors and how many recovery codes are left. Answers a pending session, with the methods only.",
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "x-theta-two-step-pending": "allowed",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TwoStep"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Slå totrinsbekræftelse fra.",
+        "description": "Removes every factor and the recovery codes. Needs a step-up. Mails the account. 204 when it was not on.",
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "x-theta-unverified": "allowed",
+        "responses": {
+          "204": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/two-step/totp": {
+      "post": {
+        "summary": "Start opsætning af en godkendelsesapp.",
+        "description": "A fresh secret, as base32 and as an `otpauth://` URI for the QR code, and an `enrolment` token to send back with the first code to `POST /me/two-step/totp/confirm` within 15 minutes. Nothing is stored yet. `409 conflict` when the account already has an authenticator app; `429` past 10 starts in 15 minutes; `403 twoStepStepUpRequired` when two-step is on and this session has not passed it in 15 minutes; `403 forbidden` before `THETA_TWO_STEP_FROM` for anyone but staff.",
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "x-theta-unverified": "allowed",
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TotpEnrolment"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/two-step/totp/confirm": {
+      "post": {
+        "summary": "Gem godkendelsesappen med den første kode.",
+        "description": "Checks `code` against the secret in `enrolment` and stores the app. The FIRST factor turns two-step on: it needs the account's proof (`currentPassword`, or `emailCode` for an account with no password), answers the ten recovery codes (shown once), and every other session of the account becomes pending (not signed out). A factor added while two-step is on needs a step-up instead. This session counts as verified either way. A wrong code or an expired setup is a `422`. Mails the account.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TotpConfirmBodyInput"
+              }
+            }
+          }
+        },
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "x-theta-unverified": "allowed",
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TotpConfirmed"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/two-step/factors/{id}": {
+      "patch": {
+        "summary": "Omdøb en adgangsnøgle eller godkendelsesapp.",
+        "description": "Only the name. 404 for a factor that is not the caller's.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameTwoStepFactorBodyInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "x-theta-unverified": "allowed",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TwoStepFactor"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Fjern en adgangsnøgle eller godkendelsesapp.",
+        "description": "Needs a step-up (`403 twoStepStepUpRequired` when this session has not passed two-step in 15 minutes). Removing the LAST factor turns two-step off and deletes the recovery codes. Mails the account. 404 for a factor that is not the caller's.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "x-theta-unverified": "allowed",
+        "responses": {
+          "204": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/two-step/recovery-codes": {
+      "post": {
+        "summary": "Lav nye reservekoder.",
+        "description": "Ten new codes, shown once; the old ten stop working. Needs a step-up. `409 conflict` when two-step is not on.",
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "x-theta-unverified": "allowed",
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/RecoveryCodes"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/two-step/verify": {
+      "post": {
+        "summary": "Bekræft med totrinsbekræftelse.",
+        "description": "Passes the second factor on THIS session: a pending session becomes a full one, and a full one is fresh for a step-up (15 minutes) and for staff powers (7 days on the web, 30 in the app). `totp`: the six digits; a code that was already accepted is refused. `recoveryCode`: one of the ten, spent, and the account is mailed. `passkey`: `501` until passkeys arrive. A wrong code is a field-level `422` on `code`; ten wrong codes in 24 hours refuse codes for the rest of the window (a passkey still works). `409 conflict` when two-step is not on. Answers `GET /me/two-step`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoStepVerifyBodyInput"
+              }
+            }
+          }
+        },
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "x-theta-unverified": "allowed",
+        "x-theta-two-step-pending": "allowed",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TwoStep"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/users/{id}/security-events": {
+      "get": {
+        "summary": "En brugers sikkerhedslog.",
+        "description": "Site admins only (D10): two-step changes and the step-up staff actions taken on the account, newest first, kept a year. Cursor-paged.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "cursor",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "x-theta-visibility": "staff",
+        "x-theta-tier": "internal",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SecurityEvent"
+                      }
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/Page"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "page",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/login-codes": {
       "post": {
         "summary": "Send en login-kode på mail.",
@@ -28316,6 +30148,7 @@
         "x-theta-visibility": "public",
         "x-theta-tier": "stable",
         "x-theta-unverified": "allowed",
+        "x-theta-two-step-pending": "anonymous",
         "responses": {
           "202": {
             "description": "Default Response",
@@ -28470,6 +30303,7 @@
         "x-theta-visibility": "public",
         "x-theta-tier": "stable",
         "x-theta-unverified": "allowed",
+        "x-theta-two-step-pending": "anonymous",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -69869,7 +71703,7 @@
     "/event-signups/redeem": {
       "post": {
         "summary": "Bekræft en tilmelding fra mailen, og log ind.",
-        "description": "Spends the token an event sign-up mailed (OSO-785). A `signup` token (a NEW or never activated address) activates the account WITHOUT a password — it signs in by mail from then on; a `login` token (an existing account) only signs in. Either signs in exactly as `POST /login-codes/redeem` does, and then applies the sign-up: `going`, `interested` when the event has filled up, nothing (`closed`) when open sign-up is no longer in force. On an invite-only event an address not on its list becomes an attendance request instead: `requestPending: true`, `outcome: failed` (the enum is not widened), and the event page shows the pending request. `redirect` is where to land. The token is in the BODY, and the page submits it only on a press — never on load, or a mail scanner would spend it. An unknown, spent or expired token — or one no event sign-up minted — is the same `410`.",
+        "description": "Spends the token an event sign-up mailed (OSO-785). A `signup` token (a NEW or never activated address) activates the account WITHOUT a password — it signs in by mail from then on; a `login` token (an existing account) only signs in. Either signs in exactly as `POST /login-codes/redeem` does, and then applies the sign-up: `going`, `interested` when the event has filled up, nothing (`closed`) when open sign-up is no longer in force. On an invite-only event an address not on its list becomes an attendance request instead: `requestPending: true`, `outcome: failed` (the enum is not widened), and the event page shows the pending request. `redirect` is where to land. The token is in the BODY, and the page submits it only on a press — never on load, or a mail scanner would spend it. An unknown, spent or expired token — or one no event sign-up minted — is the same `410`. An account with two-step is signed in as PENDING and answered `403 twoStepRequired` (the cookie is on the reply): nothing is signed up and the token is not spent; send it again once `POST /two-step/verify` has passed.",
         "requestBody": {
           "required": true,
           "content": {
@@ -70338,7 +72172,7 @@
     "/group-creation-requests/redeem": {
       "post": {
         "summary": "Bekræft oprettelsen fra mailen, og log ind.",
-        "description": "Spends the token the launch page mailed (OSO-1499) and signs its address in: a new address gets an ACTIVE account with no password (it signs in by mail), a never-activated one is activated, an existing one is signed in. Then the group is created with its open invite link, as the signed-in submit does; the answer carries the session, the `group`, and `redirect`, its share view `/grupper/<slug>/inviter`. The token is in the BODY and the page sends it only on a press. An unknown, spent or expired token is the same `410`.",
+        "description": "Spends the token the launch page mailed (OSO-1499) and signs its address in: a new address gets an ACTIVE account with no password (it signs in by mail), a never-activated one is activated, an existing one is signed in. Then the group is created with its open invite link, as the signed-in submit does; the answer carries the session, the `group`, and `redirect`, its share view `/grupper/<slug>/inviter`. The token is in the BODY and the page sends it only on a press. An unknown, spent or expired token is the same `410`. An account with two-step is signed in as PENDING and answered `403 twoStepRequired` (the cookie is on the reply): nothing is created and the token is not spent; send it again once `POST /two-step/verify` has passed.",
         "requestBody": {
           "required": true,
           "content": {
@@ -70492,7 +72326,7 @@
     "/group-creation-requests/redeem-code": {
       "post": {
         "summary": "Opret gruppen med koden fra mailen, og log ind.",
-        "description": "The launch page's code (OSO-1554), typed back into the page with the address it was sent to. Checked against the address's NEWEST request only; does what `/redeem` does and answers the same. EVERY refusal is the same 401 `invalidCredentials`: no request, an expired or spent code, a wrong code, too many wrong codes today. Five wrong guesses spend a code (the link still works); ten in 24 hours refuse codes for the address until the window rolls. No account is looked at before the code matches, so the answer never says whether one exists.",
+        "description": "The launch page's code (OSO-1554), typed back into the page with the address it was sent to. Checked against the address's NEWEST request only; does what `/redeem` does and answers the same. EVERY refusal is the same 401 `invalidCredentials`: no request, an expired or spent code, a wrong code, too many wrong codes today. Five wrong guesses spend a code (the link still works); ten in 24 hours refuse codes for the address until the window rolls. No account is looked at before the code matches, so the answer never says whether one exists. A two-step account: `403 twoStepRequired` as on `/redeem`, the code kept.",
         "requestBody": {
           "required": true,
           "content": {
@@ -77779,6 +79613,7 @@
         "x-theta-visibility": "authenticated",
         "x-theta-tier": "stable",
         "x-theta-unverified": "allowed",
+        "x-theta-two-step-pending": "allowed",
         "responses": {
           "204": {
             "description": "Default Response",

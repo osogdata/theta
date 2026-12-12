@@ -67,6 +67,7 @@ const me: Me = {
     hasUnseenDmActivity: false,
   },
   can: { createGroup: true, administerSite: false, invite: true },
+  staffLocked: null,
 };
 
 let seenPaths: string[] = [];

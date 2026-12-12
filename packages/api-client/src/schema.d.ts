@@ -3071,7 +3071,7 @@ export interface paths {
         get?: never;
         /**
          * Gør en bruger til app-review-kontoen, eller ikke længere.
-         * @description Staff only. On, the account stays in the groups it is already in: joining, applying, invitations, invitation links, answering an event outside them and creating a group are refused (`403`). On also turns "Kan invitere" off, revoking its personal links, and withdraws its pending applications; off leaves both as they are. 404 for an unknown user. Answers with the person as `GET /admin/users/lookup` does.
+         * @description Staff only. On, the account stays in the groups it is already in: joining, applying, invitations, invitation links, answering an event outside them and creating a group are refused (`403`). On also turns "Kan invitere" off, revoking its personal links, and withdraws its pending applications; off leaves both as they are. 404 for an unknown user. Needs a step-up (`403 twoStepStepUpRequired`, OSO-2223): a review account is exempt from verification. Answers with the person as `GET /admin/users/lookup` does.
          */
         put: {
             parameters: {
@@ -4728,7 +4728,131 @@ export interface paths {
                 };
             };
         };
-        delete?: never;
+        /**
+         * Log ud alle andre steder.
+         * @description `?scope=others` (required): revokes every session of the account but the one this request is authenticated by, which stays signed in. 204. Not open to a pending session: one factor must not be enough to sign the owner out everywhere.
+         */
+        delete: {
+            parameters: {
+                query: {
+                    scope: "others";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -5438,6 +5562,1259 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/two-step": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Min totrinsbekræftelse.
+         * @description Whether two-step is on, how this session stands (`pending`: it has not passed it, and only the two-step routes answer), the methods the two-step screen may offer, and, once passed, the factors and how many recovery codes are left. Answers a pending session, with the methods only.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["TwoStep"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        /**
+         * Slå totrinsbekræftelse fra.
+         * @description Removes every factor and the recovery codes. Needs a step-up. Mails the account. 204 when it was not on.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/two-step/totp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start opsætning af en godkendelsesapp.
+         * @description A fresh secret, as base32 and as an `otpauth://` URI for the QR code, and an `enrolment` token to send back with the first code to `POST /me/two-step/totp/confirm` within 15 minutes. Nothing is stored yet. `409 conflict` when the account already has an authenticator app; `429` past 10 starts in 15 minutes; `403 twoStepStepUpRequired` when two-step is on and this session has not passed it in 15 minutes; `403 forbidden` before `THETA_TWO_STEP_FROM` for anyone but staff.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["TotpEnrolment"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/two-step/totp/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gem godkendelsesappen med den første kode.
+         * @description Checks `code` against the secret in `enrolment` and stores the app. The FIRST factor turns two-step on: it needs the account's proof (`currentPassword`, or `emailCode` for an account with no password), answers the ten recovery codes (shown once), and every other session of the account becomes pending (not signed out). A factor added while two-step is on needs a step-up instead. This session counts as verified either way. A wrong code or an expired setup is a `422`. Mails the account.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TotpConfirmBodyInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["TotpConfirmed"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/two-step/factors/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Fjern en adgangsnøgle eller godkendelsesapp.
+         * @description Needs a step-up (`403 twoStepStepUpRequired` when this session has not passed two-step in 15 minutes). Removing the LAST factor turns two-step off and deletes the recovery codes. Mails the account. 404 for a factor that is not the caller's.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Omdøb en adgangsnøgle eller godkendelsesapp.
+         * @description Only the name. 404 for a factor that is not the caller's.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RenameTwoStepFactorBodyInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["TwoStepFactor"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/me/two-step/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lav nye reservekoder.
+         * @description Ten new codes, shown once; the old ten stop working. Needs a step-up. `409 conflict` when two-step is not on.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["RecoveryCodes"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/two-step/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bekræft med totrinsbekræftelse.
+         * @description Passes the second factor on THIS session: a pending session becomes a full one, and a full one is fresh for a step-up (15 minutes) and for staff powers (7 days on the web, 30 in the app). `totp`: the six digits; a code that was already accepted is refused. `recoveryCode`: one of the ten, spent, and the account is mailed. `passkey`: `501` until passkeys arrive. A wrong code is a field-level `422` on `code`; ten wrong codes in 24 hours refuse codes for the rest of the window (a passkey still works). `409 conflict` when two-step is not on. Answers `GET /me/two-step`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TwoStepVerifyBodyInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["TwoStep"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{id}/security-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * En brugers sikkerhedslog.
+         * @description Site admins only (D10): two-step changes and the step-up staff actions taken on the account, newest first, kept a year. Cursor-paged.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["SecurityEvent"][];
+                            page: components["schemas"]["Page"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -41856,7 +43233,7 @@ export interface paths {
         put?: never;
         /**
          * Bekræft en tilmelding fra mailen, og log ind.
-         * @description Spends the token an event sign-up mailed (OSO-785). A `signup` token (a NEW or never activated address) activates the account WITHOUT a password — it signs in by mail from then on; a `login` token (an existing account) only signs in. Either signs in exactly as `POST /login-codes/redeem` does, and then applies the sign-up: `going`, `interested` when the event has filled up, nothing (`closed`) when open sign-up is no longer in force. On an invite-only event an address not on its list becomes an attendance request instead: `requestPending: true`, `outcome: failed` (the enum is not widened), and the event page shows the pending request. `redirect` is where to land. The token is in the BODY, and the page submits it only on a press — never on load, or a mail scanner would spend it. An unknown, spent or expired token — or one no event sign-up minted — is the same `410`.
+         * @description Spends the token an event sign-up mailed (OSO-785). A `signup` token (a NEW or never activated address) activates the account WITHOUT a password — it signs in by mail from then on; a `login` token (an existing account) only signs in. Either signs in exactly as `POST /login-codes/redeem` does, and then applies the sign-up: `going`, `interested` when the event has filled up, nothing (`closed`) when open sign-up is no longer in force. On an invite-only event an address not on its list becomes an attendance request instead: `requestPending: true`, `outcome: failed` (the enum is not widened), and the event page shows the pending request. `redirect` is where to land. The token is in the BODY, and the page submits it only on a press — never on load, or a mail scanner would spend it. An unknown, spent or expired token — or one no event sign-up minted — is the same `410`. An account with two-step is signed in as PENDING and answered `403 twoStepRequired` (the cookie is on the reply): nothing is signed up and the token is not spent; send it again once `POST /two-step/verify` has passed.
          */
         post: {
             parameters: {
@@ -42291,7 +43668,7 @@ export interface paths {
         put?: never;
         /**
          * Bekræft oprettelsen fra mailen, og log ind.
-         * @description Spends the token the launch page mailed (OSO-1499) and signs its address in: a new address gets an ACTIVE account with no password (it signs in by mail), a never-activated one is activated, an existing one is signed in. Then the group is created with its open invite link, as the signed-in submit does; the answer carries the session, the `group`, and `redirect`, its share view `/grupper/<slug>/inviter`. The token is in the BODY and the page sends it only on a press. An unknown, spent or expired token is the same `410`.
+         * @description Spends the token the launch page mailed (OSO-1499) and signs its address in: a new address gets an ACTIVE account with no password (it signs in by mail), a never-activated one is activated, an existing one is signed in. Then the group is created with its open invite link, as the signed-in submit does; the answer carries the session, the `group`, and `redirect`, its share view `/grupper/<slug>/inviter`. The token is in the BODY and the page sends it only on a press. An unknown, spent or expired token is the same `410`. An account with two-step is signed in as PENDING and answered `403 twoStepRequired` (the cookie is on the reply): nothing is created and the token is not spent; send it again once `POST /two-step/verify` has passed.
          */
         post: {
             parameters: {
@@ -42436,7 +43813,7 @@ export interface paths {
         put?: never;
         /**
          * Opret gruppen med koden fra mailen, og log ind.
-         * @description The launch page's code (OSO-1554), typed back into the page with the address it was sent to. Checked against the address's NEWEST request only; does what `/redeem` does and answers the same. EVERY refusal is the same 401 `invalidCredentials`: no request, an expired or spent code, a wrong code, too many wrong codes today. Five wrong guesses spend a code (the link still works); ten in 24 hours refuse codes for the address until the window rolls. No account is looked at before the code matches, so the answer never says whether one exists.
+         * @description The launch page's code (OSO-1554), typed back into the page with the address it was sent to. Checked against the address's NEWEST request only; does what `/redeem` does and answers the same. EVERY refusal is the same 401 `invalidCredentials`: no request, an expired or spent code, a wrong code, too many wrong codes today. Five wrong guesses spend a code (the link still works); ten in 24 hours refuse codes for the address until the window rolls. No account is looked at before the code matches, so the answer never says whether one exists. A two-step account: `403 twoStepRequired` as on `/redeem`, the code kept.
          */
         post: {
             parameters: {
@@ -51351,6 +52728,21 @@ export interface components {
             title?: string | null;
             targetGroupIds: EntityId<"group">[];
         };
+        TotpConfirmBodyInput: {
+            enrolment: string;
+            code: string;
+            name?: string;
+            currentPassword?: string;
+            emailCode?: string;
+        };
+        RenameTwoStepFactorBodyInput: {
+            name: string;
+        };
+        TwoStepVerifyBodyInput: {
+            /** @enum {string} */
+            method: "totp" | "recoveryCode" | "passkey";
+            code?: string;
+        };
         EventSignupBodyInput: {
             email: string;
             firstName: string;
@@ -51422,7 +52814,7 @@ export interface components {
         ErrorField: {
             path: string;
             /** @enum {string} */
-            code: "badRequest" | "unknownParameter" | "cursorMismatch" | "scopeRequired" | "readOnlyField" | "unauthenticated" | "forbidden" | "membershipRequired" | "parentMembershipRequired" | "approvalRequired" | "verificationRequired" | "identityVerificationRequired" | "joinHeld" | "groupCreationHeld" | "userNotEligible" | "invalidCredentials" | "signupCodeWrong" | "signupCodeExpired" | "signupCodeTooManyTries" | "clientHeaderRequired" | "notFound" | "conflict" | "alreadyMember" | "lastAdmin" | "audienceChangeRemovesMembers" | "shortcodeTaken" | "eventAtCapacity" | "callInProgress" | "alreadyInCall" | "callAlreadyAnswered" | "callFull" | "idempotencyKeyReused" | "linearIssueInFlight" | "cprAlreadyBound" | "appRefused" | "gone" | "callEnded" | "versionMismatch" | "payloadTooLarge" | "unsupportedMediaType" | "validationFailed" | "groupTooDeep" | "groupCycle" | "bodyEmpty" | "attachmentNotOwned" | "anonymousNotAllowed" | "pinOutsideDenmark" | "notOwned" | "integrationNotConfigured" | "nothingToTranscribe" | "noRecipientAddress" | "emailDisabled" | "linearUnavailable" | "mediaUnreadable" | "audioTranscodeFailed" | "transcriptionUnavailable" | "videoHostUnavailable" | "appUnavailable" | "dmUnavailable" | "searchTimedOut" | "placesUnavailable" | "rateLimited" | "internalError" | "notImplemented";
+            code: "badRequest" | "unknownParameter" | "cursorMismatch" | "scopeRequired" | "readOnlyField" | "unauthenticated" | "forbidden" | "membershipRequired" | "parentMembershipRequired" | "approvalRequired" | "verificationRequired" | "identityVerificationRequired" | "joinHeld" | "groupCreationHeld" | "userNotEligible" | "invalidCredentials" | "signupCodeWrong" | "signupCodeExpired" | "signupCodeTooManyTries" | "clientHeaderRequired" | "twoStepRequired" | "twoStepStepUpRequired" | "appUpdateRequired" | "notFound" | "conflict" | "alreadyMember" | "lastAdmin" | "audienceChangeRemovesMembers" | "shortcodeTaken" | "eventAtCapacity" | "callInProgress" | "alreadyInCall" | "callAlreadyAnswered" | "callFull" | "idempotencyKeyReused" | "linearIssueInFlight" | "cprAlreadyBound" | "appRefused" | "gone" | "callEnded" | "versionMismatch" | "payloadTooLarge" | "unsupportedMediaType" | "validationFailed" | "groupTooDeep" | "groupCycle" | "bodyEmpty" | "attachmentNotOwned" | "anonymousNotAllowed" | "pinOutsideDenmark" | "notOwned" | "integrationNotConfigured" | "nothingToTranscribe" | "noRecipientAddress" | "emailDisabled" | "linearUnavailable" | "mediaUnreadable" | "audioTranscodeFailed" | "transcriptionUnavailable" | "videoHostUnavailable" | "appUnavailable" | "dmUnavailable" | "searchTimedOut" | "placesUnavailable" | "rateLimited" | "internalError" | "notImplemented";
             message: string;
         };
         ErrorProvider: {
@@ -51433,7 +52825,7 @@ export interface components {
         };
         ErrorDetail: {
             /** @enum {string} */
-            code: "badRequest" | "unknownParameter" | "cursorMismatch" | "scopeRequired" | "readOnlyField" | "unauthenticated" | "forbidden" | "membershipRequired" | "parentMembershipRequired" | "approvalRequired" | "verificationRequired" | "identityVerificationRequired" | "joinHeld" | "groupCreationHeld" | "userNotEligible" | "invalidCredentials" | "signupCodeWrong" | "signupCodeExpired" | "signupCodeTooManyTries" | "clientHeaderRequired" | "notFound" | "conflict" | "alreadyMember" | "lastAdmin" | "audienceChangeRemovesMembers" | "shortcodeTaken" | "eventAtCapacity" | "callInProgress" | "alreadyInCall" | "callAlreadyAnswered" | "callFull" | "idempotencyKeyReused" | "linearIssueInFlight" | "cprAlreadyBound" | "appRefused" | "gone" | "callEnded" | "versionMismatch" | "payloadTooLarge" | "unsupportedMediaType" | "validationFailed" | "groupTooDeep" | "groupCycle" | "bodyEmpty" | "attachmentNotOwned" | "anonymousNotAllowed" | "pinOutsideDenmark" | "notOwned" | "integrationNotConfigured" | "nothingToTranscribe" | "noRecipientAddress" | "emailDisabled" | "linearUnavailable" | "mediaUnreadable" | "audioTranscodeFailed" | "transcriptionUnavailable" | "videoHostUnavailable" | "appUnavailable" | "dmUnavailable" | "searchTimedOut" | "placesUnavailable" | "rateLimited" | "internalError" | "notImplemented";
+            code: "badRequest" | "unknownParameter" | "cursorMismatch" | "scopeRequired" | "readOnlyField" | "unauthenticated" | "forbidden" | "membershipRequired" | "parentMembershipRequired" | "approvalRequired" | "verificationRequired" | "identityVerificationRequired" | "joinHeld" | "groupCreationHeld" | "userNotEligible" | "invalidCredentials" | "signupCodeWrong" | "signupCodeExpired" | "signupCodeTooManyTries" | "clientHeaderRequired" | "twoStepRequired" | "twoStepStepUpRequired" | "appUpdateRequired" | "notFound" | "conflict" | "alreadyMember" | "lastAdmin" | "audienceChangeRemovesMembers" | "shortcodeTaken" | "eventAtCapacity" | "callInProgress" | "alreadyInCall" | "callAlreadyAnswered" | "callFull" | "idempotencyKeyReused" | "linearIssueInFlight" | "cprAlreadyBound" | "appRefused" | "gone" | "callEnded" | "versionMismatch" | "payloadTooLarge" | "unsupportedMediaType" | "validationFailed" | "groupTooDeep" | "groupCycle" | "bodyEmpty" | "attachmentNotOwned" | "anonymousNotAllowed" | "pinOutsideDenmark" | "notOwned" | "integrationNotConfigured" | "nothingToTranscribe" | "noRecipientAddress" | "emailDisabled" | "linearUnavailable" | "mediaUnreadable" | "audioTranscodeFailed" | "transcriptionUnavailable" | "videoHostUnavailable" | "appUnavailable" | "dmUnavailable" | "searchTimedOut" | "placesUnavailable" | "rateLimited" | "internalError" | "notImplemented";
             message: string;
             fields: components["schemas"]["ErrorField"][] | null;
             retryAfter: number | null;
@@ -52014,6 +53406,7 @@ export interface components {
             welcome: boolean;
             groupActivity: string | null;
             verification: components["schemas"]["MeVerification"];
+            staffLocked: ("enrol" | "verify") | null;
         };
         ProfileGroup: {
             id: EntityId<"group">;
@@ -54004,6 +55397,7 @@ export interface components {
             token?: string;
             /** Format: date-time */
             expiresAt: string;
+            twoStepRequired: boolean;
             user: components["schemas"]["Me"];
         };
         LoginLinkSession: {
@@ -54012,6 +55406,7 @@ export interface components {
             token?: string;
             /** Format: date-time */
             expiresAt: string;
+            twoStepRequired: boolean;
             user: components["schemas"]["Me"];
             redirect: string | null;
         };
@@ -54071,6 +55466,7 @@ export interface components {
             token?: string;
             /** Format: date-time */
             expiresAt: string;
+            twoStepRequired: boolean;
             user: components["schemas"]["Me"];
             group: {
                 id: number;
@@ -54289,6 +55685,51 @@ export interface components {
             permalink: string;
         };
         SearchResult: components["schemas"]["SearchPostHit"] | components["schemas"]["SearchGroupHit"] | components["schemas"]["SearchEventHit"] | components["schemas"]["SearchUserHit"] | components["schemas"]["SearchCommentHit"];
+        TwoStepFactor: {
+            id: EntityId<"twoStepFactor">;
+            /** @enum {string} */
+            kind: "passkey" | "totp";
+            name: string;
+            /** Format: date-time */
+            createdAt: string;
+            lastUsedAt: string | null;
+        };
+        TwoStep: {
+            enabled: boolean;
+            pending: boolean;
+            methods: {
+                totp: boolean;
+                passkey: boolean;
+                recoveryCode: boolean;
+            };
+            factors: components["schemas"]["TwoStepFactor"][];
+            recoveryCodesLeft: number | null;
+            verifiedAt: string | null;
+            mayEnrol: boolean;
+            live: boolean;
+        };
+        TotpEnrolment: {
+            secret: string;
+            otpauthUri: string;
+            enrolment: string;
+        };
+        TotpConfirmed: {
+            factor: components["schemas"]["TwoStepFactor"];
+            recoveryCodes: string[] | null;
+        };
+        RecoveryCodes: {
+            recoveryCodes: string[];
+        };
+        SecurityEvent: {
+            id: EntityId<"securityEvent">;
+            kind: string;
+            actorId: EntityId<"user"> | null;
+            detail: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            createdAt: string;
+        };
         Renditions: {
             thumb: string;
             grid: string;
@@ -54341,6 +55782,7 @@ export interface components {
             token?: string;
             /** Format: date-time */
             expiresAt: string;
+            twoStepRequired: boolean;
             user: components["schemas"]["Me"];
             /** @enum {string} */
             outcome: "going" | "interested" | "closed" | "failed";

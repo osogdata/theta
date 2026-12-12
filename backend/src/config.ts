@@ -895,6 +895,18 @@ const schema = z.object({
    */
   THETA_VERIFICATION_REQUIRED_FROM: z.string().optional(),
   /**
+   * TOTRINSBEKRÆFTELSE (OSO-2223), the ONE rollout date, `YYYY-MM-DD`, read
+   * like `THETA_VERIFICATION_REQUIRED_FROM` (00:00 Danish time, a bad value
+   * refuses to boot). See `src/modules/two-step/policy.ts`.
+   *
+   *   unset or future   only staff may turn two-step on; no staff gate.
+   *   reached           everyone may; staff powers need recent two-step.
+   *
+   * A session of an account WITH a factor is pending until it passes one,
+   * whatever this says.
+   */
+  THETA_TWO_STEP_FROM: z.string().optional(),
+  /**
    * THE NEWEST APP IN EACH STORE (OSO-1682), `1.0.13`: `GET /meta` publishes
    * them as `latestApp`, and an app older than its platform's shows "Der er en
    * ny version af Theta" at the top of the feed. Per platform, because the two
@@ -991,6 +1003,8 @@ export type Config = z.infer<typeof schema> & {
    * it starts (00:00 in Denmark). Both null when unset.
    */
   verificationRequired: { date: string; from: Date } | null;
+  /** `THETA_TWO_STEP_FROM`, read the same way. Null when unset. */
+  twoStepFrom: { date: string; from: Date } | null;
   /** `THETA_LATEST_APP_IOS` / `_ANDROID`, each null when unset (`GET /meta`). */
   latestApp: { ios: string | null; android: string | null };
   /** `THETA_VERIFICATION_CPR_HMAC_SECRET`, or null. */
@@ -1058,14 +1072,15 @@ function vapidSubjectProblem(subject: string): string | null {
  * there is 23:00 or 22:00 UTC the day before, by the season: both are tried
  * and the one a Danish clock reads as 00 is taken.
  */
-function verificationRequiredFrom(value: string | null): { date: string; from: Date } | null {
+function danishDateFrom(
+  name: string,
+  value: string | null,
+): { date: string; from: Date } | null {
   if (value === null) return null;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   const utc = m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : NaN;
   if (Number.isNaN(utc) || new Date(utc).toISOString().slice(0, 10) !== value) {
-    throw new Error(
-      `THETA_VERIFICATION_REQUIRED_FROM must be a date like 2027-01-15, got: ${value}`,
-    );
+    throw new Error(`${name} must be a date like 2027-01-15, got: ${value}`);
   }
   const danishHour = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Europe/Copenhagen",
@@ -1392,7 +1407,11 @@ export function config(): Config {
             cprHmacSecret: iduraCprHmacSecret,
           }
         : null,
-    verificationRequired: verificationRequiredFrom(trimmed(env.THETA_VERIFICATION_REQUIRED_FROM)),
+    verificationRequired: danishDateFrom(
+      "THETA_VERIFICATION_REQUIRED_FROM",
+      trimmed(env.THETA_VERIFICATION_REQUIRED_FROM),
+    ),
+    twoStepFrom: danishDateFrom("THETA_TWO_STEP_FROM", trimmed(env.THETA_TWO_STEP_FROM)),
     latestApp: { ios: trimmed(env.THETA_LATEST_APP_IOS), android: trimmed(env.THETA_LATEST_APP_ANDROID) },
     verificationCprHmacSecret: trimmed(env.THETA_VERIFICATION_CPR_HMAC_SECRET),
     // Both, or neither: see the note on THETA_LINEAR_API_KEY.

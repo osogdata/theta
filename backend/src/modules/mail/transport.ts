@@ -48,6 +48,7 @@ export type EmailKind =
   // No longer composed (the MitID takeover is gone, drizzle/0201), kept so a
   // job queued by the previous build during a rolling deploy still parses.
   | "mitid_moved"
+  | "two_step_changed"
   | "account_deleted"
   | "data_export_ready"
   | "notification"

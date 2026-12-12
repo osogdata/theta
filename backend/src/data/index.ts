@@ -9,6 +9,7 @@ export * as usersRepo from "./users.ts";
 export * as authRepo from "./auth.ts";
 export * as personalInvitesRepo from "./personal-invites.ts";
 export * as sessionsRepo from "./sessions.ts";
+export * as twoStepRepo from "./two-step.ts";
 export * as identityVerificationRepo from "./identity-verification.ts";
 export * as bannedIdentitiesRepo from "./banned-identities.ts";
 export * as supportActionsRepo from "./support-actions.ts";

@@ -8,6 +8,7 @@ import { AUTHENTICATED, defineRoute, STAFF } from "../../http/define-route.ts";
 import { ok } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
 import { requireSiteAdmin } from "../../http/site-admin.ts";
+import { recordStaffAction, requireFreshTwoStep } from "../../modules/two-step/service.ts";
 import { t } from "../../lib/i18n.ts";
 import adminMessages from "../../messages/admin.ts";
 import userMessages from "../../messages/users.ts";
@@ -419,6 +420,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
     response: { data: AdminUserVerificationSchema },
     handler: async (request) => {
       const admin = requireAdmin(request);
+      requireFreshTwoStep(request);
       const userId = request.params.id;
       const note = request.body.note?.trim() || null;
 
@@ -507,6 +509,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
         // Lost a race with another admin's grant, of this person or of this CPR.
         if (!granted) throw new Problem("conflict", { message: t(adminMessages).verificationAlreadyGranted });
         await identityVerificationRepo.closeOpenRequest(ctx, userId, "granted", admin.id);
+        await recordStaffAction(ctx, request, userId, "theta_verification_granted", { cpr: hash != null });
       });
 
       // After the commit, as the person: what they asked for while unverified.
@@ -534,6 +537,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
     response: { data: AdminUserVerificationSchema },
     handler: async (request) => {
       const admin = requireAdmin(request);
+      requireFreshTwoStep(request);
       const userId = request.params.id;
       const result = await request.data(async (ctx) => {
         const user = await usersRepo.findUserById(ctx, userId);
@@ -543,6 +547,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
           note: request.body.note?.trim() || null,
           byId: admin.id,
         });
+        await recordStaffAction(ctx, request, userId, "name_change_granted");
         return adminUserVerification(ctx, userId);
       });
       return ok(result);
@@ -571,6 +576,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
     response: { data: AdminUserVerificationSchema },
     handler: async (request) => {
       const admin = requireAdmin(request);
+      requireFreshTwoStep(request);
       const userId = request.params.id;
       const result = await request.data(async (ctx) => {
         const user = await usersRepo.findUserById(ctx, userId);
@@ -587,6 +593,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
           byId: admin.id,
         });
         if (!released) throw new Problem("notFound", { message: t(adminMessages).mitidNothingToRelease });
+        await recordStaffAction(ctx, request, userId, "mitid_released");
         return adminUserVerification(ctx, userId);
       });
       return ok(result);
@@ -611,6 +618,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
     response: { data: AdminUserVerificationSchema },
     handler: async (request) => {
       const admin = requireAdmin(request);
+      requireFreshTwoStep(request);
       const userId = request.params.id;
       const result = await request.data(async (ctx) => {
         const user = await usersRepo.findUserById(ctx, userId);
@@ -633,6 +641,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
           setById: admin.id,
           keep,
         });
+        await recordStaffAction(ctx, request, userId, "verified_name_set");
         return adminUserVerification(ctx, userId);
       });
       return ok(result);
@@ -656,11 +665,13 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
     response: { data: AdminUserVerificationSchema },
     handler: async (request) => {
       const admin = requireAdmin(request);
+      requireFreshTwoStep(request);
       const userId = request.params.id;
       const result = await request.data(async (ctx) => {
         if (!(await identityVerificationRepo.revokeGrant(ctx, userId, admin.id))) {
           throw new Problem("notFound");
         }
+        await recordStaffAction(ctx, request, userId, "theta_verification_revoked");
         return adminUserVerification(ctx, userId);
       });
       return ok(result);

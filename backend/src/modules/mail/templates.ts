@@ -1297,6 +1297,43 @@ export function buildNameChangedEmail(args: {
   };
 }
 
+/** What changed, for `buildTwoStepEmail` (OSO-2223, D9). */
+export type TwoStepChange =
+  | { kind: "enabled" }
+  | { kind: "disabled" }
+  | { kind: "factorAdded"; name: string }
+  | { kind: "factorRemoved"; name: string }
+  | { kind: "recoveryCodeUsed"; left: number };
+
+/**
+ * TOTRINSBEKRÆFTELSE CHANGED (D9): one family, one mail per change, to the
+ * account's own address, sent at once with `sendEmailInTx` (which never meets
+ * the notifications' hour cap). It names the factor, never a code.
+ */
+export function buildTwoStepEmail(args: { to: string; change: TwoStepChange }): ComposedEmail {
+  const m = t(mailMessages);
+  const { change } = args;
+  const [subject, body] =
+    change.kind === "enabled"
+      ? [m.twoStepEnabledSubject, m.twoStepEnabledBody]
+      : change.kind === "disabled"
+        ? [m.twoStepDisabledSubject, m.twoStepDisabledBody]
+        : change.kind === "factorAdded"
+          ? [m.twoStepFactorAddedSubject, m.twoStepFactorAddedBody(change.name)]
+          : change.kind === "factorRemoved"
+            ? [m.twoStepFactorRemovedSubject, m.twoStepFactorRemovedBody(change.name)]
+            : [m.twoStepRecoveryCodeUsedSubject, m.twoStepRecoveryCodeUsedBody(change.left)];
+  return {
+    kind: "two_step_changed",
+    to: args.to,
+    subject,
+    text: [subject, body, m.twoStepNotYou].join("\n\n"),
+    html: layout(heading(subject) + paragraph(body) + fineprint(m.twoStepNotYou), {
+      settingsFooter: false,
+    }),
+  };
+}
+
 /** The staff report queue on site /admin (OSO-1341). */
 const ADMIN_DM_REPORTS_PATH = "/admin/reports";
 

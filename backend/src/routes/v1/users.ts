@@ -8,7 +8,7 @@ import {
   uploadsRepo,
   usersRepo,
 } from "../../data/index.ts";
-import { endSession } from "../../auth/session.ts";
+import { endSession, rereadAuthUser } from "../../auth/session.ts";
 import { reportError } from "../../sentry.ts";
 import { AUTHENTICATED, defineRoute, VIEWER_SCOPED } from "../../http/define-route.ts";
 import {
@@ -626,7 +626,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
            * profile stanza, the serializer drops it and this answer is
            * identity + badges only.
            */
-          return buildMe(ctx, fresh);
+          return buildMe(ctx, rereadAuthUser(user, fresh));
         })),
       );
     },

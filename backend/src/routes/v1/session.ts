@@ -132,6 +132,45 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
 }
 
 /**
+ * `Me` for a PENDING session (OSO-2223): the identity from the account row
+ * and nothing read as the viewer, who has passed one factor of two. The
+ * sign-in answers carry it with `twoStepRequired: true`; a client shows the
+ * two-step screen and reads `GET /me` after.
+ */
+export function pendingMe(user: AuthUser): Me {
+  return {
+    id: user.id,
+    name: displayName(user),
+    firstName: user.firstName,
+    lastName: user.lastName,
+    nameChangesLeft: 0,
+    verifiedName: null,
+    email: user.email,
+    hasPassword: false,
+    avatar: avatarObject({ name: displayName(user), avatarUploadId: user.avatarUploadId }),
+    badges: {
+      unreadNotificationCount: 0,
+      unreadConversationCount: 0,
+      unreadMessageCount: 0,
+      hasUnseenDmActivity: false,
+    },
+    can: { createGroup: false, administerSite: false, invite: false },
+    locale: user.locale ?? null,
+    theme: user.theme ?? null,
+    textSize: user.textSize ?? null,
+    boldText: user.boldText ?? null,
+    highContrast: user.highContrast ?? null,
+    dmSharedGroupsOnly: false,
+    experiments: [],
+    enabledExperiments: [],
+    welcome: false,
+    groupActivity: null,
+    verification: { isVerified: false, method: null, ...verificationPolicy() },
+    staffLocked: null,
+  };
+}
+
+/**
  * The `Me` document.
  *
  * The counters come from the repositories that already own them — the
@@ -226,5 +265,6 @@ export async function buildMe(
       method: verified === "bot" ? null : verified,
       ...verificationPolicy(),
     },
+    staffLocked: user.staffLocked,
   };
 }
