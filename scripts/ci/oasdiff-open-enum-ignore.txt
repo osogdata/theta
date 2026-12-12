@@ -145,3 +145,10 @@ GET /uploads/{id} added `subschema #9, subschema #10` to the `data/scope/anyOf[#
 # A message from Theta (`theta_message`), the same way.
 GET /notifications added the new `theta_message` enum value to the `data/anyOf[subschema #1]/items/notificationType` response property for the response status `200`
 GET /notifications/{id} added the new `theta_message` enum value to the `data/notificationType` response property for the response status `200`
+# Nyheder fra Theta (OSO-2326): the `theta_news` notification, the same way as
+# `theta_message`, and the `theta_news` upload scope, the same way as OSO-1643's.
+GET /notifications added the new `theta_news` enum value to the `data/anyOf[subschema #1]/items/notificationType` response property for the response status `200`
+GET /notifications/{id} added the new `theta_news` enum value to the `data/notificationType` response property for the response status `200`
+POST /uploads added `subschema #11` to the `data/scope/anyOf[#/components/schemas/UploadScope]` response property `oneOf` list for the response status `201`
+POST /uploads/video added `subschema #11` to the `data/upload/scope/anyOf[#/components/schemas/UploadScope]` response property `oneOf` list for the response status `201`
+GET /uploads/{id} added `subschema #11` to the `data/scope/anyOf[#/components/schemas/UploadScope]` response property `oneOf` list for the response status `200`

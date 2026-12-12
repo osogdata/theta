@@ -252,6 +252,9 @@ describe("the write gate", () => {
     "POST /api/v1/me/email-change/confirm",
     "POST /api/v1/me/account-code",
     "POST /api/v1/me/welcome/seen",
+    // Nyheder fra Theta (OSO-2326): the reader's own switches and seen mark.
+    "PUT /api/v1/me/theta-news",
+    "POST /api/v1/theta-news/seen",
     "POST /api/v1/me/data-exports",
     "PUT /api/v1/me/group-order",
     "PUT /api/v1/me/blocks/:userId",
