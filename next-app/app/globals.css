@@ -1939,3 +1939,17 @@ html[data-native-shell]:has([data-see-through-page]) .animate-fade-in {
 .krea-limstift {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cg transform='rotate(-40 14 14)'%3E%3Crect x='10' y='9' width='8' height='16' rx='2' fill='%23F4C430' stroke='%231F2937' stroke-width='1.5'/%3E%3Crect x='11' y='3' width='6' height='6' rx='1.5' fill='%23A78BEB' stroke='%231F2937' stroke-width='1.5'/%3E%3C/g%3E%3C/svg%3E") 6 6, pointer;
 }
+
+/* ROOM UNDER THE PAGE FOR THE FLOATING FEEDBACK BUTTON (2026-12-09). Below
+   the desktop layout the button floats 24px above the bottom edge and is 40px
+   tall (`FeedbackMenu` in SiteHeader), so a page's last row — a comment field,
+   a post's buttons — could end up under it. The page gets 80px more at its foot
+   (the button, its 24px and 16px of air), plus the iPhone's home bar, so it
+   can always be scrolled clear. Not in the app, where the button is not drawn,
+   and not where a page's own bar sits at the bottom, as the button steps aside
+   there. */
+@media (width < 64rem) {
+  :root:not([data-native-shell]) body:has([data-floating-feedback]):not(:has([data-bottom-bar])) #indhold {
+    padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+}

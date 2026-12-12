@@ -355,7 +355,7 @@ function Editor({
         {t.addTopic}
       </Button>
       {/* One Gem ændringer for every change, held at the bottom of the window while the form scrolls. */}
-      <div className="sticky bottom-0 z-10 -mx-5 mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-border bg-surface px-5 py-3 lg:-mx-6 lg:px-6">
+      <div data-bottom-bar className="sticky bottom-0 z-10 -mx-5 mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-border bg-surface px-5 py-3 lg:-mx-6 lg:px-6">
         {error && (
           <p role="alert" className="mr-auto text-sm text-destructive">
             {error}

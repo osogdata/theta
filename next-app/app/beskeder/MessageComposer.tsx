@@ -216,6 +216,7 @@ export function MessageComposer({
 
   return (
     <form
+      data-bottom-bar
       className="group"
       onSubmit={(e) => {
         e.preventDefault();
