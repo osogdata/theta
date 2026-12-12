@@ -177,6 +177,26 @@ describe("taking part (D5, D6)", () => {
     expect(rows!.n).toBe(0);
   });
 
+  it("pastes as a card: headline, opening, the blog's name and its drawn picture; scheduled is no card (v2)", async () => {
+    const id = await news({ headline: "Nu er det nu", bodyMarkdown: "Det første afsnit." });
+    for (const path of [`/om/nyheder/${id}`, `/opslag/${id}`]) {
+      const url = `https://app.theta.dk${path}`;
+      const res = await get(`/api/v1/link-previews?url=${encodeURIComponent(url)}`, reader);
+      expect(res.statusCode, res.body).toBe(200);
+      expect(res.json().data).toMatchObject({
+        kind: "external",
+        url,
+        title: "Nu er det nu",
+        description: "Det første afsnit.",
+        siteName: "Nyheder fra Theta",
+      });
+      expect(res.json().data.imageUrl).toMatch(new RegExp(`/om/nyheder/${id}/opengraph-image$`));
+    }
+    const later = await news({ publishAt: inADay() });
+    const res = await get(`/api/v1/link-previews?url=${encodeURIComponent(`https://app.theta.dk/om/nyheder/${later}`)}`, reader);
+    expect(res.statusCode).toBe(404);
+  });
+
   it("takes pictures under the theta_news scope", async () => {
     const upload = await createUpload(undefined, siteAdmin.id);
     await admin`UPDATE uploads SET scope_type = 'theta_news', scope_id = NULL WHERE id = ${upload.id}`;

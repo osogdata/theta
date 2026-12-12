@@ -82,6 +82,23 @@ export async function findThetaNewsPost(ctx: DataContext, postId: number): Promi
 }
 
 /**
+ * An article's link preview (OSO-2326 v2): its headline and body, when the
+ * viewer may read it, under the same read rule as every other read here.
+ */
+export async function findThetaNewsArticle(
+  ctx: DataContext,
+  postId: number,
+): Promise<{ postId: number; headline: string; bodyHtml: string } | null> {
+  const rows = await ctx.tx
+    .select({ postId: thetaNewsPosts.postId, headline: thetaNewsPosts.headline, bodyHtml: posts.bodyHtml })
+    .from(thetaNewsPosts)
+    .innerJoin(posts, eq(posts.id, thetaNewsPosts.postId))
+    .where(and(eq(thetaNewsPosts.postId, postId), sql`${thetaNewsPosts.publishAt} <= now()`, ...shownPost(ctx)))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/**
  * `GET /theta-news`: newest first by publish time, keyset-paged on
  * (`publish_at`, `post_id`). A site admin's page holds the scheduled posts
  * too, at their place in time (D7); everybody else's starts at the newest

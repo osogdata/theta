@@ -13,6 +13,8 @@ const da = {
   noTitle: "En nyhed fra Theta har en overskrift i stedet for en titel.",
   noPoll: "En nyhed fra Theta kan ikke have en afstemning.",
   fieldNotOnNews: "Feltet findes ikke på en nyhed fra Theta.",
+  /** An article's link card names where it comes from. */
+  siteName: "Nyheder fra Theta",
 };
 
 export default defineMessages({
@@ -28,9 +30,11 @@ export default defineMessages({
     noTitle: "News from Theta has a headline instead of a title.",
     noPoll: "News from Theta can't have a poll.",
     fieldNotOnNews: "This field doesn't exist on news from Theta.",
+    siteName: "News from Theta",
   },
   kl: da,
   klPending: [
+    "siteName",
     "managedOnNews",
     "commentsClosed",
     "noComments",
