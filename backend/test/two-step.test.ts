@@ -950,7 +950,7 @@ describe("the staff gate (D5)", () => {
       );
     // A request whose staff flags were masked: the database masks them too.
     expect(await isStaff({ isStaff: false, staffMasked: true })).toBe(false);
-    // A job running as the person (no mask on its viewer) reads the flags, as before 0203.
+    // A job running as the person (no mask on its viewer) reads the flags, as before 0206.
     expect(await isStaff({ isStaff: false })).toBe(true);
     expect(await isStaff({ isStaff: true })).toBe(true);
   });

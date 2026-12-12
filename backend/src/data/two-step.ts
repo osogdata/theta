@@ -13,14 +13,14 @@ import { lockActor, LockScope, type DataContext } from "./context.ts";
 
 /**
  * TOTRINSBEKRÆFTELSE (OSO-2223): factors, recovery codes, the failure counter
- * and the security log. Every table here has RLS (drizzle/0203): a member's
+ * and the security log. Every table here has RLS (drizzle/0206): a member's
  * own rows only, and the log readable by staff. The WHERE still names the
  * user, so a query reads as what it means.
  *
  * A write that adds or removes a factor changes what `findSessionUser`
  * answers (`twoStepEnrolled`), so it forgets the account's cached sessions.
  *
- * A WAITING factor (`setup_session_id` set, drizzle/0205: the first one,
+ * A WAITING factor (`setup_session_id` set, drizzle/0208: the first one,
  * stored before "Slå totrinsbekræftelse til") is invisible to every read
  * here but the setup's own: it is never listed, found, verified against or
  * counted, so it signs nobody in and passes nothing.
@@ -427,7 +427,7 @@ export async function deleteExpiredChallengesForJob(ctx: DataContext, now: Date,
 /**
  * A SITE ADMIN TAKES SOMEBODY'S TWO-STEP AWAY (D7.3): every factor and
  * recovery code, through the definer `app_admin_reset_two_step`
- * (drizzle/0204), which refuses anyone but a site admin with unmasked staff
+ * (drizzle/0207), which refuses anyone but a site admin with unmasked staff
  * powers: the rows' own policy lets only their account delete them.
  * Answers how many factors went.
  */
@@ -483,7 +483,7 @@ export async function recoveryCodesLeft(ctx: DataContext, userId: number): Promi
   return rows[0]?.n ?? 0;
 }
 
-/* the offer after sign-in (drizzle/0205, `Me.twoStepOffer`) */
+/* the offer after sign-in (drizzle/0208, `Me.twoStepOffer`) */
 
 export interface OfferState {
   dismissals: number;

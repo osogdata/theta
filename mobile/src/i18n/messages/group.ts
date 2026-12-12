@@ -80,6 +80,8 @@ export default defineMessages({
     digestQuestion: "Skal gruppen med i den daglige email?",
     digestLabel: "Ja, inkludér nyheder fra gruppen i min daglige email",
     settingNotSaved: "Indstillingen blev ikke gemt",
+    feedQuestion: "Skal gruppen med i dit feed?",
+    feedLabel: "Ja, vis opslag fra gruppen i mit feed",
     settingsLoadFailed: "Indstillingerne kunne ikke hentes.",
     loadingSettings: "Henter indstillinger …",
     reset: "Nulstil",
@@ -221,6 +223,8 @@ export default defineMessages({
     digestQuestion: "Should the group be in your daily email?",
     digestLabel: "Yes, include news from the group in my daily email",
     settingNotSaved: "The setting wasn't saved",
+    feedQuestion: "Should the group be in your feed?",
+    feedLabel: "Yes, show posts from the group in my feed",
     settingsLoadFailed: "Couldn't load the settings.",
     loadingSettings: "Loading settings…",
     reset: "Reset",
@@ -361,6 +365,8 @@ export default defineMessages({
     digestQuestion: "Eqimattat ullormut e-mail-imut ilanngunneqassappat?",
     digestLabel: "Aap, eqimattanit nutaarsiassat ullormi e-mailisiannut ilanngutikkit.",
     settingNotSaved: "Inissiiffik toqqorneqanngilaq",
+    feedQuestion: "Eqimattat allagarsiussanut takusannut ilanngunneqassappat?",
+    feedLabel: "Aap, eqimattamit allagarsiussat allagarsiussani takusakkanni takutikkit",
     settingsLoadFailed: "Inissiiffiit aaneqarsinnaanngillat.",
     loadingSettings: "Inissiiffiit aaneqarput …",
     reset: "Aallarteqqiguk",
@@ -438,4 +444,6 @@ export default defineMessages({
     creating: "Pilersinneqarpoq...",
     add: "Ilanngukkiuk",
   },
+  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
+  klPending: ["feedQuestion", "feedLabel"],
 });
