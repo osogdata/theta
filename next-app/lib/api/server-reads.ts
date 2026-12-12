@@ -9,7 +9,7 @@ import {
   type PostCard,
 } from "@theta/api-client";
 import { thetaServerApi } from "@/lib/api/theta-server";
-import { dataOf } from "@/lib/api/theta";
+import { dataOf, pageOf } from "@/lib/api/theta";
 
 /**
  * ============================================================================
@@ -130,3 +130,20 @@ export const loadGroupPosts = cache(
     }
   },
 );
+
+/**
+ * The first page of "Nyheder fra Theta" (OSO-2326), so `/om/nyheder` has its
+ * posts in the HTML like the rest of `/om`. With the viewer's cookie: a site
+ * admin's page holds the scheduled ones too. `null` on any failure, and the
+ * client reads it again.
+ */
+export const loadThetaNews = cache(async (): Promise<Page<PostCard> | null> => {
+  try {
+    const api = await thetaServerApi();
+    return pageOf<PostCard>(await api.http.GET("/theta-news", {}));
+  } catch (error) {
+    unstable_rethrow(error); // see the header
+    if (!isThetaError(error) && !(error instanceof Error)) throw error;
+    return null;
+  }
+});

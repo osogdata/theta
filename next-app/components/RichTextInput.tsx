@@ -19,7 +19,7 @@ import { EmojiSuggestionDropdown } from "./EmojiSuggestionDropdown";
 import { rankEmojiSuggestions, type EmojiSuggestion } from "@/lib/emoji/suggestions";
 import { emojiPermissions } from "@/lib/emoji/permissions";
 import { useUserSearch } from "@/lib/hooks/useUserSearch";
-import { useGrouplessEventId } from "@/lib/hooks/useGrouplessEvent";
+import { useGrouplessEventId, useHiddenGroup } from "@/lib/hooks/useGrouplessEvent";
 import { hasKeyboardPointer, recordSubmitShortcutUse } from "@/lib/hooks/useSubmitShortcut";
 import { getCustomEmojis } from "@/lib/api/emojis";
 import { useEmojiCatalog } from "@/lib/hooks/useEmojiCatalog";
@@ -326,8 +326,10 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
      * are not asked for, and `@` names the event's people instead.
      */
     const grouplessEventId = useGrouplessEventId();
-    const groupId = grouplessEventId == null ? groupIdProp : undefined;
-    const groupSlug = grouplessEventId == null ? groupSlugProp : undefined;
+    // A Nyt post's group (OSO-2326) is hidden too, and has no event to ask instead.
+    const hiddenGroup = useHiddenGroup();
+    const groupId = hiddenGroup ? undefined : groupIdProp;
+    const groupSlug = hiddenGroup ? undefined : groupSlugProp;
     const editorRef = useRef<HTMLDivElement>(null);
     /** The last text representation we computed and emitted via onChange — used to detect external value changes. */
     const lastEmitted = useRef<string>("");

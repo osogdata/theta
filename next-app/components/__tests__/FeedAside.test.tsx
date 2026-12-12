@@ -32,8 +32,8 @@ describe("FeedAside", () => {
     render(<FeedAside days={days} />);
     fireEvent.click(screen.getByRole("button", { name: "Nye funktioner" }));
     expect(screen.getByRole("button", { name: "Nye funktioner" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("link", { name: /10\. november/ })).toHaveAttribute("href", "/om/nyheder#2026-11-10");
-    expect(screen.getByRole("link", { name: "Se alle ændringer" })).toHaveAttribute("href", "/om/nyheder");
+    expect(screen.getByRole("link", { name: /10\. november/ })).toHaveAttribute("href", "/om/nyheder/changelog#2026-11-10");
+    expect(screen.getByRole("link", { name: "Se alle ændringer" })).toHaveAttribute("href", "/om/nyheder/changelog");
   });
 
   it("leaves out Nye funktioner when there is no changelog, and keeps the tips", () => {

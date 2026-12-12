@@ -13,7 +13,7 @@ import { Drawer, useDrawerChoice } from "@/components/ui/Drawer";
 import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
 import { useCurrentUser } from "@/lib/hooks/useCurrentUser";
 import { useV1Group } from "@/lib/hooks/useGroupPage";
-import { useGrouplessEventId } from "@/lib/hooks/useGrouplessEvent";
+import { useHiddenGroup } from "@/lib/hooks/useGrouplessEvent";
 import { useMyGroups } from "@/lib/hooks/useMyGroups";
 import { sendAsMessageHref } from "@/lib/shareMessage";
 import { usePageOrDialog } from "@/lib/hooks/usePageOrDialog";
@@ -77,10 +77,13 @@ function CommentIcon() {
  * What a post is shared as: its short address (OSO-883) — `/opslag/{id}`
  * redirects to the post's page in its group, so a shared link survives the
  * post moving group. An event discussion post keeps its event address, as the
- * short route only knows group pages.
+ * short route only knows group pages, and a "Nyheder fra Theta" post its
+ * blog's (`/om/nyheder/{id}`, OSO-2326), which never moves.
  */
 export function postSharePath(post: { id: number; permalink: string | null }): string {
-  return post.permalink?.startsWith("/begivenheder/") ? post.permalink : `/opslag/${post.id}`;
+  return post.permalink?.startsWith("/begivenheder/") || post.permalink?.startsWith("/om/nyheder/")
+    ? post.permalink
+    : `/opslag/${post.id}`;
 }
 
 /**
@@ -168,8 +171,9 @@ function ShareEntries({
   const tEvents = useT(events);
   const { status, copy } = useCopyToClipboard();
   // The group page has this cached; on the feed it is one read when Del opens.
-  // Not the hidden host of a groupless event's discussion (OSO-1643): Del is the link there.
-  const { data: group } = useV1Group(useGrouplessEventId() == null ? groupSlug : "");
+  // Not the hidden host of a groupless event's discussion (OSO-1643), nor the
+  // blog's (OSO-2326): Del is the link there.
+  const { data: group } = useV1Group(useHiddenGroup() ? "" : groupSlug);
   // A signed-out reader of a public post has no group to post in.
   const { data: me } = useCurrentUser();
   const url = () => `${window.location.origin}${path}`;

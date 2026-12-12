@@ -14,7 +14,8 @@ import { AppLogo } from "./interop/AppLogo";
 import { ViaAppChip } from "./interop/ViaAppChip";
 import { HiddenChip } from "./HiddenChip";
 import { EventFeedCard } from "./EventFeedCard";
-import { GroupTab } from "./GroupTab";
+import { CardTab, GroupTab } from "./GroupTab";
+import { Badge } from "./ui/Badge";
 import { BotBadge } from "./BotBadge";
 import { NameBadge } from "./NameBadge";
 import { BotTranscriptButton } from "./BotTranscriptButton";
@@ -32,7 +33,11 @@ import { useDraft } from "@/lib/hooks/useDraft";
 import { useRouter } from "next/navigation";
 import { PostEditor } from "./PostEditor";
 import { useAttachments } from "@/lib/hooks/useAttachments";
-import { GrouplessEventContext, grouplessEventOf, useContentUploadScope, useGrouplessEventId } from "@/lib/hooks/useGrouplessEvent";
+import { GrouplessEventContext, grouplessEventOf, ThetaNewsContext, useContentUploadScope, useHiddenGroup } from "@/lib/hooks/useGrouplessEvent";
+import { thetaNewsKey } from "@/lib/hooks/useThetaNews";
+import { THETA_NEWS_PATH } from "@/lib/changelogCategories";
+import { formatShortDateTime } from "@/lib/dates";
+import thetaNewsMessages from "@/lib/i18n/messages/thetaNews";
 import { mediaAttachments, readyAttachments, videoAttachments } from "@/lib/attachments";
 import { AttachedFiles } from "./AttachedFiles";
 import { showPostTitle } from "@/lib/postTitle";
@@ -158,6 +163,14 @@ export function PostCard(props: Parameters<typeof PostCardBody>[0]) {
       <EventFeedCard post={post} event={post.event} showGroup={props.showGroup} groupTabStepsBack={props.variant === "detail"} />
     );
   }
+  // A "Nyheder fra Theta" post (OSO-2326): its group is the blog's hidden one, wherever it is drawn.
+  if (post.thetaNews) {
+    return (
+      <ThetaNewsContext value>
+        <PostCardBody {...props} />
+      </ThetaNewsContext>
+    );
+  }
   // A groupless event's discussion post says so itself (OSO-1643), wherever it is drawn.
   const grouplessEventId = grouplessEventOf(post);
   if (grouplessEventId != null) {
@@ -184,9 +197,12 @@ function PostCardBody({
   onOpenThread,
   followOn: followOnProp = false,
   threadParent: threadParentProp = false,
+  banner,
 }: {
   post: V1PostCard;
   showGroup?: boolean;
+  /** A line under the card's tab, above the post: the feed card's push question (OSO-2326). */
+  banner?: React.ReactNode;
   /**
    * `channel` is channel mode's message row (OSO-855): no card frame, and one
    * "N svar" line in place of the action row and the comments, which open in
@@ -274,6 +290,14 @@ function PostCardBody({
   const td = useT(documentMessages);
   const tch = useT(cChannels);
   const tComments = useT(cComments);
+  const tn = useT(thetaNewsMessages);
+  const locale = useLocale();
+  /**
+   * A "NYHEDER FRA THETA" POST (OSO-2326): the blog's tab instead of a group's,
+   * its headline over the body, a Theta badge by the author, and nothing that
+   * names or asks its hidden group (`ThetaNewsContext`, set by `PostCard`).
+   */
+  const news = post.thetaNews ?? null;
   const channel = variant === "channel";
   const followOn = channel && followOnProp;
   const threadParent = variant === "detail" && threadParentProp;
@@ -507,6 +531,8 @@ function PostCardBody({
    */
   const canMessageParticipants =
     can.react &&
+    // Not the blog's readers (OSO-2326): a Nyt post is read by everyone.
+    !news &&
     !post.permalink?.startsWith("/begivenheder/") &&
     ((!post.isAnonymous && !!post.author && post.author.id !== currentUser?.id) || post.replyCount > 0);
   // `can.comment` implies a signed-in member (`can` is viewer-scoped and in
@@ -545,7 +571,8 @@ function PostCardBody({
     // `=== true`: a server from before the field (a rolling deploy).
     can.reportIllegal === true;
   const [showJoinPrompt, setShowJoinPrompt] = useState(false);
-  const inGrouplessDiscussion = useGrouplessEventId() != null;
+  // A hidden group (a groupless event's, the blog's) has nothing to join.
+  const inGrouplessDiscussion = useHiddenGroup();
   const grouplessRefusal = [!can.react && t.cantReact, !can.comment && t.cantComment].filter(Boolean).join(". ");
 
   // ONE `attachments` ARRAY (C16/U11): the gallery and the grid variants come
@@ -778,6 +805,8 @@ function PostCardBody({
     queryClient.invalidateQueries({ queryKey: postKey(post.id) });
     // An event's discussion and its post page read their own keys.
     queryClient.invalidateQueries({ queryKey: eventPostsPrefix });
+    // And the blog its own (OSO-2326).
+    if (news) queryClient.invalidateQueries({ queryKey: thetaNewsKey });
   };
 
   // "Fjern video" — the same three keys an edit re-reads, because that is what
@@ -1101,7 +1130,14 @@ function PostCardBody({
       data-pending={pending || undefined}
       data-pending-reason={pending ? (blockedByFailure ? "failed" : "processing") : undefined}
     >
-      {groupTab && <GroupTab group={post.group} stepsBack={variant === "detail"} />}
+      {groupTab &&
+        (news ? (
+          // The blog is a Nyt post's home (OSO-2326), never its hidden group.
+          <CardTab href={THETA_NEWS_PATH} name={tn.title} stepsBack={variant === "detail"} />
+        ) : (
+          <GroupTab group={post.group} stepsBack={variant === "detail"} />
+        ))}
+      {banner}
       {actionError && (
         <p className="px-gutter pt-3 text-xs text-destructive">{actionError}</p>
       )}
@@ -1133,7 +1169,7 @@ function PostCardBody({
             the post's own page it is the page's h1, title included, and the
             visible title is no second heading (OSO-1339). */}
         {variant === "detail" ? (
-          <h1 className="sr-only">{t.postByTitled(spokenAuthor, showTitle ? (post.title ?? null) : null)}</h1>
+          <h1 className="sr-only">{t.postByTitled(spokenAuthor, news ? news.headline : showTitle ? (post.title ?? null) : null)}</h1>
         ) : (
           <h2 className="sr-only">{t.postBy(spokenAuthor)}</h2>
         )}
@@ -1254,6 +1290,13 @@ function PostCardBody({
             {!isOwnAnon && !isHiddenAnon && !isRevealedAnon && !byApp && (
               <NameBadge nameVerified={post.author?.nameVerified} className="-ml-1" />
             )}
+            {/* The team writes as itself (OSO-2326, D4): the badge says it is Theta speaking. */}
+            {news && (
+              <Badge tone="primary" title={tn.badgeHint} className="shrink-0">
+                {tn.badge}
+                <span className="sr-only">: {tn.badgeHint}</span>
+              </Badge>
+            )}
             {post.author?.isBot && !byApp && (
               <>
                 <BotBadge className="shrink-0" />
@@ -1291,7 +1334,12 @@ function PostCardBody({
                   showMenu ? "max-sm:shrink-0 max-sm:basis-[calc(100%+2rem)] max-sm:-mr-8" : "max-sm:basis-full",
                 )}
               >
-                {channel ? <ClockTime date={post.createdAt} /> : <TimeAgo date={post.createdAt} />}
+                {channel ? (
+                  <ClockTime date={post.createdAt} />
+                ) : (
+                  // A Nyt post is dated by when it came out (OSO-2326), not when it was written.
+                  <TimeAgo date={news?.published ? news.publishAt : post.createdAt} />
+                )}
                 <PostActivity comments={commentCount} reactions={reactionCount} />
                 {/* OSO-592: what you are reading is not what was posted. After
                     the counts since OSO-1600, so who, when and how lively come
@@ -1303,6 +1351,12 @@ function PostCardBody({
             {/* OSO-582: the card says it too now, and the feed does serve a
                 held row — to its author and to a moderator of the group. */}
             {post.isHidden && <HiddenChip />}
+            {/* OSO-2326: a scheduled Nyt post, which only site admins see. */}
+            {news && !news.published && (
+              <Badge tone="warning" className="shrink-0">
+                {tn.scheduledFor(formatShortDateTime(news.publishAt, locale))}
+              </Badge>
+            )}
             {/* OSO-931: anybody with the link can read this one, though its
                 group is private or Skjult — on every surface, since that is
                 true wherever the card is drawn. */}
@@ -1385,6 +1439,15 @@ function PostCardBody({
           </div>
         )}
         </div>
+        {news && (
+          variant === "detail" ? (
+            <p className={POST_TITLE_CLASS}>{news.headline}</p>
+          ) : (
+            <Link href={postUrl}>
+              <h3 className={`${POST_TITLE_CLASS} hover:text-primary transition-colors`}>{news.headline}</h3>
+            </Link>
+          )
+        )}
         {showTitle && (
           variant === "detail" ? (
             <p className={POST_TITLE_CLASS}>{post.title}</p>
@@ -1672,6 +1735,10 @@ function PostCardBody({
           nor shrinks under the reader at hydration. `can.comment` implies a
           signed-in member, so the placeholder resolves into the form; a
           signed-out viewer has `can.comment: false` and never sees either. */}
+      {/* OSO-2326 (D5): the author closed a Nyt post's comments; what is there stays readable. */}
+      {!pending && !channel && news?.commentsClosed && (
+        <p className="mx-gutter border-t border-border py-3 text-sm text-muted-foreground">{tn.commentsClosed}</p>
+      )}
       {!pending && !channel && !countOnly && can.comment && !currentUser && dock(
         <CommentFormPlaceholder className={threadParent ? "border-t-0" : undefined} />
       )}

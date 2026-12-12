@@ -15,7 +15,7 @@ import m from "@/lib/i18n/messages/about";
 import faq, { FAQ_TOPICS } from "@/lib/i18n/messages/aboutFaq";
 import getTheApp from "@/lib/i18n/messages/getTheApp";
 import { GET_THE_APP_PATH } from "@/lib/getTheApp";
-import { CHANGELOG_PATH } from "@/lib/changelogCategories";
+import { CHANGELOG_PATH, THETA_NEWS_PATH } from "@/lib/changelogCategories";
 import { SUPPORT_EMAIL, USER_GUIDE_PATH } from "@/lib/support";
 import { BulbIcon } from "@/components/HeaderIcons";
 import { Card } from "@/components/ui/Card";
@@ -118,7 +118,7 @@ async function loadMeta(): Promise<Pick<
  * OM THETA (OSO-1684): what Theta is and who is behind it, the questions we
  * are asked most, and on the side the practical things: getting the app, the
  * versions and where to get help. The changelog that used to fill the middle
- * of the page has its own, `/om/nyheder`, linked from the version box.
+ * of the page has its own, `/om/nyheder/changelog`, linked from the version box.
  *
  * A computer has the platform, the project and the questions in the main
  * column and the side boxes beside them. A phone has one column, with the
@@ -196,6 +196,7 @@ function Platform({ t }: { t: T }) {
       <LinkList
         links={[
           [t.guideLink, USER_GUIDE_PATH],
+          [t.newsLink, THETA_NEWS_PATH],
           [t.privacyLink, PRIVACY_POLICY_PATH],
           [t.termsLink, TERMS_PATH],
           [t.accessibilityLink, ACCESSIBILITY_STATEMENT_PATH],

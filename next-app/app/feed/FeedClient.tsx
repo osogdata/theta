@@ -20,6 +20,7 @@ import { SignInToSee } from "@/components/SignInToSee";
 import type { DayCounts } from "@/lib/changelog";
 import { ProfileCompletionNudge } from "@/components/ProfileCompletionNudge";
 import { WelcomePosts } from "@/components/WelcomePosts";
+import { ThetaNewsFeedCard } from "@/components/thetaNews/ThetaNewsFeedCard";
 import { useWelcomePosts } from "@/lib/hooks/useWelcomePosts";
 import { Loader, useLoadGate } from "@/components/ui/Loading";
 import { useExperiment } from "@/experiments/core";
@@ -271,6 +272,10 @@ export default function FeedClient({ recentDays }: { recentDays: DayCounts[] }) 
             )}
           </div>
           <div className="space-y-4">
+          {/* "Nyheder fra Theta" (OSO-2326, D8): above everything, the welcome
+              posts and the slot's one prompt included, until it is seen. Its
+              own read (`/theta-news/top`), so it waits for nothing here. */}
+          <ThetaNewsFeedCard />
           {!slotSettled || welcomeAt ? null : showWelcome && user ? (
             <Card className="p-6">
               <div className="flex items-start gap-3">

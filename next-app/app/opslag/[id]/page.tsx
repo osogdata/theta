@@ -43,7 +43,8 @@ export default async function PostRedirectPage({
         await api.http.GET("/posts/{id}", { params: { path: { id: postId } } })
       );
       // An event's post lives under the event, not its (possibly hidden) group: its permalink says where (OSO-1643).
-      target = post.discussionEvent ? post.permalink : `/grupper/${post.group.slug}/opslag/${postId}`;
+      // So does a "Nyheder fra Theta" post, under the blog (OSO-2326).
+      target = post.discussionEvent || post.thetaNews ? post.permalink : `/grupper/${post.group.slug}/opslag/${postId}`;
     } catch (error) {
       /**
        * A denied read and a missing post are the same answer, and neither is
