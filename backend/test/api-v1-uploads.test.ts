@@ -325,7 +325,7 @@ describe("POST /api/v1/uploads", () => {
     const res = await upload(owner, { filename: "ny.png", bytes: await png(11) });
     const { data } = res.json();
     // Protected tier: an upload nothing points at is visible to its uploader
-    // and to staff, which is not the anonymous verdict.
+    // alone, which is not the anonymous verdict.
     expect(data.url).toMatch(/^\/api\/v1\/media\/\d+\/full\?exp=\d+&sig=/);
     expect(data.renditions.thumb).toContain("/thumb?exp=");
     expect(data.renditions.grid).toContain("/card?exp=");
