@@ -16,7 +16,9 @@ import { useThetaNewsSettings, useTurnPushOn, useUpdateThetaNewsSettings } from 
  *
  * Push on where this phone will not show it stays on (the bell rows come), and
  * says so under the switch, with Notifikationer's way to turn it on: "Slå push
- * til" while the phone may still ask, else "Åbn indstillinger".
+ * til" while the phone may still ask, else "Åbn indstillinger". In
+ * Notifikationer (`title`) only the words: that screen's own push section has
+ * the button, and two would each refresh only their own permission read.
  */
 export function ThetaNewsSwitches({ title }: { title?: string }) {
   const tm = useT(m);
@@ -36,7 +38,7 @@ export function ThetaNewsSwitches({ title }: { title?: string }) {
   return (
     <Section title={title} footer={blocked ? tm.pushBlocked : undefined}>
       <SwitchRow label={tm.pushSwitch} value={s.push === true} onChange={(on) => (on ? turnOn() : update({ push: false }))} />
-      {blocked &&
+      {blocked && !title &&
         (permission.canAskAgain ? (
           <ButtonRow label={ts.turnOnPush} onPress={() => void Notifications.requestPermissionsAsync().then(permission.refresh)} />
         ) : (

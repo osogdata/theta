@@ -45,6 +45,7 @@ export default defineMessages({
     browserCantShow: "Denne browser kan ikke vise notifikationer.",
     /** After a "Log ind" link, under a Nyt post for a signed-out reader. */
     signInToComment: "for at læse og skrive kommentarer.",
+    signInToRead: "for at læse kommentarerne.",
 
     // The site admins' composer (D3, D5, D13).
     composerHeading: "Skriv en nyhed",
@@ -116,6 +117,7 @@ export default defineMessages({
     answeredNo: "Notifications for new posts are off",
     browserCantShow: "This browser can't show notifications.",
     signInToComment: "to read and write comments.",
+    signInToRead: "to read the comments.",
 
     composerHeading: "Write a news post",
     headline: "Headline",
@@ -183,6 +185,7 @@ export default defineMessages({
     answeredNo: "Nutaamik nalunaarut ikkussaanngilaq",
     browserCantShow: "Browserip matuma nalunaarutit takutissinnaanngilai.",
     signInToComment: "oqaaseqaatinik atuarnissamut allannissamullu.",
+    signInToRead: "oqaaseqaatinik atuarnissamut.",
 
     composerHeading: "Nutaarsiassamik allagit",
     headline: "Qulequtaq",
@@ -229,7 +232,7 @@ export default defineMessages({
   klPending: [
     "title", "description", "intro", "badgeHint", "allChanges", "empty", "loadFailed", "showMore",
     "commentsClosed", "scheduledFor", "notFound", "pushSwitch", "feedSwitch", "switchFailed",
-    "askPush", "yes", "no", "answeredYes", "answeredNo", "browserCantShow", "signInToComment", "composerHeading", "headline",
+    "askPush", "yes", "no", "answeredYes", "answeredNo", "browserCantShow", "signInToComment", "signInToRead", "composerHeading", "headline",
     "headlineCount", "body", "closeComments", "when", "publishNow", "publishLater", "time",
     "preview", "publish", "headlineMissing", "headlineTooLong", "bodyMissing", "timeMissing",
     "timePast", "uploading", "confirmTitle", "confirmNow", "confirmLater", "confirmLabel",

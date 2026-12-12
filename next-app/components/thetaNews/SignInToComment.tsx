@@ -10,9 +10,9 @@ import common from "@/lib/i18n/messages/common";
 /**
  * "Log ind for at læse og skrive kommentarer" under a Nyt post for a
  * signed-out reader (OSO-2326), who gets the post but not its comments.
- * `SignInToSee`'s link, back to this page.
+ * `SignInToSee`'s link, back to this page. Closed comments can only be read.
  */
-export function SignInToComment() {
+export function SignInToComment({ readOnly = false }: { readOnly?: boolean }) {
   const pathname = usePathname();
   const t = useT(m);
   const tc = useT(common);
@@ -21,7 +21,7 @@ export function SignInToComment() {
       <Link href={loginHref(pathname)} className="font-medium text-primary hover:underline">
         {tc.signIn}
       </Link>{" "}
-      {t.signInToComment}
+      {readOnly ? t.signInToRead : t.signInToComment}
     </p>
   );
 }

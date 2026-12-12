@@ -167,6 +167,31 @@ describe("PostCard for a Nyheder fra Theta post (OSO-2326)", () => {
     expect(screen.queryByText(/for at læse og skrive kommentarer/)).toBeNull();
   });
 
+  it("offers a closed post's comments to read, not to write, signed out", () => {
+    session.signedIn = false;
+    renderCard({
+      ...post,
+      replyCount: 2,
+      topLevelCommentCount: 2,
+      can: { ...CAN, react: false, comment: false },
+      thetaNews: { ...post.thetaNews!, commentsClosed: true },
+    } as V1PostCard);
+    expect(screen.getByText(/for at læse kommentarerne/)).toBeInTheDocument();
+    expect(screen.queryByText(/skrive kommentarer/)).toBeNull();
+  });
+
+  it("shares a scheduled post with nobody new yet", () => {
+    const later = new Date(Date.now() + 86_400_000).toISOString();
+    renderCard({
+      ...post,
+      thetaNews: { ...post.thetaNews!, publishAt: later, published: false, canManage: true },
+    } as V1PostCard);
+    fireEvent.click(screen.getByRole("button", { name: "Del opslaget" }));
+    expect(screen.getByRole("menuitem", { name: "Kopiér link" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Del i en gruppe" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Send som besked" })).toBeNull();
+  });
+
   it("marks a scheduled post for the site admin who sees it", () => {
     const later = new Date(Date.now() + 86_400_000).toISOString();
     renderCard({

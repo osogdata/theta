@@ -185,8 +185,10 @@ function ShareEntries({
   const { data: me } = useCurrentUser();
   const url = () => `${window.location.origin}${path}`;
   const news = isThetaNewsPost(path);
-  // Undefined until the group is known, unless it needs no group to know.
-  const openToAll = news || (group ? postIsPublic(group, isPublic) : undefined);
+  // Undefined until the group is known, unless it needs no group to know. A
+  // Nyt post's `isPublic` is whether it is published: a scheduled one is
+  // shared with nobody yet.
+  const openToAll = news ? isPublic : group ? postIsPublic(group, isPublic) : undefined;
   return (
     <>
       {/* `keepOpen`: the row is its own receipt ("Link kopieret!"), as on the
@@ -201,7 +203,7 @@ function ShareEntries({
       {me && openToAll && !isEventPost(path) && (
         <ActionMenuItem onSelect={onShareToGroup}>{t.shareToGroup}</ActionMenuItem>
       )}
-      {me && (news || group) && !isEventPost(path) && (
+      {me && (news ? isPublic : group) && !isEventPost(path) && (
         <ActionMenuItem onSelect={() => onSendAsMessage(openToAll || !group ? undefined : group)}>
           {t.sendAsMessage}
         </ActionMenuItem>

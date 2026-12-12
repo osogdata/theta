@@ -84,10 +84,12 @@ export function ThetaNewsFeedCard() {
 /**
  * The feed draws its slot once its reads have settled, so nothing lands above
  * it later (`FeedClient`'s no-jump rule). Settled = this card's read answered,
- * or not asked (signed out).
+ * or not asked (signed out), or failed once: a slow or failing read must not
+ * hold back a new member's welcome posts while it retries.
  */
 export function useThetaNewsCardSettled(): boolean {
-  return !useThetaNewsTop().isLoading;
+  const top = useThetaNewsTop();
+  return !top.isLoading || top.failureCount > 0;
 }
 
 /** "Få en notifikation, når vi skriver nyt? [Ja tak] [Nej tak]" (D10). 44px buttons, as a finger needs. */

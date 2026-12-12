@@ -1631,7 +1631,7 @@ function PostCardBody({
         groupId={groupId}
         mine={mine}
         onReact={handleReact}
-        share={{ path: postSharePath(post), groupSlug, isPublic: post.isPublic }}
+        share={{ path: postSharePath(post), groupSlug, isPublic: news ? news.published : post.isPublic }}
         onComment={() => {
           if (countOnly) {
             router.push(postUrl);
@@ -1750,7 +1750,7 @@ function PostCardBody({
         <p className="mx-gutter border-t border-border py-3 text-sm text-muted-foreground">{tn.commentsClosed}</p>
       )}
       {/* Closed with nothing in it: nothing to sign in for. */}
-      {!pending && !channel && newsSignedOut && !(news.commentsClosed && replyCount === 0) && <SignInToComment />}
+      {!pending && !channel && newsSignedOut && !(news.commentsClosed && replyCount === 0) && <SignInToComment readOnly={news.commentsClosed} />}
       {!pending && !channel && !countOnly && can.comment && !currentUser && dock(
         <CommentFormPlaceholder className={threadParent ? "border-t-0" : undefined} />
       )}
