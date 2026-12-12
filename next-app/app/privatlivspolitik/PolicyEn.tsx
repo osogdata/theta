@@ -186,17 +186,18 @@ export function PolicyEn({ updated }: { updated: string }) {
               picture, and can be found by search engines.
             </li>
             <li>
-              <strong>Private groups:</strong> only members see the content.
-              Name and description are visible.
+              <strong>Private groups:</strong> only members see the posts and
+              the member list. A post its author has made public can still be
+              read by anyone with the link to that post. What describes the
+              group can be seen by everyone, also without logging in: name,
+              picture, location, number of members, which group it belongs to,
+              what is under About, the questions for joining and some of the
+              group&apos;s settings.
             </li>
             <li>
-              <strong>Hidden groups:</strong> are not shown in search, lists or
-              suggestions. Someone who has the group&apos;s link can, also
-              without logging in, see the same as in a private group: name,
-              picture, location, number of members, which group it belongs to,
-              what is under About, and the questions for joining. Only members
-              can see posts and the member list. A post its author has made
-              public can still be read by anyone with the link to that post.
+              <strong>Hidden groups:</strong> they are not shown in search,
+              lists or suggestions. For anyone who has the group&apos;s link, a
+              hidden group is otherwise like a private group.
             </li>
             <li>
               <strong>Your profile and member lists:</strong> only for people

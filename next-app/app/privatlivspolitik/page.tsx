@@ -234,17 +234,18 @@ export default async function PrivatlivspolitikPage() {
               og kan findes af søgemaskiner.
             </li>
             <li>
-              <strong>Private grupper:</strong> kun medlemmer ser indholdet.
-              Navn og beskrivelse er synlige.
+              <strong>Private grupper:</strong> kun medlemmer ser opslag og
+              medlemslisten. Et opslag, som forfatteren selv har gjort
+              offentligt, kan dog læses af alle med linket til opslaget. Det,
+              der beskriver gruppen, kan alle se, også uden login: navn,
+              billede, placering, antal medlemmer, hvilken gruppe den hører
+              under, det, der står under Om, spørgsmålene til at blive medlem
+              og nogle af gruppens indstillinger.
             </li>
             <li>
               <strong>Skjulte grupper:</strong> vises ikke i søgning, lister
-              eller forslag. Har man gruppens link, kan man, også uden login, se
-              det samme som i en privat gruppe: navn, billede, placering, antal
-              medlemmer, hvilken gruppe den hører under, det, der står under Om,
-              og spørgsmålene til at blive medlem. Opslag og medlemslisten kan
-              kun medlemmer se. Et opslag, som forfatteren selv har gjort
-              offentligt, kan dog læses af alle med linket til opslaget.
+              eller forslag. For alle, der har gruppens link, er den ellers som
+              en privat gruppe.
             </li>
             <li>
               <strong>Din profil og medlemslister:</strong> kun for personer,

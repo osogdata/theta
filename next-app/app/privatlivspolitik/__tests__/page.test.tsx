@@ -99,7 +99,8 @@ describe("/privatlivspolitik", () => {
     expect(text).not.toMatch(/én cookie/);
     // Skjult is unlisted, not secret (OSO-932).
     expect(text).not.toMatch(/kun medlemmer ved, at de findes/);
-    expect(text).toMatch(/Har man gruppens link/);
+    expect(text).toMatch(/For alle, der har gruppens link, er den ellers som\s+en privat gruppe/);
+    expect(text).not.toMatch(/Navn og beskrivelse er synlige/);
   });
 });
 
