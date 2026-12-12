@@ -1450,6 +1450,20 @@
       "when": 1797073125780,
       "tag": "0206_two_step",
       "breakpoints": true
+    },
+    {
+      "idx": 207,
+      "version": "7",
+      "when": 1797073185780,
+      "tag": "0207_two_step_admin_reset",
+      "breakpoints": true
+    },
+    {
+      "idx": 208,
+      "version": "7",
+      "when": 1797073245780,
+      "tag": "0208_two_step_setup",
+      "breakpoints": true
     }
   ]
 }

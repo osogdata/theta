@@ -266,7 +266,7 @@ function viewerInParentExpr(viewerId: number | null): SQL<boolean> {
 /**
  * Platform staff — read for `can.move` (D13) and nothing else in this domain.
  * `app_is_staff()`, so a staff session without recent two-step is not staff
- * here either (OSO-2223, drizzle/0203).
+ * here either (OSO-2223, drizzle/0206).
  */
 function viewerIsStaffExpr(viewerId: number | null): SQL<boolean> {
   if (viewerId == null) return sql<boolean>`false`;

@@ -195,6 +195,13 @@ export const users = pgTable(
      * stamped by the migration. See `welcomePending` in data/personal-invites.ts.
      */
     welcomedAt: ts(),
+    /**
+     * "Ikke nu" on the offer to turn on totrinsbekræftelse after sign-in
+     * (drizzle/0208): how often, and when last. `Me.twoStepOffer` shows it
+     * again 30 days after the first, never after the second.
+     */
+    twoStepOfferDismissals: smallint().notNull().default(0),
+    twoStepOfferDismissedAt: ts(),
 
     ...timestamps,
   },
@@ -304,6 +311,13 @@ export const sessions = pgTable(
      * session (`src/auth/plugin.ts`).
      */
     twoStepAt: ts(),
+    /**
+     * When this session last gave the account's proof (password or mailed
+     * code) to turn two-step on (drizzle/0208). Within 15 minutes of it, or
+     * of signing in, the setup asks no proof again. Written only by an
+     * accepted proof on the setup routes.
+     */
+    setupProvenAt: ts(),
     /**
      * Minted for the app (its token went out in the body): the staff gate's
      * 30 days rather than the web's 7, whichever carrier sends it (OSO-2223).

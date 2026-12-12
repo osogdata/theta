@@ -150,6 +150,7 @@ describe("expired data purge", () => {
       securityEvents: 0,
       mitidBindings: 0,
       carriedBans: 0,
+      twoStepChallenges: 0,
     });
     expect(await remaining("sessions")).toEqual([live]);
     expect(await remaining("email_tokens")).toEqual([]);
@@ -432,6 +433,27 @@ describe("expired data purge", () => {
     const left = await admin<{ id: number }[]>`
       SELECT id FROM security_events WHERE user_id = ${user.id}`;
     expect(left.map((r) => Number(r.id))).toEqual([recent]);
+  });
+
+  // OSO-2224: a WebAuthn challenge nobody answered in its five minutes.
+  it("deletes expired WebAuthn challenges, and nothing live", async () => {
+    await admin`DELETE FROM two_step_challenges`;
+    await admin`
+      INSERT INTO two_step_challenges (challenge, purpose, expires_at)
+      VALUES (${"old-" + Date.now()}, 'sign-in', now() - interval '1 minute'),
+             (${"live-" + Date.now()}, 'sign-in', now() + interval '4 minutes')`;
+    // One bound to an account (and its session), which RLS hides from anyone else.
+    const user = await createUser();
+    const sessionId = await session(user.id, { expires: "30 days" });
+    await admin`
+      INSERT INTO two_step_challenges (challenge, purpose, user_id, session_id, expires_at)
+      VALUES (${"old-bound-" + Date.now()}, 'register-proven', ${user.id}, ${sessionId}, now() - interval '1 minute')`;
+
+    const result = await runPurgeExpiredDataJob(new Date(), 1);
+
+    expect(result.twoStepChallenges).toBe(2);
+    const left = await admin<{ challenge: string }[]>`SELECT challenge FROM two_step_challenges`;
+    expect(left.map((r) => r.challenge.split("-")[0])).toEqual(["live"]);
   });
 
   it("deletes launch-page requests past their expiry, confirmed or not, and nothing live (OSO-1499)", async () => {

@@ -104,7 +104,15 @@ async function enrol(user: { id: number; cookie: string }) {
   });
   expect(confirm.statusCode, confirm.body).toBe(201);
   const { recoveryCodes } = confirm.json<{ data: { recoveryCodes: string[] } }>().data;
+  const on = await call("POST", "/me/two-step/activate", { cookie: user.cookie });
+  expect(on.statusCode, on.body).toBe(200);
   return { secret, recoveryCodes };
+}
+
+/** The sessions signed in 20 minutes ago: turning two-step on asks the account's proof. */
+async function signedInLongAgo(userId: number): Promise<void> {
+  await admin`UPDATE sessions SET created_at = now() - interval '20 minutes' WHERE user_id = ${userId}`;
+  clearSessionCache();
 }
 
 /** A code the factor has not used: its replay guard is reset first. */
@@ -251,6 +259,7 @@ describe("turning it on", () => {
 
   it("refuses without the account's proof and with a wrong first code", async () => {
     const user = await account();
+    await signedInLongAgo(user.id);
     const start = (await call("POST", "/me/two-step/totp", { cookie: user.cookie })).json().data;
     const secret = await openTotpSecret(openEnrolment(user.id, start.enrolment)!);
     const code = hotp(secret, totpStep(Date.now()));
@@ -285,6 +294,12 @@ describe("the pending gate", () => {
       "DELETE /api/v1/me/push-subscriptions/:id",
       "DELETE /api/v1/sessions/current",
       "GET /api/v1/me/two-step",
+      // OSO-2224: its own passkey challenge and the MitID reset.
+      "POST /api/v1/two-step/mitid-reset",
+      "POST /api/v1/two-step/mitid-reset/app-flow",
+      "POST /api/v1/two-step/mitid-reset/app-flow/complete",
+      "POST /api/v1/two-step/mitid-reset/start",
+      "POST /api/v1/two-step/passkey-options",
       "POST /api/v1/two-step/verify",
     ]);
     // Signing in again, as nobody (a safe PUBLIC read is nobody without saying so).
@@ -296,6 +311,9 @@ describe("the pending gate", () => {
       "POST /api/v1/login-codes",
       "POST /api/v1/login-codes/redeem",
       "POST /api/v1/sessions",
+      // OSO-2224: the passkey sign-in, a new sign-in like the others.
+      "POST /api/v1/sessions/passkey",
+      "POST /api/v1/sessions/passkey/options",
     ]);
   });
 
@@ -601,12 +619,13 @@ describe("the pending gate", () => {
     expect((await call("GET", "/me/two-step", { cookie: user.cookie })).json().data.recoveryCodesLeft).toBe(9);
   });
 
-  it("answers a passkey with not yet", async () => {
+  // Passkeys themselves: test/two-step-passkeys.test.ts (OSO-2224).
+  it("refuses the passkey method without a credential", async () => {
     const user = await account();
     await withFactor(user.id);
     const cookie = cookieOf(await paths["POST /sessions"]!(user));
     const res = await call("POST", "/two-step/verify", { cookie, payload: { method: "passkey" } });
-    expect(res.statusCode).toBe(501);
+    expect(errorOf(res)?.fields?.[0]?.path).toBe("credential");
   });
 
   it("refuses codes for a day after ten wrong ones, the right one too, and logs it once", async () => {

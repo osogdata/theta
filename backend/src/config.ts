@@ -907,6 +907,35 @@ const schema = z.object({
    */
   THETA_TWO_STEP_FROM: z.string().optional(),
   /**
+   * PASSKEYS, SWITCHED (2026-12-12): `1` offers passkeys (setup, sign-in, the
+   * second step); anything else, or unset, is v1's authenticator app only.
+   * Niels chose the app for v1: a passkey made on the phone stranded its owner
+   * in a desktop browser. Off, every passkey route answers `404` with
+   * `passkeysOff` and `TwoStep.methods.passkey` is false; the web and the app
+   * hide passkeys by their own `PASSKEYS` constant, kept in step with this.
+   */
+  THETA_PASSKEYS: z.string().optional(),
+  /**
+   * PASSKEYS FROM THE ANDROID APP (OSO-2224): the WebAuthn origins Android's
+   * Credential Manager signs for an installed app, comma-separated,
+   * `android:apk-key-hash:<base64url SHA-256 of the signing certificate>`.
+   * The web origin (`FRONTEND_URL`) is always allowed, and the RP ID is its
+   * host; iOS signs with the web origin (`webcredentials:`), so needs nothing.
+   * From the fingerprints in next-app/lib/appLinks.ts:
+   *
+   *   dk.theta.app, Play signing   android:apk-key-hash:Lb4SHF5S6sKxQGNRmDHBGWT4u3j2BjBqo9mI6G2YxSo
+   *   dk.theta.app, EAS upload     android:apk-key-hash:N2lT920zxR-lxLyhCGxI3s_FGJUCUSMuHM5u4-sHpLw
+   *   dk.theta.app.dev (dev box)   android:apk-key-hash:848XHgD2OB4HEfKLqVLsGAREhd3hlwcxpAWIGsVi2sE
+   *
+   * Unset: passkeys work on the web and iOS only. A malformed entry refuses
+   * to boot.
+   */
+  THETA_PASSKEY_ANDROID_ORIGINS: z
+    .string()
+    .default("")
+    .transform((raw) => raw.split(",").map((s) => s.trim()).filter(Boolean))
+    .pipe(z.array(z.string().regex(/^android:apk-key-hash:[A-Za-z0-9_-]{43}$/, "android:apk-key-hash:<base64url sha256>"))),
+  /**
    * THE NEWEST APP IN EACH STORE (OSO-1682), `1.0.13`: `GET /meta` publishes
    * them as `latestApp`, and an app older than its platform's shows "Der er en
    * ny version af Theta" at the top of the feed. Per platform, because the two
@@ -1005,6 +1034,8 @@ export type Config = z.infer<typeof schema> & {
   verificationRequired: { date: string; from: Date } | null;
   /** `THETA_TWO_STEP_FROM`, read the same way. Null when unset. */
   twoStepFrom: { date: string; from: Date } | null;
+  /** `THETA_PASSKEYS=1`: passkeys are offered. Off by default (v1). */
+  passkeys: boolean;
   /** `THETA_LATEST_APP_IOS` / `_ANDROID`, each null when unset (`GET /meta`). */
   latestApp: { ios: string | null; android: string | null };
   /** `THETA_VERIFICATION_CPR_HMAC_SECRET`, or null. */
@@ -1412,6 +1443,7 @@ export function config(): Config {
       trimmed(env.THETA_VERIFICATION_REQUIRED_FROM),
     ),
     twoStepFrom: danishDateFrom("THETA_TWO_STEP_FROM", trimmed(env.THETA_TWO_STEP_FROM)),
+    passkeys: trimmed(env.THETA_PASSKEYS) === "1",
     latestApp: { ios: trimmed(env.THETA_LATEST_APP_IOS), android: trimmed(env.THETA_LATEST_APP_ANDROID) },
     verificationCprHmacSecret: trimmed(env.THETA_VERIFICATION_CPR_HMAC_SECRET),
     // Both, or neither: see the note on THETA_LINEAR_API_KEY.

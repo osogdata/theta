@@ -239,6 +239,18 @@ describe("the write gate", () => {
     "DELETE /api/v1/me/two-step",
     "POST /api/v1/me/two-step/recovery-codes",
     "POST /api/v1/two-step/verify",
+    // OSO-2224: passkeys, the passkey sign-in and the MitID reset.
+    "POST /api/v1/me/two-step/passkeys/options",
+    "POST /api/v1/me/two-step/passkeys",
+    "POST /api/v1/two-step/passkey-options",
+    "POST /api/v1/two-step/mitid-reset",
+    "POST /api/v1/two-step/mitid-reset/app-flow",
+    "POST /api/v1/two-step/mitid-reset/app-flow/complete",
+    "POST /api/v1/two-step/mitid-reset/start",
+    "POST /api/v1/sessions/passkey/options",
+    "POST /api/v1/sessions/passkey",
+    // The setup's last step (drizzle/0208).
+    "POST /api/v1/me/two-step/activate",
     "POST /api/v1/password-resets",
     "POST /api/v1/password-resets/redeem",
     "POST /api/v1/login-codes",

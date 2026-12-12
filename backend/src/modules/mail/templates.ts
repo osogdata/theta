@@ -1303,32 +1303,52 @@ export type TwoStepChange =
   | { kind: "disabled" }
   | { kind: "factorAdded"; name: string }
   | { kind: "factorRemoved"; name: string }
-  | { kind: "recoveryCodeUsed"; left: number };
+  | { kind: "recoveryCodeUsed"; left: number }
+  // OSO-2224 (D7): every factor taken away, by the member's MitID or by an admin.
+  | { kind: "resetByMitid" }
+  | { kind: "resetByAdmin" }
+  // To every site admin when it happened to a STAFF account (D7.2).
+  | { kind: "staffReset"; name: string; byAdmin: boolean };
 
 /**
  * TOTRINSBEKRÆFTELSE CHANGED (D9): one family, one mail per change, to the
- * account's own address, sent at once with `sendEmailInTx` (which never meets
- * the notifications' hour cap). It names the factor, never a code.
+ * account's own address (`staffReset`: to an admin), sent at once with
+ * `sendEmailInTx` (which never meets the notifications' hour cap). It names
+ * the factor, never a code.
  */
 export function buildTwoStepEmail(args: { to: string; change: TwoStepChange }): ComposedEmail {
   const m = t(mailMessages);
   const { change } = args;
-  const [subject, body] =
-    change.kind === "enabled"
-      ? [m.twoStepEnabledSubject, m.twoStepEnabledBody]
-      : change.kind === "disabled"
-        ? [m.twoStepDisabledSubject, m.twoStepDisabledBody]
-        : change.kind === "factorAdded"
-          ? [m.twoStepFactorAddedSubject, m.twoStepFactorAddedBody(change.name)]
-          : change.kind === "factorRemoved"
-            ? [m.twoStepFactorRemovedSubject, m.twoStepFactorRemovedBody(change.name)]
-            : [m.twoStepRecoveryCodeUsedSubject, m.twoStepRecoveryCodeUsedBody(change.left)];
+  const [subject, body, fine] = ((): [string, string, string] => {
+    switch (change.kind) {
+      case "enabled":
+        return [m.twoStepEnabledSubject, m.twoStepEnabledBody, m.twoStepNotYou];
+      case "disabled":
+        return [m.twoStepDisabledSubject, m.twoStepDisabledBody, m.twoStepNotYou];
+      case "factorAdded":
+        return [m.twoStepFactorAddedSubject, m.twoStepFactorAddedBody(change.name), m.twoStepNotYou];
+      case "factorRemoved":
+        return [m.twoStepFactorRemovedSubject, m.twoStepFactorRemovedBody(change.name), m.twoStepNotYou];
+      case "recoveryCodeUsed":
+        return [m.twoStepRecoveryCodeUsedSubject, m.twoStepRecoveryCodeUsedBody(change.left), m.twoStepNotYou];
+      case "resetByMitid":
+        return [m.twoStepResetMitidSubject, m.twoStepResetMitidBody, m.twoStepNotYou];
+      case "resetByAdmin":
+        return [m.twoStepResetAdminSubject, m.twoStepResetAdminBody, m.twoStepNotYou];
+      case "staffReset":
+        return [
+          m.twoStepStaffResetSubject(change.name),
+          m.twoStepStaffResetBody(change.name, change.byAdmin),
+          m.twoStepStaffResetFine,
+        ];
+    }
+  })();
   return {
     kind: "two_step_changed",
     to: args.to,
     subject,
-    text: [subject, body, m.twoStepNotYou].join("\n\n"),
-    html: layout(heading(subject) + paragraph(body) + fineprint(m.twoStepNotYou), {
+    text: [subject, body, fine].join("\n\n"),
+    html: layout(heading(subject) + paragraph(body) + fineprint(fine), {
       settingsFooter: false,
     }),
   };

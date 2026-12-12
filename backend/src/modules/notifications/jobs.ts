@@ -2258,6 +2258,7 @@ export async function runPurgeExpiredDataJob(
   securityEvents: number;
   mitidBindings: number;
   carriedBans: number;
+  twoStepChallenges: number;
 }> {
   const inviteeCutoff = new Date(now.getTime() - EVENT_INVITEE_RETENTION_DAYS * 86_400_000);
   const cutoff = new Date(now.getTime() - LOGIN_DATA_RETENTION_DAYS * 86_400_000);
@@ -2350,6 +2351,10 @@ export async function runPurgeExpiredDataJob(
     // drizzle/0202: a timed group ban kept past its account's own deletion ends.
     carriedBans: await drain((ctx) =>
       bannedIdentitiesRepo.deleteEndedCarriedBansForJob(ctx, now, batchSize),
+    ),
+    // OSO-2224: WebAuthn challenges nobody answered within their 5 minutes.
+    twoStepChallenges: await drain((ctx) =>
+      twoStepRepo.deleteExpiredChallengesForJob(ctx, now, batchSize),
     ),
   };
 

@@ -170,7 +170,7 @@ export interface StartedSession {
   twoStepRequired: boolean;
   /** The account has two-step (pending or not). */
   twoStepEnrolled: boolean;
-  /** The stamp the new session carries: inherited, or null. */
+  /** The stamp the new session carries: inherited, a passkey sign-in's (now), or null. */
   twoStepAt: Date | null;
   /** Minted for the app: the token goes out in the body (`bodyToken`). */
   appSession: boolean;
@@ -205,13 +205,16 @@ function isAppSession(request: FastifyRequest): boolean {
  * `POST /session`, `POST /api/v1/sessions`, and by anything else that signs a
  * user in (signup with `active: true`, invite acceptance, an activation link,
  * a redeemed password reset).
+ *
+ * `twoStepPassed`: the credential that signed in WAS the second factor (a
+ * passkey, OSO-2224, D3), so the session starts stamped, not pending.
  */
 export async function startSession(
   ctx: DataContext,
   reply: FastifyReply,
   request: FastifyRequest,
   userId: number,
-  opts: { carryTwoStep?: boolean } = {},
+  opts: { carryTwoStep?: boolean; twoStepPassed?: true } = {},
 ): Promise<StartedSession> {
   const cfg = config();
   const token = mintToken();
@@ -239,13 +242,14 @@ export async function startSession(
     current.twoStep.app === appSession
       ? current.twoStep.at
       : null;
+  const stamp = opts.twoStepPassed ? new Date() : inherited;
 
   const sessionId = await sessionsRepo.createSession(ctx, {
     userId,
     tokenHash: hashToken(token),
     expiresAt,
     appSession,
-    twoStepAt: inherited,
+    twoStepAt: stamp,
     userAgent: summarizeUserAgent(request.headers["user-agent"]),
     /**
      * THE ADDRESS THE TRUST BOUNDARY YIELDS, AND WHAT THAT IS WORTH.
@@ -313,8 +317,9 @@ export async function startSession(
    * transaction rolls back and nothing (a reset link, a code) is spent.
    */
   const twoStepEnrolled = await sessionsRepo.hasTwoStep(ctx, userId);
-  const twoStepRequired = twoStepEnrolled && inherited === null;
-  if (twoStepRequired && isAppWithoutTwoStep(request)) {
+  const twoStepRequired = twoStepEnrolled && stamp === null;
+  // A passkey sign-in is a new sign-in too: an app that old is refused it.
+  if (twoStepEnrolled && inherited === null && isAppWithoutTwoStep(request)) {
     throw new Problem("appUpdateRequired", { message: t(twoStepMessages).appUpdateRequired });
   }
 
@@ -323,7 +328,7 @@ export async function startSession(
     expires: expiresAt,
   });
 
-  return { token, expiresAt, sessionId, twoStepRequired, twoStepEnrolled, twoStepAt: inherited, appSession };
+  return { token, expiresAt, sessionId, twoStepRequired, twoStepEnrolled, twoStepAt: stamp, appSession };
 }
 
 /**
