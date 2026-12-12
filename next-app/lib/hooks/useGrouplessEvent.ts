@@ -19,11 +19,11 @@ export function useGrouplessEventId(): number | null {
 }
 
 /**
- * A "NYHEDER FRA THETA" POST (OSO-2326), and the comments under it. Its posts
- * are filed under the blog's hidden system group, which nobody is a member of
- * and whose reads answer nothing: like a groupless event's discussion, the
- * parts beneath ask no group (members, emoji, rules, the share target), and
- * files go up under the blog's own scope.
+ * A "NYHEDER FRA THETA" ARTICLE (OSO-2326), set by its page and a site
+ * admin's tools under it. Articles are filed under the blog's hidden system
+ * group, which nobody is a member of and whose reads answer nothing: like a
+ * groupless event's discussion, the parts beneath ask no group (Del's group
+ * read, the editor's mentions), and files go up under the blog's own scope.
  */
 export const ThetaNewsContext = createContext(false);
 

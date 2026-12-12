@@ -6,9 +6,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThetaNewsSwitches } from "../thetaNews/ThetaNewsSwitches";
 
 /**
- * "NOTIFIKATION VED NYT" AND "VIS I MIT FEED" (OSO-2326, D9, D10, D12): one
- * stored value, written field by field; the push follows this browser's web
- * push as every other notification does.
+ * "NOTIFIKATIONER OM NYHEDER" AND "VIS I MIT FEED" (OSO-2326 v2): one stored
+ * value, both on by default, written field by field; turning the push on
+ * follows this browser's web push as every other notification does.
  */
 
 vi.mock("@/lib/hooks/useCurrentUser", () => ({ useCurrentUser: () => ({ data: { id: 5 } }) }));
@@ -19,7 +19,7 @@ vi.mock("@/lib/hooks/usePushSubscription", () => ({
 }));
 
 const meta = { requestId: "r" };
-let stored: { push: boolean | null; inFeed: boolean } = { push: null, inFeed: true };
+let stored: { push: boolean; inFeed: boolean } = { push: true, inFeed: true };
 let refuse = false;
 /** Only a write of this field fails, and it answers last. */
 let refuseField: "push" | null = null;
@@ -40,7 +40,7 @@ const server = setupServer(
 );
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 beforeEach(() => {
-  stored = { push: null, inFeed: true };
+  stored = { push: true, inFeed: true };
   refuse = false;
   refuseField = null;
   permission = "default";
@@ -59,16 +59,27 @@ function renderSwitches() {
   );
 }
 
-describe("ThetaNewsSwitches (OSO-2326)", () => {
-  it("draws a push never answered as off, and the feed as on", async () => {
+describe("ThetaNewsSwitches (OSO-2326 v2)", () => {
+  it("draws both on by default", async () => {
     renderSwitches();
     await waitFor(() => expect(screen.getByRole("switch", { name: "Vis i mit feed" })).toHaveAttribute("aria-checked", "true"));
-    expect(screen.getByRole("switch", { name: "Notifikation ved nyt" })).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("switch", { name: "Notifikationer om nyheder" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("turns the push off without asking the browser anything", async () => {
+    renderSwitches();
+    const push = await screen.findByRole("switch", { name: "Notifikationer om nyheder" });
+    await waitFor(() => expect(push).not.toHaveAttribute("aria-busy"));
+    fireEvent.click(push);
+    await waitFor(() => expect(puts).toEqual([{ push: false }]));
+    expect(subscribe).not.toHaveBeenCalled();
+    await waitFor(() => expect(push).toHaveAttribute("aria-checked", "false"));
   });
 
   it("turns the push on through this browser's web push", async () => {
+    stored = { push: false, inFeed: true };
     renderSwitches();
-    const push = await screen.findByRole("switch", { name: "Notifikation ved nyt" });
+    const push = await screen.findByRole("switch", { name: "Notifikationer om nyheder" });
     await waitFor(() => expect(push).not.toHaveAttribute("aria-busy"));
     fireEvent.click(push);
     expect(subscribe).toHaveBeenCalledTimes(1);
@@ -77,9 +88,10 @@ describe("ThetaNewsSwitches (OSO-2326)", () => {
   });
 
   it("does not ask a browser that has refused push, and still saves the answer", async () => {
+    stored = { push: false, inFeed: true };
     permission = "denied";
     renderSwitches();
-    const push = await screen.findByRole("switch", { name: "Notifikation ved nyt" });
+    const push = await screen.findByRole("switch", { name: "Notifikationer om nyheder" });
     await waitFor(() => expect(push).not.toHaveAttribute("aria-busy"));
     fireEvent.click(push);
     await waitFor(() => expect(puts).toEqual([{ push: true }]));
@@ -92,16 +104,18 @@ describe("ThetaNewsSwitches (OSO-2326)", () => {
   });
 
   it("says nothing about the browser while the push is off", async () => {
+    stored = { push: false, inFeed: true };
     permission = "denied";
     renderSwitches();
-    await waitFor(() => expect(screen.getByRole("switch", { name: "Notifikation ved nyt" })).not.toHaveAttribute("aria-busy"));
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Notifikationer om nyheder" })).not.toHaveAttribute("aria-busy"));
     expect(screen.queryByText(/Denne browser kan ikke/)).toBeNull();
   });
 
   it("a failed write takes back only its own switch, not one flipped after it", async () => {
+    stored = { push: false, inFeed: true };
     refuseField = "push";
     renderSwitches();
-    const push = await screen.findByRole("switch", { name: "Notifikation ved nyt" });
+    const push = await screen.findByRole("switch", { name: "Notifikationer om nyheder" });
     const feed = screen.getByRole("switch", { name: "Vis i mit feed" });
     await waitFor(() => expect(push).not.toHaveAttribute("aria-busy"));
     fireEvent.click(push);
