@@ -1862,9 +1862,11 @@ export async function runExpireTempBansJob(
 }
 
 /**
- * `theta.feedback-linear-sync`, every 15 minutes: the admin's sync, over
- * every open linked row, on the BYPASSRLS connection. Nothing to do on a
- * deployment without a Linear key.
+ * `theta.feedback-linear-sync`, hourly: the admin's sync, over every open
+ * linked row, on the BYPASSRLS connection. Nothing to do on a deployment
+ * without a Linear key. Pages of 1000 rows, because Linear is asked once per
+ * page per 100 distinct issues (`issueStates`): on prod in 2026-12, 4,499
+ * rows on 543 issues made about ten requests a run.
  */
 export async function runFeedbackLinearSyncJob(): Promise<{ checked: number; moved: number; skipped: number }> {
   const client = currentLinearClient();
@@ -1874,7 +1876,7 @@ export async function runFeedbackLinearSyncJob(): Promise<{ checked: number; mov
   let afterId: number | null = null;
   for (;;) {
     const page = await notificationsRepo.withSystemData((ctx) =>
-      discoveryRepo.feedbacksAwaitingLinearSyncPage(ctx, { limit: 100, afterId }),
+      discoveryRepo.feedbacksAwaitingLinearSyncPage(ctx, { limit: 1000, afterId }),
     );
     const result = await syncLinearStates({
       candidates: page.rows,
@@ -2495,8 +2497,9 @@ export const SCHEDULES: { queue: QueueName; cron: string }[] = [
   { queue: QUEUES.eventReminder, cron: "*/15 * * * *" },
   { queue: QUEUES.expireTempBans, cron: "5 * * * *" },
   // So a fix done in Linear shows up in "Fikset – mangler svar" without
-  // anybody pressing "Synkronisér".
-  { queue: QUEUES.feedbackLinearSync, cron: "*/15 * * * *" },
+  // anybody pressing "Synkronisér". Hourly, not every 15 minutes: the
+  // 15-minute pass read one issue per request and hit Linear's rate limit.
+  { queue: QUEUES.feedbackLinearSync, cron: "7 * * * *" },
   { queue: QUEUES.memberSnapshot, cron: "30 3 1 * *" },
   /**
    * 00:05 for the day just ended, so its content counts are complete. The

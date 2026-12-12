@@ -2047,7 +2047,7 @@ export interface paths {
         put?: never;
         /**
          * Hent afsluttede Linear-sagers status tilbage.
-         * @description Reads the Linear state of every OPEN, Linear-linked submission and applies the terminal ones back: `completed` → `solved`, `canceled` → `ignored`. Answers the rows it MOVED, cursor-paged over the candidate set (one Linear round trip per candidate, so a backlog is walked in bounded requests rather than in one that times out). ONE UNREADABLE ISSUE IS SKIPPED, NOT FATAL — `meta.sideEffects.linearIssuesChecked` and `…Skipped` report it, because a partial failure and a clean run are otherwise the same 200. Forward-only and re-runnable, so no `Idempotency-Key` (§1.8). `422 integrationNotConfigured` when this deployment has no Linear key.
+         * @description Reads the Linear state of every OPEN, Linear-linked submission and applies the terminal ones back: `completed` → `solved`, `canceled` → `ignored`. Answers the rows it MOVED, cursor-paged over the candidate set (Linear is read in batches of up to 100 issues per round trip, and a backlog is walked in bounded pages rather than in one request that times out). ONE UNREADABLE ISSUE IS SKIPPED, NOT FATAL — `meta.sideEffects.linearIssuesChecked` and `…Skipped` report it, because a partial failure and a clean run are otherwise the same 200. Forward-only and re-runnable, so no `Idempotency-Key` (§1.8). `422 integrationNotConfigured` when this deployment has no Linear key.
          */
         post: {
             parameters: {

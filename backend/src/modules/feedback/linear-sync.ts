@@ -18,7 +18,9 @@ import type { LinearClient } from "./linear.ts";
  *   - IN: `syncLinearStates` reads each open row's issue and applies the
  *     terminal states: completed → solved AND `fixed_at` (which opens
  *     "Fikset – mangler svar"), canceled → ignored. Run by the admin's button
- *     and every 15 minutes by `theta.feedback-linear-sync`.
+ *     and every hour by `theta.feedback-linear-sync`. Issues are read in
+ *     batches (`issueStates`): one request per issue every 15 minutes ran
+ *     into Linear's rate limit in 2026-12.
  *
  * `runData` is how a caller opens a transaction: `request.data` in a route
  * (the admin's RLS viewer), `withSystemData` in the job.
@@ -123,6 +125,14 @@ export async function pushRepliesToLinear(input: {
 }
 
 /**
+ * The most issues one call reads one at a time, for the identifiers the
+ * batched read did not find (per page of candidates: the job's 1000 rows, the
+ * admin button's 100). Picked at random each time, so deleted issues cannot
+ * hold the slots for good; the rest are skipped and tried next time.
+ */
+export const SINGLE_LOOKUPS_PER_PASS = 25;
+
+/**
  * Apply Linear's terminal states to these open rows. Each issue is read ONCE
  * however many rows share it. Answers the rows it moved and how many issues
  * could not be read.
@@ -131,14 +141,34 @@ export async function syncLinearStates(input: {
   candidates: readonly { id: number; linearIssueIdentifier: string }[];
   runData: RunData;
   client: LinearClient;
-}): Promise<{ moved: { id: number; status: "solved" | "ignored" }[]; skipped: number }> {
+}): Promise<{ moved: { id: number; status: "solved" | "ignored" }[]; skipped: number; renamed: [string, string][] }> {
   // `undefined` = the issue could not be read.
   const states = new Map<string, string | null | undefined>();
-  for (const identifier of new Set(input.candidates.map((c) => c.linearIssueIdentifier))) {
-    const issue = await input.client.issueState(identifier);
-    // `issueState` swallows its own errors and answers null: one deleted
-    // issue is a skip, not the end of the run.
-    states.set(identifier, issue ? issue.stateType : undefined);
+  const identifiers = [...new Set(input.candidates.map((c) => c.linearIssueIdentifier))];
+  const batch = await input.client.issueStates(identifiers);
+  // `null`: Linear could not be asked (rate limit, outage). Every issue is a
+  // skip this time; asking it once per issue instead is what got the
+  // 15-minute job rate-limited in the first place.
+  // [old, new]: issues Linear now names otherwise, written back to their rows.
+  const renamed: [string, string][] = [];
+  if (batch) {
+    for (const identifier of identifiers) if (batch.has(identifier)) states.set(identifier, batch.get(identifier));
+    // Not found by team and number: moved to another team (which the
+    // one-issue lookup still resolves) or deleted. Bounded, so a pile of such
+    // rows cannot turn a pass back into one request per issue; shuffled, so
+    // the same deleted ones are not first in line every time.
+    const missing = identifiers.filter((identifier) => !batch.has(identifier));
+    for (let i = missing.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [missing[i], missing[j]] = [missing[j]!, missing[i]!];
+    }
+    for (const identifier of missing.slice(0, SINGLE_LOOKUPS_PER_PASS)) {
+      const issue = await input.client.issueState(identifier);
+      // `issueState` swallows its own errors and answers null: one deleted
+      // issue is a skip, not the end of the run.
+      states.set(identifier, issue ? issue.stateType : undefined);
+      if (issue && issue.identifier !== identifier) renamed.push([identifier, issue.identifier]);
+    }
   }
 
   // Counted in ROWS, like the caller's "checked".
@@ -151,15 +181,16 @@ export async function syncLinearStates(input: {
     else if (state === "canceled") moved.push({ id: candidate.id, status: "ignored" });
   }
 
-  if (moved.length > 0) {
+  if (moved.length > 0 || renamed.length > 0) {
     await input.runData(async (ctx) => {
+      for (const [from, to] of renamed) await discoveryRepo.renameFeedbackLinearIssue(ctx, from, to);
       for (const row of moved) {
         if (row.status === "solved") await discoveryRepo.markFeedbackFixed(ctx, row.id);
         else await discoveryRepo.setFeedbackStatus(ctx, row.id, "ignored");
       }
     });
   }
-  return { moved, skipped };
+  return { moved, skipped, renamed };
 }
 
 /** The "it's fixed" reply to start from, in the RECIPIENT's language. */

@@ -5,7 +5,7 @@ import { config } from "../../config.ts";
  *
  * A port of `discourse-plugin/lib/theta/linear_client.rb`. Three operations,
  * one GraphQL endpoint: create an issue, upload an attachment to Linear so it
- * lives on the issue, and read an issue's workflow state back for the sync.
+ * lives on the issue, and read issues' workflow states back for the sync.
  *
  * WHY ATTACHMENTS ARE RE-UPLOADED RATHER THAN LINKED. A Theta upload URL is
  * only reachable to someone with a Theta session, and protected media is not
@@ -17,7 +17,8 @@ import { config } from "../../config.ts";
  * operation the admin asked for, so they surface. `uploadFile` is best-effort
  * and returns null: a screenshot that would not copy must not stop the issue
  * from being created, and the description falls back to naming the URL.
- * `issueState` also swallows — one deleted issue must not abort a bulk sync.
+ * `issueState` and `issueStates` also swallow: one deleted issue must not abort a
+ * bulk sync.
  */
 
 const ENDPOINT = "https://api.linear.app/graphql";
@@ -35,6 +36,21 @@ const ENDPOINT = "https://api.linear.app/graphql";
 export const LINEAR_CALL_TIMEOUT_MS = 30_000;
 
 const GRAPHQL_TIMEOUT_MS = LINEAR_CALL_TIMEOUT_MS;
+
+/**
+ * Issue numbers per `issueStates` request. The sync used to read one issue
+ * per request (543 issues every 15 minutes on prod, 2026-12) and ran into
+ * Linear's hourly request limit; batched, the same pass is six requests.
+ */
+export const ISSUE_STATES_BATCH = 100;
+
+/** "OSO-123" → team key and number; null for anything else. */
+export function parseIssueIdentifier(identifier: string): { team: string; number: number } | null {
+  const match = /^([A-Za-z0-9]+)-(\d+)$/.exec(identifier);
+  if (!match) return null;
+  const number = Number(match[2]);
+  return Number.isSafeInteger(number) ? { team: match[1]!.toUpperCase(), number } : null;
+}
 const UPLOAD_TIMEOUT_MS = LINEAR_CALL_TIMEOUT_MS;
 
 export class LinearError extends Error {}
@@ -57,6 +73,16 @@ export interface LinearClient {
     contentType: string;
     data: Buffer;
   }): Promise<string | null>;
+  /**
+   * Many issues' states in as few requests as Linear allows: one per
+   * `ISSUE_STATES_BATCH` identifiers, filtered by team key and number. The
+   * map holds every identifier Linear answered for; one it did not (deleted,
+   * moved to another team, not of the `KEY-123` shape) is absent, and the
+   * caller may ask `issueState` for it. `null` when Linear could not be
+   * asked at all, so the caller does NOT fall back to one request per issue
+   * just when Linear is refusing requests.
+   */
+  issueStates(identifiers: readonly string[]): Promise<Map<string, string | null> | null>;
   /** The issue's state, or null when it cannot be read. */
   issueState(
     id: string,
@@ -89,6 +115,9 @@ const UNCONFIGURED: LinearClient = {
     return Promise.reject(new LinearError("Linear er ikke konfigureret"));
   },
   uploadFile() {
+    return Promise.resolve(null);
+  },
+  issueStates() {
     return Promise.resolve(null);
   },
   issueState() {
@@ -283,6 +312,63 @@ export function linearClient(log?: Logger): LinearClient {
         throw new LinearError("commentCreate failed");
       }
       return result.comment.id;
+    },
+
+    async issueStates(identifiers) {
+      const byTeam = new Map<string, number[]>();
+      for (const identifier of new Set(identifiers)) {
+        const parsed = parseIssueIdentifier(identifier);
+        if (!parsed) continue;
+        byTeam.set(parsed.team, [...(byTeam.get(parsed.team) ?? []), parsed.number]);
+      }
+
+      const states = new Map<string, string | null>();
+      try {
+        for (const [team, numbers] of byTeam) {
+          for (let i = 0; i < numbers.length; i += ISSUE_STATES_BATCH) {
+            const chunk = numbers.slice(i, i + ISSUE_STATES_BATCH);
+            let after: string | null = null;
+            // One page holds the whole chunk; the loop is for a Linear that
+            // pages smaller than it was asked to.
+            for (;;) {
+              const data = await graphql(
+                apiKey,
+                `query IssueStates($filter: IssueFilter!, $first: Int!, $after: String) {
+                   issues(filter: $filter, first: $first, after: $after, includeArchived: true) {
+                     nodes { identifier state { type } }
+                     pageInfo { hasNextPage endCursor }
+                   }
+                 }`,
+                {
+                  // Closed issues are archived after a while; they are the
+                  // ones the sync is looking for, hence includeArchived.
+                  filter: { team: { key: { eq: team } }, number: { in: chunk } },
+                  first: ISSUE_STATES_BATCH,
+                  after,
+                },
+              );
+              const issues = data["issues"] as
+                | {
+                    nodes?: { identifier?: string; state?: { type?: string } | null }[];
+                    pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
+                  }
+                | undefined;
+              for (const node of issues?.nodes ?? []) {
+                if (node.identifier) states.set(node.identifier, node.state?.type ?? null);
+              }
+              if (!issues?.pageInfo?.hasNextPage || !issues.pageInfo.endCursor) break;
+              after = issues.pageInfo.endCursor;
+            }
+          }
+        }
+      } catch (err) {
+        log?.error(
+          { err: err instanceof Error ? err.message : String(err), count: identifiers.length },
+          "linear issue_states failed",
+        );
+        return null;
+      }
+      return states;
     },
 
     async issueState(id) {
