@@ -8,7 +8,7 @@ import { EventRemovalSchema } from "../../schemas/events.ts";
 import { UserSummarySchema } from "../../schemas/user.ts";
 import { Problem } from "../../http/problems.ts";
 import { requireCan } from "../../modules/events/organizers.ts";
-import { notifyEventEditorAdded } from "../../modules/notifications/producers.ts";
+import { notifyEventEditorAdded, withdrawEventRsvp } from "../../modules/notifications/producers.ts";
 import { t } from "../../lib/i18n.ts";
 import eventMessages from "../../messages/events.ts";
 
@@ -78,6 +78,7 @@ export async function eventOrganizerRoutes(app: FastifyInstance): Promise<void> 
         }
         if ((await usersRepo.userSummariesByIds(ctx, [userId])).size === 0) throw new Problem("notFound");
         await eventsRepo.removeFromEvent(ctx, { eventId: id, userId, removedById: user.id });
+        await withdrawEventRsvp(ctx, { eventId: id, userIds: [userId] });
       });
     },
   });
