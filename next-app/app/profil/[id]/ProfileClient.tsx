@@ -18,14 +18,9 @@ import { useUpload } from "@/lib/hooks/useUpload";
 import { Avatar } from "@/components/ui/Avatar";
 import { ImageCropper, croppedFile } from "@/components/ImageCropper";
 import { CoverFlow } from "@/components/krea/CoverFlow";
-<<<<<<< HEAD
 import { VerificationBadges } from "@/components/MitidBadge";
 import vn from "@/lib/i18n/messages/verifiedName";
-import { MitidAsk } from "@/components/WelcomePosts";
-=======
-import { VerifiedBadge } from "@/components/MitidBadge";
 import { MitidAsk, TwoStepAsk } from "@/components/WelcomePosts";
->>>>>>> origin/feat/org-accounts-v1
 import { LocationPicker } from "@/components/LocationPicker";
 import { Input } from "@/components/ui/Input";
 import { SignInToSee } from "@/components/SignInToSee";
