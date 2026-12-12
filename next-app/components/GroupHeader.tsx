@@ -49,7 +49,7 @@ import groupReportMessages from "@/lib/i18n/messages/groupReport";
 import groupFollowMessages from "@/lib/i18n/messages/groupFollow";
 import { useFollowGroup } from "@/lib/hooks/useFollowGroup";
 import { isFollowable } from "@/lib/groupFollow";
-import { CountBadge } from "./UnreadMarker";
+import { CountBadge, Dot } from "./UnreadMarker";
 import { VerificationRequirementBanner } from "./interop/VerificationRequirementBanner";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import { CoverChip } from "./CoverButton";
@@ -613,12 +613,18 @@ export function GroupHeader({ group }: { group: Group }) {
                     data-active={chatActive}
                     aria-current={chatActive ? "page" : undefined}
                     aria-label={
-                      groupChat.unread > 0 ? `${t.tabGroupChat}, ${t.groupChatUnread(groupChat.unread)}` : undefined
+                      groupChat.unread > 0
+                        ? `${t.tabGroupChat}, ${t.groupChatUnread(groupChat.unread)}`
+                        : groupChat.fresh
+                          ? `${t.tabGroupChat}, ${t.groupChatNew}`
+                          : undefined
                     }
                     className={tabClass(chatActive)}
                   >
                     <SteadyLabel>{t.tabGroupChat}</SteadyLabel>
                     <CountBadge count={groupChat.unread} />
+                    {/* Something new for a reader without a count: quieter than the pill, and named by the link's label. */}
+                    {groupChat.fresh && <Dot className="size-2 bg-primary" />}
                   </Link>
                 )}
               </Fragment>

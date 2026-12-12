@@ -23,6 +23,7 @@ export default defineMessages({
     membersA11y: (label: string) => `Medlemmer: ${label}`,
     created: (when: string) => `Oprettet ${when}`,
     tab: (key: GroupTab): string => ({ opslag: "Opslag", om: "Om", begivenheder: "Begivenheder", medlemmer: "Medlemmer", medier: "Galleri", dokumenter: "Dokumenter", undergrupper: "Undergrupper", emojis: "Emojis", chat: "Chat" })[key],
+    chatNew: "nye beskeder",
     requestFailed: "Anmodningen kunne ikke sendes",
     joinFailed: "Du kunne ikke blive medlem",
     withdrawTitle: "Træk anmodningen tilbage?",
@@ -172,6 +173,7 @@ export default defineMessages({
     membersA11y: (label) => `Members: ${label}`,
     created: (when) => `Created ${when}`,
     tab: (key) => ({ opslag: "Posts", om: "About", begivenheder: "Events", medlemmer: "Members", medier: "Gallery", dokumenter: "Documents", undergrupper: "Subgroups", emojis: "Emojis", chat: "Chat" })[key],
+    chatNew: "new messages",
     requestFailed: "Couldn't send the request",
     joinFailed: "You couldn't join",
     withdrawTitle: "Withdraw the request?",
@@ -313,6 +315,7 @@ export default defineMessages({
     created: (when) => `Pilersinneqarpoq ${when}`,
     // chat: the old Chat tab's words, unreviewed Greenlandic (OSO-1031).
     tab: (key) => ({ opslag: "Allagarsiussat", om: "Pillugu", begivenheder: "Pisussat", medlemmer: "Ilaasortat", medier: "Assit", dokumenter: "Allakkiat", undergrupper: "Eqimattat ataaniittut", emojis: "Emojit", chat: "Eqimattat oqaloqatigiinnerat" })[key],
+    chatNew: "oqariartuutit nutaat",
     requestFailed: "Qinnuteqaat nassiunneqarsinnaanngilaq",
     joinFailed: "Ilaasortanngorsinnaanngilaq",
     withdrawTitle: "Qinnuteqaat utertinniarpiuk?",

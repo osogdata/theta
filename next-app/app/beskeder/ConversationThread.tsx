@@ -36,6 +36,7 @@ import { useUserMessaging } from "@/lib/hooks/useUserMessaging";
 import { firstName, personName } from "./participants";
 import { useIsDesktop } from "@/lib/hooks/useIsDesktop";
 import m from "@/lib/i18n/messages/dms";
+import { markGroupChatSeen } from "@/lib/groupChatSeen";
 
 const TIMESTAMP_STALE_MS = 5 * 60 * 1000;
 
@@ -587,6 +588,19 @@ export function ConversationThread({
     lastReactionTotalRef.current = myReactionTotal;
     markReadMutate(newestId);
   }, [canMarkRead, newestId, isVisible, hasNewer, myReactionTotal, markReadMutate]);
+
+  /**
+   * A PREVIEW IS SEEN WHERE A SEAT IS READ: a member reading a group's chat
+   * along has no read marker, so the newest message they had in view goes to
+   * this browser's mark (`groupChatSeen`), which takes the Chat tab's dot
+   * away until somebody writes again. On the same terms as the read above:
+   * in view, and the newest held is the newest there is.
+   */
+  const preview = conversation?.preview === true;
+  const newestAt = messages.length > 0 ? messages[messages.length - 1].createdAt : null;
+  useEffect(() => {
+    if (preview && newestAt && isVisible && !hasNewer) markGroupChatSeen(conversationId, newestAt);
+  }, [preview, newestAt, isVisible, hasNewer, conversationId]);
 
   /** Bots that only answer when greeted by name (lib/botAddress.ts). */
   const participants = conversation?.participants;

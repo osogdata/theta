@@ -49,7 +49,12 @@ export function TabRow<K extends string>({
   followsPages = false,
 }: {
   /** `icon` draws beside the words, in the label's colour (the group's Chat tab). */
-  tabs: { key: K; label: string; badge?: number; icon?: (color: string) => ReactNode }[];
+  /**
+   * `dot`, where there is no `badge`: a quiet mark that something is new (the
+   * group's Chat tab, for a member reading along), said aloud as `dotLabel`
+   * after the tab's name.
+   */
+  tabs: { key: K; label: string; badge?: number; dot?: boolean; dotLabel?: string; icon?: (color: string) => ReactNode }[];
   active: K;
   onPick: (key: K) => void;
   fill?: boolean;
@@ -212,6 +217,7 @@ export function TabRow<K extends string>({
                 setLayouts((prev) => (prev[tab.key]?.x === l.x && prev[tab.key]?.width === l.width ? prev : { ...prev, [tab.key]: l }));
               }}
               accessibilityRole="tab"
+              accessibilityLabel={!tab.badge && tab.dot && tab.dotLabel ? `${tab.label}, ${tab.dotLabel}` : undefined}
               accessibilityState={{ selected: on }}
               style={[styles.tab, { paddingHorizontal: PAD + peek }, fill && styles.fill]}
             >
@@ -231,6 +237,7 @@ export function TabRow<K extends string>({
                     </Text>
                   </View>
                 )}
+                {!tab.badge && tab.dot && <View style={[styles.dot, { backgroundColor: t.primary }]} />}
               </View>
             </Pressable>
           );
@@ -276,4 +283,5 @@ const styles = StyleSheet.create({
   fade: { position: "absolute", top: 0, bottom: 0, width: 32 },
   badge: { minWidth: 18, minHeight: 18, paddingHorizontal: 5, borderRadius: 999, alignItems: "center", justifyContent: "center" },
   badgeText: { fontSize: 11, fontWeight: "600" },
+  dot: { width: 8, height: 8, borderRadius: 4 },
 });

@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useFocusEffect, useNavigation, useRouter } from "expo-router";
+import { useFocusEffect, useIsFocused, useNavigation, useRouter } from "expo-router";
 import { createElement, isValidElement, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { FlatList, Pressable, StyleSheet, View } from "react-native";
 
@@ -24,6 +24,8 @@ import { MembersTab } from "../group/MembersTab";
 import { SubGroupsTab } from "../group/SubGroupsTab";
 import { SuspensionNotice } from "../group/SuspensionNotice";
 import { rowTabs, tabsFor, type GroupTab } from "../group/tabs";
+import { useChatSeen } from "../group/chatSeen";
+import { groupChatMark } from "../../../next-app/lib/groupChatMark";
 import { TabList, TabListHost, useRefresh, type TabListSpec, type TabProps } from "../group/ui";
 import { PostCard } from "../post/PostCard";
 import type { Group, UserSummary } from "../post/types";
@@ -118,16 +120,20 @@ function GroupPage({ slug, tab: initialTab }: { slug: string; tab: GroupTab }) {
    * THE GROUP'S OWN CHAT, A TAB RIGHT AFTER OPSLAG (group chat opt-in): the
    * thread itself, drawn here under the group's header. Being in the group
    * never seats you in it: a member who has not joined reads along, with
-   * "Deltag i chatten" where the composer would be. Only a member who has
-   * JOINED gets its unread count on the tab (none when muted), and only theirs
-   * is asked for here — the thread asks for its own when it shows.
+   * "Deltag i chatten" where the composer would be. The tab says what waits
+   * there (`groupChatMark`, as the web's): the unread count for a member who
+   * JOINED and listens, a quiet dot for one who reads along or muted it.
    */
   const member = group?.viewerMembership?.status === "active";
   const groupChat = useGroupChat(slug, member);
   const chatId = groupChat.data?.conversationId ?? 0;
-  const joined = groupChat.data?.joined === true;
-  const { data: chatConversation } = useConversation(joined ? chatId : 0, { refetchMs: 60_000 });
-  const chatUnread = joined && chatConversation && !isMuted(chatConversation) ? chatConversation.unreadCount : 0;
+  // Polled while the group is in front only: a screen kept under another, or
+  // on another tab's stack, would otherwise ask once a minute for good.
+  const focused = useIsFocused();
+  const chatQuery = useConversation(chatId, { refetchMs: focused ? 60_000 : undefined });
+  const chatConversation = chatQuery.data;
+  const chatSeen = useChatSeen(chatId);
+  const chatMark = chatConversation ? groupChatMark(chatConversation, isMuted(chatConversation), chatSeen) : { unread: 0, fresh: false };
   // Only an offered tab shows: a link to a hidden one (or to Undergrupper on a
   // sub-group) lands on the first — Opslag, or Om for a reader who may not see
   // the content.
@@ -174,6 +180,10 @@ function GroupPage({ slug, tab: initialTab }: { slug: string; tab: GroupTab }) {
   const returned = useRef(false);
   const latest = useRef(query);
   latest.current = query;
+  // The chat's tab too: its poll stops out of sight, and a new interval only
+  // starts a timer, so the dot or count would be a minute late on return.
+  const latestChat = useRef({ id: chatId, query: chatQuery });
+  latestChat.current = { id: chatId, query: chatQuery };
   useFocusEffect(
     useCallback(() => {
       if (!returned.current) {
@@ -181,6 +191,7 @@ function GroupPage({ slug, tab: initialTab }: { slug: string; tab: GroupTab }) {
         return;
       }
       void latest.current.refetch();
+      if (latestChat.current.id) void latestChat.current.query.refetch();
     }, []),
   );
 
@@ -222,7 +233,7 @@ function GroupPage({ slug, tab: initialTab }: { slug: string; tab: GroupTab }) {
   const tabRow = (
     <View style={styles.tabRow}>
       <TabRow<GroupTab>
-        tabs={offered.map(({ key }) => ({ key, label: tm.tab(key), ...(key === "chat" ? { badge: chatUnread } : {}) }))}
+        tabs={offered.map(({ key }) => ({ key, label: tm.tab(key), ...(key === "chat" ? { badge: chatMark.unread, dot: chatMark.fresh, dotLabel: tm.chatNew } : {}) }))}
         active={tab}
         onPick={pick}
         memory={rowMemory}
