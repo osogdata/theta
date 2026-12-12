@@ -12,6 +12,7 @@ import {
   accountDefaults,
   deriveSummary,
   draftFrom,
+  GroupFeedSwitch,
   GroupNotificationSettings,
   resolveDraft,
   summaryLabel,
@@ -98,9 +99,15 @@ export const OUTLINE_ICON_BUTTON = `${GROUP_ICON_BUTTON} shrink-0 bg-surface tex
 export function GroupNotificationBell({
   groupId,
   groupSlug,
+  hiddenFromFeed,
+  className,
 }: {
   groupId: number;
   groupSlug: string;
+  /** The member's "Skal gruppen med i dit feed?"; its switch is drawn when given. */
+  hiddenFromFeed?: boolean;
+  /** The button's, e.g. the group card's 44px height beside Medlem and Del. */
+  className?: string;
 }) {
   const t = useT(m);
   const locale = useLocale();
@@ -112,7 +119,7 @@ export function GroupNotificationBell({
   const bellRef = useRef<HTMLButtonElement>(null);
   const panelRef = useDismissable<HTMLDivElement>(popover, () => setOpen(false), { returnFocus: bellRef });
 
-  const { prefs, draft, resolved, defaults, settings } = useGroupNotificationSettings(groupId, groupSlug);
+  const { prefs, draft, resolved, defaults, settings } = useGroupNotificationSettings(groupId, groupSlug, hiddenFromFeed);
 
   /**
    * WHERE THE POPOVER GOES — OSO-761.
@@ -204,7 +211,7 @@ export function GroupNotificationBell({
         // Muted is drawn like its neighbours: the line through the bell says
         // it, in every colour mode. A grey button on a grey fill read as
         // switched off rather than as a setting.
-        className={cn(GROUP_ICON_BUTTON, "bg-surface text-foreground border-border hover:bg-muted")}
+        className={cn(GROUP_ICON_BUTTON, "bg-surface text-foreground border-border hover:bg-muted", className)}
       >
         <BellIcon muted={muted} active={!muted && (resolved.posts || resolved.comments)} />
       </button>
@@ -282,11 +289,11 @@ function BellIcon({ muted, active }: { muted: boolean; active: boolean }) {
 
 /**
  * ONE GROUP'S NOTIFICATION SWITCHES, wherever they are drawn: the bell's
- * popover (channel mode) and the membership menu's "Administrer
- * notifikationer" dialog (OSO-1818). `settings` is the panel's body; the
- * rest is what the bell draws its state from.
+ * popover and the membership menu's "Administrer notifikationer" dialog
+ * (OSO-1818). `settings` is the panel's body; the rest is what the bell
+ * draws its state from. With `hiddenFromFeed`, the feed question too.
  */
-export function useGroupNotificationSettings(groupId: number, groupSlug: string) {
+export function useGroupNotificationSettings(groupId: number, groupSlug: string, hiddenFromFeed?: boolean) {
   const t = useT(m);
   const [pending, setPending] = useState<GroupOverrideDraft | null>(null);
   const { data: prefs } = useNotificationPreferences();
@@ -336,6 +343,11 @@ export function useGroupNotificationSettings(groupId: number, groupSlug: string)
           onChange={save}
           onReset={stored ? reset : undefined}
           idPrefix={`gruppe-${groupId}`}
+          feed={
+            hiddenFromFeed === undefined ? undefined : (
+              <GroupFeedSwitch groupSlug={groupSlug} hidden={hiddenFromFeed} idPrefix={`gruppe-${groupId}`} />
+            )
+          }
         />
       )}
     </>
@@ -348,21 +360,22 @@ export function useGroupNotificationSettings(groupId: number, groupSlug: string)
 
 /**
  * "ADMINISTRER NOTIFIKATIONER" (OSO-1818): the same switches as the bell's,
- * in a dialog opened from the membership menu. The bell left the group card,
- * where people did not find how to stop a group's notifications; the menu
- * now holds everything about your membership.
+ * in a dialog opened from the membership menu, where people looked for how
+ * to stop a group's notifications. The bell is back beside it on the card.
  */
 export function GroupNotificationsDialog({
   groupId,
   groupSlug,
+  hiddenFromFeed,
   onClose,
 }: {
   groupId: number;
   groupSlug: string;
+  hiddenFromFeed?: boolean;
   onClose: () => void;
 }) {
   const t = useT(m);
-  const { body } = useGroupNotificationSettings(groupId, groupSlug);
+  const { body } = useGroupNotificationSettings(groupId, groupSlug, hiddenFromFeed);
   return (
     <Dialog open onClose={onClose} align="top">
       <DialogHeader onClose={onClose}>

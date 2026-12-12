@@ -58,18 +58,14 @@ const da = {
 
   // 3. Inviter folk
   inviteTitle: "Sådan inviterer du folk til din gruppe",
-  inviteIntro:
-    "Det nemmeste er et link, som du sender til dem, du gerne vil have med, eller en QR-kode, de kan scanne med telefonen.",
-  inviteWeb1: "Gå til gruppen, og klik på **Inviter**.",
-  inviteApp1: "Gå til gruppen, og tryk på **Inviter**.",
-  inviteWeb2: "Klik på **Opret link**.",
-  inviteApp2: "Tryk på **Opret link**.",
-  inviteWeb3:
-    "Klik på **Kopiér**, og send linket i en mail, en sms eller hvor du ellers taler med folk. Står de ved siden af dig, så klik på **QR-kode**, og lad dem scanne den.",
-  inviteApp3:
-    "Tryk på **Del link** for at sende det med sms, mail eller en anden app. Står de ved siden af dig, så tryk på **QR-kode**, og lad dem scanne den.",
-  inviteStep4:
-    "Er personen allerede på Theta, kan du også skrive navnet under **Inviter en person**. Du kan også skrive e-mailadressen på en, der ikke er på Theta endnu.",
+  inviteIntro: "Det nemmeste er at sende gruppens link til dem, du gerne vil have med.",
+  inviteWeb1: "Gå til gruppen, og klik på **Del**.",
+  inviteApp1: "Gå til gruppen, og tryk på del-knappen ved siden af klokken.",
+  inviteWeb2: "Klik på **Kopiér link**, og send linket i en mail, en sms eller hvor du ellers taler med folk. Eller klik på **Send som besked** for at sende det til nogen på Theta.",
+  inviteApp2: "Tryk på **Kopiér link**, og send linket med sms, mail eller en anden app. Eller tryk på **Send som besked** for at sende det til nogen på Theta.",
+  inviteWeb3: "Må du invitere, kan du også klikke på **Inviter til gruppen** i samme menu og derefter på **Opret link**. Med det link bliver folk medlem med det samme, også i en privat gruppe. Står de ved siden af dig, så klik på **QR-kode**, og lad dem scanne den.",
+  inviteApp3: "Må du invitere, kan du også trykke på **Inviter til gruppen** i samme menu, derefter på **Opret link** og så på **Del link**. Med det link bliver folk medlem med det samme, også i en privat gruppe. Står de ved siden af dig, så tryk på **QR-kode**, og lad dem scanne den.",
+  inviteStep4: "Vil du invitere en bestemt person, også en, der ikke er på Theta endnu? Det kan administratorerne under **Admin** › **Invitationer** › **Inviter en person**.",
   inviteNote: "I private og skjulte grupper bestemmer administratorerne, hvem der må invitere. Fra start er det kun administratorerne. Det ændres under **Admin** › **Invitationer**.",
 
   // 4. Opret en begivenhed
@@ -183,18 +179,14 @@ const en: typeof da = {
   createStep6: "Afterwards Theta shows you how to invite people. See also [How to invite people](#inviter).",
 
   inviteTitle: "How to invite people to your group",
-  inviteIntro:
-    "The easiest way is a link that you send to the people you want, or a QR code they can scan with their phone.",
-  inviteWeb1: "Go to the group and click **Invite**.",
-  inviteApp1: "Go to the group and tap **Invite**.",
-  inviteWeb2: "Click **Create link**.",
-  inviteApp2: "Tap **Create link**.",
-  inviteWeb3:
-    "Click **Copy** and send the link by email, text message or wherever you talk to people. If they are next to you, click **QR code** and let them scan it.",
-  inviteApp3:
-    "Tap **Share link** to send it by text message, email or another app. If they are next to you, tap **QR code** and let them scan it.",
-  inviteStep4:
-    "If the person is already on Theta, you can also type their name under **Invite someone**. You can also type the email address of someone who isn't on Theta yet.",
+  inviteIntro: "The easiest way is to send the group's link to the people you want.",
+  inviteWeb1: "Go to the group and click **Share**.",
+  inviteApp1: "Go to the group and tap the share button beside the bell.",
+  inviteWeb2: "Click **Copy link** and send the link by email, text message or wherever you talk to people. Or click **Send as a message** to send it to someone on Theta.",
+  inviteApp2: "Tap **Copy link** and send the link by text message, email or another app. Or tap **Send as a message** to send it to someone on Theta.",
+  inviteWeb3: "If you may invite, you can also click **Invite to the group** in the same menu and then **Create link**. With that link people join straight away, even in a private group. If they are next to you, click **QR code** and let them scan it.",
+  inviteApp3: "If you may invite, you can also tap **Invite to the group** in the same menu, then **Create link** and then **Share link**. With that link people join straight away, even in a private group. If they are next to you, tap **QR code** and let them scan it.",
+  inviteStep4: "Want to invite a particular person, even someone not on Theta yet? Admins can under **Admin** › **Invitations** › **Invite someone**.",
   inviteNote: "In private and hidden groups the admins decide who may invite. At first only the admins can. It can be changed under **Admin** › **Invitations**.",
 
   eventTitle: "How to create an event",
@@ -309,17 +301,14 @@ const kl: typeof da = {
   createStep6: "Kingorna Theta-p inunnik qanoq qaaqqusisinnaanerit takutissavaa. Aamma takuuk [Inunnik qanoq qaaqqusisinnaavit](#inviter).",
 
   inviteTitle: "Eqimattannut inunnik qanoq qaaqqusisinnaavit",
-  inviteIntro:
-    "Oqinnerpaavoq linki, ilagerusutannut nassiussallugu, imaluunniit QR-kodi, oqarasuaammikkut scannerisinnaasaat.",
-  inviteWeb1: "Eqimattamut ikaarit, **Inviter** tooruk.",
-  inviteApp1: "Eqimattamut ikaarit, **Inviter** tooruk.",
-  inviteWeb2: "**Linkimik pilersitsigit** tooruk.",
-  inviteApp2: "**Linkimik pilersitsigit** tooruk.",
-  inviteWeb3:
-    "**Assiliuk** tooruk, linkilu e-mailikkut, sms-ikkut imaluunniit oqaloqatigiiffissinni nassiuguk. Saniatsinniippata **QR-kodi** tooruk scannerisitsillugillu.",
-  inviteApp3:
-    "**Linki siammaruk** tooruk sms-ikkut, e-mailikkut app-imilluunniit allamit nassiussallugu. Saniatsinniippata **QR-kodi** tooruk scannerisitsillugillu.",
-  inviteStep4: "Inuk Theta-mi peqareersimappat aamma aqqa **Inummik qaaqqusigit** ataani allassinnaavat. Aamma Theta-mi suli peqanngitsup e-mailiata najugaa allassinnaavat.",
+  inviteIntro: "Det nemmeste er at sende gruppens link til dem, du gerne vil have med.",
+  inviteWeb1: "Gå til gruppen, og klik på **Del**.",
+  inviteApp1: "Gå til gruppen, og tryk på del-knappen ved siden af klokken.",
+  inviteWeb2: "Klik på **Kopiér link**, og send linket i en mail, en sms eller hvor du ellers taler med folk. Eller klik på **Send som besked** for at sende det til nogen på Theta.",
+  inviteApp2: "Tryk på **Kopiér link**, og send linket med sms, mail eller en anden app. Eller tryk på **Send som besked** for at sende det til nogen på Theta.",
+  inviteWeb3: "Må du invitere, kan du også klikke på **Inviter til gruppen** i samme menu og derefter på **Opret link**. Med det link bliver folk medlem med det samme, også i en privat gruppe. Står de ved siden af dig, så klik på **QR-kode**, og lad dem scanne den.",
+  inviteApp3: "Må du invitere, kan du også trykke på **Inviter til gruppen** i samme menu, derefter på **Opret link** og så på **Del link**. Med det link bliver folk medlem med det samme, også i en privat gruppe. Står de ved siden af dig, så tryk på **QR-kode**, og lad dem scanne den.",
+  inviteStep4: "Vil du invitere en bestemt person, også en, der ikke er på Theta endnu? Det kan administratorerne under **Admin** › **Invitationer** › **Inviter en person**.",
   inviteNote: "Eqimattani matoqqasuni isertorsimasunilu aqutsisut kikkut qaaqqusisinnaanersut aalajangertarpaat. Aallaqqaammut aqutsisut kisimik. **Aqutsineq** › **Qaaqqusissutit** ataani allanngortinneqarsinnaavoq.",
 
   eventTitle: "Pisussamik qanoq pilersitsisinnaavit",

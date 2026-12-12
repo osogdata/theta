@@ -197,7 +197,7 @@ export const users = pgTable(
     welcomedAt: ts(),
     /**
      * "Ikke nu" on the offer to turn on totrinsbekræftelse after sign-in
-     * (drizzle/0205): how often, and when last. `Me.twoStepOffer` shows it
+     * (drizzle/0208): how often, and when last. `Me.twoStepOffer` shows it
      * again 30 days after the first, never after the second.
      */
     twoStepOfferDismissals: smallint().notNull().default(0),
@@ -313,7 +313,7 @@ export const sessions = pgTable(
     twoStepAt: ts(),
     /**
      * When this session last gave the account's proof (password or mailed
-     * code) to turn two-step on (drizzle/0205). Within 15 minutes of it, or
+     * code) to turn two-step on (drizzle/0208). Within 15 minutes of it, or
      * of signing in, the setup asks no proof again. Written only by an
      * accepted proof on the setup routes.
      */

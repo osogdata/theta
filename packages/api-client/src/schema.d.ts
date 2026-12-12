@@ -17186,7 +17186,7 @@ export interface paths {
         };
         /**
          * Gruppens medlemmer — og, for moderatorer, køerne.
-         * @description SIGNED-IN ONLY, public group or not (OSO-695): anonymous is `401` before the group is resolved. Admins first, then moderators, then members; inside each, cursor-paged on `(joinedAt DESC NULLS LAST, id DESC)`. Under `?sort=avatarFirst` a has-no-picture flag leads instead of the role. `?status=` anything but `active` is MODERATOR-gated and answers `404` for everyone below that — byte-identical to a group that does not exist (D7). `applicationAnswers` is ADMIN-gated separately and is `null` for everyone else: a queue you can act on and a form somebody filled in about themselves are different disclosures (SG1). `?includeInherited=true` prepends the parent group's admins on the FIRST page only. The group's bot is left out unless `?bots=include` or `?bots=only` asks for it, so the list is the set `memberCount` counts.
+         * @description SIGNED-IN ONLY, public group or not (OSO-695): anonymous is `401` before the group is resolved. Admins first, then moderators, then members; inside each, cursor-paged on `(joinedAt DESC NULLS LAST, id DESC)`. Under `?sort=avatarFirst` a has-no-picture flag leads instead of the role. `?status=` anything but `active` is MODERATOR-gated and answers `404` for everyone below that — byte-identical to a group that does not exist (D7). `applicationAnswers` is ADMIN-gated separately and is `null` for everyone else: a queue you can act on and a form somebody filled in about themselves are different disclosures (SG1). `?includeInherited=true` prepends the parent group's admins on the FIRST page only. The group's bot is left out unless `?bots=include` or `?bots=only` asks for it, so the list is the set `memberCount` counts. Below the group's moderators (and platform staff): `joinedAt` is null on every row but the viewer's own; a viewer who is not a member gets the first 20 rows and no next page (`?role=admin|moderator` is whole), and a `cursor` from them is `404`; and member-list rows count against 2,000 people a day per account (a first page of 8 or fewer without `q` is not counted), `429` past it.
          */
         get: {
             parameters: {
@@ -18021,7 +18021,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Mine indstillinger for gruppen: favorit, flag-notifikationer, besøgt, velkomsthilsen.
+         * Mine indstillinger for gruppen: favorit, i mit feed, flag-notifikationer, besøgt, velkomsthilsen.
          * @description Three legacy verbs merge here (§2.14): `PUT …/favourite` (a TOGGLE with no body — two tabs toggling twice left it in whichever state the race decided), `GET …/moderation/notify` and `PUT …/moderation/notify`. ONE conditional UPDATE with `status = 'active'` in the WHERE clause (quirk SG6/S4), so a pending applicant, a banned member and an inherited parent admin with no row of their own all get `404`. `hasVisited: true` is what CLEARS THE UNREAD BADGE — §1.6 forbids a GET with side effects, so the stamp the old by-slug read did on the way past is an explicit act here. `welcomeDismissed: true` closes the group's welcome greeting, which is what turns `Group.viewerMembership.showWelcome` false; there is no verb that opens it again.
          */
         patch: {
@@ -54165,6 +54165,7 @@ export interface components {
         };
         UpdateMembershipBodyInput: {
             isFavourite?: boolean;
+            hiddenFromFeed?: boolean;
             notifyOnFlags?: boolean;
             /** @constant */
             hasVisited?: true;
@@ -54858,6 +54859,7 @@ export interface components {
             /** @constant */
             isInherited?: true;
             isFavourite: boolean;
+            hiddenFromFeed?: boolean;
             showWelcome: boolean;
             suspendedUntil: string | null;
             suspensionReason: string | null;
