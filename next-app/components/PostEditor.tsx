@@ -2,7 +2,8 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { RichTextInput, BORDERLESS_EDITOR_RING, type RichTextInputHandle } from "./RichTextInput";
+import { RichTextInput, type RichTextInputHandle } from "./RichTextInput";
+import { BORDERLESS_EDITOR_RING } from "./editorRing";
 import { EmojiPicker } from "./EmojiPicker";
 import { AttachmentTray, AddAttachmentButton } from "./AttachmentTray";
 import { Dialog, DialogHeader, DialogTitle } from "./ui/Dialog";

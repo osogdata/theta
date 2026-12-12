@@ -1,7 +1,8 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { BORDERLESS_EDITOR_RING, RichTextInput, type RichTextInputHandle } from "@/components/RichTextInput";
+import { RichTextInput, type RichTextInputHandle } from "@/components/RichTextInput";
+import { BORDERLESS_EDITOR_RING } from "@/components/editorRing";
 import { AddAttachmentButton, AttachmentTray } from "@/components/AttachmentTray";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
