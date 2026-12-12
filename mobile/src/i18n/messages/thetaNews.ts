@@ -19,6 +19,9 @@ export default defineMessages({
     pushOn: "Notifikation ved nyt er slået til",
     pushOff: "Notifikation ved nyt er slået fra",
     pushSwitch: "Notifikation ved nyt",
+    /** Push is on, but this phone does not let Theta show notifications. */
+    pushBlocked: "Telefonen viser ikke notifikationer fra Theta. Slå dem til i telefonens indstillinger.",
+    ok: "OK",
     feedSwitch: "Vis i mit feed",
     /** The link to the changelog at the bottom of the blog, and that page's title. */
     allChanges: "Alle ændringer",
@@ -36,6 +39,8 @@ export default defineMessages({
     pushOn: "Notifications for new posts are on",
     pushOff: "Notifications for new posts are off",
     pushSwitch: "Notify me of new posts",
+    pushBlocked: "This phone does not show notifications from Theta. Turn them on in the phone's settings.",
+    ok: "OK",
     feedSwitch: "Show in my feed",
     allChanges: "All changes",
     commentsClosed: "Comments are closed",
@@ -52,11 +57,13 @@ export default defineMessages({
     pushOn: "Nutaamik nalunaarut ikkussaavoq",
     pushOff: "Nutaamik nalunaarut ikkussaanngilaq",
     pushSwitch: "Nutaamik nalunaarut",
+    pushBlocked: "Oqarasuaatit Theta-mit nalunaarutinik takutitsinngilaq. Oqarasuaatit inissiisarfiini ikkussikkit.",
+    ok: "OK",
     feedSwitch: "Feedimni takutiguk",
     allChanges: "Allannguutit tamarmik",
     commentsClosed: "Oqaaseqaatit matoqqapput",
     empty: "Suli nutaarsiassaqanngilaq.",
     scheduled: (when) => `Pilersaarutaavoq ${when}`,
   },
-  klPending: ["title", "pushQuestion", "yes", "no", "pushOn", "pushOff", "pushSwitch", "feedSwitch", "allChanges", "commentsClosed", "empty", "scheduled"],
+  klPending: ["title", "pushQuestion", "yes", "no", "pushOn", "pushOff", "pushSwitch", "pushBlocked", "feedSwitch", "allChanges", "commentsClosed", "empty", "scheduled"],
 });
