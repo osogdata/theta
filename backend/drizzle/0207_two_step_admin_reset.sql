@@ -4,11 +4,11 @@
 --
 -- After a video meeting with photo ID, an admin presses "Nulstil
 -- totrinsbekræftelse" on the member in /admin: every factor and recovery code
--- goes. The rows' policies (0203) let only the account itself delete them,
+-- goes. The rows' policies (0206) let only the account itself delete them,
 -- and the delete must commit together with the security event, whose policy
 -- wants the ADMIN as its actor. So one SECURITY DEFINER that checks the caller
 -- itself: `app_is_platform_admin()`, which already answers false for a staff
--- session without recent two-step (the mask in 0203). Never the admin's own
+-- session without recent two-step (the mask in 0206). Never the admin's own
 -- account (their settings do that, with their own proof). Answers how many
 -- factors were deleted; an account with none is left exactly as it was.
 --

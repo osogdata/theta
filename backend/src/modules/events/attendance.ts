@@ -10,6 +10,7 @@ import {
   notifyEventAttendanceDecided,
   notifyEventAttendanceRequested,
   withdrawEventAttendanceRequested,
+  withdrawEventRsvp,
 } from "../notifications/producers.ts";
 
 /**
@@ -113,6 +114,8 @@ export async function decideAttendance(
     message: input.message,
   });
   await withdrawEventAttendanceRequested(ctx, { eventId: input.eventId, requesterIds: userIds });
+  // A declined attendee who was going is no longer "deltager" either.
+  await withdrawEventRsvp(ctx, { eventId: input.eventId, userIds });
   return { approved: 0, declined: targets.length };
 }
 
