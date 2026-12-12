@@ -47,7 +47,7 @@ const b64 = (value: unknown): string => Buffer.from(JSON.stringify(value)).toStr
 function idToken(sub: string): string {
   const head = b64({ alg: "RS256", typ: "JWT", kid: KID });
   const now = Math.floor(Date.now() / 1000);
-  const body = b64({ iss: `https://${DOMAIN}`, aud: CLIENT_ID, sub, exp: now + 300, iat: now });
+  const body = b64({ iss: `https://${DOMAIN}`, aud: CLIENT_ID, sub, birthdate: "1980-01-01", exp: now + 300, iat: now });
   const signer = createSign("RSA-SHA256");
   signer.update(`${head}.${body}`);
   signer.end();
@@ -365,8 +365,16 @@ describe("barred identities (drizzle/0187)", () => {
     const comeback = await createUser();
     expect((await verifyWithMitid(comeback.id, sub)).statusCode).toBe(403);
 
-    // Once the suspension's end has passed, the identity is free again.
+    // Once the suspension's end has passed, the ban no longer bars it, but a
+    // MitID never moves (drizzle/0201): the deleted account still holds it
+    // until the nightly purge forgets it, 30 days on.
     await admin`UPDATE banned_identities SET until = now() - interval '1 minute' WHERE hash = ${mitidHash(sub)}`;
+    const held = await verifyWithMitid(comeback.id, sub);
+    expect(held.statusCode, held.body).toBe(409);
+    expect(JSON.parse(held.body).error.code).toBe("cprAlreadyBound");
+
+    // Purged: free for the new account.
+    await admin`DELETE FROM mitid_bindings WHERE cpr_hash = ${mitidHash(sub)}`;
     const res = await verifyWithMitid(comeback.id, sub);
     expect(res.statusCode, res.body).toBe(201);
   });

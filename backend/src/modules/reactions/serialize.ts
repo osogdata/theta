@@ -59,6 +59,7 @@ export function serializeCustomEmoji(
             avatarUploadId: row.createdByAvatarUploadId,
             // A bot never creates a custom emoji in v1.
             isBot: false,
+            nameVerified: row.createdByNameVerified ?? false,
           }),
     createdAt: row.createdAt.toISOString(),
     can: customEmojiCapabilities({ createdById: row.createdById }, viewer),

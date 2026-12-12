@@ -16,6 +16,7 @@ import { useLogout } from "@/lib/hooks/useLogout";
 import { Button } from "@/components/ui/Button";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { SignupPrivacyNote } from "@/components/SignupPrivacyNote";
+import { AdultCheckbox } from "@/components/AdultCheckbox";
 import { useSignupDraft } from "@/lib/hooks/useSignupDraft";
 import { Input } from "@/components/ui/Input";
 import { Field } from "@/components/ui/Field";
@@ -145,6 +146,7 @@ function SignupForm() {
   const { value: lastName, setValue: setLastName } = draft.lastName;
   const { value: email, setValue: setEmail } = draft.email;
   const [password, setPassword] = useState("");
+  const [adult, setAdult] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   /** The field the server's refusal is about ("email" when the address is taken): the error goes under it. */
@@ -243,6 +245,8 @@ function SignupForm() {
     // sessionStorage is only there once mounted (the server drew the form): no non-effect form of this.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setRequestKey(pending.requestKey);
+    // The box was ticked to reach the code step; Send igen must not ask again.
+    setAdult(true);
     setSentAt(pending.sentAt);
     setNow(Date.now());
     if (window.history.state?.signupStep !== "code") {
@@ -313,6 +317,7 @@ function SignupForm() {
         lastName,
         email,
         password,
+        confirmedAdult: true,
         ...(requestKey ? { request: requestKey } : {}),
       });
       // eslint-disable-next-line react-hooks/purity -- runs from a submit or a press, never during render
@@ -429,6 +434,7 @@ function SignupForm() {
         lastName,
         email: effectiveEmail,
         password,
+        confirmedAdult: true,
         ...(inviteToken ? { inviteToken } : {}),
       });
 
@@ -680,6 +686,7 @@ function SignupForm() {
                 />
               )}
             </Field>
+            <AdultCheckbox checked={adult} onChange={setAdult} />
 
             {error && !onAField && (
               <p role="alert" className={errorClass}>

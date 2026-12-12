@@ -1509,7 +1509,7 @@ describe("GET /api/v1/search — comments (OSO-1583)", () => {
       resultType: "post", id: 7, rank: "0.3", sortAt: "", title: "uuid-title", bodyHtml: "<p>Tak for kaffe</p>",
       groupId: 2, groupName: "Naboer", privacyLevel: null, startsAt: null, isPrivate: null,
       createdAt: "2026-11-24T10:00:00Z", authorId: null, authorName: null, authorAvatarUploadId: null,
-      authorIsBot: null, isAnonymous: false, coverImageId: null, memberCount: null,
+      authorIsBot: null, authorNameVerified: null, isAnonymous: false, coverImageId: null, memberCount: null,
       rootPostId: 3, rootBodyHtml: "<p>Et opslag</p>",
     } satisfies discoveryRepo.SearchHitRow;
     const extras = { snippets: new Map(), eventGroups: new Map(), publicUploads: new Set<number>(), sharedGroups: new Map() };

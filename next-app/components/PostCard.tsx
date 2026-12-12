@@ -16,6 +16,7 @@ import { HiddenChip } from "./HiddenChip";
 import { EventFeedCard } from "./EventFeedCard";
 import { GroupTab } from "./GroupTab";
 import { BotBadge } from "./BotBadge";
+import { NameBadge } from "./NameBadge";
 import { BotTranscriptButton } from "./BotTranscriptButton";
 import { TimeAgo, EditedLabel } from "./TimeAgo";
 import { ReactionChips } from "./ReactionChips";
@@ -1249,6 +1250,9 @@ function PostCardBody({
                   </span>
                 )}
               </ProfileHoverCard>
+            )}
+            {!isOwnAnon && !isHiddenAnon && !isRevealedAnon && !byApp && (
+              <NameBadge nameVerified={post.author?.nameVerified} className="-ml-1" />
             )}
             {post.author?.isBot && !byApp && (
               <>

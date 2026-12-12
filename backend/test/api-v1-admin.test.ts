@@ -3686,7 +3686,16 @@ describe("admin — per-user experiment grants", () => {
       invitedCount: 0,
       reviewAccount: false,
       dmStrangersRevoked: false,
-      verification: { mitIdVerifiedAt: null, theta: null, request: null },
+      verification: {
+        mitIdVerifiedAt: null,
+        theta: null,
+        request: null,
+        verifiedName: null,
+        nameChangesLeft: 1,
+        mitidBanned: false,
+        mitidReleasable: false,
+        supportLog: [],
+      },
       siteAdmin: false,
       suspension: null,
     });

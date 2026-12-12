@@ -193,7 +193,7 @@ describe("GET /api/v1/groups/{ref}/emojis", () => {
     expect(one.uploadId).toBe(second.uploadId);
     expect(one.url).toContain(String(second.uploadId));
     // QR10 collapses: ONE user stanza, and no `username` anywhere (O-21).
-    expect(Object.keys(one.createdBy).sort()).toEqual(["avatar", "id", "isBot", "name"]);
+    expect(Object.keys(one.createdBy).sort()).toEqual(["avatar", "id", "isBot", "name", "nameVerified"]);
     expect(one.createdBy.id).toBe(member.id);
   });
 

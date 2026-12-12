@@ -7,7 +7,7 @@ import { chargeAuthAttempt } from "../../auth/rate-limit.ts";
 import { bodyToken, startSession } from "../../auth/session.ts";
 import { hashToken } from "../../auth/tokens.ts";
 import { expandInviteToken, isCopiedInviteToken } from "../../modules/auth/tokens.ts";
-import { ANONYMOUS, authRepo, bannedIdentitiesRepo, identityVerificationRepo, personalInvitesRepo, usersRepo, withData, type DataContext } from "../../data/index.ts";
+import { authRepo, bannedIdentitiesRepo, identityVerificationRepo, personalInvitesRepo, sessionsRepo, supportActionsRepo, usersRepo, verifiedNamesRepo, type DataContext } from "../../data/index.ts";
 import { activateOrHoldLinkJoins } from "../../modules/verification/held.ts";
 import {
   completeHeld,
@@ -29,8 +29,9 @@ import {
   MITID_RESUME_PATH,
   newAppState,
 } from "../../modules/auth/mitid-app-flow.ts";
-import { buildGroupLinkActivationEmail, buildMitidMovedEmail, mailedInTx, sendEmail, type ComposedEmail } from "../../modules/mail/index.ts";
-import { maskEmail, openTakeover, sealTakeover } from "../../modules/auth/mitid-takeover.ts";
+import { buildGroupLinkActivationEmail, mailedInTx } from "../../modules/mail/index.ts";
+import { openVerifiedName, sealVerifiedName } from "../../modules/auth/verified-name-token.ts";
+import { isAdultByBirthdate } from "../../modules/auth/age.ts";
 import { appUrl } from "../../modules/mail/templates.ts";
 import { userSummary } from "../../modules/users/serialize.ts";
 import {
@@ -40,20 +41,26 @@ import {
   ActivationStatusSchema,
   AuthenticatedSessionSchema,
   IdentityVerificationBodySchema,
+  VerifyIdentityBodySchema,
+  VerifyIdentityAppFlowCompleteBodySchema,
   IdentityVerificationSchema,
+  LoginLinkRedeemBodySchema,
   MitidAppFlowCompleteBodySchema,
-  MitidTakeoverBodySchema,
   MitidAppFlowSchema,
   RegistrationBodySchema,
   RegistrationSchema,
 } from "../../schemas/auth.ts";
+import { NameUndoneSchema, VerifiedNameOfferSchema, VerifiedNamePickBodySchema, VerifiedNameSchema } from "../../schemas/verified-names.ts";
+import { mailNameUndo } from "../../modules/users/name-undo.ts";
 import { reportError } from "../../sentry.ts";
 import { resendActivation } from "./invite-links.ts";
 import { landingPath } from "./login-codes.ts";
 import { authenticatedSession } from "./sessions.ts";
 import { announceAfterSignup, joinParentChain } from "../../modules/groups/parent-chain.ts";
-import { currentLocale, t, withLocale } from "../../lib/i18n.ts";
+import { currentLocale, t } from "../../lib/i18n.ts";
+import userMessages from "../../messages/users.ts";
 import authMessages from "../../messages/auth.ts";
+import { isValidPick, legalNameChanged, legalNameWords, normaliseLegalName } from "../../modules/users/legal-name.ts";
 
 type MitidConfig = ReturnType<typeof requireMitidConfig>;
 
@@ -308,7 +315,7 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
             ),
           );
           return {
-            user: userSummary({ id: pending.id, name, avatarUploadId: null, isBot: false }),
+            user: userSummary({ id: pending.id, name, avatarUploadId: null, isBot: false, nameVerified: false }),
             session: null,
             requiresActivation: true,
             parentJoins: [],
@@ -364,8 +371,8 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
 
         const started = await startSession(ctx, reply, request, user.id);
         return {
-          // A brand-new signup — never a bot (bots have no signup flow).
-          user: userSummary({ id: user.id, name, avatarUploadId: null, isBot: false }),
+          // A brand-new signup: never a bot (bots have no signup flow), no confirmed name yet.
+          user: userSummary({ id: user.id, name, avatarUploadId: null, isBot: false, nameVerified: false }),
           session: {
             sessionId: started.sessionId,
             ...bodyToken(request, started),
@@ -689,12 +696,18 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       "THE CPR IS NEVER STORED — what is stored is HMAC-SHA256(secret, sub), " +
       "so the uniqueness constraint that stops one identity backing two " +
       "accounts works without the service ever holding the identifier. " +
-      "An identity already bound to SOMEBODY ELSE is `409 cprAlreadyBound`; " +
+      "An identity already bound to SOMEBODY ELSE, or kept for an account " +
+      "that deleted itself in the last 30 days, is `409 cprAlreadyBound`: a " +
+      "MitID never moves between accounts (drizzle/0201), only support frees " +
+      "one. " +
       "re-verifying an identity already bound to YOU succeeds, because a " +
       "phone retrying a request it never saw the answer to must not be told " +
       "it failed. D5 killed the machine-code error body the legacy endpoint " +
-      "had (quirk A5) — every endpoint has codes now.",
-    schema: { body: IdentityVerificationBodySchema },
+      "had (quirk A5) — every endpoint has codes now. With `withName` " +
+      "(\"Verificér med navn\"), the same token's `name` comes back as " +
+      "`nameOffer` for `PUT /me/verified-name`, so one MitID does both; " +
+      "nothing of it is stored here.",
+    schema: { body: VerifyIdentityBodySchema },
     response: { data: IdentityVerificationSchema },
     handler: async (request) => {
       const viewer = request.optionalUser();
@@ -704,8 +717,10 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       // see `requireMitidConfig`.
       const cfg = requireMitidConfig(request.id);
 
-      const verifiedAt = await verifyAndBind(request, viewer.id, cfg, request.body.idToken);
-      return ok({ verifiedAt, completed: await afterVerified(request, viewer.id) });
+      const { verifiedAt, nameOffer } = await verifyAndBind(request, viewer.id, cfg, request.body.idToken, {
+        withName: request.body.withName === true,
+      });
+      return ok({ verifiedAt, completed: await afterVerified(request, viewer.id), nameOffer });
     },
   });
 
@@ -768,169 +783,234 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       "expired (15 minutes) or future state, a refused exchange, an invalid " +
       "token and a wrong nonce are all `422 validationFailed`; an identity " +
       "bound to somebody else is `409 cprAlreadyBound`.",
-    schema: { body: MitidAppFlowCompleteBodySchema },
+    schema: { body: VerifyIdentityAppFlowCompleteBodySchema },
     response: { data: IdentityVerificationSchema },
     handler: async (request) => {
       const viewer = request.optionalUser();
       if (!viewer) throw new Problem("unauthenticated");
       const cfg = requireMitidConfig(request.id);
       const attempt = chargeAuthAttempt(request, "mitidAppFlow", String(viewer.id));
-      const { code, state } = request.body;
-      const freshness = checkAppState(state);
-      if (freshness === "expired") {
-        throw new Problem("validationFailed", {
-          message: t(authMessages).mitidFlowExpired,
-        });
-      }
-      if (freshness === "unrecognised") {
-        // We never mint a state like this: an app or contract bug.
-        reportError(new Error("MitID app flow: unrecognised state"), {
-          requestId: request.id,
-          where: "mitid-app-state",
-        });
-        throw new Problem("validationFailed", {
-          message: t(authMessages).mitidFlowUnrecognised,
-        });
-      }
-
-      const derive = (kind: "verifier" | "nonce") =>
-        deriveAppSecret(cfg.cprHmacSecret, kind, viewer.id, state);
-      let idToken: string | null = null;
-      try {
-        idToken = await exchangeAppCode({
-          domain: cfg.domain,
-          clientId: cfg.clientId,
-          redirectUri: appUrl("/verificer"),
-          code,
-          verifier: derive("verifier"),
-        });
-      } catch (error) {
-        // Idura unreachable or broken, not the member's doing: reported, and
-        // still the member's "try again" rather than a 500.
-        reportError(error, { requestId: request.id, where: "mitid-token-exchange" });
-      }
-      if (!idToken) {
-        throw new Problem("validationFailed", {
-          message: t(authMessages).mitidUnverifiable,
-        });
-      }
-
-      const verifiedAt = await verifyAndBind(request, viewer.id, cfg, idToken, derive("nonce"));
+      const { idToken, nonce } = await appFlowIdToken(request, cfg, viewer.id, request.body);
+      const { verifiedAt, nameOffer } = await verifyAndBind(request, viewer.id, cfg, idToken, {
+        nonce,
+        withName: request.body.withName === true,
+      });
       attempt.succeeded();
-      return ok({ verifiedAt, completed: await afterVerified(request, viewer.id) });
+      return ok({ verifiedAt, completed: await afterVerified(request, viewer.id), nameOffer });
     },
   });
 
+  /* #11c "Navn bekræftet" (drizzle/0199): MitID's legal name, picked from */
+
   defineRoute(app, {
-    method: "DELETE",
-    url: "/me/identity-verification",
-    unverified: "allowed",
+    method: "POST",
+    url: "/me/verified-name/mitid",
     visibility: AUTHENTICATED,
-    summary: "Fjern din MitID-verificering.",
+    status: 201,
+    summary: "Hent dit navn fra MitID til Bekræftet navn.",
     description:
-      "Clears `verified_at`, the CPR HMAC and the MitID uuid on the CALLER'S " +
-      "OWN profile, which releases the identity so it can be verified again " +
-      "— here or on another account. There is no admin variant (OSO-566): " +
-      "one account may only ever unbind itself. Idempotent — an account that " +
-      "was never verified gets the same 204, because 'this identity is not " +
-      "bound to me' is the state the caller asked for either way.",
-    response: { noContent: true },
+      "Verifies the id token as `POST /me/identity-verification` does, and " +
+      "requires that it is the identity THIS account is verified with. " +
+      "Answers the words of MitID's `name` and a sealed ten-minute token " +
+      "carrying it for `PUT /me/verified-name`. Also while the confirmed " +
+      "name is on (\"Har du skiftet navn?\"): `sameLegalName` says whether " +
+      "MitID's name is the one it already stands on. Nothing is stored here.",
+    schema: { body: IdentityVerificationBodySchema },
+    response: { data: VerifiedNameOfferSchema },
     handler: async (request) => {
       const viewer = request.optionalUser();
       if (!viewer) throw new Problem("unauthenticated");
-
-      /**
-       * NO `requireMitidConfig` HERE, and that is the point of the operation.
-       * OSO-567 makes POST answer `422 integrationNotConfigured` when IDURA_*
-       * is absent — which is exactly the situation this endpoint was asked
-       * for: MitID was down in production after the cutover and nobody could
-       * reset themselves to retry. Removing a binding needs no broker; it is
-       * three columns on a row the caller owns.
-       */
-      await request.data((ctx) => authRepo.clearMitidVerification(ctx, viewer.id));
+      const cfg = requireMitidConfig(request.id);
+      return ok(await verifiedNameOffer(request, viewer.id, cfg, request.body.idToken));
     },
   });
 
   defineRoute(app, {
     method: "POST",
-    url: "/me/identity-verification/takeover",
-    unverified: "allowed",
+    url: "/me/verified-name/app-flow/complete",
     visibility: AUTHENTICATED,
     status: 201,
-    summary: "Flyt din MitID-verificering til denne konto.",
+    summary: "Hent dit navn fra MitID til Bekræftet navn, fra appen.",
     description:
-      "OSO-1606. Redeems the `takeover.token` a `409 cprAlreadyBound` from " +
-      "the two MitID routes carried: the caller proved, minutes ago, that " +
-      "they hold the MitID that verifies another account. That account " +
-      "loses its verification and is mailed about it; the caller's is " +
-      "verified, exactly as `POST /me/identity-verification` leaves it. A " +
-      "token that is not ours, is another account's or is older than ten " +
-      "minutes is `422 validationFailed`. `409 cprAlreadyBound`, with no " +
-      "offer, when the identity has moved to a third account since, or the " +
-      "account that holds it is suspended.",
-    schema: { body: MitidTakeoverBodySchema },
-    response: { data: IdentityVerificationSchema },
+      "The app's variant of `POST /me/verified-name/mitid`: the flow is " +
+      "started by `POST /me/identity-verification/app-flow`, and the code " +
+      "and state come back here instead of to its `/complete`.",
+    schema: { body: MitidAppFlowCompleteBodySchema },
+    response: { data: VerifiedNameOfferSchema },
     handler: async (request) => {
       const viewer = request.optionalUser();
       if (!viewer) throw new Problem("unauthenticated");
       const cfg = requireMitidConfig(request.id);
       const attempt = chargeAuthAttempt(request, "mitidAppFlow", String(viewer.id));
-
-      const claim = openTakeover(cfg.cprHmacSecret, request.body.token);
-      if (!claim || claim.userId !== viewer.id) {
-        throw new Problem("validationFailed", { message: t(authMessages).mitidFlowExpired });
-      }
-
-      /**
-       * WITH NO VIEWER, because one of the two rows is somebody else's: the
-       * `user_profiles_update` policy lets an account write only its own.
-       * The token is what authorises it, and both writes are one transaction,
-       * so the identity is never on two accounts or on none.
-       */
-      const moved = await withData(ANONYMOUS, async (ctx) => {
-        await refuseBannedIdentity(ctx, claim.cprHash);
-        const owner = await authRepo.findUserIdByCprHash(ctx, claim.cprHash);
-        let notice: ComposedEmail | null = null;
-        if (owner != null && owner !== viewer.id) {
-          const holder = await authRepo.findMitidHolder(ctx, owner);
-          // Suspended or deleted since the offer: not movable, as no offer would be made now.
-          if (owner !== claim.ownerId || !holder?.movable) throw new Problem("cprAlreadyBound");
-          await authRepo.clearMitidVerification(ctx, owner);
-          notice = withLocale(holder.locale, () => buildMitidMovedEmail({ to: holder.email }));
-        }
-        try {
-          // Already here (a retry) or released since: the same upsert, and nothing to take.
-          const verifiedAt = await authRepo.setMitidVerification(ctx, viewer.id, { cprHash: claim.cprHash });
-          return { verifiedAt, notice };
-        } catch (error) {
-          if (error instanceof authRepo.CprAlreadyBoundError) throw new Problem("cprAlreadyBound");
-          throw error;
-        }
-      });
+      const { idToken, nonce } = await appFlowIdToken(request, cfg, viewer.id, request.body);
+      const offer = await verifiedNameOffer(request, viewer.id, cfg, idToken, nonce);
       attempt.succeeded();
-      // After the move committed, and never its undoing: the mail is a notice.
-      if (moved.notice) {
-        try {
-          await sendEmail(moved.notice, request.log);
-        } catch (err) {
-          reportError(err, { requestId: request.id, where: "mitid-moved-mail" });
+      return ok(offer);
+    },
+  });
+
+  defineRoute(app, {
+    method: "PUT",
+    url: "/me/verified-name",
+    visibility: AUTHENTICATED,
+    summary: "Slå Bekræftet navn til, eller vis andre dele af dit navn.",
+    description:
+      "With `token` (from an offer): turns the confirmed name on, free. " +
+      "While it is on, a `token` whose legal name is NEW (MitID shows " +
+      "another name than the one it stands on, `sameLegalName: false`) puts " +
+      "that name under it and shows the picked words, also free; a `token` " +
+      "with the same legal name is a re-pick. Without `token`: shows other " +
+      "words of the legal name already on. A re-pick that changes the shown " +
+      "name spends the account's free name change (`Me.nameChangesLeft`, " +
+      "drizzle/0201; `422` with none left) and mails a link that undoes it " +
+      "(`POST /name-changes/undo`). `keep` lists the words shown, at least " +
+      "two, in the name's order; the last is the last name.",
+    schema: { body: VerifiedNamePickBodySchema },
+    response: { data: VerifiedNameSchema },
+    handler: async (request) => {
+      const viewer = request.optionalUser();
+      if (!viewer) throw new Problem("unauthenticated");
+      const { token, keep } = request.body;
+      const result = await request.data(async (ctx) => {
+        const on = await verifiedNamesRepo.verifiedNameOf(ctx, viewer.id);
+        let repick = token === undefined;
+        if (token !== undefined) {
+          const cfg = requireMitidConfig(request.id);
+          const claim = openVerifiedName(cfg.cprHmacSecret, token);
+          if (!claim || claim.userId !== viewer.id) {
+            throw new Problem("validationFailed", { message: t(userMessages).verifiedNameExpired, expected: true });
+          }
+          // On, and MitID showed the same name: nothing new to put under it.
+          repick = on !== null && !(claim.newLegalName === true && legalNameChanged(on, claim.legalName));
+          if (!repick) {
+            const words = legalNameWords(claim.legalName);
+            if (!isValidPick(words, keep)) {
+              throw new Problem("validationFailed", { message: t(userMessages).verifiedNameBadPick });
+            }
+            await verifiedNamesRepo.turnOnVerifiedName(ctx, {
+              userId: viewer.id,
+              legalName: claim.legalName,
+              source: "mitid",
+              setById: null,
+              keep,
+            });
+          }
         }
-      }
-      return ok({ verifiedAt: moved.verifiedAt.toISOString(), completed: await afterVerified(request, viewer.id) });
+        if (repick) {
+          const picked = await verifiedNamesRepo.repickVerifiedName(ctx, viewer.id, keep);
+          if (picked === null) {
+            throw new Problem("validationFailed", {
+              message: on ? t(userMessages).verifiedNameBadPick : t(userMessages).verifiedNameNotOn,
+            });
+          }
+          if ("noChangesLeft" in picked) {
+            throw new Problem("validationFailed", { message: t(userMessages).nameChangeUsed, expected: true });
+          }
+          if (picked.previous) {
+            await mailNameUndo(ctx, request.log, { userId: viewer.id, previous: picked.previous });
+          }
+        }
+        return verifiedNamesRepo.verifiedNameOf(ctx, viewer.id);
+      });
+      if (!result) throw new Problem("internalError");
+      return ok({ legalName: result.legalName, source: result.source });
+    },
+  });
+
+  defineRoute(app, {
+    method: "DELETE",
+    url: "/me/verified-name",
+    unverified: "allowed",
+    visibility: AUTHENTICATED,
+    summary: "Slå Bekræftet navn fra.",
+    description:
+      "Deletes the legal name; the shown name stays as it is and becomes " +
+      "free text again. Free: no name change is spent (drizzle/0201). The " +
+      "account is mailed a link that undoes it (`POST /name-changes/undo`). " +
+      "Idempotent: turning off what is off changes and mails nothing.",
+    response: { noContent: true },
+    handler: async (request) => {
+      const viewer = request.optionalUser();
+      if (!viewer) throw new Problem("unauthenticated");
+      await request.data(async (ctx) => {
+        const previous = await verifiedNamesRepo.turnOffVerifiedName(ctx, viewer.id);
+        if (previous) await mailNameUndo(ctx, request.log, { userId: viewer.id, previous, turnedOff: true });
+      });
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/name-changes/undo",
+    unverified: "allowed",
+    visibility: PUBLIC,
+    summary: "Fortryd et navneskift med linket fra mailen.",
+    description:
+      "Spends the link a name change mails the account (drizzle/0200), " +
+      "puts the name back as it was before the change, and gives the free " +
+      "name change back (drizzle/0201), never more than the account had " +
+      "before it. EVERY SESSION OF " +
+      "THE ACCOUNT IS SIGNED OUT: whoever made the change at an open browser " +
+      "is likely still signed in there, and the person pressing may not be " +
+      "signed in at all. Undoing a turned-off confirmed name puts the words " +
+      "back but not the confirmed name (`verifiedNameOff`): its " +
+      "legal name is not kept while it is off. While the confirmed name is " +
+      "on, only words of it can be put back: another name is `409 conflict`. " +
+      "The token is in the BODY and the page " +
+      "sends it only on a press, so a mail scanner opening the link spends " +
+      "nothing. Only the newest name change's link works; an unknown, spent " +
+      "or expired one is the same `410`.",
+    schema: { body: LoginLinkRedeemBodySchema },
+    response: { data: NameUndoneSchema },
+    handler: async (request) => {
+      const { token } = request.body;
+      const attempt = chargeAuthAttempt(request, "nameUndo", token);
+      const undone = await request.data(async (ctx) => {
+        const result = await verifiedNamesRepo.undoNameChange(ctx, hashToken(token));
+        if (!result) return null;
+        if ("notConfirmedWords" in result) {
+          // Thrown, so the spend rolls back with it.
+          throw new Problem("conflict", { message: t(userMessages).nameUndoNotConfirmedWords, expected: true });
+        }
+        await sessionsRepo.revokeAllSessions(ctx, result.userId);
+        return result;
+      });
+      if (!undone) throw new Problem("gone", { message: t(userMessages).nameUndoGone });
+      attempt.succeeded();
+      return ok({ firstName: undone.firstName, lastName: undone.lastName, verifiedNameOff: undone.verifiedNameOff });
     },
   });
 }
 
 /**
  * A MitID identity Theta's staff suspended or deleted (`banned_identities`,
- * drizzle/0187) binds to no account while the ban lasts: not a new one, not
- * by a takeover. Asked before the holder is, so the refusal is the same
- * whoever holds it, and it says nothing about why.
+ * drizzle/0187) binds to no account while the ban lasts. Asked before the
+ * holder is, so the refusal is the same whoever holds it, and it says
+ * nothing about why.
  */
 async function refuseBannedIdentity(ctx: DataContext, cprHash: string): Promise<void> {
   if (await bannedIdentitiesRepo.isIdentityBanned(ctx, "mitid", cprHash)) {
     throw new Problem("forbidden", { message: t(authMessages).identityBanned });
   }
+}
+
+/**
+ * A MITID NEVER MOVES BETWEEN ACCOUNTS (drizzle/0201). Bound to another
+ * account now, or kept for one that deleted itself (until the nightly purge
+ * forgets it, 30 days on): refused, with where to go instead. Only support
+ * frees an identity ("Frigiv MitID" on /admin). The trigger on
+ * `user_profiles` keeps the same rule for the race this read cannot see.
+ */
+async function refuseBoundElsewhere(ctx: DataContext, cprHash: string, userId: number): Promise<void> {
+  const owner = await authRepo.findUserIdByCprHash(ctx, cprHash);
+  if ((owner != null && owner !== userId) || (await supportActionsRepo.mitidBoundElsewhere(ctx, cprHash, userId))) {
+    throw boundElsewhereProblem();
+  }
+}
+
+/** The `409` for an identity bound to another account; the message says nothing about which. */
+function boundElsewhereProblem(): Problem {
+  return new Problem("cprAlreadyBound", { message: t(authMessages).mitidBoundElsewhere, expected: true });
 }
 
 /**
@@ -946,8 +1026,155 @@ async function verifyAndBind(
   viewerId: number,
   cfg: MitidConfig,
   idToken: string,
+  opts: { nonce?: string; withName: boolean },
+): Promise<{ verifiedAt: string; nameOffer: { token: string; words: string[]; sameLegalName: boolean } | null }> {
+  const { cprHash, claims } = await verifyMitidToken(request, cfg, idToken, opts.nonce);
+  /**
+   * "Verificér med navn": the name is read from this same token and sealed
+   * for the pick, so no second MitID. A missing or one-word name does not
+   * undo the verification; the person is verified, with no offer.
+   */
+  const legalName = opts.withName ? usableLegalName(request, claims) : null;
+  const verifiedAt = await bindMitid(request, viewerId, cprHash);
+  return { verifiedAt, nameOffer: legalName === null ? null : await nameOfferFor(request, cfg, viewerId, legalName) };
+}
+
+/** MitID's `name`, normalised, when it has at least two words; otherwise `null` (a missing one reported). */
+function usableLegalName(request: FastifyRequest, claims: Record<string, unknown>): string | null {
+  const legalName = typeof claims.name === "string" ? normaliseLegalName(claims.name) : "";
+  if (legalName === "") {
+    // Which claims came, never their values: how a missing `name` is debugged.
+    reportError(new Error(`MitID token without a name (claims: ${Object.keys(claims).sort().join(",")})`), {
+      requestId: request.id,
+      where: "mitid-name",
+    });
+    return null;
+  }
+  return legalNameWords(legalName).length >= 2 ? legalName : null;
+}
+
+/**
+ * MitID's legal name sealed for the pick, and whether it is the one the
+ * confirmed name already stands on (drizzle/0201): a NEW legal name is put
+ * under it for free, the same one is a re-pick like any other.
+ */
+async function nameOfferFor(
+  request: FastifyRequest,
+  cfg: MitidConfig,
+  viewerId: number,
+  legalName: string,
+): Promise<{ token: string; words: string[]; sameLegalName: boolean }> {
+  const current = await request.data((ctx) => verifiedNamesRepo.verifiedNameOf(ctx, viewerId));
+  const newLegalName = legalNameChanged(current, legalName);
+  return {
+    token: sealVerifiedName(cfg.cprHmacSecret, { userId: viewerId, legalName, ...(newLegalName ? { newLegalName } : {}) }),
+    words: legalNameWords(legalName),
+    sameLegalName: current !== null && !newLegalName,
+  };
+}
+
+/**
+ * MitID's legal name for the account verified with this identity, sealed for
+ * the pick. The token is checked as for binding (18+ included); then it must
+ * be THIS account's identity, and `name` must have at least two words.
+ */
+async function verifiedNameOffer(
+  request: FastifyRequest,
+  viewerId: number,
+  cfg: MitidConfig,
+  idToken: string,
   nonce?: string,
-): Promise<string> {
+): Promise<{ token: string; words: string[]; sameLegalName: boolean }> {
+  const { cprHash, claims } = await verifyMitidToken(request, cfg, idToken, nonce);
+  const owner = await request.data((ctx) => authRepo.findUserIdByCprHash(ctx, cprHash));
+  if (owner !== viewerId) {
+    const ownHash = await request.data((ctx) => authRepo.mitidCprHashOf(ctx, viewerId));
+    throw new Problem("validationFailed", {
+      message: ownHash ? t(userMessages).verifiedNameOtherMitid : t(userMessages).verifiedNameNotMitidVerified,
+      expected: true,
+    });
+  }
+  const legalName = typeof claims.name === "string" ? normaliseLegalName(claims.name) : "";
+  if (legalName === "") {
+    // Which claims came, never their values: how a missing `name` is debugged.
+    reportError(new Error(`MitID token without a name (claims: ${Object.keys(claims).sort().join(",")})`), {
+      requestId: request.id,
+      where: "mitid-name",
+    });
+    throw new Problem("validationFailed", { message: t(userMessages).verifiedNameNoName });
+  }
+  if (legalNameWords(legalName).length < 2) {
+    throw new Problem("validationFailed", { message: t(userMessages).verifiedNameOneWord, expected: true });
+  }
+  return nameOfferFor(request, cfg, viewerId, legalName);
+}
+
+/**
+ * The app flow's code, exchanged for an id token (OSO-846): the state's age
+ * checked, the PKCE verifier and the nonce derived for THIS caller. Shared by
+ * binding an identity and by turning on a confirmed name, which start the
+ * same flow (`POST /me/identity-verification/app-flow`).
+ */
+async function appFlowIdToken(
+  request: FastifyRequest,
+  cfg: MitidConfig,
+  viewerId: number,
+  input: { code: string; state: string },
+): Promise<{ idToken: string; nonce: string }> {
+  const { code, state } = input;
+  const freshness = checkAppState(state);
+  if (freshness === "expired") {
+    throw new Problem("validationFailed", {
+      message: t(authMessages).mitidFlowExpired,
+    });
+  }
+  if (freshness === "unrecognised") {
+    // We never mint a state like this: an app or contract bug.
+    reportError(new Error("MitID app flow: unrecognised state"), {
+      requestId: request.id,
+      where: "mitid-app-state",
+    });
+    throw new Problem("validationFailed", {
+      message: t(authMessages).mitidFlowUnrecognised,
+    });
+  }
+
+  const derive = (kind: "verifier" | "nonce") =>
+    deriveAppSecret(cfg.cprHmacSecret, kind, viewerId, state);
+  let idToken: string | null = null;
+  try {
+    idToken = await exchangeAppCode({
+      domain: cfg.domain,
+      clientId: cfg.clientId,
+      redirectUri: appUrl("/verificer"),
+      code,
+      verifier: derive("verifier"),
+    });
+  } catch (error) {
+    // Idura unreachable or broken, not the member's doing: reported, and
+    // still the member's "try again" rather than a 500.
+    reportError(error, { requestId: request.id, where: "mitid-token-exchange" });
+  }
+  if (!idToken) {
+    throw new Problem("validationFailed", {
+      message: t(authMessages).mitidUnverifiable,
+    });
+  }
+  return { idToken, nonce: derive("nonce") };
+}
+
+/**
+ * THE TOKEN'S CHECKS, shared by binding an identity and by turning on a
+ * confirmed name: signature, issuer, audience, expiry and nonce, a subject,
+ * and 18 or older. Resolves to the identity's hash and the claims (the
+ * confirmed name reads `name` from them).
+ */
+async function verifyMitidToken(
+  request: FastifyRequest,
+  cfg: MitidConfig,
+  idToken: string,
+  nonce?: string,
+): Promise<{ cprHash: string; claims: Record<string, unknown> }> {
   const jwks = await fetchJwks(cfg.domain);
   // Idura's keys unreachable is an upstream fault, not the member's token.
   if (!jwks) {
@@ -984,9 +1211,32 @@ async function verifyAndBind(
     });
   }
 
+  /**
+   * 18 OR OLDER, from the token's `birthdate` (Idura sends it with `openid`).
+   * Checked before anything is looked up or bound, so a refused person leaves
+   * no hash behind. Compared and forgotten: the
+   * date is never stored or logged. A token without one is refused, not let
+   * through: the rule is the point.
+   */
+  const adult = isAdultByBirthdate(claims.birthdate);
+  if (adult === null) {
+    reportError(new Error("MitID token without a usable birthdate"), {
+      requestId: request.id,
+      where: "mitid-birthdate",
+    });
+    throw new Problem("validationFailed", { message: t(authMessages).mitidNoBirthdate });
+  }
+  if (!adult) {
+    throw new Problem("forbidden", { message: t(authMessages).mitidUnderage, expected: true });
+  }
+
   const cprHash = createHmac("sha256", cfg.cprHmacSecret)
     .update(subject)
     .digest("hex");
+  return { cprHash, claims };
+}
+
+async function bindMitid(request: FastifyRequest, viewerId: number, cprHash: string): Promise<string> {
   /**
    * ONLY THE HMAC IS KEPT (OSO-1577). A token may also carry `uuid`, the MitID
    * number in the clear; it was stored beside the hash, read by nothing. The
@@ -996,32 +1246,12 @@ async function verifyAndBind(
 
   const verifiedAt = await request.data(async (ctx) => {
     await refuseBannedIdentity(ctx, cprHash);
-    const owner = await authRepo.findUserIdByCprHash(ctx, cprHash);
     /**
-     * SOMEBODY ELSE holds this identity. `409 cprAlreadyBound` is the code
-     * §1.5 names for it, and the message says nothing about who: "which
-     * account is this CPR on" is not a question this endpoint answers.
+     * SOMEBODY ELSE holds this identity, or held it: `409 cprAlreadyBound`,
+     * the code §1.5 names for it, and the message says nothing about who:
+     * "which account is this CPR on" is not a question this endpoint answers.
      */
-    if (owner != null && owner !== viewerId) {
-      /**
-       * OSO-1606: the person has just proved they hold this MitID, so the
-       * refusal offers to move the verification here, with a masked address
-       * of the account that has it. No offer when that account is suspended
-       * or gone: the refusal is then the bare one it always was.
-       */
-      const holder = await authRepo.findMitidHolder(ctx, owner);
-      throw new Problem("cprAlreadyBound", {
-        ...(holder?.movable
-          ? {
-              message: t(authMessages).mitidTakeoverOffer(maskEmail(holder.email)),
-              takeover: {
-                maskedEmail: maskEmail(holder.email),
-                token: sealTakeover(cfg.cprHmacSecret, { userId: viewerId, ownerId: owner, cprHash }),
-              },
-            }
-          : {}),
-      });
-    }
+    await refuseBoundElsewhere(ctx, cprHash, viewerId);
     /**
      * ALREADY MINE. The legacy endpoint answered `already_verified_self`
      * as a 409 error; §2.1 lists exactly one 409 for this operation, and
@@ -1037,12 +1267,11 @@ async function verifyAndBind(
       /**
        * THE RACE THE PRE-CHECK ABOVE CANNOT WIN. Two MitID flows finishing
        * at the same instant both read "nobody holds it"; the unique index
-       * is what stops the second, and this turns its refusal into the same
-       * `409` the pre-check produces instead of a 500.
+       * and the binding trigger are what stop the second, and this turns
+       * their refusal into the same `409` the pre-check produces instead of
+       * a 500.
        */
-      if (error instanceof authRepo.CprAlreadyBoundError) {
-        throw new Problem("cprAlreadyBound");
-      }
+      if (error instanceof authRepo.CprAlreadyBoundError) throw boundElsewhereProblem();
       throw error;
     }
   });

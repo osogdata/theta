@@ -20,6 +20,7 @@ import { useMarkOpenedRead } from "@/lib/hooks/useNotifications";
 import { useSignedIn } from "@/lib/hooks/useSignedIn";
 import { Avatar } from "@/components/ui/Avatar";
 import { ProfileHoverCard } from "@/components/ProfileHoverCard";
+import { NameBadge } from "@/components/NameBadge";
 import { EventRsvpButton } from "@/components/EventRsvpButton";
 import { attendeeCountLabel, interestedCountLabel } from "@/lib/counts";
 import { EventComposer } from "@/components/EventComposer";
@@ -781,6 +782,7 @@ export default function EventDetailClient({
                       {a.user.name}
                     </Link>
                   </ProfileHoverCard>
+                  <NameBadge nameVerified={a.user.nameVerified} className="-ml-1.5" />
                 </div>
                 {/* An organiser of an event with no group takes somebody off it
                     (OSO-1643); of an invite-only one, declines them. The author stays. */}

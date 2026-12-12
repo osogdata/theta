@@ -174,7 +174,7 @@ export const GUIDES: Guide[] = [
         { text: "verifyStep3" },
       ],
     },
-    notes: ["verifyNote"],
+    notes: ["verifyNote", "verifyBadges"],
     why: true,
   },
 ];

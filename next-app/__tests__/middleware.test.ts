@@ -221,6 +221,13 @@ describe("middleware: an event sign-up's confirmation link (OSO-785)", () => {
   });
 });
 
+describe("middleware: a name change's undo link (drizzle/0200)", () => {
+  it("lets a signed-out browser open it: the undo signs every session out anyway", async () => {
+    const res = await middleware(request("/navn/fortryd/k1.abc", "GET", BROWSER));
+    expect(res.status).toBe(200);
+  });
+});
+
 describe("middleware: the launch page (OSO-1500)", () => {
   it("lets a signed-out browser open the page and its confirm link", async () => {
     expect((await middleware(request("/opret-faellesskab", "GET", BROWSER))).status).toBe(200);

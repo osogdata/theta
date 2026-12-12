@@ -427,6 +427,12 @@ export const AUTH_LIMITS = {
    * the fast half of the guessing limit (the Postgres half is the route's).
    */
   signupConfirm: { perOriginFailure: 120, perOriginTotal: 120, perSubject: 10, windowMs: 60 * 60_000 },
+  /**
+   * `POST /name-changes/undo` (drizzle/0200): a name change's "Fortryd" link,
+   * pressed. `activation`'s numbers; the subject is the token, which no rate
+   * of guessing reaches, so its 10 only stops one link being hammered.
+   */
+  nameUndo: { perOriginFailure: 20, perOriginTotal: 40, perSubject: 10, windowMs: 60 * 60_000 },
   /** `POST /registrations/activate`. The subject is the token. */
   activation: { perOriginFailure: 20, perOriginTotal: 40, perSubject: 10, windowMs: 60 * 60_000 },
   /**

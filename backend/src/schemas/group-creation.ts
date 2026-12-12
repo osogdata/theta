@@ -3,6 +3,7 @@ import { t } from "../lib/i18n.ts";
 import groupMessages from "../messages/groups.ts";
 import { AuthenticatedSessionSchema } from "./auth.ts";
 import { MAX_GROUP_DESCRIPTION } from "./groups.ts";
+import { confirmedAdultField } from "./common.ts";
 
 /** An address, trimmed and lower-cased; a bad one is a 422 that names it. */
 const address = () =>
@@ -34,6 +35,8 @@ export const GroupCreationRequestBodySchema = z
     groupDescription: z.string().trim().max(MAX_GROUP_DESCRIPTION).nullish(),
     /** Skjult is the page's default. Offentlig is open: no approval step. */
     privacyLevel: LaunchPrivacySchema.default("secret_group"),
+    /** Signed out only, with the creator's name and address: their sign-up. */
+    confirmedAdult: confirmedAdultField(),
   })
   .meta({ id: "GroupCreationRequestBody" });
 

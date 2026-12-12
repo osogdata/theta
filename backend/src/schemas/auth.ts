@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { VerificationCompletedSchema } from "./identity-verification.ts";
+import { VerifiedNameOfferSchema } from "./verified-names.ts";
 import {
+  confirmedAdultField,
   entityId,
   MAX_PASSWORD,
   MIN_PASSWORD,
@@ -313,6 +315,7 @@ export const SignupRequestBodySchema = z
     firstName: z.string().trim().min(1, { error: () => t(authMessages).enterFirstName }).max(255),
     lastName: z.string().trim().min(1, { error: () => t(authMessages).enterLastName }).max(255),
     password: passwordField(),
+    confirmedAdult: confirmedAdultField(),
     /**
      * "Send igen" from the same browser (2026-12-08): the key an earlier 202
      * gave it. While that key has a live request for the address, the answer
@@ -372,6 +375,7 @@ export const RegistrationBodySchema = z
      * registration is a policy change in the handler, not a new operation.
      */
     inviteToken: emailTokenField().nullable().optional(),
+    confirmedAdult: confirmedAdultField(),
   })
   .meta({ id: "RegistrationBody" });
 
@@ -475,6 +479,17 @@ export const IdentityVerificationBodySchema = z
   .meta({ id: "IdentityVerificationBody" });
 
 /**
+ * "Verificér med navn": the same MitID also reads the legal name for
+ * "Navn bekræftet", so the person picks their shown name straight after with
+ * no second MitID. The name is sealed into `nameOffer`, never stored here.
+ */
+const withName = z.boolean().optional();
+
+export const VerifyIdentityBodySchema = IdentityVerificationBodySchema.extend({ withName }).meta({
+  id: "VerifyIdentityBody",
+});
+
+/**
  * The result of a MitID verification.
  *
  * NOTHING IDENTIFYING IS ON IT, and that is the design rather than an
@@ -491,13 +506,15 @@ export const IdentityVerificationSchema = z
      * empty when nothing was kept.
      */
     completed: VerificationCompletedSchema,
+    /**
+     * With `withName`: the legal name's words and a sealed ten-minute token
+     * for `PUT /me/verified-name`.
+     * `null` when not asked for, or when MitID sent no usable name (the
+     * verification itself still stands).
+     */
+    nameOffer: VerifiedNameOfferSchema.nullable(),
   })
   .meta({ id: "IdentityVerification" });
-
-/** OSO-1606: the `takeover.token` a `409 cprAlreadyBound` carried. */
-export const MitidTakeoverBodySchema = z
-  .strictObject({ token: z.string().min(1).max(2048) })
-  .meta({ id: "MitidTakeoverBody" });
 
 /** OSO-846: where the app sends the member to start MitID, and the state to hand back. */
 export const MitidAppFlowSchema = z
@@ -514,3 +531,8 @@ export const MitidAppFlowCompleteBodySchema = z
     state: z.string().min(1).max(256),
   })
   .meta({ id: "MitidAppFlowCompleteBody" });
+
+export const VerifyIdentityAppFlowCompleteBodySchema = MitidAppFlowCompleteBodySchema.extend({ withName }).meta({
+  id: "VerifyIdentityAppFlowCompleteBody",
+});
+

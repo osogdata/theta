@@ -110,6 +110,7 @@ function signIdToken(claims: Record<string, unknown> = {}): string {
     iss: ISSUER,
     aud: CLIENT_ID,
     sub: "mitid-subject-default",
+    birthdate: "1980-01-01",
     exp: Math.floor(Date.now() / 1000) + 300,
     iat: Math.floor(Date.now() / 1000),
     ...claims,
@@ -1983,98 +1984,12 @@ describe("POST /api/v1/me/identity-verification", () => {
       payload: { idToken: signIdToken({ sub: subject }) },
     });
     expect(res.statusCode).toBe(409);
-    expect(res.json<{ error: { code: string } }>().error.code).toBe("cprAlreadyBound");
-  });
-
-  /**
-   * OSO-1606: the refusal offers to MOVE the verification, since the person
-   * just proved they hold the MitID. Only a masked address is shown.
-   */
-  describe("moving the verification to this account", () => {
-    type Refusal = { error: { code: string; message: string; takeover?: { maskedEmail: string; token: string } } };
-    const verify = async (userId: number, subject: string) =>
-      call({
-        method: "POST",
-        url: "/api/v1/me/identity-verification",
-        headers: { cookie: await signIn(userId) },
-        payload: { idToken: signIdToken({ sub: subject }) },
-      });
-    const takeover = async (userId: number, token: string) =>
-      call({
-        method: "POST",
-        url: "/api/v1/me/identity-verification/takeover",
-        headers: { cookie: await signIn(userId) },
-        payload: { token },
-      });
-    const verifiedAt = async (userId: number) =>
-      (await admin<{ verified_at: Date | null; mitid_cpr_hash: string | null }[]>`
-        SELECT verified_at, mitid_cpr_hash FROM user_profiles WHERE user_id = ${userId}`)[0] ?? null;
-
-    it("offers it with a masked address, moves it, and tells the old account", async () => {
-      const first = await seedAccount();
-      const second = await seedAccount();
-      const subject = uniq("moved-subject");
-      await verify(first.id, subject);
-
-      const refused = await verify(second.id, subject);
-      expect(refused.statusCode).toBe(409);
-      const offer = refused.json<Refusal>().error.takeover!;
-      expect(offer.maskedEmail).toMatch(/^.•••@.•••\.[a-z]+$/);
-      // Not the address, the name or the id of the other account, anywhere in the answer.
-      expect(refused.body).not.toContain(first.email);
-      expect(refused.body).not.toContain(cprHashOf(subject));
-      expect(refused.json<Refusal>().error.message).toContain(offer.maskedEmail);
-
-      outbox.clear();
-      const moved = await takeover(second.id, offer.token);
-      expect(moved.statusCode).toBe(201);
-      expect((await verifiedAt(second.id))!.mitid_cpr_hash).toBe(cprHashOf(subject));
-      expect(await verifiedAt(first.id)).toMatchObject({ verified_at: null, mitid_cpr_hash: null });
-      expect(outbox.ofKind("mitid_moved").map((m) => m.to)).toEqual([first.email]);
-      expect(outbox.to(first.email)[0]!.text).not.toContain(second.email);
-
-      // A retry is the same answer, and nobody is mailed twice.
-      outbox.clear();
-      expect((await takeover(second.id, offer.token)).statusCode).toBe(201);
-      expect(outbox.ofKind("mitid_moved")).toHaveLength(0);
-    });
-
-    it("makes no offer when the other account is suspended, and refuses a token from before", async () => {
-      const first = await seedAccount();
-      const second = await seedAccount();
-      const subject = uniq("suspended-subject");
-      await verify(first.id, subject);
-      const offer = (await verify(second.id, subject)).json<Refusal>().error.takeover!;
-
-      await admin`UPDATE users SET suspended_till = now() + interval '1 year' WHERE id = ${first.id}`;
-      const refused = await verify(second.id, subject);
-      expect(refused.statusCode).toBe(409);
-      expect(refused.json<Refusal>().error.takeover).toBeUndefined();
-
-      const res = await takeover(second.id, offer.token);
-      expect(res.statusCode).toBe(409);
-      expect((await verifiedAt(first.id))!.mitid_cpr_hash).toBe(cprHashOf(subject));
-    });
-
-    it("refuses somebody else's token, a forged one, and one for an identity that has moved on", async () => {
-      const first = await seedAccount();
-      const second = await seedAccount();
-      const third = await seedAccount();
-      const subject = uniq("guarded-subject");
-      await verify(first.id, subject);
-      const offer = (await verify(second.id, subject)).json<Refusal>().error.takeover!;
-
-      expect((await takeover(third.id, offer.token)).statusCode).toBe(422);
-      expect((await takeover(second.id, `${offer.token.slice(0, -2)}xx`)).statusCode).toBe(422);
-      expect((await takeover(second.id, "nonsense")).statusCode).toBe(422);
-      expect((await verifiedAt(first.id))!.mitid_cpr_hash).toBe(cprHashOf(subject));
-
-      // The identity goes to a third account; the second's older offer names the first, and is void.
-      const thirds = (await verify(third.id, subject)).json<Refusal>().error.takeover!;
-      expect((await takeover(third.id, thirds.token)).statusCode).toBe(201);
-      expect((await takeover(second.id, offer.token)).statusCode).toBe(409);
-      expect((await verifiedAt(third.id))!.mitid_cpr_hash).toBe(cprHashOf(subject));
-    });
+    const error = res.json<{ error: { code: string; message: string; takeover?: unknown } }>().error;
+    expect(error.code).toBe("cprAlreadyBound");
+    // A MitID never moves between accounts (drizzle/0201): where to go instead, and no offer.
+    expect(error.message).toContain("support@theta.dk");
+    expect(error.takeover).toBeUndefined();
+    expect(res.body).not.toContain(first.email);
   });
 
   /**
@@ -2200,145 +2115,9 @@ describe("POST /api/v1/me/identity-verification", () => {
   });
 });
 
-// OSO-566 — DELETE /me/identity-verification
-
-describe("DELETE /api/v1/me/identity-verification", () => {
-  async function verified(subject: string) {
-    const user = await seedAccount();
-    const cookie = await signIn(user.id);
-    const res = await call({
-      method: "POST",
-      url: "/api/v1/me/identity-verification",
-      headers: { cookie },
-      payload: { idToken: signIdToken({ sub: subject, uuid: "uuid-1" }) },
-    });
-    expect(res.statusCode).toBe(201);
-    return { user, cookie };
-  }
-
-  const columnsFor = (userId: number) =>
-    admin<
-      { verified_at: string | null; mitid_cpr_hash: string | null; mitid_uuid: string | null }[]
-    >`SELECT verified_at, mitid_cpr_hash, mitid_uuid FROM user_profiles WHERE user_id = ${userId}`;
-
-  it("clears all three columns, not just the badge", async () => {
-    const subject = uniq("removable-subject");
-    const { user, cookie } = await verified(subject);
-
-    const res = await call({
-      method: "DELETE",
-      url: "/api/v1/me/identity-verification",
-      headers: { cookie },
-    });
-    expect(res.statusCode).toBe(204);
-
-    const row = (await columnsFor(user.id))[0]!;
-    expect(row.verified_at).toBeNull();
-    // The HMAC is the one that matters: while it is set, the unique index
-    // keeps the identity bound here and nothing can verify with it again.
-    expect(row.mitid_cpr_hash).toBeNull();
-    expect(row.mitid_uuid).toBeNull();
-  });
-
-  /**
-   * THE POINT OF THE WHOLE OPERATION. Removing a binding has to release the
-   * identity for real, or "fjern verificering" is a button that hides a badge
-   * and strands the CPR on an account forever.
-   */
-  it("releases the identity for the same account and for another one", async () => {
-    const subject = uniq("released-subject");
-    const { cookie } = await verified(subject);
-
-    await call({
-      method: "DELETE",
-      url: "/api/v1/me/identity-verification",
-      headers: { cookie },
-    });
-
-    expect(
-      (
-        await call({
-          method: "POST",
-          url: "/api/v1/me/identity-verification",
-          headers: { cookie },
-          payload: { idToken: signIdToken({ sub: subject }) },
-        })
-      ).statusCode,
-    ).toBe(201);
-
-    await call({
-      method: "DELETE",
-      url: "/api/v1/me/identity-verification",
-      headers: { cookie },
-    });
-
-    const other = await seedAccount();
-    expect(
-      (
-        await call({
-          method: "POST",
-          url: "/api/v1/me/identity-verification",
-          headers: { cookie: await signIn(other.id) },
-          payload: { idToken: signIdToken({ sub: subject }) },
-        })
-      ).statusCode,
-    ).toBe(201);
-  });
-
-  /** Own profile only — there is no admin variant, and no way to name a target. */
-  it("leaves everybody else's verification alone", async () => {
-    const mine = await verified(uniq("mine-to-drop"));
-    const theirs = await verified(uniq("theirs-to-keep"));
-
-    await call({
-      method: "DELETE",
-      url: "/api/v1/me/identity-verification",
-      headers: { cookie: mine.cookie },
-    });
-
-    expect((await columnsFor(theirs.user.id))[0]!.mitid_cpr_hash).not.toBeNull();
-  });
-
-  /**
-   * Idempotent, and never verified is the same answer. "This identity is not
-   * bound to me" is the state the caller asked for either way, so a retry
-   * after a dropped response must not read as a failure.
-   */
-  it("204s for an account that was never verified, and again on a retry", async () => {
-    const { cookie } = await verified(uniq("twice-subject"));
-
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      expect(
-        (
-          await call({
-            method: "DELETE",
-            url: "/api/v1/me/identity-verification",
-            headers: { cookie },
-          })
-        ).statusCode,
-      ).toBe(204);
-    }
-
-    const fresh = await seedAccount();
-    expect(
-      (
-        await call({
-          method: "DELETE",
-          url: "/api/v1/me/identity-verification",
-          headers: { cookie: await signIn(fresh.id) },
-        })
-      ).statusCode,
-    ).toBe(204);
-  });
-
-  it("401s an anonymous caller", async () => {
-    const res = await call({
-      method: "DELETE",
-      url: "/api/v1/me/identity-verification",
-    });
-    expect(res.statusCode).toBe(401);
-  });
-});
+// OSO-566's DELETE /me/identity-verification is gone (drizzle/0201): a member
+// no longer removes their MitID; support releases it ("Frigiv MitID"), tested
+// in test/verification-age-and-limits.test.ts.
 
 // D19 — the per-route limits these routes most need
 

@@ -76,6 +76,7 @@ export function serializeMembership(
       name: row.name,
       avatarUploadId: row.avatarUploadId,
       isBot: row.isBot,
+      nameVerified: row.nameVerified,
     }),
     role: row.role,
     status: row.status,
@@ -132,6 +133,7 @@ export function serializeInheritedAdmin(
     userId: number;
     name: string | null;
     avatarUploadId: number | null;
+    nameVerified: boolean;
     /** The nearest ancestor they actively admin, when listed to the viewer (OSO-1452). */
     inheritedFrom: { id: number; slug: string; name: string } | null;
   },
@@ -156,6 +158,7 @@ export function serializeInheritedAdmin(
       name: row.name,
       avatarUploadId: row.avatarUploadId,
       isBot: false,
+      nameVerified: row.nameVerified,
     }),
     role: "admin",
     status: "active",

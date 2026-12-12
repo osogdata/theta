@@ -36,9 +36,9 @@ import { PAGE_TITLE } from "@/components/ui/PageHeader";
  * self-hosted on our own storage since 2026-11-10 (OSO-1450), so Bunny is
  * no longer a processor.
  */
-const UPDATED = "7. december 2026";
+const UPDATED = "10. december 2026";
 /** The same day, in the English text. */
-const UPDATED_EN = "7 December 2026";
+const UPDATED_EN = "10 December 2026";
 
 export async function generateMetadata(): Promise<Metadata> {
   return (await getLocale()) === "en"
@@ -98,7 +98,10 @@ export default async function PrivatlivspolitikPage() {
             >
               Navn, e-mail, adgangskode (gemt som et hash, vi ikke kan læse),
               profil- og coverbillede, beskrivelse, og det område du bor i, hvis
-              du selv udfylder det. Så du kan logge ind og være med.
+              du selv udfylder det. Så du kan logge ind og være med. Vi gemmer
+              også, om du har brugt dit ene gratis navneskift. Når du skifter
+              navn, gemmer vi dit tidligere navn i 30 dage, så du kan fortryde
+              skiftet fra den mail, vi sender.
             </Item>
             <Item basisLabel="Grundlag" title="Det du deler" basis="aftale">
               Opslag, kommentarer, beskeder, reaktioner, afstemninger,
@@ -116,8 +119,26 @@ export default async function PrivatlivspolitikPage() {
               sende beskeder. Du kan altid læse med uden. Vi får ikke dit
               CPR-nummer. Vi gemmer det id, MitID-tjenesten giver dig, en
               envejs-kode (hash) af det, så samme person ikke kan verificere
-              flere konti, og hvornår du blev verificeret. Du kan selv fjerne
-              det under Indstillinger → Verificering.
+              flere konti, og hvornår du blev verificeret. Vi læser din
+              fødselsdato fra MitID for at se, at du er fyldt 18 år, men vi
+              gemmer den ikke. Et MitID hører til den konto, det verificerede,
+              så vi gemmer også, hvilken konto koden hører til. Skal dit MitID
+              flyttes til en anden konto, så skriv til support@theta.dk.
+            </Item>
+            <Item
+              basisLabel="Grundlag"
+              title="Bekræftet navn"
+              basis="samtykke (litra a)"
+            >
+              Du vælger selv, om du vil slå Bekræftet navn til. Gør du, gemmer
+              vi dit fulde navn, som MitID giver os det, eller som en
+              medarbejder hos Theta skriver det af fra dit pas eller kørekort i
+              verificeringsmødet. Dit viste navn er et af dine fornavne og et
+              senere navn. Alle, der er logget ind, ser et blåt mærke ved dit
+              navn. Dit fulde navn ser kun du og Thetas support. Vi gemmer navnet, så længe
+              Bekræftet navn er slået til. Slår du det fra, flytter support dit
+              MitID til en anden konto, eller trækkes en verificering fra Theta
+              tilbage, sletter vi det med det samme.
             </Item>
             <Item
               basisLabel="Grundlag"
@@ -130,7 +151,8 @@ export default async function PrivatlivspolitikPage() {
               optager ikke mødet og gemmer ikke et billede af dit ID. Vi gemmer
               ikke dit CPR-nummer, kun en envejs-kode (hash) af det, så samme
               CPR-nummer ikke kan verificere flere konti, og hvem der
-              verificerede dig og hvornår. Du giver samtykket, når du sender
+              verificerede dig og hvornår. Vi bruger fødselsdatoen i dit
+              CPR-nummer til at se, at du er fyldt 18 år. Du giver samtykket, når du sender
               anmodningen, og kan trække det tilbage ved at skrive til <Mail />.
               Så fjerner vi verificeringen.
             </Item>
@@ -356,13 +378,27 @@ export default async function PrivatlivspolitikPage() {
               Linear, ligger den dér, til vi lukker sagen og sletter den.
             </li>
             <li>
-              <strong>MitID-oplysninger:</strong> indtil du fjerner
-              verificeringen.
+              <strong>Bekræftet navn:</strong> så længe det er slået til.
+            </li>
+            <li>
+              <strong>MitID-oplysninger:</strong> så længe din konto findes, og
+              indtil support flytter dit MitID til en anden konto. Sletter du
+              din konto, gemmer vi koden i 30 dage uden forbindelse til nogen
+              konto, så den ikke kan bruges på en ny konto med det samme, og
+              derefter sletter vi den.
             </li>
             <li>
               <strong>Verificering uden MitID:</strong> anmodningen, til den er
               behandlet. Koden af dit CPR-nummer, og hvem der verificerede dig,
               indtil verificeringen fjernes, eller du sletter din konto.
+            </li>
+            <li>
+              <strong>Udelukkelser og blokeringer:</strong> er du udelukket fra
+              en gruppe, eller har nogen blokeret dig, når du sletter din konto,
+              gemmer vi koden af dit MitID (eller af dit CPR-nummer, hvis Theta
+              har verificeret dig) sammen med udelukkelsen eller blokeringen, så
+              længe den varer. Kommer du tilbage med samme MitID, gælder den
+              igen.
             </li>
             <li>
               <strong>Login-sessioner (IP og browser):</strong> 30 dage efter du

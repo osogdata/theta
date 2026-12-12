@@ -10,6 +10,7 @@ import {
 import { popoverBoundsRect, scrollIntoBounds } from "@/lib/anchoredPosition";
 import { Avatar } from "@/components/ui/Avatar";
 import { BotBadge } from "@/components/BotBadge";
+import { NameBadge } from "@/components/NameBadge";
 import { BotTranscriptButton } from "@/components/BotTranscriptButton";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmojiReactionPicker, type EmojiPickerHandle } from "@/components/EmojiReactionPicker";
@@ -869,6 +870,7 @@ export function MessageBubble({
             ) : (
               authorName
             )}
+            <NameBadge nameVerified={message.author?.nameVerified} />
             {message.author?.isBot && (
               <>
                 <BotBadge />
