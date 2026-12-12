@@ -32,7 +32,7 @@ import { useMarkOpenedRead } from "../notifications/hooks";
 import { GUTTER } from "../ui/layout";
 import { BarTitle, GroupBarTitle } from "../post/GroupTab";
 import thetaNewsMessages from "../i18n/messages/thetaNews";
-import { markThetaNewsSeen, THETA_NEWS_PATH } from "../thetaNews/hooks";
+import { THETA_NEWS_PATH, useMarkThetaNewsSeen } from "../thetaNews/hooks";
 import { PostCard } from "../post/PostCard";
 import { isOwnAnonymousPost } from "../../../next-app/lib/ownAnonymousPost";
 import type { Comment, GroupSummary, UserSummary } from "../post/types";
@@ -116,9 +116,10 @@ export function PostScreen({ id, slug, commentIds, focusComposer = false }: { id
   useMarkOpenedRead(p ? { postId: p.id } : null);
   // A Nyt post opened is seen: its card leaves the feed (D8).
   const newsOut = !!p?.thetaNews?.published;
+  const markNewsSeen = useMarkThetaNewsSeen();
   useEffect(() => {
-    if (newsOut) markThetaNewsSeen(api, id);
-  }, [newsOut, api, id]);
+    if (newsOut) markNewsSeen(id);
+  }, [newsOut, markNewsSeen, id]);
   const rows = useMemo(() => thread.data ?? [], [thread.data]);
   // The same Set every time: a write marks it and then patches `rows`, which is what recomputes.
   const own = useOwnComments();

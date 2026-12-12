@@ -600,8 +600,8 @@ function PostCardBody(props: PostCardProps) {
       style={[styles.card, groupTab && styles.underTab, variant === "detail" ? { backgroundColor: t.bg } : [styles.inset, { backgroundColor: t.card, borderColor: groupTab ? t.feedEdge : t.cardBorder }]]}
       {...a11y}
     >
-      {/* The post screen's heading (WCAG 1.3.1), as the web's sr-only h1: most posts have no title, so it is who wrote it, and the title after that. */}
-      {variant === "detail" && <HiddenHeading>{tm.postByTitled(label.name, showPostTitle(post) ? post.title : null)}</HiddenHeading>}
+      {/* The post screen's heading (WCAG 1.3.1), as the web's sr-only h1: most posts have no title, so it is who wrote it, and the title (a Nyt post's headline) after that. */}
+      {variant === "detail" && <HiddenHeading>{tm.postByTitled(label.name, news ? news.headline : showPostTitle(post) ? post.title : null)}</HiddenHeading>}
       {groupTab && (news ? <CardTab name={tn.title} onPress={openTab} style={styles.tab} /> : <GroupTab group={post.group} onPress={openTab} style={styles.tab} />)}
       <View style={styles.head}>
         {post.broadcast?.parent && (

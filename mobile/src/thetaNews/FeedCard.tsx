@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, Alert, Linking, StyleSheet, View } from "react-native";
 
-import { useApi } from "../dm/hooks";
 import { useT } from "../i18n";
 import m from "../i18n/messages/thetaNews";
 import { PostCard, type PostCardProps } from "../post/PostCard";
@@ -12,7 +11,8 @@ import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
 import { useToast } from "../ui/Toast";
 import ui from "../i18n/messages/ui";
-import { markThetaNewsSeen, useTurnPushOn, useUpdateThetaNewsSettings } from "./hooks";
+import settingsNotifications from "../i18n/messages/settingsNotifications";
+import { useMarkThetaNewsSeen, useTurnPushOn, useUpdateThetaNewsSettings } from "./hooks";
 
 type Actions = Omit<PostCardProps, "post" | "variant" | "showGroup" | "highlightUnread" | "showPinned" | "active" | "baselineReady" | "memory">;
 
@@ -25,12 +25,12 @@ type Actions = Omit<PostCardProps, "post" | "variant" | "showGroup" | "highlight
  */
 export function ThetaNewsFeedCard({ post, askPush, active, actions }: { post: CardPost; askPush: boolean; active: boolean; actions: Actions }) {
   const t = useTheme();
-  const api = useApi();
+  const markSeen = useMarkThetaNewsSeen();
   useEffect(() => {
     if (!active) return;
-    const timer = setTimeout(() => markThetaNewsSeen(api, post.id), 1000);
+    const timer = setTimeout(() => markSeen(post.id), 1000);
     return () => clearTimeout(timer);
-  }, [active, api, post.id]);
+  }, [active, markSeen, post.id]);
   return (
     <View style={[styles.wrap, { backgroundColor: t.ground }]}>
       <PostCard post={post} showGroup active={active} {...actions} />
@@ -44,12 +44,15 @@ export function ThetaNewsFeedCard({ post, askPush, active, actions }: { post: Ca
  * is kept for good, and the switches stay where they are (D10, D12). Ja tak
  * asks for the phone's permission first where it is needed. A box of its own
  * under the card, not inside it: the feed's card is one element to a screen
- * reader, and these are two buttons.
+ * reader, and these are two buttons. Ja tak on a phone that will not show
+ * the push (refused now, or for good before) is still the member's yes, so
+ * the bell rows come, but it says so, with the way to the phone's settings.
  */
 function PushQuestion() {
   const t = useTheme();
   const tm = useT(m);
   const tu = useT(ui);
+  const ts = useT(settingsNotifications);
   const toast = useToast();
   const update = useUpdateThetaNewsSettings();
   const turnOn = useTurnPushOn();
@@ -58,9 +61,16 @@ function PushQuestion() {
     if (busy) return;
     setBusy(yes ? "yes" : "no");
     try {
-      await (yes ? turnOn() : update({ push: false }));
-      // The row is gone: what it did is said, or a screen reader hears nothing.
-      AccessibilityInfo.announceForAccessibility(yes ? tm.pushOn : tm.pushOff);
+      const blocked = yes ? (await turnOn()).blocked : (await update({ push: false }), false);
+      if (blocked) {
+        Alert.alert(tm.pushOn, tm.pushBlocked, [
+          { text: tm.ok, style: "cancel" },
+          { text: ts.openSettings, onPress: () => void Linking.openSettings() },
+        ]);
+      } else {
+        // The row is gone: what it did is said, or a screen reader hears nothing.
+        AccessibilityInfo.announceForAccessibility(yes ? tm.pushOn : tm.pushOff);
+      }
     } catch {
       toast(tu.changeNotSaved);
     }

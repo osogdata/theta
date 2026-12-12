@@ -1,11 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Notifications from "expo-notifications";
-import { Stack, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, AppState, Linking, View } from "react-native";
+import { Stack } from "expo-router";
+import { useEffect } from "react";
+import { AccessibilityInfo, Linking, View } from "react-native";
 import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 
-import { useAuthMaybe } from "../auth/AuthProvider";
 import { SwipeAction } from "../dm/ConversationListScreen";
 import { useApi } from "../dm/hooks";
 import { useTheme } from "../ui/theme";
@@ -27,6 +26,7 @@ import common from "../i18n/messages/common";
 import { LoadFailed } from "../ui/LoadFailed";
 import thetaNews from "../i18n/messages/thetaNews";
 import { ThetaNewsSwitches } from "../thetaNews/Switches";
+import { usePushPermission } from "../notifications/pushPermission";
 import {
   CATEGORIES,
   categorySummary,
@@ -147,38 +147,6 @@ export function NotificationSettingsScreen() {
       )}
     </ListScreen>
   );
-}
-
-/**
- * This phone's push permission — read again whenever the screen comes back
- * into view, which is also the way back from the Settings app. When it turns
- * granted while this screen is up ("Slå push til", or the Settings app), the
- * device is registered: a refusal at sign-in left nothing registered.
- */
-function usePushPermission() {
-  // By ref: auth is a new object on every /me poll, and each would re-read on focus.
-  const authNow = useAuthMaybe();
-  const auth = useRef(authNow);
-  auth.current = authNow;
-  const [state, setState] = useState<{ granted: boolean; canAskAgain: boolean; justGranted?: boolean } | null>(null);
-  const wasGranted = useRef<boolean | null>(null);
-  const refresh = useCallback(() => {
-    Notifications.getPermissionsAsync()
-      .then((r) => {
-        // Just turned on: the footer points at the emails it may now repeat (OSO-925).
-        const justGranted = r.granted && wasGranted.current === false;
-        setState((s) => ({ granted: r.granted, canAskAgain: r.canAskAgain, justGranted: justGranted || (r.granted && s?.justGranted) }));
-        if (justGranted) auth.current?.registerPush();
-        wasGranted.current = r.granted;
-      })
-      .catch(() => setState(null));
-  }, []);
-  useFocusEffect(refresh);
-  useEffect(() => {
-    const sub = AppState.addEventListener("change", (s) => s === "active" && refresh());
-    return () => sub.remove();
-  }, [refresh]);
-  return state && { ...state, refresh };
 }
 
 /** One category: its Push, E-mail and I appen, the web's help text under them. */
