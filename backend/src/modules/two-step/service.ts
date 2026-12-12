@@ -5,7 +5,9 @@ import { sessionsRepo, twoStepRepo, usersRepo, type DataContext } from "../../da
 import type { FactorKind, FactorRow, SecurityEventKind } from "../../data/two-step.ts";
 import type { UserRecord } from "../../data/users.ts";
 import { Problem } from "../../http/problems.ts";
-import { withLocale } from "../../lib/i18n.ts";
+import { config } from "../../config.ts";
+import { t, withLocale } from "../../lib/i18n.ts";
+import twoStepMessages from "../../messages/two-step.ts";
 import { buildTwoStepEmail, sendEmailInTx, type TwoStepChange } from "../mail/index.ts";
 import { displayName } from "../users/display-name.ts";
 import { STEP_UP_WINDOW_MS } from "./policy.ts";
@@ -31,6 +33,15 @@ export function requireFreshTwoStep(request: FastifyRequest, now: number = Date.
   if (at === null || now - at.getTime() > STEP_UP_WINDOW_MS) {
     throw new Problem("twoStepStepUpRequired");
   }
+}
+
+/**
+ * PASSKEYS ARE OFF unless `THETA_PASSKEYS=1` (v1 is the authenticator app
+ * only): every passkey route calls this first, so a passkey can be neither
+ * made, nor asked for, nor used to sign in. `404`, with the reason said.
+ */
+export function requirePasskeys(): void {
+  if (!config().passkeys) throw new Problem("notFound", { message: t(twoStepMessages).passkeysOff });
 }
 
 /** D8: wrong authenticator or recovery codes per account per window. */

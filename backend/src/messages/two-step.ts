@@ -10,8 +10,7 @@ export default defineMessages({
     appUpdateRequired: "Opdater Theta-appen for at logge ind.",
     totpName: "Godkendelsesapp",
     wrongCode: "Koden passer ikke. Prøv igen.",
-    tooManyTries:
-      "For mange forkerte koder i dag. Brug en adgangsnøgle, eller prøv igen i morgen.",
+    tooManyTries: "For mange forkerte koder i dag. Prøv igen i morgen.",
     notEnabled: "Totrinsbekræftelse er ikke slået til.",
     enrolNotOpen: "Totrinsbekræftelse kan ikke slås til endnu.",
     totpExists: "Du har allerede en godkendelsesapp. Fjern den først, hvis du vil skifte.",
@@ -20,6 +19,7 @@ export default defineMessages({
     passkeyFailed: "Adgangsnøglen kunne ikke bekræftes. Prøv igen.",
     passkeyExists: "Den adgangsnøgle er allerede gemt.",
     noPasskey: "Der er ingen adgangsnøgle på kontoen.",
+    passkeysOff: "Adgangsnøgler er ikke slået til på Theta.",
     mitidNotOnAccount:
       "Kontoen er ikke verificeret med MitID, så totrinsbekræftelse kan ikke nulstilles på den måde. Kontakt os.",
     mitidMismatch: "Det MitID hører ikke til denne konto.",
@@ -29,7 +29,7 @@ export default defineMessages({
     appUpdateRequired: "Update the Theta app to sign in.",
     totpName: "Authenticator app",
     wrongCode: "The code doesn't match. Try again.",
-    tooManyTries: "Too many wrong codes today. Use a passkey, or try again tomorrow.",
+    tooManyTries: "Too many wrong codes today. Try again tomorrow.",
     notEnabled: "Two-step verification isn't on.",
     enrolNotOpen: "Two-step verification can't be turned on yet.",
     totpExists: "You already have an authenticator app. Remove it first if you want to change it.",
@@ -38,6 +38,7 @@ export default defineMessages({
     passkeyFailed: "The passkey couldn't be confirmed. Try again.",
     passkeyExists: "That passkey is already saved.",
     noPasskey: "There is no passkey on the account.",
+    passkeysOff: "Passkeys are not switched on at Theta.",
     mitidNotOnAccount:
       "The account isn't verified with MitID, so two-step verification can't be reset that way. Contact us.",
     mitidMismatch: "That MitID doesn't belong to this account.",
@@ -48,7 +49,7 @@ export default defineMessages({
     appUpdateRequired: "Update the Theta app to sign in.",
     totpName: "Authenticator app",
     wrongCode: "The code doesn't match. Try again.",
-    tooManyTries: "Too many wrong codes today. Use a passkey, or try again tomorrow.",
+    tooManyTries: "Too many wrong codes today. Try again tomorrow.",
     notEnabled: "Two-step verification isn't on.",
     enrolNotOpen: "Two-step verification can't be turned on yet.",
     totpExists: "You already have an authenticator app. Remove it first if you want to change it.",
@@ -57,6 +58,7 @@ export default defineMessages({
     passkeyFailed: "The passkey couldn't be confirmed. Try again.",
     passkeyExists: "That passkey is already saved.",
     noPasskey: "There is no passkey on the account.",
+    passkeysOff: "Passkeys are not switched on at Theta.",
     mitidNotOnAccount:
       "The account isn't verified with MitID, so two-step verification can't be reset that way. Contact us.",
     mitidMismatch: "That MitID doesn't belong to this account.",
@@ -65,6 +67,6 @@ export default defineMessages({
   klPending: [
     "appUpdateRequired", "enrolNotOpen", "enrolmentExpired", "mitidMismatch", "mitidNotOnAccount",
     "noPasskey", "notEnabled", "passkeyExists", "passkeyFailed", "passkeyName", "resetSelf",
-    "tooManyTries", "totpExists", "totpName", "wrongCode",
+    "passkeysOff", "tooManyTries", "totpExists", "totpName", "wrongCode",
   ],
 });

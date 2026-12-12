@@ -45,7 +45,7 @@ function call(method: "GET" | "POST" | "DELETE", url: string, opts: { cookie?: s
   });
 }
 
-const errorOf = (res: Res) => res.json<{ error?: { code?: string; fields?: { path: string }[] } }>().error;
+const errorOf = (res: Res) => res.json<{ error?: { code?: string; message?: string; fields?: { path: string }[] } }>().error;
 
 async function account(opts: { mitid?: boolean; admin?: boolean } = {}): Promise<SeededUser & { cookie: string }> {
   const user = await createUser({
@@ -101,6 +101,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   delete process.env.THETA_TWO_STEP_FROM;
+  delete process.env.THETA_PASSKEYS;
   resetConfig();
   restoreMailOutbox();
   await app?.close();
@@ -109,6 +110,8 @@ afterAll(async () => {
 
 beforeEach(() => {
   process.env.THETA_TWO_STEP_FROM = "2020-01-01";
+  // Most of this file makes passkeys too; the switch itself is tested below.
+  process.env.THETA_PASSKEYS = "1";
   resetConfig();
   outbox.clear();
   resetAuthRateLimits();
@@ -377,5 +380,32 @@ describe("an abandoned setup", () => {
     await call("POST", "/me/two-step/activate", { cookie: user.cookie });
     expect((await call("POST", "/me/two-step/passkeys/options", { cookie: user.cookie, payload: {} })).statusCode).toBe(200);
     expect(await rows(user.id)).toMatchObject({ factors: [{ setup_session_id: null }], codes: 10 });
+  });
+});
+
+describe("passkeys switched off (THETA_PASSKEYS unset: v1 is the authenticator app only)", () => {
+  it("answers every passkey route 404 passkeysOff, and does not offer a passkey already on the account", async () => {
+    delete process.env.THETA_PASSKEYS;
+    resetConfig();
+    const user = await account();
+    await storeApp(user);
+    expect((await call("POST", "/me/two-step/activate", { cookie: user.cookie })).statusCode).toBe(200);
+    await admin`
+      INSERT INTO two_step_factors (user_id, kind, name, credential_id, public_key)
+      VALUES (${user.id}, 'passkey', 'Nøgle', ${randomBytes(16)}, ${randomBytes(32)})`;
+    clearSessionCache();
+
+    // No challenge is handed out, so no passkey can be made or used.
+    for (const url of ["/me/two-step/passkeys/options", "/two-step/passkey-options", "/sessions/passkey/options"]) {
+      const res = await call("POST", url, { cookie: user.cookie, payload: {} });
+      expect(res.statusCode, url).toBe(404);
+      expect(errorOf(res)?.message, url).toBe("Adgangsnøgler er ikke slået til på Theta.");
+    }
+    // The two that take a credential read their body first; they refuse either way.
+    for (const url of ["/me/two-step/passkeys", "/sessions/passkey"]) {
+      expect((await call("POST", url, { cookie: user.cookie, payload: {} })).statusCode, url).toBeGreaterThanOrEqual(400);
+    }
+    const status = await twoStep(user.cookie);
+    expect(status.methods).toMatchObject({ totp: true, passkey: false });
   });
 });

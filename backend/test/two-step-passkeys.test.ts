@@ -279,6 +279,7 @@ const liveSessions = async (userId: number) =>
   );
 
 beforeAll(async () => {
+  process.env.THETA_PASSKEYS = "1";
   process.env.THETA_TWO_STEP_FROM = "2020-01-01";
   process.env.IDURA_DOMAIN = DOMAIN;
   process.env.IDURA_CLIENT_ID = CLIENT_ID;
@@ -308,7 +309,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   globalThis.fetch = realFetch;
-  for (const name of ["THETA_TWO_STEP_FROM", "IDURA_DOMAIN", "IDURA_CLIENT_ID", "IDURA_CPR_HMAC_SECRET"]) {
+  for (const name of ["THETA_PASSKEYS", "THETA_TWO_STEP_FROM", "IDURA_DOMAIN", "IDURA_CLIENT_ID", "IDURA_CPR_HMAC_SECRET"]) {
     delete process.env[name];
   }
   resetConfig();

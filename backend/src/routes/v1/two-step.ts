@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { chargeAuthAttempt } from "../../auth/rate-limit.ts";
+import { config } from "../../config.ts";
 import { isPending, startSession, type AuthUser } from "../../auth/session.ts";
 import { authRepo, sessionsRepo, twoStepRepo, usersRepo, withData, type DataContext } from "../../data/index.ts";
 import type { ChallengePurpose, FactorRow } from "../../data/two-step.ts";
@@ -44,6 +45,7 @@ import {
   recordStaffAction,
   recordTwoStepChange,
   requireFreshTwoStep,
+  requirePasskeys,
   signEnrolment,
   turnOnTwoStep,
   TWO_STEP_FAILURE_CAP,
@@ -182,7 +184,8 @@ async function twoStepDocument(
     pending,
     methods: {
       totp: factors.some((f) => f.kind === "totp"),
-      passkey: factors.some((f) => f.kind === "passkey"),
+      // Off (`THETA_PASSKEYS`), a passkey already on the account is not offered either.
+      passkey: config().passkeys && factors.some((f) => f.kind === "passkey"),
       recoveryCode: enabled && left > 0,
       mitid: enabled && cprHash !== null,
     },
@@ -351,6 +354,7 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
     schema: { body: PasskeyOptionsBodySchema },
     response: { data: PasskeyCreationOptionsSchema },
     handler: async (request) => {
+      requirePasskeys();
       const user = request.requireUser();
       if (!mayEnrol(user)) throw new Problem("forbidden", { message: t(twoStepMessages).enrolNotOpen });
       const sessionId = sessionIdOf(request);
@@ -403,6 +407,7 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
     schema: { body: PasskeyRegisterBodySchema },
     response: { data: TwoStepFactorAddedSchema },
     handler: async (request) => {
+      requirePasskeys();
       const user = request.requireUser();
       if (!mayEnrol(user)) throw new Problem("forbidden", { message: t(twoStepMessages).enrolNotOpen });
       const sessionId = sessionIdOf(request);
@@ -531,6 +536,7 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       "has no passkey. Rate limited per account (`429`).",
     response: { data: PasskeyRequestOptionsSchema },
     handler: async (request) => {
+      requirePasskeys();
       const user = request.requireUser();
       const sessionId = sessionIdOf(request);
       chargeAuthAttempt(request, "passkeyOptions", null);
@@ -814,6 +820,7 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
       "(`429`), generously: every /login asks once.",
     response: { data: PasskeyRequestOptionsSchema },
     handler: async (request) => {
+      requirePasskeys();
       // Every call is charged and none refunded: each stores a row.
       chargeAuthAttempt(request, "passkeyOptions", null);
       return ok(
@@ -854,6 +861,7 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
     schema: { body: PasskeySignInBodySchema },
     response: { data: AuthenticatedSessionSchema },
     handler: async (request, reply) => {
+      requirePasskeys();
       const credential = request.body.credential as unknown as AuthenticationResponseJSON;
       const attempt = chargeAuthAttempt(request, "passkeySignIn", credential.id);
       const refused = () => new Problem("invalidCredentials", { message: t(twoStepMessages).passkeyFailed });
