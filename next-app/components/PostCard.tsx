@@ -31,6 +31,8 @@ import { plainTextOf } from "@/lib/plainText";
 import { useCurrentUser } from "@/lib/hooks/useCurrentUser";
 import { useDraft } from "@/lib/hooks/useDraft";
 import { useRouter } from "next/navigation";
+import { SignInToComment } from "./thetaNews/SignInToComment";
+import { useSignedIn } from "@/lib/hooks/useSignedIn";
 import { PostEditor } from "./PostEditor";
 import { useAttachments } from "@/lib/hooks/useAttachments";
 import { GrouplessEventContext, grouplessEventOf, ThetaNewsContext, useContentUploadScope, useHiddenGroup } from "@/lib/hooks/useGrouplessEvent";
@@ -365,6 +367,14 @@ function PostCardBody({
   // OSO-938) — so the HTML's inert comment-form placeholder is what hydrates.
   const { data: currentUser } = useCurrentUser();
   const canMarkRead = !!currentUser;
+  /**
+   * A SIGNED-OUT READER OF A NYT POST GETS THE POST, NOT ITS COMMENTS
+   * (OSO-2326): the server sends none, so there is no thread to draw, only
+   * the way in. Not while `/me` is still answering: unknown is not signed out.
+   */
+  const signedIn = useSignedIn();
+  const newsSignedOut = !!news && signedIn === false;
+  const threadShut = commentsLocked || newsSignedOut;
   const queryClient = useQueryClient();
   /**
    * MEMOISED, AND LOAD-BEARING (OSO-622): `onDwell` sits in the dwell
@@ -460,7 +470,7 @@ function PostCardBody({
   const { data: thread, isFetchedAfterMount: threadFetched } = useComments(post.id, {
     ...(variant === "detail" ? {} : { seed: post.comments }),
     live:
-      !commentsLocked &&
+      !threadShut &&
       !countOnly &&
       (variant === "detail" || threadFocused || (fetchOnce && "once")),
   });
@@ -1659,7 +1669,7 @@ function PostCardBody({
           heading={t.joinToReadComments}
         />
       )}
-      {!pending && !channel && !commentsLocked && commentsLoading && unindent(
+      {!pending && !channel && !threadShut && commentsLoading && unindent(
         <CommentsLoading />
       )}
       {!pending && countOnly && replyCount > 0 && (
@@ -1672,7 +1682,7 @@ function PostCardBody({
       {variant === "detail" && (
         <NewCommentsAnnouncer comments={threadFetched && isThreadComplete(post.id) ? thread : undefined} currentUserId={currentUser?.id ?? null} />
       )}
-      {!pending && !channel && !commentsLocked && !commentsLoading && !countOnly && replyCount > 0 && (
+      {!pending && !channel && !threadShut && !commentsLoading && !countOnly && replyCount > 0 && (
         // The comments' own heading, for a screen reader's "next heading"
         // (OSO-1339): one level under the post's.
         variant === "detail" ? (
@@ -1681,7 +1691,7 @@ function PostCardBody({
           <h3 className="sr-only">{tComments.commentsHeading(replyCount)}</h3>
         )
       )}
-      {!pending && !channel && !commentsLocked && !commentsLoading && !countOnly && unindent(
+      {!pending && !channel && !threadShut && !commentsLoading && !countOnly && unindent(
       <CommentThread
         comments={displayComments}
         postId={post.id}
@@ -1739,6 +1749,8 @@ function PostCardBody({
       {!pending && !channel && news?.commentsClosed && (
         <p className="mx-gutter border-t border-border py-3 text-sm text-muted-foreground">{tn.commentsClosed}</p>
       )}
+      {/* Closed with nothing in it: nothing to sign in for. */}
+      {!pending && !channel && newsSignedOut && !(news.commentsClosed && replyCount === 0) && <SignInToComment />}
       {!pending && !channel && !countOnly && can.comment && !currentUser && dock(
         <CommentFormPlaceholder className={threadParent ? "border-t-0" : undefined} />
       )}

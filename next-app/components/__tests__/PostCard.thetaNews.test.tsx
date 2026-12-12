@@ -23,9 +23,11 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), refresh: vi.fn() }),
   usePathname: () => "/feed",
 }));
+const session = vi.hoisted(() => ({ signedIn: true as boolean }));
 vi.mock("@/lib/hooks/useCurrentUser", () => ({
-  useCurrentUser: () => ({ data: { id: 5, name: "Ada" } }),
+  useCurrentUser: () => ({ data: session.signedIn ? { id: 5, name: "Ada" } : null }),
 }));
+vi.mock("@/lib/hooks/useSignedIn", () => ({ useSignedIn: () => session.signedIn }));
 
 const meta = { requestId: "r" };
 const avatar = { small: null, medium: null, large: null };
@@ -44,6 +46,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   server.resetHandlers();
   requests.length = 0;
+  session.signedIn = true;
 });
 afterAll(() => server.close());
 
@@ -121,11 +124,14 @@ describe("PostCard for a Nyheder fra Theta post (OSO-2326)", () => {
     expect(container.querySelector('a[href*="/grupper/"]')).toBeNull();
   });
 
-  it("shares the blog's own address and never reads the hidden group", async () => {
+  it("shares as a public post, without reading the hidden group", async () => {
     renderCard();
     fireEvent.click(screen.getByRole("button", { name: "Del opslaget" }));
     expect(screen.getByRole("menuitem", { name: "Kopiér link" })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: /gruppe/i })).toBeNull();
+    // Everyone may read it, so it goes anywhere: no "only the group's members" note.
+    expect(screen.getByRole("menuitem", { name: "Del i en gruppe" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Send som besked" })).toBeInTheDocument();
+    expect(screen.queryByText(/medlemmer/i)).toBeNull();
     fireEvent.focus(screen.getByRole("textbox", { name: "Skriv en kommentar" }));
     await new Promise((r) => setTimeout(r, 50));
     expect(requests.filter(touchesBlogGroup)).toEqual([]);
@@ -139,6 +145,26 @@ describe("PostCard for a Nyheder fra Theta post (OSO-2326)", () => {
     } as V1PostCard);
     expect(screen.getByText("Der er lukket for kommentarer")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Skriv en kommentar" })).toBeNull();
+  });
+
+  it("shows a signed-out reader the way in, not an empty thread", () => {
+    session.signedIn = false;
+    renderCard({ ...post, replyCount: 3, topLevelCommentCount: 3, can: { ...CAN, react: false, comment: false } } as V1PostCard);
+    const line = screen.getByText(/for at læse og skrive kommentarer/);
+    expect(line.querySelector("a")).toHaveAttribute("href", expect.stringContaining("/login"));
+    expect(screen.getByRole("link", { name: "Log ind" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /kommentar/i })).toBeNull();
+  });
+
+  it("says nothing about signing in under a closed post with no comments", () => {
+    session.signedIn = false;
+    renderCard({
+      ...post,
+      can: { ...CAN, react: false, comment: false },
+      thetaNews: { ...post.thetaNews!, commentsClosed: true },
+    } as V1PostCard);
+    expect(screen.getByText("Der er lukket for kommentarer")).toBeInTheDocument();
+    expect(screen.queryByText(/for at læse og skrive kommentarer/)).toBeNull();
   });
 
   it("marks a scheduled post for the site admin who sees it", () => {

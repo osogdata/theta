@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { isThetaError, type Post } from "@theta/api-client";
 import { BackLink } from "@/components/BackLink";
 import { PostCard } from "@/components/PostCard";
@@ -27,6 +28,7 @@ import mg from "@/lib/i18n/messages/groups";
 export function ThetaNewsPostClient({ postId, initialPost }: { postId: number | null; initialPost: Post | null }) {
   const t = useT(m);
   const tg = useT(mg);
+  const router = useRouter();
   const { data: post, error, isFetching, isFetchedAfterMount, refetch } = useFeedItem(postId ?? 0, initialPost);
   const gate = useLoadGate(!!post, { once: true });
   useMarkOpenedRead(post ? { postId: post.id } : null);
@@ -70,7 +72,7 @@ export function ThetaNewsPostClient({ postId, initialPost }: { postId: number | 
         freshAfterMount={isFetchedAfterMount && !error}
         allowAnonymousComments={false}
       />
-      <ThetaNewsManage post={post} />
+      <ThetaNewsManage post={post} onDeleted={() => router.replace(THETA_NEWS_PATH)} />
     </SinglePostLayout>
   );
 }

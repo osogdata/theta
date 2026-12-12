@@ -115,6 +115,8 @@ interface RichTextInputProps {
    * that construct the component directly do not have to.
    */
   ariaLabel?: string;
+  /** The field's own error or hint, by id: said with the field, as `Field` does for an input. */
+  ariaDescribedBy?: string;
   disabled?: boolean;
   className?: string;
   /** Announce the field as multiline to assistive tech. Enter inserts a newline (unless `submitOnEnter`). */
@@ -298,6 +300,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
       onRawChange,
       placeholder,
       ariaLabel,
+      ariaDescribedBy,
       disabled,
       className,
       multiline,
@@ -1355,6 +1358,7 @@ export const RichTextInput = forwardRef<RichTextInputHandle, RichTextInputProps>
           suppressContentEditableWarning
           role="textbox"
           aria-label={ariaLabel}
+          aria-describedby={ariaDescribedBy}
           aria-multiline={multiline ? "true" : "false"}
           data-placeholder={placeholder ?? ""}
           data-empty={isEmpty ? "true" : "false"}

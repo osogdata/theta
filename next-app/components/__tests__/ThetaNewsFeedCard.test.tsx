@@ -26,8 +26,9 @@ vi.mock("@/lib/hooks/useCurrentUser", () => ({
   useCurrentUser: () => ({ data: { id: 5, name: "Ada" } }),
 }));
 const subscribe = vi.fn(async () => true);
+const browser = vi.hoisted(() => ({ supported: true, permission: "default" as string }));
 vi.mock("@/lib/hooks/usePushSubscription", () => ({
-  usePushSubscription: () => ({ supported: true, permission: "default", subscribed: false, loading: false, subscribe }),
+  usePushSubscription: () => ({ ...browser, subscribed: false, loading: false, subscribe }),
 }));
 
 /** One observer at a time; the test says how much of the card is in view. */
@@ -77,6 +78,7 @@ let top: { post: typeof post | null; askPush: boolean } = { post, askPush: true 
 const puts: unknown[] = [];
 const seen: unknown[] = [];
 let topReads = 0;
+let putFails = false;
 const server = setupServer(
   http.get("*/api/v1/theta-news/top", () => {
     topReads++;
@@ -85,6 +87,7 @@ const server = setupServer(
   http.put("*/api/v1/me/theta-news", async ({ request }) => {
     const body = (await request.json()) as { push?: boolean };
     puts.push(body);
+    if (putFails) return HttpResponse.json({ error: { code: "internal", message: "x" }, meta }, { status: 500 });
     return HttpResponse.json({ data: { push: body.push ?? null, inFeed: true }, meta });
   }),
   http.post("*/api/v1/theta-news/seen", async ({ request }) => {
@@ -101,6 +104,9 @@ beforeEach(() => {
   puts.length = 0;
   seen.length = 0;
   topReads = 0;
+  putFails = false;
+  browser.supported = true;
+  browser.permission = "default";
   subscribe.mockClear();
 });
 afterEach(() => {
@@ -110,8 +116,7 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-function renderCard() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderCard(qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryClientProvider client={qc}>
       <ThetaNewsFeedCard />
@@ -141,10 +146,48 @@ describe("ThetaNewsFeedCard (OSO-2326)", () => {
     expect(subscribe).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(puts).toEqual([{ push: true }]));
     expect(screen.queryByText("Få en notifikation, når vi skriver nyt?")).toBeNull();
-    expect(screen.getByText("Du får en notifikation, når vi skriver nyt.")).toHaveAttribute("role", "status");
+    // Word for word the app's answer.
+    expect(screen.getByText("Notifikation ved nyt er slået til")).toHaveAttribute("role", "status");
+    expect(screen.queryByText(/Denne browser kan ikke/)).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "Nyheder fra Theta" }));
     // The card itself stays.
     expect(screen.getByRole("heading", { name: "Afstemninger i chatten" })).toBeInTheDocument();
+  });
+
+  it("asks with buttons a finger can hit (44px)", async () => {
+    renderCard();
+    expect(await screen.findByRole("button", { name: "Ja tak" })).toHaveClass("min-h-11");
+    expect(screen.getByRole("button", { name: "Nej tak" })).toHaveClass("min-h-11");
+  });
+
+  it("keeps Ja tak in a browser that refused notifications, and says this one cannot show them", async () => {
+    browser.permission = "denied";
+    renderCard();
+    fireEvent.click(await screen.findByRole("button", { name: "Ja tak" }));
+    await waitFor(() => expect(puts).toEqual([{ push: true }]));
+    expect(subscribe).not.toHaveBeenCalled();
+    const hint = "Denne browser kan ikke vise notifikationer. De er blokeret – tillad dem i din browsers indstillinger for dette websted.";
+    expect(screen.getByText(hint, { selector: "p:not([role])" })).toBeVisible();
+    expect(screen.getByText(`Notifikation ved nyt er slået til. ${hint}`)).toHaveAttribute("role", "status");
+  });
+
+  it("says how where the browser has no web push (iPhone Safari outside the home screen)", async () => {
+    browser.supported = false;
+    browser.permission = "unsupported";
+    renderCard();
+    fireEvent.click(await screen.findByRole("button", { name: "Ja tak" }));
+    expect(
+      await screen.findByText(/^Denne browser kan ikke vise notifikationer\. På iPhone og iPad/, { selector: "p:not([role])" }),
+    ).toBeInTheDocument();
+  });
+
+  it("asks again, with why, when the answer was not kept", async () => {
+    putFails = true;
+    renderCard();
+    fireEvent.click(await screen.findByRole("button", { name: "Nej tak" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Det blev ikke gemt. Prøv igen.");
+    expect(screen.getByRole("button", { name: "Nej tak" })).toBeInTheDocument();
+    expect(screen.queryByText("Notifikation ved nyt er slået fra")).toBeNull();
   });
 
   it("Nej tak says no without asking the browser", async () => {
@@ -179,5 +222,46 @@ describe("ThetaNewsFeedCard (OSO-2326)", () => {
     expect(seen).toHaveLength(1);
     expect(topReads).toBe(1);
     expect(screen.getByTestId("theta-news-card")).toBeInTheDocument();
+  });
+
+  it("does not count a tab in the background", async () => {
+    let visibility: DocumentVisibilityState = "hidden";
+    vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+    renderCard();
+    await screen.findByRole("heading", { name: "Afstemninger i chatten" });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    act(() => observed!({ intersectionRatio: 1 }));
+    await act(async () => {
+      vi.advanceTimersByTime(SEEN_AFTER_MS * 3);
+    });
+    expect(seen).toEqual([]);
+    visibility = "visible";
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(SEEN_AFTER_MS + 10);
+    });
+    await waitFor(() => expect(seen).toEqual([{ postId: 77 }]));
+    vi.restoreAllMocks();
+  });
+
+  it("a seen card leaves with the feed: back on it, the card is not drawn and then taken away", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const first = renderCard(qc);
+    await screen.findByRole("heading", { name: "Afstemninger i chatten" });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    act(() => observed!({ intersectionRatio: 0.6 }));
+    await act(async () => {
+      vi.advanceTimersByTime(SEEN_AFTER_MS + 10);
+    });
+    await waitFor(() => expect(seen).toEqual([{ postId: 77 }]));
+    // Still there while it is being read.
+    expect(screen.getByTestId("theta-news-card")).toBeInTheDocument();
+    top = { post: null, askPush: false };
+    first.unmount();
+    renderCard(qc);
+    // Not even for the first frame.
+    expect(screen.queryByTestId("theta-news-card")).toBeNull();
   });
 });
