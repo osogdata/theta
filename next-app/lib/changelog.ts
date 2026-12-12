@@ -18,7 +18,7 @@ export type { Category, CategoryCounts } from "./changelogCategories";
 /**
  * THE CHANGELOG ON DISK — read here and nowhere else.
  *
- * Every user-facing change writes its own file (see CONVENTIONS.md). `/om/nyheder` renders
+ * Every user-facing change writes its own file (see CONVENTIONS.md). `/om/nyheder/changelog` renders
  * the record; the feed card's "Nye funktioner" chip shows the last few days as
  * counts. One reader is what stops the two disagreeing about what a day
  * contains.
@@ -31,7 +31,7 @@ export type { Category, CategoryCounts } from "./changelogCategories";
 export type ChangelogEntry = { date: string } & Partial<Record<Category, string[]>>;
 
 export interface ChangelogDayData {
-  /** Every line that day, in category order — the record, and what `/om/nyheder` lists. */
+  /** Every line that day, in category order — the record, and what `/om/nyheder/changelog` lists. */
   byCategory: Record<Category, string[]>;
 }
 
@@ -84,10 +84,10 @@ export interface DayCounts {
 }
 
 /**
- * HOW MANY DAYS ARE OPEN BY DEFAULT — on `/om/nyheder` and on the feed's card alike.
+ * HOW MANY DAYS ARE OPEN BY DEFAULT — on `/om/nyheder/changelog` and on the feed's card alike.
  *
- * One number on purpose: the card links each of its days to `/om/nyheder#{date}`, and
- * `/om/nyheder` folds everything older than this under "Vis ældre". Were the two to
+ * One number on purpose: the card links each of its days to `/om/nyheder/changelog#{date}`,
+ * and the changelog folds everything older than this under "Vis ældre". Were the two to
  * drift, a link from the card could land on a day that is folded away.
  */
 export const RECENT_DAYS = 3;
@@ -99,7 +99,7 @@ export const RECENT_DAYS = 3;
  * COUNTS RATHER THAN TEXT. The card used to show the newest day's summary,
  * which read well but only ever described one day and took a lot of column to
  * do it. Three lines of "3 ting ændret, 4 ting tilføjet og 2 ting fikset" say
- * more, in less, and each links to that day on `/om/nyheder` for the words.
+ * more, in less, and each links to that day on `/om/nyheder/changelog` for the words.
  *
  * A day with no lines at all is skipped rather than shown as three zeroes.
  */

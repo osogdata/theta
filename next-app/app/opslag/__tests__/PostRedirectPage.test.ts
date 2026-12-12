@@ -63,6 +63,22 @@ describe("/opslag/{id}", () => {
     await expect(open()).rejects.toThrow(`REDIRECT /begivenheder/7/opslag/${POST_ID}`);
   });
 
+  // OSO-2326: a "Nyheder fra Theta" post's group is the blog's hidden one; its page is the blog's.
+  it("redirects a Nyt post to its page on the blog", async () => {
+    GET.mockImplementation(async () => ({
+      data: {
+        data: {
+          id: Number(POST_ID),
+          group: { slug: "901" },
+          thetaNews: { headline: "Nyt", published: true },
+          permalink: `/om/nyheder/${POST_ID}`,
+        },
+      },
+      response: new Response(null, { status: 200 }),
+    }));
+    await expect(open()).rejects.toThrow(`REDIRECT /om/nyheder/${POST_ID}`);
+  });
+
   it("sends a SIGNED-OUT visitor through the login and back, not to /feed", async () => {
     GET.mockImplementation(notFound);
     await expect(open()).rejects.toThrow(

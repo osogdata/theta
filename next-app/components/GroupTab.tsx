@@ -39,23 +39,52 @@ export function GroupTab({
 }) {
   const t = useT(followMessages);
   const followed = useFollowedGroup(group.id);
-  // By default `useStepBack` steps back when the page behind is the link's own.
-  const onClick = useStepBack(undefined, stepsBack ? undefined : NEVER);
   return (
-    <Link
+    <CardTab
       href={`/grupper/${group.slug}`}
-      aria-label={followed ? t.followingGroup(group.name) : group.name}
-      onClick={onClick}
-      className="flex min-h-11 sm:min-h-9 items-center gap-2.5 px-gutter py-1.5 rounded-t-[calc(var(--radius-card)-1px)] border-b border-border max-sm:border-feed-edge text-foreground transition-colors hover:bg-muted forced-colors:hover:underline active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      name={group.name}
+      label={followed ? t.followingGroup(group.name) : group.name}
+      stepsBack={stepsBack}
     >
-      <span className={`flex-1 min-w-0 text-xs font-semibold ${HYPHENATE_CLASS}`}>
-        {softHyphenate(group.name)}
-      </span>
       {followed && (
         <span aria-hidden="true" className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
           {t.following}
         </span>
       )}
+    </CardTab>
+  );
+}
+
+/**
+ * The bar itself, for a card whose home is not a group: a "Nyheder fra Theta"
+ * post's tab is the blog (OSO-2326), drawn exactly as a group's.
+ */
+export function CardTab({
+  href,
+  name,
+  label = name,
+  stepsBack = false,
+  children,
+}: {
+  href: string;
+  name: string;
+  label?: string;
+  stepsBack?: boolean;
+  children?: React.ReactNode;
+}) {
+  // By default `useStepBack` steps back when the page behind is the link's own.
+  const onClick = useStepBack(undefined, stepsBack ? undefined : NEVER);
+  return (
+    <Link
+      href={href}
+      aria-label={label}
+      onClick={onClick}
+      className="flex min-h-11 sm:min-h-9 items-center gap-2.5 px-gutter py-1.5 rounded-t-[calc(var(--radius-card)-1px)] border-b border-border max-sm:border-feed-edge text-foreground transition-colors hover:bg-muted forced-colors:hover:underline active:opacity-70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+    >
+      <span className={`flex-1 min-w-0 text-xs font-semibold ${HYPHENATE_CLASS}`}>
+        {softHyphenate(name)}
+      </span>
+      {children}
       <svg
         width="18"
         height="18"
