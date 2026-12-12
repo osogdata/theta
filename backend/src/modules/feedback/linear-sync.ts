@@ -18,8 +18,9 @@ import type { LinearClient } from "./linear.ts";
  *   - IN: `syncLinearStates` reads each open row's issue and applies the
  *     terminal states: completed → solved AND `fixed_at` (which opens
  *     "Fikset – mangler svar"), canceled → ignored. Run by the admin's button
- *     only: the 15-minute `theta.feedback-linear-sync` schedule is retired
- *     (it hit Linear's rate limit).
+ *     and every hour by `theta.feedback-linear-sync`. Issues are read in
+ *     batches (`issueStates`): one request per issue every 15 minutes ran
+ *     into Linear's rate limit in 2026-12.
  *
  * `runData` is how a caller opens a transaction: `request.data` in a route
  * (the admin's RLS viewer), `withSystemData` in the job.
@@ -124,6 +125,12 @@ export async function pushRepliesToLinear(input: {
 }
 
 /**
+ * The most issues one sync pass reads one at a time, for the identifiers the
+ * batched read did not find. The rest are skipped and tried next pass.
+ */
+export const SINGLE_LOOKUPS_PER_PASS = 25;
+
+/**
  * Apply Linear's terminal states to these open rows. Each issue is read ONCE
  * however many rows share it. Answers the rows it moved and how many issues
  * could not be read.
@@ -135,11 +142,27 @@ export async function syncLinearStates(input: {
 }): Promise<{ moved: { id: number; status: "solved" | "ignored" }[]; skipped: number }> {
   // `undefined` = the issue could not be read.
   const states = new Map<string, string | null | undefined>();
-  for (const identifier of new Set(input.candidates.map((c) => c.linearIssueIdentifier))) {
-    const issue = await input.client.issueState(identifier);
-    // `issueState` swallows its own errors and answers null: one deleted
-    // issue is a skip, not the end of the run.
-    states.set(identifier, issue ? issue.stateType : undefined);
+  const identifiers = [...new Set(input.candidates.map((c) => c.linearIssueIdentifier))];
+  const batch = await input.client.issueStates(identifiers);
+  // `null`: Linear could not be asked (rate limit, outage). Every issue is a
+  // skip this time; asking it once per issue instead is what got the
+  // 15-minute job rate-limited in the first place.
+  if (batch) {
+    let fallbacks = 0;
+    for (const identifier of identifiers) {
+      if (batch.has(identifier)) {
+        states.set(identifier, batch.get(identifier));
+      } else if (fallbacks < SINGLE_LOOKUPS_PER_PASS) {
+        // Not found by team and number: moved to another team, which the
+        // one-issue lookup still resolves. Bounded, so a pile of such rows
+        // cannot turn a pass back into one request per issue.
+        fallbacks += 1;
+        const issue = await input.client.issueState(identifier);
+        // `issueState` swallows its own errors and answers null: one deleted
+        // issue is a skip, not the end of the run.
+        states.set(identifier, issue ? issue.stateType : undefined);
+      }
+    }
   }
 
   // Counted in ROWS, like the caller's "checked".

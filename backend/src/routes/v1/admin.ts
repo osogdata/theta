@@ -1681,9 +1681,10 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
    * also why it needs no `Idempotency-Key`: it is idempotent by construction,
    * which is §1.8's own carve-out.
    *
-   * ONE UNREADABLE ISSUE IS SKIPPED, NOT FATAL. `issueState` returns null for
-   * a deleted issue or for Linear having a bad minute, precisely so a bulk
-   * sync is not lost to one row — and `meta.sideEffects.linearIssuesSkipped`
+   * ONE UNREADABLE ISSUE IS SKIPPED, NOT FATAL. `issueStates` and
+   * `issueState` return null for a deleted issue or for Linear having a bad
+   * minute, precisely so a bulk sync is not lost to one row, and
+   * `meta.sideEffects.linearIssuesSkipped`
    * is how a caller that got a 200 finds out it happened. Without that number,
    * "0 rows moved" would mean both "nothing was finished" and "Linear refused
    * every single one", which are not the same news.
@@ -1698,8 +1699,9 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       "Reads the Linear state of every OPEN, Linear-linked submission and " +
       "applies the terminal ones back: `completed` → `solved`, `canceled` → " +
       "`ignored`. Answers the rows it MOVED, cursor-paged over the candidate " +
-      "set (one Linear round trip per candidate, so a backlog is walked in " +
-      "bounded requests rather than in one that times out). ONE UNREADABLE " +
+      "set (Linear is read in batches of up to 100 issues per round trip, " +
+      "and a backlog is walked in bounded pages rather than in one request " +
+      "that times out). ONE UNREADABLE " +
       "ISSUE IS SKIPPED, NOT FATAL — `meta.sideEffects.linearIssuesChecked` " +
       "and `…Skipped` report it, because a partial failure and a clean run " +
       "are otherwise the same 200. Forward-only and re-runnable, so no " +
@@ -1736,8 +1738,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         }),
       );
 
-      // The same pass the retired 15-minute job ran (modules/feedback/linear-sync.ts):
-      // one Linear read per ISSUE however many rows share it, completed →
+      // The same pass the hourly job runs (modules/feedback/linear-sync.ts):
+      // issues read in batches, each ONCE however many rows share it, completed →
       // solved + `fixed_at`, canceled → ignored, an unreadable issue skipped.
       const { moved, skipped } = await syncLinearStates({
         candidates: candidates.rows,

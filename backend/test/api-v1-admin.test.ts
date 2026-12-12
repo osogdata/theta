@@ -1378,11 +1378,22 @@ const LINEAR_ISSUE: LinearIssue = {
 };
 
 function stubLinear(overrides: Partial<LinearClient> = {}): void {
+  const issueState: LinearClient["issueState"] = overrides.issueState ?? (async () => null);
   setLinearClient({
     configured: true,
     createIssue: async () => LINEAR_ISSUE,
     uploadFile: async () => null,
-    issueState: async () => null,
+    issueState,
+    // The batched read, answered from the same per-issue stub: an issue the
+    // stub cannot read is left out, as Linear's own answer would leave it.
+    issueStates: async (identifiers) => {
+      const states = new Map<string, string | null>();
+      for (const identifier of identifiers) {
+        const issue = await issueState(identifier);
+        if (issue) states.set(identifier, issue.stateType);
+      }
+      return states;
+    },
     findIssue: async () => null,
     createComment: async () => "comment-1",
     ...overrides,
@@ -4036,7 +4047,7 @@ describe("feedback replies, Linear comments and the fixed queue", () => {
     expect(undone.json().data.awaitingFixReply).toBe(true);
   });
 
-  it("the 15-minute job applies a completed issue to every row that shares it", async () => {
+  it("the hourly job applies a completed issue to every row that shares it", async () => {
     const identifier = issueNo();
     issues.set(identifier, { stateType: "started" });
     const a = await submitFeedback({ message: "Job A" });
