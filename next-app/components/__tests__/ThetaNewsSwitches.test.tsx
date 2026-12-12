@@ -87,7 +87,7 @@ describe("ThetaNewsSwitches (OSO-2326)", () => {
     // On, and the truth about this browser under it, read with the switch.
     await waitFor(() => expect(push).toHaveAttribute("aria-checked", "true"));
     expect(push).toHaveAccessibleDescription(
-      "Denne browser kan ikke vise notifikationer. De er blokeret – tillad dem i din browsers indstillinger for dette websted.",
+      "Denne browser kan ikke vise notifikationer. De er blokeret. Tillad dem i din browsers indstillinger for dette websted.",
     );
   });
 

@@ -166,7 +166,7 @@ describe("ThetaNewsFeedCard (OSO-2326)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Ja tak" }));
     await waitFor(() => expect(puts).toEqual([{ push: true }]));
     expect(subscribe).not.toHaveBeenCalled();
-    const hint = "Denne browser kan ikke vise notifikationer. De er blokeret – tillad dem i din browsers indstillinger for dette websted.";
+    const hint = "Denne browser kan ikke vise notifikationer. De er blokeret. Tillad dem i din browsers indstillinger for dette websted.";
     expect(screen.getByText(hint, { selector: "p:not([role])" })).toBeVisible();
     expect(screen.getByText(`Notifikation ved nyt er slået til. ${hint}`)).toHaveAttribute("role", "status");
   });
