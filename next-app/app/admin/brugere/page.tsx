@@ -242,6 +242,9 @@ const EVENT_LABELS: Record<string, EventLabel> = {
   user_deleted: "eventUserDeleted",
   theta_verification_granted: "eventThetaVerificationGranted",
   theta_verification_revoked: "eventThetaVerificationRevoked",
+  name_change_granted: "eventNameChangeGranted",
+  mitid_released: "eventMitidReleased",
+  verified_name_set: "eventVerifiedNameSet",
   two_step_reset_by_admin: "eventTwoStepResetByAdmin",
   two_step_reset_mitid: "eventTwoStepResetMitid",
 };

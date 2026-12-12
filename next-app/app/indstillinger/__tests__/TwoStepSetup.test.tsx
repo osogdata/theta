@@ -150,6 +150,22 @@ describe("turning two-step on", () => {
     expect(sentTo("/me/two-step/activate")).toEqual([]);
   });
 
+  it("says a wrong app code once, under the boxes", async () => {
+    const wrong = "Koden passer ikke. Prøv igen.";
+    server.use(
+      http.post("/api/v1/me/two-step/totp/confirm", () =>
+        HttpResponse.json(
+          { error: { code: "validationFailed", message: wrong, fields: [{ path: "code", message: wrong }] }, meta },
+          { status: 422 },
+        ),
+      ),
+    );
+    render(wrap(<TwoStepSetupPage />));
+    fireEvent.change(await screen.findByLabelText("Kode fra appen"), { target: { value: "000000" } });
+    expect(await screen.findByText(wrong)).toBeInTheDocument();
+    expect(screen.getAllByText(wrong)).toHaveLength(1);
+  });
+
   it("opens the iPhone's own Adgangskoder on a phone, and shows the key for another app", async () => {
     pretendToBe("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1");
     render(wrap(<TwoStepSetupPage />));

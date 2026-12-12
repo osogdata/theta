@@ -366,9 +366,10 @@ export function AppStep({
     );
   };
 
-  const failure = confirm.error && !refusedProof(confirm.error) ? confirm.error : start.error;
-  const message = failure ? (isThetaError(failure) ? failure.message : tc.somethingWentWrongTryAgain) : null;
   const codeError = isThetaError(confirm.error) && confirm.error.fields[0]?.path === "code" ? confirm.error.message : undefined;
+  // A wrong code is said once, under the boxes; the alert above Fortsæt is for everything else.
+  const failure = confirm.error && !codeError && !refusedProof(confirm.error) ? confirm.error : start.error;
+  const message = failure ? (isThetaError(failure) ? failure.message : tc.somethingWentWrongTryAgain) : null;
 
   const key = enrolment && (
     <div className="space-y-2">
