@@ -301,6 +301,35 @@ export function conversationVisible(
 }
 
 /**
+ * TRUE when the viewer may PREVIEW the conversation: it is a group's own chat,
+ * the group is not soft-deleted, and the viewer is an ACTIVE member of it
+ * (drizzle/0193). The TS twin of `app_can_preview_group_chat`, which the
+ * `*_group_chat_preview` SELECT policies use; spelled out here with the
+ * viewer bound, like every predicate in this file, rather than leaning on
+ * `app_current_user_id()`.
+ *
+ * NOT `conversationReadable`'s alternative everywhere. A preview READS — the
+ * conversation, its seats, its thread — and writes nothing; every write path
+ * keeps asking for a seat. Never `can.readContent` either: a public group's
+ * posts are open to outsiders, its chat is not.
+ */
+export function conversationPreviewable(
+  conversationIdColumn: PgColumn | SQL,
+  viewerId: ViewerId,
+): SQL {
+  if (viewerId == null) return sql`false`;
+
+  return sql`EXISTS (
+    SELECT 1 FROM conversations pvc
+      JOIN groups pvg ON pvg.id = pvc.group_id AND pvg.deleted_at IS NULL
+      JOIN memberships pvm ON pvm.group_id = pvc.group_id
+    WHERE pvc.id = ${conversationIdColumn}
+      AND pvm.user_id = ${viewerId}
+      AND pvm.status = 'active'
+  )`;
+}
+
+/**
  * TRUE when the viewer may READ a conversation — `conversationVisible` AND
  * still seated.
  *

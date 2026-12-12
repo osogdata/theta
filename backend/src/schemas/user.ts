@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { VerifiedNameBadgeSchema, VerifiedNameSchema } from "./verified-names.ts";
 import { MeVerificationSchema } from "./verification-policy.ts";
 import { entityId, timestamp } from "./common.ts";
 import { GroupSummarySchema } from "./groups.ts";
@@ -109,6 +110,13 @@ export const UserSummarySchema = z
      * rather than joining a column nothing needs yet. Drives the AI badge.
      */
     isBot: z.boolean(),
+    /**
+     * The person shows a confirmed name ("Navn bekræftet", drizzle/0199):
+     * words of a legal name checked against MitID or an ID. `users.name_verified`,
+     * threaded through every reader that names a person. Drives the blue badge.
+     * The legal name itself is only on the owner's own `Me.verifiedName`.
+     */
+    nameVerified: z.boolean(),
   })
   .meta({ id: "UserSummary" });
 
@@ -273,6 +281,21 @@ export const MeSchema = z
      */
     firstName: z.string().nullable(),
     lastName: z.string().nullable(),
+    /**
+     * How many more times the person may change a name they already have
+     * (drizzle/0201): one per account. `0`: `PATCH /me` with another name,
+     * and picking other words of a confirmed name, are `422` until support
+     * gives another. Naming an unnamed account, and turning a confirmed name
+     * on or off, are free.
+     */
+    nameChangesLeft: z.number().int(),
+    /**
+     * "Navn bekræftet" (drizzle/0199): the legal name the shown name is
+     * picked from, and whose ID it was checked against. `null` when off;
+     * while on, `firstName`/`lastName` change only through
+     * `PUT /me/verified-name`.
+     */
+    verifiedName: VerifiedNameSchema.nullable(),
     email: z.string(),
     /**
      * Whether the account has a password (OSO-1081). An event sign-up makes
@@ -538,6 +561,12 @@ export const UserProfileSchema = z
      * A client shows the MitID badge when `mitIdVerifiedAt` is set too.
      */
     thetaVerifiedAt: timestamp().nullable(),
+    /**
+     * "Navn bekræftet" (drizzle/0199): whose check the shown name stands on
+     * (MitID or Theta). `null` when off. NOT the legal name: that is the
+     * owner's alone (`Me.verifiedName`).
+     */
+    verifiedName: VerifiedNameBadgeSchema.nullable(),
     /**
      * Contracts §6: the person's badges from external verifications, one per
      * provider that names a badge claim. Empty with `THETA_INTEROP` off;

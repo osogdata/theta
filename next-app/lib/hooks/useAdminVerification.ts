@@ -69,11 +69,74 @@ export function useGrantThetaVerification() {
   const queryClient = useQueryClient();
   return useMutation({
     gcTime: 0,
-    mutationFn: async ({ userId, cpr, note }: { userId: number; cpr?: string; note?: string }) =>
+    mutationFn: async ({
+      userId,
+      cpr,
+      note,
+      confirmedAdult,
+    }: {
+      userId: number;
+      cpr?: string;
+      note?: string;
+      /** Seen proof of 18+: required when the age cannot be read from `cpr`. */
+      confirmedAdult?: boolean;
+    }) =>
       dataOf<AdminUserVerification>(
         await thetaApi.http.PUT("/admin/users/{id}/theta-verification", {
           params: { path: { id: userId } },
-          body: { ...(cpr ? { cpr } : {}), ...(note ? { note } : {}) },
+          body: { ...(cpr ? { cpr } : {}), ...(note ? { note } : {}), ...(confirmedAdult ? { confirmedAdult } : {}) },
+        }),
+      ),
+    onSuccess: () => refresh(queryClient),
+  });
+}
+
+/** "Giv et ekstra navneskift" (drizzle/0201): one more free name change, with an optional why. */
+export function useGrantNameChange() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ userId, note }: { userId: number; note?: string }) =>
+      dataOf<AdminUserVerification>(
+        await thetaApi.http.POST("/admin/users/{id}/name-changes", {
+          params: { path: { id: userId } },
+          body: note ? { note } : {},
+        }),
+      ),
+    onSuccess: () => refresh(queryClient),
+  });
+}
+
+/**
+ * "Frigiv MitID" (drizzle/0201): the account loses its MitID verification and
+ * confirmed name, and the MitID may then verify another account.
+ */
+export function useReleaseMitid() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ userId, note }: { userId: number; note?: string }) =>
+      dataOf<AdminUserVerification>(
+        await thetaApi.http.POST("/admin/users/{id}/mitid-release", {
+          params: { path: { id: userId } },
+          body: note ? { note } : {},
+        }),
+      ),
+    onSuccess: () => refresh(queryClient),
+  });
+}
+
+/**
+ * "Bekræft navn" for a person Theta verified (a live grant): the legal name as
+ * it stands on the ID shown, at least two words. Turns the confirmed name on
+ * at once, showing the first and the last word.
+ */
+export function useConfirmVerifiedName() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ userId, legalName }: { userId: number; legalName: string }) =>
+      dataOf<AdminUserVerification>(
+        await thetaApi.http.PUT("/admin/users/{id}/verified-name", {
+          params: { path: { id: userId } },
+          body: { legalName },
         }),
       ),
     onSuccess: () => refresh(queryClient),

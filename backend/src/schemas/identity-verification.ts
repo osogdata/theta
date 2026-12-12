@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { entityId, timestamp } from "./common.ts";
 import { GroupSummarySchema } from "./groups.ts";
+import { VerifiedNameSchema } from "./verified-names.ts";
 
 export { MeVerificationSchema, VerificationPolicySchema } from "./verification-policy.ts";
 
@@ -150,8 +151,18 @@ export const GrantThetaVerificationBodySchema = z
      * is refused (`422`): the number goes in `cpr`, where it is hashed.
      */
     note: z.string().trim().max(1000).optional(),
+    /**
+     * The admin has seen proof that the person is 18 or older. Required when
+     * the age cannot be read from `cpr` (no CPR number, or a replacement
+     * number whose digits hold no date); with a CPR that holds one, the age
+     * is read from it and an under-18 is refused whatever this says.
+     */
+    confirmedAdult: z.boolean().optional(),
   })
   .meta({ id: "GrantThetaVerificationBody" });
+
+/** What Theta's support did for a person on /admin (drizzle/0201). */
+export const SupportActionKindSchema = z.enum(["name_change", "mitid_release"]).meta({ id: "SupportActionKind" });
 
 /** The `verification` stanza of the admin's person card. */
 export const AdminUserVerificationSchema = z
@@ -169,8 +180,43 @@ export const AdminUserVerificationSchema = z
       .nullable(),
     /** Their open request for the meeting, if any. */
     request: VerificationRequestSchema.nullable(),
+    /**
+     * The person's free name changes left (drizzle/0201): one per account,
+     * and "Giv et ekstra navneskift" adds one.
+     */
+    nameChangesLeft: z.number().int(),
+    /**
+     * The MitID this account holds (or last held) is barred by a staff
+     * suspension or deletion: "Frigiv MitID" is refused for it.
+     */
+    mitidBanned: z.boolean(),
+    /**
+     * Whether the account holds a MitID identity "Frigiv MitID" would free:
+     * bound now, or still named by its binding row.
+     */
+    mitidReleasable: z.boolean(),
+    /** What support did for the person (an extra name change, a released MitID), newest first, the last 20. */
+    supportLog: z.array(
+      z
+        .object({
+          kind: SupportActionKindSchema,
+          note: z.string().nullable(),
+          by: AdminPersonSchema.pick({ id: true, name: true }).nullable(),
+          createdAt: timestamp(),
+        })
+        .meta({ id: "AdminSupportAction" }),
+    ),
+    /** The confirmed name, when on (drizzle/0199): the legal name and whose ID it was checked against. */
+    verifiedName: VerifiedNameSchema.nullable(),
   })
   .meta({ id: "AdminUserVerification" });
+
+/** "Giv et ekstra navneskift" and "Frigiv MitID": why, kept with who did it. Optional. */
+export const SupportActionBodySchema = z
+  .strictObject({
+    note: z.string().trim().max(1000).optional(),
+  })
+  .meta({ id: "SupportActionBody" });
 
 export const VerificationAnnouncementSchema = z
   .object({

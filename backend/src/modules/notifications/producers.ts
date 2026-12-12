@@ -1,7 +1,7 @@
 import { DmKeysUnavailableError } from "../../crypto/dm/errors.ts";
 import { ensureConversationKey } from "../../crypto/dm/keys.ts";
 import type { DataContext } from "../../data/context.ts";
-import { dmsRepo, eventOrganizersRepo, eventsRepo, notificationsRepo, producersRepo } from "../../data/index.ts";
+import { eventOrganizersRepo, eventsRepo, notificationsRepo, producersRepo } from "../../data/index.ts";
 import type { ActorRef } from "../../data/producers.ts";
 import { ANONYMOUS_DISPLAY_NAME } from "../../lib/anonymous.ts";
 import { htmlMentionsEveryone } from "../../lib/markdown.ts";
@@ -1410,7 +1410,7 @@ export async function notifyPostCard(
   // new (the group's bell, a mention, @alle) does not cover the share, so the
   // share pushes them too. An extra push rather than a missing one (OSO-1634).
   const byHand = input.sharerId != null;
-  let audience = (await producersRepo.postCardPushAudience(ctx, input.messageId, byHand)).filter(
+  const audience = (await producersRepo.postCardPushAudience(ctx, input.messageId, byHand)).filter(
     (userId) => userId !== input.sharerId,
   );
   if (audience.length === 0) return;
@@ -1421,14 +1421,9 @@ export async function notifyPostCard(
   const named = new Set(byHand ? [] : await producersRepo.mentionedUserIds(ctx, input.postId));
   // A card shared by hand pushes in the sharer's name, unless it names nobody
   // (the post's anonymous author shared it): then it is the author's push.
+  // In the sharer's name, so not to those who blocked the sharer: `notifyBatch`
+  // leaves them out by the row's actor (OSO-2231). An unnamed card has none.
   const sharedBy = input.sharerId != null ? await producersRepo.postCardSharer(ctx, input.messageId) : null;
-  // In the sharer's name, so not to those who blocked the sharer, as for a
-  // chat message of theirs. Never asked for an unnamed card: leaving out who
-  // blocked the anonymous author would say who wrote it.
-  if (sharedBy != null) {
-    const blocked = new Set(await dmsRepo.blockedByIds(ctx, sharedBy, audience));
-    audience = audience.filter((userId) => !blocked.has(userId));
-  }
   const actor =
     sharedBy != null
       ? actorFacts(await producersRepo.actorRef(ctx, sharedBy), sharedBy, false)
@@ -2272,9 +2267,9 @@ export async function notifyDirectMessage(
       ? await ensureConversationKey(ctx, input.conversationId)
       : undefined;
 
-  // ONE BATCH, NOT A notify() PER SEAT (OSO-1035): a group's chat seats every
-  // member, and four statements each inside the sender's transaction held
-  // the conversation's lock for seconds. Same decisions, same sealing, same
+  // ONE BATCH, NOT A notify() PER SEAT (OSO-1035): a group's chat can seat
+  // hundreds of members, and four statements each inside the sender's
+  // transaction held the conversation's lock for seconds. Same decisions, same sealing, same
   // held push — `notifyBatch` takes all three from `notify()`.
   await notifyBatch(
     ctx,

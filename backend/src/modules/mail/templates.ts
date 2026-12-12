@@ -1259,19 +1259,39 @@ export function buildEmailChangedEmail(args: { to: string }): ComposedEmail {
 }
 
 /**
- * "Din verificering er flyttet" — to the account a MitID verification was
- * moved AWAY from (OSO-1606), so a move its holder did not make is noticed.
- * It does not name the account it went to.
+ * "Dit navn er ændret": to the account's own address, at every real name
+ * change (drizzle/0200): the shown name renamed, other words of a confirmed
+ * name picked, or the confirmed name turned off (`from` null: the words stay,
+ * so the body says it was turned off, and no change was spent to give back).
+ * The button opens a page whose press puts the previous name back and gives
+ * the free name change back (drizzle/0201); a mail scanner opening the link
+ * spends nothing.
  */
-export function buildMitidMovedEmail(args: { to: string }): ComposedEmail {
+export function buildNameChangedEmail(args: {
+  to: string;
+  from: string | null;
+  name: string;
+  url: string;
+}): ComposedEmail {
   const m = t(mailMessages);
+  const body = args.from === null ? m.nameChangedVerifiedOffBody(args.name) : m.nameChangedBody(args.from, args.name);
+  const notYou = args.from === null ? m.nameChangedNotYouOff : m.nameChangedNotYou;
+  const bodyHtml =
+    args.from === null
+      ? m.nameChangedVerifiedOffBody(strong(args.name))
+      : m.nameChangedBody(strong(args.from), strong(args.name));
   return {
-    kind: "mitid_moved",
+    kind: "name_changed",
     to: args.to,
-    subject: m.mitidMovedSubject,
-    text: [m.mitidMovedHeading, m.mitidMovedBody, m.mitidMovedNotYou].join("\n\n"),
+    subject: m.nameChangedSubject,
+    text: [m.nameChangedHeading, body, notYou, `${m.nameChangedCta}: ${args.url}`, m.nameChangedFine].join("\n\n"),
     html: layout(
-      heading(m.mitidMovedHeading) + paragraph(m.mitidMovedBody) + fineprint(m.mitidMovedNotYou),
+      heading(m.nameChangedHeading) +
+        paragraphHtml(bodyHtml) +
+        paragraph(notYou) +
+        cta(args.url, m.nameChangedCta) +
+        fineprint(m.nameChangedFine) +
+        fallbackLink(args.url),
       { settingsFooter: false },
     ),
   };

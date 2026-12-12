@@ -14,7 +14,7 @@ import { countLabel } from "@/lib/counts";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/cGroup";
 import { translate, type Locale } from "@/lib/i18n/core";
-import { bubbleClass, edgeArrow, splitZoom, type ClusterNode } from "@/lib/groupMap";
+import { BUBBLE_CLASS, edgeArrow, splitZoom, type ClusterNode } from "@/lib/groupMap";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import type { MapAt, MapOpen } from "@/lib/grupperUrl";
 import { GroupMapPlaceList, GroupMapPointPreview, MapPopover } from "./GroupMapPreview";
@@ -79,7 +79,7 @@ const ICON_SIZE = L.point(44, 44);
 function clusterIcon(groupCount: number, spoken: string): L.DivIcon {
   return L.divIcon({
     html: `<div><span aria-hidden="true">${groupCount}</span><span class="sr-only">${escapeHtml(spoken)}</span></div>`,
-    className: bubbleClass(groupCount),
+    className: BUBBLE_CLASS,
     iconSize: L.point(40, 40),
   });
 }
@@ -411,7 +411,12 @@ export default function GroupExploreMapInner({
           fills are dropped. */}
       <style>{`
         .marker-cluster { cursor: pointer; }
-        .marker-cluster div { font-weight: 600; color: #111827; transition: transform 150ms ease; }
+        /* One look for every cluster, in the brand's violet: a pale halo round a
+           solid centre, the count in the colour made to read on it. The halo
+           is what tells it from a single place (gm-place), which has none. */
+        .gm-cluster { background-color: color-mix(in srgb, var(--primary) 35%, transparent); }
+        .gm-cluster div { background-color: var(--primary); }
+        .marker-cluster div { font-weight: 600; color: var(--primary-foreground); transition: transform 150ms ease; }
         /* A cluster answers the pointer: its solid centre grows a little. */
         .marker-cluster:hover div, .marker-cluster:focus-visible div { transform: scale(1.15); }
         .gm-icon { display: flex; align-items: center; justify-content: center; background: none; border: 0; }

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { resetAuthRateLimits } from "../src/auth/rate-limit.ts";
 import { config, resetConfig } from "../src/config.ts";
 import { clearJwksCache } from "../src/modules/auth/jwt.ts";
+import { copiedInviteToken } from "../src/modules/auth/tokens.ts";
 import { runCompleteHeldJob } from "../src/modules/notifications/held-sweep.ts";
 import { runVerificationAnnouncementJob } from "../src/modules/notifications/verification-announcement.ts";
 import { runOperatorDigestJob } from "../src/modules/notifications/operator-digest.ts";
@@ -60,7 +61,7 @@ function idToken(sub: string): string {
   const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
   const now = Math.floor(Date.now() / 1000);
   const head = b64({ alg: "RS256", typ: "JWT", kid: KID });
-  const body = b64({ iss: `https://${DOMAIN}`, aud: CLIENT_ID, sub, exp: now + 300, iat: now });
+  const body = b64({ iss: `https://${DOMAIN}`, aud: CLIENT_ID, sub, birthdate: "1980-01-01", exp: now + 300, iat: now });
   const signer = createSign("RSA-SHA256");
   signer.update(`${head}.${body}`);
   signer.end();
@@ -219,10 +220,12 @@ describe("the write gate", () => {
   const OPEN_TO_UNVERIFIED = [
     // Getting verified, and signing in or out.
     "POST /api/v1/me/identity-verification",
-    "DELETE /api/v1/me/identity-verification",
-    "POST /api/v1/me/identity-verification/takeover",
     "POST /api/v1/me/identity-verification/app-flow",
     "POST /api/v1/me/identity-verification/app-flow/complete",
+    // Turning a confirmed name off (drizzle/0199): a removal.
+    "DELETE /api/v1/me/verified-name",
+    // A name change undone from its mail (drizzle/0200): from a signed-out browser, too.
+    "POST /api/v1/name-changes/undo",
     "POST /api/v1/me/verification-request",
     "POST /api/v1/sessions",
     "DELETE /api/v1/sessions/current",
@@ -686,14 +689,30 @@ describe("Verificeret af Theta", () => {
     expect(bad.statusCode).toBe(422);
     expect(bad.body).not.toContain("123\"");
 
-    const res = await grant(boss.cookie, review.id, { note: "App Store review-konto" });
+    // Without a CPR to read the age from, the admin vouches for 18+.
+    const unvouched = await grant(boss.cookie, review.id, { note: "App Store review-konto" });
+    expect(unvouched.statusCode).toBe(422);
+    expect(unvouched.body).toContain("confirmedAdult");
+    const res = await grant(boss.cookie, review.id, { note: "App Store review-konto", confirmedAdult: true });
     expect(res.statusCode, res.body).toBe(200);
     expect(res.json<{ data: { theta: unknown } }>().data.theta).toMatchObject({
       hasCpr: false,
       note: "App Store review-konto",
     });
     // Once is enough.
-    expect((await grant(boss.cookie, review.id, { note: "igen" })).statusCode).toBe(409);
+    expect((await grant(boss.cookie, review.id, { note: "igen", confirmedAdult: true })).statusCode).toBe(409);
+  });
+
+  it("refuses a CPR number of somebody under 18, whatever the admin says", async () => {
+    const boss = await person({ admin: true, verified: true });
+    const child = await person({ name: "Barn" });
+    // Born 1 January 2015 (seventh digit 4, year 15: 2015).
+    const res = await grant(boss.cookie, child.id, { cpr: "010115-4000", confirmedAdult: true });
+    expect(res.statusCode).toBe(422);
+    expect(res.body).toContain("ikke fyldt 18");
+    expect(res.body).not.toContain("010115");
+    const rows = await admin<{ n: number }[]>`SELECT count(*)::int AS n FROM theta_verifications WHERE user_id = ${child.id}`;
+    expect(rows[0]!.n).toBe(0);
   });
 
   it("recognises a CPR number however it is typed, and little else", () => {
@@ -753,7 +772,7 @@ describe("Verificeret af Theta", () => {
       const res = await grant(boss.cookie, target.id, { cpr: "0101901234" });
       expect(res.statusCode).toBe(422);
       expect(code(res)).toBe("integrationNotConfigured");
-      expect((await grant(boss.cookie, target.id, { note: "testkonto" })).statusCode).toBe(200);
+      expect((await grant(boss.cookie, target.id, { note: "testkonto", confirmedAdult: true })).statusCode).toBe(200);
     } finally {
       process.env.THETA_VERIFICATION_CPR_HMAC_SECRET = CPR_SECRET;
       resetConfig();
@@ -782,7 +801,7 @@ describe("Verificeret af Theta", () => {
   it("lets an unverified admin grant, so a deployment without MitID can start", async () => {
     requiredFrom(PAST);
     const boss = await person({ admin: true });
-    expect((await grant(boss.cookie, boss.id, { note: "første administrator" })).statusCode).toBe(200);
+    expect((await grant(boss.cookie, boss.id, { note: "første administrator", confirmedAdult: true })).statusCode).toBe(200);
     const group = await createGroup();
     await createMembership(boss.id, group.id, { role: "admin" });
     expect((await call("PATCH", `/groups/${group.id}`, boss.cookie, { description: "ny" })).statusCode).toBe(200);
@@ -794,7 +813,7 @@ describe("Verificeret af Theta", () => {
     const target = await person();
     const group = await createGroup();
     await createMembership(target.id, group.id);
-    await grant(boss.cookie, target.id, { note: "testkonto" });
+    await grant(boss.cookie, target.id, { note: "testkonto", confirmedAdult: true });
     expect((await call("POST", `/groups/${group.id}/posts`, target.cookie, { bodyMarkdown: "hej" })).statusCode).toBe(201);
 
     const res = await call("DELETE", `/admin/users/${target.id}/theta-verification`, boss.cookie);
@@ -816,7 +835,7 @@ describe("Verificeret af Theta", () => {
   it("shows on the admin's person card", async () => {
     const boss = await person({ admin: true, verified: true });
     const target = await person();
-    await grant(boss.cookie, target.id, { note: "testkonto" });
+    await grant(boss.cookie, target.id, { note: "testkonto", confirmedAdult: true });
     const res = await call("GET", `/admin/users/lookup?q=${target.id}`, boss.cookie);
     expect(res.json<{ data: { verification: unknown } }>().data.verification).toMatchObject({
       mitIdVerifiedAt: null,
@@ -938,7 +957,7 @@ describe("held joins", () => {
   };
   const grantTo = async (userId: number) => {
     const admin_ = await boss();
-    const res = await call("PUT", `/admin/users/${userId}/theta-verification`, admin_.cookie, { note: "set i møde" });
+    const res = await call("PUT", `/admin/users/${userId}/theta-verification`, admin_.cookie, { note: "set i møde", confirmedAdult: true });
     expect(res.statusCode, res.body).toBe(200);
   };
 
@@ -1114,6 +1133,39 @@ describe("held joins", () => {
     const userId = res.json<{ data: { user: { id: number } } }>().data.user.id;
     expect(await membership(group.id, userId)).toBeNull();
     expect((await heldJoins(userId)).map((h) => h.kind)).toEqual(["invite"]);
+
+    await grantTo(userId);
+    expect(await membership(group.id, userId)).toBe("active");
+  });
+
+  it("runs a copied invitation link's signup only once the mail is answered, and then on verification (OSO-2228)", async () => {
+    const owner = await person({ verified: true });
+    const group = await createGroup({ privacyLevel: "private_group" });
+    await createMembership(owner.id, group.id, { role: "admin" });
+    const email = `${uniq("kopi")}@example.test`;
+    const invite = await createInvite({ groupId: group.id, invitedById: owner.id, email });
+
+    const res = await call("POST", "/registrations", undefined, {
+      email,
+      firstName: "Ny",
+      lastName: "Bruger",
+      password: "hemmeligt-og-langt-123",
+      inviteToken: copiedInviteToken(invite.id, invite.token),
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    const userId = res.json<{ data: { user: { id: number } } }>().data.user.id;
+    expect((await heldJoins(userId)).map((h) => h.kind)).toEqual(["invite"]);
+    // The rule is off, so the sweep runs what is kept: but not for an address nobody confirmed.
+    await runCompleteHeldJob();
+    expect(await membership(group.id, userId)).toBeNull();
+
+    // Answered while the rule binds: kept, now for the verification.
+    requiredFrom(PAST);
+    const token = /\/login\/opret-konto\/([\w.-]+)/.exec(outbox.to(email)[0]!.text)![1]!;
+    const activated = await call("POST", "/registrations/activate", undefined, { token, password: "et-nyt-langt-kodeord" });
+    expect(activated.statusCode, activated.body).toBe(200);
+    // `invited` (the proven address claims its invitations), not a member yet.
+    expect(await membership(group.id, userId)).toBe("invited");
 
     await grantTo(userId);
     expect(await membership(group.id, userId)).toBe("active");
@@ -1591,7 +1643,7 @@ describe("the announcement mail", () => {
     await admin`UPDATE users SET locale = 'en' WHERE id = ${english.id}`;
     const verified = await person({ verified: true });
     const granted = await person();
-    await call("PUT", `/admin/users/${granted.id}/theta-verification`, boss.cookie, { note: "testkonto" });
+    await call("PUT", `/admin/users/${granted.id}/theta-verification`, boss.cookie, { note: "testkonto", confirmedAdult: true });
     const bot = await createUser({ isBot: true });
     const reviewer = await createUser({ name: "Anmelderkonto" });
     await admin`UPDATE users SET review_account = true WHERE id = ${reviewer.id}`;

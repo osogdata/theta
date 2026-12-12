@@ -150,6 +150,58 @@ suite("ffmpeg, for real (skipped when the binary is absent)", () => {
   });
 
   /**
+   * A phone writes where a clip was filmed into the file's own tags (iPhone:
+   * the ISO6709 key; Android: ©xyz, read as `location`), and ffmpeg copies
+   * file tags by default. Neither command may carry them into what we serve.
+   */
+  it("drops the filming location on both commands", async () => {
+    const source = await makeSource("located.mov", [
+      "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+      "-metadata", "location=+55.6761+012.5683/",
+      "-metadata", "com.apple.quicktime.location.ISO6709=+55.6761+012.5683+010.000/",
+      "-movflags", "use_metadata_tags",
+    ]);
+    const tags = async (path: string) => {
+      const { stdout } = await run("ffprobe", [
+        "-v", "error", "-show_entries", "format_tags", "-of", "json", path,
+      ]);
+      return Object.keys(JSON.parse(stdout).format?.tags ?? {});
+    };
+    expect((await tags(source)).some((k) => k.includes("location"))).toBe(true);
+
+    for (const plan of ["remux", "encode"] as const) {
+      const out = join(dir, `located-${plan}.mp4`);
+      await ffmpegTools().transcode(source, out, plan);
+      expect((await tags(out)).filter((k) => k.includes("location"))).toEqual([]);
+    }
+  });
+
+  /**
+   * Why the flag says `:g`: a portrait phone clip is stored landscape with a
+   * rotation beside it, and a remux copies the stream as is. Dropping more
+   * than the file's tags must not turn it on its side.
+   */
+  it("keeps a portrait clip's rotation through the remux", async () => {
+    const plain = await makeSource("upright.mp4", ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"]);
+    const source = join(dir, "portrait.mp4");
+    // ffmpeg 6 sets it with -display_rotation; 5.1 (CI, prod) has only the tag.
+    await run("ffmpeg", ["-nostdin", "-y", "-display_rotation", "90", "-i", plain, "-c", "copy", source]).catch(
+      () => run("ffmpeg", ["-nostdin", "-y", "-i", plain, "-c", "copy", "-metadata:s:v", "rotate=90", source]),
+    );
+    const rotation = async (path: string) => {
+      const { stdout } = await run("ffprobe", [
+        "-v", "error", "-select_streams", "v:0", "-show_entries", "stream_side_data=rotation", "-of", "csv=p=0", path,
+      ]);
+      return Math.abs(Number(stdout.trim().split("\n")[0]));
+    };
+    expect(await rotation(source)).toBe(90);
+
+    const out = join(dir, "portrait-remux.mp4");
+    await ffmpegTools().transcode(source, out, "remux");
+    expect(await rotation(out)).toBe(90);
+  });
+
+  /**
    * The command from §3.1, run. A source that is deliberately WRONG in three
    * ways at once — MPEG-4 Part 2 video, MP3 audio, and 2560 px wide, over the
    * D5 cap — has to come back H.264/AAC at 1920.

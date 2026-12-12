@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { DataContext } from "../../data/context.ts";
-import { conversationInvitesRepo, dmsRepo, producersRepo, usersRepo } from "../../data/index.ts";
-import type { ConversationV1View, UserRef } from "../../data/dms.ts";
+import { conversationInvitesRepo, dmsRepo, groupChatRepo, producersRepo, usersRepo } from "../../data/index.ts";
+import type { ConversationV1View, UserRef, ViewerParticipation } from "../../data/dms.ts";
 import {
   cursorFingerprint,
   decodeCursor,
@@ -40,6 +40,7 @@ import {
 import {
   htmlExcerpt,
   isSelfConversation,
+  serializeConversation,
   serializeParticipation,
   SNAPSHOT_TEXT_LENGTH,
   viewerOf,
@@ -79,6 +80,7 @@ import {
   UpdateParticipationBodySchema,
 } from "../../schemas/dms.ts";
 import { t } from "../../lib/i18n.ts";
+import { sqlStateOf } from "../../lib/pg-errors.ts";
 import conversationMessages from "../../messages/conversations.ts";
 
 /**
@@ -93,7 +95,11 @@ import conversationMessages from "../../messages/conversations.ts";
  *    routes declare `authenticated`, whose guard checks only for a session, so
  *    the 404 is entirely this file's and the repository's job. It is the ONE
  *    place in the surface where staff are already excluded and it must not
- *    regress: every read here goes through `requireSeat`.
+ *    regress: every read here goes through `requireSeat` — or, for the two
+ *    reads a group chat's PREVIEW may make (the conversation and its
+ *    messages), `requireSeatOrPreview`, which admits an active member of the
+ *    chat's group and nobody else (drizzle/0193). Every write keeps
+ *    `requireSeat`.
  *
  * 2. A BLOCKED SENDER MUST NEVER LEARN THEY ARE BLOCKED. `POST /conversations`
  *    with a recipient who has blocked the sender is a 201, and the recipient
@@ -389,14 +395,17 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       "the split was a cadence choice rather than two resources. NOT " +
       "pollable, for the same reason. A non-participant gets 404, never 403, " +
       "and platform staff are not exempt. A DECLINED participant still reads " +
-      "it, so a bookmarked URL does not 404; one who has LEFT gets 404.",
+      "it, so a bookmarked URL does not 404; one who has LEFT gets 404. A " +
+      "group's chat is also read by an active member of the group who has no " +
+      "seat in it: a PREVIEW (`preview: true`, `can.join` the only capability).",
     schema: { params: IdParams, querystring: ConversationQuery },
     response: { data: ConversationSchema },
     handler: async (request) => {
       const user = requireUser(request);
       return ok(
         await request.data(async (ctx) => {
-          await requireSeat(ctx, request.params.id);
+          const access = await requireSeatOrPreview(ctx, request.params.id);
+          if ("preview" in access) return previewOf(ctx, request.params.id, user.id);
           const [item] = await assembleConversations(
             ctx,
             [request.params.id],
@@ -516,7 +525,9 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       "long the gap — which is what the legacy sliding window could not " +
       "promise. `post_number` is gone entirely (§2.14, SQ 3). An UNACCEPTED " +
       "conversation still serves its messages: withholding them is a " +
-      "presentation rule in the thread view, not an access rule.",
+      "presentation rule in the thread view, not an access rule. A group's " +
+      "chat serves them to its PREVIEW too (an active member without a seat), " +
+      "with every message's `can` false.",
     schema: { params: IdParams, querystring: MessagesQuery },
     response: { collection: MessageSchema },
     handler: async (request) => {
@@ -567,11 +578,12 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       }
 
       const result = await request.data(async (ctx) => {
-        await requireSeat(ctx, conversationId);
+        const preview = "preview" in (await requireSeatOrPreview(ctx, conversationId));
 
         const marks = await dmsRepo.conversationMessagesFingerprint(
           ctx,
           conversationId,
+          { preview },
         );
         // The posts inside the page's cards (OSO-1610): nothing above moves
         // when one is reacted to, commented on or edited. One statement of
@@ -580,6 +592,7 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
           limit,
           ...(before === undefined ? {} : { before }),
           ...(after === undefined ? {} : { after }),
+          preview,
         };
         const cardsMark = await dmsRepo.postCardsMark(ctx, conversationId, range);
         const token = stateOfParts(
@@ -589,6 +602,9 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
           limit,
           before ?? "",
           after ?? "",
+          // A preview's page differs from the seat's (every `can` is off), so
+          // joining or leaving must not be told `unchanged`.
+          preview ? "preview" : "",
           // A card is a different payload for a client that asked for cards.
           query.kinds ?? "",
           cardsMark,
@@ -1411,7 +1427,11 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       "leaving KEEPS THE SEAT — `leftAt` plus a system line — so the thread " +
       "history stays attributable (quirk D11). Allowed even for the last " +
       "participant; the conversation is simply orphaned. Afterwards every " +
-      "read of it 404s for you.",
+      "read of it 404s for you. A GROUP'S CHAT IS LEFT DIFFERENTLY: the seat " +
+      "is deleted, silently (no system line, no notification), and the answer " +
+      "is the chat as you now see it — a preview, since you are still a " +
+      "member of the group — from which `POST /conversations/{id}/join` " +
+      "takes you back in.",
     schema: { params: IdParams },
     response: { data: ConversationSchema },
     handler: async (request) => {
@@ -1421,11 +1441,24 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       const left = ok(
         await request.data(async (ctx) => {
           const seat = await requireSeat(ctx, conversationId);
-          // A group's chat follows membership (OSO-1017): `can.leave` says
-          // false, and this is that refusal.
           const view = await dmsRepo.findConversationV1(ctx, conversationId);
+          /**
+           * A GROUP'S CHAT (opt-in since drizzle/0193): the seat is DELETED,
+           * not set `left`. A left seat there would be a dead row the
+           * preview cannot see past (it reads members WITHOUT a seat), and
+           * the join would have to make it over; and the thread's history is
+           * attributable without it (a member's messages name their author,
+           * not their seat). Silent: no system line, no notification —
+           * joining and leaving a chat room is nobody else's news. What the
+           * member is left with is the preview, which is the answer.
+           */
           if (view?.groupId != null) {
-            throw new Problem("forbidden", { message: t(conversationMessages).groupChatCannotBeLeft });
+            await groupChatRepo.leaveGroupChat(ctx, conversationId);
+            const preview = await dmsRepo.findGroupChatPreviewV1(ctx, conversationId, user.id);
+            // Still a member, so there is a preview — unless the membership
+            // went in the same instant; then the chat is simply gone for them.
+            if (!preview) throw new Problem("notFound");
+            return serializeConversation(preview, user.id);
           }
           // Nor a note to yourself: `can.leave` says false there too. Left,
           // it would be lost — the next "Ny besked" to yourself starts another.
@@ -1476,6 +1509,55 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       // A conversation left leaves the badge (OSO-1442).
       await syncBadge(user.id);
       return left;
+    },
+  });
+
+  /* joining a group's chat */
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/conversations/:id/join",
+    visibility: AUTHENTICATED,
+    summary: "Deltag i en gruppes chat.",
+    description:
+      "An active member of the chat's group takes a seat in it (drizzle/0193): " +
+      "accepted, not muted, and caught up — the read marker at the latest " +
+      "message, so joining a busy chat opens on nothing unread. Silent: no " +
+      "system line, no notification. Answers the conversation as the seat " +
+      "now sees it. Idempotent: a seat already there is answered as it is. " +
+      "404 for anybody who can neither preview the chat nor already sits in " +
+      "it (a public group's outsiders included); 422 for a conversation that " +
+      "is not a group's chat. A suspended member may join, and still not write.",
+    schema: { params: IdParams },
+    response: { data: ConversationSchema },
+    handler: async (request) => {
+      const user = requireUser(request);
+      const conversationId = request.params.id;
+
+      return ok(
+        await request.data(async (ctx) => {
+          // The 404 first, so nobody learns from the 422 that an id they may
+          // not read is a conversation. Only a seat or a preview gets past it.
+          await requireSeatOrPreview(ctx, conversationId);
+          try {
+            await groupChatRepo.joinGroupChat(ctx, conversationId);
+          } catch (error) {
+            const code = sqlStateOf(error);
+            // P0002: a plain conversation the viewer sits in. 42501: the
+            // membership ended, or an admin deleted the chat, between the
+            // check above and the join.
+            if (code === "P0002") {
+              throw new Problem("validationFailed", { message: t(conversationMessages).notAGroupChat });
+            }
+            if (code === "42501") throw new Problem("notFound");
+            throw error;
+          }
+          const [item] = await assembleConversations(ctx, [conversationId], user.id);
+          if (!item) throw new Problem("internalError");
+          return item;
+        }),
+      );
+      // Not a `syncBadge`: a joined seat is caught up, so the badge is as it was.
     },
   });
 
@@ -1952,9 +2034,34 @@ async function requireSeat(ctx: DataContext, conversationId: number) {
 }
 
 /**
- * A GROUP'S OWN CHAT IS TAKING PART IN THE GROUP (OSO-1105). Its seats are the
- * group's active members, so a suspended member keeps theirs and can read
- * along; writing is what the suspension withdraws (`can.reply` says so).
+ * `requireSeat`, OR A PREVIEW: a group's chat read by an active member of the
+ * group who has not joined it (drizzle/0193). Only the READS a preview makes
+ * call this — the conversation, its messages — and `join`, which a preview is
+ * for; every write keeps `requireSeat`, and that is what keeps a previewer
+ * from writing. Anybody else gets the same byte-identical 404.
+ */
+async function requireSeatOrPreview(
+  ctx: DataContext,
+  conversationId: number,
+): Promise<{ seat: ViewerParticipation } | { preview: true }> {
+  const seat = await dmsRepo.viewerParticipation(ctx, conversationId);
+  if (seat) return { seat };
+  if (await dmsRepo.canPreviewGroupChat(ctx, conversationId)) return { preview: true };
+  throw new Problem("notFound");
+}
+
+/** A group's chat as its previewer sees it — see `requireSeatOrPreview`. */
+async function previewOf(ctx: DataContext, conversationId: number, viewerId: number) {
+  const view = await dmsRepo.findGroupChatPreviewV1(ctx, conversationId, viewerId);
+  if (!view) throw new Problem("notFound");
+  return serializeConversation(view, viewerId);
+}
+
+/**
+ * A GROUP'S OWN CHAT IS TAKING PART IN THE GROUP (OSO-1105). A suspension does
+ * not end the membership, so a suspended member keeps their seat (or may still
+ * join and preview) and can read along; writing is what the suspension
+ * withdraws (`can.reply` says so).
  */
 async function refuseSuspendedInGroupChat(ctx: DataContext, conversationId: number) {
   const until = await dmsRepo.groupChatSuspendedUntil(ctx, conversationId);

@@ -6,7 +6,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { useLogout } from "@/lib/hooks/useLogout";
-import { useMe } from "@/lib/hooks/useCurrentUser";
+import { meKey, useMe } from "@/lib/hooks/useCurrentUser";
 import { isThetaError, type UserProfile } from "@theta/api-client";
 import { thetaApi } from "@/lib/api/theta";
 import { useUpdateMe } from "@/lib/hooks/useProfile";
@@ -17,7 +17,8 @@ import { useUpload } from "@/lib/hooks/useUpload";
 import { Avatar } from "@/components/ui/Avatar";
 import { ImageCropper, croppedFile } from "@/components/ImageCropper";
 import { CoverFlow } from "@/components/krea/CoverFlow";
-import { VerifiedBadge } from "@/components/MitidBadge";
+import { VerificationBadges } from "@/components/MitidBadge";
+import vn from "@/lib/i18n/messages/verifiedName";
 import { MitidAsk } from "@/components/WelcomePosts";
 import { LocationPicker } from "@/components/LocationPicker";
 import { Input } from "@/components/ui/Input";
@@ -286,6 +287,21 @@ export default function ProfileClient({
   }, [mitidParam]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const updateMe = useUpdateMe();
+  /**
+   * A name already given changes once per account, for free
+   * (`Me.nameChangesLeft`, drizzle/0201); with none left the fields are
+   * read-only. Naming an unnamed account is free and always open.
+   */
+  const hasName = me?.firstName != null || me?.lastName != null;
+  /**
+   * A confirmed name ("Navn bekræftet") is words of the legal name: it is
+   * changed under Indstillinger › Verificering, never typed here, and the
+   * server refuses a typed one while it is on.
+   */
+  const nameConfirmed = me?.verifiedName != null;
+  const nameUsedUp = hasName && (me?.nameChangesLeft ?? 1) <= 0;
+  const nameLocked = nameConfirmed || nameUsedUp;
+  const tv = useT(vn);
 
   // Save profile mutation. §1.7: an absent key is untouched, `null` clears.
   const saveProfile = useMutation({
@@ -293,8 +309,13 @@ export default function ProfileClient({
       const linkList = linksBody(links);
       return updateMe.mutateAsync({
         // §1.7: null clears — an emptied field really removes that half.
-        firstName: firstName.trim() === "" ? null : firstName.trim(),
-        lastName: lastName.trim() === "" ? null : lastName.trim(),
+        // Locked: not sent at all, so the rest still saves.
+        ...(nameLocked
+          ? {}
+          : {
+              firstName: firstName.trim() === "" ? null : firstName.trim(),
+              lastName: lastName.trim() === "" ? null : lastName.trim(),
+            }),
         bioText: bio,
         baseLocation,
         // Only when edited (`linksDiffer` says why).
@@ -306,11 +327,15 @@ export default function ProfileClient({
       setEditing(false);
       setShowLinkErrors(false);
     },
-    onError: () => {
+    onError: (err) => {
+      const waiting = isThetaError(err, "conflict");
       setToast({
         type: "error",
-        message: t.saveFailed,
+        // The name's 30-day wait says when it ends.
+        message: waiting ? err.message : t.saveFailed,
       });
+      // The wait began elsewhere (another tab, the app): fetch it, so the fields lock.
+      if (waiting) void queryClient.invalidateQueries({ queryKey: meKey });
     },
   });
 
@@ -638,6 +663,8 @@ export default function ProfileClient({
                       type="text"
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
+                      readOnly={nameLocked}
+                      aria-describedby="profil-navn-hint"
                       className="w-full px-3 py-2 text-sm border border-border rounded-xl bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:border-transparent"
                     />
                   </div>
@@ -653,12 +680,28 @@ export default function ProfileClient({
                       type="text"
                       value={lastName}
                       onChange={(e) => setLastName(e.target.value)}
+                      readOnly={nameLocked}
+                      aria-describedby="profil-navn-hint"
                       className="w-full px-3 py-2 text-sm border border-border rounded-xl bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:border-transparent"
                     />
                   </div>
                 </div>
-                <p className="mt-1 text-xs text-subtle-foreground">
-                  {t.realNameHint}
+                <p id="profil-navn-hint" className="mt-1 text-xs text-subtle-foreground">
+                  {nameConfirmed ? (
+                    <>
+                      {tv.nameLockedVerified}{" "}
+                      <Link href="/indstillinger/verificering" className="text-primary underline">
+                        {tv.nameLockedVerifiedLink}
+                      </Link>
+                      .
+                    </>
+                  ) : nameUsedUp ? (
+                    tv.nameChangeUsed
+                  ) : hasName ? (
+                    `${t.realNameHint}. ${tv.nameChangeOnce}`
+                  ) : (
+                    `${t.realNameHint}.`
+                  )}
                 </p>
               </div>
               <div>
@@ -718,7 +761,7 @@ export default function ProfileClient({
               <h1 className="text-xl font-bold text-foreground">
                 {profile.name}
               </h1>
-              <VerifiedBadge person={profile} mitidLabel={t.verifiedWithMitid} className="mt-1.5" />
+              <VerificationBadges person={profile} className="mt-1.5" />
               {/* Contracts §6: memberships confirmed by an organisation. */}
               {profile.verificationBadges && profile.verificationBadges.length > 0 && (
                 <div className="mt-1.5 flex flex-wrap gap-1.5">

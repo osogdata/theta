@@ -2,11 +2,12 @@
 
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import { Button } from "@/components/ui/Button";
 import * as Sentry from "@sentry/nextjs";
 import { CriiptoVerifyProvider, useCriiptoVerify } from "@criipto/verify-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { isThetaError, type ProblemCode } from "@theta/api-client";
-import { takeOverIdentityVerification, verifyIdentity } from "@/lib/api/session";
+import { verifyIdentity } from "@/lib/api/session";
 import { meKey } from "@/lib/hooks/useCurrentUser";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { useT } from "@/lib/i18n/client";
@@ -18,9 +19,23 @@ import dmInvite from "@/lib/i18n/messages/dmInvite";
 import { conversationsKey } from "@/lib/hooks/useConversations";
 import { shareViewPath } from "@/lib/groupSlug";
 import { safeRedirect } from "@/app/login/redirect";
+import {
+  NAME_MITID_HREF,
+  NAME_PURPOSE,
+  NAME_PURPOSE_KEY,
+  fetchNameOffer,
+  goToNamePicker,
+  storeNameOffer,
+  usePickVerifiedName,
+} from "@/lib/hooks/useVerifiedName";
+import vn from "@/lib/i18n/messages/verifiedName";
+import type { VerifiedNameOffer } from "@/lib/hooks/useVerifiedName";
+import { NamePicker } from "@/app/indstillinger/verificering/VerifiedNameSection";
 
-type Status = "loading" | "success" | "error" | "takeover";
-type Takeover = { maskedEmail: string; token: string };
+type Status = "loading" | "success" | "error";
+
+/** "Verificér med navn" (`?navn=ja`), kept through the MitID redirect as `returnTo` is. */
+const WITH_NAME_KEY = "mitid_with_name";
 
 export default function VerificerPage() {
   const t = useT(m);
@@ -58,9 +73,51 @@ function VerificationFlow() {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<Status>("loading");
   const [errorReason, setErrorReason] = useState<string | null>(null);
+  /** The server's own sentence, for the refusals only it can word (under 18, a banned MitID). */
+  const [serverMessage, setServerMessage] = useState<string | null>(null);
+  const fail = (err: unknown) => {
+    setErrorReason(isThetaError(err) ? err.code : "internalError");
+    setServerMessage(isThetaError(err) && SERVER_WORDED.has(err.code) ? err.message : null);
+    setStatus("error");
+  };
+
+  /**
+   * MITID FOR THE CONFIRMED NAME ("Vis bekræftet navn", `?formaal=navn`), not
+   * for verifying. The purpose rides through the OAuth redirect in
+   * sessionStorage, as `returnTo` does; a visit without it clears it, so the
+   * ordinary flow below is the ordinary flow.
+   */
+  const [forName] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("code") || params.has("error") || params.has("state")) {
+      return sessionStorage.getItem(NAME_PURPOSE_KEY) === NAME_PURPOSE;
+    }
+    const wanted = params.get("formaal") === NAME_PURPOSE;
+    if (wanted) sessionStorage.setItem(NAME_PURPOSE_KEY, NAME_PURPOSE);
+    else sessionStorage.removeItem(NAME_PURPOSE_KEY);
+    return wanted;
+  });
+  /**
+   * "VERIFICÉR MED NAVN" (`?navn=ja` from `MitidChoice`): the same MitID also
+   * offers the legal name, and the person picks the shown words before going
+   * on. Kept through the redirect in sessionStorage; a visit without the
+   * parameter clears it.
+   */
+  const [withName] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("code") || params.has("error") || params.has("state")) {
+      return sessionStorage.getItem(WITH_NAME_KEY) === "ja";
+    }
+    const wanted = params.get("navn") === "ja";
+    if (wanted) sessionStorage.setItem(WITH_NAME_KEY, "ja");
+    else sessionStorage.removeItem(WITH_NAME_KEY);
+    return wanted;
+  });
+  const [nameOffer, setNameOffer] = useState<VerifiedNameOffer | null>(null);
+  const [nameMissing, setNameMissing] = useState(false);
   const [completed, setCompleted] = useState<VerificationCompleted | null>(null);
-  const [takeover, setTakeover] = useState<Takeover | null>(null);
-  const [moving, setMoving] = useState(false);
 
   // Preserve returnTo through the OAuth redirect via sessionStorage.
   // On the initial visit (?return=...) we save it; on the callback (?code=...)
@@ -86,6 +143,9 @@ function VerificationFlow() {
     // OSO-1577: what being verified just ran, the joins and the launch page's community that were kept.
     setCompleted(verified.completed ?? null);
     sessionStorage.removeItem("mitid_return");
+    sessionStorage.removeItem(WITH_NAME_KEY);
+    setNameOffer(verified.nameOffer ?? null);
+    setNameMissing(withName && !verified.nameOffer);
     /**
      * `["v1","user"]` — the key EVERY read of `GET /users/{id}` uses:
      * `ProfileClient`, `ProfileCompletionNudge` and
@@ -115,6 +175,7 @@ function VerificationFlow() {
 
   useEffect(() => {
     if (!result) return;
+    if (forName) sessionStorage.removeItem(NAME_PURPOSE_KEY);
 
     if (!("id_token" in result)) {
       // A MitID abort arrives as `access_denied` with the reason in the
@@ -136,6 +197,28 @@ function VerificationFlow() {
       return;
     }
 
+    if (result.id_token && forName) {
+      /**
+       * The name's words for the picker in /indstillinger/verificering, and a
+       * sealed token for it to send back. Nothing is stored yet. A refusal
+       * (another MitID than the account's, a one-word name …) is the
+       * server's own sentence.
+       */
+      fetchNameOffer(result.id_token)
+        .then((offer) => {
+          storeNameOffer(offer);
+          sessionStorage.removeItem("mitid_return");
+          goToNamePicker();
+        })
+        .catch((err: unknown) => {
+          const refused = isThetaError(err) && err.status === 422;
+          setErrorReason(refused ? "name_refused" : isThetaError(err) ? err.code : "internalError");
+          setServerMessage(refused || (isThetaError(err) && SERVER_WORDED.has(err.code)) ? (err as Error).message : null);
+          setStatus("error");
+        });
+      return;
+    }
+
     if (result.id_token) {
       /**
        * THE FIELD IS `idToken` AND THE ROUTE IS `POST
@@ -145,7 +228,7 @@ function VerificationFlow() {
        * never stored, which is how one identity can be stopped from backing
        * two accounts without the service ever holding the identifier.
        */
-      verifyIdentity(result.id_token)
+      verifyIdentity(result.id_token, withName)
         .then(onVerified)
         .catch((err: unknown) => {
           /**
@@ -155,41 +238,69 @@ function VerificationFlow() {
            * vocabulary now, so this is `isThetaError`, never a string match on
            * a message.
            */
-          // OSO-1606: the MitID verifies another account, and may be moved here.
-          if (isThetaError(err, "cprAlreadyBound") && err.takeover) {
-            setTakeover(err.takeover);
-            setStatus("takeover");
-            return;
-          }
-          setErrorReason(isThetaError(err) ? err.code : "internalError");
-          setStatus("error");
+          // A MitID bound to another account never moves here (drizzle/0201): `cprAlreadyBound` says so.
+          fail(err);
         });
     }
   }, [result]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const move = () => {
-    if (!takeover || moving) return;
-    setMoving(true);
-    takeOverIdentityVerification(takeover.token)
-      .then(onVerified)
-      .catch((err: unknown) => {
-        // An offer that ran out (ten minutes) is "try again": MitID once more makes a new one.
-        setErrorReason(isThetaError(err) ? err.code : "internalError");
-        setStatus("error");
-      })
-      .finally(() => setMoving(false));
-  };
-
-  if (status === "takeover" && takeover) {
-    return <TakeoverState maskedEmail={takeover.maskedEmail} moving={moving} onMove={move} returnTo={returnTo} />;
+  if (status === "success" && nameOffer) {
+    return <NameStep offer={nameOffer} onDone={() => setNameOffer(null)} />;
   }
-  if (status === "success") return <SuccessState returnTo={returnTo} completed={completed} />;
-  if (status === "error") return <ErrorState reason={errorReason} returnTo={returnTo} />;
-  return <LoadingState />;
+  if (status === "success") return <SuccessState returnTo={returnTo} completed={completed} nameMissing={nameMissing} />;
+  if (status === "error") {
+    return (
+      <ErrorState
+        reason={errorReason}
+        serverMessage={serverMessage}
+        returnTo={returnTo}
+        retryHref={forName ? NAME_MITID_HREF : undefined}
+      />
+    );
+  }
+  return <LoadingState forName={forName && !!result} />;
 }
 
-function SuccessState({ returnTo, completed }: { returnTo: string; completed: VerificationCompleted | null }) {
+/**
+ * "VERIFICÉR MED NAVN", STRAIGHT AFTER MITID: verified already; now which
+ * words of the legal name are shown. Skipping stores nothing (the sealed
+ * offer simply runs out). Saving or skipping both go on to the success state.
+ */
+function NameStep({ offer, onDone }: { offer: VerifiedNameOffer; onDone: () => void }) {
   const t = useT(m);
+  const tn = useT(vn);
+  const pick = usePickVerifiedName();
+  return (
+    <div className="space-y-4 text-left">
+      <div className="space-y-1 text-center">
+        <h1 className="text-xl font-semibold text-foreground">{t.verified}</h1>
+        <p className="text-sm text-muted-foreground">{tn.pickAfterVerify}</p>
+      </div>
+      <NamePicker
+        words={offer.words}
+        start={offer.words.map((_, i) => i)}
+        pending={pick.isPending}
+        error={pick.isError ? (isThetaError(pick.error) ? pick.error.message : tn.failed) : null}
+        cancelLabel={tn.skip}
+        onCancel={onDone}
+        onSave={(keep) => pick.mutate({ token: offer.token, keep }, { onSuccess: onDone })}
+      />
+    </div>
+  );
+}
+
+function SuccessState({
+  returnTo,
+  completed,
+  nameMissing = false,
+}: {
+  returnTo: string;
+  completed: VerificationCompleted | null;
+  /** "Med navn" was chosen, but MitID gave no name to pick from. */
+  nameMissing?: boolean;
+}) {
+  const t = useT(m);
+  const tn = useT(vn);
   const tg = useT(gate);
   const ti = useT(dmInvite);
   /**
@@ -219,18 +330,19 @@ function SuccessState({ returnTo, completed }: { returnTo: string; completed: Ve
 
   return (
     <div className="space-y-6">
-      <div className="w-16 h-16 rounded-full bg-havgroen-100 dark:bg-havgroen-800/30 flex items-center justify-center mx-auto">
-        <svg className="w-8 h-8 text-havgroen-500 dark:text-havgroen-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+      <div className="w-16 h-16 rounded-full bg-success-muted flex items-center justify-center mx-auto">
+        <svg aria-hidden="true" className="w-8 h-8 text-success-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
         </svg>
       </div>
       <div className="space-y-1">
-        <h1 className="text-xl font-semibold text-gray-900 dark:text-white">
+        <h1 className="text-xl font-semibold text-foreground">
           {t.verified}
         </h1>
         <p className="text-sm text-muted-foreground">
           {t.verifiedIntro}
         </p>
+        {nameMissing && <p className="text-sm text-foreground">{tn.noNameOffer}</p>}
         {outcomes.map(
           ([label, groups]) =>
             groups.length > 0 && (
@@ -240,51 +352,10 @@ function SuccessState({ returnTo, completed }: { returnTo: string; completed: Ve
             ),
         )}
       </div>
-      <Link
-        href={continueHref}
-        className="block w-full bg-[#0060e6] hover:bg-[#0050c8] text-white rounded-lg py-2.5 text-sm font-medium transition-colors"
-      >
-        {t.continue}
-      </Link>
-    </div>
-  );
-}
-
-/**
- * OSO-1606: THE MITID VERIFIES ANOTHER ACCOUNT. The person has just proved
- * they hold it, so they may move the verification to this account. Only a
- * masked address of the other account is shown, never its name or profile:
- * MitID proves the credential, not whose hands it is in.
- */
-function TakeoverState({ maskedEmail, moving, onMove, returnTo }: { maskedEmail: string; moving: boolean; onMove: () => void; returnTo: string }) {
-  const t = useT(m);
-  return (
-    <div className="space-y-6">
-      <div className="space-y-2">
-        <h1 className="text-xl font-semibold text-gray-900 dark:text-white">{t.takeoverTitle}</h1>
-        <p className="text-sm text-foreground">{t.takeoverBody(maskedEmail)}</p>
-        <p className="text-sm text-muted-foreground">{t.takeoverConsequence}</p>
-      </div>
-      <div className="flex flex-col gap-2">
-        <button
-          onClick={onMove}
-          disabled={moving}
-          className="w-full bg-[#0060e6] hover:bg-[#0050c8] disabled:opacity-60 text-white rounded-lg py-2.5 text-sm font-medium transition-colors"
-        >
-          {moving ? t.takeoverMoving : t.takeoverConfirm}
-        </button>
-        <Link
-          href={returnTo}
-          className="block w-full text-center text-sm text-muted-foreground hover:text-gray-700 dark:hover:text-gray-200 py-2"
-        >
-          {t.abort}
-        </Link>
-      </div>
-      {/* The other way round: keep the old account. Its address cannot move here while this account holds it. */}
-      <div className="space-y-2 border-t border-border pt-4 text-sm text-muted-foreground">
-        <p>{t.takeoverOtherAccount}</p>
-        <p>{t.takeoverOtherEmail}</p>
-      </div>
+      {/* Theta's own button: going on is not a MitID step, so not MitID's blue. */}
+      <Button asChild className="w-full">
+        <Link href={continueHref}>{t.continue}</Link>
+      </Button>
     </div>
   );
 }
@@ -294,7 +365,8 @@ function TakeoverState({ maskedEmail, moving, onMove, returnTo }: { maskedEmail:
  *
  * KEYED ON THE PROBLEM CODE, not on a message. `cprAlreadyBound` is the only
  * one that says anything about another account, and it is the one case a user
- * genuinely has to act on. Re-verifying an identity already bound to YOURSELF
+ * genuinely has to act on: a MitID never moves between accounts, so they sign
+ * in to the other one, or write to support (drizzle/0201). Re-verifying an identity already bound to YOURSELF
  * SUCCEEDS — deliberately, so a phone retrying a request it never saw the
  * answer to is not told it failed — so there is no "already verified" arm any
  * more; that path now reaches `SuccessState`.
@@ -308,8 +380,8 @@ function TakeoverState({ maskedEmail, moving, onMove, returnTo }: { maskedEmail:
  * is told that rather than "uventet fejl". Still reported: a burst of them
  * is how a MitID outage would show.
  */
-type BrokerReason = "user_aborted" | "server_error" | "temporarily_unavailable";
-const VERIFY_MESSAGES: Partial<Record<ProblemCode | BrokerReason, Exclude<keyof (typeof m)["da"], "takeoverBody">>> = {
+type BrokerReason = "user_aborted" | "server_error" | "temporarily_unavailable" | "name_refused";
+const VERIFY_MESSAGES: Partial<Record<ProblemCode | BrokerReason, keyof (typeof m)["da"]>> = {
   cprAlreadyBound: "cprAlreadyBound",
   validationFailed: "notConfirmed",
   badRequest: "notConfirmed",
@@ -320,7 +392,14 @@ const VERIFY_MESSAGES: Partial<Record<ProblemCode | BrokerReason, Exclude<keyof 
   temporarily_unavailable: "mitidUnavailable",
 };
 
-const MEMBER_REASONS = new Set(["user_aborted", "cprAlreadyBound", "rateLimited"]);
+/**
+ * Refusals the server words itself, because the sentence carries what only it
+ * knows: under 18, a MitID Theta has shut out (`forbidden`), or a conflict
+ * only it can explain (`conflict`). The member's own situation, so not reported.
+ */
+const SERVER_WORDED = new Set(["forbidden", "conflict"]);
+// `name_refused`: MitID for the confirmed name, refused in the server's words (another MitID, a one-word name).
+const MEMBER_REASONS = new Set(["user_aborted", "cprAlreadyBound", "rateLimited", "name_refused", ...SERVER_WORDED]);
 const KNOWN_REASONS = new Set([
   // Ours: problem codes this flow can meet, and the SDK's non-OAuth failure.
   "validationFailed", "badRequest", "unauthenticated", "integrationNotConfigured", "internalError", "auth_failed",
@@ -329,10 +408,21 @@ const KNOWN_REASONS = new Set([
   "invalid_scope", "server_error", "temporarily_unavailable",
 ]);
 
-function ErrorState({ reason, returnTo }: { reason: string | null; returnTo: string }) {
+function ErrorState({
+  reason,
+  serverMessage,
+  returnTo,
+  retryHref,
+}: {
+  reason: string | null;
+  serverMessage: string | null;
+  returnTo: string;
+  /** "Prøv igen" for MitID for the name, which keeps its purpose. */
+  retryHref?: string;
+}) {
   const t = useT(m);
   const key = VERIFY_MESSAGES[(reason ?? "") as ProblemCode | BrokerReason];
-  const message = key ? t[key] : t.unexpected;
+  const message = serverMessage ?? (key ? t[key] : t.unexpected);
 
   // Every unexpected failure reaches Sentry, tagged with why — not the
   // member's own situations (an abort, an identity on another account, too
@@ -348,30 +438,24 @@ function ErrorState({ reason, returnTo }: { reason: string | null; returnTo: str
 
   return (
     <div className="space-y-6">
-      <div className="w-16 h-16 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center mx-auto">
-        <svg className="w-8 h-8 text-destructive" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+      <div className="w-16 h-16 rounded-full bg-destructive-muted flex items-center justify-center mx-auto">
+        <svg aria-hidden="true" className="w-8 h-8 text-destructive" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
         </svg>
       </div>
       <div className="space-y-1">
-        <h1 className="text-xl font-semibold text-gray-900 dark:text-white">
+        <h1 className="text-xl font-semibold text-foreground">
           {t.failed}
         </h1>
         <p className="text-sm text-muted-foreground">{message}</p>
       </div>
       <div className="flex flex-col gap-2">
-        <button
-          onClick={() => { window.location.href = window.location.pathname; }}
-          className="w-full bg-[#0060e6] hover:bg-[#0050c8] text-white rounded-lg py-2.5 text-sm font-medium transition-colors"
-        >
+        <Button type="button" className="w-full" onClick={() => { window.location.href = retryHref ?? window.location.pathname; }}>
           {t.tryAgain}
-        </button>
-        <Link
-          href={returnTo}
-          className="block w-full text-center text-sm text-muted-foreground hover:text-gray-700 dark:hover:text-gray-200 py-2"
-        >
-          {t.abort}
-        </Link>
+        </Button>
+        <Button asChild variant="ghost" className="w-full">
+          <Link href={returnTo}>{t.abort}</Link>
+        </Button>
       </div>
     </div>
   );
@@ -389,13 +473,14 @@ function VerificationShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function LoadingState() {
+function LoadingState({ forName = false }: { forName?: boolean }) {
   const t = useT(m);
+  const tn = useT(vn);
   return (
     <div className="space-y-4">
-      <div className="w-12 h-12 rounded-full border-2 border-[#0060e6] border-t-transparent animate-spin mx-auto" />
-      <p className="text-sm text-muted-foreground">
-        {t.redirecting}
+      <div className="w-12 h-12 rounded-full border-2 border-primary border-t-transparent animate-spin mx-auto" />
+      <p className="text-sm text-muted-foreground" role="status">
+        {forName ? tn.fetching : t.redirecting}
       </p>
     </div>
   );

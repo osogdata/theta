@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { hashLoginCode, hashToken, loginCodeMatches, mintToken } from "../src/auth/tokens.ts";
 import { resetConfig } from "../src/config.ts";
-import { inviteTokenFor, mintEmailToken, shortInviteToken } from "../src/modules/auth/tokens.ts";
+import { copiedInviteToken, inviteTokenFor, mintEmailToken, shortInviteToken } from "../src/modules/auth/tokens.ts";
 import { buildServer } from "../src/server.ts";
 import { createInvite } from "./auth-helpers.ts";
 import { installMailOutbox, restoreMailOutbox } from "./mail-helpers.ts";
@@ -95,7 +95,7 @@ describe("rotation", () => {
     expect(link.statusCode).toBe(200);
     const url = (link.json() as { data: { url: string } }).data.url;
     const fresh = inviteTokenFor(invite.id, "k2");
-    expect(url).toContain(shortInviteToken(invite.id, fresh));
+    expect(url).toContain(copiedInviteToken(invite.id, fresh));
 
     const resolved = await app.inject({ method: "GET", url: `/api/v1/invites/token/${fresh}` });
     expect(resolved.statusCode).toBe(200);
@@ -120,7 +120,7 @@ describe("rotation", () => {
       url: `/api/v1/invites/${invite.id}/link`,
       headers: { ...CLIENT, cookie },
     });
-    expect((link.json() as { data: { url: string } }).data.url).toContain(shortInviteToken(invite.id, invite.token));
+    expect((link.json() as { data: { url: string } }).data.url).toContain(copiedInviteToken(invite.id, invite.token));
   });
 });
 
@@ -199,7 +199,9 @@ describe("short invite links (OSO-1218)", () => {
     const invite = await createInvite({ groupId: a.groupId, invitedById: a.ownerId, email: `short-${Date.now()}@example.test` });
     const short = await copyInviteLink(invite.id, a.cookie);
     expect(short).toMatch(/^k1\.[\w-]{32}x$/);
-    expect(short).toBe(shortInviteToken(invite.id, invite.token));
+    // "Kopiér link" hands out its own token for the invitation (OSO-2228).
+    expect(short).toBe(copiedInviteToken(invite.id, invite.token));
+    expect(short).not.toBe(shortInviteToken(invite.id, invite.token));
     expect((await app.inject({ method: "GET", url: `/api/v1/invites/token/${short}` })).statusCode).toBe(200);
     expect((await app.inject({ method: "GET", url: `/api/v1/invites/token/${invite.token}` })).statusCode).toBe(200);
   });

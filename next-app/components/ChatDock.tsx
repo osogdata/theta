@@ -17,6 +17,7 @@ import { useChannelMode } from "@/experiments/channels/mode";
 import { CountBadge } from "@/components/UnreadMarker";
 import { ConversationInfoDialog } from "@/app/beskeder/ConversationDetails";
 import { ConversationMenu } from "@/app/beskeder/ConversationMenu";
+import { LeaveGroupChatButton } from "@/app/beskeder/LeaveGroupChatButton";
 import { ConversationThread } from "@/app/beskeder/ConversationThread";
 import { useQueryClient } from "@tanstack/react-query";
 import { conversationKey, useConversation } from "@/lib/hooks/useConversation";
@@ -272,7 +273,8 @@ function ChatWindow({
     >
       {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- a larger mouse target only; the minimise button in this bar does the same from the keyboard */}
       <div
-        className="flex items-center gap-2 px-3 h-12 shrink-0 border-b border-border cursor-pointer rounded-t-xl hover:bg-surface-2/60 transition-colors"
+        // `@container`: "Forlad chatten" gives way to its icon in a narrow window.
+        className="@container flex items-center gap-2 px-3 h-12 shrink-0 border-b border-border cursor-pointer rounded-t-xl hover:bg-surface-2/60 transition-colors"
         onClick={onToggleMinimize}
       >
         {/* Who you are talking to opens "Om samtalen", as the name atop the
@@ -314,7 +316,11 @@ function ChatWindow({
             it sitting open in the corner as if nothing happened. */}
         {conversation && (
           // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- only stops a click in the menu from also minimising the window; the menu has its own button
-          <div onClick={(e) => e.stopPropagation()}>
+          <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+            {/* A group's own chat, once joined: leaving in view (group chat
+                opt-in). Not on a minimized window's bar: there the reader
+                is not in the chat, and its error would open off the screen. */}
+            {!minimized && <LeaveGroupChatButton conversation={conversation} iconOnly="narrow" />}
             <ConversationMenu
               conversation={conversation}
               compact

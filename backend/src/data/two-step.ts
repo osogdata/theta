@@ -11,7 +11,7 @@ import type { DataContext } from "./context.ts";
 
 /**
  * TOTRINSBEKRÆFTELSE (OSO-2223): factors, recovery codes, the failure counter
- * and the security log. Every table here has RLS (drizzle/0200): a member's
+ * and the security log. Every table here has RLS (drizzle/0203): a member's
  * own rows only, and the log readable by staff. The WHERE still names the
  * user, so a query reads as what it means.
  *

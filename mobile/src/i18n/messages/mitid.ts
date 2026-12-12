@@ -8,16 +8,8 @@ import { defineMessages } from "../core";
 export default defineMessages({
   da: {
     failed: "Verificering mislykkedes",
-    cprAlreadyBound: "Denne MitID-identitet er allerede brugt til at verificere en anden konto.",
-    takeoverTitle: "Dit MitID er allerede brugt",
-    takeoverBody: (email: string) => `Dit MitID verificerer allerede en anden konto: ${email}.`,
-    takeoverConsequence:
-      "Du kan flytte verificeringen til den konto, du er logget ind på nu. Den anden konto er så ikke længere verificeret, og vi sender den en mail om det.",
-    takeoverOtherAccount:
-      "Er den anden konto din, og vil du hellere bruge den? Log ud, og log ind med dens e-mailadresse, så sender vi dig en kode. Den konto er allerede verificeret.",
-    takeoverOtherEmail:
-      "Skal den have denne kontos e-mailadresse, så slet først denne konto under Indstillinger → Konto. Det kan ikke fortrydes. Log derefter ind på den anden konto, og skift e-mailadresse samme sted.",
-    takeoverConfirm: "Flyt verificeringen hertil",
+    cprAlreadyBound:
+      "Dit MitID er allerede knyttet til en anden konto på Theta. Log ind på den konto i stedet. Har du brug for at flytte det, så skriv til support@theta.dk.",
     notConfirmed: "MitID-svaret kunne ikke bekræftes. Prøv igen.",
     signInFirst: "Du skal være logget ind for at verificere din identitet.",
     rateLimited: "For mange forsøg. Vent et øjeblik og prøv igen.",
@@ -38,16 +30,8 @@ export default defineMessages({
   },
   en: {
     failed: "Verification failed",
-    cprAlreadyBound: "This MitID identity has already been used to verify another account.",
-    takeoverTitle: "Your MitID is already in use",
-    takeoverBody: (email) => `Your MitID already verifies another account: ${email}.`,
-    takeoverConsequence:
-      "You can move the verification to the account you are signed in to now. The other account is then no longer verified, and we email it about that.",
-    takeoverOtherAccount:
-      "Is the other account yours, and would you rather use it? Sign out, then sign in with its email address and we'll send you a code. That account is already verified.",
-    takeoverOtherEmail:
-      "To give it this account's email address, first delete this account under Settings → Account. This can't be undone. Then sign in to the other account and change its email address in the same place.",
-    takeoverConfirm: "Move the verification here",
+    cprAlreadyBound:
+      "Your MitID is already linked to another account on Theta. Sign in to that account instead. If you need to move it, write to support@theta.dk.",
     notConfirmed: "The answer from MitID couldn't be confirmed. Please try again.",
     signInFirst: "You need to sign in to verify your identity.",
     rateLimited: "Too many attempts. Wait a moment and try again.",
@@ -66,16 +50,8 @@ export default defineMessages({
   },
   kl: {
     failed: "Uppernarsaaneq iluatsinngilaq",
-    cprAlreadyBound: "MitID-kinaassuseq una konto alla uppernarsarniarlugu atorneqareerpoq.",
-    takeoverTitle: "MitID-it atorneqareerpoq",
-    takeoverBody: (email) => `MitID-kinaassuseq una konto alla uppernarsarniarlugu atorneqareerpoq: ${email}.`,
-    takeoverConsequence:
-      "Uppernarsaaneq kontomut maanna isersimaffigisannut nuussinnaavat. Taava konto alla uppernarsagaajunnaassaaq, tamannalu pillugu e-mailimik nassinneqassaaq.",
-    takeoverOtherAccount:
-      "Konto alla illit pigaajuk, taannalu atorusunneruiuk? Anigit, taavalu taassuma e-mailia atorlugu iserit, kodimillu nassissavatsigit. Konto taanna uppernarsarneqareerpoq.",
-    takeoverOtherEmail:
-      "Kontop uuma e-mailia pissappagu, konto una Inissiiffiit → Konto ataani peeqqaaruk. Tamanna utertinneqarsinnaanngilaq. Tamatuma kingorna kontomut allamut iserit, tassanilu e-mailia taarseruk.",
-    takeoverConfirm: "Uppernarsaaneq maanga nuuguk",
+    cprAlreadyBound:
+      "Dit MitID er allerede knyttet til en anden konto på Theta. Log ind på den konto i stedet. Har du brug for at flytte det, så skriv til support@theta.dk.",
     notConfirmed: "MitID-imit akissut uppernarsarneqarsinnaanngilaq. Misileeqqigit.",
     signInFirst: "Kinaassutsit uppernarsarniarlugu isersimassaatit.",
     rateLimited: "Misileraanerit amerlavallaarput. Sivikitsumik utaqqigit misileeqqillutillu.",
@@ -95,8 +71,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "startOver", "stillOpenBody", "stillOpenTitle", "takeoverBody", "takeoverConfirm",
-    "takeoverConsequence", "takeoverOtherAccount", "takeoverOtherEmail", "takeoverTitle",
+    "cprAlreadyBound", "startOver", "stillOpenBody", "stillOpenTitle",
     "troubleBody", "troubleTitle",
   ],
 });

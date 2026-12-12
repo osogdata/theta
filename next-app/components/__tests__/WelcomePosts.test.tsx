@@ -1,8 +1,14 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { UserProfile } from "@theta/api-client";
 import { WelcomePosts } from "../WelcomePosts";
+import { openVerificationSheet } from "@/lib/verificationSheet";
+
+vi.mock("@/lib/verificationSheet", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/verificationSheet")>()),
+  openVerificationSheet: vi.fn(),
+}));
 
 /**
  * The welcome posts in place of `/velkommen` (2026-12-01): somebody who came
@@ -165,8 +171,10 @@ describe("WelcomePosts", () => {
     readOnly = true;
     heldJoins.mockReturnValue([{ group: { name: "Haven" } }]);
     render(<WelcomePosts profile={profile} at="2026-12-01T10:00:00Z" />);
-    const box = screen.getByRole("link", { name: /Bekræft, at du er dig, med MitID/ });
-    expect(box).toHaveAttribute("href", "/indstillinger/verificering");
+    const box = screen.getByRole("button", { name: /Bekræft, at du er dig, med MitID/ });
     expect(box).toHaveTextContent("Haven venter på dig.");
+    // It opens the choice itself, the verification sheet, rather than going to Indstillinger.
+    fireEvent.click(box);
+    expect(openVerificationSheet).toHaveBeenCalled();
   });
 });

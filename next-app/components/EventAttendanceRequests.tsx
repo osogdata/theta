@@ -18,6 +18,7 @@ import { Segmented } from "@/components/ui/Segmented";
 import { Textarea } from "@/components/ui/Textarea";
 import { MessagesIcon } from "@/components/HeaderIcons";
 import { VerifiedBadge } from "@/components/MitidBadge";
+import { NameBadge } from "@/components/NameBadge";
 import { errorText } from "@/lib/errors";
 import { formatMonthYear, formatShortDateTime } from "@/lib/dates";
 import { useSendMessageById } from "@/lib/hooks/useSendMessageById";
@@ -254,6 +255,7 @@ function RequestRow({
         <Link href={`/profil/${request.user.id}`} className="text-sm font-medium text-foreground hover:underline">
           {name}
         </Link>
+        <NameBadge nameVerified={request.user.nameVerified} className="ml-1" />
         <p className="text-xs text-muted-foreground">{when}</p>
         <RequesterContext request={request} locale={locale} />
         {request.note && (
@@ -339,7 +341,7 @@ function RequesterContext({ request, locale }: { request: AttendanceRequest; loc
   const more = shared ? shared.total - shared.groups.length : 0;
   return (
     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-      <VerifiedBadge person={request} mitidLabel={tp.verifiedWithMitId} className="px-2 py-0.5" />
+      <VerifiedBadge person={request} />
       <span>{tp.memberSince(formatMonthYear(request.memberSince, locale))}</span>
       {shared && (
         <span className="min-w-0 break-words">

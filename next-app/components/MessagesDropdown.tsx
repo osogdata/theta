@@ -215,6 +215,8 @@ function MessagesPanel({
           </p>
         )}
 
+        {/* Where focus goes after the last row's "Forlad chatten" (`ConversationRowMenu`). */}
+        <div data-conversation-list tabIndex={-1} className="outline-none">
         {conversations.map((c) => {
           const unread = c.unreadCount > 0 || c.hasUnseenActivity;
           // Never the message text before it has been accepted.
@@ -283,6 +285,7 @@ function MessagesPanel({
             </div>
           );
         })}
+        </div>
 
         <div ref={sentinelRef} className="h-px" />
         {isFetchingNextPage && (

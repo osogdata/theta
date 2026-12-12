@@ -333,16 +333,6 @@ export interface ProblemProvider {
   signupLabel: string | null;
 }
 
-/**
- * `cprAlreadyBound`'s offer (OSO-1606): the MitID verifies another account,
- * and the person who just proved it may move the verification here. See
- * src/modules/auth/mitid-takeover.ts.
- */
-export interface ProblemTakeover {
-  maskedEmail: string;
-  token: string;
-}
-
 /** One bad field. `path` is dotted and camelCase, e.g. `attachments.1.uploadId`. */
 export interface ProblemField {
   path: string;
@@ -361,7 +351,6 @@ export class Problem extends Error {
   readonly fields: ProblemField[] | undefined;
   readonly retryAfter: number | undefined;
   readonly provider: ProblemProvider | undefined;
-  readonly takeover: ProblemTakeover | undefined;
   /** `callInProgress` only (OSO-1655): the conversation's live call. */
   readonly callId: number | undefined;
   /** An expected refusal the operator already knows about: answered, but not logged or reported as a fault. */
@@ -375,7 +364,6 @@ export class Problem extends Error {
       fields?: ProblemField[];
       retryAfter?: number;
       provider?: ProblemProvider;
-      takeover?: ProblemTakeover;
       callId?: number;
       expected?: boolean;
       /** What went wrong underneath, for the log and Sentry only: never sent to the client. */
@@ -389,7 +377,6 @@ export class Problem extends Error {
     this.fields = options.fields;
     this.retryAfter = options.retryAfter;
     this.provider = options.provider;
-    this.takeover = options.takeover;
     this.callId = options.callId;
     this.expected = options.expected ?? false;
   }
@@ -444,16 +431,6 @@ export const ProblemBodySchema = z
         signupLabel: z.string().nullable(),
       })
       .meta({ id: "ErrorProvider" })
-      .optional(),
-    /**
-     * `cprAlreadyBound` from the MitID routes only (OSO-1606), and only when
-     * the verification may be moved: a masked address of the account that
-     * holds it, and the token `POST /me/identity-verification/takeover`
-     * redeems. ABSENT otherwise, as `provider` is.
-     */
-    takeover: z
-      .object({ maskedEmail: z.string(), token: z.string() })
-      .meta({ id: "ErrorTakeover" })
       .optional(),
     /**
      * `callInProgress` only (OSO-1655, experiment `calls`): the live call the
@@ -767,7 +744,6 @@ export function installProblemHandler(scope: FastifyInstance): void {
       fields: p.fields ?? null,
       retryAfter: p.retryAfter ?? null,
       ...(p.provider ? { provider: p.provider } : {}),
-      ...(p.takeover ? { takeover: p.takeover } : {}),
       ...(p.callId != null ? { callId: p.callId } : {}),
     },
     meta: { requestId: String(request.id) },

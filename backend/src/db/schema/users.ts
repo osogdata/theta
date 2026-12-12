@@ -9,6 +9,7 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  smallint,
   text,
   uniqueIndex,
   type AnyPgColumn,
@@ -89,6 +90,24 @@ export const users = pgTable(
     /** Legacy Discourse only: PBKDF2 iteration count. Nulled on rehash. */
     legacyPasswordIterations: integer(),
     passwordChangedAt: ts(),
+    /**
+     * The 30-day name wait of drizzle/0196, replaced by `nameChangesLeft`
+     * (0201). Read and written by nothing; dropped in a later migration.
+     */
+    nameChangedAt: ts(),
+    /**
+     * How many times the person may still change a name they already have
+     * (drizzle/0201): one, for free, per account. `PATCH /me` and re-picking
+     * a confirmed name's words spend it; support gives another on /admin, and
+     * a change's undo link gives it back.
+     */
+    nameChangesLeft: smallint().notNull().default(1),
+    /**
+     * The person shows a confirmed name (drizzle/0199): a row in
+     * `verified_names`, kept in step by trigger. The blue badge's flag, read
+     * wherever a name is; the legal name itself is read only for the profile.
+     */
+    nameVerified: boolean().notNull().default(false),
 
     avatarUploadId: fk().references((): AnyPgColumn => uploads.id, {
       onDelete: "set null",
@@ -199,6 +218,7 @@ export const users = pgTable(
     // bot rate limit scan.
     index("users_is_bot_idx").on(t.isBot).where(sql`${t.isBot}`),
     check("users_locale_known", sql`${t.locale} IN ('da', 'en', 'kl')`),
+    check("users_name_changes_left_check", sql`${t.nameChangesLeft} >= 0`),
     check("users_theme_known", sql`${t.theme} IN ('light', 'dark', 'system')`),
     check("users_text_size_known", sql`${t.textSize} IN ('small', 'normal', 'large', 'larger')`),
     check(
@@ -331,7 +351,8 @@ export const emailTokens = pgTable(
     /**
      * With a 'signup' `eventId`: the name the form was given, written to the
      * account only at the click — whoever typed it is not proved to own the
-     * address until then.
+     * address until then. On a 'name_undo' token (drizzle/0200): the shown
+     * name before the change, which the undo puts back.
      */
     firstName: text(),
     lastName: text(),
@@ -340,6 +361,12 @@ export const emailTokens = pgTable(
      * request the click makes when the address is not on the list (drizzle/0124).
      */
     eventNote: text(),
+    /**
+     * A 'name_undo' token (drizzle/0201): `users.name_changes_left` before the
+     * change. The undo gives the change back, never beyond this. NULL for
+     * every other token.
+     */
+    prevNameChangesLeft: smallint(),
     confirmedAt: ts(),
     expiresAt: ts().notNull(),
     ...createdAtOnly,
