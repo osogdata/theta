@@ -1760,6 +1760,50 @@ describe("events", () => {
     expect(await stored(NOTIFICATION_TYPES.eventRsvp)).toHaveLength(1);
   });
 
+  /**
+   * "Ada, Bo og 3 andre deltager" collapses every sign-up row the organiser
+   * has for the event, so a row left behind by somebody who stopped going
+   * named and counted them for good. Every way of no longer going takes it.
+   */
+  it("takes the organiser's row back when the person stops going", async () => {
+    const event = await seedEvent({ authorId: alice.id, groupIds: [group.id] });
+    const rsvp = (who: typeof bob, status: string) =>
+      as(who, {
+        method: "PUT",
+        url: `/api/v1/events/${event.id}/rsvp`,
+        payload: JSON.stringify({ status }),
+      });
+
+    // Going, then "deltager ikke": the row goes.
+    await rsvp(bob, "going");
+    await rsvp(carol, "going");
+    expect(await stored(NOTIFICATION_TYPES.eventRsvp)).toHaveLength(2);
+    await rsvp(bob, "not_going");
+    expect(await stored(NOTIFICATION_TYPES.eventRsvp)).toHaveLength(1);
+
+    // "Interesseret" is not going either.
+    await rsvp(carol, "interested");
+    expect(await stored(NOTIFICATION_TYPES.eventRsvp)).toHaveLength(0);
+
+    // Going again rings again; retracting the answer takes it back.
+    await rsvp(bob, "going");
+    expect(await stored(NOTIFICATION_TYPES.eventRsvp)).toHaveLength(1);
+    const retracted = await as(bob, { method: "DELETE", url: `/api/v1/events/${event.id}/rsvp` });
+    expect(retracted.statusCode, retracted.body).toBeLessThan(300);
+    expect(await stored(NOTIFICATION_TYPES.eventRsvp)).toHaveLength(0);
+  });
+
+  it("leaves the row of somebody still going, whatever a caller passes", async () => {
+    const event = await seedEvent({ authorId: alice.id, groupIds: [group.id] });
+    await as(bob, {
+      method: "PUT",
+      url: `/api/v1/events/${event.id}/rsvp`,
+      payload: JSON.stringify({ status: "going" }),
+    });
+    await admin`SELECT app_withdraw_event_rsvp_notifications(${event.id}, ${`{${bob.id}}`}::bigint[])`;
+    expect(await stored(NOTIFICATION_TYPES.eventRsvp)).toHaveLength(1);
+  });
+
   it("does not congratulate the organiser on their own attendance", async () => {
     const event = await seedEvent({ authorId: alice.id, groupIds: [group.id] });
     await as(alice, {

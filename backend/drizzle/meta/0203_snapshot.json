@@ -1,5 +1,5 @@
 {
-  "id": "6e10a502-f0a7-4afb-989f-7002958eb942",
+  "id": "577e37bb-ff03-4163-a2ab-7733c75e1642",
   "prevId": "b18824c4-e7a0-419e-960d-802770123686",
   "version": "7",
   "dialect": "postgresql",
@@ -8044,7 +8044,7 @@
         },
         "groups_system_role": {
           "name": "groups_system_role",
-          "value": "\"groups\".\"system_role\" IS NULL OR \"groups\".\"system_role\" IN ('event_host', 'theta_news')"
+          "value": "\"groups\".\"system_role\" IS NULL OR \"groups\".\"system_role\" = 'event_host'"
         },
         "groups_audience_valid": {
           "name": "groups_audience_valid",
@@ -11377,12 +11377,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "push_theta_news": {
-          "name": "push_theta_news",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
-        },
         "daily_digest": {
           "name": "daily_digest",
           "type": "boolean",
@@ -11465,22 +11459,6 @@
           ],
           "isUnique": false,
           "where": "\"notification_preferences\".\"daily_digest\"",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "notification_preferences_push_theta_news_idx": {
-          "name": "notification_preferences_push_theta_news_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"notification_preferences\".\"push_theta_news\"",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -14120,193 +14098,6 @@
         }
       },
       "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.theta_news_posts": {
-      "name": "theta_news_posts",
-      "schema": "",
-      "columns": {
-        "post_id": {
-          "name": "post_id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "headline": {
-          "name": "headline",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "publish_at": {
-          "name": "publish_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "pushed_at": {
-          "name": "pushed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "comments_closed": {
-          "name": "comments_closed",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "created_by_id": {
-          "name": "created_by_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "theta_news_posts_publish_at_idx": {
-          "name": "theta_news_posts_publish_at_idx",
-          "columns": [
-            {
-              "expression": "publish_at",
-              "isExpression": false,
-              "asc": false,
-              "nulls": "first"
-            },
-            {
-              "expression": "post_id",
-              "isExpression": false,
-              "asc": false,
-              "nulls": "first"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "theta_news_posts_unpushed_idx": {
-          "name": "theta_news_posts_unpushed_idx",
-          "columns": [
-            {
-              "expression": "publish_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"theta_news_posts\".\"pushed_at\" IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "theta_news_posts_post_id_posts_id_fk": {
-          "name": "theta_news_posts_post_id_posts_id_fk",
-          "tableFrom": "theta_news_posts",
-          "tableTo": "posts",
-          "columnsFrom": [
-            "post_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "theta_news_posts_created_by_id_users_id_fk": {
-          "name": "theta_news_posts_created_by_id_users_id_fk",
-          "tableFrom": "theta_news_posts",
-          "tableTo": "users",
-          "columnsFrom": [
-            "created_by_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "theta_news_posts_headline_length": {
-          "name": "theta_news_posts_headline_length",
-          "value": "char_length(btrim(\"theta_news_posts\".\"headline\")) BETWEEN 1 AND 80"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.theta_news_readers": {
-      "name": "theta_news_readers",
-      "schema": "",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "in_feed": {
-          "name": "in_feed",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "seen_at": {
-          "name": "seen_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "theta_news_readers_user_id_users_id_fk": {
-          "name": "theta_news_readers_user_id_users_id_fk",
-          "tableFrom": "theta_news_readers",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},

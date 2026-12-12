@@ -1896,6 +1896,31 @@ export async function withdrawEventAttendanceRequested(
 }
 
 /**
+ * …AND THEY STOPPED GOING. Answered "deltager ikke" or "interesseret",
+ * retracted the answer, were declined or taken off the event: the organisers'
+ * "deltager" row for them goes, read or not, so "Ada, Bo og 3 andre deltager"
+ * names and counts only people still going (drizzle/0203, which checks for
+ * itself that each actor no longer is). Call it after the write that changed
+ * their answer; an id still going is left alone. An organiser who lost an
+ * unread row gets their badge synced after commit.
+ */
+export async function withdrawEventRsvp(
+  ctx: DataContext,
+  input: { eventId: number; userIds: number[] },
+): Promise<void> {
+  const moved = await notificationsRepo.withdrawEventRsvpNotifications(
+    ctx,
+    input.eventId,
+    input.userIds,
+  );
+  if (moved.length === 0) return;
+  const run = async (): Promise<void> => {
+    for (const userId of moved) await syncBadge(userId);
+  };
+  if (!afterCommit(ctx.tx, run)) await run();
+}
+
+/**
  * THE ORGANISERS ANSWERED — approved (`going`) or declined.
  *
  * FROM "ARRANGØRERNE", NEVER FROM THE EDITOR WHO CLICKED. No `actor_id` and no

@@ -528,9 +528,9 @@ export async function listBellNotifications(
  * counting it. The number and the mark say the same thing about the same row.
  */
 /*
- * 104, NOT A ROUND 100: three named people and 101 others fit inside it, which
- * is what lets the sentence say "og mere end 100 andre" truthfully once a row
- * outgrows the count (`OTHERS_COUNTED_MAX`, render.ts).
+ * 104 rather than 100 is history (#229, briefly a "mere end 100" sentence);
+ * nothing depends on the exact number but `MAX_MARK_READ_IDS` equalling it.
+ * A row past it is still COUNTED exactly: see `exactPersonCounts`.
  */
 export const NOTIFICATION_GROUP_MEMBER_LIMIT = 104;
 
@@ -562,6 +562,13 @@ export interface NotificationGroupRow {
   allRead: boolean;
   /** `max(created_at)` at the column's own precision. The cursor key. */
   maxCreatedAt: string;
+  /**
+   * The row's distinct PEOPLE, primary included, counted over EVERY member —
+   * set only when the row has more members than `memberIds` carries. Below
+   * the cap the serializer's fold over `memberIds` is already exact, and the
+   * page does not pay for this. See `exactPersonCounts`.
+   */
+  personCount?: number;
 }
 
 export interface NotificationPage {
@@ -709,6 +716,19 @@ export async function notificationCollapsedPage(
   const rows = hasMore ? all.slice(0, opts.limit) : all;
   const tail = rows.at(-1);
 
+  const truncated = rows.filter((r) => r.notificationCount > r.memberIds.length);
+  if (truncated.length > 0) {
+    const counts = await exactPersonCounts(ctx, {
+      types: opts.types,
+      unreadOnly: opts.unreadOnly,
+      primaryIds: truncated.map((r) => r.primaryId),
+    });
+    for (const row of truncated) {
+      const count = counts.get(row.primaryId);
+      if (count !== undefined) row.personCount = count;
+    }
+  }
+
   return {
     rows,
     hasMore,
@@ -716,6 +736,77 @@ export async function notificationCollapsedPage(
       ? { unpinned: true, key: timestampKey(tail.maxCreatedAt), id: tail.primaryId }
       : null,
   };
+}
+
+/**
+ * HOW MANY PEOPLE A COLLAPSED ROW STANDS FOR, over every member — for the rows
+ * too big for `memberIds` to carry (more than `NOTIFICATION_GROUP_MEMBER_LIMIT`).
+ *
+ * The serializer counts people by folding the actors of `memberIds`
+ * (`foldActors`), which is exact up to the cap and an undercount past it: a
+ * post with 350 reactions read "Christine, Eva, Winnie og 97 andre". This is
+ * the same count over the whole row, run only for those rows, so the bell's
+ * every-five-seconds page query and every ordinary row are untouched.
+ *
+ * THE SAME ROW, BY CONSTRUCTION. Members are matched on `collapseKey` itself —
+ * the expression the page groups by — with the page's own filters, not on a
+ * restatement of it that could drift.
+ *
+ * THE SAME PEOPLE AS `foldActors`. A member whose identity is hidden counts as
+ * one person of its own and is never de-duplicated against a named actor —
+ * otherwise "og 3 andre" against "og 4 andre" would tell the reader whether
+ * the anonymous author also commented under their name. A member with no actor
+ * (a system row) is one person too. The `hidden` expression below is
+ * `identityIsHidden` in SQL and MUST KEEP MATCHING IT: post-author types only,
+ * not a card shared by hand, and failing closed when the reader can no longer
+ * see the post (`p.is_anonymous` NULL under RLS).
+ *
+ * Returns primary id → people, primary included.
+ */
+export async function exactPersonCounts(
+  ctx: DataContext,
+  opts: { types: readonly number[]; unreadOnly: boolean; primaryIds: readonly number[] },
+): Promise<Map<number, number>> {
+  const viewerId = ctx.viewer.id;
+  const out = new Map<number, number>();
+  if (viewerId == null || opts.primaryIds.length === 0 || opts.types.length === 0) return out;
+
+  const q = txSql(ctx);
+  const raw = await q`
+    WITH keyed AS (
+      SELECT n.id, n.actor_id, n.notification_type, n.post_id, n.data,
+             ROW(${collapseKey(q)}) AS k
+        FROM notifications n
+       WHERE n.user_id = ${viewerId}
+         AND n.notification_type = ANY(${[...opts.types]})
+         AND n.in_bell
+         ${opts.unreadOnly ? q`AND n.read = false` : q``}
+    ), targets AS (
+      SELECT id, k FROM keyed WHERE id = ANY(${[...opts.primaryIds]})
+    ), members AS (
+      SELECT t.id AS primary_id, m.actor_id, m.post_id, m.notification_type, m.data
+        FROM targets t
+        JOIN keyed m ON m.k IS NOT DISTINCT FROM t.k
+    ), judged AS (
+      SELECT m.primary_id, m.actor_id,
+             (m.notification_type = ANY(${[...POST_AUTHOR_IDENTITY_TYPE_IDS]})
+               AND NOT (m.notification_type = ${NOTIFICATION_TYPES.postCreated}
+                        AND coalesce((m.data->>'shared')::boolean, false))
+               AND m.post_id IS NOT NULL
+               AND p.is_anonymous IS DISTINCT FROM false) AS hidden
+        FROM members m
+        LEFT JOIN posts p ON p.id = m.post_id
+    )
+    SELECT primary_id,
+           (count(DISTINCT actor_id) FILTER (WHERE NOT hidden AND actor_id IS NOT NULL)
+            + count(*) FILTER (WHERE hidden OR actor_id IS NULL))::int AS people
+      FROM judged
+     GROUP BY primary_id
+  `;
+  for (const row of raw as unknown as Record<string, unknown>[]) {
+    out.set(Number(row["primary_id"]), Number(row["people"]));
+  }
+  return out;
 }
 
 /**
@@ -2128,6 +2219,25 @@ export async function withdrawAttendanceRequestNotifications(
   const rows = (await ctx.tx.execute(sql`
     SELECT app_withdraw_attendance_request_notifications(
       ${eventId}, ${`{${requesterIds.join(",")}}`}::bigint[]
+    ) AS user_id
+  `)) as unknown as Array<{ user_id: string | number }>;
+  return rows.map((r) => Number(r.user_id));
+}
+
+/**
+ * Delete the organisers' "deltager" rows from these actors once they are no
+ * longer going — through drizzle/0203, which checks that for itself. The
+ * organisers who lost an unread row.
+ */
+export async function withdrawEventRsvpNotifications(
+  ctx: DataContext,
+  eventId: number,
+  actorIds: number[],
+): Promise<number[]> {
+  if (actorIds.length === 0) return [];
+  const rows = (await ctx.tx.execute(sql`
+    SELECT app_withdraw_event_rsvp_notifications(
+      ${eventId}, ${`{${actorIds.join(",")}}`}::bigint[]
     ) AS user_id
   `)) as unknown as Array<{ user_id: string | number }>;
   return rows.map((r) => Number(r.user_id));

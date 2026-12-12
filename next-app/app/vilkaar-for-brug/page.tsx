@@ -15,13 +15,15 @@ import { PAGE_TITLE } from "@/components/ui/PageHeader";
  * Theta does must stay true: 18+ (as /boernesikkerhed), "Anmeld" with its two
  * routes (the group's rules to its admins, illegal content to Theta, OSO-1594),
  * self-service deletion under Indstillinger → Konto (not as a group's last admin),
+ * that member lists answer people outside a group with a short page only
+ * and every account with a daily allowance (section 5, backend memberships.ts),
  * and (section 8, the DSA's art. 14/17/20 in short) that a member whose
  * content or account we act on is told why and can complain to admin@theta.dk.
  * Change one of those and this page in the same PR, and move UPDATED.
  * Danish only, whatever language Theta is shown in, and exempt from the i18n
  * ratchet like the other legal pages (ratchets.json i18nIgnoreFiles).
  */
-const UPDATED = "10. december 2026";
+const UPDATED = "12. december 2026";
 
 export const metadata: Metadata = {
   title: "Vilkår for brug",
@@ -118,6 +120,10 @@ export default function VilkaarForBrugPage() {
             <li>dele andres personlige oplysninger, billeder eller beskeder uden tilladelse,</li>
             <li>dele noget, du ikke har rettighederne til,</li>
             <li>sende spam eller reklame, som ingen har bedt om,</li>
+            <li>
+              indsamle oplysninger om andre medlemmer automatisk eller i stort omfang, for
+              eksempel ved at hente medlemslister, profiler eller opslag med et program,
+            </li>
             <li>
               forsøge at forstyrre Theta eller få adgang til noget, du ikke har adgang til.
             </li>

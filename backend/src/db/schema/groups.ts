@@ -166,7 +166,7 @@ export const groups = pgTable(
      * group every groupless event's discussion is filed under: no members,
      * hidden from every reader by `groups_select`. NULL for every real group.
      * OSO-2326: `theta_news` is the one group every "Nyheder fra Theta" post
-     * is filed under, on the same terms (drizzle/0203).
+     * is filed under, on the same terms (drizzle/0205).
      */
     systemRole: text(),
 
