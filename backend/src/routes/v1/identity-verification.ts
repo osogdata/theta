@@ -537,6 +537,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
     response: { data: AdminUserVerificationSchema },
     handler: async (request) => {
       const admin = requireAdmin(request);
+      requireFreshTwoStep(request);
       const userId = request.params.id;
       const result = await request.data(async (ctx) => {
         const user = await usersRepo.findUserById(ctx, userId);
@@ -546,6 +547,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
           note: request.body.note?.trim() || null,
           byId: admin.id,
         });
+        await recordStaffAction(ctx, request, userId, "name_change_granted");
         return adminUserVerification(ctx, userId);
       });
       return ok(result);
@@ -574,6 +576,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
     response: { data: AdminUserVerificationSchema },
     handler: async (request) => {
       const admin = requireAdmin(request);
+      requireFreshTwoStep(request);
       const userId = request.params.id;
       const result = await request.data(async (ctx) => {
         const user = await usersRepo.findUserById(ctx, userId);
@@ -590,6 +593,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
           byId: admin.id,
         });
         if (!released) throw new Problem("notFound", { message: t(adminMessages).mitidNothingToRelease });
+        await recordStaffAction(ctx, request, userId, "mitid_released");
         return adminUserVerification(ctx, userId);
       });
       return ok(result);
@@ -614,6 +618,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
     response: { data: AdminUserVerificationSchema },
     handler: async (request) => {
       const admin = requireAdmin(request);
+      requireFreshTwoStep(request);
       const userId = request.params.id;
       const result = await request.data(async (ctx) => {
         const user = await usersRepo.findUserById(ctx, userId);
@@ -636,6 +641,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
           setById: admin.id,
           keep,
         });
+        await recordStaffAction(ctx, request, userId, "verified_name_set");
         return adminUserVerification(ctx, userId);
       });
       return ok(result);
