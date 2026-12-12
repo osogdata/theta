@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { THETA_NEWS_HEADLINE_MAX } from "../modules/theta-news/names.ts";
 import { entityId, timestamp } from "./common.ts";
-import { attachmentAltText, PostCardSchema } from "./posts.ts";
+import { attachmentAltText, PostCardSchema, postBody } from "./posts.ts";
 
 /**
  * "NYHEDER FRA THETA" (OSO-2326): the team's miniblog at `/om/nyheder`.
@@ -70,7 +70,7 @@ export const CreateThetaNewsBodySchema = z
   .strictObject({
     /** D3: required, at most 80 characters. The push text. */
     headline: headline(),
-    bodyMarkdown: z.string(),
+    bodyMarkdown: postBody(),
     attachments: z
       .array(
         z.strictObject({

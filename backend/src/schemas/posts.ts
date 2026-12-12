@@ -8,6 +8,8 @@ import { MAX_OPTIONS, MIN_OPTIONS } from "../modules/reactions/polls.ts";
 import { bodyBlockFields } from "./body-blocks.ts";
 import { entityId, timestamp } from "./common.ts";
 import { GroupSummarySchema } from "./groups.ts";
+import { t } from "../lib/i18n.ts";
+import postMessages from "../messages/posts.ts";
 import { UserSummarySchema } from "./user.ts";
 
 /**
@@ -897,6 +899,17 @@ export type PostComment = z.infer<typeof PostCommentSchema>;
 const dismissedLinkPreviewUrl = () => z.string().max(2048).nullish();
 
 /**
+ * The longest body a post or comment may have, in characters (OSO-2331), and
+ * an event's description with it. A body is parsed and rendered when it is
+ * written, work that grows with its length, so the length is bounded where it
+ * is written, as the group description's is. Far beyond any post written by
+ * hand; every /api/v1 route that writes a body takes it from here.
+ */
+export const MAX_POST_BODY = 100_000;
+export const postBody = () =>
+  z.string().max(MAX_POST_BODY, { error: () => t(postMessages).bodyTooLong(MAX_POST_BODY) });
+
+/**
  * The write side (§1.12).
  *
  * `attachments` is an ordered array of upload IDS. The server verifies each
@@ -906,7 +919,7 @@ const dismissedLinkPreviewUrl = () => z.string().max(2048).nullish();
  */
 export const CreatePostBodySchema = z
   .strictObject({
-    bodyMarkdown: z.string(),
+    bodyMarkdown: postBody(),
     title: z.string().nullish(),
     attachments: z
       .array(
@@ -1058,7 +1071,7 @@ export const CommentSchema = PostCommentSchema.extend({
  */
 export const UpdatePostBodySchema = z
   .strictObject({
-    bodyMarkdown: z.string().optional(),
+    bodyMarkdown: postBody().optional(),
     title: z.string().nullish(),
     attachments: z
       .array(
@@ -1104,7 +1117,7 @@ export const UpdatePostBodySchema = z
  */
 export const CreateCommentBodySchema = z
   .strictObject({
-    bodyMarkdown: z.string(),
+    bodyMarkdown: postBody(),
     attachments: z
       .array(
         z.object({

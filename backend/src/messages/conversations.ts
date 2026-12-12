@@ -48,6 +48,7 @@ export default defineMessages({
     attachmentNotHere:
       "Filen findes ikke, tilhører en anden bruger eller blev uploadet et andet sted.",
     noBody: "Skriv en besked",
+    bodyTooLong: (n: number) => `Beskeden kan højst være ${n.toLocaleString("da-DK")} tegn.`,
     cannotMarkUnread: "Den besked kan ikke markeres som ulæst.",
     deleteOwnOnly: "Du kan kun slette dine egne beskeder.",
     editOwnOnly: "Du kan kun redigere dine egne beskeder.",
@@ -107,6 +108,7 @@ export default defineMessages({
     attachmentNotHere:
       "The file doesn't exist, belongs to another user or was uploaded somewhere else.",
     noBody: "Write a message",
+    bodyTooLong: (n) => `The message can be at most ${n.toLocaleString("en-GB")} characters.`,
     cannotMarkUnread: "That message can't be marked as unread.",
     deleteOwnOnly: "You can only delete your own messages.",
     editOwnOnly: "You can only edit your own messages.",
@@ -166,6 +168,8 @@ export default defineMessages({
     attachmentNotHere:
       "Fili nassaassaanngilaq, atuisup allap pigaa imaluunniit allap uploadigaraa.",
     noBody: "Oqariartuummik allagit",
+    // Unreviewed draft, after groups' `descriptionTooLong`; klPending.
+    bodyTooLong: (n) => `Oqariartuut naqinnernik ${n} sinnerlugit imaqarsinnaanngilaq.`,
     cannotMarkUnread: "Oqariartuut taanna atuarneqanngitsutut nalunaaqutserneqarsinnaanngilaq.",
     deleteOwnOnly: "Nammineq oqariartuutitit kisiisa peersinnaavatit.",
     editOwnOnly: "Nammineq oqariartuutitit kisiisa aaqqissorsinnaavatit.",
@@ -194,5 +198,6 @@ export default defineMessages({
   klPending: [
     "searchTooShort", "cannotRemoveHere", "cannotRemoveSelf", "inviteLinkNotAllowed",
     "inviteLinkOnlyGroups", "silentGroupNeedsMessage", "unnamedGroupConversation", "notAGroupChat",
+    "bodyTooLong",
   ],
 });

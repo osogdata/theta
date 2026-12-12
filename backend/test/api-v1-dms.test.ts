@@ -2960,6 +2960,31 @@ describe("PATCH /messages/{id}", () => {
     return res.json<Envelope<Msg[]>>().data;
   };
 
+  /** OSO-2331: on every route that writes a message's words. */
+  it("caps a message at 20,000 characters: a first message, a reply and an edit", async () => {
+    const long = "a".repeat(20_001);
+    const conversation = await startConversation(me, [peer], "Kort");
+    const mine = (await messages(me, conversation.id)).at(-1)!;
+    for (const res of [
+      await send(
+        "POST",
+        "/api/v1/conversations",
+        me,
+        { recipientUserIds: [peer.id], bodyMarkdown: long },
+        { "idempotency-key": newKey() },
+      ),
+      await sendMessage(me, conversation.id, long),
+      await edit(me, mine.id, long),
+    ]) {
+      expect(res.statusCode).toBe(422);
+      expect(res.json<{ error: { fields: unknown[] } }>().error.fields[0]).toMatchObject({
+        path: "bodyMarkdown",
+        message: "Beskeden kan højst være 20.000 tegn.",
+      });
+    }
+    expect((await edit(me, mine.id, "a".repeat(20_000))).statusCode).toBe(200);
+  });
+
   it("rewrites the sender's own words for everybody, and stamps editedAt", async () => {
     const conversation = await startConversation(me, [peer], "Foerste");
     await sendMessage(me, conversation.id, "Vi ses klokken 5");

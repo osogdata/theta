@@ -6,6 +6,7 @@ import { AttachmentTray, AddAttachmentButton } from "./AttachmentTray";
 import { SubmitTooltip } from "./SubmitShortcut";
 import { updatePost } from "@/lib/api/posts";
 import { showNotice } from "@/lib/notice";
+import { errorText } from "@/lib/errors";
 import { useAttachments } from "@/lib/hooks/useAttachments";
 import { useContentUploadScope } from "@/lib/hooks/useGrouplessEvent";
 import type { Attachment, Post } from "@theta/api-client";
@@ -71,8 +72,8 @@ export function CommentEditor({
       // The edit brought in one of the group's flagged words and is held (OSO-1535).
       if (updated.isHidden && !hidden) showNotice(t.heldAfterEdit);
       onSaved(updated);
-    } catch {
-      setSaveError(t.commentNotSaved);
+    } catch (err) {
+      setSaveError(errorText(err, t.commentNotSaved));
       setSaving(false);
     }
   };

@@ -161,6 +161,61 @@ describe("poll markdown", () => {
   });
 });
 
+/**
+ * OSO-2331: the parsers are scanners now, not the regexes they replaced, and
+ * these pin both halves of that. They answer what the regexes answered in the
+ * corners (each expectation below is the old regex's output), and they read a
+ * body once, where the regexes restarted at every `[`, space or newline.
+ */
+describe("the parsers on unusual and very long input", () => {
+  it("answers what the regexes did in the corners", () => {
+    expect(splitAttachments("Se [x [y|attachment](upload://f.pdf) her")).toEqual({
+      text: "Se  her",
+      attachments: [{ kind: "file", url: "upload://f.pdf", name: "x [y" }],
+    });
+    expect(splitAttachments("!![a](upload://x.png) [b]( upload://y.png)")).toEqual({
+      text: "! [b]( upload://y.png)",
+      attachments: [{ kind: "image", url: "upload://x.png", name: "a" }],
+    });
+    expect(splitAttachments("Linje  \r\nto\t tre   ").text).toBe("Linje\r\nto tre");
+    expect(extractPolls("[poll]  \n \n* a\n\n* b\n[/POLL] slut")).toEqual({
+      raw: "slut",
+      polls: [{ name: "poll", type: "regular", votersVisible: false, options: ["a", "b"] }],
+    });
+    expect(extractPolls('[poll] * a [/poll]\n[poll type="multiple"]\n* c\n[/poll]')).toEqual({
+      raw: "[poll] * a [/poll]",
+      polls: [{ name: "poll", type: "multiple", votersVisible: false, options: ["c"] }],
+    });
+    expect(extractAnonymousMarker("Hej\n\n<!-- a --><!--theta:anonymous-->\n \n")).toEqual({
+      raw: "Hej\n\n<!-- a -->",
+      anonymous: true,
+    });
+  });
+
+  // Each took seconds to a minute at this size before; a generous bound, so a
+  // slow CI runner does not make it flaky, that a quadratic parse cannot meet.
+  const SIZE = 200_000;
+  const bodies: Record<string, string> = {
+    "spaces before a letter": " ".repeat(SIZE) + "x",
+    "brackets with no close": "[".repeat(SIZE),
+    "embeds with no close": "![".repeat(SIZE / 2),
+    "links with no url": "[](".repeat(SIZE / 3),
+    "newlines before a letter": "\n".repeat(SIZE) + "x",
+    "poll tags with no close": "[poll".repeat(SIZE / 5),
+    "poll blocks with no end": "[poll]\n".repeat(SIZE / 7),
+    "comment openers": "<!--".repeat(SIZE / 4),
+  };
+  for (const [name, body] of Object.entries(bodies)) {
+    it(`reads ${name} in linear time`, () => {
+      const started = performance.now();
+      extractAnonymousMarker(body);
+      extractPolls(body);
+      splitAttachments(body);
+      expect(performance.now() - started).toBeLessThan(100);
+    });
+  }
+});
+
 describe("excerpts", () => {
   it("treats a block boundary as a word boundary", () => {
     expect(excerptFromHtml("<p>Første</p><p>Anden</p>")).toBe("Første Anden");
