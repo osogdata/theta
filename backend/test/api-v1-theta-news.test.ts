@@ -356,6 +356,21 @@ describe("the feed card, GET /theta-news/top (D8, D9)", () => {
     expect((await get("/api/v1/theta-news/top", reader)).json().data.post).toBeNull();
   });
 
+  it("shows a newcomer no post from before they signed up, and the next one with the push question", async () => {
+    const before = await news({ headline: "Før" });
+    const newcomer = await createUser({ name: "Ny", email: `${randomUUID()}@example.org` });
+    await verify(newcomer.id);
+    cookies[newcomer.id] = await signIn(newcomer.id);
+    expect((await get("/api/v1/theta-news/top", newcomer)).json().data).toEqual({ post: null, askPush: false });
+    // Somebody who was here already still gets it.
+    expect((await get("/api/v1/theta-news/top", reader)).json().data.post?.id).toBe(before);
+
+    const next = await news({ headline: "Efter" });
+    const top = (await get("/api/v1/theta-news/top", newcomer)).json().data;
+    expect(top.post?.id).toBe(next);
+    expect(top.askPush).toBe(true);
+  });
+
   it("never shows a scheduled post, even to a site admin", async () => {
     const id = await news({ publishAt: inADay() });
     const top = (await get("/api/v1/theta-news/top", siteAdmin)).json().data;

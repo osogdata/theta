@@ -182,13 +182,21 @@ export interface ThetaNewsReaderState {
   inFeed: boolean;
   /** The publish time of the newest card they have seen. */
   seenAt: Date | null;
+  /** When the account was made: a post from before it is no card for them. */
+  signedUpAt: Date | null;
 }
 
 /** The viewer's state; defaults for a member who has touched nothing. */
 export async function readerState(ctx: DataContext, userId: number): Promise<ThetaNewsReaderState> {
-  const rows = await ctx.tx.execute<{ push: boolean | null; in_feed: boolean | null; seen_at: string | Date | null }>(sql`
+  const rows = await ctx.tx.execute<{
+    push: boolean | null;
+    in_feed: boolean | null;
+    seen_at: string | Date | null;
+    signed_up_at: string | Date | null;
+  }>(sql`
     SELECT (SELECT np.push_theta_news FROM notification_preferences np WHERE np.user_id = ${userId}) AS push,
-           tr.in_feed, tr.seen_at
+           tr.in_feed, tr.seen_at,
+           (SELECT u.created_at FROM users u WHERE u.id = ${userId}) AS signed_up_at
       FROM (SELECT 1) one
       LEFT JOIN theta_news_readers tr ON tr.user_id = ${userId}`);
   const row = rows[0];
@@ -196,6 +204,7 @@ export async function readerState(ctx: DataContext, userId: number): Promise<The
     push: row?.push ?? null,
     inFeed: row?.in_feed ?? true,
     seenAt: row?.seen_at == null ? null : new Date(row.seen_at),
+    signedUpAt: row?.signed_up_at == null ? null : new Date(row.signed_up_at),
   };
 }
 

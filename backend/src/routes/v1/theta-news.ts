@@ -73,8 +73,8 @@ export async function thetaNewsRoutes(app: FastifyInstance): Promise<void> {
     description:
       "The feed card (D8), never inside `/feed`: the newest published post, " +
       "or `post: null` when the member turned \"Vis i mit feed\" off, has " +
-      "seen it (`POST /theta-news/seen`), or it came out more than 7 days " +
-      "ago. A newer post brings a card back. `askPush` (D10): the member has " +
+      "seen it (`POST /theta-news/seen`), it came out more than 7 days " +
+      "ago, or before the member signed up. A newer post brings a card back. `askPush` (D10): the member has " +
       "not answered the push question and there is a card to ask it on.",
     response: { data: ThetaNewsTopSchema },
     handler: async (request) => {
@@ -86,6 +86,11 @@ export async function thetaNewsRoutes(app: FastifyInstance): Promise<void> {
         const newest = await thetaNewsRepo.newestPublished(ctx);
         if (!newest) return { post: null, askPush: false };
         if (Date.now() - newest.publishAt.getTime() > CARD_WINDOW_MS) return { post: null, askPush: false };
+        // A newcomer's first screen is their welcome, not news from before
+        // they came: the next post is their first card (and push question).
+        if (state.signedUpAt && state.signedUpAt.getTime() > newest.publishAt.getTime()) {
+          return { post: null, askPush: false };
+        }
         if (state.seenAt && state.seenAt.getTime() >= newest.publishAt.getTime()) {
           return { post: null, askPush: false };
         }

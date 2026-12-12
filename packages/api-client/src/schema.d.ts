@@ -20894,7 +20894,7 @@ export interface paths {
         };
         /**
          * Kortet øverst i feedet: det nyeste opslag fra Theta.
-         * @description The feed card (D8), never inside `/feed`: the newest published post, or `post: null` when the member turned "Vis i mit feed" off, has seen it (`POST /theta-news/seen`), or it came out more than 7 days ago. A newer post brings a card back. `askPush` (D10): the member has not answered the push question and there is a card to ask it on.
+         * @description The feed card (D8), never inside `/feed`: the newest published post, or `post: null` when the member turned "Vis i mit feed" off, has seen it (`POST /theta-news/seen`), it came out more than 7 days ago, or before the member signed up. A newer post brings a card back. `askPush` (D10): the member has not answered the push question and there is a card to ask it on.
          */
         get: {
             parameters: {
