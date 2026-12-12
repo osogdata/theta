@@ -13,8 +13,10 @@ import { useT } from "../i18n";
 import common from "../i18n/messages/common";
 import m from "../i18n/messages/dm";
 import rowMessages from "../../../next-app/lib/i18n/messages/cSearch";
+import verifiedName from "../i18n/messages/verifiedName";
+import { NameBadge } from "../profile/MitidBadge";
 import { recentPeople } from "../../../next-app/lib/recentPeople";
-import { Ionicons } from "../ui/icons";
+import { BadgeCheckIcon, Ionicons } from "../ui/icons";
 
 /*
  * The participant picker's two halves (the web's app/beskeder/ParticipantPicker):
@@ -149,6 +151,8 @@ export function RecipientField({
         {picked.map((u) => (
           <Pressable key={u.id} onPress={() => onUnpick(u)} accessibilityRole="button" style={[styles.chip, { backgroundColor: t.primaryMuted }]} accessibilityLabel={tc.remove(personLabel(u, selfId, tm, tc))}>
             <Text style={{ color: t.primary, fontWeight: "600" }}>{personLabel(u, selfId, tm, tc)}</Text>
+            {/* A mark, not a button: the chip itself is the button that takes them out. */}
+            {u.nameVerified && <BadgeCheckIcon size={13} color={t.blue} />}
             <Ionicons name="close" size={14} color={t.primary} />
           </Pressable>
         ))}
@@ -192,7 +196,10 @@ export function PersonRow({ user, onPress, selfId }: { user: UserSummary & Parti
   const tc = useT(common);
   const tm = useT(m);
   const tr = useT(rowMessages);
+  const tn = useT(verifiedName);
   const name = personLabel(user, selfId, tm, tc);
+  // The row is one button: a screen reader hears "Navn bekræftet" in its name.
+  const said = user.nameVerified ? `${name}, ${tn.badge}` : name;
   // Before the names, not in them: the names give way on a narrow screen, the count stays.
   const count = user.sharedGroups ? `${tr.sharedGroups(user.sharedGroups.total)} · ` : "";
   const shared = user.sharedGroups ? user.sharedGroups.groups.map((g) => g.name).join(", ") : null;
@@ -200,12 +207,15 @@ export function PersonRow({ user, onPress, selfId }: { user: UserSummary & Parti
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={shared ? `${name}, ${count}${shared}` : name}
+      accessibilityLabel={shared ? `${said}, ${count}${shared}` : said}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: t.surface }]}
     >
       <Avatar user={user} size={44} />
       <View style={styles.lines}>
-        <Text style={[styles.name, { color: t.text }]}>{name}</Text>
+        <View style={styles.nameLine}>
+          <Text style={[styles.name, { color: t.text }]}>{name}</Text>
+          {user.nameVerified && <NameBadge size={15} />}
+        </View>
         {shared && (
           <View style={styles.sharedLine}>
             <Text style={[styles.shared, { color: t.muted }]}>{count}</Text>
@@ -228,7 +238,8 @@ const styles = StyleSheet.create({
   toInput: { flexGrow: 1, minWidth: 100, fontSize: 16, height: 34, lineHeight: 20 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 8 },
   lines: { flex: 1, minWidth: 0 },
-  name: { fontSize: 16 },
+  nameLine: { flexDirection: "row", alignItems: "center", gap: 4 },
+  name: { fontSize: 16, flexShrink: 1 },
   sharedLine: { flexDirection: "row", marginTop: 1 },
   sharedNames: { flexShrink: 1 },
   shared: { fontSize: 13 },
