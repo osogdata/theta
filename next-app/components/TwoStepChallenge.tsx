@@ -81,6 +81,13 @@ export function TwoStepChallenge({
   const headingId = useId();
   const hintId = useId();
   const [code, setCode] = useState("");
+  // Every way to a view starts it empty, Back and the sheet's ‹ too (not only `go`):
+  // a recovery code typed in its field is never drawn in the app's six boxes.
+  const [codeFor, setCodeFor] = useState(view);
+  if (codeFor !== view) {
+    setCodeFor(view);
+    setCode("");
+  }
   const verify = useVerifyTwoStep();
   const once = useOneAtATime();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -93,6 +100,7 @@ export function TwoStepChallenge({
   const challengedAt = useRef(0);
   const [expired, setExpired] = useState(false);
   const { mutate: askChallenge, reset: dropChallenge } = challenge;
+  const { reset: dropVerdict } = verify;
   const fetchChallenge = useCallback(() => {
     dropChallenge();
     askChallenge(undefined, { onSuccess: () => (challengedAt.current = Date.now()) });
@@ -131,8 +139,10 @@ export function TwoStepChallenge({
   useEffect(() => {
     if (shown.current === view) return;
     shown.current = view;
+    // The last view's "Koden passer ikke" is not this one's.
+    dropVerdict();
     requestAnimationFrame(() => document.getElementById(headingId)?.focus());
-  }, [view, headingId]);
+  }, [view, headingId, dropVerdict]);
 
   const go = (next: TwoStepView) => {
     setCode("");

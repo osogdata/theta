@@ -49,6 +49,29 @@ function renderHost() {
 }
 
 describe("TwoStepStepUpHost", () => {
+  it("comes back from a recovery code to empty boxes, without its refusal", async () => {
+    server.use(
+      http.post("/api/v1/two-step/verify", () =>
+        HttpResponse.json(
+          { error: { code: "validation", message: "Koden passer ikke. Prøv igen.", fields: null, retryAfter: null }, meta: { requestId: "r" } },
+          { status: 422 },
+        ),
+      ),
+    );
+    renderHost();
+    act(() => {
+      void requestStepUp();
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Brug en reservekode" }));
+    fireEvent.change(screen.getByLabelText("Reservekode"), { target: { value: "abcde-fghij" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Reservekode"), { target: { value: "abcde-fghij" } });
+    fireEvent.click(screen.getByRole("button", { name: "Tilbage" }));
+    expect(screen.getByLabelText("Kode fra din app")).toHaveValue("");
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
   it("walks back one view at a time with ‹, and resolves false when closed", async () => {
     renderHost();
     let passed: boolean | undefined;
