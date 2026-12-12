@@ -77,7 +77,7 @@ describe("parseIssueIdentifier", () => {
 
   it("refuses anything else", () => {
     expect(parseIssueIdentifier("OSO-C-1")).toBeNull();
-    expect(parseIssueIdentifier("uuid-1")).toBeNull();
+    expect(parseIssueIdentifier("3f2c9a1e-8b4d-4c2a-9f1e-2d7b6a5c4e3f")).toBeNull();
     expect(parseIssueIdentifier("")).toBeNull();
   });
 });
