@@ -98,12 +98,17 @@ export function ThetaNewsPostClient({ postId, initialPost }: { postId: number | 
             <h1 className="text-2xl font-bold leading-tight text-foreground sm:text-4xl">{news.headline}</h1>
             <ThetaNewsByline post={post} />
           </header>
-          <RichContent
-            density="post"
-            html={post.bodyHtml}
-            dismissedLinkPreviewUrl={post.dismissedLinkPreviewUrl}
-            className={`${TEXT_COLUMN} text-content leading-relaxed text-foreground prose wrap-anywhere ${MENTION_PILL} [&_a]:text-primary`}
-          />
+          {/* The column holds the text AND what RichContent draws beside it
+              (a link's preview card, a video), so nothing sits out at the
+              card's edge while the words start further in. */}
+          <div className={TEXT_COLUMN}>
+            <RichContent
+              density="post"
+              html={post.bodyHtml}
+              dismissedLinkPreviewUrl={post.dismissedLinkPreviewUrl}
+              className={`text-content leading-relaxed text-foreground prose wrap-anywhere ${MENTION_PILL} [&_a]:text-primary`}
+            />
+          </div>
           {pictures.map((p) => (
             <figure key={p.id}>
               {/* eslint-disable-next-line @next/next/no-img-element -- a served upload at its display size */}
