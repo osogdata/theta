@@ -401,7 +401,7 @@ export function GroupNotificationSettings({
 }
 
 /**
- * "SKAL GRUPPEN MED I DIT FEED?" (drizzle/0203): the member's own membership,
+ * "SKAL GRUPPEN MED I DIT FEED?" (drizzle/0205): the member's own membership,
  * not the notification row, so Nulstil leaves it alone. Off takes the group's
  * posts out of the home feed; the group's page and its notifications stay.
  */

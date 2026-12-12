@@ -13,7 +13,7 @@ import {
 import { signIn } from "./groups-factories.ts";
 
 /**
- * "VIS I MIT FEED" (drizzle/0203): a member takes a group out of their home
+ * "VIS I MIT FEED" (drizzle/0205): a member takes a group out of their home
  * feed from the group header's bell. Only their feed: the group's own page,
  * and everybody else's feed, are unchanged.
  */

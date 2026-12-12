@@ -394,7 +394,7 @@ export function useMemberActions(ref: string) {
 }
 
 /**
- * "Skal gruppen med i dit feed?" (the bell, drizzle/0203). Settles only once
+ * "Skal gruppen med i dit feed?" (the bell, drizzle/0205). Settles only once
  * the group document and the home feed are read again, so the switch the
  * caller holds until then never flicks back to the old answer.
  */

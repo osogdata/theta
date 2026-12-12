@@ -142,7 +142,7 @@ export interface GroupRow {
   pendingRequestsCount: number;
   pendingSpamReportsCount: number;
   isFavourite: boolean;
-  /** The viewer, a member, took the group out of their home feed (drizzle/0203). */
+  /** The viewer, a member, took the group out of their home feed (drizzle/0205). */
   hiddenFromFeed: boolean;
   /** OSO-1524: the viewer follows it (a public group they are not a member of). */
   isFollowing: boolean;

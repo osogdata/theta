@@ -1,5 +1,5 @@
 {
-  "id": "585eef23-8f0c-4eec-939c-679455130cc9",
+  "id": "577e37bb-ff03-4163-a2ab-7733c75e1642",
   "prevId": "b18824c4-e7a0-419e-960d-802770123686",
   "version": "7",
   "dialect": "postgresql",
@@ -8851,13 +8851,6 @@
         },
         "is_favourite": {
           "name": "is_favourite",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "hidden_from_feed": {
-          "name": "hidden_from_feed",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,

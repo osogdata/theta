@@ -293,7 +293,7 @@ export const memberships = pgTable(
     welcomeDismissedAt: ts(),
     isFavourite: boolean().notNull().default(false),
     /**
-     * The member took this group out of their home feed (drizzle/0203), from
+     * The member took this group out of their home feed (drizzle/0205), from
      * the group header's bell. The group's own page is unchanged, and so are
      * its notifications: those are the bell's other switches.
      */
