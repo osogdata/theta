@@ -755,6 +755,27 @@ describe("the round trip", () => {
     expect([small.pages, small.width, small.pageHeight]).toEqual([3, 144, 96]);
   });
 
+  /**
+   * THETA-APP-6R: a truncated PNG made every request for its card a 500 and a
+   * Sentry event. Now the rendition answers 404, the original still serves,
+   * and nothing is stored under the variant key.
+   */
+  it("404s a rendition of an original that cannot be decoded, and still serves the original", async () => {
+    const whole = await pngBytes(400, 300);
+    const truncated = whole.subarray(0, Math.floor(whole.length / 2));
+    const upload = await seedUpload({ userId: owner.id, bytes: truncated });
+
+    for (let i = 0; i < 2; i++) {
+      const card = await fetchAs(null, signed(upload.id, "thumb"));
+      expect(card.statusCode, card.body).toBe(404);
+    }
+    expect(await uploadStore().exists(variantKey(upload.sha1, 128, "png"))).toBe(false);
+
+    const full = await fetchAs(null, signed(upload.id, "full"));
+    expect(full.statusCode).toBe(200);
+    expect(full.rawPayload.equals(truncated)).toBe(true);
+  });
+
   it("404s a variant that is not in the allowlist, without rendering it", async () => {
     const upload = await seedUpload({ userId: owner.id });
     for (const variant of ["s137", "s4096", "1024", "original", "s48/../x"]) {

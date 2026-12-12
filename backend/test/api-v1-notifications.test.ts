@@ -1010,6 +1010,42 @@ describe("POST /api/v1/notifications/read", () => {
     expect(res.statusCode).toBe(401);
   });
 
+  /**
+   * THETA-APP-6Y/7G: opening a post (`{postId}`) and the bell (`{ids}`,
+   * `{all}`) marked overlapping rows at the same moment and deadlocked. They
+   * now take one lock per member, so every call answers 200 and each row is
+   * marked by exactly one of them.
+   */
+  it("marks overlapping rows from concurrent calls without a deadlock", async () => {
+    const ids: number[] = [];
+    for (let i = 0; i < 30; i++) {
+      ids.push(
+        await seedNotification({
+          userId: ada.id,
+          actorId: bo.id,
+          groupId: publicG.id,
+          rootPostId: rootPost,
+          postId: i % 2 ? commentA : commentB,
+        }),
+      );
+    }
+    const calls = [
+      markRead(ada, { postId: rootPost }),
+      markRead(ada, { ids: [...ids].reverse() }),
+      markRead(ada, { all: true }),
+      markRead(ada, { ids }),
+      markRead(ada, { postId: rootPost }),
+    ];
+    const answers = await Promise.all(calls);
+    expect(answers.map((a) => a.status)).toEqual([200, 200, 200, 200, 200]);
+    const marked = answers.flatMap((a) =>
+      (a.body.data.results as { id: number; status: string }[])
+        .filter((r) => r.status === "marked")
+        .map((r) => r.id),
+    );
+    expect([...marked].sort((a, b) => a - b)).toEqual([...ids].sort((a, b) => a - b));
+  });
+
   /** OSO-1442: a read on the web puts the iPhone's icon right; a read that moved nothing sends nothing. */
   it("asks for the iPhone badge push only when a row moved", async () => {
     const before = jobQueue();
