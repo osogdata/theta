@@ -49,13 +49,36 @@ function renderHost() {
 }
 
 describe("TwoStepStepUpHost", () => {
+  it("comes back from a recovery code to empty boxes, without its refusal", async () => {
+    server.use(
+      http.post("/api/v1/two-step/verify", () =>
+        HttpResponse.json(
+          { error: { code: "validation", message: "Koden passer ikke. Prøv igen.", fields: null, retryAfter: null }, meta: { requestId: "r" } },
+          { status: 422 },
+        ),
+      ),
+    );
+    renderHost();
+    act(() => {
+      void requestStepUp();
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Brug en reservekode" }));
+    fireEvent.change(screen.getByLabelText("Reservekode"), { target: { value: "abcde-fghij" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Reservekode"), { target: { value: "abcde-fghij" } });
+    fireEvent.click(screen.getByRole("button", { name: "Tilbage" }));
+    expect(screen.getByLabelText("Kode fra din app")).toHaveValue("");
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
   it("walks back one view at a time with ‹, and resolves false when closed", async () => {
     renderHost();
     let passed: boolean | undefined;
     act(() => {
       void requestStepUp().then((p) => (passed = p));
     });
-    expect(await screen.findByLabelText("Kode fra godkendelsesappen")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Kode fra din app")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tilbage" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Kan du ikke bruge din godkendelsesapp?" }));
     fireEvent.click(screen.getByRole("button", { name: "Brug en reservekode" }));
@@ -63,7 +86,7 @@ describe("TwoStepStepUpHost", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tilbage" }));
     expect(screen.getByRole("heading", { name: "Andre måder at komme ind på" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Tilbage" }));
-    expect(screen.getByLabelText("Kode fra godkendelsesappen")).toBeInTheDocument();
+    expect(screen.getByLabelText("Kode fra din app")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Luk" }));
     await waitFor(() => expect(passed).toBe(false));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -85,7 +108,7 @@ describe("TwoStepStepUpHost", () => {
     act(() => {
       void requestStepUp();
     });
-    const sheet = (await screen.findByLabelText("Kode fra godkendelsesappen")).closest<HTMLElement>("[role=dialog]")!;
+    const sheet = (await screen.findByLabelText("Kode fra din app")).closest<HTMLElement>("[role=dialog]")!;
     const asking = screen.getByRole("dialog", { name: "Fjern adgangsnøglen?" });
     // The same layer, so the later one in the document is on top.
     expect(asking.compareDocumentPosition(sheet) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -118,6 +141,6 @@ describe("TwoStepStepUpHost", () => {
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     failing = false;
     fireEvent.click(screen.getByRole("button", { name: "Prøv igen" }));
-    expect(await screen.findByLabelText("Kode fra godkendelsesappen")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Kode fra din app")).toBeInTheDocument();
   });
 });

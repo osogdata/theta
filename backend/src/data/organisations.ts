@@ -7,7 +7,7 @@ import type { DataContext } from "./context.ts";
 
 /**
  * ============================================================================
- * ORGANISATIONSKONTI v1 (drizzle/0202): an organisation's own account
+ * ORGANISATIONSKONTI v1 (drizzle/0210): an organisation's own account
  * ============================================================================
  *
  * `organisations` and `organisation_group_invites` have no RLS (see the

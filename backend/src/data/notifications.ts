@@ -15,7 +15,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import type { SQL } from "drizzle-orm";
+import type { SQL, SQLWrapper } from "drizzle-orm";
 import { descendantIds } from "../db/tree.ts";
 import { withAfterCommit } from "../db/after-commit.ts";
 import { adminClient } from "../db/client.ts";
@@ -139,6 +139,11 @@ export interface PreferencesRow {
   pushMessages: boolean;
   pushPosts: boolean;
   pushInvites: boolean;
+  /**
+   * OSO-2326 (D10): "Nyheder fra Theta" push, the member's yes. `null` (not
+   * asked) reads as no here; the three states are `/me/theta-news`'s.
+   */
+  pushThetaNews: boolean;
   inAppActivity: boolean;
   inAppReactions: boolean;
   inAppMentions: boolean;
@@ -354,6 +359,7 @@ const preferenceColumns = {
   pushMessages: notificationPreferences.pushMessages,
   pushPosts: notificationPreferences.pushPosts,
   pushInvites: notificationPreferences.pushInvites,
+  pushThetaNews: sql<boolean>`COALESCE(${notificationPreferences.pushThetaNews}, false)`,
   inAppActivity: notificationPreferences.inAppActivity,
   inAppReactions: notificationPreferences.inAppReactions,
   inAppMentions: notificationPreferences.inAppMentions,
@@ -505,13 +511,13 @@ export async function listBellNotifications(
  * in exactly one request.
  *
  * A BIGGER ROW IS NOT CLEARABLE FROM THE ROW AT ALL, and that is accepted
- * rather than fixed (OSO-536): these are the NEWEST hundred members, read or
- * not, so asking again sends the same hundred back. What is left over is
+ * rather than fixed (OSO-536): these are the NEWEST 104 members, read or
+ * not, so asking again sends the same 104 back. What is left over is
  * cleared by `{all: true}` — the list's "marker alle som læst". Resolving the
  * whole collapse key here instead would make this an operation bounded by a
  * query, which §1.8 refuses. It takes one (root post, type) gathering more
- * than a hundred notifications for one member to reach, which this instance's
- * scale does not produce.
+ * than 104 notifications for one member to reach — rare, but a popular post
+ * does it (a hundred reactions after the signup flood, December 2026).
  *
  * The aggregates it does NOT bound — `notificationCount`, `unreadCount` and
  * `allRead` — are computed over every member, and that is what lets a client
@@ -521,7 +527,12 @@ export async function listBellNotifications(
  * badge, which counts such a row as one (`unreadNotificationCount`), keeps
  * counting it. The number and the mark say the same thing about the same row.
  */
-export const NOTIFICATION_GROUP_MEMBER_LIMIT = 100;
+/*
+ * 104 rather than 100 is history (#229, briefly a "mere end 100" sentence);
+ * nothing depends on the exact number but `MAX_MARK_READ_IDS` equalling it.
+ * A row past it is still COUNTED exactly: see `exactPersonCounts`.
+ */
+export const NOTIFICATION_GROUP_MEMBER_LIMIT = 104;
 
 export interface NotificationGroupRow {
   /** The newest member: the row whose text, link and actor the group renders. */
@@ -551,6 +562,13 @@ export interface NotificationGroupRow {
   allRead: boolean;
   /** `max(created_at)` at the column's own precision. The cursor key. */
   maxCreatedAt: string;
+  /**
+   * The row's distinct PEOPLE, primary included, counted over EVERY member —
+   * set only when the row has more members than `memberIds` carries. Below
+   * the cap the serializer's fold over `memberIds` is already exact, and the
+   * page does not pay for this. See `exactPersonCounts`.
+   */
+  personCount?: number;
 }
 
 export interface NotificationPage {
@@ -698,6 +716,19 @@ export async function notificationCollapsedPage(
   const rows = hasMore ? all.slice(0, opts.limit) : all;
   const tail = rows.at(-1);
 
+  const truncated = rows.filter((r) => r.notificationCount > r.memberIds.length);
+  if (truncated.length > 0) {
+    const counts = await exactPersonCounts(ctx, {
+      types: opts.types,
+      unreadOnly: opts.unreadOnly,
+      primaryIds: truncated.map((r) => r.primaryId),
+    });
+    for (const row of truncated) {
+      const count = counts.get(row.primaryId);
+      if (count !== undefined) row.personCount = count;
+    }
+  }
+
   return {
     rows,
     hasMore,
@@ -705,6 +736,77 @@ export async function notificationCollapsedPage(
       ? { unpinned: true, key: timestampKey(tail.maxCreatedAt), id: tail.primaryId }
       : null,
   };
+}
+
+/**
+ * HOW MANY PEOPLE A COLLAPSED ROW STANDS FOR, over every member — for the rows
+ * too big for `memberIds` to carry (more than `NOTIFICATION_GROUP_MEMBER_LIMIT`).
+ *
+ * The serializer counts people by folding the actors of `memberIds`
+ * (`foldActors`), which is exact up to the cap and an undercount past it: a
+ * post with 350 reactions read "Christine, Eva, Winnie og 97 andre". This is
+ * the same count over the whole row, run only for those rows, so the bell's
+ * every-five-seconds page query and every ordinary row are untouched.
+ *
+ * THE SAME ROW, BY CONSTRUCTION. Members are matched on `collapseKey` itself —
+ * the expression the page groups by — with the page's own filters, not on a
+ * restatement of it that could drift.
+ *
+ * THE SAME PEOPLE AS `foldActors`. A member whose identity is hidden counts as
+ * one person of its own and is never de-duplicated against a named actor —
+ * otherwise "og 3 andre" against "og 4 andre" would tell the reader whether
+ * the anonymous author also commented under their name. A member with no actor
+ * (a system row) is one person too. The `hidden` expression below is
+ * `identityIsHidden` in SQL and MUST KEEP MATCHING IT: post-author types only,
+ * not a card shared by hand, and failing closed when the reader can no longer
+ * see the post (`p.is_anonymous` NULL under RLS).
+ *
+ * Returns primary id → people, primary included.
+ */
+export async function exactPersonCounts(
+  ctx: DataContext,
+  opts: { types: readonly number[]; unreadOnly: boolean; primaryIds: readonly number[] },
+): Promise<Map<number, number>> {
+  const viewerId = ctx.viewer.id;
+  const out = new Map<number, number>();
+  if (viewerId == null || opts.primaryIds.length === 0 || opts.types.length === 0) return out;
+
+  const q = txSql(ctx);
+  const raw = await q`
+    WITH keyed AS (
+      SELECT n.id, n.actor_id, n.notification_type, n.post_id, n.data,
+             ROW(${collapseKey(q)}) AS k
+        FROM notifications n
+       WHERE n.user_id = ${viewerId}
+         AND n.notification_type = ANY(${[...opts.types]})
+         AND n.in_bell
+         ${opts.unreadOnly ? q`AND n.read = false` : q``}
+    ), targets AS (
+      SELECT id, k FROM keyed WHERE id = ANY(${[...opts.primaryIds]})
+    ), members AS (
+      SELECT t.id AS primary_id, m.actor_id, m.post_id, m.notification_type, m.data
+        FROM targets t
+        JOIN keyed m ON m.k IS NOT DISTINCT FROM t.k
+    ), judged AS (
+      SELECT m.primary_id, m.actor_id,
+             (m.notification_type = ANY(${[...POST_AUTHOR_IDENTITY_TYPE_IDS]})
+               AND NOT (m.notification_type = ${NOTIFICATION_TYPES.postCreated}
+                        AND coalesce((m.data->>'shared')::boolean, false))
+               AND m.post_id IS NOT NULL
+               AND p.is_anonymous IS DISTINCT FROM false) AS hidden
+        FROM members m
+        LEFT JOIN posts p ON p.id = m.post_id
+    )
+    SELECT primary_id,
+           (count(DISTINCT actor_id) FILTER (WHERE NOT hidden AND actor_id IS NOT NULL)
+            + count(*) FILTER (WHERE hidden OR actor_id IS NULL))::int AS people
+      FROM judged
+     GROUP BY primary_id
+  `;
+  for (const row of raw as unknown as Record<string, unknown>[]) {
+    out.set(Number(row["primary_id"]), Number(row["people"]));
+  }
+  return out;
 }
 
 /**
@@ -2123,6 +2225,25 @@ export async function withdrawAttendanceRequestNotifications(
 }
 
 /**
+ * Delete the organisers' "deltager" rows from these actors once they are no
+ * longer going — through drizzle/0203, which checks that for itself. The
+ * organisers who lost an unread row.
+ */
+export async function withdrawEventRsvpNotifications(
+  ctx: DataContext,
+  eventId: number,
+  actorIds: number[],
+): Promise<number[]> {
+  if (actorIds.length === 0) return [];
+  const rows = (await ctx.tx.execute(sql`
+    SELECT app_withdraw_event_rsvp_notifications(
+      ${eventId}, ${`{${actorIds.join(",")}}`}::bigint[]
+    ) AS user_id
+  `)) as unknown as Array<{ user_id: string | number }>;
+  return rows.map((r) => Number(r.user_id));
+}
+
+/**
  * Delete the caller's own push-only row for this message and emoji — the DM
  * half of OSO-1470, through drizzle/0140.
  */
@@ -3503,6 +3624,19 @@ function digestReadable(viewerId: number): SQL[] {
 }
 
 /**
+ * NOTHING BY SOMEBODY THE VIEWER BLOCKED (OSO-2231). The digest is built from
+ * posts and events, not from notification rows, so the chokepoint's block
+ * filter (`withoutBlocked`, modules/notifications/service.ts) never sees it:
+ * the same rule, here. An anonymous post stays in: leaving it out would say
+ * who wrote it.
+ */
+function digestNotBlocked(viewerId: number, authorId: SQLWrapper, isAnonymous?: SQLWrapper): SQL {
+  const notBlocked = sql`NOT EXISTS (SELECT 1 FROM dm_blocks b
+                                      WHERE b.user_id = ${viewerId} AND b.blocked_user_id = ${authorId})`;
+  return isAnonymous ? sql`(${isAnonymous} OR ${notBlocked})` : notBlocked;
+}
+
+/**
  * What has happened in the viewer's groups since `since`.
  *
  * Runs as the USER (`withData({id: userId})`), not as the system — so the
@@ -3523,6 +3657,7 @@ export async function digestPostsFor(
     ...digestReadable(viewerId),
     gt(posts.createdAt, input.since),
     ne(posts.authorId, viewerId),
+    digestNotBlocked(viewerId, posts.authorId, posts.isAnonymous),
     // OSO-1209: an event's feed card is not news of its own; the event was
     // announced by its own notification.
     isNull(posts.eventId),
@@ -3649,7 +3784,14 @@ export async function digestRootPostsFor(
     .from(posts)
     .leftJoin(groups, eq(groups.id, posts.groupId))
     .leftJoin(users, eq(users.id, posts.authorId))
-    .where(and(...digestReadable(viewerId), inArray(posts.id, ids)));
+    .where(
+      and(
+        ...digestReadable(viewerId),
+        inArray(posts.id, ids),
+        // Not as context either (OSO-2231): the builder drops a cluster with no root.
+        digestNotBlocked(viewerId, posts.authorId, posts.isAnonymous),
+      ),
+    );
 
   return rows as DigestRootRow[];
 }
@@ -3753,6 +3895,7 @@ export async function digestClusterCommentsFor(
        WHERE ${sql.join(digestReadable(viewerId), sql` AND `)}
          AND posts.created_at > ${input.since.toISOString()}::timestamptz
          AND posts.author_id <> ${viewerId}
+         AND ${digestNotBlocked(viewerId, posts.authorId, posts.isAnonymous)}
     )
     SELECT * FROM new_comments
      WHERE rn <= ${input.perRoot}
@@ -3862,6 +4005,7 @@ export async function digestEventsFor(
     // OSO-1228: an event the member switched off is not listed to them either.
     sql`NOT EXISTS (SELECT 1 FROM event_mutes dmu
                      WHERE dmu.event_id = ${events.id} AND dmu.user_id = ${viewerId})`,
+    digestNotBlocked(viewerId, events.authorId),
   ];
 
   const columns = {

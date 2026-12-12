@@ -28,13 +28,13 @@ export function splitZoom(cluster: ClusterNode): number {
 }
 
 /**
- * markercluster's three steps (green, yellow, orange), counted in GROUPS: a
- * cluster says how many groups are under it, not how many places.
+ * Every cluster in the brand's violet, whatever it holds (2026-12-10): the
+ * number says how many groups are under it, so markercluster's three colour
+ * steps (green, yellow, orange) by size said nothing the number did not.
+ * Without a `marker-cluster-small|medium|large` class its default stylesheet
+ * keeps the shape and drops the colours, which `GroupExploreMapInner` sets.
  */
-export function bubbleClass(groupCount: number): string {
-  const step = groupCount < 10 ? "small" : groupCount < 100 ? "medium" : "large";
-  return `marker-cluster marker-cluster-${step}`;
-}
+export const BUBBLE_CLASS = "marker-cluster gm-cluster";
 
 export type PopoverSide = "above" | "below" | "right" | "left";
 

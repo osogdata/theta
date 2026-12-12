@@ -1,7 +1,7 @@
 import { defineMessages } from "../core";
 
 /**
- * ORGANISATIONSKONTI v1 (backend drizzle/0202): the badge, the profile's
+ * ORGANISATIONSKONTI v1 (backend drizzle/0210): the badge, the profile's
  * official name and CVR, Indstillinger → Organisationer, a group admin's
  * "Organisationer som administrator", and /admin. Every key is a draft for
  * the Greenlandic translator; `kl` is the English until then.

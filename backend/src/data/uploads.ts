@@ -683,7 +683,14 @@ export type UploadScope =
    * OSO-1643: a groupless event's cover. Names no subject, like
    * `profile_cover`: the event may not exist yet, and no group is its host.
    */
-  | "event_cover";
+  | "event_cover"
+  /**
+   * OSO-2326: a file for a "Nyheder fra Theta" post (a site admin's) or a
+   * comment under one (any signed-in member's, D6). Names no subject: the
+   * blog's group has no members to ask, and the post may not exist yet.
+   * The post and comment writes then decide whether it may be attached there.
+   */
+  | "theta_news";
 
 /**
  * MAY THIS VIEWER UPLOAD INTO THIS SCOPE?
@@ -721,6 +728,7 @@ export async function canWriteToScope(
     case "feedback":
     case "profile_cover":
     case "event_cover":
+    case "theta_news":
       /**
        * Names no subject, so the only authorization is "is there a viewer" —
        * these three are the uploader's own property and nobody else's.

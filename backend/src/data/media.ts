@@ -187,6 +187,7 @@ function referencedAndVisible(viewer: ViewerId): SQL {
                     sql`pst.container_type`,
                     sql`pst.container_id`,
                     viewer,
+                    sql`pst.id`,
                   )} OR (${publicPost(
                     sql`pst.is_public`,
                     sql`pst.parent_id`,

@@ -92,7 +92,7 @@ describe("/verificer for a two-step reset", () => {
     expect(await screen.findByRole("heading", { name: "Totrinsbekræftelse er nulstillet" })).toBeInTheDocument();
     expect(resetTwoStepWithMitid).toHaveBeenCalledWith("t");
     expect(verifyIdentity).not.toHaveBeenCalled();
-    expect(screen.getByRole("link", { name: "Sæt det op igen" })).toHaveAttribute("href", "/indstillinger/konto/totrinsbekraeftelse");
+    expect(screen.getByRole("link", { name: "Sæt det op igen" })).toHaveAttribute("href", "/indstillinger/totrinsbekraeftelse/opsaet?redirect=%2Fgrupper%2Fhaven");
     expect(screen.getByRole("link", { name: "Senere" })).toHaveAttribute("href", "/grupper/haven");
     await waitFor(() => expect(mitidResetUnderWay()).toBe(false));
   });

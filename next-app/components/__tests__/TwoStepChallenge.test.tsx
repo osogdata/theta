@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState, type ReactNode } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -36,6 +36,7 @@ const server = setupServer(
 let challenges = 0;
 beforeAll(() => server.listen());
 afterEach(() => {
+  vi.unstubAllEnvs();
   server.resetHandlers();
   sent = [];
   challenges = 0;
@@ -74,36 +75,47 @@ function wrap(children: ReactNode) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 
+beforeEach(() => {
+  // Passkeys are off on the site (v1); these tests switch them on (lib/webauthn.ts).
+  vi.stubEnv("NEXT_PUBLIC_THETA_PASSKEYS", "1");
+});
+
 describe("TwoStepChallenge", () => {
-  it("asks for the app's code first, and passes with a right one", async () => {
+  it("asks for the app's code in six boxes, not a field that looks like a password, and sends it at the sixth digit", async () => {
     const onVerified = vi.fn();
     render(wrap(<Harness onVerified={onVerified} />));
     expect(screen.getByRole("heading", { name: "Bekræft, at det er dig" })).toBeInTheDocument();
-    const field = screen.getByLabelText("Kode fra godkendelsesappen");
+    expect(screen.getByText("Skriv koden fra din godkendelsesapp.")).toBeInTheDocument();
+    const field = screen.getByLabelText("Kode fra din app");
     expect(field).toHaveAttribute("autocomplete", "one-time-code");
-    fireEvent.change(field, { target: { value: "123456" } });
-    fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
+    expect(field).toHaveAttribute("inputmode", "numeric");
+    expect(screen.queryByLabelText("Reservekode")).toBeNull();
+    fireEvent.change(field, { target: { value: "123 45" } });
+    expect(sent).toEqual([]);
+    fireEvent.change(field, { target: { value: "123 456" } });
     await waitFor(() => expect(onVerified).toHaveBeenCalled());
     expect(sent).toEqual([{ method: "totp", code: "123456" }]);
   });
 
   it("says a wrong code out loud and clears the field", async () => {
     render(wrap(<Harness onVerified={vi.fn()} />));
-    fireEvent.change(screen.getByLabelText("Kode fra godkendelsesappen"), { target: { value: "000000" } });
-    fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
+    fireEvent.change(screen.getByLabelText("Kode fra din app"), { target: { value: "000000" } });
     expect(await screen.findByRole("alert")).toHaveTextContent("Koden passer ikke. Prøv igen.");
-    expect(screen.getByLabelText("Kode fra godkendelsesappen")).toHaveValue("");
+    expect(screen.getByLabelText("Kode fra din app")).toHaveValue("");
   });
 
   it("sends a code once on a double press, and takes the focus back to the field after a wrong one", async () => {
     render(wrap(<Harness onVerified={vi.fn()} />));
-    fireEvent.change(screen.getByLabelText("Kode fra godkendelsesappen"), { target: { value: "000000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Brug en reservekode" }));
+    // The new view takes the focus to its heading first, as any step does.
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Bekræft, at det er dig" })).toHaveFocus());
+    fireEvent.change(screen.getByLabelText("Reservekode"), { target: { value: "zzzzz-zzzzz" } });
     const press = screen.getByRole("button", { name: "Fortsæt" });
     fireEvent.click(press);
     fireEvent.click(press);
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(sent).toHaveLength(1);
-    await waitFor(() => expect(screen.getByLabelText("Kode fra godkendelsesappen")).toHaveFocus());
+    await waitFor(() => expect(screen.getByLabelText("Reservekode")).toHaveFocus());
   });
 
   it("keeps how many recovery codes are left for the next page", async () => {
@@ -120,16 +132,27 @@ describe("TwoStepChallenge", () => {
     expect(takeCodesLeft()).toBeNull();
   });
 
-  it("takes a recovery code instead, and moves the focus to the new heading", async () => {
+  it("takes a recovery code in a field of its own, sent with the button and never by itself, and goes back to the app", async () => {
     const onVerified = vi.fn();
     render(wrap(<Harness onVerified={onVerified} />));
     fireEvent.click(screen.getByRole("button", { name: "Brug en reservekode" }));
-    const heading = screen.getByRole("heading", { name: "Brug en reservekode" });
-    await waitFor(() => expect(heading).toHaveFocus());
-    fireEvent.change(screen.getByLabelText("Reservekode"), { target: { value: "abcde-fghij" } });
+    expect(screen.getByText(/Skriv en af de reservekoder, du gemte/)).toBeInTheDocument();
+    const field = screen.getByLabelText("Reservekode");
+    expect(field).toHaveAccessibleDescription("Mellemrum og bindestreger er ligegyldige.");
+    expect(screen.getByRole("button", { name: "Brug koden fra godkendelsesappen" })).toBeInTheDocument();
+    fireEvent.change(field, { target: { value: "12345-6" } });
+    fireEvent.change(field, { target: { value: " abcde-fghij " } });
+    expect(sent).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
     await waitFor(() => expect(onVerified).toHaveBeenCalled());
     expect(sent).toEqual([{ method: "recoveryCode", code: "abcde-fghij" }]);
+  });
+
+  it("asks for a recovery code alone on an account with no app", () => {
+    render(wrap(<Harness onVerified={vi.fn()} given={{ totp: false, passkey: true, recoveryCode: true, mitid: false }} />));
+    expect(screen.getByText(/Skriv en af de reservekoder, du gemte/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Reservekode")).toHaveAccessibleDescription("Mellemrum og bindestreger er ligegyldige.");
+    expect(screen.queryByLabelText("Kode fra din app")).toBeNull();
   });
 
   it("offers a recovery code and a way to contact us when the app cannot be used", () => {
@@ -182,7 +205,7 @@ describe("TwoStepChallenge with passkeys (phase B)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Adgangsnøglen blev ikke brugt.");
     expect(sent).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Brug koden fra godkendelsesappen" }));
-    expect(screen.getByLabelText("Kode fra godkendelsesappen")).toBeInTheDocument();
+    expect(screen.getByLabelText("Kode fra din app")).toBeInTheDocument();
     browser.remove();
   });
 
@@ -221,9 +244,9 @@ describe("TwoStepChallenge with passkeys (phase B)", () => {
     browser.remove();
   });
 
-  it("starts at the app's code in a browser without passkeys", () => {
+  it("starts at the code field in a browser without passkeys", () => {
     render(wrap(<Harness onVerified={vi.fn()} given={withPasskey} />));
-    expect(screen.getByLabelText("Kode fra godkendelsesappen")).toBeInTheDocument();
+    expect(screen.getByLabelText("Kode fra din app")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Brug en adgangsnøgle" })).toBeNull();
   });
 

@@ -29,6 +29,24 @@ for (const f of fs.readdirSync(dir).filter((f) => /\.tsx?$/.test(f))) {
     }
   }
 }
+// The group page's tab labels: every tab has one in every language — the
+// Chat tab (group chat opt-in) too, which tabsFor never returns.
+{
+  const ts = require(path.resolve("node_modules/typescript"));
+  require.extensions[".ts"] = (mod, file) =>
+    mod._compile(ts.transpileModule(fs.readFileSync(file, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true } }).outputText, file);
+  const group = require(path.resolve(dir, "group.ts")).default;
+  const want = { da: "Chat", en: "Chat" };
+  for (const lang of ["da", "en", "kl"]) {
+    const label = group[lang].tab("chat");
+    if (typeof label !== "string" || !label) bad.push(`group.ts (${lang}): no label for tab("chat")`);
+    else if (want[lang] && label !== want[lang]) bad.push(`group.ts (${lang}): tab("chat") is "${label}", not "${want[lang]}"`);
+  }
+  // The join bar's and the leave row's words (rulings: "Deltag i chatten", "Forlad chatten").
+  const dm = require(path.resolve(dir, "dm.ts")).default;
+  const words = { joinGroupChat: { da: "Deltag i chatten", en: "Join the chat" }, leaveGroupChat: { da: "Forlad chatten", en: "Leave the chat" } };
+  for (const [key, by] of Object.entries(words)) for (const [lang, text] of Object.entries(by)) if (dm[lang][key] !== text) bad.push(`dm.ts (${lang}): ${key} is "${dm[lang][key]}", not "${text}"`);
+}
 if (bad.length) {
   console.error(bad.join("\n"));
   process.exit(1);

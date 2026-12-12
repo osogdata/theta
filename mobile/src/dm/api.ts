@@ -3,6 +3,7 @@ import type { IllegalContentCategory } from "../i18n/messages/illegalReport";
 import { documentCalls } from "../documents/api";
 import { eventCalls } from "../events/api";
 import { feedbackFaqCalls } from "../faq/api";
+import { thetaNewsCalls } from "../thetaNews/api";
 import { newsCalls } from "../experiments/news/api";
 import { callsCalls } from "../experiments/calls/api";
 import { adminSettingsCalls } from "../admin/settings/api";
@@ -113,6 +114,7 @@ export function createApi(transport: Transport) {
     ...newsCalls(call),
     ...callsCalls(call),
     ...feedbackFaqCalls(call),
+    ...thetaNewsCalls(call),
 
     /**
      * Whether this file takes the Bunny path: the server hosts video there,
@@ -150,6 +152,9 @@ export function createApi(transport: Transport) {
     /** OSO-1643: a file for a post or comment in a GROUPLESS event's discussion, which no group holds. */
     uploadToEvent: (eventId: number, file: LocalFile, onProgress?: OnProgress, signal?: AbortSignal): Promise<Upload> =>
       threadUpload({ type: "event", id: eventId }, file, onProgress, signal),
+    /** OSO-2326: a file for a comment on a "Nyheder fra Theta" post, which no group holds. */
+    uploadToThetaNews: (file: LocalFile, onProgress?: OnProgress, signal?: AbortSignal): Promise<Upload> =>
+      threadUpload({ type: "theta_news" }, file, onProgress, signal),
 
     /** `unreadOnly` and `q` (names only): Ulæste and the inbox's search (OSO-1280). */
     conversations: (q: { state?: "accepted" | "pending"; unreadOnly?: "true"; q?: string; ifChanged?: string; limit?: number; cursor?: string } = {}) =>
@@ -296,6 +301,12 @@ export function createApi(transport: Transport) {
         path: `/conversations/with?userIds=${userIds.join(",")}`,
       }),
     rejoin: (id: number) => call<unknown>({ method: "POST", path: `/conversations/${id}/rejoin` }),
+    /** A group's own chat (group chat opt-in): a seat for an active member reading along. Silent; answers the seated conversation, caught up. */
+    joinGroupChat: async (id: number): Promise<Conversation> =>
+      (await call<Conversation>({ method: "POST", path: `/conversations/${id}/join` })).data,
+    /** Leaving a group's chat: the seat goes, silently, and the answer is the preview the member reads along in. */
+    leaveGroupChat: async (id: number): Promise<Conversation> =>
+      (await call<Conversation>({ method: "POST", path: `/conversations/${id}/leave` })).data,
   };
 }
 

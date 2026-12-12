@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createThetaClient, type ThetaClient } from "@theta/api-client";
 import { BACKEND_URL } from "@/lib/backend-url";
+import { applyForwardedHeaders, pickForwardedHeaders } from "@/lib/api/forwarded-headers";
 import { PAGE_HEADER, twoStepPath } from "@/lib/twoStep";
 
 /**
@@ -22,7 +23,9 @@ import { PAGE_HEADER, twoStepPath } from "@/lib/twoStep";
  *     browser; the server talks to `BACKEND_URL` directly rather than looping
  *     a request back through its own listener.
  *
- *  2. **The incoming `Cookie` header, forwarded.** §5.4 states the rule flatly
+ *  2. **The visitor's `Cookie` and `X-Forwarded-For`, forwarded** (see
+ *     `forwarded-headers.ts`; the address is what the backend's rate limits
+ *     key on). For the cookie, §5.4 states the rule flatly
  *     — "server components must forward the incoming Cookie header on every
  *     API fetch" — and names C13 as what happens when one does not: the call
  *     went out with no session, the row-level rules correctly refused, and the
@@ -98,7 +101,7 @@ const requestDeadline = cache(() => Date.now() + SERVER_READ_TIMEOUT_MS);
 
 export async function thetaServerApi(): Promise<ThetaClient> {
   const incoming = await headers();
-  const cookie = incoming.get("cookie");
+  const forwarded = pickForwardedHeaders(incoming);
   const page = incoming.get(PAGE_HEADER);
 
   return createThetaClient({
@@ -110,7 +113,7 @@ export async function thetaServerApi(): Promise<ThetaClient> {
       // headers to amend are on the request, not in `init`. Both shapes are
       // accepted because the signature allows both.
       const request = input instanceof Request ? input : new Request(input, init);
-      if (cookie) request.headers.set("cookie", cookie);
+      applyForwardedHeaders(request, forwarded);
       // At least 1 ms so an already-spent budget still produces a real abort
       // rather than a signal that was born aborted and throws synchronously.
       const remaining = Math.max(1, requestDeadline() - Date.now());

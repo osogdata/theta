@@ -104,7 +104,15 @@ async function enrol(user: { id: number; cookie: string }) {
   });
   expect(confirm.statusCode, confirm.body).toBe(201);
   const { recoveryCodes } = confirm.json<{ data: { recoveryCodes: string[] } }>().data;
+  const on = await call("POST", "/me/two-step/activate", { cookie: user.cookie });
+  expect(on.statusCode, on.body).toBe(200);
   return { secret, recoveryCodes };
+}
+
+/** The sessions signed in 20 minutes ago: turning two-step on asks the account's proof. */
+async function signedInLongAgo(userId: number): Promise<void> {
+  await admin`UPDATE sessions SET created_at = now() - interval '20 minutes' WHERE user_id = ${userId}`;
+  clearSessionCache();
 }
 
 /** A code the factor has not used: its replay guard is reset first. */
@@ -251,6 +259,7 @@ describe("turning it on", () => {
 
   it("refuses without the account's proof and with a wrong first code", async () => {
     const user = await account();
+    await signedInLongAgo(user.id);
     const start = (await call("POST", "/me/two-step/totp", { cookie: user.cookie })).json().data;
     const secret = await openTotpSecret(openEnrolment(user.id, start.enrolment)!);
     const code = hotp(secret, totpStep(Date.now()));
@@ -757,7 +766,7 @@ describe("step-up", () => {
     expect((await call("POST", "/two-step/verify", { cookie: staff.cookie, payload: { method: "totp", code } })).statusCode).toBe(200);
     expect((await put()).statusCode).toBe(200);
     expect((await call("DELETE", `/admin/users/${target.id}/suspension`, { cookie: staff.cookie })).statusCode).toBe(200);
-    expect((await call("PUT", `/admin/users/${target.id}/theta-verification`, { cookie: staff.cookie, payload: { note: "Testkonto" } })).statusCode).toBe(200);
+    expect((await call("PUT", `/admin/users/${target.id}/theta-verification`, { cookie: staff.cookie, payload: { note: "Testkonto", confirmedAdult: true } })).statusCode).toBe(200);
     expect((await call("DELETE", `/admin/users/${target.id}/theta-verification`, { cookie: staff.cookie })).statusCode).toBe(200);
     expect((await review()).statusCode).toBe(200);
 
@@ -781,6 +790,44 @@ describe("step-up", () => {
     const [kept] = await admin<{ user_id: string | null }[]>`
       SELECT user_id FROM security_events WHERE kind = 'user_deleted' AND actor_id = ${staff.id} ORDER BY id DESC LIMIT 1`;
     expect(kept).toEqual({ user_id: null });
+  });
+
+  it("guards verified names' support acts too, and logs them on the person", async () => {
+    const staff = await account({ admin: true });
+    const target = await account();
+    const { secret } = await enrol(staff);
+    // A MitID on the target for support to free (drizzle/0198-0201).
+    const hash = `step-up-${target.id}`;
+    await admin`INSERT INTO mitid_bindings (cpr_hash, user_id) VALUES (${hash}, ${target.id})`;
+    await admin`UPDATE sessions SET two_step_at = now() - interval '20 minutes' WHERE user_id = ${staff.id}`;
+    clearSessionCache();
+
+    const nameChange = () => call("POST", `/admin/users/${target.id}/name-changes`, { cookie: staff.cookie, payload: {} });
+    const release = () => call("POST", `/admin/users/${target.id}/mitid-release`, { cookie: staff.cookie, payload: {} });
+    const legalName = () =>
+      call("PUT", `/admin/users/${target.id}/verified-name`, { cookie: staff.cookie, payload: { legalName: "To Mellem Trin" } });
+    for (const act of [nameChange, release, legalName]) expect(errorOf(await act())?.code).toBe("twoStepStepUpRequired");
+
+    const code = await freshCode(staff.id, secret);
+    expect((await call("POST", "/two-step/verify", { cookie: staff.cookie, payload: { method: "totp", code } })).statusCode).toBe(200);
+    for (const act of [nameChange, release]) {
+      const res = await act();
+      expect(res.statusCode, res.body).toBeLessThan(300);
+    }
+    const grant = await call("PUT", `/admin/users/${target.id}/theta-verification`, {
+      cookie: staff.cookie,
+      payload: { note: "Testkonto", confirmedAdult: true },
+    });
+    expect(grant.statusCode, grant.body).toBe(200);
+    const named = await legalName();
+    expect(named.statusCode, named.body).toBe(200);
+
+    expect(await events(target.id)).toEqual([
+      { kind: "name_change_granted", actorId: staff.id },
+      { kind: "mitid_released", actorId: staff.id },
+      { kind: "theta_verification_granted", actorId: staff.id },
+      { kind: "verified_name_set", actorId: staff.id },
+    ]);
   });
 });
 
@@ -903,7 +950,7 @@ describe("the staff gate (D5)", () => {
       );
     // A request whose staff flags were masked: the database masks them too.
     expect(await isStaff({ isStaff: false, staffMasked: true })).toBe(false);
-    // A job running as the person (no mask on its viewer) reads the flags, as before 0200.
+    // A job running as the person (no mask on its viewer) reads the flags, as before 0206.
     expect(await isStaff({ isStaff: false })).toBe(true);
     expect(await isStaff({ isStaff: true })).toBe(true);
   });

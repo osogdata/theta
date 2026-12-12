@@ -6,6 +6,8 @@ import FeedClient from "../FeedClient";
 /** The home feed in English: the new-posts pill and the empty feed's copy. */
 
 // The welcome posts are for members who signed up since they came: none here.
+// The "Nyheder fra Theta" card reads its own endpoint; ThetaNewsFeedCard.test.tsx is its test (OSO-2326).
+vi.mock("@/components/thetaNews/ThetaNewsFeedCard", () => ({ ThetaNewsFeedCard: () => null, useThetaNewsCardSettled: () => true }));
 vi.mock("@/lib/hooks/useWelcomePosts", () => ({
   useWelcomePosts: () => ({ profile: undefined, at: null, settled: true }),
 }));

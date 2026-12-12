@@ -33,9 +33,31 @@ type Descriptor = { id: string; type: "public-key"; transports?: string[] };
 const descriptors = (list: Descriptor[] | undefined): PublicKeyCredentialDescriptor[] | undefined =>
   list?.map((d) => ({ id: fromBase64url(d.id), type: d.type, transports: d.transports as AuthenticatorTransport[] }));
 
-/** This browser can make and use passkeys at all. */
+/**
+ * PASSKEYS ARE OFF IN V1 (Niels, 2026-12-12): two-step is the authenticator
+ * app and recovery codes only. Every passkey offer on the site (the sign-in
+ * autofill, the setup, "Tilføj en adgangsnøgle", the two-step screen) asks
+ * `passkeysSupported` first, so this one switch hides them all:
+ * `NEXT_PUBLIC_THETA_PASSKEYS=1` at build time, beside the backend's
+ * `THETA_PASSKEYS=1`. Read on each call (Next inlines the value), so a test
+ * can switch it on with `vi.stubEnv`.
+ */
+export const passkeysOn = (): boolean => process.env.NEXT_PUBLIC_THETA_PASSKEYS === "1";
+
+/** This browser can make and use passkeys at all, and Theta offers them (`passkeysOn`). */
 export function passkeysSupported(): boolean {
-  return typeof window !== "undefined" && typeof window.PublicKeyCredential === "function" && !!navigator.credentials;
+  return passkeysOn() && typeof window !== "undefined" && typeof window.PublicKeyCredential === "function" && !!navigator.credentials;
+}
+
+/**
+ * This device can make a passkey of its own, unlocked by a fingerprint, a
+ * face or the screen lock (`isUserVerifyingPlatformAuthenticatorAvailable`),
+ * rather than only on a phone or a security key held up to it.
+ */
+export async function platformPasskeyAvailable(): Promise<boolean> {
+  if (!passkeysSupported()) return false;
+  const check = window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable;
+  return typeof check === "function" ? check.call(window.PublicKeyCredential).catch(() => false) : false;
 }
 
 /** This browser can offer passkeys in a field's autofill (conditional mediation, D3). */

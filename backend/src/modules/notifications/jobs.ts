@@ -1,3 +1,4 @@
+import { runThetaNewsPublishJob } from "./theta-news-publish.ts";
 import { config } from "../../config.ts";
 import { reportError } from "../../sentry.ts";
 import { runCompleteHeldJob } from "./held-sweep.ts";
@@ -9,7 +10,9 @@ import { currentLinearClient } from "../feedback/linear.ts";
 import { withData, type DataContext } from "../../data/context.ts";
 import {
   authRepo,
+  bannedIdentitiesRepo,
   botTracesRepo,
+  supportActionsRepo,
   contentRepo,
   dailyStatsRepo,
   discoveryRepo,
@@ -2254,6 +2257,8 @@ export async function runPurgeExpiredDataJob(
   botTraces: number;
   emailBatches: number;
   securityEvents: number;
+  mitidBindings: number;
+  carriedBans: number;
   twoStepChallenges: number;
 }> {
   const inviteeCutoff = new Date(now.getTime() - EVENT_INVITEE_RETENTION_DAYS * 86_400_000);
@@ -2335,6 +2340,18 @@ export async function runPurgeExpiredDataJob(
         new Date(now.getTime() - SECURITY_EVENT_RETENTION_DAYS * 86_400_000),
         batchSize,
       ),
+    ),
+    // drizzle/0196, 0201: a MitID identity unbound 30 days ago is forgotten, and may verify a new account.
+    mitidBindings: await drain((ctx) =>
+      supportActionsRepo.deleteUnboundMitidBindingsForJob(
+        ctx,
+        new Date(now.getTime() - supportActionsRepo.MITID_BINDING_KEPT_DAYS * 86_400_000),
+        batchSize,
+      ),
+    ),
+    // drizzle/0202: a timed group ban kept past its account's own deletion ends.
+    carriedBans: await drain((ctx) =>
+      bannedIdentitiesRepo.deleteEndedCarriedBansForJob(ctx, now, batchSize),
     ),
     // OSO-2224: WebAuthn challenges nobody answered within their 5 minutes.
     twoStepChallenges: await drain((ctx) =>
@@ -2530,6 +2547,9 @@ export const SCHEDULES: { queue: QueueName; cron: string }[] = [
   // Monday to Friday at 08:30, in THETA_LOCAL_TIME_ZONE like every schedule
   // here: what came in since the last one, in one mail.
   { queue: QUEUES.operatorDigest, cron: "30 8 * * 1-5" },
+  // OSO-2326: a scheduled post goes out within a minute of its time. A tick
+  // with nothing due is one indexed query (`theta_news_posts_unpushed_idx`).
+  { queue: QUEUES.thetaNewsPublish, cron: "* * * * *" },
 ];
 
 /** The handler for each queue, by name. Exported so a test can drive them. */
@@ -2547,6 +2567,7 @@ export const HANDLERS: Record<
   [QUEUES.mail]: (data) => runMailJob(data),
   [QUEUES.digest]: () => runDigestJob(),
   [QUEUES.eventReminder]: () => runEventReminderJob(),
+  [QUEUES.thetaNewsPublish]: () => runThetaNewsPublishJob(),
   [QUEUES.expireTempBans]: () => runExpireTempBansJob(),
   [QUEUES.feedbackLinearSync]: () => runFeedbackLinearSyncJob(),
   [QUEUES.memberSnapshot]: () => runMemberSnapshotJob(),

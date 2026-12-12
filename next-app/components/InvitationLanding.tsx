@@ -2,7 +2,6 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { GroupDescription } from "@/components/GroupDescription";
 import { GroupInitial } from "@/components/GroupInitial";
 import { Button } from "@/components/ui/Button";
@@ -10,6 +9,8 @@ import { MessagesIcon } from "@/components/HeaderIcons";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/invitations";
 import { PAGE_TITLE } from "@/components/ui/PageHeader";
+import { MitidMark } from "./MitidButton";
+import { openVerificationSheet } from "@/lib/verificationSheet";
 
 /**
  * THE GROUP INVITATION PAGES, UNDER THE SITE'S TOP BAR (2026-12-02).
@@ -151,24 +152,22 @@ export function InvitationChatHero({
  */
 export function InvitationMitidAsk({ title }: { /** In place of "Gruppen kræver …": a chat's page says "Samtalen". */ title?: string }) {
   const t = useT(m);
-  const here = usePathname();
   return (
     <div className="flex items-center gap-3 rounded-xl bg-highlight-muted pt-4 pr-3 pb-4 pl-4">
       <div className="flex-1 min-w-0">
         <p className="text-sm font-semibold text-foreground">{title ?? t.mitidRequiredTitle}</p>
         <p className="text-sm font-normal text-muted-foreground">{t.mitidRequiredBody}</p>
       </div>
-      <Link
-        href={`/verificer?return=${encodeURIComponent(here)}`}
+      {/* Opens the choice, "med navn" or "uden navn" (the verification sheet,
+          which comes back here), rather than starting MitID without it. */}
+      <button
+        type="button"
+        onClick={() => openVerificationSheet()}
         aria-label={t.mitidRequiredBody}
-        className="shrink-0 flex items-center justify-center rounded-lg bg-background px-4 py-2 forced-colors:border forced-colors:border-[color:ButtonText]"
+        className="shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring forced-colors:border forced-colors:border-[color:ButtonText]"
       >
-        {/* MitID's own blue (#0060e6, as `MitidButton`): a brand colour, no token. */}
-        <span
-          aria-hidden
-          className="block h-3 aspect-[606/159] bg-[#0060e6] [mask:url(/mitid-logo.png)_center/contain_no-repeat] forced-colors:forced-color-adjust-none forced-colors:bg-[color:ButtonText]"
-        />
-      </Link>
+        <MitidMark className="h-8 px-4 rounded-lg" />
+      </button>
     </div>
   );
 }

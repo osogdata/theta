@@ -5,7 +5,7 @@ import { setupServer } from "msw/node";
 import { isThetaError } from "@theta/api-client";
 import { thetaApi, unwrapV1 } from "@/lib/api/theta";
 import { activateAccount, login, redeemGroupCreation, redeemGroupCreationCode, redeemPasswordReset } from "@/lib/api/session";
-import { finishStepUp, forgetResume, requestStepUp, stepUpOpen, subscribeToStepUp, takeResume, twoStepPath } from "@/lib/twoStep";
+import { finishStepUp, forgetResume, offerDue, requestStepUp, stepUpOpen, subscribeToStepUp, takeResume, twoStepPath } from "@/lib/twoStep";
 
 /**
  * OSO-2225: what the transport does with the two two-step refusals, and what
@@ -156,6 +156,21 @@ describe("a pending session", () => {
       from: "/grupper/haven?fane=om",
     });
     expect(takeResume()).toBeNull();
+  });
+
+  it("notes no offer of two-step: the account has it", async () => {
+    server.use(
+      http.post("/api/v1/sessions", () =>
+        HttpResponse.json(
+          { data: { sessionId: 1, token: "t", expiresAt: "2026-09-01T10:00:00Z", twoStepRequired: true, user: { id: 7, twoStepOffer: true } }, meta },
+          { status: 201 },
+        ),
+      ),
+    );
+    void login("a@example.org", "x");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(assign).toHaveBeenCalledTimes(1);
+    expect(offerDue()).toBe(false);
   });
 
   it("drops a kept redeem when somebody signs in another way", async () => {

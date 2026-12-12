@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -8,7 +8,7 @@ import { setupServer } from "msw/node";
 import TwoStepSettingsPage from "../konto/totrinsbekraeftelse/page";
 import SessionsPage from "../konto/sessioner/page";
 import { deviceOf } from "@/lib/deviceName";
-import { CREATION_OPTIONS, FAKE_REGISTRATION, installFakePasskeys } from "@/lib/__tests__/fakePasskeys";
+import { installFakePasskeys } from "@/lib/__tests__/fakePasskeys";
 
 vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
 vi.mock("@/components/BackLink", () => ({ BackLink: ({ children }: { children: ReactNode }) => <a href="/indstillinger/konto">{children}</a> }));
@@ -19,9 +19,6 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 
 /** OSO-2225: Indstillinger > Konto > Totrinsbekræftelse and Aktive sessioner. */
 const meta = { requestId: "req_test" };
-let confirmed: unknown[] = [];
-let passkeys: unknown[] = [];
-let optionsAsked: unknown[] = [];
 let revoked: string[] = [];
 const off = {
   enabled: false,
@@ -44,30 +41,6 @@ const codes = Array.from({ length: 10 }, (_, i) => `code${i}-abcde`);
 
 const server = setupServer(
   http.get("/api/v1/me/two-step", () => HttpResponse.json({ data: off, meta })),
-  http.post("/api/v1/me/two-step/totp", () =>
-    HttpResponse.json(
-      { data: { secret: "JBSWY3DPEHPK3PXP", otpauthUri: "otpauth://totp/Theta:a@example.org?secret=JBSWY3DPEHPK3PXP", enrolment: "e1" }, meta },
-      { status: 201 },
-    ),
-  ),
-  http.post("/api/v1/me/two-step/totp/confirm", async ({ request }) => {
-    confirmed.push(await request.json());
-    return HttpResponse.json(
-      { data: { factor: { id: 1, kind: "totp", name: "Godkendelsesapp", createdAt: "2026-12-09T10:00:00Z", lastUsedAt: null }, recoveryCodes: codes }, meta },
-      { status: 201 },
-    );
-  }),
-  http.post("/api/v1/me/two-step/passkeys/options", async ({ request }) => {
-    optionsAsked.push(await request.json());
-    return HttpResponse.json({ data: CREATION_OPTIONS, meta }, { status: 201 });
-  }),
-  http.post("/api/v1/me/two-step/passkeys", async ({ request }) => {
-    passkeys.push(await request.json());
-    return HttpResponse.json(
-      { data: { factor: { id: 2, kind: "passkey", name: "Mac", createdAt: "2026-12-09T10:00:00Z", lastUsedAt: null }, recoveryCodes: codes }, meta },
-      { status: 201 },
-    );
-  }),
   http.get("/api/v1/sessions", () =>
     HttpResponse.json({
       data: [
@@ -89,10 +62,8 @@ const server = setupServer(
 );
 beforeAll(() => server.listen());
 afterEach(() => {
+  vi.unstubAllEnvs();
   server.resetHandlers();
-  confirmed = [];
-  passkeys = [];
-  optionsAsked = [];
   me.hasPassword = true;
   revoked = [];
 });
@@ -103,166 +74,39 @@ function wrap(children: ReactNode) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 
+const SETUP = "/indstillinger/totrinsbekraeftelse/opsaet?redirect=%2Findstillinger%2Fkonto%2Ftotrinsbekraeftelse";
+
+beforeEach(() => {
+  // Passkeys are off on the site (v1); these tests switch them on (lib/webauthn.ts).
+  vi.stubEnv("NEXT_PUBLIC_THETA_PASSKEYS", "1");
+});
+
 describe("Totrinsbekræftelse in settings", () => {
-  it("turns it on with an app: the account's password and the first code, then the recovery codes once", async () => {
+  it("turns it on in the setup, which comes back here", async () => {
     render(wrap(<TwoStepSettingsPage />));
-    fireEvent.click(await screen.findByRole("button", { name: "Slå til med en godkendelsesapp" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(await within(dialog).findByRole("img", { name: "QR-kode til godkendelsesappen" })).toBeInTheDocument();
-    expect(within(dialog).getByText("JBSW Y3DP EHPK 3PXP")).toBeInTheDocument();
-    fireEvent.change(within(dialog).getByLabelText("Din adgangskode"), { target: { value: "hemmelig" } });
-    fireEvent.change(within(dialog).getByLabelText("Kode fra appen"), { target: { value: "123456" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Slå til" }));
-    expect(await screen.findByRole("heading", { name: "Gem dine reservekoder" })).toBeInTheDocument();
-    expect(confirmed).toEqual([{ enrolment: "e1", code: "123456", currentPassword: "hemmelig" }]);
-    const list = screen.getByRole("list", { name: "Dine reservekoder" });
-    expect(within(list).getAllByRole("listitem")).toHaveLength(10);
-    expect(screen.getByRole("button", { name: "Hent som fil" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Slå totrinsbekræftelse til" })).toHaveAttribute("href", SETUP);
   });
 
-  it("turns it on with a passkey: the password before anything is made, then the browser's prompt, then the recovery codes", async () => {
+  it("adds a method in the setup while it is on", async () => {
     const browser = installFakePasskeys();
-    render(wrap(<TwoStepSettingsPage />));
-    fireEvent.click(await screen.findByRole("button", { name: "Slå til med en adgangsnøgle" }));
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("Navn"), { target: { value: "Min Mac" } });
-    fireEvent.change(within(dialog).getByLabelText("Din adgangskode"), { target: { value: "hemmelig" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Fortsæt" }));
-    const create = await within(dialog).findByRole("button", { name: "Opret adgangsnøgle" });
-    expect(optionsAsked).toEqual([{ currentPassword: "hemmelig" }]);
-    expect(browser.create).not.toHaveBeenCalled();
-    fireEvent.click(create);
-    // Safari: the prompt starts in the press itself.
-    expect(browser.create).toHaveBeenCalledTimes(1);
-    expect(await screen.findByRole("heading", { name: "Gem dine reservekoder" })).toBeInTheDocument();
-    expect(passkeys).toEqual([{ name: "Min Mac", credential: FAKE_REGISTRATION }]);
-    const made = browser.create.mock.calls[0][0] as CredentialCreationOptions;
-    expect(new Uint8Array(made.publicKey!.user.id as ArrayBuffer)).toEqual(new Uint8Array([55]));
-    browser.remove();
-  });
-
-  it("says a wrong password at the password, and makes nothing", async () => {
-    const browser = installFakePasskeys();
-    server.use(
-      http.post("/api/v1/me/two-step/passkeys/options", () =>
-        HttpResponse.json(
-          { error: { code: "validationFailed", message: "Forkert adgangskode.", fields: [{ path: "currentPassword", message: "Forkert adgangskode." }] }, meta },
-          { status: 422 },
-        ),
-      ),
-    );
-    render(wrap(<TwoStepSettingsPage />));
-    fireEvent.click(await screen.findByRole("button", { name: "Slå til med en adgangsnøgle" }));
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("Din adgangskode"), { target: { value: "forkert" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Fortsæt" }));
-    await waitFor(() => expect(within(dialog).getByLabelText("Din adgangskode")).toHaveAccessibleDescription(/Forkert adgangskode/));
-    expect(browser.create).not.toHaveBeenCalled();
-    browser.remove();
-  });
-
-  it("says a closed passkey prompt in the dialog, and stores nothing", async () => {
-    const browser = installFakePasskeys();
-    browser.cancel();
-    render(wrap(<TwoStepSettingsPage />));
-    fireEvent.click(await screen.findByRole("button", { name: "Slå til med en adgangsnøgle" }));
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText("Din adgangskode"), { target: { value: "hemmelig" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Fortsæt" }));
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Opret adgangsnøgle" }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Adgangsnøglen blev ikke oprettet. Prøv igen.");
-    expect(passkeys).toEqual([]);
-    browser.remove();
-  });
-
-  it("asks for the options as the dialog opens while two-step is on, and says a device that has one already", async () => {
-    const browser = installFakePasskeys();
-    browser.create.mockRejectedValueOnce(new DOMException("exists", "InvalidStateError"));
     server.use(http.get("/api/v1/me/two-step", () => HttpResponse.json({ data: on, meta })));
     render(wrap(<TwoStepSettingsPage />));
-    fireEvent.click(await screen.findByRole("button", { name: "Tilføj en adgangsnøgle" }));
-    const dialog = await screen.findByRole("dialog");
-    const create = await within(dialog).findByRole("button", { name: "Opret adgangsnøgle" });
-    expect(optionsAsked).toEqual([{}]);
-    expect(within(dialog).queryByLabelText("Din adgangskode")).toBeNull();
-    fireEvent.click(create);
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Denne enhed har allerede en adgangsnøgle til Theta.");
-    expect(passkeys).toEqual([]);
+    expect(await screen.findByRole("link", { name: "Tilføj en metode" })).toHaveAttribute("href", SETUP);
     browser.remove();
   });
 
-  it("asks for new options once the old ones are too old, and says so", async () => {
-    const browser = installFakePasskeys();
-    const now = vi.spyOn(Date, "now");
-    now.mockReturnValue(1_000_000);
+  it("has nothing to add with an app already, in a browser without passkeys", async () => {
     server.use(http.get("/api/v1/me/two-step", () => HttpResponse.json({ data: on, meta })));
     render(wrap(<TwoStepSettingsPage />));
-    fireEvent.click(await screen.findByRole("button", { name: "Tilføj en adgangsnøgle" }));
-    const dialog = await screen.findByRole("dialog");
-    const create = await within(dialog).findByRole("button", { name: "Opret adgangsnøgle" });
-    now.mockReturnValue(1_000_000 + 5 * 60_000);
-    fireEvent.click(create);
-    expect(browser.create).not.toHaveBeenCalled();
-    expect(within(dialog).getByRole("status")).toHaveTextContent("Det tog for lang tid. Prøv igen.");
-    await waitFor(() => expect(optionsAsked).toEqual([{}, {}]));
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Opret adgangsnøgle" }));
-    expect(browser.create).toHaveBeenCalledTimes(1);
-    expect(await screen.findByRole("heading", { name: "Gem dine reservekoder" })).toBeInTheDocument();
-    now.mockRestore();
-    browser.remove();
-  });
-
-  it("after a refused store, asks for the proof again: a spent mailed code is cleared, a refused one shows at its field", async () => {
-    me.hasPassword = false;
-    const browser = installFakePasskeys();
-    const refused = "Koden passer ikke.";
-    server.use(
-      http.post("/api/v1/me/account-code", () => new HttpResponse(null, { status: 204 })),
-      http.post("/api/v1/me/two-step/passkeys", () =>
-        HttpResponse.json({ error: { code: "internal", message: "Noget gik galt." }, meta }, { status: 500 }),
-      ),
-    );
-    render(wrap(<TwoStepSettingsPage />));
-    fireEvent.click(await screen.findByRole("button", { name: "Slå til med en adgangsnøgle" }));
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Send kode" }));
-    fireEvent.change(await within(dialog).findByLabelText("Kode fra mailen"), { target: { value: "123456" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Fortsæt" }));
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Opret adgangsnøgle" }));
-    // The store failed: the options and the code that went with them are spent.
-    expect(await within(dialog).findByRole("button", { name: "Send kode" })).toBeInTheDocument();
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("Noget gik galt.");
-    server.use(
-      http.post("/api/v1/me/two-step/passkeys/options", () =>
-        HttpResponse.json(
-          { error: { code: "validationFailed", message: refused, fields: [{ path: "emailCode", message: refused }] }, meta },
-          { status: 422 },
-        ),
-      ),
-    );
-    fireEvent.click(within(dialog).getByRole("button", { name: "Send kode" }));
-    const field = await within(dialog).findByLabelText("Kode fra mailen");
-    expect(field).toHaveValue("");
-    fireEvent.change(field, { target: { value: "123456" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Fortsæt" }));
-    expect(await within(dialog).findByText(refused)).toBeInTheDocument();
-    expect(within(dialog).queryByText("Noget gik galt.")).toBeNull();
-    expect(optionsAsked).toEqual([{ emailCode: "123456" }]);
-    expect(browser.create).toHaveBeenCalledTimes(1);
-    browser.remove();
-  });
-
-  it("offers no passkey in a browser without them", async () => {
-    render(wrap(<TwoStepSettingsPage />));
-    expect(await screen.findByRole("button", { name: "Slå til med en godkendelsesapp" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Slå til med en adgangsnøgle" })).toBeNull();
+    expect(await screen.findByRole("heading", { name: "Dine metoder" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Tilføj en metode" })).toBeNull();
   });
 
   it("says it cannot be turned on yet for somebody who may not", async () => {
     server.use(http.get("/api/v1/me/two-step", () => HttpResponse.json({ data: { ...off, mayEnrol: false }, meta })));
     render(wrap(<TwoStepSettingsPage />));
     expect(await screen.findByText("Totrinsbekræftelse kan ikke slås til endnu.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Slå til med en godkendelsesapp" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Slå totrinsbekræftelse til" })).toBeNull();
   });
 });
 
@@ -286,19 +130,19 @@ describe("Totrinsbekræftelse after an act", () => {
     expect(offs).toBe(1);
   });
 
-  it("takes the focus to the page heading once the recovery codes are saved", async () => {
+  it("shows new recovery codes once, with ways to keep them, and takes the focus back to their heading", async () => {
+    server.use(
+      http.get("/api/v1/me/two-step", () => HttpResponse.json({ data: on, meta })),
+      http.post("/api/v1/me/two-step/recovery-codes", () => HttpResponse.json({ data: { recoveryCodes: codes }, meta }, { status: 201 })),
+    );
     render(wrap(<TwoStepSettingsPage />));
-    fireEvent.click(await screen.findByRole("button", { name: "Slå til med en godkendelsesapp" }));
-    const dialog = await screen.findByRole("dialog");
-    await within(dialog).findByRole("img", { name: "QR-kode til godkendelsesappen" });
-    fireEvent.change(within(dialog).getByLabelText("Din adgangskode"), { target: { value: "hemmelig" } });
-    fireEvent.change(within(dialog).getByLabelText("Kode fra appen"), { target: { value: "123456" } });
-    const enable = within(dialog).getByRole("button", { name: "Slå til" });
-    fireEvent.click(enable);
-    fireEvent.click(enable);
-    fireEvent.click(await screen.findByRole("button", { name: "Jeg har gemt dem" }));
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Totrinsbekræftelse" })).toHaveFocus());
-    expect(confirmed).toHaveLength(1);
+    fireEvent.click(await screen.findByRole("button", { name: "Lav nye reservekoder" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Lav nye" }));
+    const list = await screen.findByRole("list", { name: "Dine reservekoder" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(10);
+    for (const name of ["Kopiér", "Gem fil", "Udskriv"]) expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Jeg har gemt dem" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Reservekoder" })).toHaveFocus());
   });
 });
 

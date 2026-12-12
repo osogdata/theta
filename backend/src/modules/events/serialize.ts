@@ -182,9 +182,10 @@ export function serializeEvent(
             avatarUploadId: row.creatorAvatarUploadId,
             // A bot never creates an event in v1.
             isBot: false,
+            nameVerified: row.creatorNameVerified ?? false,
           }),
     editors: extras.editors.map((e) =>
-      userSummary({ id: e.userId, name: e.name, avatarUploadId: e.avatarUploadId, isBot: false }),
+      userSummary({ id: e.userId, name: e.name, avatarUploadId: e.avatarUploadId, isBot: false, nameVerified: e.nameVerified }),
     ),
     hostGroup: extras.hostGroup
       ? { ...groupSummary(extras.hostGroup), imageUrl: extras.hostGroup.imageUrl }
@@ -229,6 +230,7 @@ export function serializeEvent(
         avatarUploadId: a.avatarUploadId,
         // A bot never RSVPs in v1.
         isBot: false,
+        nameVerified: a.nameVerified,
       }),
     ),
     commentCount: row.commentCount,
@@ -332,6 +334,7 @@ export function serializeRsvp(row: RsvpRow): {
       name: row.name,
       avatarUploadId: row.avatarUploadId,
       isBot: false,
+      nameVerified: row.nameVerified,
     }),
     status: row.status,
     createdAt: row.createdAt.toISOString(),

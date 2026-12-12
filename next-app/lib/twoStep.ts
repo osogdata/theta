@@ -22,6 +22,78 @@ export const TWO_STEP_PATH = "/login/totrin";
  */
 export const PAGE_HEADER = "x-theta-page";
 
+/** Indstillinger > Konto > Totrinsbekræftelse. */
+export const SETTINGS_PATH = "/indstillinger/konto/totrinsbekraeftelse";
+
+/**
+ * THE SETUP (the setup redo, 2026-12-10): one thing per screen in the
+ * sign-in steps' frame, from the settings page, the offer after a sign-in,
+ * the welcome, the staff lock. `back`: where "Færdig" and the first step's
+ * ‹ go.
+ */
+export const SETUP_PATH = "/indstillinger/totrinsbekraeftelse/opsaet";
+export const setupPath = (back: string) => `${SETUP_PATH}?redirect=${encodeURIComponent(back)}`;
+
+/** "Beskyt din konto", the step after a sign-in that `Me.twoStepOffer` asks for. */
+export const OFFER_PATH = "/login/beskyt-din-konto";
+
+/**
+ * ONE FIELD FOR THE APP'S CODE AND A RECOVERY CODE (decision 9): the app's
+ * code is six digits, as an app shows it ("123456", "123 456", "123-456"),
+ * and `complete` (sent at once) when all six are there; up to six digits is
+ * one on its way. Anything else is a recovery code (`xxxxx-xxxxx`, read
+ * generously by the server), sent with the button, its spaces dropped.
+ */
+export function readTwoStepCode(typed: string): { method: "totp" | "recoveryCode"; code: string; complete: boolean } | null {
+  const trimmed = typed.trim();
+  if (!trimmed) return null;
+  if (/^\d{3}[-\s]?\d{3}$/.test(trimmed)) return { method: "totp", code: trimmed.replace(/\D/g, ""), complete: true };
+  if (/^\d{1,6}$/.test(trimmed)) return { method: "totp", code: trimmed, complete: false };
+  return { method: "recoveryCode", code: trimmed.replace(/\s+/g, ""), complete: false };
+}
+
+/* THE OFFER AFTER A SIGN-IN (decision 6) */
+
+const OFFER_KEY = "theta-two-step-offer";
+
+/**
+ * A sign-in whose `Me` says `twoStepOffer`: the next page that is not a
+ * sign-in step goes to the offer (`TwoStepOfferHost`), once. Kept for this
+ * tab only, so a reload or a new app start does not ask again.
+ */
+export function noteOfferDue(due: boolean): void {
+  try {
+    if (due) window.sessionStorage.setItem(OFFER_KEY, "1");
+    else window.sessionStorage.removeItem(OFFER_KEY);
+  } catch {
+    // No storage: no offer this time; the next sign-in asks.
+  }
+}
+
+/** Pages the offer waits behind: a sign-in step, the welcome (which has its own), the setup, MitID, an app's consent. */
+const OFFER_WAITS = ["/login", "/adgang", "/velkommen", SETUP_PATH, "/verificer", "/u/", "/forbind"];
+export const offerWaits = (path: string) => OFFER_WAITS.some((p) => path.startsWith(p));
+
+/**
+ * Where a sign-in form goes on to: the offer first, when the sign-in noted
+ * one (and the page is not one it waits behind), so the page after it is
+ * not drawn first. `TwoStepOfferHost` covers the sign-ins that route
+ * themselves (the redeems).
+ */
+export function afterSignIn(to: string): string {
+  if (!offerDue() || offerWaits(to)) return to;
+  noteOfferDue(false);
+  return `${OFFER_PATH}?redirect=${encodeURIComponent(to)}`;
+}
+
+export function offerDue(): boolean {
+  try {
+    return window.sessionStorage.getItem(OFFER_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 /** Where the two-step screen sends the reader once passed (checked again there by `safeRedirect`). */
 export function twoStepPath(next: string): string {
   return next && next !== "/" ? `${TWO_STEP_PATH}?redirect=${encodeURIComponent(next)}` : TWO_STEP_PATH;

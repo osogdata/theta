@@ -21,7 +21,7 @@ import {
 
 /**
  * "ORGANISATIONER SOM ADMINISTRATOR" on a group's Invitationer page (backend
- * drizzle/0202). A group admin asks a verified organisation in; it accepts
+ * drizzle/0210). A group admin asks a verified organisation in; it accepts
  * from its own Indstillinger → Organisationer, and the group then shows
  * "Drevet af" it. Only while organisation accounts are being tried: for an
  * admin who has the grant, or a group that already has one or asked one.

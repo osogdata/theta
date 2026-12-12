@@ -692,21 +692,23 @@ Rules:
 - Use plain, non-technical Danish
 - Skip internal refactors, build fixes, and developer tooling that users don't see
 - **At least one category, and no empty ones.** An entry with no category is one
-  that vanishes from the tally on `/om/nyheder` and from the feed's card;
+  that vanishes from the tally on `/om/nyheder/changelog` and from the feed's card;
   `app/om/__tests__/changelog-entries.test.ts` fails on both.
 - A file may carry SEVERAL categories when one issue genuinely produced more
   than one kind of change — a new button plus the bug found while adding it. Most
   don't; one issue is usually one kind, the way a Linear issue carries exactly
   one type label.
 - Multiple lines of the same kind from one issue go in that category's array
-- Do NOT edit `next-app/app/om/nyheder/page.tsx` — it reads these files automatically
+- Do NOT edit `next-app/app/om/nyheder/changelog/page.tsx` — it reads these files automatically
 
-The counts are read twice: `/om/nyheder` heads each day with "3 ting tilføjet, 2 ting
-ændret og 4 ting fikset" and groups the lines under headings, and the feed's
-right-hand column shows the last three days as those tallies, each linking to
-that day (`/om/nyheder#2026-05-04`). Three is `RECENT_DAYS` in `lib/changelog.ts`, and
-`/om/nyheder` shows the same three days unfolded, with every older day under "Vis ældre
-ændringer".
+The counts are read twice: `/om/nyheder/changelog` ("Alle ændringer", under the
+blog "Nyheder fra Theta" at `/om/nyheder` since OSO-2326) heads each day with "3
+ting tilføjet, 2 ting ændret og 4 ting fikset" and groups the lines under
+headings, and the feed's right-hand column shows the last three days as those
+tallies, each linking to that day (`/om/nyheder/changelog#2026-05-04`). Three is
+`RECENT_DAYS` in `lib/changelog.ts`, and the changelog shows the same three days
+unfolded, with every older day under "Vis ældre ændringer". An old
+`/om/nyheder#2026-05-04` link is forwarded there by the blog.
 
 ### The bold lead
 

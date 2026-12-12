@@ -33,6 +33,12 @@ export default defineMessages({
 
     activity: "Aktivitet",
     lastDays: (days: number) => `Seneste ${days} dage`,
+    /** Under "Aktivitet": what the lines and the per-day figure are. */
+    activityIntro: (days: number, avgDays: number) =>
+      `Antal i alt ved hver dags slutning, seneste ${days} dage. Tallet øverst er nye pr. dag i snit over de seneste ${avgDays} hele dage.`,
+    perDay: "pr. dag",
+    total: "I alt",
+    addedThatDay: (n: string) => `+${n} den dag`,
     newUsers: "Nye brugere",
 
     unknownUser: "Ukendt bruger",
@@ -111,6 +117,9 @@ export default defineMessages({
     eventUserDeleted: "Slettet",
     eventThetaVerificationGranted: "Verificeret af Theta",
     eventThetaVerificationRevoked: "Theta-verificering fjernet",
+    eventNameChangeGranted: "Ekstra navneændring givet",
+    eventMitidReleased: "MitID frigivet",
+    eventVerifiedNameSet: "Bekræftet navn sat af Theta",
     eventReviewAccountOn: "App-review-konto slået til",
     eventReviewAccountOff: "App-review-konto slået fra",
     eventOther: "Anden ændring",
@@ -186,6 +195,11 @@ export default defineMessages({
 
     activity: "Activity",
     lastDays: (days) => `Last ${days} days`,
+    activityIntro: (days, avgDays) =>
+      `Running total at the end of each day, last ${days} days. The figure at the top is new per day, averaged over the last ${avgDays} whole days.`,
+    perDay: "per day",
+    total: "Total",
+    addedThatDay: (n) => `+${n} that day`,
     newUsers: "New users",
 
     unknownUser: "Unknown user",
@@ -263,6 +277,9 @@ export default defineMessages({
     eventUserDeleted: "Deleted",
     eventThetaVerificationGranted: "Verified by Theta",
     eventThetaVerificationRevoked: "Theta verification removed",
+    eventNameChangeGranted: "Extra name change given",
+    eventMitidReleased: "MitID released",
+    eventVerifiedNameSet: "Confirmed name set by Theta",
     eventReviewAccountOn: "App review account turned on",
     eventReviewAccountOff: "App review account turned off",
     eventOther: "Other change",
@@ -338,6 +355,11 @@ export default defineMessages({
 
     activity: "Ingerlatat",
     lastDays: (days) => `Ullut ${days} kingulliit`,
+    activityIntro: (days, avgDays) =>
+      `Antal i alt ved hver dags slutning, seneste ${days} dage. Tallet øverst er nye pr. dag i snit over de seneste ${avgDays} hele dage.`,
+    perDay: "pr. dag",
+    total: "I alt",
+    addedThatDay: (n) => `+${n} den dag`,
     newUsers: "Atuisut nutaat",
 
     unknownUser: "Atuisoq ilisimaneqanngitsoq",
@@ -417,6 +439,9 @@ export default defineMessages({
     eventUserDeleted: "Slettet",
     eventThetaVerificationGranted: "Verificeret af Theta",
     eventThetaVerificationRevoked: "Theta-verificering fjernet",
+    eventNameChangeGranted: "Ekstra navneændring givet",
+    eventMitidReleased: "MitID frigivet",
+    eventVerifiedNameSet: "Bekræftet navn sat af Theta",
     eventReviewAccountOn: "App-review-konto slået til",
     eventReviewAccountOff: "App-review-konto slået fra",
     eventOther: "Anden ændring",
@@ -467,6 +492,8 @@ export default defineMessages({
     "eventTwoStepResetByAdmin", "eventTwoStepResetMitid",
     "twoStepHeading", "twoStepResetHint", "twoStepReset", "twoStepResetTitle", "twoStepResetBody", "twoStepResetConfirm", "twoStepResetDone",
     "callsFeature", "callsFeatureIntro", "navCalls", "dmMessages",
+    // /admin: the cumulative charts
+    "activityIntro", "perDay", "total", "addedThatDay",
     "organisationsFeature", "organisationsFeatureIntro",
     // /admin/brugere
     "navUsers",
@@ -508,6 +535,9 @@ export default defineMessages({
     "eventUserDeleted",
     "eventThetaVerificationGranted",
     "eventThetaVerificationRevoked",
+    "eventNameChangeGranted",
+    "eventMitidReleased",
+    "eventVerifiedNameSet",
     "eventReviewAccountOn",
     "eventReviewAccountOff",
     "eventOther",

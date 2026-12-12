@@ -157,7 +157,7 @@ export function ProfileCompletionNudge() {
     isOrganisation: !!profile.organisation,
   });
   // MitID is asked here now, not in a banner across the site (2026-11-30).
-  // An organisation's account never verifies with MitID (drizzle/0202): its two-step is asked for elsewhere.
+  // An organisation's account never verifies with MitID (drizzle/0210): its two-step is asked for elsewhere.
   const verified =
     !!profile.organisation || !!profile.mitIdVerifiedAt || !!profile.thetaVerifiedAt || !!verification?.isVerified;
   if (!shouldNudge(gaps) && verified) return null;

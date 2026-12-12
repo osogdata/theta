@@ -237,7 +237,7 @@ async function untilRefused(ask: () => Promise<Res>, most: number): Promise<{ an
 const askCreate = (cookie: string, payload: unknown = { currentPassword: PASSWORD }) =>
   call("POST", "/me/two-step/passkeys/options", { cookie, payload });
 
-/** A passkey as the first factor, through the routes. */
+/** A passkey as the first factor, through the routes, and two-step turned on with it. */
 async function addPasskey(user: { cookie: string }, key = new SoftAuthenticator()) {
   const options = await askCreate(user.cookie);
   expect(options.statusCode, options.body).toBe(200);
@@ -245,7 +245,19 @@ async function addPasskey(user: { cookie: string }, key = new SoftAuthenticator(
     cookie: user.cookie,
     payload: { credential: key.create(options.json().data), name: "Testnøgle" },
   });
+  if (res.statusCode === 201) await activate(user.cookie);
   return { key, res };
+}
+
+async function activate(cookie: string): Promise<void> {
+  const on = await call("POST", "/me/two-step/activate", { cookie });
+  expect(on.statusCode, on.body).toBe(200);
+}
+
+/** The account's sessions signed in 20 minutes ago: turning two-step on asks the account's proof. */
+async function signedInLongAgo(userId: number): Promise<void> {
+  await admin`UPDATE sessions SET created_at = now() - interval '20 minutes' WHERE user_id = ${userId}`;
+  clearSessionCache();
 }
 
 async function pendingCookie(user: SeededUser): Promise<string> {
@@ -267,6 +279,7 @@ const liveSessions = async (userId: number) =>
   );
 
 beforeAll(async () => {
+  process.env.THETA_PASSKEYS = "1";
   process.env.THETA_TWO_STEP_FROM = "2020-01-01";
   process.env.IDURA_DOMAIN = DOMAIN;
   process.env.IDURA_CLIENT_ID = CLIENT_ID;
@@ -296,7 +309,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   globalThis.fetch = realFetch;
-  for (const name of ["THETA_TWO_STEP_FROM", "IDURA_DOMAIN", "IDURA_CLIENT_ID", "IDURA_CPR_HMAC_SECRET"]) {
+  for (const name of ["THETA_PASSKEYS", "THETA_TWO_STEP_FROM", "IDURA_DOMAIN", "IDURA_CLIENT_ID", "IDURA_CPR_HMAC_SECRET"]) {
     delete process.env[name];
   }
   resetConfig();
@@ -331,6 +344,30 @@ describe("a passkey as a factor", () => {
     expect(outbox.ofKind("two_step_changed").map((m) => m.to)).toEqual([user.email]);
     expect((await call("GET", "/me", { cookie: user.cookie })).statusCode).toBe(200);
     expect(errorOf(await call("GET", "/me", { cookie: other }))?.code).toBe("twoStepRequired");
+  });
+
+  it("signs nobody in and passes no step while it waits, and does from its activation", async () => {
+    const user = await account();
+    const key = new SoftAuthenticator();
+    const options = await askCreate(user.cookie, {});
+    expect(options.statusCode, options.body).toBe(200);
+    const res = await call("POST", "/me/two-step/passkeys", {
+      cookie: user.cookie,
+      payload: { credential: key.create(options.json().data) },
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.json().data.recoveryCodes).toHaveLength(10);
+    expect(await events(user.id)).toEqual([]);
+    const signInWith = async () =>
+      call("POST", "/sessions/passkey", {
+        payload: { credential: key.get((await call("POST", "/sessions/passkey/options", {})).json().data) },
+      });
+    expect((await signInWith()).statusCode).toBe(401);
+    expect((await call("POST", "/two-step/passkey-options", { cookie: user.cookie })).statusCode).toBe(409);
+
+    await activate(user.cookie);
+    expect(await events(user.id)).toEqual(["two_step_enabled"].map((kind) => ({ kind, actorId: user.id })));
+    expect((await signInWith()).statusCode).toBe(201);
   });
 
   it("asks for the creation options as WebAuthn wants them", async () => {
@@ -378,6 +415,7 @@ describe("a passkey as a factor", () => {
 
   it("asks the account's proof BEFORE the device makes the first passkey, and a step-up for the next", async () => {
     const user = await account();
+    await signedInLongAgo(user.id);
     const challenges = async () =>
       (await admin<{ purpose: string }[]>`SELECT purpose FROM two_step_challenges WHERE user_id = ${user.id}`).map(
         (r) => r.purpose,
@@ -426,6 +464,7 @@ describe("a passkey as a factor", () => {
   it("takes a mailed code as the proof of an account with no password, and spends it", async () => {
     const user = await createUser({ name: "Uden Kode", active: true });
     const cookie = await signIn(user.id);
+    await signedInLongAgo(user.id);
     expect((await call("POST", "/me/account-code", { cookie })).statusCode).toBeLessThan(300);
     const code = /^(\d{6})$/m.exec(outbox.to(user.email).at(-1)!.text)![1]!;
     const wrong = ((Number(code) + 1) % 1_000_000).toString().padStart(6, "0");
@@ -439,8 +478,9 @@ describe("a passkey as a factor", () => {
     });
     expect(res.statusCode, res.body).toBe(201);
     expect(res.json().data.recoveryCodes).toHaveLength(10);
-    // Spent: the same code proves nothing again.
+    // Spent: the same code proves nothing again, once the proof's 15 minutes are over.
     await admin`DELETE FROM two_step_factors WHERE user_id = ${user.id}`;
+    await admin`UPDATE sessions SET setup_proven_at = now() - interval '16 minutes' WHERE user_id = ${user.id}`;
     clearSessionCache();
     expect(errorOf(await askCreate(cookie, { emailCode: code }))?.fields?.[0]?.path).toBe("emailCode");
   });
@@ -476,6 +516,7 @@ describe("a passkey as a factor", () => {
     const options = (await askCreate(unlisted.cookie)).json().data;
     const web = new SoftAuthenticator();
     await call("POST", "/me/two-step/passkeys", { cookie: unlisted.cookie, payload: { credential: web.create(options) } });
+    await activate(unlisted.cookie);
     const signIn = (await call("POST", "/sessions/passkey/options", {})).json().data;
     const fromApp = await call("POST", "/sessions/passkey", {
       payload: { credential: web.get(signIn, { origin: ANDROID }) },

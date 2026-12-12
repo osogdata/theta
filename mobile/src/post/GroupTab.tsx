@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -28,24 +29,32 @@ import type { GroupSummary } from "./types";
  * "Følger" after the name.
  */
 export function GroupTab({ group, onPress, style }: { group: GroupSummary; onPress: () => void; style?: StyleProp<ViewStyle> }) {
-  const t = useTheme();
   const tf = useT(followMessages);
   const followed = useFollowedGroup(group.id);
+  return <CardTab name={group.name} label={followed ? tf.followingGroup(group.name) : group.name} mark={followed ? tf.following : undefined} onPress={onPress} style={style} />;
+}
+
+/**
+ * The tab's bar for what is not a group: "Nyheder fra Theta" over the blog's
+ * posts (OSO-2326, D8), opening the blog. `mark`: the small pill after the name.
+ */
+export function CardTab({ name, label = name, mark, onPress, style }: { name: string; label?: string; mark?: string; onPress: () => void; style?: StyleProp<ViewStyle> }) {
+  const t = useTheme();
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="link"
-      accessibilityLabel={followed ? tf.followingGroup(group.name) : group.name}
+      accessibilityLabel={label}
       // A press greys the whole bar.
       style={({ pressed }) => [styles.tab, { backgroundColor: pressed ? t.fill : t.card, borderBottomColor: t.feedEdge }, style]}
     >
       <Text style={[styles.name, { color: t.text }]} maxFontSizeMultiplier={CHROME_SCALE}>
-        {softHyphenate(group.name)}
+        {softHyphenate(name)}
       </Text>
-      {followed && (
+      {mark && (
         <View style={[styles.mark, { backgroundColor: t.surface2 }]}>
           <Text style={[styles.markText, { color: t.muted }]} maxFontSizeMultiplier={CHROME_SCALE}>
-            {tf.following}
+            {mark}
           </Text>
         </View>
       )}
@@ -63,14 +72,24 @@ export function GroupBarTitle({ group, onPress, label }: { group: GroupSummary; 
   const t = useTheme();
   const cover = useMyGroupCover(group.id);
   return (
-    <Pressable onPress={onPress} hitSlop={8} accessibilityRole="link" accessibilityLabel={label} style={({ pressed }) => [styles.bar, pressed && { opacity: 0.7 }]}>
+    <BarTitle name={group.name} label={label} onPress={onPress}>
       {cover === undefined ? (
         <View style={[styles.barEmpty, { backgroundColor: t.cardBorder }]} />
       ) : (
         <GroupTile id={group.id} name={group.name} cover={cover} size={BAR_TILE_SIZE} fade />
       )}
+    </BarTitle>
+  );
+}
+
+/** The bar title's name and chevron, `children` before them; alone for "Nyheder fra Theta" over its post (OSO-2326). */
+export function BarTitle({ name, label, onPress, children }: { name: string; label: string; onPress: () => void; children?: ReactNode }) {
+  const t = useTheme();
+  return (
+    <Pressable onPress={onPress} hitSlop={8} accessibilityRole="link" accessibilityLabel={label} style={({ pressed }) => [styles.bar, pressed && { opacity: 0.7 }]}>
+      {children}
       <Text style={[styles.barName, { color: t.text }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>
-        {group.name}
+        {name}
       </Text>
       <Ionicons name="chevron-forward" size={16} color={t.muted} />
     </Pressable>

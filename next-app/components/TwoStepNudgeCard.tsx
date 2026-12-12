@@ -2,10 +2,12 @@
 
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import type { Group } from "@theta/api-client";
 import { Button } from "@/components/ui/Button";
 import { CloseButton } from "@/components/ui/CloseButton";
 import { useTwoStep } from "@/lib/hooks/useTwoStep";
+import { setupPath } from "@/lib/twoStep";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/twoStep";
 
@@ -42,6 +44,7 @@ const neverChanges = () => () => {};
  */
 export function TwoStepNudgeCard({ group }: { group: Group }) {
   const t = useT(m);
+  const pathname = usePathname();
   const big = group.can.administer && group.memberCount > NUDGE_FROM_MEMBERS;
   const stored = useSyncExternalStore(neverChanges, readHidden, () => true);
   const [hidden, setHidden] = useState(false);
@@ -73,7 +76,7 @@ export function TwoStepNudgeCard({ group }: { group: Group }) {
         />
       </div>
       <Button asChild size="md" className="self-start">
-        <Link href="/indstillinger/konto/totrinsbekraeftelse">{t.nudgeAction}</Link>
+        <Link href={setupPath(pathname)}>{t.nudgeAction}</Link>
       </Button>
     </section>
   );

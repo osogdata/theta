@@ -156,6 +156,20 @@ describe.each([
     }
   });
 
+  /** "Navn bekræftet": the ID card beside a name on any ground, and the pill's words on its blue. */
+  it("draws the confirmed name's blue at 7:1 on every surface, and its pill's words and edge on the pill", () => {
+    for (const ground of [...GROUNDS, "info-muted"]) {
+      const r = ratio(tokens["info"], tokens[ground]);
+      expect(r, `${mode}: --info on --${ground} is ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(AAA_BODY);
+    }
+    const ink = ratio(tokens["info-muted-foreground"], tokens["info-muted"]);
+    expect(ink, `${mode}: --info-muted-foreground on --info-muted is ${ink.toFixed(2)}:1`).toBeGreaterThanOrEqual(AAA_BODY);
+    for (const ground of ["background", "surface", "info-muted"]) {
+      const r = ratio(tokens["info-border"], tokens[ground]);
+      expect(r, `${mode}: --info-border on --${ground} is ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(NON_TEXT);
+    }
+  });
+
   it("keeps a green edge you can see (3:1) now that the green fill is pale", () => {
     for (const ground of ["background", "surface", "success-muted"]) {
       const r = ratio(tokens["success-border"], tokens[ground]);

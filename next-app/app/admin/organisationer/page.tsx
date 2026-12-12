@@ -28,7 +28,7 @@ import {
 const reasonOf = (err: unknown, fallback: string) => (isThetaError(err) && err.message ? err.message : fallback);
 
 /**
- * `/admin/organisationer` (backend drizzle/0202): every organisation account,
+ * `/admin/organisationer` (backend drizzle/0210): every organisation account,
  * closing and reopening one, and creating one for an organisation without a
  * CVR number once staff have seen its statutes or minutes. Site admins only,
  * as every `/admin/*` route.

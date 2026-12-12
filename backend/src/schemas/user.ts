@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { VerifiedNameBadgeSchema, VerifiedNameSchema } from "./verified-names.ts";
 import { MeVerificationSchema } from "./verification-policy.ts";
 import { entityId, timestamp } from "./common.ts";
 import { GroupSummarySchema } from "./groups.ts";
@@ -110,7 +111,14 @@ export const UserSummarySchema = z
      */
     isBot: z.boolean(),
     /**
-     * An organisation's account (drizzle/0202), threaded like `isBot` through
+     * The person shows a confirmed name ("Navn bekræftet", drizzle/0199):
+     * words of a legal name checked against MitID or an ID. `users.name_verified`,
+     * threaded through every reader that names a person. Drives the blue badge.
+     * The legal name itself is only on the owner's own `Me.verifiedName`.
+     */
+    nameVerified: z.boolean(),
+    /**
+     * An organisation's account (drizzle/0210), threaded like `isBot` through
      * the readers that name an author (posts, comments) and the shared
      * summary reader. Present only when TRUE: absent reads as a person, so
      * every summary that predates it keeps its shape. Drives the organisation
@@ -281,6 +289,21 @@ export const MeSchema = z
      */
     firstName: z.string().nullable(),
     lastName: z.string().nullable(),
+    /**
+     * How many more times the person may change a name they already have
+     * (drizzle/0201): one per account. `0`: `PATCH /me` with another name,
+     * and picking other words of a confirmed name, are `422` until support
+     * gives another. Naming an unnamed account, and turning a confirmed name
+     * on or off, are free.
+     */
+    nameChangesLeft: z.number().int(),
+    /**
+     * "Navn bekræftet" (drizzle/0199): the legal name the shown name is
+     * picked from, and whose ID it was checked against. `null` when off;
+     * while on, `firstName`/`lastName` change only through
+     * `PUT /me/verified-name`.
+     */
+    verifiedName: VerifiedNameSchema.nullable(),
     email: z.string(),
     /**
      * Whether the account has a password (OSO-1081). An event sign-up makes
@@ -365,7 +388,16 @@ export const MeSchema = z
      */
     staffLocked: z.enum(["enrol", "verify"]).nullable(),
     /**
-     * Signed in AS an organisation (drizzle/0202), or `null` for a person.
+     * Offer to turn on totrinsbekræftelse, as a step right after sign-in
+     * (and last in the welcome): two-step is open to members
+     * (`THETA_TWO_STEP_FROM`), the account has none, it is verified with
+     * MitID, and "Ikke nu" (`POST /me/two-step/offer/dismiss`) was pressed
+     * at most once, 30 days ago or more. Shown once per sign-in; false on a
+     * session waiting for two-step.
+     */
+    twoStepOffer: z.boolean(),
+    /**
+     * Signed in AS an organisation (drizzle/0210), or `null` for a person.
      * `needsTwoStep`: it may not write until it sets two-step up
      * ("Slå totrinsbekræftelse til for at skrive som organisationen").
      * `ownerActive`: false while nobody verified stands behind it, which also
@@ -581,6 +613,12 @@ export const UserProfileSchema = z
      */
     thetaVerifiedAt: timestamp().nullable(),
     /**
+     * "Navn bekræftet" (drizzle/0199): whose check the shown name stands on
+     * (MitID or Theta). `null` when off. NOT the legal name: that is the
+     * owner's alone (`Me.verifiedName`).
+     */
+    verifiedName: VerifiedNameBadgeSchema.nullable(),
+    /**
      * Contracts §6: the person's badges from external verifications, one per
      * provider that names a badge claim. Empty with `THETA_INTEROP` off;
      * optional on the wire so older builds and fixtures still match.
@@ -620,7 +658,7 @@ export const UserProfileSchema = z
     /** A group's bot, not a person — `users.is_bot`. Drives the AI badge here too (see `UserSummarySchema`). */
     isBot: z.boolean(),
     /**
-     * The organisation behind the account (drizzle/0202), or null for a
+     * The organisation behind the account (drizzle/0210), or null for a
      * person. OPTIONAL on the wire so fixtures that predate it still match.
      */
     organisation: OrganisationFactsSchema.nullable().optional(),

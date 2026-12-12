@@ -4186,7 +4186,7 @@ export interface paths {
         head?: never;
         /**
          * Ret din egen profil og dit profilbillede.
-         * @description MERGES the avatar (§2.1 #10) and the profile (§2.2 #13) into ONE partial update — §2.14 deletes `avatar/pick.json` in favour of it. §1.7: a key that is absent is untouched, `null` clears. The answer is the full `Me` document, so the settings screens splice instead of refetching. Editing SOMEBODY ELSE'S profile has no route at all: the legacy platform-admin path is deliberately not replaced.
+         * @description MERGES the avatar (§2.1 #10) and the profile (§2.2 #13) into ONE partial update — §2.14 deletes `avatar/pick.json` in favour of it. §1.7: a key that is absent is untouched, `null` clears. The answer is the full `Me` document, so the settings screens splice instead of refetching. Editing SOMEBODY ELSE'S profile has no route at all: the legacy platform-admin path is deliberately not replaced. Changing a name the account already had spends its one free name change (`Me.nameChangesLeft`, drizzle/0201; `422` with none left) and mails the account a link that undoes the change and gives it back (`POST /name-changes/undo`); naming an unnamed account does neither.
          */
         patch: {
             parameters: {
@@ -5577,7 +5577,7 @@ export interface paths {
         };
         /**
          * Min totrinsbekræftelse.
-         * @description Whether two-step is on, how this session stands (`pending`: it has not passed it, and only the two-step routes answer), the methods the two-step screen may offer, and, once passed, the factors and how many recovery codes are left. Answers a pending session, with the methods only.
+         * @description Whether two-step is on, how this session stands (`pending`: it has not passed it, and only the two-step routes answer), the methods the two-step screen may offer, and, once passed, the factors and how many recovery codes are left. Answers a pending session, with the methods only. A first factor waiting for `POST /me/two-step/activate` is not listed and does not make it `enabled`.
          */
         get: {
             parameters: {
@@ -5842,7 +5842,7 @@ export interface paths {
         put?: never;
         /**
          * Start opsætning af en godkendelsesapp.
-         * @description A fresh secret, as base32 and as an `otpauth://` URI for the QR code, and an `enrolment` token to send back with the first code to `POST /me/two-step/totp/confirm` within 15 minutes. Nothing is stored yet. `409 conflict` when the account already has an authenticator app; `429` past 10 starts in 15 minutes; `403 twoStepStepUpRequired` when two-step is on and this session has not passed it in 15 minutes; `403 forbidden` before `THETA_TWO_STEP_FROM` for anyone but staff.
+         * @description A fresh secret, as base32 and as an `otpauth://` URI for the QR code, and an `enrolment` token to send back with the first code to `POST /me/two-step/totp/confirm` within 15 minutes. Nothing is stored yet; while two-step is off, a setup left unfinished (its waiting factor and codes) is dropped. `409 conflict` when the account already has an authenticator app; `429` past 10 starts in 15 minutes; `403 twoStepStepUpRequired` when two-step is on and this session has not passed it in 15 minutes; `403 forbidden` before `THETA_TWO_STEP_FROM` for anyone but staff.
          */
         post: {
             parameters: {
@@ -5983,7 +5983,7 @@ export interface paths {
         put?: never;
         /**
          * Gem godkendelsesappen med den første kode.
-         * @description Checks `code` against the secret in `enrolment` and stores the app. The FIRST factor turns two-step on: it needs the account's proof (`currentPassword`, or `emailCode` for an account with no password), answers the ten recovery codes (shown once), and every other session of the account becomes pending (not signed out). A factor added while two-step is on needs a step-up instead. This session counts as verified either way. A wrong code or an expired setup is a `422`. Mails the account.
+         * @description Checks `code` against the secret in `enrolment` and stores the app. The FIRST factor is stored WAITING and answers the ten recovery codes (shown once); two-step comes on only with `POST /me/two-step/activate` from this session (nothing is mailed or changed before). It needs the account's proof (`currentPassword`, or `emailCode` for an account with no password) when `GET /me/two-step` says `setupProofRequired`, and none (`{}`) otherwise; an accepted proof covers this session's setup calls for 15 minutes. A factor added while two-step is on is active at once, needs a step-up instead, counts this session as verified and mails the account. A wrong code or an expired setup is a `422`.
          */
         post: {
             parameters: {
@@ -6128,7 +6128,7 @@ export interface paths {
         put?: never;
         /**
          * Start oprettelse af en adgangsnøgle.
-         * @description The WebAuthn creation options for `navigator.credentials.create()`: a discoverable credential with user verification, the account's own passkeys excluded. The challenge is good once, for five minutes, from this session. Then `POST /me/two-step/passkeys`. THE ACCOUNT'S PROOF IS ASKED HERE, before the device makes a passkey: when this would turn two-step on, `currentPassword` (or `emailCode` for an account with no password, spent here), each a field-level `422` when wrong. While two-step is on: `403 twoStepStepUpRequired` when this session has not passed it in 15 minutes, and the body is `{}`. `403 forbidden` before `THETA_TWO_STEP_FROM` for anyone but staff. Rate limited per account (`429`).
+         * @description The WebAuthn creation options for `navigator.credentials.create()`: a discoverable credential with user verification, the account's own passkeys excluded. The challenge is good once, for five minutes, from this session. Then `POST /me/two-step/passkeys`. THE ACCOUNT'S PROOF IS ASKED HERE, before the device makes a passkey: for a first factor while `GET /me/two-step` says `setupProofRequired`, `currentPassword` (or `emailCode` for an account with no password, spent here), each a field-level `422` when wrong; on a session signed in, or proven here or at the confirm, within 15 minutes the body is `{}`. An accepted proof covers this session's setup calls for 15 minutes. A first factor drops a setup left unfinished. While two-step is on: `403 twoStepStepUpRequired` when this session has not passed it in 15 minutes, and the body is `{}`. `403 forbidden` before `THETA_TWO_STEP_FROM` for anyone but staff. Rate limited per account (`429`).
          */
         post: {
             parameters: {
@@ -6273,7 +6273,7 @@ export interface paths {
         put?: never;
         /**
          * Gem en adgangsnøgle.
-         * @description Verifies the new credential against the challenge from `POST /me/two-step/passkeys/options` (spent either way) and stores it with `name`. The FIRST factor turns two-step on: only with a challenge whose options took the account's proof; it answers the ten recovery codes and makes every other session pending. A factor added while two-step is on needs a step-up. This session counts as verified. A credential that does not verify, or a challenge that does not fit, is a `422` on `credential`; one already registered is `409 conflict`. Mails the account.
+         * @description Verifies the new credential against the challenge from `POST /me/two-step/passkeys/options` (spent either way) and stores it with `name`. The FIRST factor (only with a challenge asked while two-step was off) is stored WAITING, as the authenticator app's: it answers the ten recovery codes and two-step comes on with `POST /me/two-step/activate`. A factor added while two-step is on is active at once, needs a step-up and counts this session as verified. A credential that does not verify, or a challenge that does not fit, is a `422` on `credential`; one already registered is `409 conflict`. Mails the account.
          */
         post: {
             parameters: {
@@ -6298,6 +6298,285 @@ export interface paths {
                             data: components["schemas"]["TwoStepFactorAdded"];
                             meta: components["schemas"]["ResponseMeta"];
                         };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/two-step/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Slå totrinsbekræftelse til.
+         * @description The setup's last step, once the recovery codes are saved: the first factor THIS session stored waiting (`POST /me/two-step/totp/confirm`, `POST /me/two-step/passkeys`) becomes active. Two-step is on: this session counts as verified (it just proved the factor), every other session of the account becomes pending (not signed out), and the account is mailed. `409 conflict` when this session has no waiting factor (never made here, replaced by a newer setup, or made more than 15 minutes ago, which is then dropped with its codes: start again), or when two-step is already on. Answers `GET /me/two-step`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["TwoStep"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/two-step/offer/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ikke nu til totrinsbekræftelse.
+         * @description "Ikke nu" ("Spring over" in the welcome) on the offer after sign-in (`Me.twoStepOffer`): it is shown again 30 days later, and never after the second time. Counted only while the offer is showing, so the web and the app both answering one sign-in count once. 204.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
                     };
                 };
                 /** @description Default Response */
@@ -9127,7 +9406,7 @@ export interface paths {
         put?: never;
         /**
          * Opret en konto med en invitation.
-         * @description Invite-only, which is the observed production state (quirk A2). Every refusal — no token, unknown token, spent token, a token for another address — is the SAME 403 with the same sentence, and the password is hashed before any of them is evaluated so they take the same time. The account is created ACTIVE and signed in immediately: the only way to reach this endpoint is with an invitation an admin sent to that exact address, so the address is already proven and a confirmation email would confirm nothing. THE INVITE IS APPLIED IN THE SAME TRANSACTION as the account (quirk A4: the plugin wrapped it in `rescue StandardError` and logged a warning, so a failure produced an account that had accepted an invitation into a group it was not a member of, and told the user everything went fine).
+         * @description Invite-only, which is the observed production state (quirk A2). Every refusal — no token, unknown token, spent token, a token for another address — is the SAME 403 with the same sentence, and the password is hashed before any of them is evaluated so they take the same time. With the token from the invitation MAIL the account is created ACTIVE and signed in immediately: the mail went to that exact address, so the address is already proven and a confirmation email would confirm nothing. With the token an admin copied (`POST /invites/{id}/link`, OSO-2228) it is not: the account is created INACTIVE and without the password, `session` is null, `requiresActivation` is true, and the activation mail sets the password and takes up the invitation. THE INVITE IS APPLIED IN THE SAME TRANSACTION as the account (quirk A4: the plugin wrapped it in `rescue StandardError` and logged a warning, so a failure produced an account that had accepted an invitation into a group it was not a member of, and told the user everything went fine).
          */
         post: {
             parameters: {
@@ -9272,7 +9551,7 @@ export interface paths {
         put?: never;
         /**
          * Aktivér en konto med et aktiveringslink.
-         * @description Confirms a `signup`-scoped email token, activates the account and signs it in — the activation page redirects straight to the feed and would land on a login wall otherwise. The token is in the BODY, not the path (§2.1). An unknown, spent or expired token is the same `410`. The token is minted by the open-link signup (OSO-409) and by its resend; an invited account is created active and gets none. `password` is REQUIRED for an account that has none — the open-link signup (OSO-409) creates one that way on purpose — and IGNORED for one that does; the check happens BEFORE the token is spent, so a refusal does not burn the link.
+         * @description Confirms a `signup`-scoped email token, activates the account and signs it in — the activation page redirects straight to the feed and would land on a login wall otherwise. The token is in the BODY, not the path (§2.1). An unknown, spent or expired token is the same `410`. The token is minted by the open-link signup (OSO-409) and by its resend, and by a signup through a copied invitation link (OSO-2228); a signup from the invitation mail is active and gets none. `password` is REQUIRED for an account that has none — the open-link signup (OSO-409) creates one that way on purpose — and IGNORED for one that does; the check happens BEFORE the token is spent, so a refusal does not burn the link.
          */
         post: {
             parameters: {
@@ -9707,7 +9986,7 @@ export interface paths {
         put?: never;
         /**
          * Bekræft din identitet med MitID.
-         * @description Verifies an RS256 id token against the broker's JWKS (src/modules/auth/jwt.ts: `alg` comes from OUR list and never from the token, the issuer is exact, the audience must contain our client id). THE CPR IS NEVER STORED — what is stored is HMAC-SHA256(secret, sub), so the uniqueness constraint that stops one identity backing two accounts works without the service ever holding the identifier. An identity already bound to SOMEBODY ELSE is `409 cprAlreadyBound`; re-verifying an identity already bound to YOU succeeds, because a phone retrying a request it never saw the answer to must not be told it failed. D5 killed the machine-code error body the legacy endpoint had (quirk A5) — every endpoint has codes now.
+         * @description Verifies an RS256 id token against the broker's JWKS (src/modules/auth/jwt.ts: `alg` comes from OUR list and never from the token, the issuer is exact, the audience must contain our client id). THE CPR IS NEVER STORED — what is stored is HMAC-SHA256(secret, sub), so the uniqueness constraint that stops one identity backing two accounts works without the service ever holding the identifier. An identity already bound to SOMEBODY ELSE, or kept for an account that deleted itself in the last 30 days, is `409 cprAlreadyBound`: a MitID never moves between accounts (drizzle/0201), only support frees one. re-verifying an identity already bound to YOU succeeds, because a phone retrying a request it never saw the answer to must not be told it failed. D5 killed the machine-code error body the legacy endpoint had (quirk A5) — every endpoint has codes now. With `withName` ("Verificér med navn"), the same token's `name` comes back as `nameOffer` for `PUT /me/verified-name`, so one MitID does both; nothing of it is stored here.
          */
         post: {
             parameters: {
@@ -9718,7 +9997,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["IdentityVerificationBodyInput"];
+                    "application/json": components["schemas"]["VerifyIdentityBodyInput"];
                 };
             };
             responses: {
@@ -9835,129 +10114,7 @@ export interface paths {
                 };
             };
         };
-        /**
-         * Fjern din MitID-verificering.
-         * @description Clears `verified_at`, the CPR HMAC and the MitID uuid on the CALLER'S OWN profile, which releases the identity so it can be verified again — here or on another account. There is no admin variant (OSO-566): one account may only ever unbind itself. Idempotent — an account that was never verified gets the same 204, because 'this identity is not bound to me' is the state the caller asked for either way.
-         */
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Default Response */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": unknown;
-                    };
-                };
-                /** @description Default Response */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                413: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                415: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                502: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                503: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -10126,7 +10283,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["MitidAppFlowCompleteBodyInput"];
+                    "application/json": components["schemas"]["VerifyIdentityAppFlowCompleteBodyInput"];
                 };
             };
             responses: {
@@ -10249,7 +10406,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/me/identity-verification/takeover": {
+    "/me/verified-name/mitid": {
         parameters: {
             query?: never;
             header?: never;
@@ -10259,8 +10416,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Flyt din MitID-verificering til denne konto.
-         * @description OSO-1606. Redeems the `takeover.token` a `409 cprAlreadyBound` from the two MitID routes carried: the caller proved, minutes ago, that they hold the MitID that verifies another account. That account loses its verification and is mailed about it; the caller's is verified, exactly as `POST /me/identity-verification` leaves it. A token that is not ours, is another account's or is older than ten minutes is `422 validationFailed`. `409 cprAlreadyBound`, with no offer, when the identity has moved to a third account since, or the account that holds it is suspended.
+         * Hent dit navn fra MitID til Bekræftet navn.
+         * @description Verifies the id token as `POST /me/identity-verification` does, and requires that it is the identity THIS account is verified with. Answers the words of MitID's `name` and a sealed ten-minute token carrying it for `PUT /me/verified-name`. Also while the confirmed name is on ("Har du skiftet navn?"): `sameLegalName` says whether MitID's name is the one it already stands on. Nothing is stored here.
          */
         post: {
             parameters: {
@@ -10271,7 +10428,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["MitidTakeoverBodyInput"];
+                    "application/json": components["schemas"]["IdentityVerificationBodyInput"];
                 };
             };
             responses: {
@@ -10282,7 +10439,564 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data: components["schemas"]["IdentityVerification"];
+                            data: components["schemas"]["VerifiedNameOffer"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/verified-name/app-flow/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hent dit navn fra MitID til Bekræftet navn, fra appen.
+         * @description The app's variant of `POST /me/verified-name/mitid`: the flow is started by `POST /me/identity-verification/app-flow`, and the code and state come back here instead of to its `/complete`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MitidAppFlowCompleteBodyInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["VerifiedNameOffer"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/verified-name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Slå Bekræftet navn til, eller vis andre dele af dit navn.
+         * @description With `token` (from an offer): turns the confirmed name on, free. While it is on, a `token` whose legal name is NEW (MitID shows another name than the one it stands on, `sameLegalName: false`) puts that name under it and shows the picked words, also free; a `token` with the same legal name is a re-pick. Without `token`: shows other words of the legal name already on. A re-pick that changes the shown name spends the account's free name change (`Me.nameChangesLeft`, drizzle/0201; `422` with none left) and mails a link that undoes it (`POST /name-changes/undo`). `keep` lists the words shown, at least two, in the name's order; the last is the last name.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["VerifiedNamePickBodyInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["VerifiedName"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /**
+         * Slå Bekræftet navn fra.
+         * @description Deletes the legal name; the shown name stays as it is and becomes free text again. Free: no name change is spent (drizzle/0201). The account is mailed a link that undoes it (`POST /name-changes/undo`). Idempotent: turning off what is off changes and mails nothing.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/name-changes/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fortryd et navneskift med linket fra mailen.
+         * @description Spends the link a name change mails the account (drizzle/0200), puts the name back as it was before the change, and gives the free name change back (drizzle/0201), never more than the account had before it. EVERY SESSION OF THE ACCOUNT IS SIGNED OUT: whoever made the change at an open browser is likely still signed in there, and the person pressing may not be signed in at all. Undoing a turned-off confirmed name puts the words back but not the confirmed name (`verifiedNameOff`): its legal name is not kept while it is off. While the confirmed name is on, only words of it can be put back: another name is `409 conflict`. The token is in the BODY and the page sends it only on a press, so a mail scanner opening the link spends nothing. Only the newest name change's link works; an unknown, spent or expired one is the same `410`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LoginLinkRedeemBodyInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["NameUndone"];
                             meta: components["schemas"]["ResponseMeta"];
                         };
                     };
@@ -11393,7 +12107,7 @@ export interface paths {
         get?: never;
         /**
          * Giv en bruger "Verificeret af Theta".
-         * @description Site admins only (OSO-1577). `cpr`: the CPR number read off the person's photo ID in the meeting; an HMAC of it is stored, never the number, and a number that already verifies ANOTHER account is `409 cprAlreadyBound`, naming that account. Without `cpr`, a `note` is required and says why (a test account, an App Store review account, somebody with no Danish CPR). Either way the grant records who gave it and when, never expires, and closes the person's open request. What was kept for them (joins, launch-page groups) is run at once. `409 conflict` when they already hold a grant; `422 integrationNotConfigured` for a `cpr` on a deployment without `THETA_VERIFICATION_CPR_HMAC_SECRET`. Answers the person's verification as `GET /admin/users/lookup` shows it.
+         * @description Site admins only (OSO-1577). `cpr`: the CPR number read off the person's photo ID in the meeting; an HMAC of it is stored, never the number, and a number that already verifies ANOTHER account is `409 cprAlreadyBound`, naming that account. Without `cpr`, a `note` is required and says why (a test account, an App Store review account, somebody with no Danish CPR). Theta is 18+: an under-18 CPR is `422`, and without a CPR that holds a birthdate `confirmedAdult` must be true. Either way the grant records who gave it and when, never expires, and closes the person's open request. What was kept for them (joins, launch-page groups) is run at once. `409 conflict` when they already hold a grant; `422 integrationNotConfigured` for a `cpr` on a deployment without `THETA_VERIFICATION_CPR_HMAC_SECRET`. Answers the person's verification as `GET /admin/users/lookup` shows it.
          */
         put: {
             parameters: {
@@ -11654,6 +12368,450 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{id}/name-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Giv en bruger et ekstra navneskift.
+         * @description Site admins only (drizzle/0201). Each account may change a name it already has once, for free (`Me.nameChangesLeft`); this gives one more. `note` (optional) says why and is kept with who did it, in the person card's `supportLog`. Answers the person's verification as `GET /admin/users/lookup` shows it.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description User id */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SupportActionBodyInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AdminUserVerification"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{id}/mitid-release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Frigiv en brugers MitID, så det kan bruges på en anden konto.
+         * @description Site admins only (drizzle/0201). A MitID never moves between accounts by itself; this is support's way to free one, when a person asks to have it on another account. The account loses its MitID verification and, with it, a confirmed name from MitID, and the identity's binding is deleted, so it may verify another account at once. `note` (optional) is kept with who did it, in the person card's `supportLog`. `404` when the account holds no MitID; `409 conflict` for an identity Theta's staff barred by suspending or deleting the person. Answers the person's verification as `GET /admin/users/lookup` shows it.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description User id */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SupportActionBodyInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AdminUserVerification"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{id}/verified-name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Bekræft navnet på en person, Theta har verificeret.
+         * @description Site admins only (drizzle/0199). For a person verified by Theta in a meeting who asked for a confirmed name: `legalName` as it is on the ID shown, at least two words. Turns the confirmed name on at once, showing the first and the last word; the person can pick other words in their settings. Free: it spends none of the person's name changes. A MitID-verified person turns it on themself. Answers the person's verification as `GET /admin/users/lookup` shows it.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description User id */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AdminVerifiedNameBodyInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AdminUserVerification"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -16028,7 +17186,7 @@ export interface paths {
         };
         /**
          * Gruppens medlemmer — og, for moderatorer, køerne.
-         * @description SIGNED-IN ONLY, public group or not (OSO-695): anonymous is `401` before the group is resolved. Admins first, then moderators, then members; inside each, cursor-paged on `(joinedAt DESC NULLS LAST, id DESC)`. Under `?sort=avatarFirst` a has-no-picture flag leads instead of the role. `?status=` anything but `active` is MODERATOR-gated and answers `404` for everyone below that — byte-identical to a group that does not exist (D7). `applicationAnswers` is ADMIN-gated separately and is `null` for everyone else: a queue you can act on and a form somebody filled in about themselves are different disclosures (SG1). `?includeInherited=true` prepends the parent group's admins on the FIRST page only. The group's bot is left out unless `?bots=include` or `?bots=only` asks for it, so the list is the set `memberCount` counts.
+         * @description SIGNED-IN ONLY, public group or not (OSO-695): anonymous is `401` before the group is resolved. Admins first, then moderators, then members; inside each, cursor-paged on `(joinedAt DESC NULLS LAST, id DESC)`. Under `?sort=avatarFirst` a has-no-picture flag leads instead of the role. `?status=` anything but `active` is MODERATOR-gated and answers `404` for everyone below that — byte-identical to a group that does not exist (D7). `applicationAnswers` is ADMIN-gated separately and is `null` for everyone else: a queue you can act on and a form somebody filled in about themselves are different disclosures (SG1). `?includeInherited=true` prepends the parent group's admins on the FIRST page only. The group's bot is left out unless `?bots=include` or `?bots=only` asks for it, so the list is the set `memberCount` counts. Below the group's moderators (and platform staff): `joinedAt` is null on every row but the viewer's own; a viewer who is not a member gets the first 20 rows and no next page (`?role=admin|moderator` is whole), and a `cursor` from them is `404`; and member-list rows count against 2,000 people a day per account (a first page of 8 or fewer without `q` is not counted), `429` past it.
          */
         get: {
             parameters: {
@@ -16863,7 +18021,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Mine indstillinger for gruppen: favorit, flag-notifikationer, besøgt, velkomsthilsen.
+         * Mine indstillinger for gruppen: favorit, i mit feed, flag-notifikationer, besøgt, velkomsthilsen.
          * @description Three legacy verbs merge here (§2.14): `PUT …/favourite` (a TOGGLE with no body — two tabs toggling twice left it in whichever state the race decided), `GET …/moderation/notify` and `PUT …/moderation/notify`. ONE conditional UPDATE with `status = 'active'` in the WHERE clause (quirk SG6/S4), so a pending applicant, a banned member and an inherited parent admin with no row of their own all get `404`. `hasVisited: true` is what CLEARS THE UNREAD BADGE — §1.6 forbids a GET with side effects, so the stamp the old by-slug read did on the way past is an explicit act here. `welcomeDismissed: true` closes the group's welcome greeting, which is what turns `Group.viewerMembership.showWelcome` false; there is no verb that opens it again.
          */
         patch: {
@@ -19041,7 +20199,7 @@ export interface paths {
         put?: never;
         /**
          * Hent invitationens link.
-         * @description The ONE place a token leaves the server on demand, for ONE invitation, when an admin clicks 'copy link'. §2.5 calls this 'once, audited' and it is honestly neither: the token is a key-ring HMAC of the id (A9), so it is derived rather than stored and can be re-derived; there is no audit table in this schema to write an access record to. What it buys is that the credential is no longer riding on every read of the invitation list.
+         * @description The ONE place a token leaves the server on demand, for ONE invitation, when an admin clicks 'copy link'. §2.5 calls this 'once, audited' and it is honestly neither: the token is a key-ring HMAC of the id (A9), so it is derived rather than stored and can be re-derived; there is no audit table in this schema to write an access record to. What it buys is that the credential is no longer riding on every read of the invitation list. The link is NOT the one in the mail (OSO-2228): it opens the same invitation, but a signup through it confirms the address by mail first, because the admin who copied it could type any address into the form.
          */
         post: {
             parameters: {
@@ -22536,6 +23694,1245 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/theta-news": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Nyheder fra Theta: opslagene, nyeste først.
+         * @description Public (D7): the published posts, newest first by `thetaNews.publishAt`, as `PostCard`s carrying `thetaNews`. A site admin's list holds the scheduled posts too, at their place in time (`thetaNews.published: false`). Cursor-paged.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PostCard"][];
+                            page: components["schemas"]["Page"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Skriv en nyhed fra Theta.
+         * @description Site admins only (D4). The body and pictures are a post's; pictures are uploaded under `{"type":"theta_news"}`. `publishAt` absent or past: published now; future: scheduled, seen by site admins only until then. Either way the members who said yes are pushed within a minute of its time, once. Answers the card; `Location` is the post.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateThetaNewsInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PostCard"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/theta-news/top": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Kortet øverst i feedet: det nyeste opslag fra Theta.
+         * @description The feed card (D8), never inside `/feed`: the newest published post, or `post: null` when the member turned "Vis i mit feed" off, has seen it (`POST /theta-news/seen`), it came out more than 7 days ago, or before the member signed up. A newer post brings a card back. `askPush` (D10): the member has not answered the push question and there is a card to ask it on.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["ThetaNewsTop"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/theta-news/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Kortet fra Theta er set.
+         * @description 204. The card for `postId` was on screen for about a second, or its page was opened (D8): `GET /theta-news/top` answers `post: null` until a newer post comes out. Idempotent; a mark for an older post than one already seen changes nothing. 404 for a post the viewer cannot read.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ThetaNewsSeenInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/theta-news": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mine valg for Nyheder fra Theta.
+         * @description The member's two switches (D9, D10, D12): the push answer (`null` = not asked, counts as no) and "Vis i mit feed". The same values on `/om/nyheder` and in Indstillinger › Notifikationer.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["ThetaNewsSettings"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        /**
+         * Gem mine valg for Nyheder fra Theta.
+         * @description Each field given is written, absent ones stay. `push: true` is the card's "Ja tak" (the client then asks for the OS or browser push permission as it does elsewhere), `push: false` its "Nej tak"; either answer removes the question for good. Answers with the new values.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateThetaNewsSettingsInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["ThetaNewsSettings"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/theta-news/audience": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Hvor mange en ny nyhed bliver sendt til.
+         * @description Site admins only. "Udgiv og send til N" (D13): the members who said yes to the push right now.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["ThetaNewsAudience"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/theta-news/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Slet en nyhed fra Theta.
+         * @description Site admins only (D4, D13). Deletes the post, its card everywhere, and a scheduled post's push. 204.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Ret overskrift, tidspunkt eller kommentarer på en nyhed.
+         * @description Site admins only (D4, D13). The body and pictures are edited through `PATCH /posts/{id}`. `publishAt` only while the post is scheduled (409 after it is out); a time in the past publishes it now. An edit never pushes again. Answers the card.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateThetaNewsInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["PostCard"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/posts/{id}/reaction": {
@@ -28462,7 +30859,7 @@ export interface paths {
         };
         /**
          * Gruppens egen chat.
-         * @description The chat's conversation id when it exists and the viewer has a seat in it (every active member does), whether the viewer may turn it on, and with `?count=true`, for an admin who may delete it, how many messages it holds.
+         * @description The chat's conversation id when it exists and the viewer is an active member of the group — seated or not: a member without a seat previews it, read-only, and joins with `POST /conversations/{id}/join`. `joined` says whether the viewer has a seat. Anybody else, a public group's outsiders included, gets `conversationId: null`. And whether the viewer may turn it on, and with `?count=true`, for an admin who may delete it, how many messages it holds.
          */
         get: {
             parameters: {
@@ -28593,7 +30990,7 @@ export interface paths {
         };
         /**
          * Slå gruppens chat til.
-         * @description Group admins who are members. Seats every active member; from then on a trigger on `memberships` keeps the seats equal to the members. Idempotent — a second call answers the chat that exists. `DELETE` deletes it again.
+         * @description Group admins who are members. Seats the admin who turned it on, and no other person (the group's bot, if it has one, is seated too: it cannot join by itself): the group's other active members preview it and join when they want to (`POST /conversations/{id}/join`), and a membership that ends takes its seat. Idempotent — a second call answers the chat that exists. `DELETE` deletes it again.
          */
         put: {
             parameters: {
@@ -36363,7 +38760,7 @@ export interface paths {
         };
         /**
          * Én samtale: deltagere, fælles grupper, læsestatus og rettigheder.
-         * @description `/details` IS FOLDED IN (§2.14): `sharedGroups` carries tenure. The legacy split existed because the thread polls at 1 Hz and tenure changes about once a year; in v1 the 1 Hz poll targets `/messages`, so the split was a cadence choice rather than two resources. NOT pollable, for the same reason. A non-participant gets 404, never 403, and platform staff are not exempt. A DECLINED participant still reads it, so a bookmarked URL does not 404; one who has LEFT gets 404.
+         * @description `/details` IS FOLDED IN (§2.14): `sharedGroups` carries tenure. The legacy split existed because the thread polls at 1 Hz and tenure changes about once a year; in v1 the 1 Hz poll targets `/messages`, so the split was a cadence choice rather than two resources. NOT pollable, for the same reason. A non-participant gets 404, never 403, and platform staff are not exempt. A DECLINED participant still reads it, so a bookmarked URL does not 404; one who has LEFT gets 404. A group's chat is also read by an active member of the group who has no seat in it: a PREVIEW (`preview: true`, `can.join` the only capability).
          */
         get: {
             parameters: {
@@ -36640,7 +39037,7 @@ export interface paths {
         };
         /**
          * Beskeder i samtalen — et stabilt udsnit, ikke 'de nyeste N'.
-         * @description §4.1's single biggest correctness win. Every arm is anchored on a message id the caller named: `?before=` pages toward OLDER, `?after=` toward NEWER, and `?cursor=` is the opaque form of both (`prevCursor` goes back, `nextCursor` goes forward). Only the first request of a session is unanchored, and it gets the newest `limit`. Rows come back ASCENDING by id in every arm. Consecutive polls overlap BY CONSTRUCTION — `?after=<last id I hold>` cannot skip a message however long the gap — which is what the legacy sliding window could not promise. `post_number` is gone entirely (§2.14, SQ 3). An UNACCEPTED conversation still serves its messages: withholding them is a presentation rule in the thread view, not an access rule.
+         * @description §4.1's single biggest correctness win. Every arm is anchored on a message id the caller named: `?before=` pages toward OLDER, `?after=` toward NEWER, and `?cursor=` is the opaque form of both (`prevCursor` goes back, `nextCursor` goes forward). Only the first request of a session is unanchored, and it gets the newest `limit`. Rows come back ASCENDING by id in every arm. Consecutive polls overlap BY CONSTRUCTION — `?after=<last id I hold>` cannot skip a message however long the gap — which is what the legacy sliding window could not promise. `post_number` is gone entirely (§2.14, SQ 3). An UNACCEPTED conversation still serves its messages: withholding them is a presentation rule in the thread view, not an access rule. A group's chat serves them to its PREVIEW too (an active member without a seat), with every message's `can` false.
          */
         get: {
             parameters: {
@@ -37657,7 +40054,150 @@ export interface paths {
         put?: never;
         /**
          * Forlad samtalen. Pladsen bliver stående.
-         * @description POST, NOT DELETE, and it answers with the conversation (§2.10 #93): leaving KEEPS THE SEAT — `leftAt` plus a system line — so the thread history stays attributable (quirk D11). Allowed even for the last participant; the conversation is simply orphaned. Afterwards every read of it 404s for you.
+         * @description POST, NOT DELETE, and it answers with the conversation (§2.10 #93): leaving KEEPS THE SEAT — `leftAt` plus a system line — so the thread history stays attributable (quirk D11). Allowed even for the last participant; the conversation is simply orphaned. Afterwards every read of it 404s for you. A GROUP'S CHAT IS LEFT DIFFERENTLY: the seat is deleted, silently (no system line, no notification), and the answer is the chat as you now see it — a preview, since you are still a member of the group — from which `POST /conversations/{id}/join` takes you back in.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["Conversation"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{id}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deltag i en gruppes chat.
+         * @description An active member of the chat's group takes a seat in it (drizzle/0193): accepted, not muted, and caught up — the read marker at the latest message, so joining a busy chat opens on nothing unread. Silent: no system line, no notification. Answers the conversation as the seat now sees it. Idempotent: a seat already there is answered as it is. 404 for anybody who can neither preview the chat nor already sits in it (a public group's outsiders included); 422 for a conversation that is not a group's chat. A suspended member may join, and still not write.
          */
         post: {
             parameters: {
@@ -54935,6 +57475,9 @@ export interface components {
         } | {
             /** @constant */
             type: "event_cover";
+        } | {
+            /** @constant */
+            type: "theta_news";
         };
         /** @description A point in Denmark, WGS84 degrees. */
         PointInput: {
@@ -55041,6 +57584,13 @@ export interface components {
             parentGroupId: EntityId<"group"> | null;
             /** @enum {string} */
             privacyLevel?: "public_group" | "private_group" | "secret_group";
+        };
+        VerifiedNamePickBodyInput: {
+            token?: string;
+            keep: number[];
+        };
+        AdminVerifiedNameBodyInput: {
+            legalName: string;
         };
         /** @enum {string} */
         LocaleInput: "da" | "en" | "kl";
@@ -55491,6 +58041,8 @@ export interface components {
             email: string;
             firstName: string;
             lastName: string;
+            /** @constant */
+            confirmedAdult?: true;
         };
         CreatePersonalInviteLinkBodyInput: {
             /** @default [] */
@@ -55516,6 +58068,7 @@ export interface components {
         };
         UpdateMembershipBodyInput: {
             isFavourite?: boolean;
+            hiddenFromFeed?: boolean;
             notifyOnFlags?: boolean;
             /** @constant */
             hasVisited?: true;
@@ -55547,6 +58100,32 @@ export interface components {
                     answer: string;
                 }[];
             }[];
+        };
+        UpdateThetaNewsSettingsInput: {
+            push?: boolean;
+            inFeed?: boolean;
+        };
+        ThetaNewsSeenInput: {
+            postId: EntityId<"post">;
+        };
+        CreateThetaNewsInput: {
+            headline: string;
+            bodyMarkdown: string;
+            attachments?: {
+                uploadId: EntityId<"upload">;
+                /** @description What the picture shows, for screen readers. Absent leaves it, null or blank clears it. Ignored for non-images. */
+                altText?: string | null;
+            }[];
+            /** Format: date-time */
+            publishAt?: string;
+            commentsClosed?: boolean;
+            dismissedLinkPreviewUrl?: string | null;
+        };
+        UpdateThetaNewsInput: {
+            headline?: string;
+            /** Format: date-time */
+            publishAt?: string;
+            commentsClosed?: boolean;
         };
         CreateFlagInput: {
             reason?: string | null;
@@ -55645,6 +58224,10 @@ export interface components {
         GrantThetaVerificationBodyInput: {
             cpr?: string;
             note?: string;
+            confirmedAdult?: boolean;
+        };
+        SupportActionBodyInput: {
+            note?: string;
         };
         LoginBodyInput: {
             login: string;
@@ -55684,6 +58267,8 @@ export interface components {
             firstName: string;
             lastName: string;
             password: string;
+            /** @constant */
+            confirmedAdult?: true;
             request?: string;
         };
         SignupCodeBodyInput: {
@@ -55699,6 +58284,8 @@ export interface components {
             lastName: string;
             password: string;
             inviteToken?: string | null;
+            /** @constant */
+            confirmedAdult?: true;
         };
         ActivationBodyInput: {
             token: string;
@@ -55724,12 +58311,18 @@ export interface components {
         IdentityVerificationBodyInput: {
             idToken: string;
         };
-        MitidTakeoverBodyInput: {
-            token: string;
+        VerifyIdentityBodyInput: {
+            idToken: string;
+            withName?: boolean;
         };
         MitidAppFlowCompleteBodyInput: {
             code: string;
             state: string;
+        };
+        VerifyIdentityAppFlowCompleteBodyInput: {
+            code: string;
+            state: string;
+            withName?: boolean;
         };
         GroupCreationRequestBodyInput: {
             firstName?: string;
@@ -55742,6 +58335,8 @@ export interface components {
              * @enum {string}
              */
             privacyLevel: "secret_group" | "private_group" | "public_group";
+            /** @constant */
+            confirmedAdult?: true;
         };
         GroupCreationCodeBodyInput: {
             email: string;
@@ -55872,6 +58467,8 @@ export interface components {
             email: string;
             firstName: string;
             lastName: string;
+            /** @constant */
+            confirmedAdult?: true;
             joinGroup?: boolean;
             note?: string | null;
         };
@@ -55933,6 +58530,9 @@ export interface components {
         } | {
             /** @constant */
             type: "event_cover";
+        } | {
+            /** @constant */
+            type: "theta_news";
         };
         ErrorField: {
             path: string;
@@ -55946,10 +58546,6 @@ export interface components {
             verifyLabel: string;
             signupLabel: string | null;
         };
-        ErrorTakeover: {
-            maskedEmail: string;
-            token: string;
-        };
         ErrorDetail: {
             /** @enum {string} */
             code: "badRequest" | "unknownParameter" | "cursorMismatch" | "scopeRequired" | "readOnlyField" | "unauthenticated" | "forbidden" | "membershipRequired" | "parentMembershipRequired" | "approvalRequired" | "verificationRequired" | "identityVerificationRequired" | "joinHeld" | "groupCreationHeld" | "userNotEligible" | "invalidCredentials" | "signupCodeWrong" | "signupCodeExpired" | "signupCodeTooManyTries" | "clientHeaderRequired" | "twoStepRequired" | "twoStepStepUpRequired" | "appUpdateRequired" | "notFound" | "conflict" | "alreadyMember" | "lastAdmin" | "audienceChangeRemovesMembers" | "shortcodeTaken" | "eventAtCapacity" | "callInProgress" | "alreadyInCall" | "callAlreadyAnswered" | "callFull" | "idempotencyKeyReused" | "linearIssueInFlight" | "cprAlreadyBound" | "appRefused" | "gone" | "callEnded" | "versionMismatch" | "payloadTooLarge" | "unsupportedMediaType" | "validationFailed" | "groupTooDeep" | "groupCycle" | "bodyEmpty" | "attachmentNotOwned" | "anonymousNotAllowed" | "pinOutsideDenmark" | "notOwned" | "integrationNotConfigured" | "nothingToTranscribe" | "noRecipientAddress" | "emailDisabled" | "linearUnavailable" | "mediaUnreadable" | "audioTranscodeFailed" | "transcriptionUnavailable" | "videoHostUnavailable" | "appUnavailable" | "dmUnavailable" | "searchTimedOut" | "placesUnavailable" | "rateLimited" | "internalError" | "notImplemented";
@@ -55957,7 +58553,6 @@ export interface components {
             fields: components["schemas"]["ErrorField"][] | null;
             retryAfter: number | null;
             provider?: components["schemas"]["ErrorProvider"];
-            takeover?: components["schemas"]["ErrorTakeover"];
             callId?: EntityId<"call">;
         };
         BodyInline: {
@@ -56228,6 +58823,7 @@ export interface components {
             /** @constant */
             isInherited?: true;
             isFavourite: boolean;
+            hiddenFromFeed?: boolean;
             showWelcome: boolean;
             suspendedUntil: string | null;
             suspensionReason: string | null;
@@ -56447,6 +59043,25 @@ export interface components {
             removedCount: number;
             actorRemoved: boolean;
         };
+        /** @enum {string} */
+        VerifiedNameSource: "mitid" | "theta";
+        VerifiedName: {
+            legalName: string;
+            source: components["schemas"]["VerifiedNameSource"];
+        };
+        VerifiedNameBadge: {
+            source: components["schemas"]["VerifiedNameSource"];
+        };
+        VerifiedNameOffer: {
+            token: string;
+            words: string[];
+            sameLegalName: boolean;
+        };
+        NameUndone: {
+            firstName: string | null;
+            lastName: string | null;
+            verifiedNameOff: boolean;
+        };
         VerificationPolicy: {
             requiredFrom: string | null;
             enforced: boolean;
@@ -56467,6 +59082,7 @@ export interface components {
             name: string | null;
             avatar: components["schemas"]["Avatar"];
             isBot: boolean;
+            nameVerified: boolean;
             isOrganisation?: boolean;
         };
         UserSearchResult: {
@@ -56474,6 +59090,7 @@ export interface components {
             name: string | null;
             avatar: components["schemas"]["Avatar"];
             isBot: boolean;
+            nameVerified: boolean;
             isOrganisation?: boolean;
             sharedGroups: {
                 groups: components["schemas"]["GroupSummary"][];
@@ -56504,6 +59121,8 @@ export interface components {
             name: string | null;
             firstName: string | null;
             lastName: string | null;
+            nameChangesLeft: number;
+            verifiedName: components["schemas"]["VerifiedName"] | null;
             email: string;
             hasPassword: boolean;
             avatar: components["schemas"]["Avatar"];
@@ -56521,6 +59140,7 @@ export interface components {
             groupActivity: string | null;
             verification: components["schemas"]["MeVerification"];
             staffLocked: ("enrol" | "verify") | null;
+            twoStepOffer: boolean;
             organisation?: {
                 id: EntityId<"organisation">;
                 officialName: string;
@@ -56574,6 +59194,7 @@ export interface components {
             createdAt: string | null;
             mitIdVerifiedAt: string | null;
             thetaVerifiedAt: string | null;
+            verifiedName: components["schemas"]["VerifiedNameBadge"] | null;
             verificationBadges?: components["schemas"]["VerificationBadge"][];
             postCount: number;
             commentCount: number;
@@ -56742,10 +59363,19 @@ export interface components {
             id: EntityId<"event">;
             groupless: boolean;
         };
+        ThetaNewsMeta: {
+            headline: string;
+            /** Format: date-time */
+            publishAt: string;
+            published: boolean;
+            commentsClosed: boolean;
+            canManage: boolean;
+        };
         PostCard: {
             id: EntityId<"post">;
             group: components["schemas"]["GroupSummary"];
             discussionEvent?: components["schemas"]["DiscussionEvent"];
+            thetaNews?: components["schemas"]["ThetaNewsMeta"];
             author: components["schemas"]["UserSummary"] | null;
             authorAffiliation: components["schemas"]["GroupSummary"] | null;
             authorBadge?: components["schemas"]["VerificationBadge"] | null;
@@ -56800,6 +59430,7 @@ export interface components {
             id: EntityId<"post">;
             group: components["schemas"]["GroupSummary"];
             discussionEvent?: components["schemas"]["DiscussionEvent"];
+            thetaNews?: components["schemas"]["ThetaNewsMeta"];
             author: components["schemas"]["UserSummary"] | null;
             authorAffiliation: components["schemas"]["GroupSummary"] | null;
             authorBadge?: components["schemas"]["VerificationBadge"] | null;
@@ -56978,6 +59609,7 @@ export interface components {
             rename: boolean;
             report: boolean;
             call: boolean;
+            join: boolean;
         };
         ActiveCall: {
             id: EntityId<"call">;
@@ -57078,6 +59710,7 @@ export interface components {
             hasUnseenActivity: boolean;
             lastReadMessageId: EntityId<"message"> | null;
             activeCall: components["schemas"]["ActiveCall"] | null;
+            preview: boolean;
             can: components["schemas"]["ConversationCapabilities"];
         };
         MessageSearchHit: {
@@ -57283,7 +59916,7 @@ export interface components {
             documentCount: number;
         };
         /** @enum {string} */
-        NotificationType: "unknown" | "reaction" | "membership_approved" | "membership_request" | "group_mention" | "reply" | "invite_accepted" | "event_created" | "event_reminder" | "event_updated" | "event_cancelled" | "event_rsvp" | "event_full" | "content_flagged" | "post_rejected" | "co_comment" | "direct_message" | "dm_report" | "post_created" | "group_comment" | "invite_received" | "media_failed" | "pending_approval" | "event_mention" | "invitee_joined" | "membership_suspended" | "membership_suspension_ended" | "app_notification" | "event_editor_added" | "event_attendance_requested" | "event_attendance_approved" | "event_attendance_declined" | "joined_via_sub_group" | "group_report_resolved" | "event_post" | "content_removed_by_theta" | "group_content_removed_by_theta" | "content_report_resolved" | "theta_message";
+        NotificationType: "unknown" | "reaction" | "membership_approved" | "membership_request" | "group_mention" | "reply" | "invite_accepted" | "event_created" | "event_reminder" | "event_updated" | "event_cancelled" | "event_rsvp" | "event_full" | "content_flagged" | "post_rejected" | "co_comment" | "direct_message" | "dm_report" | "post_created" | "group_comment" | "invite_received" | "media_failed" | "pending_approval" | "event_mention" | "invitee_joined" | "membership_suspended" | "membership_suspension_ended" | "app_notification" | "event_editor_added" | "event_attendance_requested" | "event_attendance_approved" | "event_attendance_declined" | "joined_via_sub_group" | "group_report_resolved" | "event_post" | "content_removed_by_theta" | "group_content_removed_by_theta" | "content_report_resolved" | "theta_message" | "group_chat_opt_in" | "theta_news";
         NotificationTemplate: {
             key: string;
             params: {
@@ -57652,6 +60285,7 @@ export interface components {
             id: EntityId<"post">;
             group: components["schemas"]["GroupSummary"];
             discussionEvent?: components["schemas"]["DiscussionEvent"];
+            thetaNews?: components["schemas"]["ThetaNewsMeta"];
             author: components["schemas"]["UserSummary"] | null;
             authorAffiliation: components["schemas"]["GroupSummary"] | null;
             authorBadge?: components["schemas"]["VerificationBadge"] | null;
@@ -57944,6 +60578,17 @@ export interface components {
             can: {
                 edit: boolean;
             };
+        };
+        ThetaNewsSettings: {
+            push: boolean | null;
+            inFeed: boolean;
+        };
+        ThetaNewsTop: {
+            post: components["schemas"]["PostCard"] | null;
+            askPush: boolean;
+        };
+        ThetaNewsAudience: {
+            pushCount: number;
         };
         LegacyIdResolution: {
             id: number;
@@ -58341,6 +60986,7 @@ export interface components {
         GroupChat: {
             conversationId: EntityId<"conversation"> | null;
             messageCount: number | null;
+            joined: boolean;
             can: {
                 create: boolean;
             };
@@ -58473,6 +61119,18 @@ export interface components {
                 recipientCount: number;
             } | null;
         };
+        /** @enum {string} */
+        SupportActionKind: "name_change" | "mitid_release";
+        AdminSupportAction: {
+            kind: components["schemas"]["SupportActionKind"];
+            note: string | null;
+            by: {
+                id: EntityId<"user">;
+                name: string;
+            } | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
         AdminUserVerification: {
             mitIdVerifiedAt: string | null;
             theta: {
@@ -58486,6 +61144,11 @@ export interface components {
                 hasCpr: boolean;
             } | null;
             request: components["schemas"]["VerificationRequest"] | null;
+            nameChangesLeft: number;
+            mitidBanned: boolean;
+            mitidReleasable: boolean;
+            supportLog: components["schemas"]["AdminSupportAction"][];
+            verifiedName: components["schemas"]["VerifiedName"] | null;
         };
         VerificationAnnouncement: {
             requiredFrom: string;
@@ -58550,6 +61213,7 @@ export interface components {
             /** Format: date-time */
             verifiedAt: string;
             completed: components["schemas"]["VerificationCompleted"];
+            nameOffer: components["schemas"]["VerifiedNameOffer"] | null;
         };
         MitidAppFlow: {
             authorizeUrl: string;
@@ -58601,6 +61265,16 @@ export interface components {
                 postCount: number;
                 commentCount: number;
                 eventCount: number;
+                groupCount: number;
+                dmMessageCount: number;
+                totals: {
+                    userCount: number;
+                    groupCount: number;
+                    postCount: number;
+                    commentCount: number;
+                    eventCount: number;
+                    dmMessageCount: number;
+                };
             }[];
             newUsers: {
                 user: components["schemas"]["UserSummary"];
@@ -58806,6 +61480,7 @@ export interface components {
             verifiedAt: string | null;
             mayEnrol: boolean;
             live: boolean;
+            setupProofRequired: boolean;
         };
         TotpEnrolment: {
             secret: string;

@@ -13,9 +13,10 @@ import { Drawer, useDrawerChoice } from "@/components/ui/Drawer";
 import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
 import { useCurrentUser } from "@/lib/hooks/useCurrentUser";
 import { useV1Group } from "@/lib/hooks/useGroupPage";
-import { useGrouplessEventId } from "@/lib/hooks/useGrouplessEvent";
+import { useHiddenGroup } from "@/lib/hooks/useGrouplessEvent";
 import { useMyGroups } from "@/lib/hooks/useMyGroups";
 import { sendAsMessageHref } from "@/lib/shareMessage";
+import { THETA_NEWS_PATH } from "@/lib/changelogCategories";
 import { usePageOrDialog } from "@/lib/hooks/usePageOrDialog";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/cPost";
@@ -77,10 +78,13 @@ function CommentIcon() {
  * What a post is shared as: its short address (OSO-883) — `/opslag/{id}`
  * redirects to the post's page in its group, so a shared link survives the
  * post moving group. An event discussion post keeps its event address, as the
- * short route only knows group pages.
+ * short route only knows group pages, and a "Nyheder fra Theta" post its
+ * blog's (`/om/nyheder/{id}`, OSO-2326), which never moves.
  */
 export function postSharePath(post: { id: number; permalink: string | null }): string {
-  return post.permalink?.startsWith("/begivenheder/") ? post.permalink : `/opslag/${post.id}`;
+  return post.permalink?.startsWith("/begivenheder/") || post.permalink?.startsWith("/om/nyheder/")
+    ? post.permalink
+    : `/opslag/${post.id}`;
 }
 
 /**
@@ -99,6 +103,12 @@ export function postIsPublic(group: Pick<Group, "privacyLevel">, isPublic: boole
  * hand a post to somebody new are not offered for one.
  */
 const isEventPost = (path: string) => path.startsWith("/begivenheder/");
+
+/**
+ * A "Nyheder fra Theta" post (OSO-2326) is everyone's to read, signed out
+ * too, so it is shared as a public post is. Its group is hidden and never read.
+ */
+const isThetaNewsPost = (path: string) => path.startsWith(`${THETA_NEWS_PATH}/`);
 
 /**
  * "Del i en gruppe" (OSO-929): the groups the viewer can post in, but the
@@ -168,11 +178,17 @@ function ShareEntries({
   const tEvents = useT(events);
   const { status, copy } = useCopyToClipboard();
   // The group page has this cached; on the feed it is one read when Del opens.
-  // Not the hidden host of a groupless event's discussion (OSO-1643): Del is the link there.
-  const { data: group } = useV1Group(useGrouplessEventId() == null ? groupSlug : "");
+  // Not the hidden host of a groupless event's discussion (OSO-1643), nor the
+  // blog's (OSO-2326): Del is the link there.
+  const { data: group } = useV1Group(useHiddenGroup() ? "" : groupSlug);
   // A signed-out reader of a public post has no group to post in.
   const { data: me } = useCurrentUser();
   const url = () => `${window.location.origin}${path}`;
+  const news = isThetaNewsPost(path);
+  // Undefined until the group is known, unless it needs no group to know. A
+  // Nyt post's `isPublic` is whether it is published: a scheduled one is
+  // shared with nobody yet.
+  const openToAll = news ? isPublic : group ? postIsPublic(group, isPublic) : undefined;
   return (
     <>
       {/* `keepOpen`: the row is its own receipt ("Link kopieret!"), as on the
@@ -184,11 +200,11 @@ function ShareEntries({
       </ActionMenuItem>
       {/* Only once the group is known: a post its readers cannot all see is
           shared nowhere new (`postIsPublic`). */}
-      {me && group && postIsPublic(group, isPublic) && !isEventPost(path) && (
+      {me && openToAll && !isEventPost(path) && (
         <ActionMenuItem onSelect={onShareToGroup}>{t.shareToGroup}</ActionMenuItem>
       )}
-      {me && group && !isEventPost(path) && (
-        <ActionMenuItem onSelect={() => onSendAsMessage(postIsPublic(group, isPublic) ? undefined : group)}>
+      {me && (news ? isPublic : group) && !isEventPost(path) && (
+        <ActionMenuItem onSelect={() => onSendAsMessage(openToAll || !group ? undefined : group)}>
           {t.sendAsMessage}
         </ActionMenuItem>
       )}
@@ -204,7 +220,7 @@ function ShareEntries({
       {/* Last, under all: it is about the link, whichever way it leaves. Only
           once the group is known not to be public — a public group's link
           opens for anyone. */}
-      {group && !postIsPublic(group, isPublic) && (
+      {group && openToAll === false && (
         <ActionMenuNote>
           <span className="text-xs">{tEvents.membersOnlyLink}</span>
         </ActionMenuNote>

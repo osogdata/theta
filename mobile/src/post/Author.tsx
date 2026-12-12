@@ -14,6 +14,7 @@ import { Ionicons } from "../ui/icons";
 import { AppLogo, ViaAppChip } from "./ViaAppChip";
 import { Chip } from "../ui/Chip";
 import anonymousAuthor from "../../../next-app/lib/i18n/messages/cAnonymousAuthor";
+import { NameBadge } from "../profile/MitidBadge";
 
 type ViaApp = NonNullable<CardPost["viaApp"]>;
 
@@ -64,8 +65,8 @@ export function AuthorAvatar({ anon, user, size, t, onPress, app }: { anon: bool
 }
 
 /**
- * The author's name, and the badges that sit on its line: AI (+ transcript),
- * affiliation, "via <app>". For an app writing as itself (`label.app`): its
+ * The author's name, and the badges that sit on its line: "Navn bekræftet",
+ * AI (+ transcript), affiliation, "via <app>". For an app writing as itself (`label.app`): its
  * name, not a link, read as "<kind> er skrevet af <app>", and no AI badge.
  */
 export function AuthorLine({
@@ -80,6 +81,7 @@ export function AuthorLine({
   viaApp,
   kind = "post",
   postAuthor = false,
+  badge,
 }: {
   label: ReturnType<typeof authorLabel>;
   author: UserSummary | null;
@@ -95,6 +97,8 @@ export function AuthorLine({
   kind?: "post" | "comment";
   /** OSO-1663: "Forfatter til opslaget", on an anonymous comment by the anonymous post's author. */
   postAuthor?: boolean;
+  /** OSO-2326 (D4): "Theta" beside a "Nyheder fra Theta" post's author, who writes as the team. */
+  badge?: string;
 }) {
   const tm = useT(m);
   const tan = useT(anonymousAuthor);
@@ -114,6 +118,8 @@ export function AuthorLine({
         {label.name}
         {label.revealed && <Text style={{ color: t.subtle, fontWeight: "400" }}> ({label.revealed})</Text>}
       </Text>
+      {/* "Navn bekræftet": a person writing under their own name, not anonymously and not an app as itself. */}
+      {author?.nameVerified && !label.app && !label.anon && <NameBadge size={Math.round(size * 0.95)} />}
       {author?.isBot && !label.app && (
         <>
           <View style={[styles.badge, { backgroundColor: t.primaryMuted }]} accessibilityLabel={tm.writtenByBot}>
@@ -143,6 +149,7 @@ export function AuthorLine({
         </Pressable>
       )}
       {postAuthor && <Chip label={tan.postAuthor} tone="primary" />}
+      {badge && <Chip label={badge} tone="primary" />}
       <ViaAppChip viaApp={viaApp} t={t} />
     </View>
   );

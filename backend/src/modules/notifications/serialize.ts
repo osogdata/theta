@@ -367,7 +367,12 @@ function serializeOne(
    * a named person, which is two people. `foldActors` applies the SAME rule to
    * the other members, which is the half that used to be missing.
    */
-  const otherActorCount = fold.otherPersonCount;
+  // Past the member cap the fold sees only the newest members; the page then
+  // counted the whole row (`exactPersonCounts`). Never fewer than the fold.
+  const otherActorCount =
+    group.personCount === undefined
+      ? fold.otherPersonCount
+      : Math.max(fold.otherPersonCount, group.personCount - 1);
   // Missing from the map means the account was deleted, or that this actor is
   // past `ACTOR_LOOKUP_HEAD`. Either way it still COUNTS as a distinct person
   // above — somebody did react — it just has no face here.
@@ -462,7 +467,7 @@ function appOf(
   notificationType: number,
   data: Record<string, unknown>,
 ): { name: string; logoUrl: string | null } | null {
-  if (notificationType === NOTIFICATION_TYPES.thetaMessage) {
+  if (notificationType === NOTIFICATION_TYPES.thetaMessage || notificationType === NOTIFICATION_TYPES.thetaNews) {
     return { name: THETA_NAME, logoUrl: appUrl(THETA_LOGO_PATH) };
   }
   if (notificationType !== NOTIFICATION_TYPES.appNotification) return null;

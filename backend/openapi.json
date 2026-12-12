@@ -174,6 +174,19 @@
               "type"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "theta_news"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
           }
         ]
       },
@@ -660,6 +673,44 @@
         },
         "required": [
           "parentGroupId"
+        ],
+        "additionalProperties": false
+      },
+      "VerifiedNamePickBodyInput": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "keep": {
+            "minItems": 2,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 50
+            }
+          }
+        },
+        "required": [
+          "keep"
+        ],
+        "additionalProperties": false
+      },
+      "AdminVerifiedNameBodyInput": {
+        "type": "object",
+        "properties": {
+          "legalName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "legalName"
         ],
         "additionalProperties": false
       },
@@ -1713,7 +1764,7 @@
             "properties": {
               "ids": {
                 "minItems": 1,
-                "maxItems": 100,
+                "maxItems": 104,
                 "type": "array",
                 "items": {
                   "type": "integer",
@@ -1778,7 +1829,7 @@
         "properties": {
           "ids": {
             "minItems": 1,
-            "maxItems": 100,
+            "maxItems": 104,
             "type": "array",
             "items": {
               "type": "integer",
@@ -1798,7 +1849,7 @@
         "properties": {
           "ids": {
             "minItems": 1,
-            "maxItems": 100,
+            "maxItems": 104,
             "type": "array",
             "items": {
               "type": "integer",
@@ -2901,6 +2952,10 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 255
+          },
+          "confirmedAdult": {
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [
@@ -2994,6 +3049,9 @@
         "type": "object",
         "properties": {
           "isFavourite": {
+            "type": "boolean"
+          },
+          "hiddenFromFeed": {
             "type": "boolean"
           },
           "notifyOnFlags": {
@@ -3154,6 +3212,119 @@
         "required": [
           "topics"
         ],
+        "additionalProperties": false
+      },
+      "UpdateThetaNewsSettingsInput": {
+        "type": "object",
+        "properties": {
+          "push": {
+            "type": "boolean"
+          },
+          "inFeed": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ThetaNewsSeenInput": {
+        "type": "object",
+        "properties": {
+          "postId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "x-theta-entity": "post"
+          }
+        },
+        "required": [
+          "postId"
+        ],
+        "additionalProperties": false
+      },
+      "CreateThetaNewsInput": {
+        "type": "object",
+        "properties": {
+          "headline": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "bodyMarkdown": {
+            "type": "string"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "uploadId": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991,
+                  "x-theta-entity": "upload"
+                },
+                "altText": {
+                  "description": "What the picture shows, for screen readers. Absent leaves it, null or blank clears it. Ignored for non-images.",
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 1000
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "uploadId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "publishAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "commentsClosed": {
+            "type": "boolean"
+          },
+          "dismissedLinkPreviewUrl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "headline",
+          "bodyMarkdown"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateThetaNewsInput": {
+        "type": "object",
+        "properties": {
+          "headline": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "publishAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "commentsClosed": {
+            "type": "boolean"
+          }
+        },
         "additionalProperties": false
       },
       "CreateFlagInput": {
@@ -3765,6 +3936,19 @@
           "note": {
             "type": "string",
             "maxLength": 1000
+          },
+          "confirmedAdult": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SupportActionBodyInput": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 1000
           }
         },
         "additionalProperties": false
@@ -3958,6 +4142,10 @@
             "minLength": 10,
             "maxLength": 200
           },
+          "confirmedAdult": {
+            "type": "boolean",
+            "const": true
+          },
           "request": {
             "type": "string",
             "minLength": 1,
@@ -4037,6 +4225,10 @@
                 "type": "null"
               }
             ]
+          },
+          "confirmedAdult": {
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [
@@ -4168,17 +4360,20 @@
         ],
         "additionalProperties": false
       },
-      "MitidTakeoverBodyInput": {
+      "VerifyIdentityBodyInput": {
         "type": "object",
         "properties": {
-          "token": {
+          "idToken": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 2048
+            "maxLength": 8192
+          },
+          "withName": {
+            "type": "boolean"
           }
         },
         "required": [
-          "token"
+          "idToken"
         ],
         "additionalProperties": false
       },
@@ -4194,6 +4389,29 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 256
+          }
+        },
+        "required": [
+          "code",
+          "state"
+        ],
+        "additionalProperties": false
+      },
+      "VerifyIdentityAppFlowCompleteBodyInput": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "state": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "withName": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -4241,6 +4459,10 @@
               "private_group",
               "public_group"
             ]
+          },
+          "confirmedAdult": {
+            "type": "boolean",
+            "const": true
           }
         },
         "required": [
@@ -4804,6 +5026,10 @@
             "minLength": 1,
             "maxLength": 255
           },
+          "confirmedAdult": {
+            "type": "boolean",
+            "const": true
+          },
           "joinGroup": {
             "type": "boolean"
           },
@@ -5076,6 +5302,19 @@
               "type"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "theta_news"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
           }
         ]
       },
@@ -5199,22 +5438,6 @@
         ],
         "additionalProperties": false
       },
-      "ErrorTakeover": {
-        "type": "object",
-        "properties": {
-          "maskedEmail": {
-            "type": "string"
-          },
-          "token": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "maskedEmail",
-          "token"
-        ],
-        "additionalProperties": false
-      },
       "ErrorDetail": {
         "type": "object",
         "properties": {
@@ -5321,9 +5544,6 @@
           },
           "provider": {
             "$ref": "#/components/schemas/ErrorProvider"
-          },
-          "takeover": {
-            "$ref": "#/components/schemas/ErrorTakeover"
           },
           "callId": {
             "type": "integer",
@@ -6635,6 +6855,9 @@
             "const": true
           },
           "isFavourite": {
+            "type": "boolean"
+          },
+          "hiddenFromFeed": {
             "type": "boolean"
           },
           "showWelcome": {
@@ -7998,6 +8221,98 @@
         ],
         "additionalProperties": false
       },
+      "VerifiedNameSource": {
+        "type": "string",
+        "enum": [
+          "mitid",
+          "theta"
+        ]
+      },
+      "VerifiedName": {
+        "type": "object",
+        "properties": {
+          "legalName": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/VerifiedNameSource"
+          }
+        },
+        "required": [
+          "legalName",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "VerifiedNameBadge": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/VerifiedNameSource"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "VerifiedNameOffer": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sameLegalName": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "token",
+          "words",
+          "sameLegalName"
+        ],
+        "additionalProperties": false
+      },
+      "NameUndone": {
+        "type": "object",
+        "properties": {
+          "firstName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verifiedNameOff": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "firstName",
+          "lastName",
+          "verifiedNameOff"
+        ],
+        "additionalProperties": false
+      },
       "VerificationPolicy": {
         "type": "object",
         "properties": {
@@ -8110,6 +8425,9 @@
           "isBot": {
             "type": "boolean"
           },
+          "nameVerified": {
+            "type": "boolean"
+          },
           "isOrganisation": {
             "type": "boolean"
           }
@@ -8118,7 +8436,8 @@
           "id",
           "name",
           "avatar",
-          "isBot"
+          "isBot",
+          "nameVerified"
         ],
         "additionalProperties": false
       },
@@ -8145,6 +8464,9 @@
             "$ref": "#/components/schemas/Avatar"
           },
           "isBot": {
+            "type": "boolean"
+          },
+          "nameVerified": {
             "type": "boolean"
           },
           "isOrganisation": {
@@ -8185,6 +8507,7 @@
           "name",
           "avatar",
           "isBot",
+          "nameVerified",
           "sharedGroups"
         ],
         "additionalProperties": false
@@ -8312,6 +8635,21 @@
               }
             ]
           },
+          "nameChangesLeft": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "verifiedName": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VerifiedName"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "email": {
             "type": "string"
           },
@@ -8422,6 +8760,9 @@
               }
             ]
           },
+          "twoStepOffer": {
+            "type": "boolean"
+          },
           "organisation": {
             "anyOf": [
               {
@@ -8473,6 +8814,8 @@
           "name",
           "firstName",
           "lastName",
+          "nameChangesLeft",
+          "verifiedName",
           "email",
           "hasPassword",
           "avatar",
@@ -8489,7 +8832,8 @@
           "welcome",
           "groupActivity",
           "verification",
-          "staffLocked"
+          "staffLocked",
+          "twoStepOffer"
         ],
         "additionalProperties": false
       },
@@ -8769,6 +9113,16 @@
               }
             ]
           },
+          "verifiedName": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VerifiedNameBadge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "verificationBadges": {
             "type": "array",
             "items": {
@@ -8848,6 +9202,7 @@
           "createdAt",
           "mitIdVerifiedAt",
           "thetaVerifiedAt",
+          "verifiedName",
           "postCount",
           "commentCount",
           "groups",
@@ -9819,6 +10174,36 @@
         ],
         "additionalProperties": false
       },
+      "ThetaNewsMeta": {
+        "type": "object",
+        "properties": {
+          "headline": {
+            "type": "string"
+          },
+          "publishAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "published": {
+            "type": "boolean"
+          },
+          "commentsClosed": {
+            "type": "boolean"
+          },
+          "canManage": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "headline",
+          "publishAt",
+          "published",
+          "commentsClosed",
+          "canManage"
+        ],
+        "additionalProperties": false
+      },
       "PostCard": {
         "type": "object",
         "properties": {
@@ -9833,6 +10218,9 @@
           },
           "discussionEvent": {
             "$ref": "#/components/schemas/DiscussionEvent"
+          },
+          "thetaNews": {
+            "$ref": "#/components/schemas/ThetaNewsMeta"
           },
           "author": {
             "anyOf": [
@@ -10184,6 +10572,9 @@
           },
           "discussionEvent": {
             "$ref": "#/components/schemas/DiscussionEvent"
+          },
+          "thetaNews": {
+            "$ref": "#/components/schemas/ThetaNewsMeta"
           },
           "author": {
             "anyOf": [
@@ -11270,6 +11661,9 @@
           },
           "call": {
             "type": "boolean"
+          },
+          "join": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -11285,7 +11679,8 @@
           "removeParticipants",
           "rename",
           "report",
-          "call"
+          "call",
+          "join"
         ],
         "additionalProperties": false
       },
@@ -11904,6 +12299,9 @@
               }
             ]
           },
+          "preview": {
+            "type": "boolean"
+          },
           "can": {
             "$ref": "#/components/schemas/ConversationCapabilities"
           }
@@ -11933,6 +12331,7 @@
           "hasUnseenActivity",
           "lastReadMessageId",
           "activeCall",
+          "preview",
           "can"
         ],
         "additionalProperties": false
@@ -13214,7 +13613,9 @@
           "content_removed_by_theta",
           "group_content_removed_by_theta",
           "content_report_resolved",
-          "theta_message"
+          "theta_message",
+          "group_chat_opt_in",
+          "theta_news"
         ],
         "x-theta-open-enum": true
       },
@@ -15364,6 +15765,9 @@
           "discussionEvent": {
             "$ref": "#/components/schemas/DiscussionEvent"
           },
+          "thetaNews": {
+            "$ref": "#/components/schemas/ThetaNewsMeta"
+          },
           "author": {
             "anyOf": [
               {
@@ -17137,6 +17541,66 @@
         "required": [
           "topics",
           "can"
+        ],
+        "additionalProperties": false
+      },
+      "ThetaNewsSettings": {
+        "type": "object",
+        "properties": {
+          "push": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inFeed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "push",
+          "inFeed"
+        ],
+        "additionalProperties": false
+      },
+      "ThetaNewsTop": {
+        "type": "object",
+        "properties": {
+          "post": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PostCard"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "askPush": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "post",
+          "askPush"
+        ],
+        "additionalProperties": false
+      },
+      "ThetaNewsAudience": {
+        "type": "object",
+        "properties": {
+          "pushCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "pushCount"
         ],
         "additionalProperties": false
       },
@@ -19505,6 +19969,9 @@
               }
             ]
           },
+          "joined": {
+            "type": "boolean"
+          },
           "can": {
             "type": "object",
             "properties": {
@@ -19521,6 +19988,7 @@
         "required": [
           "conversationId",
           "messageCount",
+          "joined",
           "can"
         ],
         "additionalProperties": false
@@ -20214,6 +20682,69 @@
         ],
         "additionalProperties": false
       },
+      "SupportActionKind": {
+        "type": "string",
+        "enum": [
+          "name_change",
+          "mitid_release"
+        ]
+      },
+      "AdminSupportAction": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SupportActionKind"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "by": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991,
+                    "x-theta-entity": "user"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          }
+        },
+        "required": [
+          "kind",
+          "note",
+          "by",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
       "AdminUserVerification": {
         "type": "object",
         "properties": {
@@ -20301,12 +20832,44 @@
                 "type": "null"
               }
             ]
+          },
+          "nameChangesLeft": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "mitidBanned": {
+            "type": "boolean"
+          },
+          "mitidReleasable": {
+            "type": "boolean"
+          },
+          "supportLog": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminSupportAction"
+            }
+          },
+          "verifiedName": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VerifiedName"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "mitIdVerifiedAt",
           "theta",
-          "request"
+          "request",
+          "nameChangesLeft",
+          "mitidBanned",
+          "mitidReleasable",
+          "supportLog",
+          "verifiedName"
         ],
         "additionalProperties": false
       },
@@ -20584,11 +21147,22 @@
           },
           "completed": {
             "$ref": "#/components/schemas/VerificationCompleted"
+          },
+          "nameOffer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VerifiedNameOffer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "verifiedAt",
-          "completed"
+          "completed",
+          "nameOffer"
         ],
         "additionalProperties": false
       },
@@ -20821,6 +21395,60 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 9007199254740991
+                },
+                "groupCount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "dmMessageCount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "totals": {
+                  "type": "object",
+                  "properties": {
+                    "userCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "groupCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "postCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "commentCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "eventCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "dmMessageCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "userCount",
+                    "groupCount",
+                    "postCount",
+                    "commentCount",
+                    "eventCount",
+                    "dmMessageCount"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -20828,7 +21456,10 @@
                 "userCount",
                 "postCount",
                 "commentCount",
-                "eventCount"
+                "eventCount",
+                "groupCount",
+                "dmMessageCount",
+                "totals"
               ],
               "additionalProperties": false
             }
@@ -22021,6 +22652,9 @@
           },
           "live": {
             "type": "boolean"
+          },
+          "setupProofRequired": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -22031,7 +22665,8 @@
           "recoveryCodesLeft",
           "verifiedAt",
           "mayEnrol",
-          "live"
+          "live",
+          "setupProofRequired"
         ],
         "additionalProperties": false
       },
@@ -27673,7 +28308,7 @@
       },
       "patch": {
         "summary": "Ret din egen profil og dit profilbillede.",
-        "description": "MERGES the avatar (§2.1 #10) and the profile (§2.2 #13) into ONE partial update — §2.14 deletes `avatar/pick.json` in favour of it. §1.7: a key that is absent is untouched, `null` clears. The answer is the full `Me` document, so the settings screens splice instead of refetching. Editing SOMEBODY ELSE'S profile has no route at all: the legacy platform-admin path is deliberately not replaced.",
+        "description": "MERGES the avatar (§2.1 #10) and the profile (§2.2 #13) into ONE partial update — §2.14 deletes `avatar/pick.json` in favour of it. §1.7: a key that is absent is untouched, `null` clears. The answer is the full `Me` document, so the settings screens splice instead of refetching. Editing SOMEBODY ELSE'S profile has no route at all: the legacy platform-admin path is deliberately not replaced. Changing a name the account already had spends its one free name change (`Me.nameChangesLeft`, drizzle/0201; `422` with none left) and mails the account a link that undoes the change and gives it back (`POST /name-changes/undo`); naming an unnamed account does neither.",
         "requestBody": {
           "required": true,
           "content": {
@@ -29296,7 +29931,7 @@
     "/me/two-step": {
       "get": {
         "summary": "Min totrinsbekræftelse.",
-        "description": "Whether two-step is on, how this session stands (`pending`: it has not passed it, and only the two-step routes answer), the methods the two-step screen may offer, and, once passed, the factors and how many recovery codes are left. Answers a pending session, with the methods only.",
+        "description": "Whether two-step is on, how this session stands (`pending`: it has not passed it, and only the two-step routes answer), the methods the two-step screen may offer, and, once passed, the factors and how many recovery codes are left. Answers a pending session, with the methods only. A first factor waiting for `POST /me/two-step/activate` is not listed and does not make it `enabled`.",
         "x-theta-visibility": "authenticated",
         "x-theta-tier": "stable",
         "x-theta-two-step-pending": "allowed",
@@ -29567,7 +30202,7 @@
     "/me/two-step/totp": {
       "post": {
         "summary": "Start opsætning af en godkendelsesapp.",
-        "description": "A fresh secret, as base32 and as an `otpauth://` URI for the QR code, and an `enrolment` token to send back with the first code to `POST /me/two-step/totp/confirm` within 15 minutes. Nothing is stored yet. `409 conflict` when the account already has an authenticator app; `429` past 10 starts in 15 minutes; `403 twoStepStepUpRequired` when two-step is on and this session has not passed it in 15 minutes; `403 forbidden` before `THETA_TWO_STEP_FROM` for anyone but staff.",
+        "description": "A fresh secret, as base32 and as an `otpauth://` URI for the QR code, and an `enrolment` token to send back with the first code to `POST /me/two-step/totp/confirm` within 15 minutes. Nothing is stored yet; while two-step is off, a setup left unfinished (its waiting factor and codes) is dropped. `409 conflict` when the account already has an authenticator app; `429` past 10 starts in 15 minutes; `403 twoStepStepUpRequired` when two-step is on and this session has not passed it in 15 minutes; `403 forbidden` before `THETA_TWO_STEP_FROM` for anyone but staff.",
         "x-theta-visibility": "authenticated",
         "x-theta-tier": "stable",
         "x-theta-unverified": "allowed",
@@ -29711,7 +30346,7 @@
     "/me/two-step/totp/confirm": {
       "post": {
         "summary": "Gem godkendelsesappen med den første kode.",
-        "description": "Checks `code` against the secret in `enrolment` and stores the app. The FIRST factor turns two-step on: it needs the account's proof (`currentPassword`, or `emailCode` for an account with no password), answers the ten recovery codes (shown once), and every other session of the account becomes pending (not signed out). A factor added while two-step is on needs a step-up instead. This session counts as verified either way. A wrong code or an expired setup is a `422`. Mails the account.",
+        "description": "Checks `code` against the secret in `enrolment` and stores the app. The FIRST factor is stored WAITING and answers the ten recovery codes (shown once); two-step comes on only with `POST /me/two-step/activate` from this session (nothing is mailed or changed before). It needs the account's proof (`currentPassword`, or `emailCode` for an account with no password) when `GET /me/two-step` says `setupProofRequired`, and none (`{}`) otherwise; an accepted proof covers this session's setup calls for 15 minutes. A factor added while two-step is on is active at once, needs a step-up instead, counts this session as verified and mails the account. A wrong code or an expired setup is a `422`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -29865,7 +30500,7 @@
     "/me/two-step/passkeys/options": {
       "post": {
         "summary": "Start oprettelse af en adgangsnøgle.",
-        "description": "The WebAuthn creation options for `navigator.credentials.create()`: a discoverable credential with user verification, the account's own passkeys excluded. The challenge is good once, for five minutes, from this session. Then `POST /me/two-step/passkeys`. THE ACCOUNT'S PROOF IS ASKED HERE, before the device makes a passkey: when this would turn two-step on, `currentPassword` (or `emailCode` for an account with no password, spent here), each a field-level `422` when wrong. While two-step is on: `403 twoStepStepUpRequired` when this session has not passed it in 15 minutes, and the body is `{}`. `403 forbidden` before `THETA_TWO_STEP_FROM` for anyone but staff. Rate limited per account (`429`).",
+        "description": "The WebAuthn creation options for `navigator.credentials.create()`: a discoverable credential with user verification, the account's own passkeys excluded. The challenge is good once, for five minutes, from this session. Then `POST /me/two-step/passkeys`. THE ACCOUNT'S PROOF IS ASKED HERE, before the device makes a passkey: for a first factor while `GET /me/two-step` says `setupProofRequired`, `currentPassword` (or `emailCode` for an account with no password, spent here), each a field-level `422` when wrong; on a session signed in, or proven here or at the confirm, within 15 minutes the body is `{}`. An accepted proof covers this session's setup calls for 15 minutes. A first factor drops a setup left unfinished. While two-step is on: `403 twoStepStepUpRequired` when this session has not passed it in 15 minutes, and the body is `{}`. `403 forbidden` before `THETA_TWO_STEP_FROM` for anyone but staff. Rate limited per account (`429`).",
         "requestBody": {
           "required": true,
           "content": {
@@ -30019,7 +30654,7 @@
     "/me/two-step/passkeys": {
       "post": {
         "summary": "Gem en adgangsnøgle.",
-        "description": "Verifies the new credential against the challenge from `POST /me/two-step/passkeys/options` (spent either way) and stores it with `name`. The FIRST factor turns two-step on: only with a challenge whose options took the account's proof; it answers the ten recovery codes and makes every other session pending. A factor added while two-step is on needs a step-up. This session counts as verified. A credential that does not verify, or a challenge that does not fit, is a `422` on `credential`; one already registered is `409 conflict`. Mails the account.",
+        "description": "Verifies the new credential against the challenge from `POST /me/two-step/passkeys/options` (spent either way) and stores it with `name`. The FIRST factor (only with a challenge asked while two-step was off) is stored WAITING, as the authenticator app's: it answers the ten recovery codes and two-step comes on with `POST /me/two-step/activate`. A factor added while two-step is on is active at once, needs a step-up and counts this session as verified. A credential that does not verify, or a challenge that does not fit, is a `422` on `credential`; one already registered is `409 conflict`. Mails the account.",
         "requestBody": {
           "required": true,
           "content": {
@@ -30054,6 +30689,278 @@
                   ],
                   "additionalProperties": false
                 }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/two-step/activate": {
+      "post": {
+        "summary": "Slå totrinsbekræftelse til.",
+        "description": "The setup's last step, once the recovery codes are saved: the first factor THIS session stored waiting (`POST /me/two-step/totp/confirm`, `POST /me/two-step/passkeys`) becomes active. Two-step is on: this session counts as verified (it just proved the factor), every other session of the account becomes pending (not signed out), and the account is mailed. `409 conflict` when this session has no waiting factor (never made here, replaced by a newer setup, or made more than 15 minutes ago, which is then dropped with its codes: start again), or when two-step is already on. Answers `GET /me/two-step`.",
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "x-theta-unverified": "allowed",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TwoStep"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/two-step/offer/dismiss": {
+      "post": {
+        "summary": "Ikke nu til totrinsbekræftelse.",
+        "description": "\"Ikke nu\" (\"Spring over\" in the welcome) on the offer after sign-in (`Me.twoStepOffer`): it is shown again 30 days later, and never after the second time. Counted only while the offer is showing, so the web and the app both answering one sign-in count once. 204.",
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "responses": {
+          "204": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },
@@ -33058,7 +33965,7 @@
     "/registrations": {
       "post": {
         "summary": "Opret en konto med en invitation.",
-        "description": "Invite-only, which is the observed production state (quirk A2). Every refusal — no token, unknown token, spent token, a token for another address — is the SAME 403 with the same sentence, and the password is hashed before any of them is evaluated so they take the same time. The account is created ACTIVE and signed in immediately: the only way to reach this endpoint is with an invitation an admin sent to that exact address, so the address is already proven and a confirmation email would confirm nothing. THE INVITE IS APPLIED IN THE SAME TRANSACTION as the account (quirk A4: the plugin wrapped it in `rescue StandardError` and logged a warning, so a failure produced an account that had accepted an invitation into a group it was not a member of, and told the user everything went fine).",
+        "description": "Invite-only, which is the observed production state (quirk A2). Every refusal — no token, unknown token, spent token, a token for another address — is the SAME 403 with the same sentence, and the password is hashed before any of them is evaluated so they take the same time. With the token from the invitation MAIL the account is created ACTIVE and signed in immediately: the mail went to that exact address, so the address is already proven and a confirmation email would confirm nothing. With the token an admin copied (`POST /invites/{id}/link`, OSO-2228) it is not: the account is created INACTIVE and without the password, `session` is null, `requiresActivation` is true, and the activation mail sets the password and takes up the invitation. THE INVITE IS APPLIED IN THE SAME TRANSACTION as the account (quirk A4: the plugin wrapped it in `rescue StandardError` and logged a warning, so a failure produced an account that had accepted an invitation into a group it was not a member of, and told the user everything went fine).",
         "requestBody": {
           "required": true,
           "content": {
@@ -33212,7 +34119,7 @@
     "/registrations/activate": {
       "post": {
         "summary": "Aktivér en konto med et aktiveringslink.",
-        "description": "Confirms a `signup`-scoped email token, activates the account and signs it in — the activation page redirects straight to the feed and would land on a login wall otherwise. The token is in the BODY, not the path (§2.1). An unknown, spent or expired token is the same `410`. The token is minted by the open-link signup (OSO-409) and by its resend; an invited account is created active and gets none. `password` is REQUIRED for an account that has none — the open-link signup (OSO-409) creates one that way on purpose — and IGNORED for one that does; the check happens BEFORE the token is spent, so a refusal does not burn the link.",
+        "description": "Confirms a `signup`-scoped email token, activates the account and signs it in — the activation page redirects straight to the feed and would land on a login wall otherwise. The token is in the BODY, not the path (§2.1). An unknown, spent or expired token is the same `410`. The token is minted by the open-link signup (OSO-409) and by its resend, and by a signup through a copied invitation link (OSO-2228); a signup from the invitation mail is active and gets none. `password` is REQUIRED for an account that has none — the open-link signup (OSO-409) creates one that way on purpose — and IGNORED for one that does; the check happens BEFORE the token is spent, so a refusal does not burn the link.",
         "requestBody": {
           "required": true,
           "content": {
@@ -33674,13 +34581,13 @@
     "/me/identity-verification": {
       "post": {
         "summary": "Bekræft din identitet med MitID.",
-        "description": "Verifies an RS256 id token against the broker's JWKS (src/modules/auth/jwt.ts: `alg` comes from OUR list and never from the token, the issuer is exact, the audience must contain our client id). THE CPR IS NEVER STORED — what is stored is HMAC-SHA256(secret, sub), so the uniqueness constraint that stops one identity backing two accounts works without the service ever holding the identifier. An identity already bound to SOMEBODY ELSE is `409 cprAlreadyBound`; re-verifying an identity already bound to YOU succeeds, because a phone retrying a request it never saw the answer to must not be told it failed. D5 killed the machine-code error body the legacy endpoint had (quirk A5) — every endpoint has codes now.",
+        "description": "Verifies an RS256 id token against the broker's JWKS (src/modules/auth/jwt.ts: `alg` comes from OUR list and never from the token, the issuer is exact, the audience must contain our client id). THE CPR IS NEVER STORED — what is stored is HMAC-SHA256(secret, sub), so the uniqueness constraint that stops one identity backing two accounts works without the service ever holding the identifier. An identity already bound to SOMEBODY ELSE, or kept for an account that deleted itself in the last 30 days, is `409 cprAlreadyBound`: a MitID never moves between accounts (drizzle/0201), only support frees one. re-verifying an identity already bound to YOU succeeds, because a phone retrying a request it never saw the answer to must not be told it failed. D5 killed the machine-code error body the legacy endpoint had (quirk A5) — every endpoint has codes now. With `withName` (\"Verificér med navn\"), the same token's `name` comes back as `nameOffer` for `PUT /me/verified-name`, so one MitID does both; nothing of it is stored here.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/IdentityVerificationBodyInput"
+                "$ref": "#/components/schemas/VerifyIdentityBodyInput"
               }
             }
           }
@@ -33709,133 +34616,6 @@
                   ],
                   "additionalProperties": false
                 }
-              }
-            }
-          },
-          "400": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "summary": "Fjern din MitID-verificering.",
-        "description": "Clears `verified_at`, the CPR HMAC and the MitID uuid on the CALLER'S OWN profile, which releases the identity so it can be verified again — here or on another account. There is no admin variant (OSO-566): one account may only ever unbind itself. Idempotent — an account that was never verified gets the same 204, because 'this identity is not bound to me' is the state the caller asked for either way.",
-        "x-theta-visibility": "authenticated",
-        "x-theta-tier": "stable",
-        "x-theta-unverified": "allowed",
-        "responses": {
-          "204": {
-            "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {}
               }
             }
           },
@@ -34105,7 +34885,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MitidAppFlowCompleteBodyInput"
+                "$ref": "#/components/schemas/VerifyIdentityAppFlowCompleteBodyInput"
               }
             }
           }
@@ -34250,23 +35030,22 @@
         }
       }
     },
-    "/me/identity-verification/takeover": {
+    "/me/verified-name/mitid": {
       "post": {
-        "summary": "Flyt din MitID-verificering til denne konto.",
-        "description": "OSO-1606. Redeems the `takeover.token` a `409 cprAlreadyBound` from the two MitID routes carried: the caller proved, minutes ago, that they hold the MitID that verifies another account. That account loses its verification and is mailed about it; the caller's is verified, exactly as `POST /me/identity-verification` leaves it. A token that is not ours, is another account's or is older than ten minutes is `422 validationFailed`. `409 cprAlreadyBound`, with no offer, when the identity has moved to a third account since, or the account that holds it is suspended.",
+        "summary": "Hent dit navn fra MitID til Bekræftet navn.",
+        "description": "Verifies the id token as `POST /me/identity-verification` does, and requires that it is the identity THIS account is verified with. Answers the words of MitID's `name` and a sealed ten-minute token carrying it for `PUT /me/verified-name`. Also while the confirmed name is on (\"Har du skiftet navn?\"): `sameLegalName` says whether MitID's name is the one it already stands on. Nothing is stored here.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MitidTakeoverBodyInput"
+                "$ref": "#/components/schemas/IdentityVerificationBodyInput"
               }
             }
           }
         },
         "x-theta-visibility": "authenticated",
         "x-theta-tier": "stable",
-        "x-theta-unverified": "allowed",
         "responses": {
           "201": {
             "description": "Default Response",
@@ -34276,7 +35055,594 @@
                   "type": "object",
                   "properties": {
                     "data": {
-                      "$ref": "#/components/schemas/IdentityVerification"
+                      "$ref": "#/components/schemas/VerifiedNameOffer"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/verified-name/app-flow/complete": {
+      "post": {
+        "summary": "Hent dit navn fra MitID til Bekræftet navn, fra appen.",
+        "description": "The app's variant of `POST /me/verified-name/mitid`: the flow is started by `POST /me/identity-verification/app-flow`, and the code and state come back here instead of to its `/complete`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MitidAppFlowCompleteBodyInput"
+              }
+            }
+          }
+        },
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/VerifiedNameOffer"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/verified-name": {
+      "put": {
+        "summary": "Slå Bekræftet navn til, eller vis andre dele af dit navn.",
+        "description": "With `token` (from an offer): turns the confirmed name on, free. While it is on, a `token` whose legal name is NEW (MitID shows another name than the one it stands on, `sameLegalName: false`) puts that name under it and shows the picked words, also free; a `token` with the same legal name is a re-pick. Without `token`: shows other words of the legal name already on. A re-pick that changes the shown name spends the account's free name change (`Me.nameChangesLeft`, drizzle/0201; `422` with none left) and mails a link that undoes it (`POST /name-changes/undo`). `keep` lists the words shown, at least two, in the name's order; the last is the last name.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifiedNamePickBodyInput"
+              }
+            }
+          }
+        },
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/VerifiedName"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Slå Bekræftet navn fra.",
+        "description": "Deletes the legal name; the shown name stays as it is and becomes free text again. Free: no name change is spent (drizzle/0201). The account is mailed a link that undoes it (`POST /name-changes/undo`). Idempotent: turning off what is off changes and mails nothing.",
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "x-theta-unverified": "allowed",
+        "responses": {
+          "204": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/name-changes/undo": {
+      "post": {
+        "summary": "Fortryd et navneskift med linket fra mailen.",
+        "description": "Spends the link a name change mails the account (drizzle/0200), puts the name back as it was before the change, and gives the free name change back (drizzle/0201), never more than the account had before it. EVERY SESSION OF THE ACCOUNT IS SIGNED OUT: whoever made the change at an open browser is likely still signed in there, and the person pressing may not be signed in at all. Undoing a turned-off confirmed name puts the words back but not the confirmed name (`verifiedNameOff`): its legal name is not kept while it is off. While the confirmed name is on, only words of it can be put back: another name is `409 conflict`. The token is in the BODY and the page sends it only on a press, so a mail scanner opening the link spends nothing. Only the newest name change's link works; an unknown, spent or expired one is the same `410`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginLinkRedeemBodyInput"
+              }
+            }
+          }
+        },
+        "x-theta-visibility": "public",
+        "x-theta-tier": "stable",
+        "x-theta-unverified": "allowed",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/NameUndone"
                     },
                     "meta": {
                       "$ref": "#/components/schemas/ResponseMeta"
@@ -35418,7 +36784,7 @@
     "/admin/users/{id}/theta-verification": {
       "put": {
         "summary": "Giv en bruger \"Verificeret af Theta\".",
-        "description": "Site admins only (OSO-1577). `cpr`: the CPR number read off the person's photo ID in the meeting; an HMAC of it is stored, never the number, and a number that already verifies ANOTHER account is `409 cprAlreadyBound`, naming that account. Without `cpr`, a `note` is required and says why (a test account, an App Store review account, somebody with no Danish CPR). Either way the grant records who gave it and when, never expires, and closes the person's open request. What was kept for them (joins, launch-page groups) is run at once. `409 conflict` when they already hold a grant; `422 integrationNotConfigured` for a `cpr` on a deployment without `THETA_VERIFICATION_CPR_HMAC_SECRET`. Answers the person's verification as `GET /admin/users/lookup` shows it.",
+        "description": "Site admins only (OSO-1577). `cpr`: the CPR number read off the person's photo ID in the meeting; an HMAC of it is stored, never the number, and a number that already verifies ANOTHER account is `409 cprAlreadyBound`, naming that account. Without `cpr`, a `note` is required and says why (a test account, an App Store review account, somebody with no Danish CPR). Theta is 18+: an under-18 CPR is `422`, and without a CPR that holds a birthdate `confirmedAdult` must be true. Either way the grant records who gave it and when, never expires, and closes the person's open request. What was kept for them (joins, launch-page groups) is run at once. `409 conflict` when they already hold a grant; `422 integrationNotConfigured` for a `cpr` on a deployment without `THETA_VERIFICATION_CPR_HMAC_SECRET`. Answers the person's verification as `GET /admin/users/lookup` shows it.",
         "requestBody": {
           "required": true,
           "content": {
@@ -35600,6 +36966,504 @@
         "x-theta-visibility": "staff",
         "x-theta-tier": "internal",
         "x-theta-unverified": "allowed",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AdminUserVerification"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/users/{id}/name-changes": {
+      "post": {
+        "summary": "Giv en bruger et ekstra navneskift.",
+        "description": "Site admins only (drizzle/0201). Each account may change a name it already has once, for free (`Me.nameChangesLeft`); this gives one more. `note` (optional) says why and is kept with who did it, in the person card's `supportLog`. Answers the person's verification as `GET /admin/users/lookup` shows it.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportActionBodyInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "User id"
+          }
+        ],
+        "x-theta-visibility": "staff",
+        "x-theta-tier": "internal",
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AdminUserVerification"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/users/{id}/mitid-release": {
+      "post": {
+        "summary": "Frigiv en brugers MitID, så det kan bruges på en anden konto.",
+        "description": "Site admins only (drizzle/0201). A MitID never moves between accounts by itself; this is support's way to free one, when a person asks to have it on another account. The account loses its MitID verification and, with it, a confirmed name from MitID, and the identity's binding is deleted, so it may verify another account at once. `note` (optional) is kept with who did it, in the person card's `supportLog`. `404` when the account holds no MitID; `409 conflict` for an identity Theta's staff barred by suspending or deleting the person. Answers the person's verification as `GET /admin/users/lookup` shows it.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportActionBodyInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "User id"
+          }
+        ],
+        "x-theta-visibility": "staff",
+        "x-theta-tier": "internal",
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AdminUserVerification"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/users/{id}/verified-name": {
+      "put": {
+        "summary": "Bekræft navnet på en person, Theta har verificeret.",
+        "description": "Site admins only (drizzle/0199). For a person verified by Theta in a meeting who asked for a confirmed name: `legalName` as it is on the ID shown, at least two words. Turns the confirmed name on at once, showing the first and the last word; the person can pick other words in their settings. Free: it spends none of the person's name changes. A MitID-verified person turns it on themself. Answers the person's verification as `GET /admin/users/lookup` shows it.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminVerifiedNameBodyInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "description": "User id"
+          }
+        ],
+        "x-theta-visibility": "staff",
+        "x-theta-tier": "internal",
         "responses": {
           "200": {
             "description": "Default Response",
@@ -40839,7 +42703,7 @@
     "/groups/{ref}/members": {
       "get": {
         "summary": "Gruppens medlemmer — og, for moderatorer, køerne.",
-        "description": "SIGNED-IN ONLY, public group or not (OSO-695): anonymous is `401` before the group is resolved. Admins first, then moderators, then members; inside each, cursor-paged on `(joinedAt DESC NULLS LAST, id DESC)`. Under `?sort=avatarFirst` a has-no-picture flag leads instead of the role. `?status=` anything but `active` is MODERATOR-gated and answers `404` for everyone below that — byte-identical to a group that does not exist (D7). `applicationAnswers` is ADMIN-gated separately and is `null` for everyone else: a queue you can act on and a form somebody filled in about themselves are different disclosures (SG1). `?includeInherited=true` prepends the parent group's admins on the FIRST page only. The group's bot is left out unless `?bots=include` or `?bots=only` asks for it, so the list is the set `memberCount` counts.",
+        "description": "SIGNED-IN ONLY, public group or not (OSO-695): anonymous is `401` before the group is resolved. Admins first, then moderators, then members; inside each, cursor-paged on `(joinedAt DESC NULLS LAST, id DESC)`. Under `?sort=avatarFirst` a has-no-picture flag leads instead of the role. `?status=` anything but `active` is MODERATOR-gated and answers `404` for everyone below that — byte-identical to a group that does not exist (D7). `applicationAnswers` is ADMIN-gated separately and is `null` for everyone else: a queue you can act on and a form somebody filled in about themselves are different disclosures (SG1). `?includeInherited=true` prepends the parent group's admins on the FIRST page only. The group's bot is left out unless `?bots=include` or `?bots=only` asks for it, so the list is the set `memberCount` counts. Below the group's moderators (and platform staff): `joinedAt` is null on every row but the viewer's own; a viewer who is not a member gets the first 20 rows and no next page (`?role=admin|moderator` is whole), and a `cursor` from them is `404`; and member-list rows count against 2,000 people a day per account (a first page of 8 or fewer without `q` is not counted), `429` past it.",
         "parameters": [
           {
             "schema": {
@@ -41876,7 +43740,7 @@
         }
       },
       "patch": {
-        "summary": "Mine indstillinger for gruppen: favorit, flag-notifikationer, besøgt, velkomsthilsen.",
+        "summary": "Mine indstillinger for gruppen: favorit, i mit feed, flag-notifikationer, besøgt, velkomsthilsen.",
         "description": "Three legacy verbs merge here (§2.14): `PUT …/favourite` (a TOGGLE with no body — two tabs toggling twice left it in whichever state the race decided), `GET …/moderation/notify` and `PUT …/moderation/notify`. ONE conditional UPDATE with `status = 'active'` in the WHERE clause (quirk SG6/S4), so a pending applicant, a banned member and an inherited parent admin with no row of their own all get `404`. `hasVisited: true` is what CLEARS THE UNREAD BADGE — §1.6 forbids a GET with side effects, so the stamp the old by-slug read did on the way past is an explicit act here. `welcomeDismissed: true` closes the group's welcome greeting, which is what turns `Group.viewerMembership.showWelcome` false; there is no verb that opens it again.",
         "requestBody": {
           "required": true,
@@ -44361,7 +46225,7 @@
     "/invites/{id}/link": {
       "post": {
         "summary": "Hent invitationens link.",
-        "description": "The ONE place a token leaves the server on demand, for ONE invitation, when an admin clicks 'copy link'. §2.5 calls this 'once, audited' and it is honestly neither: the token is a key-ring HMAC of the id (A9), so it is derived rather than stored and can be re-derived; there is no audit table in this schema to write an access record to. What it buys is that the credential is no longer riding on every read of the invitation list.",
+        "description": "The ONE place a token leaves the server on demand, for ONE invitation, when an admin clicks 'copy link'. §2.5 calls this 'once, audited' and it is honestly neither: the token is a key-ring HMAC of the id (A9), so it is derived rather than stored and can be re-derived; there is no audit table in this schema to write an access record to. What it buys is that the credential is no longer riding on every read of the invitation list. The link is NOT the one in the mail (OSO-2228): it opens the same invitation, but a signup through it confirms the address by mail first, because the admin who copied it could type any address into the form.",
         "parameters": [
           {
             "schema": {
@@ -48155,6 +50019,1350 @@
                   ],
                   "additionalProperties": false
                 }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/theta-news": {
+      "get": {
+        "summary": "Nyheder fra Theta: opslagene, nyeste først.",
+        "description": "Public (D7): the published posts, newest first by `thetaNews.publishAt`, as `PostCard`s carrying `thetaNews`. A site admin's list holds the scheduled posts too, at their place in time (`thetaNews.published: false`). Cursor-paged.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "cursor",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          }
+        ],
+        "x-theta-visibility": "public",
+        "x-theta-tier": "stable",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PostCard"
+                      }
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/Page"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "page",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Skriv en nyhed fra Theta.",
+        "description": "Site admins only (D4). The body and pictures are a post's; pictures are uploaded under `{\"type\":\"theta_news\"}`. `publishAt` absent or past: published now; future: scheduled, seen by site admins only until then. Either way the members who said yes are pushed within a minute of its time, once. Answers the card; `Location` is the post.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateThetaNewsInput"
+              }
+            }
+          }
+        },
+        "x-theta-visibility": "staff",
+        "x-theta-tier": "stable",
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PostCard"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/theta-news/top": {
+      "get": {
+        "summary": "Kortet øverst i feedet: det nyeste opslag fra Theta.",
+        "description": "The feed card (D8), never inside `/feed`: the newest published post, or `post: null` when the member turned \"Vis i mit feed\" off, has seen it (`POST /theta-news/seen`), it came out more than 7 days ago, or before the member signed up. A newer post brings a card back. `askPush` (D10): the member has not answered the push question and there is a card to ask it on.",
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ThetaNewsTop"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/theta-news/seen": {
+      "post": {
+        "summary": "Kortet fra Theta er set.",
+        "description": "204. The card for `postId` was on screen for about a second, or its page was opened (D8): `GET /theta-news/top` answers `post: null` until a newer post comes out. Idempotent; a mark for an older post than one already seen changes nothing. 404 for a post the viewer cannot read.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThetaNewsSeenInput"
+              }
+            }
+          }
+        },
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "x-theta-unverified": "allowed",
+        "responses": {
+          "204": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/theta-news": {
+      "get": {
+        "summary": "Mine valg for Nyheder fra Theta.",
+        "description": "The member's two switches (D9, D10, D12): the push answer (`null` = not asked, counts as no) and \"Vis i mit feed\". The same values on `/om/nyheder` and in Indstillinger › Notifikationer.",
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ThetaNewsSettings"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Gem mine valg for Nyheder fra Theta.",
+        "description": "Each field given is written, absent ones stay. `push: true` is the card's \"Ja tak\" (the client then asks for the OS or browser push permission as it does elsewhere), `push: false` its \"Nej tak\"; either answer removes the question for good. Answers with the new values.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateThetaNewsSettingsInput"
+              }
+            }
+          }
+        },
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
+        "x-theta-unverified": "allowed",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ThetaNewsSettings"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/theta-news/audience": {
+      "get": {
+        "summary": "Hvor mange en ny nyhed bliver sendt til.",
+        "description": "Site admins only. \"Udgiv og send til N\" (D13): the members who said yes to the push right now.",
+        "x-theta-visibility": "staff",
+        "x-theta-tier": "stable",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ThetaNewsAudience"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/theta-news/{id}": {
+      "patch": {
+        "summary": "Ret overskrift, tidspunkt eller kommentarer på en nyhed.",
+        "description": "Site admins only (D4, D13). The body and pictures are edited through `PATCH /posts/{id}`. `publishAt` only while the post is scheduled (409 after it is out); a time in the past publishes it now. An edit never pushes again. Answers the card.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateThetaNewsInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "x-theta-visibility": "staff",
+        "x-theta-tier": "stable",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PostCard"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Slet en nyhed fra Theta.",
+        "description": "Site admins only (D4, D13). Deletes the post, its card everywhere, and a scheduled post's push. 204.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "x-theta-visibility": "staff",
+        "x-theta-tier": "stable",
+        "responses": {
+          "204": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           },
@@ -55082,7 +58290,7 @@
     "/groups/{ref}/chat": {
       "get": {
         "summary": "Gruppens egen chat.",
-        "description": "The chat's conversation id when it exists and the viewer has a seat in it (every active member does), whether the viewer may turn it on, and with `?count=true`, for an admin who may delete it, how many messages it holds.",
+        "description": "The chat's conversation id when it exists and the viewer is an active member of the group — seated or not: a member without a seat previews it, read-only, and joins with `POST /conversations/{id}/join`. `joined` says whether the viewer has a seat. Anybody else, a public group's outsiders included, gets `conversationId: null`. And whether the viewer may turn it on, and with `?count=true`, for an admin who may delete it, how many messages it holds.",
         "parameters": [
           {
             "schema": {
@@ -55247,7 +58455,7 @@
       },
       "put": {
         "summary": "Slå gruppens chat til.",
-        "description": "Group admins who are members. Seats every active member; from then on a trigger on `memberships` keeps the seats equal to the members. Idempotent — a second call answers the chat that exists. `DELETE` deletes it again.",
+        "description": "Group admins who are members. Seats the admin who turned it on, and no other person (the group's bot, if it has one, is seated too: it cannot join by itself): the group's other active members preview it and join when they want to (`POST /conversations/{id}/join`), and a membership that ends takes its seat. Idempotent — a second call answers the chat that exists. `DELETE` deletes it again.",
         "parameters": [
           {
             "schema": {
@@ -63996,7 +67204,7 @@
     "/conversations/{id}": {
       "get": {
         "summary": "Én samtale: deltagere, fælles grupper, læsestatus og rettigheder.",
-        "description": "`/details` IS FOLDED IN (§2.14): `sharedGroups` carries tenure. The legacy split existed because the thread polls at 1 Hz and tenure changes about once a year; in v1 the 1 Hz poll targets `/messages`, so the split was a cadence choice rather than two resources. NOT pollable, for the same reason. A non-participant gets 404, never 403, and platform staff are not exempt. A DECLINED participant still reads it, so a bookmarked URL does not 404; one who has LEFT gets 404.",
+        "description": "`/details` IS FOLDED IN (§2.14): `sharedGroups` carries tenure. The legacy split existed because the thread polls at 1 Hz and tenure changes about once a year; in v1 the 1 Hz poll targets `/messages`, so the split was a cadence choice rather than two resources. NOT pollable, for the same reason. A non-participant gets 404, never 403, and platform staff are not exempt. A DECLINED participant still reads it, so a bookmarked URL does not 404; one who has LEFT gets 404. A group's chat is also read by an active member of the group who has no seat in it: a PREVIEW (`preview: true`, `can.join` the only capability).",
         "parameters": [
           {
             "schema": {
@@ -64326,7 +67534,7 @@
     "/conversations/{id}/messages": {
       "get": {
         "summary": "Beskeder i samtalen — et stabilt udsnit, ikke 'de nyeste N'.",
-        "description": "§4.1's single biggest correctness win. Every arm is anchored on a message id the caller named: `?before=` pages toward OLDER, `?after=` toward NEWER, and `?cursor=` is the opaque form of both (`prevCursor` goes back, `nextCursor` goes forward). Only the first request of a session is unanchored, and it gets the newest `limit`. Rows come back ASCENDING by id in every arm. Consecutive polls overlap BY CONSTRUCTION — `?after=<last id I hold>` cannot skip a message however long the gap — which is what the legacy sliding window could not promise. `post_number` is gone entirely (§2.14, SQ 3). An UNACCEPTED conversation still serves its messages: withholding them is a presentation rule in the thread view, not an access rule.",
+        "description": "§4.1's single biggest correctness win. Every arm is anchored on a message id the caller named: `?before=` pages toward OLDER, `?after=` toward NEWER, and `?cursor=` is the opaque form of both (`prevCursor` goes back, `nextCursor` goes forward). Only the first request of a session is unanchored, and it gets the newest `limit`. Rows come back ASCENDING by id in every arm. Consecutive polls overlap BY CONSTRUCTION — `?after=<last id I hold>` cannot skip a message however long the gap — which is what the legacy sliding window could not promise. `post_number` is gone entirely (§2.14, SQ 3). An UNACCEPTED conversation still serves its messages: withholding them is a presentation rule in the thread view, not an access rule. A group's chat serves them to its PREVIEW too (an active member without a seat), with every message's `can` false.",
         "parameters": [
           {
             "schema": {
@@ -65550,7 +68758,7 @@
     "/conversations/{id}/leave": {
       "post": {
         "summary": "Forlad samtalen. Pladsen bliver stående.",
-        "description": "POST, NOT DELETE, and it answers with the conversation (§2.10 #93): leaving KEEPS THE SEAT — `leftAt` plus a system line — so the thread history stays attributable (quirk D11). Allowed even for the last participant; the conversation is simply orphaned. Afterwards every read of it 404s for you.",
+        "description": "POST, NOT DELETE, and it answers with the conversation (§2.10 #93): leaving KEEPS THE SEAT — `leftAt` plus a system line — so the thread history stays attributable (quirk D11). Allowed even for the last participant; the conversation is simply orphaned. Afterwards every read of it 404s for you. A GROUP'S CHAT IS LEFT DIFFERENTLY: the seat is deleted, silently (no system line, no notification), and the answer is the chat as you now see it — a preview, since you are still a member of the group — from which `POST /conversations/{id}/join` takes you back in.",
         "parameters": [
           {
             "schema": {
@@ -65566,6 +68774,161 @@
         "x-theta-visibility": "authenticated",
         "x-theta-tier": "stable",
         "x-theta-unverified": "allowed",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Conversation"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ResponseMeta"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/conversations/{id}/join": {
+      "post": {
+        "summary": "Deltag i en gruppes chat.",
+        "description": "An active member of the chat's group takes a seat in it (drizzle/0193): accepted, not muted, and caught up — the read marker at the latest message, so joining a busy chat opens on nothing unread. Silent: no system line, no notification. Answers the conversation as the seat now sees it. Idempotent: a seat already there is answered as it is. 404 for anybody who can neither preview the chat nor already sits in it (a public group's outsiders included); 422 for a conversation that is not a group's chat. A suspended member may join, and still not write.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "x-theta-visibility": "authenticated",
+        "x-theta-tier": "stable",
         "responses": {
           "200": {
             "description": "Default Response",

@@ -40,7 +40,7 @@ export async function listGrantedFeatures(
 
 /**
  * GRANTED, whether or not the person switched it on: for a grant that is a
- * permission rather than an experiment. `organisations` (drizzle/0202) is
+ * permission rather than an experiment. `organisations` (drizzle/0210) is
  * one: it lets a verified person make an organisation account while the
  * rollout is a handful of hand-picked organisations.
  */

@@ -161,12 +161,6 @@ export class ThetaError extends Error {
   readonly fields: ErrorField[];
   readonly requestId: string | null;
   readonly retryAfter: number | null;
-  /**
-   * `cprAlreadyBound` from the MitID routes (OSO-1606): the MitID verifies
-   * another account and may be moved here. A masked address of that account,
-   * and the token `POST /me/identity-verification/takeover` redeems.
-   */
-  readonly takeover: { maskedEmail: string; token: string } | null;
 
   constructor(init: {
     code: ProblemCode;
@@ -175,7 +169,6 @@ export class ThetaError extends Error {
     fields?: ErrorField[] | null;
     requestId?: string | null;
     retryAfter?: number | null;
-    takeover?: { maskedEmail: string; token: string } | null;
   }) {
     super(init.message);
     this.name = "ThetaError";
@@ -184,7 +177,6 @@ export class ThetaError extends Error {
     this.fields = init.fields ?? [];
     this.requestId = init.requestId ?? null;
     this.retryAfter = init.retryAfter ?? null;
-    this.takeover = init.takeover ?? null;
   }
 }
 
@@ -526,7 +518,6 @@ function unwrap<T>(result: {
         message?: string;
         fields?: ErrorField[] | null;
         retryAfter?: number | null;
-        takeover?: { maskedEmail: string; token: string };
       };
       meta?: { requestId?: string };
     };
@@ -537,7 +528,6 @@ function unwrap<T>(result: {
       fields: body.error?.fields ?? [],
       requestId: body.meta?.requestId ?? null,
       retryAfter: body.error?.retryAfter ?? null,
-      takeover: body.error?.takeover ?? null,
     });
   }
   return data as T;

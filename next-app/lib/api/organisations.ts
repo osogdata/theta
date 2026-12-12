@@ -2,7 +2,7 @@ import type { components, EntityId } from "@theta/api-client";
 import { thetaApi, dataOf, unwrapV1 } from "./theta";
 
 /**
- * ORGANISATIONSKONTI v1 on `/api/v1` (backend drizzle/0202). An organisation
+ * ORGANISATIONSKONTI v1 on `/api/v1` (backend drizzle/0210). An organisation
  * is its own account; the person behind it (the owner) manages it from
  * Indstillinger → Organisationer, and a group admin asks it in as admin.
  */

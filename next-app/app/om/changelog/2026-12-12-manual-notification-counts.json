@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-12",
+  "fikset": [
+    "**Præcist antal personer i notifikationer** — når over 100 har reageret eller kommenteret, viser notifikationen nu det rigtige antal i stedet for \"mere end 100\".",
+    "**Afmeldte deltagere tælles ikke med** — når nogen melder fra en begivenhed, forsvinder de fra arrangørens notifikation om, hvem der deltager."
+  ]
+}

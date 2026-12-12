@@ -12,8 +12,6 @@
  */
 export const OPEN_TO_UNVERIFIED: readonly string[] = [
   "POST /me/identity-verification",
-  "DELETE /me/identity-verification",
-  "POST /me/identity-verification/takeover",
   "POST /me/identity-verification/app-flow",
   "POST /me/identity-verification/app-flow/complete",
   "POST /me/verification-request",
@@ -30,6 +28,7 @@ export const OPEN_TO_UNVERIFIED: readonly string[] = [
   "POST /two-step/verify",
   "POST /me/two-step/passkeys/options",
   "POST /me/two-step/passkeys",
+  "POST /me/two-step/activate",
   "POST /two-step/passkey-options",
   "POST /two-step/mitid-reset",
   "POST /two-step/mitid-reset/app-flow",
@@ -42,6 +41,7 @@ export const OPEN_TO_UNVERIFIED: readonly string[] = [
   "POST /login-codes",
   "POST /login-codes/redeem",
   "POST /login-links/redeem",
+  "POST /name-changes/undo",
   "POST /registrations",
   "POST /registrations/activate",
   "POST /registrations/activation-status",
@@ -58,11 +58,16 @@ export const OPEN_TO_UNVERIFIED: readonly string[] = [
   "POST /me/email-change/confirm",
   "POST /me/account-code",
   "POST /me/welcome/seen",
+  // Nyheder fra Theta (OSO-2326): the reader's own switches and seen mark.
+  "PUT /me/theta-news",
+  "POST /theta-news/seen",
   "POST /me/data-exports",
   "PUT /me/group-order",
   "PUT /me/blocks/:userId",
   "DELETE /me/blocks/:userId",
   "DELETE /me/verifications/:slug",
+  // A confirmed name turned off: taking your own back, as the server's list.
+  "DELETE /me/verified-name",
   "DELETE /me/connected-apps/:slug",
   "POST /uploads",
   "PUT /news/prefs",

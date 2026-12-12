@@ -4,6 +4,7 @@ import { contentRepo, eventsRepo, postReadsRepo } from "../../data/index.ts";
 import { Problem } from "../../http/problems.ts";
 import { t } from "../../lib/i18n.ts";
 import postMessages from "../../messages/posts.ts";
+import thetaNewsMessages from "../../messages/theta-news.ts";
 import sharedMessages from "../../messages/shared.ts";
 import { suspendedProblem } from "../groups/suspension.ts";
 import { notifyModerationVerdict } from "../notifications/producers.ts";
@@ -128,7 +129,8 @@ export async function createComment(
     parent.containerType === "event"
       ? await eventsRepo.eventWriteRules(ctx, parent.containerId)
       : null;
-  const isMember = eventRules ? viewer.isActiveMember : parent.viewerStatus === "active";
+  // OSO-2326: a Nyt post's readers take part without a membership (D6).
+  const isMember = eventRules || parent.inThetaNews ? viewer.isActiveMember : parent.viewerStatus === "active";
   const allowAnonymous = eventRules ? eventRules.allowAnonymous : parent.allowAnonymousPosts;
 
   if (!isMember) {
@@ -138,6 +140,10 @@ export async function createComment(
   }
   // OSO-1105: a member, suspended. `can.comment` says the same.
   if (viewer.suspendedUntil != null) throw suspendedProblem(viewer.suspendedUntil);
+  // OSO-2326 (D5): the author closed the comments. `can.comment` and `can.reply` say the same.
+  if (parent.thetaNewsCommentsClosed) {
+    throw new Problem("forbidden", { message: t(thetaNewsMessages).commentsClosed });
+  }
 
   const composed = await composePost(ctx, {
     raw: input.bodyMarkdown,
@@ -152,9 +158,11 @@ export async function createComment(
     groupId: parent.groupId,
     // §1.11: owned, unconsumed AND scope-compatible. See findUploads.
     // OSO-1643: a groupless event's discussion takes files under `event`.
-    attachmentScope: viewer.groupless
-      ? { scope: "event", target: parent.containerId }
-      : { scope: "group", target: parent.groupId },
+    attachmentScope: parent.inThetaNews
+      ? { scope: "theta_news", target: null }
+      : viewer.groupless
+        ? { scope: "event", target: parent.containerId }
+        : { scope: "group", target: parent.groupId },
     /**
      * §1.12, and here it closes a SILENT DROP rather than a side
      * channel. `CreateCommentBody` has no `polls` field and this route

@@ -176,11 +176,14 @@ describe("GET /api/v1/me", () => {
       "lastName",
       "locale",
       "name",
+      "nameChangesLeft",
       "organisation",
       "staffLocked",
       "textSize",
       "theme",
+      "twoStepOffer",
       "verification",
+      "verifiedName",
       "welcome",
     ]);
   });
@@ -346,11 +349,14 @@ describe("GET /api/v1/openapi.json", () => {
       "/admin/users/{id}/dm-strangers-revoked",
       "/admin/users/{id}/features",
       "/admin/users/{id}/features/{feature}",
+      "/admin/users/{id}/mitid-release",
+      "/admin/users/{id}/name-changes",
       "/admin/users/{id}/review-account",
       "/admin/users/{id}/security-events",
       "/admin/users/{id}/suspension",
       "/admin/users/{id}/theta-verification",
       "/admin/users/{id}/two-step-reset",
+      "/admin/users/{id}/verified-name",
       "/admin/verification",
       "/admin/verification-requests",
       "/admin/verification-requests/{id}/dismiss",
@@ -374,6 +380,7 @@ describe("GET /api/v1/openapi.json", () => {
       "/conversations/{id}/decline",
       "/conversations/{id}/invite-link",
       "/conversations/{id}/invite-link/link",
+      "/conversations/{id}/join",
       "/conversations/{id}/leave",
       "/conversations/{id}/messages",
       "/conversations/{id}/participants",
@@ -502,7 +509,6 @@ describe("GET /api/v1/openapi.json", () => {
       "/me/identity-verification",
       "/me/identity-verification/app-flow",
       "/me/identity-verification/app-flow/complete",
-      "/me/identity-verification/takeover",
       "/me/incoming-call",
       "/me/invite-links",
       "/me/invite-links/{id}",
@@ -517,8 +523,11 @@ describe("GET /api/v1/openapi.json", () => {
       "/me/password",
       "/me/push-subscriptions",
       "/me/push-subscriptions/{id}",
+      "/me/theta-news",
       "/me/two-step",
+      "/me/two-step/activate",
       "/me/two-step/factors/{id}",
+      "/me/two-step/offer/dismiss",
       "/me/two-step/passkeys",
       "/me/two-step/passkeys/options",
       "/me/two-step/recovery-codes",
@@ -528,6 +537,9 @@ describe("GET /api/v1/openapi.json", () => {
       "/me/verification-request",
       "/me/verification/complete-held",
       "/me/verification/held-conversation-joins/{conversationId}",
+      "/me/verified-name",
+      "/me/verified-name/app-flow/complete",
+      "/me/verified-name/mitid",
       "/me/welcome",
       "/me/welcome/seen",
       "/media/deleted-person-avatars/{file}",
@@ -552,6 +564,7 @@ describe("GET /api/v1/openapi.json", () => {
       "/messenger-imports/{id}/items",
       "/messenger-imports/{id}/media",
       "/meta",
+      "/name-changes/undo",
       "/news",
       "/news/prefs",
       "/news/sources",
@@ -606,6 +619,11 @@ describe("GET /api/v1/openapi.json", () => {
       "/sessions/{id}",
       "/signup-requests",
       "/signup-requests/redeem-code",
+      "/theta-news",
+      "/theta-news/audience",
+      "/theta-news/seen",
+      "/theta-news/top",
+      "/theta-news/{id}",
       "/two-step/mitid-reset",
       "/two-step/mitid-reset/app-flow",
       "/two-step/mitid-reset/app-flow/complete",
@@ -658,8 +676,9 @@ describe("GET /api/v1/openapi.json", () => {
     // `Me` type at all (§3.2 rule 1).
     expect(doc.components.schemas).toHaveProperty("Me");
     expect(doc.components.schemas).toHaveProperty("PlatformMeta");
-    // Nothing from the legacy surface is documented as if it had a contract.
-    expect(Object.keys(doc.paths).some((p) => p.startsWith("/theta"))).toBe(false);
+    // Nothing from the legacy surface (`/theta/...`) is documented as if it had
+    // a contract. `/theta-news` (OSO-2326) is not that surface.
+    expect(Object.keys(doc.paths).some((p) => p === "/theta" || p.startsWith("/theta/"))).toBe(false);
   });
 });
 

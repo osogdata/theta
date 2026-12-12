@@ -452,29 +452,72 @@ export async function adminTotals(ctx: DataContext): Promise<AdminTotals> {
   };
 }
 
+/** One day of the dashboard's charts: what was new that day, and the total at its end. */
+export interface AdminActivityDay {
+  date: string;
+  users: number;
+  groups: number;
+  posts: number;
+  comments: number;
+  events: number;
+  dmMessages: number;
+  totals: {
+    users: number;
+    groups: number;
+    posts: number;
+    comments: number;
+    events: number;
+    dmMessages: number;
+  };
+}
+
+/**
+ * `app_admin_stat_activity_totals` (drizzle/0195), which replaced
+ * `app_admin_stat_activity`: the day's new rows AND the running total as of
+ * the day's end, per kind, so the dashboard can draw cumulative lines whose
+ * last point is the figure on the card above them.
+ */
 export async function adminActivity(
   ctx: DataContext,
   days: number,
-): Promise<
-  { date: string; users: number; posts: number; comments: number; events: number }[]
-> {
+): Promise<AdminActivityDay[]> {
   const rows = await ctx.tx.execute<{
     day: string;
     user_count: string;
+    group_count: string;
     post_count: string;
     comment_count: string;
     event_count: string;
+    dm_message_count: string;
+    user_total: string;
+    group_total: string;
+    post_total: string;
+    comment_total: string;
+    event_total: string;
+    dm_message_total: string;
   }>(
-    sql`SELECT day::text AS day, user_count, post_count, comment_count, event_count
-          FROM app_admin_stat_activity(${days})`,
+    sql`SELECT day::text AS day,
+               user_count, group_count, post_count, comment_count, event_count, dm_message_count,
+               user_total, group_total, post_total, comment_total, event_total, dm_message_total
+          FROM app_admin_stat_activity_totals(${days})`,
   );
 
   return rows.map((row) => ({
     date: row.day,
     users: Number(row.user_count),
+    groups: Number(row.group_count),
     posts: Number(row.post_count),
     comments: Number(row.comment_count),
     events: Number(row.event_count),
+    dmMessages: Number(row.dm_message_count),
+    totals: {
+      users: Number(row.user_total),
+      groups: Number(row.group_total),
+      posts: Number(row.post_total),
+      comments: Number(row.comment_total),
+      events: Number(row.event_total),
+      dmMessages: Number(row.dm_message_total),
+    },
   }));
 }
 
@@ -496,6 +539,7 @@ export async function adminTopUsers(
     id: number;
     name: string | null;
     avatarUploadId: number | null;
+    nameVerified: boolean;
     postCount: number;
   }[]
 > {
@@ -503,13 +547,20 @@ export async function adminTopUsers(
     id: string;
     name: string | null;
     avatar_upload_id: string | null;
+    name_verified: boolean | null;
     post_count: string;
-  }>(sql`SELECT * FROM app_admin_stat_top_users(${days}, ${limit})`);
+  }>(
+    sql`SELECT t.id, t.name, t.avatar_upload_id, t.post_count, u.name_verified
+          FROM app_admin_stat_top_users(${days}, ${limit}) WITH ORDINALITY t
+          LEFT JOIN users u ON u.id = t.id
+         ORDER BY t.ordinality`,
+  );
 
   return rows.map((row) => ({
     id: Number(row.id),
     name: row.name,
     avatarUploadId: row.avatar_upload_id == null ? null : Number(row.avatar_upload_id),
+    nameVerified: row.name_verified ?? false,
     postCount: Number(row.post_count),
   }));
 }
@@ -562,6 +613,7 @@ export async function adminNewUsers(
     id: number;
     name: string | null;
     avatarUploadId: number | null;
+    nameVerified: boolean;
     createdAt: Date;
   }[]
 > {
@@ -569,13 +621,20 @@ export async function adminNewUsers(
     id: string;
     name: string | null;
     avatar_upload_id: string | null;
+    name_verified: boolean | null;
     created_at: Date;
-  }>(sql`SELECT * FROM app_admin_stat_new_users(${limit})`);
+  }>(
+    sql`SELECT t.id, t.name, t.avatar_upload_id, t.created_at, u.name_verified
+          FROM app_admin_stat_new_users(${limit}) WITH ORDINALITY t
+          LEFT JOIN users u ON u.id = t.id
+         ORDER BY t.ordinality`,
+  );
 
   return rows.map((row) => ({
     id: Number(row.id),
     name: row.name,
     avatarUploadId: row.avatar_upload_id == null ? null : Number(row.avatar_upload_id),
+    nameVerified: row.name_verified ?? false,
     createdAt: new Date(row.created_at),
   }));
 }
@@ -1142,6 +1201,7 @@ export interface SearchHitRow {
   authorName: string | null;
   authorAvatarUploadId: number | null;
   authorIsBot: boolean | null;
+  authorNameVerified: boolean | null;
   isAnonymous: boolean;
   /** The post's group's cover, or the group's own. Null for an event. */
   coverImageId: number | null;
@@ -1423,6 +1483,7 @@ export async function searchRanked(
              au.name AS author_name,
              au.avatar_upload_id::bigint AS author_avatar_upload_id,
              au.is_bot AS author_is_bot,
+             au.name_verified AS author_name_verified,
              p.is_anonymous AS is_anonymous,
              pg.cover_image_id::bigint AS cover_image_id,
              ${comments ? sql`rp.id::bigint` : sql`NULL::bigint`} AS root_id,
@@ -1490,6 +1551,7 @@ export async function searchRanked(
              NULL::text AS author_name,
              NULL::bigint AS author_avatar_upload_id,
              NULL::boolean AS author_is_bot,
+             NULL::boolean AS author_name_verified,
              false AS is_anonymous,
              gr.cover_image_id::bigint AS cover_image_id,
              NULL::bigint AS root_id,
@@ -1535,6 +1597,7 @@ export async function searchRanked(
              NULL::text AS author_name,
              NULL::bigint AS author_avatar_upload_id,
              NULL::boolean AS author_is_bot,
+             NULL::boolean AS author_name_verified,
              false AS is_anonymous,
              NULL::bigint AS cover_image_id,
              NULL::bigint AS root_id,
@@ -1663,6 +1726,7 @@ export async function searchRanked(
              u.name AS author_name,
              u.avatar_upload_id::bigint AS author_avatar_upload_id,
              u.is_bot AS author_is_bot,
+             u.name_verified AS author_name_verified,
              false AS is_anonymous,
              NULL::bigint AS cover_image_id,
              NULL::bigint AS root_id,
@@ -1710,6 +1774,7 @@ export async function searchRanked(
     author_name: string | null;
     author_avatar_upload_id: string | null;
     author_is_bot: boolean | null;
+    author_name_verified: boolean | null;
     is_anonymous: boolean;
     cover_image_id: string | null;
     root_id: string | null;
@@ -1766,6 +1831,7 @@ export async function searchRanked(
       authorAvatarUploadId:
         row.author_avatar_upload_id == null ? null : Number(row.author_avatar_upload_id),
       authorIsBot: row.author_is_bot,
+      authorNameVerified: row.author_name_verified,
       isAnonymous: row.is_anonymous,
       coverImageId: row.cover_image_id == null ? null : Number(row.cover_image_id),
       memberCount: row.member_count == null ? null : Number(row.member_count),
@@ -1943,6 +2009,7 @@ export interface FeedbackV1Row {
   userId: number | null;
   userName: string | null;
   userAvatarUploadId: number | null;
+  userNameVerified: boolean | null;
   userEmail: string | null;
   /** The submitter's UI language: the reply mail is written in it. */
   userLocale: Locale | null;
@@ -2000,6 +2067,7 @@ const FEEDBACK_V1_COLUMNS = {
   userId: feedbacks.userId,
   userName: users.name,
   userAvatarUploadId: users.avatarUploadId,
+  userNameVerified: users.nameVerified,
   userEmail: users.email,
   userLocale: users.locale,
   message: feedbacks.message,

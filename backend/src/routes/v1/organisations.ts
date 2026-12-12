@@ -52,7 +52,7 @@ import type { UserSummary } from "../../schemas/user.ts";
 
 /**
  * ============================================================================
- * ORGANISATIONSKONTI v1 (drizzle/0202)
+ * ORGANISATIONSKONTI v1 (drizzle/0210)
  * ============================================================================
  *
  * An organisation's account is a `users` row that signs in with its own
@@ -84,6 +84,7 @@ function accountSummary(people: Map<number, UserSummary>, userId: number, name: 
     name: label,
     avatar: avatarObject({ name: label, avatarUploadId: null }),
     isBot: false,
+    nameVerified: false,
   };
   return { ...found, isOrganisation: true };
 }

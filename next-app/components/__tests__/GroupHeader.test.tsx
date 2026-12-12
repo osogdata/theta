@@ -21,7 +21,7 @@ import { __resetGrupperUrl, noteGrupperUrlWritten } from "@/lib/grupperUrl";
 const copyText = vi.hoisted(() => vi.fn());
 // The group's own chat (OSO-1016) is an experiment with its own query; outside it the button is "Ny besked".
 vi.mock("@/lib/hooks/useGroupChat", () => ({ useGroupChatLink: () => groupChatLink }));
-let groupChatLink: { href: string; unread: number; onClick: (e: { preventDefault: () => void }) => void } | null = null;
+let groupChatLink: { href: string; unread: number } | null = null;
 vi.mock("@/lib/clipboard", () => ({ copyToClipboard: copyText }));
 vi.mock("next/link", () => ({
   __esModule: true,
@@ -35,9 +35,21 @@ vi.mock("next/link", () => ({
 const route = vi.hoisted(() => ({ pathname: "/grupper/test-group" }));
 
 const push = vi.fn();
+const search = vi.hoisted(() => ({ current: "" }));
+/** Which group the `?invitation=` token's link is for. */
+const invitedTo = vi.hoisted(() => ({ groupId: 1 }));
+afterEach(() => {
+  search.current = "";
+  invitedTo.groupId = 1;
+});
+vi.mock("@/lib/hooks/useInvites", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/hooks/useInvites")>()),
+  usePublicInviteLink: (token: string | null) => ({ data: token ? { groupId: invitedTo.groupId } : undefined }),
+}));
 vi.mock("next/navigation", () => ({
   usePathname: () => route.pathname,
   useRouter: () => ({ push }),
+  useSearchParams: () => new URLSearchParams(search.current),
 }));
 
 const leaveMutateAsync = vi.fn();
@@ -58,6 +70,7 @@ vi.mock("@/lib/hooks/useMembers", () => ({
   useLeavePreview: (...args: unknown[]) => useLeavePreview(...args),
   useV1Members: (...args: unknown[]) => useV1Members(...args),
   flatMembers: () => [],
+  useSetHiddenFromFeed: () => ({ mutate: vi.fn(), isError: false }),
 }));
 
 // OSO-1524: Følg gruppen in the ⋯.
@@ -606,10 +619,10 @@ describe("GroupHeader — withdrawing a pending application", () => {
 describe("GroupHeader — the group's notifications", () => {
   const BELL = /^Notifikationer fra gruppen/;
 
-  // OSO-1818: no bell on the card; Medlem's menu opens the switches in a dialog.
-  it("offers them to an active member from the Medlem menu, in a dialog", async () => {
+  // 2026-12-12: the bell is back on the card, beside Medlem, whose menu still opens the switches too.
+  it("offers them to an active member as the bell, and from the Medlem menu in a dialog", async () => {
     render(<GroupHeader group={makeGroup()} />);
-    expect(screen.queryByRole("button", { name: BELL })).toBe(null);
+    expect(screen.getByRole("button", { name: BELL })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Medlem" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Administrer notifikationer" }));
     expect(await screen.findByRole("dialog", { name: "Notifikationer fra gruppen" })).toBeInTheDocument();
@@ -658,24 +671,46 @@ describe("GroupHeader — the chat tab and Del gruppen", () => {
     expect(document.querySelector('a[href^="/beskeder/ny"]')).toBeNull();
   });
 
-  it("has the group's own chat as the last tab, with its unread count (OSO-1016)", () => {
-    const onClick = vi.fn((e: { preventDefault: () => void }) => e.preventDefault());
-    groupChatLink = { href: "/beskeder/77", unread: 3, onClick };
+  it("has the group's chat as the tab right after Opslag, with its unread count", () => {
+    groupChatLink = { href: "/grupper/test-group/chat", unread: 3 };
     try {
       render(<GroupHeader group={makeGroup()} />);
       const tab = screen.getByRole("link", { name: "Chat, 3 ulæste beskeder" });
-      // The last of the tab row's links, after the group's own pages.
       const row = Array.from(tab.parentElement!.querySelectorAll("a"));
-      expect(row.at(-1)).toBe(tab);
-      expect(row.map((a) => a.textContent)).toContain("Opslag");
-      expect(tab).toHaveAttribute("href", "/beskeder/77");
-      // The pop-up, not a page: no placeholder for it, and never the current tab.
-      expect(tab).toHaveAttribute("data-own-pending");
+      const opslag = row.findIndex((a) => a.textContent === "Opslag");
+      expect(row[opslag + 1]).toBe(tab);
+      expect(tab).toHaveAttribute("href", "/grupper/test-group/chat");
+      // A page of the group like the others: not the current one from Opslag.
       expect(tab).not.toHaveAttribute("aria-current");
-      fireEvent.click(tab);
-      expect(onClick).toHaveBeenCalled();
+      expect(tab).not.toHaveAttribute("data-own-pending");
     } finally {
       groupChatLink = null;
+    }
+  });
+
+  it("is the current tab on the chat's own page", () => {
+    groupChatLink = { href: "/grupper/test-group/chat", unread: 0 };
+    route.pathname = "/grupper/test-group/chat";
+    try {
+      render(<GroupHeader group={makeGroup()} />);
+      const tab = screen.getByRole("link", { name: "Chat" });
+      expect(tab).toHaveAttribute("aria-current", "page");
+      expect(screen.getByRole("link", { name: "Opslag" })).not.toHaveAttribute("aria-current");
+    } finally {
+      groupChatLink = null;
+      route.pathname = "/grupper/test-group";
+    }
+  });
+
+  it("is the current tab on the group's number address too, where the opt-in notice links", () => {
+    groupChatLink = { href: "/grupper/test-group/chat", unread: 0 };
+    route.pathname = "/grupper/1/chat";
+    try {
+      render(<GroupHeader group={makeGroup()} />);
+      expect(screen.getByRole("link", { name: "Chat" })).toHaveAttribute("aria-current", "page");
+    } finally {
+      groupChatLink = null;
+      route.pathname = "/grupper/test-group";
     }
   });
 
@@ -732,9 +767,53 @@ describe("GroupHeader — the chat tab and Del gruppen", () => {
     expect(screen.queryByRole("menuitem", { name: "Åbent invitationslink" })).toBe(null);
   });
 
-  it("draws Inviter only for somebody the group lets invite, and opens Inviter til gruppen (2026-12-03)", async () => {
-    render(<GroupHeader group={makeGroup()} />);
+  it("draws no Inviter, even for somebody the group lets invite: Del gruppen is the way (2026-12-12)", () => {
+    render(<GroupHeader group={makeGroup({ can: { ...makeGroup().can, invite: true } })} />);
     expect(screen.queryByRole("button", { name: "Inviter" })).toBe(null);
+    expect(screen.getByRole("button", { name: SHARE })).toBeInTheDocument();
+  });
+
+  it("sends a visitor from an invitation back to it, instead of the ordinary join (2026-12-12)", () => {
+    search.current = "invitation=t0ken";
+    render(<GroupHeader group={makeGroup({ viewerMembership: null, can: { ...makeGroup().can, join: true, leave: false } })} />);
+    expect(screen.getByRole("link", { name: "Tilbage til invitationen" })).toHaveAttribute("href", "/invitationer/link/t0ken");
+    expect(screen.queryByRole("button", { name: "Bliv medlem" })).toBe(null);
+    cleanup();
+
+    // Signed out too: the invitation is where their account joins through the link.
+    viewer.current = null;
+    try {
+      render(<GroupHeader group={makeGroup({ viewerMembership: null, can: { ...makeGroup().can, leave: false } })} />);
+      expect(screen.getByRole("link", { name: "Tilbage til invitationen" })).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Log ind for at blive medlem" })).toBe(null);
+    } finally {
+      viewer.current = { id: 7 };
+    }
+    cleanup();
+
+    // A member has nothing to go back for.
+    render(<GroupHeader group={makeGroup()} />);
+    expect(screen.queryByRole("link", { name: "Tilbage til invitationen" })).toBe(null);
+  });
+
+  it("keeps the invitation on the tabs while looking around, and ignores another group's", () => {
+    search.current = "invitation=t0ken";
+    const stranger = makeGroup({ viewerMembership: null, can: { ...makeGroup().can, join: true, leave: false } });
+    render(<GroupHeader group={stranger} />);
+    expect(screen.getByRole("link", { name: "Om" }).getAttribute("href")).toBe("/grupper/test-group/om?invitation=t0ken");
+    cleanup();
+
+    invitedTo.groupId = 99;
+    render(<GroupHeader group={stranger} />);
+    expect(screen.queryByRole("link", { name: "Tilbage til invitationen" })).toBe(null);
+    expect(screen.getByRole("button", { name: "Bliv medlem" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Om" }).getAttribute("href")).toBe("/grupper/test-group/om");
+  });
+
+  it("offers the open link under Del gruppen to whoever may invite, and to nobody else (2026-12-12)", async () => {
+    render(<GroupHeader group={makeGroup()} />);
+    fireEvent.click(screen.getByRole("button", { name: SHARE }));
+    expect(screen.queryByRole("menuitem", { name: "Inviter til gruppen" })).toBe(null);
     cleanup();
 
     render(
@@ -742,10 +821,11 @@ describe("GroupHeader — the chat tab and Del gruppen", () => {
         <GroupHeader group={makeGroup({ can: { ...makeGroup().can, invite: true } })} />
       </QueryClientProvider>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Inviter" }));
+    fireEvent.click(screen.getByRole("button", { name: SHARE }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Inviter til gruppen" }));
     const dialog = await screen.findByRole("dialog", { name: "Inviter til gruppen" });
     expect(dialog).toHaveTextContent("Åbent invitationslink");
-    expect(dialog).toHaveTextContent("Inviter en person");
+    expect(dialog).not.toHaveTextContent("Inviter en person");
   });
 
   it("tells a signed-out newcomer which link gets them in, and nobody else (OSO-1101)", () => {

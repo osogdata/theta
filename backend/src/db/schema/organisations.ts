@@ -5,7 +5,7 @@ import { groups } from "./groups.ts";
 import { users } from "./users.ts";
 
 /**
- * ORGANISATIONSKONTI v1 (drizzle/0202).
+ * ORGANISATIONSKONTI v1 (drizzle/0210).
  *
  * An organisation's account is a `users` row with `is_organisation`, so it
  * writes posts, has an avatar and a profile and signs in like anyone. What

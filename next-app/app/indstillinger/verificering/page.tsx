@@ -1,18 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { thetaApi } from "@/lib/api/theta";
-import { removeIdentityVerification } from "@/lib/api/session";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { useMe } from "@/lib/hooks/useCurrentUser";
-import { MitidButton } from "@/components/MitidButton";
+import { MitidChoice } from "@/components/MitidChoice";
 import { Button } from "@/components/ui/Button";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { retryUnlessRefused } from "@/lib/hooks/queryRetry";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { INTL_TAG } from "@/lib/i18n/core";
 import m from "@/lib/i18n/messages/settingsVerification";
 import { SettingsPage } from "@/components/SettingsSidebar";
 import { MembershipSettings } from "@/components/interop/MembershipSettings";
@@ -22,6 +19,7 @@ import { useCompleteHeld, useMyVerification, useVerificationGate, useWithdrawHel
 import gate from "@/lib/i18n/messages/verificationGate";
 import dmInvite from "@/lib/i18n/messages/dmInvite";
 import explained from "@/lib/i18n/messages/verificationExplained";
+import { VerifiedNameSection } from "./VerifiedNameSection";
 
 export default function VerificeringPage() {
   const t = useT(m);
@@ -85,171 +83,64 @@ export default function VerificeringPage() {
     completeHeld();
   }, [stillHeld, completeHeld]);
 
-  const [confirmingRemoval, setConfirmingRemoval] = useState(false);
-  const queryClient = useQueryClient();
-
-  /**
-   * OSO-566 — remove my own verification.
-   *
-   * INVALIDATES THE SHARED `["v1","user", id]` ENTRY, the one this page reads
-   * on purpose (see the comment on the query above): the profile page, the
-   * completion nudge and this page all render off it, so the
-   * badge has to disappear from all three at once or the next screen the user
-   * opens still claims they are verified.
-   */
-  const removal = useMutation({
-    mutationFn: removeIdentityVerification,
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["v1", "user", me?.id] });
-    },
-    /**
-     * CLOSED WHICHEVER WAY IT WENT, and `onSettled` rather than `onSuccess`
-     * is the whole of that.
-     *
-     * Closing only on success left a FAILED removal looking like a no-op: the
-     * dialog stayed up, its confirm button flipped back from "Fjerner…" to
-     * "Fjern verificering", and the error paragraph rendered in the page body
-     * BEHIND `Dialog`'s full-screen backdrop — so a 500 or an offline confirm
-     * was invisible until the user gave up and pressed Annullér.
-     *
-     * The alternative was an error slot inside the dialog. `ConfirmDialog` is
-     * the app's one "are you sure?" primitive and has no such slot; adding one
-     * for a single caller is a change to a shared component to solve a problem
-     * that closes instead. The question the dialog asks has been answered
-     * either way — what is left is the OUTCOME, and it belongs beside the
-     * button that produced it, which is also where the retry is.
-     */
-    onSettled: () => setConfirmingRemoval(false),
-  });
-
   return (
     <SettingsPage path="/indstillinger/verificering" ready={!isLoading}>
 
       <div className="bg-surface rounded-2xl border border-border p-6 shadow-sm">
-        <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-4">
-          {t.mitidHeading}
-        </h3>
-
         {isVerified ? (
+          // As Figma's "1a · Slået fra · verificeret med MitID" (PR #203).
           <div className="space-y-4">
-            <div className="flex items-center gap-3 p-4 rounded-xl bg-success-muted border border-havgroen-200 dark:border-havgroen-700">
-              <span className="shrink-0 w-9 h-9 flex items-center justify-center rounded-full border border-success-border bg-success text-success-foreground">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-              </span>
-              <div>
-                <p className="text-sm font-semibold text-success-muted-foreground">
-                  {t.verified}
-                </p>
-                <p className="text-xs text-success-muted-foreground mt-0.5">
-                  {t.confirmedWithMitid}
-                  {verifiedAt && (
-                    <>
-                      {" "}·{" "}
-                      {new Date(verifiedAt).toLocaleDateString(INTL_TAG[locale], {
-                        day: "numeric",
-                        month: "long",
-                        year: "numeric",
-                      })}
-                    </>
-                  )}
-                </p>
-              </div>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              {t.badgeExplained}
+            <p className="flex items-center gap-2 text-base font-semibold text-success-muted-foreground">
+              <ShieldCheckIcon />
+              {t.confirmedWithMitid}
             </p>
-
-            <div className="border-t border-border pt-4 space-y-2">
-              <p className="text-sm text-muted-foreground">
-                {t.removeExplained}
-              </p>
-              {removal.isError && (
-                <p className="text-sm text-destructive">
-                  {t.removeFailed}
-                </p>
-              )}
-              <Button
-                variant="outline"
-                onClick={() => setConfirmingRemoval(true)}
-                disabled={removal.isPending}
-              >
-                {t.remove}
-              </Button>
-            </div>
-
-            <ConfirmDialog
-              open={confirmingRemoval}
-              title={t.removeConfirmTitle}
-              description={t.removeConfirmBody}
-              confirmLabel={t.remove}
-              pending={removal.isPending}
-              pendingLabel={t.removing}
-              onConfirm={() => removal.mutate()}
-              onCancel={() => setConfirmingRemoval(false)}
-            />
+            <p className="text-sm text-muted-foreground">{t.badgeExplained}</p>
+            {/* A MitID never moves between accounts by itself (drizzle/0201); support moves it. */}
+            <p className="border-t border-border pt-4 text-sm text-muted-foreground">{t.moveViaSupport}</p>
           </div>
         ) : thetaVerifiedAt ? (
           <div className="space-y-4">
-            <div className="flex items-center gap-3 p-4 rounded-xl bg-success-muted border border-havgroen-200 dark:border-havgroen-700">
-              <span className="shrink-0 w-9 h-9 flex items-center justify-center rounded-full border border-success-border bg-success text-success-foreground">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-              </span>
-              <div>
-                <p className="text-sm font-semibold text-success-muted-foreground">{tg.verifiedByTheta}</p>
-                <p className="text-xs text-success-muted-foreground mt-0.5">
-                  {tg.confirmedByTheta(formatDay(thetaVerifiedAt, locale))}
-                </p>
-              </div>
+            <div>
+              <p className="flex items-center gap-2 text-base font-semibold text-success-muted-foreground">
+                <ShieldCheckIcon />
+                {tg.verifiedByTheta}
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">{tg.confirmedByTheta(formatDay(thetaVerifiedAt, locale))}</p>
             </div>
             <p className="text-sm text-muted-foreground">{tg.byThetaExplained}</p>
             {me && (
-              <div className="max-w-xs">
-                <MitidButton returnTo={`/profil/${me.id}?mitid=verified`} />
-              </div>
+              <MitidChoice returnTo={`/profil/${me.id}?mitid=verified`} />
             )}
           </div>
         ) : (
+          // Not verified, as Figma's "2e · Med navn eller uden navn" (PR #203).
           <div className="space-y-4">
-            <div className="flex items-center gap-3 p-4 rounded-xl bg-warning-muted border border-amber-200 dark:border-amber-800">
-              <span className="shrink-0 w-9 h-9 flex items-center justify-center rounded-full bg-amber-100 dark:bg-amber-900/60 text-warning-muted-foreground">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                </svg>
-              </span>
-              <div>
-                <p className="text-sm font-semibold text-warning-muted-foreground">
-                  {t.notVerified}
-                </p>
-                <p className="text-xs text-warning-muted-foreground mt-0.5">
-                  {/* OSO-1577: once verification has a date, what it means for them. */}
-                  {rule?.enforced
-                    ? tg.enforcedBody
-                    : rule?.requiredFrom
-                      ? tg.announcedBody(formatRuleDate(rule.requiredFrom, locale))
-                      : t.notVerifiedHint}
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <p className="text-sm text-muted-foreground">
-                {t.intro}{" "}
-                <a href="#hvorfor" className="text-primary hover:underline">{t.introMore}</a>
+            <p className="flex items-center gap-2 text-sm font-semibold text-warning-muted-foreground">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+              {t.notVerified}
+            </p>
+            <h2 className="text-xl font-semibold text-foreground">{t.notVerifiedTitle}</h2>
+            {/* OSO-1577: once verification has a date, what it means for them. */}
+            {(rule?.enforced || rule?.requiredFrom) && (
+              <p className="text-sm text-warning-muted-foreground">
+                {rule.enforced ? tg.enforcedBody : tg.announcedBody(formatRuleDate(rule.requiredFrom!, locale))}
               </p>
-
-              {me && (
-                <div className="pt-2 max-w-xs">
-                  <MitidButton returnTo={`/profil/${me.id}?mitid=verified`} />
-                </div>
-              )}
-            </div>
+            )}
+            <p className="text-sm text-muted-foreground">
+              {t.intro}{" "}
+              <a href="#hvorfor" className="text-primary hover:underline">{t.introMore}</a>
+            </p>
+            {me && <MitidChoice returnTo={`/profil/${me.id}?mitid=verified`} />}
           </div>
         )}
       </div>
+
+      {/* Tier 2, "Navn bekræftet": for a verified person only. */}
+      {!isLoading && me && (isVerified || thetaVerifiedAt) && (
+        <VerifiedNameSection method={isVerified ? "mitid" : "theta"} />
+      )}
 
       {(heldJoins.length > 0 || heldGroups.length > 0 || heldChats.length > 0) && (
         <div className="bg-surface rounded-2xl border border-border p-6 shadow-sm space-y-3">
@@ -355,5 +246,15 @@ export default function VerificeringPage() {
         <VerificationData />
       </div>
     </SettingsPage>
+  );
+}
+
+/** Lucide `shield-check` (ISC): verified, beside "Bekræftet med MitID". */
+function ShieldCheckIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+      <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+      <path d="m9 12 2 2 4-4" />
+    </svg>
   );
 }

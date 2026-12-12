@@ -118,6 +118,7 @@ function ReactionChip({
   open,
   canList,
   inert = false,
+  readOnly = false,
   enter = false,
   hidden = false,
   buttonRef,
@@ -133,11 +134,13 @@ function ReactionChip({
   canList: boolean;
   /** No list to show and nothing a press could do (signed out, no join prompt). */
   inert?: boolean;
+  /** Only the count: no button at all (`ReactionChips`' `readOnly`). */
+  readOnly?: boolean;
   /** Arrived after the row was first drawn: it grows in (OSO-1242). */
   enter?: boolean;
   /** Held back behind "Vis flere": out of sight, of the tab order and of a screen reader. */
   hidden?: boolean;
-  buttonRef: (el: HTMLButtonElement | null) => void;
+  buttonRef: (el: HTMLElement | null) => void;
 }) {
   const t = useT(mReactions);
   // Once grown in, not again: a pill the server re-orders is MOVED in the
@@ -170,6 +173,21 @@ function ReactionChip({
       onToggle();
     }
   };
+
+  if (readOnly) {
+    return (
+      <span ref={buttonRef} hidden={hidden} className={`${CHIP} ${chipColours(chip.mine)} select-none`}>
+        <span aria-hidden="true" className="contents">
+          <Emoji emoji={chip.emoji} url={chip.url} size="sm" noto />
+          <span className="tabular-nums">{chip.count}</span>
+        </span>
+        <span className="sr-only">
+          {t.reactionChip(chip.emoji, chip.count)}
+          {chip.mine && `, ${t.yours}`}
+        </span>
+      </span>
+    );
+  }
 
   return (
     <>
@@ -232,6 +250,7 @@ export function ReactionChips({
   canReact,
   onBlocked,
   addChip = false,
+  readOnly = false,
   rows,
   className,
 }: {
@@ -244,6 +263,12 @@ export function ReactionChips({
   canReact: boolean;
   onBlocked?: () => void;
   addChip?: boolean;
+  /**
+   * The pills as counts only, not buttons: a group chat's preview (group chat
+   * opt-in), whose reader may not ask who reacted (`GET /messages/{id}/reactions`
+   * is the seated's) nor react.
+   */
+  readOnly?: boolean;
   /**
    * At most this many lines of pills (a post 4, a comment or a message 1):
    * past them, "Vis flere" shows `MORE_ROWS` lines more per press.
@@ -260,7 +285,7 @@ export function ReactionChips({
   // the last reaction of the pill it was opened from must not shut the drawer.
   const [who, setWho] = useState<string | null>(null);
   const { drawer, popover, drawerGone } = useDrawerChoice(who !== null);
-  const pills = useRef(new Map<string, HTMLButtonElement>());
+  const pills = useRef(new Map<string, HTMLElement>());
   // The open card's pill, looked up when the card measures it (not while rendering).
   const anchor = useMemo(() => ({ get current() { return who ? (pills.current.get(who) ?? null) : null; } }), [who]);
   const opened = who ? chips.find((c) => c.emoji === who) : undefined;
@@ -305,7 +330,7 @@ export function ReactionChips({
   const fitKey = chips.map((c) => `${c.emoji}|${c.count}|${c.mine}`).join("\n");
   useLayoutEffect(() => {
     const more = moreRef.current;
-    const els = chips.map((c) => pills.current.get(c.emoji)).filter((el): el is HTMLButtonElement => !!el);
+    const els = chips.map((c) => pills.current.get(c.emoji)).filter((el): el is HTMLElement => !!el);
     if (!rows || !more || els.length === 0) return setCut((c) => (c === UNCUT ? c : UNCUT));
     for (const el of els) el.hidden = false;
     more.hidden = true;
@@ -387,6 +412,7 @@ export function ReactionChips({
             open={who === c.emoji}
             canList={canList}
             inert={!canList && !canReact && !onBlocked}
+            readOnly={readOnly}
             onOpen={canList ? () => setWho(c.emoji) : null}
             onToggle={() => (canReact ? onReact(c.emoji, c.url) : onBlocked?.())}
             onClose={() => setWho(null)}

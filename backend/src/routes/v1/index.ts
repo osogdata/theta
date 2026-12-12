@@ -17,6 +17,7 @@ import { eventOrganizerRoutes } from "./event-organizers.ts";
 import { feedRoutes } from "./feed.ts";
 import { groupRoutes } from "./groups.ts";
 import { feedbackFaqRoutes } from "./feedback-faq.ts";
+import { thetaNewsRoutes } from "./theta-news.ts";
 import { groupRuleRoutes } from "./group-rules.ts";
 import { legacyIdRoutes } from "./legacy-ids.ts";
 import { linkPreviewRoutes } from "./link-previews.ts";
@@ -140,6 +141,7 @@ export async function apiV1Routes(app: FastifyInstance): Promise<void> {
   // The numbered rule list (OSO-648); the verdicts that cite it are §2.11's.
   await app.register(groupRuleRoutes);
   await app.register(feedbackFaqRoutes);
+  await app.register(thetaNewsRoutes);
   await app.register(postRoutes);
   /**
    * Step 3, §4.1 — the content domain: the home feed, poll ballots and custom

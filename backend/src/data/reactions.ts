@@ -77,6 +77,8 @@ export interface VisiblePost {
   eventId: number | null;
   /** `null` on a root post. */
   parentId: number | null;
+  /** OSO-2326: a "Nyheder fra Theta" post or a comment under one. */
+  inThetaNews: boolean;
 }
 
 /**
@@ -100,6 +102,7 @@ function visiblePost(ctx: DataContext, postIdColumn: PgColumn | SQL): SQL {
         sql`p.container_type`,
         sql`p.container_id`,
         ctx.viewer.id,
+        sql`p.id`,
       )}
   )`;
 }
@@ -118,6 +121,7 @@ export async function findVisiblePost(
       authorId: posts.authorId,
       eventId: posts.eventId,
       parentId: posts.parentId,
+      inThetaNews: sql<boolean>`COALESCE(${posts.groupId} = (SELECT app_theta_news_group_id()), false)`,
     })
     .from(posts)
     .where(
@@ -172,6 +176,7 @@ export async function findVisiblePost(
           posts.containerType,
           posts.containerId,
           ctx.viewer.id,
+          posts.id,
         ),
       ),
     )
@@ -188,6 +193,7 @@ export interface ReactionRow {
   name: string | null;
   /** For the v1 `Reactor`'s avatar object; the legacy sheet did not show one. */
   avatarUploadId: number | null;
+  nameVerified: boolean;
   postId: number;
   emoji: string;
   customEmojiUrl: string | null;
@@ -245,6 +251,7 @@ export async function listReactionsPage(
       userId: reactions.userId,
       name: users.name,
       avatarUploadId: users.avatarUploadId,
+      nameVerified: users.nameVerified,
       postId: reactions.postId,
       emoji: reactions.emoji,
       customEmojiUrl: reactions.customEmojiUrl,
@@ -490,6 +497,7 @@ export interface CustomEmojiRow {
   createdById: number | null;
   createdByName: string | null;
   createdByAvatarUploadId: number | null;
+  createdByNameVerified: boolean | null;
   createdAt: Date;
 }
 
@@ -500,6 +508,7 @@ const emojiColumns = {
   createdById: customEmojis.createdById,
   createdByName: users.name,
   createdByAvatarUploadId: users.avatarUploadId,
+  createdByNameVerified: users.nameVerified,
   createdAt: customEmojis.createdAt,
 };
 

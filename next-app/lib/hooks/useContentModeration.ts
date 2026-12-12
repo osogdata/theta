@@ -6,7 +6,7 @@ import type { GroupRule } from "@/lib/api/groupRules";
 import { invalidateGroupRules, useGroupRules } from "@/lib/hooks/useGroupRules";
 import { errorText } from "@/lib/errors";
 import { useT } from "@/lib/i18n/client";
-import { useGrouplessEventId } from "./useGrouplessEvent";
+import { useHiddenGroup } from "./useGrouplessEvent";
 import m from "@/lib/i18n/messages/lib";
 
 interface UseContentModerationOptions {
@@ -46,7 +46,8 @@ export function useContentModeration({
 }: UseContentModerationOptions) {
   const queryClient = useQueryClient();
   // A groupless event's discussion (OSO-1643): its organizers moderate, and its host group has no rules.
-  const groupId = useGrouplessEventId() == null ? groupIdProp : undefined;
+  // Nor has the blog's (OSO-2326), whose posts site staff moderate.
+  const groupId = useHiddenGroup() ? undefined : groupIdProp;
   const t = useT(m);
 
   const [isEditing, setIsEditing] = useState(false);

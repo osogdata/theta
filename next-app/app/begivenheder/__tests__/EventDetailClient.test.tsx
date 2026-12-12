@@ -709,6 +709,7 @@ describe("EventDetailClient — signing up without an account", () => {
     fireEvent.change(within(form).getByRole("textbox", { name: "Fornavn(e)" }), { target: { value: "Ada" } });
     fireEvent.change(within(form).getByRole("textbox", { name: "Efternavn(e)" }), { target: { value: "Lund" } });
     fireEvent.change(within(form).getByRole("textbox", { name: "E-mail" }), { target: { value: "ada@example.dk" } });
+    fireEvent.click(within(form).getByLabelText("Jeg er fyldt 18 år"));
     fireEvent.click(within(form).getByRole("button", { name: "Tilmeld" }));
 
     expect(screen.getByRole("status").textContent).toBe("Der er lukket for tilmelding.");

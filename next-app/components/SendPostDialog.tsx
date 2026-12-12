@@ -104,7 +104,7 @@ export function SendPostForm({
   const personName = personNameIn(locale);
   const { data: me } = useMe();
   /** You, for a note to yourself — never among a members-only post's group, as Native's. */
-  const self: UserSummary | undefined = me && !members ? { id: me.id, name: me.name, avatar: me.avatar, isBot: false } : undefined;
+  const self: UserSummary | undefined = me && !members ? { id: me.id, name: me.name, avatar: me.avatar, isBot: false, nameVerified: me.verifiedName != null } : undefined;
   const [to, setToState] = useState<UserSummary[]>([]);
   /** The "+" was pressed: the list stays up to pick several in a row, until every chip is gone (Native's). */
   const [adding, setAdding] = useState(false);

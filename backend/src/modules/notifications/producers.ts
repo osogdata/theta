@@ -1,7 +1,7 @@
 import { DmKeysUnavailableError } from "../../crypto/dm/errors.ts";
 import { ensureConversationKey } from "../../crypto/dm/keys.ts";
 import type { DataContext } from "../../data/context.ts";
-import { dmsRepo, eventOrganizersRepo, eventsRepo, notificationsRepo, producersRepo } from "../../data/index.ts";
+import { eventOrganizersRepo, eventsRepo, notificationsRepo, producersRepo } from "../../data/index.ts";
 import type { ActorRef } from "../../data/producers.ts";
 import { ANONYMOUS_DISPLAY_NAME } from "../../lib/anonymous.ts";
 import { htmlMentionsEveryone } from "../../lib/markdown.ts";
@@ -223,6 +223,9 @@ export async function notifyPostCreated(
 ): Promise<void> {
   const post = await producersRepo.postNotificationContext(ctx, input.postId);
   if (!post || post.groupId == null) return;
+  // OSO-2326: a Nyt post is announced by its publisher, at its time, to the
+  // members who asked (`theta-news-publish.ts`), never to a group.
+  if (post.inThetaNews) return;
   const actor = actorFacts(
     await producersRepo.actorRef(ctx, input.actorId),
     input.actorId,
@@ -348,6 +351,10 @@ export async function notifyCommentCreated(
 
   const actorRow = await producersRepo.actorRef(ctx, input.actorId);
   const actor = actorFacts(actorRow, input.actorId, post.isAnonymous);
+  if (post.inThetaNews) {
+    await notifyThetaNewsReply(ctx, post, actor);
+    return;
+  }
 
   const base = postNotificationData(post, actor);
   const audience = await audienceGroups(ctx, post);
@@ -523,6 +530,33 @@ export async function notifyCommentCreated(
  * (2026-10-07) — and a person's own setting in EACH of their groups counts,
  * so they hear about it when any one of those settings says yes.
  */
+/**
+ * A COMMENT UNDER A "NYHEDER FRA THETA" POST (OSO-2326). Its group has no
+ * members to fan out to, so of the four kinds above only one is left: the
+ * person whose COMMENT was answered hears about it (D14), with no membership
+ * asked — any member may comment there. The post's author is not told of each
+ * comment on it (D14: tens of thousands of readers), and nobody gets the
+ * group-wide or co-comment rows.
+ *
+ * NEVER MAILED (D17, `pushOnly`), and filed under no group: the row's address
+ * is the blog's (`theta_news` in `data`, `render.ts#postPage`).
+ */
+async function notifyThetaNewsReply(ctx: DataContext, post: PostContext, actor: Actor): Promise<void> {
+  if (post.parentPostId == null || post.parentPostId === post.rootPostId || post.rootWithdrawn) return;
+  const [replyTo] = others(actor, [post.parentAuthorId]);
+  if (replyTo == null) return;
+  await notify(ctx, {
+    userId: replyTo,
+    notificationType: NOTIFICATION_TYPES.reply,
+    actorId: actor.visibleId,
+    groupId: null,
+    rootPostId: post.rootPostId,
+    postId: post.postId,
+    pushOnly: true,
+    data: { ...postNotificationData(post, actor), is_reply_to_comment: true, theta_news: true },
+  });
+}
+
 interface AudienceGroups {
   groupIds: number[];
   /** Event posts only: the active members of those groups. */
@@ -925,6 +959,9 @@ export async function notifyReaction(
     input.actorId,
     false,
   );
+  // OSO-2326 (D14): a Nyt post's author is not told of each reaction to it;
+  // a reaction to a COMMENT under one is told to its author as anywhere.
+  if (post.inThetaNews && post.postId === post.rootPostId) return;
   const [recipient] = others(actor, [post.authorId]);
   if (recipient == null) return;
 
@@ -949,7 +986,10 @@ export async function notifyReaction(
     userId: recipient,
     actorId: actor.visibleId,
     notificationType: NOTIFICATION_TYPES.reaction,
-    groupId: post.groupId,
+    // OSO-2326: a Nyt comment's reaction is filed under no group and never
+    // mailed (D17); its address is the blog's (`theta_news`).
+    groupId: post.inThetaNews ? null : post.groupId,
+    ...(post.inThetaNews ? { pushOnly: true } : {}),
     rootPostId: post.rootPostId,
     // The PRE-EXISTING post, which is why reactions group by it — see
     // GROUPABLE_BY_POST_TYPES and OSO-382.
@@ -961,6 +1001,7 @@ export async function notifyReaction(
       excerpt: excerpt(post.bodyRaw, EXCERPT_LENGTH),
       // The push's heading (OSO-1177, `activity-push.ts`); the sentence does not name it.
       ...(post.groupName ? { group: post.groupName } : {}),
+      ...(post.inThetaNews ? { theta_news: true } : {}),
     },
   });
 }
@@ -1410,7 +1451,7 @@ export async function notifyPostCard(
   // new (the group's bell, a mention, @alle) does not cover the share, so the
   // share pushes them too. An extra push rather than a missing one (OSO-1634).
   const byHand = input.sharerId != null;
-  let audience = (await producersRepo.postCardPushAudience(ctx, input.messageId, byHand)).filter(
+  const audience = (await producersRepo.postCardPushAudience(ctx, input.messageId, byHand)).filter(
     (userId) => userId !== input.sharerId,
   );
   if (audience.length === 0) return;
@@ -1421,14 +1462,9 @@ export async function notifyPostCard(
   const named = new Set(byHand ? [] : await producersRepo.mentionedUserIds(ctx, input.postId));
   // A card shared by hand pushes in the sharer's name, unless it names nobody
   // (the post's anonymous author shared it): then it is the author's push.
+  // In the sharer's name, so not to those who blocked the sharer: `notifyBatch`
+  // leaves them out by the row's actor (OSO-2231). An unnamed card has none.
   const sharedBy = input.sharerId != null ? await producersRepo.postCardSharer(ctx, input.messageId) : null;
-  // In the sharer's name, so not to those who blocked the sharer, as for a
-  // chat message of theirs. Never asked for an unnamed card: leaving out who
-  // blocked the anonymous author would say who wrote it.
-  if (sharedBy != null) {
-    const blocked = new Set(await dmsRepo.blockedByIds(ctx, sharedBy, audience));
-    audience = audience.filter((userId) => !blocked.has(userId));
-  }
   const actor =
     sharedBy != null
       ? actorFacts(await producersRepo.actorRef(ctx, sharedBy), sharedBy, false)
@@ -1860,6 +1896,31 @@ export async function withdrawEventAttendanceRequested(
 }
 
 /**
+ * …AND THEY STOPPED GOING. Answered "deltager ikke" or "interesseret",
+ * retracted the answer, were declined or taken off the event: the organisers'
+ * "deltager" row for them goes, read or not, so "Ada, Bo og 3 andre deltager"
+ * names and counts only people still going (drizzle/0203, which checks for
+ * itself that each actor no longer is). Call it after the write that changed
+ * their answer; an id still going is left alone. An organiser who lost an
+ * unread row gets their badge synced after commit.
+ */
+export async function withdrawEventRsvp(
+  ctx: DataContext,
+  input: { eventId: number; userIds: number[] },
+): Promise<void> {
+  const moved = await notificationsRepo.withdrawEventRsvpNotifications(
+    ctx,
+    input.eventId,
+    input.userIds,
+  );
+  if (moved.length === 0) return;
+  const run = async (): Promise<void> => {
+    for (const userId of moved) await syncBadge(userId);
+  };
+  if (!afterCommit(ctx.tx, run)) await run();
+}
+
+/**
  * THE ORGANISERS ANSWERED — approved (`going`) or declined.
  *
  * FROM "ARRANGØRERNE", NEVER FROM THE EDITOR WHO CLICKED. No `actor_id` and no
@@ -2136,17 +2197,25 @@ export async function notifyPostRejected(
     actorId: number;
   },
 ): Promise<void> {
-  const group = await producersRepo.groupRef(ctx, input.groupId);
-  if (!group) return;
   const post = await producersRepo.postNotificationContext(ctx, input.postId);
   if (!post || post.authorId == null) return;
   if (post.authorId === input.actorId) return;
+  /**
+   * OSO-2326: a Nyt comment removed by Theta's staff (D5). Its group is
+   * hidden from every reader, staff included, so `groupRef` finds nothing:
+   * the row is filed under no group and links to the post on the blog
+   * (`theta_news` in `data`, `render.ts`).
+   */
+  const group = post.inThetaNews ? null : await producersRepo.groupRef(ctx, input.groupId);
+  if (!group && !post.inThetaNews) return;
 
   await notify(ctx, {
     userId: post.authorId,
     actorId: null,
     notificationType: NOTIFICATION_TYPES.postRejected,
-    groupId: group.id,
+    groupId: group?.id ?? null,
+    // D17: nothing about a Nyt post is mailed.
+    ...(post.inThetaNews ? { pushOnly: true } : {}),
     rootPostId: post.rootPostId,
     postId: post.postId,
     data: {
@@ -2157,7 +2226,7 @@ export async function notifyPostRejected(
         ? { rule_position: input.rule.position, rule_title: input.rule.title }
         : {}),
       removal: input.removal,
-      group: group.name,
+      ...(group ? { group: group.name } : { theta_news: true }),
     },
   });
 }
@@ -2272,9 +2341,9 @@ export async function notifyDirectMessage(
       ? await ensureConversationKey(ctx, input.conversationId)
       : undefined;
 
-  // ONE BATCH, NOT A notify() PER SEAT (OSO-1035): a group's chat seats every
-  // member, and four statements each inside the sender's transaction held
-  // the conversation's lock for seconds. Same decisions, same sealing, same
+  // ONE BATCH, NOT A notify() PER SEAT (OSO-1035): a group's chat can seat
+  // hundreds of members, and four statements each inside the sender's
+  // transaction held the conversation's lock for seconds. Same decisions, same sealing, same
   // held push — `notifyBatch` takes all three from `notify()`.
   await notifyBatch(
     ctx,

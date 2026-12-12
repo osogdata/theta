@@ -11,7 +11,7 @@ import { signIn } from "./groups-factories.ts";
 import { installMailOutbox, restoreMailOutbox, type MailOutbox } from "./mail-helpers.ts";
 
 /**
- * ORGANISATIONSKONTI v1 (drizzle/0202).
+ * ORGANISATIONSKONTI v1 (drizzle/0210).
  *
  * What is proved here:
  *  1. MITID ERHVERV vouches for an organisation and binds to nobody: a private

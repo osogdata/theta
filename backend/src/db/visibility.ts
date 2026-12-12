@@ -15,6 +15,10 @@ import { events } from "./schema/events.ts";
  * made public (OSO-931, `publicPost` below) may be read at its own address by
  * anyone — never listed, and never its comments.
  *
+ * And one group whose content is nobody's by membership: "Nyheder fra Theta"
+ * (OSO-2326, `thetaNewsReadable` below), readable by anyone once published
+ * and by site admins before.
+ *
  * A viewer may OPEN A GROUP'S PAGE — its row in `groups`, i.e. its name,
  * description, member count, application questions and "request to join"
  * affordance — if and only if:
@@ -297,6 +301,35 @@ export function conversationVisible(
     SELECT 1 FROM conversation_participants cp
     WHERE cp.conversation_id = ${conversationIdColumn}
       AND cp.user_id = ${viewerId}
+  )`;
+}
+
+/**
+ * TRUE when the viewer may PREVIEW the conversation: it is a group's own chat,
+ * the group is not soft-deleted, and the viewer is an ACTIVE member of it
+ * (drizzle/0193). The TS twin of `app_can_preview_group_chat`, which the
+ * `*_group_chat_preview` SELECT policies use; spelled out here with the
+ * viewer bound, like every predicate in this file, rather than leaning on
+ * `app_current_user_id()`.
+ *
+ * NOT `conversationReadable`'s alternative everywhere. A preview READS — the
+ * conversation, its seats, its thread — and writes nothing; every write path
+ * keeps asking for a seat. Never `can.readContent` either: a public group's
+ * posts are open to outsiders, its chat is not.
+ */
+export function conversationPreviewable(
+  conversationIdColumn: PgColumn | SQL,
+  viewerId: ViewerId,
+): SQL {
+  if (viewerId == null) return sql`false`;
+
+  return sql`EXISTS (
+    SELECT 1 FROM conversations pvc
+      JOIN groups pvg ON pvg.id = pvc.group_id AND pvg.deleted_at IS NULL
+      JOIN memberships pvm ON pvm.group_id = pvc.group_id
+    WHERE pvc.id = ${conversationIdColumn}
+      AND pvm.user_id = ${viewerId}
+      AND pvm.status = 'active'
   )`;
 }
 
@@ -815,6 +848,13 @@ export function postReadable(
   containerTypeColumn: PgColumn | SQL,
   containerIdColumn: PgColumn | SQL,
   viewerId: ViewerId,
+  /**
+   * OSO-2326: the row's own id. Given, a "Nyheder fra Theta" post or comment
+   * is readable on `thetaNewsReadable`'s terms; left out, the reader keeps
+   * them out, which is what a listing that is not about them wants (a
+   * profile's post count, the digest).
+   */
+  postIdColumn?: PgColumn | SQL,
 ): SQL {
   const groupHalf =
     viewerId == null
@@ -822,11 +862,66 @@ export function postReadable(
       : sql`(${postVisible(groupIdColumn, viewerId)}
           OR (${containerTypeColumn} = 'event' AND (${eventAttendee(containerIdColumn, viewerId)}
               OR ${grouplessOrganizer(containerIdColumn, viewerId)})))`;
-  return sql`(${groupHalf} AND ${postContainerVisible(
+  const readable = sql`(${groupHalf} AND ${postContainerVisible(
     containerTypeColumn,
     containerIdColumn,
     viewerId,
   )})`;
+  if (postIdColumn === undefined) return readable;
+  return sql`(${readable} OR ${thetaNewsReadable(postIdColumn, groupIdColumn, viewerId)})`;
+}
+
+/**
+ * NYHEDER FRA THETA (OSO-2326, D7) — TRUE when the row is a Nyt post, or a
+ * comment under one, that this viewer may read: anybody signed in once its
+ * root's `publish_at` has passed, a site admin (`users.admin`) before then,
+ * and signed out the published root alone, unless it is held.
+ *
+ * Every Nyt post is filed under the one hidden `theta_news` system group
+ * (drizzle/0209), whose members are nobody, so `groupVisible` admits it to
+ * nobody and this is the whole rule for it. The RLS twin is
+ * `app_theta_news_post_open`, which the `posts_theta_news` policy reads.
+ *
+ * THE VIEWER IS PASSED, not read from `app.user_id`, for the reason every
+ * predicate here takes one: a caller asks about somebody other than the
+ * transaction's viewer, and `data/media.ts` asks about the ANONYMOUS viewer
+ * inside a signed-in request to decide a file's public tier. A site admin
+ * opening a scheduled post must not make its pictures public.
+ *
+ * Costs nothing for any other row: the group test is an equality against a
+ * once-per-statement subquery, and the walk is reached only for a row in the
+ * Nyt group. The walk is `rootPostIdSql`'s (src/data/thread.ts).
+ */
+export function thetaNewsReadable(
+  postIdColumn: PgColumn | SQL,
+  groupIdColumn: PgColumn | SQL,
+  viewerId: ViewerId,
+): SQL {
+  if (viewerId == null) {
+    /**
+     * SIGNED OUT: A PUBLISHED ROOT, NOT HELD (review round 2). Comments are
+     * for signed-in readers, as a public group post's are (OSO-695/OSO-931),
+     * and a held root answers nobody signed out (`heldPostVisible`), so its
+     * files must not be public either: the media tier is this, asked for
+     * nobody (`modules/media/tier.ts`).
+     */
+    return sql`(${groupIdColumn} = (SELECT app_theta_news_group_id())
+      AND EXISTS (SELECT 1 FROM posts tnr JOIN theta_news_posts tnp ON tnp.post_id = tnr.id
+                   WHERE tnr.id = ${postIdColumn} AND tnr.parent_id IS NULL
+                     AND tnr.hidden_at IS NULL AND tnp.publish_at <= now()))`;
+  }
+  const admin = sql` OR EXISTS (SELECT 1 FROM users tnu
+                 WHERE tnu.id = ${viewerId} AND tnu.admin AND tnu.deleted_at IS NULL)`;
+  return sql`(${groupIdColumn} = (SELECT app_theta_news_group_id())
+    AND (EXISTS (
+      WITH RECURSIVE tnup AS (
+        SELECT tnr.id, tnr.parent_id FROM posts tnr WHERE tnr.id = ${postIdColumn}
+        UNION ALL
+        SELECT tnr.id, tnr.parent_id FROM posts tnr JOIN tnup ON tnr.id = tnup.parent_id
+      )
+      SELECT 1 FROM tnup JOIN theta_news_posts tnp ON tnp.post_id = tnup.id
+       WHERE tnup.parent_id IS NULL AND tnp.publish_at <= now()
+    )${admin}))`;
 }
 
 /**

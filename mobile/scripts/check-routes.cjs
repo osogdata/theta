@@ -60,6 +60,10 @@ for (const web of ["/grupper/mine", "/grupper/opret?parent_group_id=4&parent_nam
 // The rest of the app (spec 2026-09-25 §4.1): queries kept, hashes not.
 eq(r.nativeRouteFor("/grupper/haven/medlemmer"), "/grupper/haven/medlemmer");
 eq(r.nativeRouteFor("/grupper/haven/medier/"), "/grupper/haven/medier");
+// The group's chat tab (group chat opt-in): the opt-in notice's `/grupper/{id}/chat` opens the group on it.
+eq(r.nativeRouteFor("/grupper/7/chat"), "/grupper/7/chat");
+eq(r.nativeRouteFor("/grupper/haven/chat/"), "/grupper/haven/chat");
+eq(r.nativeRouteFor("/grupper/haven/chat/x"), null);
 eq(r.nativeRouteFor("/grupper/haven/dokumenter/12"), "/grupper/haven/dokumenter/12");
 eq(r.nativeRouteFor("/grupper/haven/admin"), "/grupper/haven/admin");
 eq(r.nativeRouteFor("/grupper/haven/admin/medlemmer?search=Anna"), "/grupper/haven/admin/medlemmer?search=Anna");
@@ -76,6 +80,12 @@ eq(r.targetFor("/begivenheder/4?fane=anmodninger", { tab: "notifikationer" }), {
 eq(r.nativeRouteFor("/profil/5?rediger=1"), "/profil/5?rediger=1");
 eq(r.nativeRouteFor("/indstillinger"), "/indstillinger");
 eq(r.nativeRouteFor("/indstillinger/notifikationer#grupper"), "/indstillinger/notifikationer");
+// Totrinsbekræftelse and Aktive sessioner (OSO-2226): the web's pages under Konto, the app's beside it.
+eq(r.nativeRouteFor("/indstillinger/konto/totrinsbekraeftelse"), "/indstillinger/totrinsbekraeftelse");
+eq(r.nativeRouteFor("/indstillinger/konto/sessioner/"), "/indstillinger/sessioner");
+eq(r.nativeRouteFor("/indstillinger/konto/x"), null);
+eq(r.nativeRouteFor("/indstillinger/totrinsbekraeftelse/opsaet"), "/indstillinger/totrinsbekraeftelse/opsaet");
+eq(r.nativeRouteFor("/indstillinger/totrinsbekraeftelse"), null);
 eq(r.nativeRouteFor("/soeg?q=nabo"), "/soeg?q=nabo"); // search is native (OSO-973)
 eq(r.nativeRouteFor("/soeg?q=sokker&gruppe=42"), "/soeg?q=sokker&gruppe=42"); // "Søg i {gruppe}" (OSO-1282)
 
@@ -335,6 +345,20 @@ assert.strictEqual(r.nativeRouteFor("/velkommen"), "/velkommen");
 // Ofte stillede spørgsmål (OSO-1989) is native; the rest of Om Theta stays web.
 assert.strictEqual(r.nativeRouteFor("/om/greatest-feedback"), "/om/greatest-feedback");
 assert.strictEqual(r.nativeRouteFor("/om"), null);
+// Nyheder fra Theta (OSO-2326) is native: the blog, and a post on it the post screen; the changelog stays web,
+// and so does an old link to a day of it (`#YYYY-MM-DD`), which the web forwards to the changelog.
+eq(r.nativeRouteFor("/om/nyheder"), "/om/nyheder");
+eq(r.nativeRouteFor("/om/nyheder/"), "/om/nyheder");
+eq(r.nativeRouteFor("/om/nyheder#2026-05-04"), null);
+eq(r.nativeRouteFor("/om/nyheder/12"), "/opslag/12");
+eq(r.nativeRouteFor("/om/nyheder/12?fokus=1#kommentar-4"), "/opslag/12?kommentar=4&fokus=1");
+eq(r.nativeRouteFor("/om/nyheder/changelog"), null);
+eq(r.nativeRouteFor("/om/nyheder/changelog#2026-05-04"), null);
+eq(r.hrefFor("/om/nyheder"), "/(tabs)/(feed)/om/nyheder");
+eq(r.hrefFor("/om/nyheder/12"), "/(tabs)/(feed)/opslag/12");
+eq(r.targetFor("/om/nyheder/12", { tab: "notifikationer" }), { kind: "push", tab: "notifikationer", route: "/opslag/12" });
+assert(same("/om/nyheder/12", "/opslag/12"));
+assert(fs.existsSync("app/(tabs)/(feed,grupper,begivenheder,notifikationer,profil)/om/nyheder/index.tsx"), "the blog's route file");
 // "Inviter til Theta" is the web's alone (2026-12-08): Native opens the web page.
 assert.strictEqual(r.nativeRouteFor("/inviter"), null);
 assert.strictEqual(r.nativeRouteFor("/inviter/nyt-link?grupper=4,7"), null);
@@ -369,8 +393,8 @@ const samples = [
   "/grupper/haven/admin/undergrupper", "/grupper/haven/admin/statistik", "/grupper/haven/admin/massepost",
   "/grupper/haven/admin/bot", "/grupper/haven/admin/x", "/begivenheder", "/begivenheder/", "/indstillinger/konto",
   "/indstillinger/notifikationer", "/indstillinger/privatliv", "/indstillinger/udseende", "/indstillinger/verificering",
-  "/indstillinger/eksperimentelt", "/profil", "/profil/x", "/grupper/opret/medlemmer", "/grupper/mine/admin",
-  "/velkommen", "/velkommen/", "/velkommen/x", "/om", "/om/greatest-feedback", "/om/greatest-feedback/", "/om/nyheder", "/inviter", "/inviter/", "/inviter/x", "/inviter/nyt-link",
+  "/indstillinger/eksperimentelt", "/indstillinger/konto/totrinsbekraeftelse", "/indstillinger/konto/sessioner", "/indstillinger/konto/x", "/indstillinger/totrinsbekraeftelse/opsaet", "/indstillinger/totrinsbekraeftelse", "/profil", "/profil/x", "/grupper/opret/medlemmer", "/grupper/mine/admin",
+  "/velkommen", "/velkommen/", "/velkommen/x", "/om", "/om/greatest-feedback", "/om/greatest-feedback/", "/om/nyheder", "/om/nyheder/", "/om/nyheder/12", "/om/nyheder/changelog", "/om/nyheder/12/x", "/inviter", "/inviter/", "/inviter/x", "/inviter/nyt-link",
   "/begivenheder/opret", "/begivenheder/opret/", "/begivenheder/opret/x", "/begivenheder/4/rediger",
   "/afgoerelser/12", "/afgoerelser/12/", "/begivenheder/4/opslag/9", "/begivenheder/4/opslag/9/", "/begivenheder/4/opslag", "/begivenheder/4/opslag/x", "/afgoerelser", "/afgoerelser/x",
 ];
@@ -421,6 +445,8 @@ eq(posted.map((m) => m.type + " " + m.path), ["route /grupper/haven", "open /ops
   const stack = (...below) => [...below.map(([name, params], i) => ({ key: `k${i}`, name, params })), { key: "post", name: "grupper/[slug]/opslag/[id]", params: { slug: "haven", id: "9" } }];
   assert(r.groupPageBelow(stack(["grupper/[slug]/index", { slug: "haven" }]), "post", haven));
   assert(r.groupPageBelow(stack(["grupper/[slug]/om", { slug: "haven" }]), "post", haven));
+  assert(r.groupPageBelow(stack(["grupper/[slug]/chat", { slug: "haven" }]), "post", haven), "the chat tab draws GroupScreen");
+  assert(/<GroupScreen slug=\{slug\} tab="chat" \/>/.test(fs.readFileSync("app/(tabs)/(feed,grupper,begivenheder,notifikationer,profil)/grupper/[slug]/chat.tsx", "utf8")), "chat.tsx opens the group on its Chat tab");
   assert(r.groupPageBelow(stack(["grupper/[slug]/index", { slug: "7" }]), "post", haven));
   assert(!r.groupPageBelow(stack(["grupper/[slug]/index", { slug: "skoven" }]), "post", haven));
   assert(!r.groupPageBelow(stack(["feed"]), "post", haven));
@@ -447,8 +473,9 @@ eq(posted.map((m) => m.type + " " + m.path), ["route /grupper/haven", "open /ops
   assert(/<CoverBack \/>/.test(src("src/events/EventScreen.tsx")), "EventScreen: the round ‹");
   assert(/<PageHeader back /.test(src("src/events/EventScreen.tsx")), "EventScreen: the pop-in header's ‹");
   assert(!/<GroupHeader\b[^\n]*\sback\b/.test(src("src/screens/PostScreen.tsx")), "a post's join card has its bar's ‹, not a round one");
-  assert(/headerTitle: g \? \(\) => <GroupBarTitle/.test(src("src/screens/PostScreen.tsx")), "the post screen's bar title is its group");
-  assert(/const g = eventPost \? undefined/.test(src("src/screens/PostScreen.tsx")), "an event's post shows no group in the bar");
+  assert(/headerTitle: g\s*\?\s*\(\) => <GroupBarTitle/.test(src("src/screens/PostScreen.tsx")), "the post screen's bar title is its group");
+  assert(/const g = eventPost \|\| news \? undefined/.test(src("src/screens/PostScreen.tsx")), "an event's post, and a Nyheder fra Theta post, show no group in the bar");
+  assert(/<BarTitle name=\{tn\.title\}/.test(src("src/screens/PostScreen.tsx")), "a Nyheder fra Theta post's bar title is the blog (OSO-2326)");
   assert(!/showGroup/.test(src("src/screens/PostScreen.tsx")), "the post screen has one band on top: no group tab under the bar");
   // Until the page is there (loading, failed, not found) there is no cover: the stack's bar keeps its "‹".
   assert(/headerShown: !loaded/.test(src("src/screens/GroupScreen.tsx")), "GroupScreen: the bar's ‹ until the group is there");

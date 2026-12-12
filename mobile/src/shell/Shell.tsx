@@ -18,6 +18,10 @@ import { useMitidFlow } from "../settings/mitid";
 import { gateBlocks } from "../verification/gate";
 import "../verification/quietAlerts";
 import { VerificationSheet } from "../verification/VerificationSheet";
+import { StepUpSheet } from "../auth/StepUpSheet";
+import { TwoStepOfferHost } from "../settings/TwoStepSetup";
+import { apiFetch } from "../auth/http";
+import { isTwoStepRequired } from "../auth/twoStep";
 import type { TabWebViewHandle } from "../TabWebView";
 import { useIncomingShares } from "../share/incoming";
 import { CallFeedbackSheet } from "../experiments/calls/CallFeedbackSheet";
@@ -384,7 +388,9 @@ export function ShellProvider({ me, token, children }: { me: Me | null; token: s
       if (msg.type === "open") {
         // A page's MitID button (MitidButton, the banner): MitID cannot run in a
         // WebView. Its path is the fallback; the page reloads after a success.
-        if (isWebMitidStart(msg.path)) return void startMitid({ path: msg.path, reload: () => host.view?.reload() });
+        // The web's "Verificér med navn" (components/MitidChoice.tsx) says so as `navn=ja`.
+        if (isWebMitidStart(msg.path))
+          return void startMitid({ path: msg.path, reload: () => host.view?.reload() }, "verify", /[?&]navn=ja(?:[&#]|$)/.test(msg.path));
         if (takesOver(host, msg.path)) open(msg.path, host.tab, false);
         else host.view?.go(msg.path);
         return;
@@ -402,7 +408,8 @@ export function ShellProvider({ me, token, children }: { me: Me | null; token: s
       // cookie did not reach it. Hand it over once (a script-set cookie: the
       // server reads `_t` regardless of HttpOnly) and reload; if that does not
       // take either, start over from the native login.
-      if (path.startsWith("/login") && tokenRef.current && !loggingOut.current) {
+      const rescue = () => {
+        if (!tokenRef.current || loggingOut.current) return;
         if (!cookieRescued.current.has(host.id)) {
           cookieRescued.current.add(host.id);
           const secure = THETA_URL.startsWith("https:") ? "; secure" : "";
@@ -413,6 +420,22 @@ export function ShellProvider({ me, token, children }: { me: Me | null; token: s
           loggingOut.current = true;
           authRef.current?.logout("loginBroken");
         }
+      };
+      // The web's two-step page (OSO-2225): the session MAY be pending (the
+      // owner turned two-step on elsewhere), or the page lost its cookie and
+      // landed there. The server says which: pending, the app's own card asks
+      // for the factor (OSO-2226), on the same session, so the cookie passes with it.
+      if (path.startsWith("/login/totrin") && tokenRef.current && !loggingOut.current) {
+        const token = tokenRef.current;
+        void apiFetch("/me", { token }).then(
+          // No line (status 0): nothing is known, so nothing is done.
+          (res) => (res.status === 0 ? undefined : isTwoStepRequired(res.status, res.body) ? authRef.current?.twoStepRequired() : rescue()),
+          () => {},
+        );
+        return;
+      }
+      if (path.startsWith("/login") && tokenRef.current && !loggingOut.current) {
+        rescue();
         return;
       }
 
@@ -457,6 +480,10 @@ export function ShellProvider({ me, token, children }: { me: Me | null; token: s
       <PathsContext.Provider value={paths}>{children}</PathsContext.Provider>
       {/* Read-only until verified (OSO-1577): the one sheet every gated press opens. */}
       <VerificationSheet />
+      {/* Totrinsbekræftelse (OSO-2226): an act that needs a fresh second factor asks here. */}
+      <StepUpSheet />
+      {/* "Beskyt din konto" once after a sign-in, when the server offers two-step (OSO-2226, decision 6). */}
+      {signedIn && <TwoStepOfferHost />}
       {/* After a call that connected: "Hvordan var opkaldet?" (calls telemetry). Nothing without the native module. */}
       {signedIn && <CallFeedbackSheet />}
       {/* EAS Updates while the app stays alive (OSO-1683). */}

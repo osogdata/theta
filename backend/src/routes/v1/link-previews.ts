@@ -530,6 +530,7 @@ export async function linkPreviewRoutes(app: FastifyInstance): Promise<void> {
                   name: row.authorName,
                   avatarUploadId: row.authorAvatarUploadId,
                   isBot: row.authorIsBot ?? false,
+                  nameVerified: row.authorNameVerified ?? false,
                 });
           /**
            * THE FIRST PICTURE, OSO-760 — out of the attachments the feed card

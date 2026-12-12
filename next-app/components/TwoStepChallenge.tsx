@@ -9,13 +9,17 @@ import { Input } from "@/components/ui/Input";
 import { CodeBoxes } from "@/app/login/CodeBoxes";
 import { AUTH_INTRO, buttonClass, ghostButtonClass, secondaryButtonClass } from "@/app/login/AuthCard";
 import { SUPPORT_EMAIL } from "@/lib/support";
-import { keepCodesLeft } from "@/lib/twoStep";
+import { keepCodesLeft, readTwoStepCode } from "@/lib/twoStep";
 import { getPasskey, passkeyCancelled, passkeysSupported } from "@/lib/webauthn";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/twoStep";
 import common from "@/lib/i18n/messages/common";
 
-/** `code`: the authenticator app. `help`: "Kan du ikke bruge …?" and what is left. */
+/**
+ * `code`: the app's six digits, in boxes. `recovery`: a recovery code, in a
+ * field of its own (boxes would read as the app's code, one field as a
+ * password). `help`: "Kan du ikke bruge …?" and what is left.
+ */
 export type TwoStepView = "passkey" | "code" | "recovery" | "help";
 
 /** A challenge is good for five minutes; older than this, a new one is fetched. */
@@ -75,7 +79,15 @@ export function TwoStepChallenge({
   const t = useT(m);
   const tc = useT(common);
   const headingId = useId();
+  const hintId = useId();
   const [code, setCode] = useState("");
+  // Every way to a view starts it empty, Back and the sheet's ‹ too (not only `go`):
+  // a recovery code typed in its field is never drawn in the app's six boxes.
+  const [codeFor, setCodeFor] = useState(view);
+  if (codeFor !== view) {
+    setCodeFor(view);
+    setCode("");
+  }
   const verify = useVerifyTwoStep();
   const once = useOneAtATime();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -88,6 +100,7 @@ export function TwoStepChallenge({
   const challengedAt = useRef(0);
   const [expired, setExpired] = useState(false);
   const { mutate: askChallenge, reset: dropChallenge } = challenge;
+  const { reset: dropVerdict } = verify;
   const fetchChallenge = useCallback(() => {
     dropChallenge();
     askChallenge(undefined, { onSuccess: () => (challengedAt.current = Date.now()) });
@@ -126,8 +139,10 @@ export function TwoStepChallenge({
   useEffect(() => {
     if (shown.current === view) return;
     shown.current = view;
+    // The last view's "Koden passer ikke" is not this one's.
+    dropVerdict();
     requestAnimationFrame(() => document.getElementById(headingId)?.focus());
-  }, [view, headingId]);
+  }, [view, headingId, dropVerdict]);
 
   const go = (next: TwoStepView) => {
     setCode("");
@@ -135,11 +150,17 @@ export function TwoStepChallenge({
     onView(next);
   };
 
-  const submit = (method: "totp" | "recoveryCode") => {
-    if (verify.isPending) return;
+  /**
+   * The app's six digits go as the sixth is typed; a recovery code goes with
+   * the button. What was typed is read as it is sent (`readTwoStepCode`).
+   */
+  const submit = (typed: string) => {
+    const read = readTwoStepCode(typed);
+    if (verify.isPending || !read) return;
+    const { method } = read;
     once((done) =>
       verify.mutate(
-        { method, code: code.trim() },
+        { method, code: read.code },
         {
           onSuccess: (passed) => {
             if (method === "recoveryCode" && passed.recoveryCodesLeft !== null) keepCodesLeft(passed.recoveryCodesLeft);
@@ -267,40 +288,61 @@ export function TwoStepChallenge({
     );
   }
 
-  const recovery = view === "recovery";
+  const app = view === "code";
+  const intro = app ? (codeIntro ?? t.codeIntro) : t.recoveryIntro;
   return (
     <>
-      {heading(recovery ? t.recoveryHeading : codeHeading, headingId)}
-      <p className={AUTH_INTRO}>{recovery ? t.recoveryIntro : (codeIntro ?? t.codeIntro)}</p>
+      {heading(codeHeading, headingId)}
+      <p className={AUTH_INTRO}>{intro}</p>
       <form
-        key={view}
         onSubmit={(e) => {
           e.preventDefault();
-          submit(recovery ? "recoveryCode" : "totp");
+          submit(code);
         }}
         className="mt-6 space-y-6"
       >
-        <Field label={recovery ? t.recoveryLabel : t.codeLabel} error={error}>
-          {(field) =>
-            recovery ? (
-              <Input
+        {app ? (
+          <Field label={t.appCodeLabel} error={error}>
+            {(field) => (
+              <CodeBoxes
                 {...field}
                 ref={inputRef}
-                type="text"
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                maxLength={32}
-                required
                 value={code}
-                onChange={(e) => setCode(e.target.value)}
                 disabled={verify.isPending}
+                onChange={(typed) => {
+                  setCode(typed);
+                  if (typed.length === 6) submit(typed);
+                }}
               />
-            ) : (
-              <CodeBoxes {...field} ref={inputRef} value={code} onChange={setCode} disabled={verify.isPending} />
-            )
-          }
-        </Field>
+            )}
+          </Field>
+        ) : (
+          <Field label={t.recoveryLabel} error={error}>
+            {(field) => (
+              <>
+                <Input
+                  {...field}
+                  aria-describedby={[field["aria-describedby"], hintId].filter(Boolean).join(" ")}
+                  ref={inputRef}
+                  type="text"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  maxLength={32}
+                  required
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  disabled={verify.isPending}
+                  className="tracking-[0.15em]"
+                />
+                <p id={hintId} className="mt-1 text-xs text-muted-foreground">
+                  {t.recoveryHint}
+                </p>
+              </>
+            )}
+          </Field>
+        )}
         <button type="submit" disabled={verify.isPending} className={buttonClass}>
           {verify.isPending ? t.checking : tc.continue}
         </button>

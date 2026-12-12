@@ -71,7 +71,7 @@ export interface GroupRender {
   mentions: readonly ResolvedMention[];
   /** The groups the page's list cards may name (OSO-1510), only those the viewer may see. */
   cardGroups: readonly { id: number; name: string; parentId: number | null }[];
-  /** "Drevet af": the verified organisations that are an admin of each row (drizzle/0202). */
+  /** "Drevet af": the verified organisations that are an admin of each row (drizzle/0210). */
   runBy: ReadonlyMap<number, readonly { id: number; name: string }[]>;
 }
 
@@ -182,6 +182,7 @@ function viewerMembership(
     role: membership.role,
     ...(membership.isInherited ? { isInherited: true } : {}),
     isFavourite: row.isFavourite,
+    hiddenFromFeed: row.hiddenFromFeed,
     /**
      * STRAIGHT OFF THE ROW. The predicate is `showWelcomeExpr` in
      * `src/data/groups.ts` and it is evaluated in SQL, against columns

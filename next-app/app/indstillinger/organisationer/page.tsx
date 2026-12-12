@@ -42,7 +42,7 @@ const TWO_STEP_SETTINGS = "/indstillinger/konto/totrinsbekraeftelse";
 const reasonOf = (err: unknown, fallback: string) => (isThetaError(err) && err.message ? err.message : fallback);
 
 /**
- * INDSTILLINGER → ORGANISATIONER (backend drizzle/0202). Two pages in one:
+ * INDSTILLINGER → ORGANISATIONER (backend drizzle/0210). Two pages in one:
  * the person who stands behind organisation accounts manages them here, and
  * an organisation signed in as itself sees its state and the groups asking it.
  */

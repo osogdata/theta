@@ -39,7 +39,7 @@ export function thetaVerifiedAtOf(userId: SQL): SQL<Date | null> {
  * a person with a CPR number. Both come out as `"bot"`, which the wire shows
  * as verified with no method, so no person badge.
  *
- * An ORGANISATION's account (drizzle/0202) comes out as `"bot"` too, but only
+ * An ORGANISATION's account (drizzle/0210) comes out as `"bot"` too, but only
  * while `app_organisation_verified` holds: open, its owner a verified person
  * who is not deleted or suspended, and two-step set up. Its own badge is
  * `isOrganisation` and the profile's `organisation`, not a method.

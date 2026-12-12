@@ -234,6 +234,7 @@ export async function assembleModeratedContent(
           authorName: row.authorName,
           authorAvatarUploadId: row.authorAvatarUploadId,
           authorIsBot: row.authorIsBot,
+          authorNameVerified: row.authorNameVerified,
           isAnonymous: row.isAnonymous,
           byAnonymousPostAuthor: row.byAnonymousPostAuthor,
           bodyHtml: row.bodyHtml,

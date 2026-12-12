@@ -412,7 +412,7 @@ describe("GET /api/v1/users", () => {
     // is nothing to leak and nothing to search: `{id, name, avatar, isBot}` is
     // the whole of a person here — plus `sharedGroups` (OSO-1232), which is
     // about the viewer and the person, and `null` in this scope.
-    expect(Object.keys(row).sort()).toEqual(["avatar", "id", "isBot", "name", "sharedGroups"]);
+    expect(Object.keys(row).sort()).toEqual(["avatar", "id", "isBot", "name", "nameVerified", "sharedGroups"]);
     expect(row.sharedGroups).toBeNull();
     expect(Object.keys(row.avatar as object).sort()).toEqual([
       "large",
@@ -1519,6 +1519,28 @@ describe("PATCH /api/v1/me", () => {
     expect(res.json().error.fields[0].path).toBe("avatarUploadId");
   });
 
+  // OSO-2229: the profile cover is public like the avatar, so it is checked the same way.
+  it("refuses a conversation's file as the profile cover, and takes `profile_cover` and legacy files", async () => {
+    const editor = await createUser({ name: "Forkert Forside" });
+    cookies[editor.id] = await signIn(editor.id);
+    const storedCover = async () =>
+      (await admin<{ cover_image_id: number | null }[]>`
+        SELECT cover_image_id FROM user_profiles WHERE user_id = ${editor.id}`)[0]?.cover_image_id ?? null;
+
+    const dmFile = await createOwnedUpload(editor.id, { type: "conversation", id: 1 });
+    const res = await send("PATCH", "/api/v1/me", editor, { coverUploadId: dmFile });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error.code).toBe("attachmentNotOwned");
+    expect(res.json().error.fields.map((f: { path: string }) => f.path)).toEqual(["coverUploadId"]);
+    expect(await storedCover()).toBeNull();
+
+    for (const scope of [{ type: "profile_cover" }, {}]) {
+      const cover = await createOwnedUpload(editor.id, scope);
+      expect((await send("PATCH", "/api/v1/me", editor, { coverUploadId: cover })).statusCode).toBe(200);
+      expect(Number(await storedCover())).toBe(cover);
+    }
+  });
+
   it("reports BOTH bad uploads in one response, not just the first", async () => {
     const editor = await createUser({ name: "To Fejl" });
     cookies[editor.id] = await signIn(editor.id);
@@ -1932,7 +1954,7 @@ describe("usersRepo.userSummariesByIds", () => {
     const row = map.get(peer.id)!;
     // No email, no admin flag, no suspendedTill — and no `username`, which
     // O-21 removed from the wire and O-22 removed from the database.
-    expect(Object.keys(row).sort()).toEqual(["avatar", "id", "isBot", "name"]);
+    expect(Object.keys(row).sort()).toEqual(["avatar", "id", "isBot", "name", "nameVerified"]);
     expect(Object.keys(row.avatar).sort()).toEqual(["large", "medium", "small"]);
     expect(row.name).toBe("Bo Bendtsen");
   });

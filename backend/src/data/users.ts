@@ -10,6 +10,7 @@ import {
   memberships,
   userProfiles,
   users,
+  verifiedNames,
   type ProfileLinkRow,
 } from "../db/schema/index.ts";
 import { conversationVisible, groupVisible } from "../db/visibility.ts";
@@ -49,7 +50,7 @@ export interface UserRecord extends Appearance {
   suspendedTill: Date | null;
   /** The chosen UI language; `null` = never chosen (Danish). */
   locale: Locale | null;
-  /** An organisation's account (drizzle/0202). */
+  /** An organisation's account (drizzle/0210). */
   isOrganisation: boolean;
 }
 
@@ -319,6 +320,7 @@ const summaryColumns = {
   name: users.name,
   avatarUploadId: users.avatarUploadId,
   isBot: users.isBot,
+  nameVerified: users.nameVerified,
   isOrganisation: users.isOrganisation,
 };
 
@@ -328,6 +330,7 @@ interface SummaryRow {
   name: string | null;
   avatarUploadId: number | null;
   isBot: boolean;
+  nameVerified: boolean;
   isOrganisation: boolean;
 }
 
@@ -353,6 +356,7 @@ function toUserSummary(row: SummaryRow): UserSummary {
     // opaque handle (every migrated account's letter avatar said "1").
     avatar: avatarObject({ name: displayName(row), avatarUploadId: row.avatarUploadId }),
     isBot: row.isBot,
+    nameVerified: row.nameVerified,
     // Only when it is one: absent reads as a person, and every summary that predates it keeps its shape.
     ...(row.isOrganisation ? { isOrganisation: true } : {}),
   };
@@ -453,6 +457,10 @@ export interface UserProfileRow {
   /** The live "Verificeret af Theta" grant's time (OSO-1577), or null. */
   thetaVerifiedAt: Date | null;
   isBot: boolean;
+  nameVerified: boolean;
+  /** The confirmed name's legal name and source (drizzle/0199), or nulls. */
+  verifiedLegalName: string | null;
+  verifiedNameSource: string | null;
   isOrganisation: boolean;
 }
 
@@ -477,10 +485,14 @@ export async function findUserProfileById(
       mitIdVerifiedAt: userProfiles.verifiedAt,
       thetaVerifiedAt: thetaVerifiedAtOf(USERS_ID),
       isBot: users.isBot,
+      nameVerified: users.nameVerified,
+      verifiedLegalName: verifiedNames.legalName,
+      verifiedNameSource: verifiedNames.source,
       isOrganisation: users.isOrganisation,
     })
     .from(users)
     .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
+    .leftJoin(verifiedNames, eq(verifiedNames.userId, users.id))
     .where(and(eq(users.id, id), isNull(users.deletedAt)))
     .limit(1);
 
@@ -530,7 +542,7 @@ export interface MessagingFacts {
   viewerIsReviewAccount: boolean;
   subjectIsReviewAccount: boolean;
   viewerStrangersRevoked: boolean;
-  /** The viewer or the subject is an organisation's account (drizzle/0202). */
+  /** The viewer or the subject is an organisation's account (drizzle/0210). */
   eitherIsOrganisation: boolean;
 }
 
@@ -569,7 +581,7 @@ export async function messagingFactsFor(
           subjectIsReviewAccount: subject?.reviewAccount === true,
           // "Må ikke skrive til fremmede" (OSO-1341), the staff's switch.
           viewerStrangersRevoked: viewer?.dmStrangersRevoked === true,
-          // Organisations take part in no direct conversation (drizzle/0202).
+          // Organisations take part in no direct conversation (drizzle/0210).
           eitherIsOrganisation: viewer?.isOrganisation === true || subject?.isOrganisation === true,
         },
       ];
@@ -906,7 +918,7 @@ export async function searchUsersPage(
     // `sharesActiveGroupWith` for what the second copy got wrong — and
     // `writableStranger` for the rest of `messagingVerdict` (OSO-1576).
     const reachable = strangers ? or(sharesGroup, writableStranger(ctx, users.id))! : sharesGroup;
-    // Organisations take part in no direct conversation, either side (drizzle/0202).
+    // Organisations take part in no direct conversation, either side (drizzle/0210).
     conditions.push(sql`NOT ${users.isOrganisation}`);
     conditions.push(
       opts.includeSelf
@@ -1360,7 +1372,7 @@ export async function verificationMethodOf(ctx: DataContext, userId: number): Pr
 }
 
 /**
- * Verified organisations whose name contains `term` (drizzle/0202), for a
+ * Verified organisations whose name contains `term` (drizzle/0210), for a
  * group admin's invitation. Ids, best match first; summaries come from
  * `userSummariesByIds`.
  */

@@ -1,7 +1,7 @@
 import { defineMessages } from "../lib/i18n.ts";
 
 /**
- * Organisationskonti v1 (drizzle/0202): the backend's sentences to people.
+ * Organisationskonti v1 (drizzle/0210): the backend's sentences to people.
  */
 export default defineMessages({
   da: {

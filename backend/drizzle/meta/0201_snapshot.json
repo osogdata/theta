@@ -1,6 +1,6 @@
 {
-  "id": "4ad44f1b-c7fd-446e-a613-43f3e660bcf1",
-  "prevId": "077a2a8c-07d5-4788-9c85-b491d7322627",
+  "id": "0c0ea369-f8fa-4deb-8adf-159bfbab4756",
+  "prevId": "3f36451f-ba99-4457-b030-a56f1600c034",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2200,6 +2200,115 @@
       },
       "isRLSEnabled": false
     },
+    "public.cooldown_resets": {
+      "name": "cooldown_resets",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "byDefault",
+            "name": "cooldown_resets_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reset_by_id": {
+          "name": "reset_by_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "cooldown_resets_user_id_idx": {
+          "name": "cooldown_resets_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "cooldown_resets_user_id_users_id_fk": {
+          "name": "cooldown_resets_user_id_users_id_fk",
+          "tableFrom": "cooldown_resets",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "cooldown_resets_reset_by_id_users_id_fk": {
+          "name": "cooldown_resets_reset_by_id_users_id_fk",
+          "tableFrom": "cooldown_resets",
+          "tableTo": "users",
+          "columnsFrom": [
+            "reset_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "cooldown_resets_kind_check": {
+          "name": "cooldown_resets_kind_check",
+          "value": "\"cooldown_resets\".\"kind\" IN ('name', 'mitid_move', 'mitid_release')"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.custom_emojis": {
       "name": "custom_emojis",
       "schema": "",
@@ -3609,6 +3718,12 @@
         "event_note": {
           "name": "event_note",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "prev_name_changes_left": {
+          "name": "prev_name_changes_left",
+          "type": "smallint",
           "primaryKey": false,
           "notNull": false
         },
@@ -10002,6 +10117,57 @@
       },
       "isRLSEnabled": false
     },
+    "public.mitid_bindings": {
+      "name": "mitid_bindings",
+      "schema": "",
+      "columns": {
+        "cpr_hash": {
+          "name": "cpr_hash",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "moved_at": {
+          "name": "moved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "unbound_at": {
+          "name": "unbound_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "mitid_bindings_user_id_users_id_fk": {
+          "name": "mitid_bindings_user_id_users_id_fk",
+          "tableFrom": "mitid_bindings",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.moderation_flags": {
       "name": "moderation_flags",
       "schema": "",
@@ -13395,138 +13561,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.security_events": {
-      "name": "security_events",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "byDefault",
-            "name": "security_events_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "actor_id": {
-          "name": "actor_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "session_id": {
-          "name": "session_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "detail": {
-          "name": "detail",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "security_events_user_id_created_at_idx": {
-          "name": "security_events_user_id_created_at_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "security_events_created_at_idx": {
-          "name": "security_events_created_at_idx",
-          "columns": [
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "security_events_user_id_users_id_fk": {
-          "name": "security_events_user_id_users_id_fk",
-          "tableFrom": "security_events",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "security_events_actor_id_users_id_fk": {
-          "name": "security_events_actor_id_users_id_fk",
-          "tableFrom": "security_events",
-          "tableTo": "users",
-          "columnsFrom": [
-            "actor_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.sessions": {
       "name": "sessions",
       "schema": "",
@@ -13579,19 +13613,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "two_step_at": {
-          "name": "two_step_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "app_session": {
-          "name": "app_session",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "created_at": {
           "name": "created_at",
@@ -13968,414 +13989,6 @@
           "value": "\"theta_verifications\".\"revoked_at\" IS NOT NULL OR \"theta_verifications\".\"cpr_hash\" IS NOT NULL OR btrim(coalesce(\"theta_verifications\".\"note\", '')) <> ''"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.two_step_challenges": {
-      "name": "two_step_challenges",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "byDefault",
-            "name": "two_step_challenges_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "challenge": {
-          "name": "challenge",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "purpose": {
-          "name": "purpose",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "session_id": {
-          "name": "session_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "two_step_challenges_challenge_key": {
-          "name": "two_step_challenges_challenge_key",
-          "columns": [
-            {
-              "expression": "challenge",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "two_step_challenges_expires_at_idx": {
-          "name": "two_step_challenges_expires_at_idx",
-          "columns": [
-            {
-              "expression": "expires_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "two_step_challenges_user_id_users_id_fk": {
-          "name": "two_step_challenges_user_id_users_id_fk",
-          "tableFrom": "two_step_challenges",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "two_step_challenges_session_id_sessions_id_fk": {
-          "name": "two_step_challenges_session_id_sessions_id_fk",
-          "tableFrom": "two_step_challenges",
-          "tableTo": "sessions",
-          "columnsFrom": [
-            "session_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.two_step_factors": {
-      "name": "two_step_factors",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_public_id('two_step_factors'::regclass)"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "last_used_at": {
-          "name": "last_used_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "credential_id": {
-          "name": "credential_id",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "public_key": {
-          "name": "public_key",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sign_count": {
-          "name": "sign_count",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "transports": {
-          "name": "transports",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "secret_ciphertext": {
-          "name": "secret_ciphertext",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_used_step": {
-          "name": "last_used_step",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "two_step_factors_user_id_idx": {
-          "name": "two_step_factors_user_id_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "two_step_factors_one_totp_key": {
-          "name": "two_step_factors_one_totp_key",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"two_step_factors\".\"kind\" = 'totp'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "two_step_factors_credential_id_key": {
-          "name": "two_step_factors_credential_id_key",
-          "columns": [
-            {
-              "expression": "credential_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "two_step_factors_user_id_users_id_fk": {
-          "name": "two_step_factors_user_id_users_id_fk",
-          "tableFrom": "two_step_factors",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "two_step_factors_shape": {
-          "name": "two_step_factors_shape",
-          "value": "(\"two_step_factors\".\"kind\" = 'totp' AND \"two_step_factors\".\"secret_ciphertext\" IS NOT NULL)\n       OR (\"two_step_factors\".\"kind\" = 'passkey' AND \"two_step_factors\".\"credential_id\" IS NOT NULL AND \"two_step_factors\".\"public_key\" IS NOT NULL)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.two_step_failures": {
-      "name": "two_step_failures",
-      "schema": "",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "window_started_at": {
-          "name": "window_started_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "failures": {
-          "name": "failures",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "two_step_failures_user_id_users_id_fk": {
-          "name": "two_step_failures_user_id_users_id_fk",
-          "tableFrom": "two_step_failures",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.two_step_recovery_codes": {
-      "name": "two_step_recovery_codes",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "byDefault",
-            "name": "two_step_recovery_codes_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "code_hash": {
-          "name": "code_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "used_at": {
-          "name": "used_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "two_step_recovery_codes_user_id_idx": {
-          "name": "two_step_recovery_codes_user_id_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "two_step_recovery_codes_user_id_users_id_fk": {
-          "name": "two_step_recovery_codes_user_id_users_id_fk",
-          "tableFrom": "two_step_recovery_codes",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.uploads": {
@@ -15270,6 +14883,26 @@
           "primaryKey": false,
           "notNull": false
         },
+        "name_changed_at": {
+          "name": "name_changed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name_changes_left": {
+          "name": "name_changes_left",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "name_verified": {
+          "name": "name_verified",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "avatar_upload_id": {
           "name": "avatar_upload_id",
           "type": "bigint",
@@ -15578,6 +15211,10 @@
         "users_locale_known": {
           "name": "users_locale_known",
           "value": "\"users\".\"locale\" IN ('da', 'en', 'kl')"
+        },
+        "users_name_changes_left_check": {
+          "name": "users_name_changes_left_check",
+          "value": "\"users\".\"name_changes_left\" >= 0"
         },
         "users_theme_known": {
           "name": "users_theme_known",
@@ -15926,6 +15563,86 @@
         }
       },
       "isRLSEnabled": false
+    },
+    "public.verified_names": {
+      "name": "verified_names",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "legal_name": {
+          "name": "legal_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "set_by_id": {
+          "name": "set_by_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmed_at": {
+          "name": "confirmed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "verified_names_user_id_users_id_fk": {
+          "name": "verified_names_user_id_users_id_fk",
+          "tableFrom": "verified_names",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "verified_names_set_by_id_users_id_fk": {
+          "name": "verified_names_set_by_id_users_id_fk",
+          "tableFrom": "verified_names",
+          "tableTo": "users",
+          "columnsFrom": [
+            "set_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "verified_names_source_check": {
+          "name": "verified_names_source_check",
+          "value": "\"verified_names\".\"source\" IN ('mitid', 'theta')"
+        },
+        "verified_names_legal_name_check": {
+          "name": "verified_names_legal_name_check",
+          "value": "btrim(\"verified_names\".\"legal_name\") <> '' AND length(\"verified_names\".\"legal_name\") <= 300"
+        }
+      },
+      "isRLSEnabled": false
     }
   },
   "enums": {
@@ -16043,7 +15760,8 @@
         "password_reset",
         "email_change",
         "login",
-        "account_proof"
+        "account_proof",
+        "name_undo"
       ]
     },
     "public.emoji_add_policy": {

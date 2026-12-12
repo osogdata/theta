@@ -907,6 +907,15 @@ const schema = z.object({
    */
   THETA_TWO_STEP_FROM: z.string().optional(),
   /**
+   * PASSKEYS, SWITCHED (2026-12-12): `1` offers passkeys (setup, sign-in, the
+   * second step); anything else, or unset, is v1's authenticator app only.
+   * Niels chose the app for v1: a passkey made on the phone stranded its owner
+   * in a desktop browser. Off, every passkey route answers `404` with
+   * `passkeysOff` and `TwoStep.methods.passkey` is false; the web and the app
+   * hide passkeys by their own `PASSKEYS` constant, kept in step with this.
+   */
+  THETA_PASSKEYS: z.string().optional(),
+  /**
    * PASSKEYS FROM THE ANDROID APP (OSO-2224): the WebAuthn origins Android's
    * Credential Manager signs for an installed app, comma-separated,
    * `android:apk-key-hash:<base64url SHA-256 of the signing certificate>`.
@@ -1025,6 +1034,8 @@ export type Config = z.infer<typeof schema> & {
   verificationRequired: { date: string; from: Date } | null;
   /** `THETA_TWO_STEP_FROM`, read the same way. Null when unset. */
   twoStepFrom: { date: string; from: Date } | null;
+  /** `THETA_PASSKEYS=1`: passkeys are offered. Off by default (v1). */
+  passkeys: boolean;
   /** `THETA_LATEST_APP_IOS` / `_ANDROID`, each null when unset (`GET /meta`). */
   latestApp: { ios: string | null; android: string | null };
   /** `THETA_VERIFICATION_CPR_HMAC_SECRET`, or null. */
@@ -1432,6 +1443,7 @@ export function config(): Config {
       trimmed(env.THETA_VERIFICATION_REQUIRED_FROM),
     ),
     twoStepFrom: danishDateFrom("THETA_TWO_STEP_FROM", trimmed(env.THETA_TWO_STEP_FROM)),
+    passkeys: trimmed(env.THETA_PASSKEYS) === "1",
     latestApp: { ios: trimmed(env.THETA_LATEST_APP_IOS), android: trimmed(env.THETA_LATEST_APP_ANDROID) },
     verificationCprHmacSecret: trimmed(env.THETA_VERIFICATION_CPR_HMAC_SECRET),
     // Both, or neither: see the note on THETA_LINEAR_API_KEY.
