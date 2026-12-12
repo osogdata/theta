@@ -364,7 +364,7 @@ describe("RLS: user_profiles — writes only", () => {
   });
 });
 
-describe("RLS: bookmarks — a saved post is the saver's alone (0203)", () => {
+describe("RLS: bookmarks — a saved post is the saver's alone (0206)", () => {
   it("hides one person's saves from another, and refuses a save in their name", async () => {
     await admin`INSERT INTO bookmarks (user_id, post_id) VALUES (${ALICE}, ${PRIVATE_EVENT})
                 ON CONFLICT DO NOTHING`;

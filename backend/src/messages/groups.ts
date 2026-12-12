@@ -12,6 +12,8 @@ export default defineMessages({
     groupNotFound: "Gruppen blev ikke fundet.",
     onlyParentAdminsCreateSubgroups:
       "Kun forældregruppens administratorer kan oprette undergrupper.",
+    memberListsPerDay: (n: number) =>
+      `Du har set ${n} medlemmer i gruppernes medlemslister i dag, som er det højeste antal. Prøv igen i morgen.`,
     listedGroupsPerDay: (n: number) =>
       `Du kan højst oprette ${n} offentlige eller private grupper i døgnet. Prøv igen senere.`,
     hiddenGroupsPerDay: (n: number) =>
@@ -104,6 +106,8 @@ export default defineMessages({
     groupNotFound: "Group not found.",
     onlyParentAdminsCreateSubgroups:
       "Only the parent group's admins can create subgroups.",
+    memberListsPerDay: (n) =>
+      `You have seen ${n} members in groups' member lists today, which is the most allowed. Try again tomorrow.`,
     listedGroupsPerDay: (n) =>
       `You can create at most ${n} public or private groups a day. Try again later.`,
     hiddenGroupsPerDay: (n) =>
@@ -189,6 +193,9 @@ export default defineMessages({
     groupNotFound: "Eqimattaq nassaarineqanngilaq.",
     onlyParentAdminsCreateSubgroups:
       "Angajoqqaat eqimmattaanni aqutsisut kisimik eqimmattat ataaniittunik pilersitsisinnaapput.",
+    // Draft, not yet through a kl review round; klPending.
+    memberListsPerDay: (n) =>
+      `Ullumi eqimattat ilaasortaasa allattorsimaffiini ilaasortat ${n} takuvatit, tassaavoq annerpaaq. Aqagu misileeqqikkit.`,
     // Draft, not yet through a kl review round; klPending.
     listedGroupsPerDay: (n) =>
       `Ullormut annerpaamik eqimattat tamanut ammasut matoqqasulluunniit ${n} pilersissinnaavatit. Kingusinnerusukkut misileeqqikkina.`,
@@ -276,7 +283,7 @@ export default defineMessages({
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
     "ancestorOrParent", "groupChatInCall", "hiddenGroupsPerDay", "latLngTogether",
-    "listedGroupsPerDay", "noRightToInvite", "onlyAdminsDeleteGroupChat", "tooManyInvitations",
+    "listedGroupsPerDay", "memberListsPerDay", "noRightToInvite", "onlyAdminsDeleteGroupChat", "tooManyInvitations",
     "userExpelled",
   ],
 });
