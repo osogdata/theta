@@ -76,7 +76,7 @@ function renderPage(children: ReactNode = <TwoStepPage />) {
 
 async function pass() {
   // Six digits go by themselves.
-  fireEvent.change(await screen.findByLabelText("Kode"), { target: { value: "123456" } });
+  fireEvent.change(await screen.findByLabelText("Kode fra din app"), { target: { value: "123456" } });
 }
 
 describe("/login/totrin with a kept redeem", () => {
