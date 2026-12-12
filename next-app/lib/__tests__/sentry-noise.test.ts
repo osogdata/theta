@@ -103,6 +103,91 @@ describe("dropBrowserNoise", () => {
     expect(dropBrowserNoise(event)).toBe(event);
   });
 
+  it("drops Firefox for iOS's injected __firefox__ object", () => {
+    // THETA-APP-13 and THETA-APP-2H as recorded.
+    expect(
+      dropBrowserNoise(
+        errorEvent("TypeError", "undefined is not an object (evaluating 'window.__firefox__.reader')"),
+      ),
+    ).toBeNull();
+    expect(
+      dropBrowserNoise(errorEvent("ReferenceError", "Can't find variable: __firefox__")),
+    ).toBeNull();
+  });
+
+  it("drops an in-app browser's webkit.messageHandlers bridge, whatever function threw", () => {
+    // THETA-APP-22: Sentry's wrapper and one of our chunks are the only frames.
+    const event = errorEvent(
+      "TypeError",
+      "undefined is not an object (evaluating 'window.webkit.messageHandlers[e].postMessage')",
+      [{ filename: "app:///_next/static/chunks/08w7voq-an75c.js", function: "n" }],
+    );
+
+    expect(dropBrowserNoise(event)).toBeNull();
+  });
+
+  it("drops other injected bridges: SCDynimacBridge and the numbered Friendly one", () => {
+    expect(
+      dropBrowserNoise(errorEvent("ReferenceError", "Can't find variable: SCDynimacBridge")),
+    ).toBeNull();
+    expect(
+      dropBrowserNoise(
+        errorEvent(
+          "TypeError",
+          "undefined is not an object (evaluating 'window.__41854_Friendly.mediaPlayerBridge')",
+        ),
+      ),
+    ).toBeNull();
+  });
+
+  it("drops an error thrown in an extension's executor script (M_ID)", () => {
+    // THETA-APP-2J as recorded.
+    const event = errorEvent("TypeError", "Cannot read properties of undefined (reading 'M_ID')", [
+      { filename: "app:///executors/200.js", function: "h", in_app: true },
+      { filename: "app:///executors/200.js", function: "C", in_app: true },
+    ]);
+
+    expect(dropBrowserNoise(event)).toBeNull();
+  });
+
+  it("drops MetaMask's inpage.js and an extension URL, skipping Sentry's wrapper", () => {
+    const metamask = errorEvent("i", "Failed to connect", [
+      { filename: "app:///_next/static/chunks/x.js", function: "n", in_app: true },
+      { filename: "app:///scripts/inpage.js", function: "Object.connect", in_app: true },
+      { filename: "@sentry/browser/src/helpers.ts", function: "r", in_app: false },
+    ]);
+    const extension = errorEvent("Error", "x", [
+      { filename: "chrome-extension://abcdef/content.js", function: "f" },
+    ]);
+
+    expect(dropBrowserNoise(metamask)).toBeNull();
+    expect(dropBrowserNoise(extension)).toBeNull();
+  });
+
+  it("reports our error when an extension frame is only in the middle of the stack", () => {
+    // Extensions wrap fetch and listeners; the frame that threw is what counts.
+    const event = errorEvent("TypeError", "Cannot read properties of undefined (reading 'id')", [
+      { filename: "app:///scripts/inpage.js", function: "wrapped", in_app: true },
+      { filename: "app:///_next/static/chunks/feed.js", function: "FeedPage", in_app: true },
+    ]);
+
+    expect(dropBrowserNoise(event)).toBe(event);
+  });
+
+  it("drops an extension's own message, also when wrapped as a non-Error rejection", () => {
+    expect(
+      dropBrowserNoise(errorEvent("Error", "Invalid call to runtime.sendMessage(). Tab not found.")),
+    ).toBeNull();
+    expect(
+      dropBrowserNoise(
+        errorEvent(
+          "UnhandledRejection",
+          "Non-Error promise rejection captured with value: no secure channel (conf.eventName is still the default marker) - IPC will be lost",
+        ),
+      ),
+    ).toBeNull();
+  });
+
   it("reports an event with no exception at all", () => {
     const event = { type: undefined } as ErrorEvent;
 
