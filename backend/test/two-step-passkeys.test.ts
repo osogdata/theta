@@ -151,7 +151,7 @@ const cprHashOf = (sub: string) => createHmac("sha256", CPR_SECRET).update(sub).
 function idToken(claims: Record<string, unknown>): string {
   const now = Math.floor(Date.now() / 1000);
   const head = b64u(JSON.stringify({ alg: "RS256", typ: "JWT", kid: KID }));
-  const body = b64u(JSON.stringify({ iss: `https://${DOMAIN}`, aud: CLIENT_ID, exp: now + 300, iat: now, ...claims }));
+  const body = b64u(JSON.stringify({ iss: `https://${DOMAIN}`, aud: CLIENT_ID, authenticationtype: "urn:grn:authn:dk:mitid:substantial", exp: now + 300, iat: now, ...claims }));
   const signer = createSign("RSA-SHA256");
   signer.update(`${head}.${body}`);
   return `${head}.${body}.${signer.sign(rsa.privateKey).toString("base64url")}`;
@@ -727,6 +727,33 @@ describe("the MitID reset (D7.2)", () => {
     // MitID verification itself is untouched.
     const [profile] = await admin<{ mitid_cpr_hash: string }[]>`SELECT mitid_cpr_hash FROM user_profiles WHERE user_id = ${user.id}`;
     expect(profile!.mitid_cpr_hash).toBe(cprHashOf(sub));
+  });
+
+  /** OSO-2333: the same levels identity verification accepts. */
+  it("resets only with a token issued at substantial or high", async () => {
+    const sub = SUB();
+    const user = await account({ sub });
+    await addPasskey(user);
+    const pending = await pendingCookie(user);
+    const withLevel = async (level: Record<string, unknown>) => {
+      const { nonce } = (await call("POST", "/two-step/mitid-reset/start", { cookie: pending })).json().data;
+      return call("POST", "/two-step/mitid-reset", { cookie: pending, payload: { idToken: idToken({ sub, nonce, ...level }) } });
+    };
+
+    for (const level of [
+      { authenticationtype: "urn:grn:authn:dk:mitid:low" },
+      { authenticationtype: undefined },
+      { acr: "urn:grn:authn:dk:mitid:low" },
+    ]) {
+      const refused = await withLevel(level);
+      expect(refused.statusCode).toBe(422);
+      expect(refused.json().error.code).toBe("validationFailed");
+    }
+    expect(await admin`SELECT 1 FROM two_step_factors WHERE user_id = ${user.id}`).toHaveLength(1);
+
+    const res = await withLevel({ authenticationtype: "urn:grn:authn:dk:mitid:high" });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(await admin`SELECT 1 FROM two_step_factors WHERE user_id = ${user.id}`).toHaveLength(0);
   });
 
   it("changes nothing for another MitID, and refuses an account without one", async () => {

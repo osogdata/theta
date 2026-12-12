@@ -8,6 +8,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { resetAuthEnv } from "../src/modules/auth/env.ts";
 import { clearJwksCache, fetchJwks, verifyIdToken } from "../src/modules/auth/jwt.ts";
+import { MITID_ACCEPTED_LEVELS, mitidLevelAccepted } from "../src/modules/auth/mitid-subject.ts";
 import { closeFactories } from "./factories.ts";
 
 /**
@@ -394,3 +395,42 @@ describe("verification failures are indistinguishable to the caller", () => {
  * private key — cannot be reached through the route at all, because the route
  * hands the verifier a token the test had to mint correctly to get there.
  */
+
+/**
+ * OSO-2333: the level of assurance, read from the signed token. Idura names it
+ * in `authenticationtype`; a standard `acr` is read too. Each one present must
+ * be substantial or high, and a token naming neither is refused. The routes'
+ * half is in test/api-v1-auth.test.ts, test/mitid-app-flow.test.ts and
+ * test/two-step-passkeys.test.ts.
+ */
+describe("the MitID level of assurance", () => {
+  const LOW = "urn:grn:authn:dk:mitid:low";
+  const SUBSTANTIAL = "urn:grn:authn:dk:mitid:substantial";
+  const HIGH = "urn:grn:authn:dk:mitid:high";
+
+  it("accepts substantial and high, in either claim", () => {
+    expect([...MITID_ACCEPTED_LEVELS].sort()).toEqual([HIGH, SUBSTANTIAL]);
+    for (const level of [SUBSTANTIAL, HIGH]) {
+      expect(mitidLevelAccepted({ authenticationtype: level })).toBe(true);
+      expect(mitidLevelAccepted({ acr: level })).toBe(true);
+      expect(mitidLevelAccepted({ acr: level, authenticationtype: SUBSTANTIAL })).toBe(true);
+    }
+  });
+
+  it("refuses low, a missing level, and anything that is not one of the two", () => {
+    for (const claims of [
+      {},
+      { authenticationtype: LOW },
+      { acr: LOW },
+      { acr: LOW, authenticationtype: SUBSTANTIAL },
+      { acr: HIGH, authenticationtype: LOW },
+      { authenticationtype: "urn:grn:authn:dk:mitid:business" },
+      { authenticationtype: SUBSTANTIAL.toUpperCase() },
+      { authenticationtype: [SUBSTANTIAL] },
+      { acr: null, authenticationtype: SUBSTANTIAL },
+      { loA: "SUBSTANTIAL" },
+    ]) {
+      expect(mitidLevelAccepted(claims), JSON.stringify(claims)).toBe(false);
+    }
+  });
+});
