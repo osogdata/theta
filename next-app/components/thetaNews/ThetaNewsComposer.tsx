@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { RichTextInput, type RichTextInputHandle } from "@/components/RichTextInput";
+import { BORDERLESS_EDITOR_RING, RichTextInput, type RichTextInputHandle } from "@/components/RichTextInput";
 import { AddAttachmentButton, AttachmentTray } from "@/components/AttachmentTray";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
@@ -198,7 +198,7 @@ export function ThetaNewsComposer() {
               minHeight={160}
               autoResize
               onPasteFiles={files.addFiles}
-              className="w-full rounded-sm bg-transparent text-content leading-relaxed text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-surface"
+              className={`text-content leading-relaxed text-foreground ${BORDERLESS_EDITOR_RING}`}
             />
           </div>
           {files.attachments.length > 0 && (
