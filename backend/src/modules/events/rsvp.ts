@@ -5,7 +5,11 @@ import { t } from "../../lib/i18n.ts";
 import eventMessages from "../../messages/events.ts";
 import type { RsvpStatus } from "../../schemas/events.ts";
 import { joinGroup } from "../groups/join.ts";
-import { notifyEventRsvp, withdrawEventAttendanceRequested } from "../notifications/producers.ts";
+import {
+  notifyEventRsvp,
+  withdrawEventAttendanceRequested,
+  withdrawEventRsvp,
+} from "../notifications/producers.ts";
 import { refuseReviewAccountOutsideEvent } from "../users/review-account.ts";
 
 /**
@@ -67,6 +71,10 @@ export async function answerEvent(
   // An answer replaces a pending request; the organisers stop seeing it (OSO-1305).
   if (before.viewerStatus === "requested") {
     await withdrawEventAttendanceRequested(ctx, { eventId, requesterIds: [userId] });
+  }
+  // No longer going: the organisers' "deltager" row for them goes too.
+  if (before.viewerStatus === "going" && status !== "going") {
+    await withdrawEventRsvp(ctx, { eventId, userIds: [userId] });
   }
 
   /**

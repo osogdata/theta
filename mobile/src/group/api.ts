@@ -60,6 +60,9 @@ export function groupCalls(call: Call) {
     /** Admins only (404 below that); `null` = no live link yet. */
     inviteLink: (ref: string) => call<GroupInviteLink | null>({ method: "GET", path: `/groups/${seg(ref)}/invite-link` }),
     createInviteLink: (ref: string) => call<GroupInviteLink>({ method: "POST", path: `/groups/${seg(ref)}/invite-link` }),
+    /** An open link's public card, by its token (2026-12-12: is `?invitation=` this group's?). */
+    publicInviteLink: (token: string) =>
+      call<S["PublicGroupInviteLink"]>({ method: "GET", path: `/invite-links/token/${encodeURIComponent(token)}` }),
     /** The URL is never in a read (A9): it is asked for, one link at a time. */
     inviteLinkUrl: (id: number) => call<{ url: string }>({ method: "POST", path: `/invite-links/${id}/link` }),
 

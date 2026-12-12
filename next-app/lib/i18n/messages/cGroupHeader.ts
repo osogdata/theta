@@ -70,6 +70,9 @@ export default defineMessages({
     join: "Bliv medlem",
     signInToJoin: "Log ind for at blive medlem",
     newToTheta: "Ny på Theta? Bed den, der delte linket, om et invitationslink.",
+    /** Here from an invitation's "Besøg gruppen først" (2026-12-12). */
+    backToInvitation: "Tilbage til invitationen",
+    youAreInvited: "Du er inviteret til gruppen. Bliv medlem fra invitationen.",
     withdrawTitle: "Træk anmodningen tilbage?",
     leaveTitle: "Forlad gruppen?",
     withdrawBody: (group: string) =>
@@ -117,6 +120,8 @@ export default defineMessages({
     join: "Join",
     signInToJoin: "Sign in to join",
     newToTheta: "New to Theta? Ask whoever shared the link for an invitation link.",
+    backToInvitation: "Back to the invitation",
+    youAreInvited: "You are invited to the group. Join from the invitation.",
     withdrawTitle: "Withdraw your request?",
     leaveTitle: "Leave the group?",
     withdrawBody: (group) =>
@@ -165,6 +170,8 @@ export default defineMessages({
     join: "Ilaasortanngorit",
     signInToJoin: "Ilaasortanngorniarlutit iserit",
     newToTheta: "Thetami nutaajuit? Linkimik nassitsisoq qinnuigiuk qaaqqusissummut linkimik.",
+    backToInvitation: "Qaaqqusissummut uterit",
+    youAreInvited: "Eqimattamut qaaqqusaavutit. Qaaqqusissut aqqutigalugu ilaasortanngorit.",
     withdrawTitle: "Qinnuteqaat utertinniarpiuk?",
     leaveTitle: "Eqimattat qimakkit?",
     withdrawBody: (group) =>
@@ -175,4 +182,6 @@ export default defineMessages({
     withdrawing: "Utertinneqarpoq…",
     leaving: "Qimanneqarpoq…",
   },
+  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
+  klPending: ["backToInvitation", "youAreInvited"],
 });

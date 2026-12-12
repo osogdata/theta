@@ -118,7 +118,11 @@ export function GroupCard({
       */}
       {group.coverImageUrl ? (
         // A cover that fails twice is the initials, as a group with none.
-        <RetryImg src={group.coverImageUrl} alt="" className={`w-full ${COVER_ASPECT_CLASS} object-cover`} fallback={initials} />
+        // LAZY: `/grupper` keeps every card it has scrolled past, so a long
+        // scroll is thousands of covers. Eager, a re-render asked for all of
+        // them at once and the edge's per-address limit answered most with 429
+        // (2026-12-12: one browser, ~3,000 covers every 2-4 minutes).
+        <RetryImg src={group.coverImageUrl} alt="" loading="lazy" decoding="async" className={`w-full ${COVER_ASPECT_CLASS} object-cover`} fallback={initials} />
       ) : (
         initials
       )}

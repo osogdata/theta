@@ -17,7 +17,7 @@ import { sessions, users } from "./users.ts";
 /**
  * TOTRINSBEKRÆFTELSE (OSO-2222, spec
  * theta-internal/plans/superpowers/specs/2026-12-09-totrinsbekraeftelse-design.md).
- * drizzle/0203 creates these, with RLS; `sessions.two_step_at` is in users.ts.
+ * drizzle/0206 creates these, with RLS; `sessions.two_step_at` is in users.ts.
  */
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
