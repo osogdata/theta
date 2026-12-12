@@ -128,9 +128,8 @@ describe("/gemte", () => {
     renderWith(<BookmarksView />);
     expect(await screen.findByText("Opslag nummer 1")).toBeInTheDocument();
     const card = screen.getByRole("article", { name: "Fællesspisning" });
-    // The event card's ⋮ takes it off the list too.
-    fireEvent.click(within(card).getByRole("button", { name: "Handlinger for denne begivenhed" }));
-    expect(within(card).getByRole("menuitem", { name: "Fjern fra gemte" })).toBeInTheDocument();
+    // As it looks in the feed: no ⋮ of its own (event cards cannot be saved yet).
+    expect(within(card).queryByRole("button", { name: /Handlinger/ })).toBeNull();
     expect(screen.getByRole("heading", { level: 1, name: "Gemte opslag" })).toBeInTheDocument();
   });
 

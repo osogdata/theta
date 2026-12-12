@@ -71,10 +71,6 @@ import { groupPostsKey } from "@/lib/hooks/useGroupPage";
 import { homeFeedKey } from "@/lib/hooks/useHomeFeed";
 import { useSetPostMuted } from "@/lib/hooks/useNotificationMutes";
 import { useSetBookmarked } from "@/lib/hooks/useBookmarks";
-import { useSignedIn } from "@/lib/hooks/useSignedIn";
-import { ActionMenu, ActionMenuItem } from "./ui/ActionMenu";
-import bookmarkMessages from "@/lib/i18n/messages/bookmarks";
-import cEvents from "@/lib/i18n/messages/cEvents";
 import { eventPostsPrefix } from "@/lib/hooks/useEvents";
 import { MENTION_PILL } from "@/lib/mentionPill";
 import { cn } from "./ui/cn";
@@ -160,13 +156,7 @@ export function PostCard(props: Parameters<typeof PostCardBody>[0]) {
   const { post } = props;
   if (post.event) {
     return (
-      <EventFeedCard
-        post={post}
-        event={post.event}
-        showGroup={props.showGroup}
-        groupTabStepsBack={props.variant === "detail"}
-        menu={<EventCardMenu post={post} />}
-      />
+      <EventFeedCard post={post} event={post.event} showGroup={props.showGroup} groupTabStepsBack={props.variant === "detail"} />
     );
   }
   // A groupless event's discussion post says so itself (OSO-1643), wherever it is drawn.
@@ -179,29 +169,6 @@ export function PostCard(props: Parameters<typeof PostCardBody>[0]) {
     );
   }
   return <PostCardBody {...props} />;
-}
-
-/**
- * The ⋮ on an event's card in the feeds: "Gem opslag" / "Fjern fra gemte",
- * its one row, since the card has none of a post's other actions. Signed-in
- * readers only. Not gated on `can.react` as a post's row is: an event card's
- * `can` is all false by design (`EVENT_CARD_CAN`), so it cannot say whether
- * the viewer is a member; a non-member's save on a public group's page is
- * refused and put back, with the failure notice.
- */
-function EventCardMenu({ post }: { post: V1PostCard }) {
-  const te = useT(cEvents);
-  const tb = useT(bookmarkMessages);
-  const signedIn = useSignedIn();
-  const bookmark = useSetBookmarked(post.id);
-  if (signedIn !== true) return null;
-  return (
-    <ActionMenu label={te.eventActions} className="ml-auto flex">
-      <ActionMenuItem onSelect={() => bookmark.mutate(!post.isBookmarked)}>
-        {post.isBookmarked ? tb.unsave : tb.save}
-      </ActionMenuItem>
-    </ActionMenu>
-  );
 }
 
 function PostCardBody({

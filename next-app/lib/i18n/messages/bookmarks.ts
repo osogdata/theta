@@ -1,7 +1,7 @@
 import { defineMessages } from "../core";
 
 /**
- * GEMTE OPSLAG: the ⋮ row on a post and on an event's card ("Gem opslag" /
+ * GEMTE OPSLAG: the ⋮ row on a post ("Gem opslag" /
  * "Fjern fra gemte"), its notices, the `/gemte` page, and its link in the
  * account menu and on your own profile. Private: nobody else sees a save.
  */
