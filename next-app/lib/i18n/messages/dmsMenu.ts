@@ -25,7 +25,17 @@ export default defineMessages({
       hours === null ? "Indtil jeg slår den til" : hours === 1 ? "I 1 time" : `I ${hours} timer`,
     /** An inbox row's ⋯ (OSO-1640), named by the conversation. */
     rowActions: (title: string) => `Handlinger for samtalen: ${title}`,
-    postCardPush: "Notifikationer om nye opslag",
+    /**
+     * A group's own chat: the mute as a switch, on = not muted. Off is "until
+     * I turn it back on"; a timed mute shows off, with `chatMutedUntil` under it.
+     */
+    chatNotifications: "Notifikationer fra chatten",
+    chatMutedUntil: (time: string, weekday: string | null) =>
+      `Lyd slået fra til ${weekday ? `${weekday} ` : ""}${time}`,
+    /** OSO-1612: only the push of a post's card; "Notifikationer fra chatten" is the chat's own. */
+    postCardPush: "Notifikationer om opslag delt i chatten",
+    /** Under the post-card switch while the chat is muted: a muted seat gets no card pushes, whatever the switch says. */
+    postCardPushNotInEffect: "Gælder, når notifikationer fra chatten er slået til.",
     rename: "Ret samtalens navn",
     giveName: "Giv samtalen et navn",
     addParticipants: "Tilføj deltagere",
@@ -34,6 +44,8 @@ export default defineMessages({
     reportParticipant: "Anmeld en deltager",
     reportSpam: "Anmeld for spam",
     leaveConversation: "Forlad samtalen",
+    /** A group's own chat (group chat opt-in): left in one press, joined again from the group's Chat tab. */
+    leaveGroupChat: "Forlad chatten",
 
     nameDialog: "Navngiv samtalen",
     nameIntro: "Alle i samtalen ser navnet. Lad feltet stå tomt for at bruge deltagernes navne igen.",
@@ -80,7 +92,10 @@ export default defineMessages({
     muteFor: (hours) =>
       hours === null ? "Until I turn it back on" : hours === 1 ? "For 1 hour" : `For ${hours} hours`,
     rowActions: (title) => `Actions for the conversation: ${title}`,
-    postCardPush: "Notifications about new posts",
+    chatNotifications: "Notifications from the chat",
+    chatMutedUntil: (time, weekday) => `Muted until ${weekday ? `${weekday} ` : ""}${time}`,
+    postCardPush: "Notifications about posts shared in the chat",
+    postCardPushNotInEffect: "Applies when notifications from the chat are on.",
     rename: "Rename the conversation",
     giveName: "Name the conversation",
     addParticipants: "Add participants",
@@ -89,6 +104,7 @@ export default defineMessages({
     reportParticipant: "Report a participant",
     reportSpam: "Report as spam",
     leaveConversation: "Leave the conversation",
+    leaveGroupChat: "Leave the chat",
 
     nameDialog: "Name the conversation",
     nameIntro: "Everyone in the conversation sees the name. Leave it empty to use the participants' names again.",
@@ -135,7 +151,11 @@ export default defineMessages({
           ? "Nalunaaquttap akunnerani ataatsimi"
           : `Nalunaaquttap akunnerini ${hours}-ni`,
     rowActions: (title) => `Oqaloqatigiinnermut iliuutsit: ${title}`,
-    postCardPush: "Allagarsiussat nutaat pillugit nalunaarutit",
+    // Unreviewed drafts (klPending).
+    chatNotifications: "Oqaloqatigiinnermit nalunaarutit",
+    chatMutedUntil: (time, weekday) => `Nipaa ${weekday ? `${weekday} ` : ""}${time} tikillugu qaminngavoq`,
+    postCardPush: "Oqaloqatigiinnermi allagarsiussat siammarterneqartut pillugit nalunaarutit",
+    postCardPushNotInEffect: "Oqaloqatigiinnermit nalunaarutit ikkunneqarsimappata atuuppoq.",
     rename: "Oqaloqatigiinnerup aqqa allanngortiguk",
     giveName: "Oqaloqatigiinneq atseruk",
     addParticipants: "Peqataasunik ilanngussigit",
@@ -144,6 +164,7 @@ export default defineMessages({
     reportParticipant: "Peqataasoq nalunaarutigiuk",
     reportSpam: "Spam pillugu nalunaarutigiuk",
     leaveConversation: "Oqaloqatigiinneq qimaguk",
+    leaveGroupChat: "Oqaloqatigiinneq qimaguk",
 
     nameDialog: "Oqaloqatigiinneq atseruk",
     nameIntro: "Oqaloqatigiinnermi tamarmik ateq takusinnaavaat. Peqataasut atii atoqqinniarlugit immikkoortoq imaqartinnagu qimaguk.",
@@ -170,4 +191,6 @@ export default defineMessages({
     blocking: "Assersorneqarpoq…",
     leaving: "Qimanneqarpoq…",
   },
+  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
+  klPending: ["leaveGroupChat", "chatNotifications", "chatMutedUntil", "postCardPush", "postCardPushNotInEffect"],
 });

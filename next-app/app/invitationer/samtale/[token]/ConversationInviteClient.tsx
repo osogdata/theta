@@ -15,7 +15,7 @@ import {
   InvitationMitidAsk,
   InvitationShell,
 } from "@/components/InvitationLanding";
-import { MitidButton } from "@/components/MitidButton";
+import { MitidChoice } from "@/components/MitidChoice";
 import { Button } from "@/components/ui/Button";
 import { useT } from "@/lib/i18n/client";
 import { loginHref } from "@/lib/loginHref";
@@ -131,7 +131,7 @@ export default function ConversationInviteClient() {
                 <p className="font-semibold">{t.heldTitle}</p>
                 <p>{t.heldBody}</p>
               </div>
-              <MitidButton returnTo={here} />
+              <MitidChoice returnTo={here} />
             </div>
           ) : (
             <Button

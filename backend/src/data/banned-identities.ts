@@ -1,4 +1,5 @@
-import { sql } from "drizzle-orm";
+import { inArray, lte, sql } from "drizzle-orm";
+import { carriedGroupBans } from "../db/schema/index.ts";
 import type { DataContext } from "./context.ts";
 
 /**
@@ -43,4 +44,27 @@ export async function isIdentityBanned(
     sql`SELECT app_identity_banned(${kind}, ${hash}) AS banned`,
   );
   return [...rows][0]?.banned === true;
+}
+
+/**
+ * The nightly purge of drizzle/0202's carried group bans: a timed ban kept
+ * past its account's own deletion is forgotten when it ends. A permanent one,
+ * and a carried DM block, last until the group or the blocker is deleted
+ * (the FKs cascade). SYSTEM CONTEXT ONLY (`withSystemData`).
+ */
+export async function deleteEndedCarriedBansForJob(
+  ctx: DataContext,
+  now: Date,
+  batchSize: number,
+): Promise<number> {
+  const batch = ctx.tx
+    .select({ id: carriedGroupBans.id })
+    .from(carriedGroupBans)
+    .where(lte(carriedGroupBans.bannedUntil, now))
+    .limit(batchSize);
+  const rows = await ctx.tx
+    .delete(carriedGroupBans)
+    .where(inArray(carriedGroupBans.id, batch))
+    .returning({ id: carriedGroupBans.id });
+  return rows.length;
 }

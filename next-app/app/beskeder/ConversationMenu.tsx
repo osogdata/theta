@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/Input";
 import { Switch } from "@/components/ui/Switch";
 import {
   useLeaveConversation,
+  useLeaveGroupChat,
   useMuteConversation,
   useSetPostCardPush,
   useRenameConversation,
@@ -26,7 +27,7 @@ import m from "@/lib/i18n/messages/dmsMenu";
 import mc from "@/lib/i18n/messages/common";
 import { AddParticipantsDialog, canAddAnyone } from "./AddParticipantsDialog";
 import { useReportPerson } from "./ReportDialog";
-import { MUTE_CHOICES, useUnmuteLabel, type MuteChoice } from "@/lib/conversationMute";
+import { MUTE_CHOICES, isMuted, mutedUntilParts, useUnmuteLabel, type MuteChoice } from "@/lib/conversationMute";
 import { DropdownHeader } from "@/components/ui/DropdownHeader";
 
 /** Which "are you sure?" prompt is currently open, if any. */
@@ -141,6 +142,8 @@ export function ConversationMenu({
    */
   const triggerRef = useRef<HTMLButtonElement>(null);
   const postCardPush = useSetPostCardPush(conversation.id);
+  // "Notifikationer fra chatten": the mute as a switch, its own mutation so its pending state and failure stay on its row.
+  const chatMute = useMuteConversation(conversation.id);
   // Armed only while something of it is on screen: an error under the rename
   // or add dialog is covered by it, and an Escape there is the dialog's.
   const menuRef = useDismissable<HTMLDivElement>(
@@ -149,8 +152,9 @@ export function ConversationMenu({
       setMenuOpen(false);
       setPickingMute(false);
       setError(null);
-      // The switch's own failure line goes with the menu: left on the mutation, it would be announced again on every reopen.
+      // The switches' own failure lines go with the menu: left on the mutation, they would be announced again on every reopen.
       postCardPush.reset();
+      chatMute.reset();
     },
     { returnFocus: triggerRef },
   );
@@ -190,12 +194,15 @@ export function ConversationMenu({
 
   const mute = useMuteConversation(conversation.id);
   const leave = useLeaveConversation(conversation.id);
+  const leaveGroupChat = useLeaveGroupChat(conversation.id);
   const rename = useRenameConversation(conversation.id);
   const block = useBlockUser(conversation.id);
   const unblock = useUnblockUser();
 
   const others = otherParticipants(conversation.participants);
   const primary = others[0];
+  /** A group's own chat: "Forlad chatten", in one press. */
+  const isGroupChat = conversation.group != null;
 
   // A BLOCK IS ON A PERSON now, not on a conversation — but a group thread has
   // no single "them" to name, so the control stays 1:1. That is a question of
@@ -230,6 +237,13 @@ export function ConversationMenu({
   const canRename = conversation.can.rename;
 
   const unmuteLabel = useUnmuteLabel(conversation);
+  // A GROUP'S OWN CHAT shows the mute as a switch too: members looked for a
+  // slider and found only the post-card one, which left every message ringing.
+  // On = not muted; off = muted until turned back on. A timed mute shows off,
+  // with its end under the switch.
+  const showChatSwitch = conversation.group !== null && conversation.can.mute;
+  const chatOn = chatMute.isPending ? chatMute.variables === false : !isMuted(conversation);
+  const chatMuteEnd = isMuted(conversation) ? mutedUntilParts(conversation.mutedUntil, locale) : null;
   // The row pressed has gone with the step: focus goes to the first duration, once.
   const focusFirstChoice = useCallback((el: HTMLButtonElement | null) => el?.focus(), []);
 
@@ -279,6 +293,21 @@ export function ConversationMenu({
     }
   }
 
+  /**
+   * A GROUP'S OWN CHAT IS LEFT IN ONE PRESS (group chat opt-in): joining it
+   * again is one press too, from the preview, so there is nothing to ask. The
+   * server answers the preview, which goes in the cache, and the thread turns
+   * into it where it stands — so `onGone` is not called: the frame stays.
+   * The same leave as the button beside the ⋯ (`LeaveGroupChatButton`).
+   */
+  async function handleLeaveGroupChat() {
+    setMenuOpen(false);
+    // The row pressed goes with the menu: back to ⋮, not to the page.
+    triggerRef.current?.focus();
+    setError(null);
+    if (!(await leaveGroupChat.leave())) setError(t.leaveFailed);
+  }
+
   async function handleRename() {
     if (nameDraft === null) return;
     setError(null);
@@ -296,6 +325,11 @@ export function ConversationMenu({
 
   const iconSize = compact ? 16 : 20;
 
+  // A group chat's preview may do nothing a ⋮ offers (`can.join` is its one
+  // capability, and the thread's own bar does it): no empty menu, unless the
+  // frame has "Om samtalen" to put in it.
+  if (conversation.preview && !onShowInfo) return null;
+
   return (
     <div className="relative" ref={menuRef}>
       <button
@@ -306,9 +340,10 @@ export function ConversationMenu({
           setPickingMute(false);
         }}
         aria-label={t.menuLabel}
+        // 44px under a finger (WCAG 2.5.5), as the house's tap targets.
         className={`${
           compact ? "p-1" : "p-2"
-        } text-subtle-foreground hover:text-gray-900 dark:hover:text-gray-100 hover:bg-muted rounded-lg transition-colors`}
+        } flex items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11 text-subtle-foreground hover:text-gray-900 dark:hover:text-gray-100 hover:bg-muted rounded-lg transition-colors`}
       >
         <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="5" r="1" />
@@ -430,6 +465,32 @@ export function ConversationMenu({
           </button>
           )}
 
+          {/* The chat's own notifications, as a switch (a group's chat only).
+              The menu stays open: the switch is its own receipt. */}
+          {showChatSwitch && (
+            <div className="px-4 py-2.5 text-sm text-foreground">
+              <div className="flex items-center justify-between gap-3">
+                <span id={`chat-notifications-${conversation.id}`}>{t.chatNotifications}</span>
+                <Switch
+                  aria-labelledby={`chat-notifications-${conversation.id}`}
+                  aria-describedby={chatMuteEnd && !chatMute.isPending ? `chat-muted-until-${conversation.id}` : undefined}
+                  checked={chatOn}
+                  onChange={(on) => chatMute.mutate(on ? false : null)}
+                />
+              </div>
+              {chatMuteEnd && !chatMute.isPending && (
+                <p id={`chat-muted-until-${conversation.id}`} className="mt-1 text-xs text-muted-foreground">
+                  {t.chatMutedUntil(chatMuteEnd.time, chatMuteEnd.weekday)}
+                </p>
+              )}
+              {chatMute.isError && (
+                <p role="alert" className="mt-1 text-xs text-destructive">
+                  {t.muteFailed}
+                </p>
+              )}
+            </div>
+          )}
+
           {/* A group chat's own switch for the push of a post's card (OSO-1612).
               `null`: it does not apply (no group chat, the group shares no
               posts, or the group's bell already covers this member). The menu
@@ -440,10 +501,18 @@ export function ConversationMenu({
                 <span id={`post-card-push-${conversation.id}`}>{t.postCardPush}</span>
                 <Switch
                   aria-labelledby={`post-card-push-${conversation.id}`}
+                  aria-describedby={chatOn ? undefined : `post-card-push-hint-${conversation.id}`}
                   checked={postCardPush.isPending ? postCardPush.variables : conversation.postCardPush}
+                  // A muted chat sends no card pushes either: grey, so "on" is not read as working. Its value stays as set.
+                  muted={!chatOn}
                   onChange={(on) => postCardPush.mutate(on)}
                 />
               </div>
+              {!chatOn && (
+                <p id={`post-card-push-hint-${conversation.id}`} className="mt-1 text-xs text-muted-foreground">
+                  {t.postCardPushNotInEffect}
+                </p>
+              )}
               {/* Under its own row: the menu's shared error box opens over the menu. */}
               {postCardPush.isError && (
                 <p role="alert" className="mt-1 text-xs text-destructive">
@@ -551,6 +620,10 @@ export function ConversationMenu({
             <button
               type="button"
               onClick={() => {
+                if (isGroupChat) {
+                  void handleLeaveGroupChat();
+                  return;
+                }
                 setMenuOpen(false);
                 setConfirming("leave");
               }}
@@ -561,7 +634,7 @@ export function ConversationMenu({
                 <polyline points="16 17 21 12 16 7" />
                 <line x1="21" y1="12" x2="9" y2="12" />
               </svg>
-              {t.leaveConversation}
+              {isGroupChat ? t.leaveGroupChat : t.leaveConversation}
             </button>
             )}
           </div>

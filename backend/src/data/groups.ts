@@ -5,7 +5,6 @@ import {
   groupRanks,
   groups,
   memberships,
-  uploads,
   userProfiles,
   users,
 } from "../db/schema/index.ts";
@@ -265,7 +264,7 @@ function viewerInParentExpr(viewerId: number | null): SQL<boolean> {
 /**
  * Platform staff — read for `can.move` (D13) and nothing else in this domain.
  * `app_is_staff()`, so a staff session without recent two-step is not staff
- * here either (OSO-2223, drizzle/0200).
+ * here either (OSO-2223, drizzle/0203).
  */
 function viewerIsStaffExpr(viewerId: number | null): SQL<boolean> {
   if (viewerId == null) return sql<boolean>`false`;
@@ -1188,6 +1187,7 @@ export interface MembershipRow {
   name: string | null;
   avatarUploadId: number | null;
   isBot: boolean;
+  nameVerified: boolean;
   role: MemberRole;
   status: MemberStatus;
   joinedAt: Date | null;
@@ -1230,6 +1230,7 @@ const membershipColumns = (viewerId: ViewerId) => ({
   name: users.name,
   avatarUploadId: users.avatarUploadId,
   isBot: users.isBot,
+  nameVerified: users.nameVerified,
   role: memberships.role,
   status: memberships.status,
   joinedAt: memberships.joinedAt,
@@ -1356,6 +1357,7 @@ export async function listInheritedAdmins(
     userId: number;
     name: string | null;
     avatarUploadId: number | null;
+    nameVerified: boolean;
     inheritedFrom: { id: number; slug: string; name: string } | null;
   }>
 > {
@@ -1364,11 +1366,12 @@ export async function listInheritedAdmins(
   if (ctx.viewer.id == null) return [];
   const rows = (await ctx.tx.execute(sql`
     SELECT x.user_id AS "userId", x.name, x.avatar_upload_id AS "avatarUploadId",
+           x.name_verified AS "nameVerified",
            CASE WHEN ${groupListed(sql`x.from_id`, ctx.viewer.id)} THEN x.from_id END AS "fromId",
            CASE WHEN ${groupListed(sql`x.from_id`, ctx.viewer.id)} THEN x.from_name END AS "fromName"
       FROM (
         SELECT DISTINCT ON (pm.user_id)
-               pm.user_id, iu.name, iu.avatar_upload_id, anc.group_id AS from_id, ap.name AS from_name
+               pm.user_id, iu.name, iu.avatar_upload_id, iu.name_verified, anc.group_id AS from_id, ap.name AS from_name
           FROM app_group_ancestors(${groupId}) anc
           -- LEFT: groups_select (0136) hides a members-only ancestor the
           -- viewer is outside, and its admins still administer this group
@@ -1388,6 +1391,7 @@ export async function listInheritedAdmins(
     userId: number | string;
     name: string | null;
     avatarUploadId: number | string | null;
+    nameVerified: boolean;
     fromId: number | string | null;
     fromName: string | null;
   }>;
@@ -1395,6 +1399,7 @@ export async function listInheritedAdmins(
     userId: Number(r.userId),
     name: r.name,
     avatarUploadId: r.avatarUploadId == null ? null : Number(r.avatarUploadId),
+    nameVerified: Boolean(r.nameVerified),
     inheritedFrom:
       r.fromId == null || r.fromName == null
         ? null
@@ -1651,23 +1656,6 @@ export async function setNotifyOnFlags(
     )
     .returning({ notifyOnFlags: memberships.notifyOnFlags });
   return rows[0]?.notifyOnFlags ?? null;
-}
-
-// Small lookups the routes need
-
-/** Uploads the caller named, so a cover image can be validated before it is set. */
-export async function uploadsExist(
-  ctx: DataContext,
-  uploadIds: number[],
-): Promise<Set<number>> {
-  if (uploadIds.length === 0) return new Set();
-  const viewer = ctx.viewer.id;
-  if (viewer == null) return new Set();
-  const rows = await ctx.tx
-    .select({ id: uploads.id })
-    .from(uploads)
-    .where(and(inArray(uploads.id, uploadIds), eq(uploads.userId, viewer)));
-  return new Set(rows.map((r) => r.id));
 }
 
 // /api/v1 — CURSOR-PAGED READS (spec §1.3 / D4)

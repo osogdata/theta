@@ -252,7 +252,7 @@ export type Notification = z.infer<typeof NotificationSchema>;
  * caps the `groupedIds` a row arrives with — neither moves without the other.
  * See it for what happens to a row bigger than the cap, and why (OSO-536).
  */
-export const MAX_MARK_READ_IDS = 100;
+export const MAX_MARK_READ_IDS = 104;
 
 export const MarkNotificationsReadBodySchema = z
   .union([

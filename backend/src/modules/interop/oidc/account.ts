@@ -68,7 +68,18 @@ export async function claimsFor(
       name,
       picture: appUrl(avatarObject({ name, avatarUploadId: user.avatarUploadId }).large),
       email: user.email,
-      // `active` is "activated from the emailed link" — the address was proven.
+      /**
+       * `active` means the address was proven: every road to an active
+       * account goes through something mailed to it. A code or a link from a
+       * mail (the open signup, an activation, a password reset, an event
+       * sign-up, a group-creation request), or the invitation mail's own
+       * token; a link an admin copied makes the account inactive until its
+       * mail is answered (OSO-2228). Accounts migrated from Discourse, and
+       * those made through a copied link before OSO-2228, are taken as they
+       * are: there is no telling them apart. A bot is active with an `.invalid` address,
+       * but never signs in here. Keep it so: an active account on an address
+       * nobody confirmed would make this claim false.
+       */
       email_verified: user.active,
     };
     if (scope.split(" ").includes("verifications")) {

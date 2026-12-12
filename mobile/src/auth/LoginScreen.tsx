@@ -14,6 +14,7 @@ import { PasswordInput } from "../ui/PasswordInput";
 import { DISPLAY, FieldName, Text, TextInput } from "../ui/Text";
 import { TextButton } from "../ui/TextButton";
 import { TextField, fieldStyle } from "../ui/TextField";
+import { CheckRow } from "../ui/List";
 import { useToast } from "../ui/Toast";
 import { useTheme } from "../ui/theme";
 import { translate, useT, type Locale } from "../i18n";
@@ -137,6 +138,8 @@ export function LoginScreen() {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  /** "Jeg er fyldt 18 år": Theta is for adults, and the sign-up says so before it is sent. */
+  const [adult, setAdult] = useState(false);
   const [code, setCode] = useState("");
   /** The key the sign-up's request was answered with: its code is spent only with it. */
   const [requestKey, setRequestKey] = useState("");
@@ -324,7 +327,7 @@ export function LoginScreen() {
 
   /** Opret konto, step one: the form to the server, which mails a code. `again`: "Send igen". */
   const sendSignup = async (again = false) => {
-    if (busy || signupInFlight.current) return;
+    if (busy || !adult || signupInFlight.current) return;
     if (newPassword.length < MIN_PASSWORD) {
       setFieldError({ field: "password", message: tr.passwordTooShort });
       return;
@@ -345,7 +348,7 @@ export function LoginScreen() {
     // The key this phone holds goes along: the codes it was mailed before keep working.
     let answer: Awaited<ReturnType<typeof requestSignup>>;
     try {
-      answer = await requestSignup({ firstName, lastName, email, password: newPassword, request: requestKey || undefined });
+      answer = await requestSignup({ firstName, lastName, email, password: newPassword, confirmedAdult: true, request: requestKey || undefined });
     } finally {
       signupInFlight.current = false;
       setBusy(false);
@@ -638,6 +641,10 @@ export function LoginScreen() {
             "password",
           )}
         </View>
+        {/* The row's own inset pulled back: its words line up with the fields', its tick with their right edge. */}
+        <View style={styles.tickRow}>
+          <CheckRow label={tr.confirmedAdult} checked={adult} onPress={() => setAdult((v) => !v)} />
+        </View>
         <View style={styles.stack}>
           {fieldError && !fieldError.field && <Text style={[styles.error, { color: t.danger, backgroundColor: t.dangerBg }]}>{fieldError.message}</Text>}
           {errorLine}
@@ -645,7 +652,7 @@ export function LoginScreen() {
             label={busy ? tr.creatingAccount : tr.continueLabel}
             onPress={() => sendSignup()}
             busy={busy}
-            disabled={!firstName.trim() || !lastName.trim() || !email.trim() || !newPassword}
+            disabled={!firstName.trim() || !lastName.trim() || !email.trim() || !newPassword || !adult}
           />
           <Text style={[styles.privacyNote, { color: t.text }]}>
             {tr.privacyNote(
@@ -853,6 +860,7 @@ const styles = StyleSheet.create({
   heading: { fontSize: 20, lineHeight: 28, fontWeight: "600" },
   intro: { fontSize: 14, lineHeight: 20, fontWeight: "400" },
   stack: { gap: 16 },
+  tickRow: { marginHorizontal: -16, marginVertical: -8 },
   field: { gap: 4 },
   label: { fontSize: 14, lineHeight: 20, fontWeight: "500" },
   fieldError: { fontSize: 12, marginTop: 2 },

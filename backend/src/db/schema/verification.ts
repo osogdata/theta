@@ -252,3 +252,140 @@ export const bannedIdentities = pgTable(
     check("banned_identities_action_check", sql`${t.action} IN ('suspended', 'deleted')`),
   ],
 );
+
+/**
+ * A GROUP EXCLUSION THAT OUTLIVED ITS ACCOUNT'S OWN DELETION (drizzle/0202).
+ *
+ * When an account is deleted while banned from a group, the ban is copied
+ * here under the person's identity hashes (`mitidHash` from the profile,
+ * `cprHash` from a live "Verificeret af Theta" grant; the two kinds of
+ * `banned_identities`), so deleting the account and coming back does not
+ * wipe it. When either hash is bound to an account again, a trigger
+ * recreates the membership as banned with the same end and reason, and
+ * deletes the row. No user id. Kept until `bannedUntil` passes (the nightly
+ * purge) or the group is deleted; NULL is for as long as the group lasts.
+ * Written and read only by the SECURITY DEFINER triggers in 0202; RLS admits
+ * platform admins alone, and nothing on the wire reads it.
+ */
+export const carriedGroupBans = pgTable(
+  "carried_group_bans",
+  {
+    id: pk(),
+    mitidHash: text(),
+    cprHash: text(),
+    groupId: fk()
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    bannedUntil: ts(),
+    banReason: text(),
+    // A member who left while suspended is a banned row with these set too (drizzle/0107).
+    suspendedUntil: ts(),
+    suspensionReason: text(),
+    ...createdAtOnly,
+  },
+  (t) => [
+    index("carried_group_bans_mitid_hash_idx").on(t.mitidHash),
+    index("carried_group_bans_cpr_hash_idx").on(t.cprHash),
+    index("carried_group_bans_group_id_idx").on(t.groupId),
+    index("carried_group_bans_banned_until_idx").on(t.bannedUntil),
+    check("carried_group_bans_hash_check", sql`${t.mitidHash} IS NOT NULL OR ${t.cprHash} IS NOT NULL`),
+  ],
+);
+
+/**
+ * A DM BLOCK AGAINST A PERSON THAT OUTLIVED THEIR ACCOUNT'S OWN DELETION
+ * (drizzle/0202). As `carriedGroupBans`: the blocker, and the blocked
+ * person's identity hashes. Recreated as an ordinary `dm_blocks` row when
+ * either hash is bound to an account again; kept until then, or until the
+ * blocker's account is deleted. The deleted person's own blocks are not kept.
+ */
+export const carriedDmBlocks = pgTable(
+  "carried_dm_blocks",
+  {
+    id: pk(),
+    mitidHash: text(),
+    cprHash: text(),
+    blockerId: fk()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    ...createdAtOnly,
+  },
+  (t) => [
+    index("carried_dm_blocks_mitid_hash_idx").on(t.mitidHash),
+    index("carried_dm_blocks_cpr_hash_idx").on(t.cprHash),
+    index("carried_dm_blocks_blocker_id_idx").on(t.blockerId),
+    check("carried_dm_blocks_hash_check", sql`${t.mitidHash} IS NOT NULL OR ${t.cprHash} IS NOT NULL`),
+  ],
+);
+
+/**
+ * WHICH ACCOUNT EACH MITID IDENTITY IS BOUND TO (drizzle/0196, 0201).
+ *
+ * A MitID never moves between accounts: binding an identity whose row names
+ * another account, or one that deleted itself (`userId` NULL), is refused by
+ * the trigger on `user_profiles`, which alone writes this table. Only support
+ * frees an identity, by deleting its row ("Frigiv MitID"). The row outlives
+ * its account's own deletion and is forgotten by the nightly purge 30 days
+ * after `unboundAt`. `movedAt` is the 30-day move wait of 0196, no longer
+ * written. RLS admits platform admins alone; the routes ask
+ * `app_mitid_bound_elsewhere`.
+ */
+export const mitidBindings = pgTable("mitid_bindings", {
+  cprHash: text().primaryKey(),
+  // NULL once the account that last held it deleted itself (drizzle/0198).
+  userId: fk().references(() => users.id, { onDelete: "set null" }),
+  movedAt: ts(),
+  unboundAt: ts(),
+});
+
+/**
+ * WHAT SUPPORT DID FOR A PERSON on /admin, and why (drizzle/0196, 0201):
+ * `kind` 'name' gave an extra name change (before 0201: lifted the name
+ * wait), 'mitid_release' freed their MitID for another account, and
+ * 'mitid_move' (0196 only) lifted the move wait. Who did it, and an
+ * optional note. Platform admins only.
+ */
+export const cooldownResets = pgTable(
+  "cooldown_resets",
+  {
+    id: pk(),
+    userId: fk()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text().notNull(),
+    note: text(),
+    resetById: fk().references(() => users.id, { onDelete: "set null" }),
+    ...createdAtOnly,
+  },
+  (t) => [
+    index("cooldown_resets_user_id_idx").on(t.userId),
+    check("cooldown_resets_kind_check", sql`${t.kind} IN ('name', 'mitid_move', 'mitid_release')`),
+  ],
+);
+
+/**
+ * "NAVN BEKRÆFTET" (drizzle/0199): the person's legal name, from MitID's
+ * `name` claim or typed by Theta staff from an ID, ONLY WHILE THE CONFIRMED
+ * NAME IS ON. Their shown name is words picked from it. Triggers delete the
+ * row when its source goes (MitID unbound or moved; Theta grant revoked) and
+ * keep `users.name_verified` in step.
+ */
+export const verifiedNames = pgTable(
+  "verified_names",
+  {
+    userId: fk()
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    legalName: text().notNull(),
+    source: text().notNull(),
+    setById: fk().references(() => users.id, { onDelete: "set null" }),
+    confirmedAt: ts().notNull().default(nowDefault),
+  },
+  (t) => [
+    check("verified_names_source_check", sql`${t.source} IN ('mitid', 'theta')`),
+    check(
+      "verified_names_legal_name_check",
+      sql`btrim(${t.legalName}) <> '' AND length(${t.legalName}) <= 300`,
+    ),
+  ],
+);

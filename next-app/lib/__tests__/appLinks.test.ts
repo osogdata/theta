@@ -95,5 +95,6 @@ describe("app links", () => {
     const matcher = new RegExp(`^${config.matcher[0]}$`);
     expect(matcher.test("/.well-known/apple-app-site-association")).toBe(false);
     expect(matcher.test("/.well-known/assetlinks.json")).toBe(false);
+    expect(matcher.test("/.well-known/security.txt")).toBe(false);
   });
 });

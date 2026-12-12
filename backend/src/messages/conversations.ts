@@ -24,7 +24,7 @@ export default defineMessages({
     noPostParticipants: "Der er ingen andre i opslaget, du kan skrive til",
     acceptBeforeAdding: "Accepter samtalen, før du tilføjer deltagere",
     onlyGroupsNamed: "Kun samtaler med flere deltagere kan få et navn",
-    groupChatCannotBeLeft: "Gruppechatten følger medlemskabet. Du kan slå lyden fra i stedet.",
+    notAGroupChat: "Du kan kun deltage i en gruppes chat.",
     selfCannotBeLeft: "Dine noter til dig selv kan ikke forlades.",
     /** OSO-1713: the invite link and "Fjern fra samtalen". */
     inviteLinkOnlyGroups: "Kun gruppesamtaler kan have et invitationslink",
@@ -85,7 +85,7 @@ export default defineMessages({
     noPostParticipants: "There's nobody else on this post you can write to",
     acceptBeforeAdding: "Accept the conversation before you add participants",
     onlyGroupsNamed: "Only conversations with several participants can have a name",
-    groupChatCannotBeLeft: "The group chat follows membership. You can mute it instead.",
+    notAGroupChat: "Only a group's chat can be joined.",
     selfCannotBeLeft: "Your notes to yourself can't be left.",
     inviteLinkOnlyGroups: "Only group conversations can have an invite link",
     inviteLinkNotAllowed: "You can't make an invite link for this conversation",
@@ -141,8 +141,8 @@ export default defineMessages({
     // English until translated: no guessed Greenlandic (OSO-1630).
     acceptBeforeAdding: "Peqataasunik ilanngussitinnak oqaloqatigiinneq akueriuk",
     onlyGroupsNamed: "Oqaloqatigiinnerit arlalinnit peqataaffigineqartut kisimik atserneqarsinnaapput",
-    // Not yet reviewed in Greenlandic (OSO-1016 experiment; review: OSO-1031) — Danish until it is.
-    groupChatCannotBeLeft: "Eqimattami oqaloqatigiinnermi ilaasortaasussaavutit. Nipangersissinnaavat.",
+    // Unreviewed Greenlandic (opt-in group chats, 2026-12-08); in klPending.
+    notAGroupChat: "Eqimattap oqaloqatigiiffia kisimi ilanngutiffigineqarsinnaavoq.",
     selfCannotBeLeft: "Allattukkatit qimanneqarsinnaanngillat.",
     // Unreviewed Greenlandic drafts (OSO-1713, round 4): klPending, so readers get the Danish.
     inviteLinkOnlyGroups: "Eqimattami oqaloqatigiinnerit kisimik qaaqqusissummut linkeqarsinnaapput",
@@ -193,6 +193,6 @@ export default defineMessages({
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
     "searchTooShort", "cannotRemoveHere", "cannotRemoveSelf", "inviteLinkNotAllowed",
-    "inviteLinkOnlyGroups", "silentGroupNeedsMessage", "unnamedGroupConversation",
+    "inviteLinkOnlyGroups", "silentGroupNeedsMessage", "unnamedGroupConversation", "notAGroupChat",
   ],
 });

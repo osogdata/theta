@@ -219,10 +219,8 @@ describe("den åbne invitationslink-side", () => {
     await hero();
 
     expect(await screen.findByText("Gruppen kræver du er verificeret")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Bekræft, at du er dig, med MitID" })).toHaveAttribute(
-      "href",
-      "/verificer?return=%2Finvitationer%2Flink%2Ft0ken",
-    );
+    // MitID's way in opens the choice ("med navn" or "uden navn"), the verification sheet.
+    expect(screen.getByRole("button", { name: "Bekræft, at du er dig, med MitID" })).toBeInTheDocument();
     // The join still works: it is kept until they are verified.
     expect(screen.getByRole("button", { name: "Bliv medlem" })).toBeEnabled();
   });

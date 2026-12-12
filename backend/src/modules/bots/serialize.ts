@@ -37,6 +37,7 @@ export function buildGroupBot(row: GroupBotRow | null): GroupBot {
       // fallback a person without one does.
       avatarUploadId: null,
       isBot: true,
+      nameVerified: false,
     }),
     persona: row.personaText,
     tools: botToolSummaries(),

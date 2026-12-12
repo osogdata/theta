@@ -66,7 +66,9 @@ export async function completeHeld(
       names: new Map((await repo.listOwnHeldJoins(ctx)).map((h) => [h.groupId, h.groupName])),
       creations: await repo.listHeldGroupCreations(ctx, userId, opts),
     }));
-    if (!user) return done;
+    // Not before the address is proven (OSO-2228): the activation, or the
+    // verification after it, runs this then.
+    if (!user?.active) return done;
 
     /** What a taken row turned into; added to the answer only once its transaction has committed. */
     const outcome = async (ctx: DataContext, groupIds: number[]) => {

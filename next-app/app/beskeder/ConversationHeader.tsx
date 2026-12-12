@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import type { Conversation } from "@/lib/api/messages";
 import { HeaderCallButtons } from "@/experiments/calls/HeaderCallButtons";
 import { ConversationMenu } from "./ConversationMenu";
+import { LeaveGroupChatButton } from "./LeaveGroupChatButton";
 import { arrivedForLink, arrivingForLink } from "./AddParticipantsDialog";
 import {
   conversationTitle,
@@ -120,6 +121,10 @@ export function ConversationHeader({
         )}
 
         <HeaderCallButtons conversation={conversation} />
+
+        {/* A group's own chat, once joined: leaving in view, not only in the
+            ⋯. The icon alone on a phone, so the chat's name keeps its room. */}
+        <LeaveGroupChatButton conversation={conversation} iconOnly="phone" className="mx-1" />
 
         {/* Leaving/blocking/deleting from the full page has nowhere else to
             go but back to the inbox — there is no dock window under it. */}

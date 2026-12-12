@@ -12,7 +12,7 @@ import { useTitle } from "@/lib/hooks/useTitle";
 import { useMarkWelcomedOnShow, useWelcome } from "@/lib/hooks/useWelcome";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/welcome";
-import { MitidButton } from "@/components/MitidButton";
+import { MitidChoice } from "@/components/MitidChoice";
 import { VerificationRequestForm, formatRuleDate } from "@/components/VerificationSheet";
 import { VerificationWhy } from "@/components/VerificationWhy";
 import { Dialog, DialogBody, DialogHeader, DialogTitle } from "@/components/ui/Dialog";
@@ -101,7 +101,7 @@ export default function WelcomePage() {
           </p>
         )}
         <p className="text-sm text-muted-foreground mb-6">{tg.mitidPromise}</p>
-        <MitidButton returnTo="/velkommen" />
+        <MitidChoice returnTo="/velkommen" />
         <div className="mt-3 flex flex-col gap-2">
           <Button type="button" variant="outline" onClick={() => setLookingAround(true)}>
             {tg.lookAroundFirst}

@@ -64,7 +64,7 @@ export async function withViewer<T>(
      * `Viewer.staffMasked`: a staff member whose session has no recent
      * two-step (OSO-2223). Written as `app.viewer_staff = 'off'`, on which
      * `app_is_staff()` and `app_is_platform_admin()` answer false, so RLS sees
-     * them as every TS check does (drizzle/0200). Every other viewer leaves
+     * them as every TS check does (drizzle/0203). Every other viewer leaves
      * the setting empty and the functions read the flags, as before.
      */
     staffMasked?: boolean;

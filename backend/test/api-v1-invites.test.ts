@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "../src/server.ts";
 import { hashToken } from "../src/auth/tokens.ts";
-import { inviteTokenFor, shortInviteToken } from "../src/modules/auth/tokens.ts";
+import { copiedInviteToken, inviteTokenFor, shortInviteToken } from "../src/modules/auth/tokens.ts";
 import {
   admin,
   closeFactories,
@@ -685,7 +685,9 @@ describe("the id-addressed invite verbs", () => {
     // A new address goes to the invitation's page (2026-12-02), whose
     // "Ny på Theta? Opret konto" opens the form pre-filled by the token.
     expect(url).toContain("/invitationer/");
-    expect(url).toContain(shortInviteToken(made.id, inviteTokenFor(made.id)));
+    // Not the mailed token (OSO-2228): a signup through this one confirms the address by mail.
+    expect(url).toContain(copiedInviteToken(made.id, inviteTokenFor(made.id)));
+    expect(url).not.toContain(shortInviteToken(made.id, inviteTokenFor(made.id)));
 
     // Everyone else: 404, never 403 — invite ids are sequential and walkable.
     for (const who of ["moderator", "member", "stranger"]) {

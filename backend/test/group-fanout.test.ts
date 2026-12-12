@@ -18,6 +18,7 @@ import {
   createMembership,
   createPost,
   createUser,
+  joinAs,
   uniq,
 } from "./factories.ts";
 import { openStoredExcerpt } from "./dm-crypto-helpers.ts";
@@ -197,7 +198,10 @@ describe("OSO-1035: a message in a group's chat is one fan-out, not one notify()
       await tx`SELECT set_config('app.user_id', ${String(owner.id)}, true)`;
       return tx<{ id: string }[]>`SELECT app_create_group_chat(${group.id}) AS id`;
     });
-    return { owner, members, conversationId: Number(chat!.id) };
+    const conversationId = Number(chat!.id);
+    // Seats are opt-in (drizzle/0193): every member joins.
+    for (const id of members) await joinAs({ id }, conversationId);
+    return { owner, members, conversationId };
   }
 
   /**

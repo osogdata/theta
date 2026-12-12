@@ -310,6 +310,21 @@ export async function redeemGroupCreationCode(email: string, code: string): Prom
   return { user: await signedIn(session), redirect: session.redirect };
 }
 
+export type NameUndone = Schemas["NameUndone"];
+
+/**
+ * Undo a name change by its mailed link (backend drizzle/0200): the previous
+ * name and the 30-day wait come back, and every session of the account is
+ * signed out. Sent only on a press, as `redeemEventSignup` is. Spent, expired
+ * and unknown are one `410`. If this browser held one of those sessions,
+ * what it kept goes too, as on signing out.
+ */
+export async function undoNameChange(token: string, queryClient: QueryClient): Promise<NameUndone> {
+  const done = dataOf<NameUndone>(await thetaApi.http.POST("/name-changes/undo", { body: { token } }));
+  if ((await fetchMe().catch(() => null)) === null) await clearLocalState(queryClient);
+  return done;
+}
+
 /**
  * Redeem a reset link. The token travels in the BODY, never the path — a token
  * in a URL is a token in every access log, proxy cache and `Referer` on the
@@ -446,6 +461,8 @@ export async function requestSignup(input: {
   lastName: string;
   email: string;
   password: string;
+  /** "Jeg er fyldt 18 år", ticked: the form refuses to submit without it. */
+  confirmedAdult: true;
   /** The key an earlier 202 gave this browser: its earlier codes keep working, and the same key comes back. */
   request?: string;
 }): Promise<string> {
@@ -526,33 +543,11 @@ export async function resendActivation(token: string, next?: string): Promise<vo
  * Re-verifying an identity already bound to YOU succeeds, so a phone retrying
  * a request it never saw the answer to is not told it failed.
  */
-export async function verifyIdentity(idToken: string): Promise<IdentityVerification> {
+export async function verifyIdentity(idToken: string, withName = false): Promise<IdentityVerification> {
+  // "Verificér med navn": the same MitID also offers the legal name for the pick (`nameOffer`).
   return dataOf<IdentityVerification>(
-    await thetaApi.http.POST("/me/identity-verification", { body: { idToken } }),
+    await thetaApi.http.POST("/me/identity-verification", { body: withName ? { idToken, withName } : { idToken } }),
   );
-}
-
-/**
- * Move a MitID verification here from the account that has it (OSO-1606).
- * `token` is the `takeover.token` a `409 cprAlreadyBound` carried; it is good
- * for ten minutes and for this account only. The other account is mailed.
- */
-export async function takeOverIdentityVerification(token: string): Promise<IdentityVerification> {
-  return dataOf<IdentityVerification>(
-    await thetaApi.http.POST("/me/identity-verification/takeover", { body: { token } }),
-  );
-}
-
-/**
- * Unbind it again — OSO-566.
- *
- * Clears the badge AND releases the identity, so the same MitID can be
- * verified afterwards, here or on another account. Own profile only; there is
- * no admin variant. Idempotent: an account that was never verified gets the
- * same 204.
- */
-export async function removeIdentityVerification(): Promise<void> {
-  unwrapV1<null>(await thetaApi.http.DELETE("/me/identity-verification", {}));
 }
 
 /**

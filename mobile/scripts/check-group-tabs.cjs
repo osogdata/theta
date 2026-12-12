@@ -50,6 +50,15 @@ assert.ok(!keys({ ...base, depth: 2 }).includes("undergrupper"));
 assert.deepStrictEqual(keys({ ...base, can: { ...can, moderate: true }, customEmojisEnabled: true }).slice(-2), ["dokumenter", "emojis"]);
 // hiddenTabs hide for everyone, but never the posts.
 assert.deepStrictEqual(keys({ ...base, hiddenTabs: ["medier", "begivenheder", ""] }), ["opslag", "om", "medlemmer"]);
+// The group chat (group chat opt-in): a tab of the row, right after Opslag,
+// once the group has one — never one of tabsFor's (the page decides, from the chat).
+const { rowTabs } = require(path.resolve("src/group/tabs.ts"));
+const everything = { ...base, can: { readContent: true, createPost: true, moderate: true }, viewerMembership: { status: "active" }, documentCount: 3, customEmojisEnabled: true, customEmojiCount: 2 };
+assert(!keys(everything).includes("chat"), "tabsFor never offers the chat");
+assert.deepStrictEqual(rowTabs(tabsFor(base), true).map((t) => t.key), ["opslag", "chat", "om", "begivenheder", "medlemmer", "medier"]);
+assert.deepStrictEqual(rowTabs(tabsFor(base), false).map((t) => t.key), ["opslag", "om", "begivenheder", "medlemmer", "medier"]);
+// No Opslag (the content is closed): no chat either.
+assert.deepStrictEqual(rowTabs([{ key: "om" }], true).map((t) => t.key), ["om"]);
 
 // In Danish: the locale goes last (src/events/format.ts is lane N1's).
 const fmt = require(path.resolve("src/events/format.ts"));

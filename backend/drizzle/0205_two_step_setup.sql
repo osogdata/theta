@@ -12,7 +12,7 @@
 --
 -- 2. `app_has_two_step` counts only active factors, and so does
 --    `app_admin_reset_two_step` (same signatures and RETURNS; bodies from
---    0200 and 0201 otherwise unchanged).
+--    0203 and 0204 otherwise unchanged).
 --
 -- 3. `sessions.setup_proven_at`: when this session last gave the account's
 --    proof (password or mailed code) on a setup route. The setup asks no

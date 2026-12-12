@@ -21,7 +21,7 @@ import { PAGE_TITLE } from "@/components/ui/PageHeader";
  * Danish only, whatever language Theta is shown in, and exempt from the i18n
  * ratchet like the other legal pages (ratchets.json i18nIgnoreFiles).
  */
-const UPDATED = "6. december 2026";
+const UPDATED = "10. december 2026";
 
 export const metadata: Metadata = {
   title: "Vilkår for brug",
@@ -75,7 +75,12 @@ export default function VilkaarForBrugPage() {
         <Section title="3. Din konto">
           <p>
             Du skal være fyldt 18 år for at have en konto på Theta, og du må kun have én
-            konto.
+            konto. Når du verificerer dig, tjekker vi, at du er fyldt 18 år.
+          </p>
+          <p>
+            Du kan skifte dit navn én gang. Din MitID-verificering hører til den konto, du
+            verificerede, og kan kun flyttes til en anden konto, hvis du skriver til
+            support@theta.dk.
           </p>
           <p>
             Du må ikke udgive dig for at være nogen, du ikke er. Brud kan medføre blokering

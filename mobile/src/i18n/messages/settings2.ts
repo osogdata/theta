@@ -1,6 +1,6 @@
 import { defineMessages } from "../core";
 
-/** Indstillinger: Privatliv (the data export) and Verificering (src/settings). MitID is a name, never translated. */
+/** Indstillinger: Privatliv (the data export, src/settings/PrivacyScreen.tsx). */
 export default defineMessages({
   da: {
     downloadHeading: "Download dine data",
@@ -24,24 +24,6 @@ export default defineMessages({
     download: "Hent zip-fil",
     expired: "Eksporten er ikke længere tilgængelig. Bestil en ny.",
     downloadFailed: "Eksporten kunne ikke hentes. Prøv igen.",
-
-    mitidHeading: "MitID-identitetsverificering",
-    badgeExplained: "Dit badge vises på din profil og fortæller andre, at du er en rigtig person.",
-    verified: "Din identitet er verificeret",
-    confirmedWithMitid: (date: string) => `Bekræftet med MitID · ${date}`,
-    removeExplained:
-      "Vil du ikke længere være verificeret, kan du fjerne verificeringen igen. Badget forsvinder fra din profil, og du kan verificere dig på ny med MitID bagefter — også på en anden konto.",
-    remove: "Fjern verificering",
-    removing: "Fjerner…",
-    removeConfirmTitle: "Fjern din MitID-verificering?",
-    removeConfirmBody: "Dit verificerede badge forsvinder fra din profil. Du kan altid verificere dig igen med MitID.",
-    removeFailed: "Verificeringen kunne ikke fjernes. Prøv igen.",
-    intro:
-      "Bekræft med MitID, at du er et rigtigt menneske. Det giver færre falske profiler, én konto per person og tryghed uden overvågning, uden at vi får at vide, hvem du er.",
-    introMore: "Nederst på siden kan du læse hvorfor, og hvad vi gør med dine oplysninger.",
-    notVerified: "Ikke verificeret endnu",
-    notVerifiedHint: "Verificer din identitet for at få et badge på din profil",
-    verifyWithMitid: "Verificér med MitID",
   },
   en: {
     downloadHeading: "Download your data",
@@ -64,24 +46,6 @@ export default defineMessages({
     download: "Download zip file",
     expired: "The export is no longer available. Request a new one.",
     downloadFailed: "Couldn't download the export. Please try again.",
-
-    mitidHeading: "MitID identity verification",
-    badgeExplained: "Your badge is shown on your profile and tells others you're a real person.",
-    verified: "Your identity is verified",
-    confirmedWithMitid: (date) => `Confirmed with MitID · ${date}`,
-    removeExplained:
-      "If you no longer want to be verified, you can remove the verification. The badge disappears from your profile, and you can verify again with MitID afterwards — on another account too.",
-    remove: "Remove verification",
-    removing: "Removing…",
-    removeConfirmTitle: "Remove your MitID verification?",
-    removeConfirmBody: "Your verified badge disappears from your profile. You can always verify again with MitID.",
-    removeFailed: "Couldn't remove the verification. Please try again.",
-    intro:
-      "Confirm with MitID that you are a real person. It means fewer fake profiles, one account per person and safety without surveillance, without us learning who you are.",
-    introMore: "At the foot of the page you can read why, and what we do with your information.",
-    notVerified: "Not verified yet",
-    notVerifiedHint: "Verify your identity to get a badge on your profile",
-    verifyWithMitid: "Verify with MitID",
   },
   kl: {
     downloadHeading: "Illit pillutit paasissutissat aakkit",
@@ -104,23 +68,5 @@ export default defineMessages({
     download: "Zip-fili aaguk",
     expired: "Zip-fili pineqarsinnaajunnaarpoq. Nutaamik piniarit.",
     downloadFailed: "Zip-fili aaneqarsinnaanngilaq. Misileeqqigit.",
-
-    mitidHeading: "MitID atorlugu kinaassutsimik uppernarsaaneq",
-    badgeExplained: "Ilisarnaatit profilinni takutinneqarpoq oqaluttuarporlu piviusumik inuusutit.",
-    verified: "Kinaassutsit uppernarsarneqarsimavoq",
-    confirmedWithMitid: (date) => `MitID-imik uppernarsarneqarpoq · ${date}`,
-    removeExplained:
-      "Uppernarsagaajunnaarusukkuit uppernarsaaneq piiaqqissinnaavat. Ilisarnaat profilinnit peerneqassaaq, kingornalu MitID atorlugu uppernarsaaqqissinnaavutit — kontomi allamiluunniit.",
-    remove: "Uppernarsaaneq peeruk",
-    removing: "Peerneqarpoq…",
-    removeConfirmTitle: "MitID-imik uppernarsaanerit peerniarpiuk?",
-    removeConfirmBody: "Ilisarnaatit uppernarsagaq profilinnit peerneqassaaq. MitID atorlugu qaqugukkulluunniit uppernarsaaqqissinnaavutit.",
-    removeFailed: "Uppernarsaaneq peerneqarsinnaanngilaq. Misileeqqigit.",
-    intro:
-      "Illiunerit MitID atorlugu uppernarsaruk. Taamaaliornikkut profilini salloqittaatit ikinnerulissapput, konto ataaseq inummut ataatsimut taavalu nakkutigineqarani toqqissisimanerulerneq, kinaanerit uagut paasinngikkaluarlugu.",
-    introMore: "Sooq taamaaliortoqarnersoq paasissutissatillu sumut atornerigut quppernerup naanerani atuarsinnaavat.",
-    notVerified: "Suli uppernarsarneqanngilaq",
-    notVerifiedHint: "Profilinni ilisarnaammik pissaqarniarlutit kinaassutsit uppernarsaruk",
-    verifyWithMitid: "MitID atorlugu uppernarsaagit",
   },
 });
