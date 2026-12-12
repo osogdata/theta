@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -62,6 +62,7 @@ const server = setupServer(
 );
 beforeAll(() => server.listen());
 afterEach(() => {
+  vi.unstubAllEnvs();
   server.resetHandlers();
   me.hasPassword = true;
   revoked = [];
@@ -74,6 +75,11 @@ function wrap(children: ReactNode) {
 }
 
 const SETUP = "/indstillinger/totrinsbekraeftelse/opsaet?redirect=%2Findstillinger%2Fkonto%2Ftotrinsbekraeftelse";
+
+beforeEach(() => {
+  // Passkeys are off on the site (v1); these tests switch them on (lib/webauthn.ts).
+  vi.stubEnv("NEXT_PUBLIC_THETA_PASSKEYS", "1");
+});
 
 describe("Totrinsbekræftelse in settings", () => {
   it("turns it on in the setup, which comes back here", async () => {

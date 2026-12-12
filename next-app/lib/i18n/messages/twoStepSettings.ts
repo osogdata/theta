@@ -12,7 +12,7 @@ export default defineMessages({
     title: "Totrinsbekræftelse – Indstillinger",
     heading: "Totrinsbekræftelse",
     intro:
-      "Når totrinsbekræftelse er slået til, skal du også bruge en adgangsnøgle eller en kode fra en godkendelsesapp, når du logger ind. Så er din adgangskode eller en kode fra din mail ikke nok alene.",
+      "Når totrinsbekræftelse er slået til, skal du også bruge en kode fra en godkendelsesapp, når du logger ind. Så er din adgangskode eller en kode fra din mail ikke nok alene.",
     statusOn: "Totrinsbekræftelse er slået til.",
     statusOff: "Totrinsbekræftelse er slået fra.",
     notOpen: "Totrinsbekræftelse kan ikke slås til endnu.",
@@ -44,7 +44,7 @@ export default defineMessages({
     saving: "Gemmer…",
     codesTitle: "Gem dine reservekoder",
     codesIntro:
-      "Mister du adgangen til din adgangsnøgle eller godkendelsesapp, kan du logge ind med en af disse koder. Hver kode virker én gang. Gem dem et sikkert sted, fx i din adgangskodeadministrator eller på papir. Du kan ikke se dem igen.",
+      "Mister du adgangen til din godkendelsesapp, kan du logge ind med en af disse koder. Hver kode virker én gang. Gem dem et sikkert sted, fx i din adgangskodeadministrator eller på papir. Du kan ikke se dem igen.",
     codesListLabel: "Dine reservekoder",
     codesFile: (email: string) => `Reservekoder til Theta (${email})\nHver kode virker én gang.\n`,
     codesDone: "Jeg har gemt dem",
@@ -132,7 +132,7 @@ export default defineMessages({
     title: "Two-step verification – Settings",
     heading: "Two-step verification",
     intro:
-      "With two-step verification on, you also need a passkey or a code from an authenticator app when you sign in. Your password or a code from your email is then not enough on its own.",
+      "With two-step verification on, you also need a code from an authenticator app when you sign in. Your password or a code from your email is then not enough on its own.",
     statusOn: "Two-step verification is on.",
     statusOff: "Two-step verification is off.",
     notOpen: "Two-step verification can't be turned on yet.",
@@ -164,7 +164,7 @@ export default defineMessages({
     saving: "Saving…",
     codesTitle: "Save your recovery codes",
     codesIntro:
-      "If you lose access to your passkey or authenticator app, you can sign in with one of these codes. Each code works once. Keep them somewhere safe, such as your password manager or on paper. You can't see them again.",
+      "If you lose access to your authenticator app, you can sign in with one of these codes. Each code works once. Keep them somewhere safe, such as your password manager or on paper. You can't see them again.",
     codesListLabel: "Your recovery codes",
     codesFile: (email) => `Recovery codes for Theta (${email})\nEach code works once.\n`,
     codesDone: "I've saved them",
@@ -252,7 +252,7 @@ export default defineMessages({
     title: "Totrinsbekræftelse – Indstillinger",
     heading: "Totrinsbekræftelse",
     intro:
-      "Når totrinsbekræftelse er slået til, skal du også bruge en adgangsnøgle eller en kode fra en godkendelsesapp, når du logger ind. Så er din adgangskode eller en kode fra din mail ikke nok alene.",
+      "Når totrinsbekræftelse er slået til, skal du også bruge en kode fra en godkendelsesapp, når du logger ind. Så er din adgangskode eller en kode fra din mail ikke nok alene.",
     statusOn: "Totrinsbekræftelse er slået til.",
     statusOff: "Totrinsbekræftelse er slået fra.",
     notOpen: "Totrinsbekræftelse kan ikke slås til endnu.",
@@ -284,7 +284,7 @@ export default defineMessages({
     saving: "Gemmer…",
     codesTitle: "Gem dine reservekoder",
     codesIntro:
-      "Mister du adgangen til din adgangsnøgle eller godkendelsesapp, kan du logge ind med en af disse koder. Hver kode virker én gang. Gem dem et sikkert sted, fx i din adgangskodeadministrator eller på papir. Du kan ikke se dem igen.",
+      "Mister du adgangen til din godkendelsesapp, kan du logge ind med en af disse koder. Hver kode virker én gang. Gem dem et sikkert sted, fx i din adgangskodeadministrator eller på papir. Du kan ikke se dem igen.",
     codesListLabel: "Dine reservekoder",
     codesFile: (email) => `Reservekoder til Theta (${email})\nHver kode virker én gang.\n`,
     codesDone: "Jeg har gemt dem",
