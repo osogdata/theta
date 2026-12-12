@@ -55,8 +55,7 @@ export function BookmarksView() {
     const gone = before.indexOf(left);
     const next =
       before.slice(gone + 1).find((id) => now.has(id)) ?? before.slice(0, gone).reverse().find((id) => now.has(id));
-    // The next card slides into the place of the one that left: no scroll needed.
-    if (next !== undefined) cards.current.get(next)?.focus({ preventScroll: true });
+    if (next !== undefined) cards.current.get(next)?.focus();
     else heading.current?.focus();
   }, [data]);
   const card = (id: PostId) => ({
