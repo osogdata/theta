@@ -818,6 +818,74 @@ describe("a removed app (interop-admin remove app)", () => {
   });
 });
 
+describe("Fjern adgang (DELETE /api/v1/me/connected-apps/:slug)", () => {
+  it("ends the app's access for this person now: userinfo refuses the old token, and other people's tokens still work", async () => {
+    // An app of its own, so this file's shared consent stays.
+    const clientId = uniq("revoked-client");
+    const secret = randomBytes(24).toString("base64url");
+    const slug = uniq("revoked-app");
+    await admin`
+      INSERT INTO connected_apps (slug, name, client_id, client_secret_hash, redirect_uris)
+      VALUES (${slug}, 'Fjernes', ${clientId}, ${hashClientSecret(secret)}, ${[REDIRECT_URI]})`;
+    const accessTokenFor = async (user: SeededUser): Promise<{ accessToken: string; session: Session }> => {
+      const session = await signIn(app, user.email);
+      const { verifier, challenge } = pkce();
+      const q = new URLSearchParams({
+        client_id: clientId,
+        redirect_uri: REDIRECT_URI,
+        response_type: "code",
+        scope: SCOPE,
+        state: "r",
+        nonce: "n",
+        code_challenge: challenge,
+        code_challenge_method: "S256",
+      });
+      const jar = new Jar(session);
+      const first = await follow(jar, `/oidc/auth?${q}`);
+      const callback = first.startsWith("/forbind/") ? await consentAndCode(jar, uidOf(first)) : new URL(first);
+      const res = await app.inject({
+        method: "POST",
+        url: "/oidc/token",
+        headers: { authorization: basic(clientId, secret), "content-type": "application/x-www-form-urlencoded" },
+        payload: new URLSearchParams({
+          grant_type: "authorization_code",
+          code: callback.searchParams.get("code")!,
+          code_verifier: verifier,
+          redirect_uri: REDIRECT_URI,
+        }).toString(),
+      });
+      expect(res.statusCode, res.body).toBe(200);
+      return { accessToken: res.json().access_token as string, session };
+    };
+    const userinfo = (accessToken: string) =>
+      app.inject({ method: "GET", url: "/oidc/me", headers: { authorization: `Bearer ${accessToken}` } });
+
+    const leaving = await createSignedInUser({ name: "Asta Holm" });
+    const staying = await createSignedInUser({ name: "Erik Bay" });
+    const mine = await accessTokenFor(leaving);
+    const theirs = await accessTokenFor(staying);
+    expect((await userinfo(mine.accessToken)).statusCode).toBe(200);
+
+    const revoke = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/me/connected-apps/${slug}`,
+      headers: { cookie: mine.session.cookie, ...CLIENT_HEADER },
+    });
+    expect(revoke.statusCode, revoke.body).toBe(204);
+
+    const refused = await userinfo(mine.accessToken);
+    expect(refused.statusCode).toBe(401);
+    expect(refused.json().error).toBe("invalid_token");
+    expect((await userinfo(theirs.accessToken)).statusCode).toBe(200);
+    const left = await admin`
+      SELECT type FROM oidc_payloads
+       WHERE (payload ->> 'accountId' = ${String(leaving.id)} AND payload ->> 'clientId' = ${clientId})
+          OR (type = 'Session' AND payload ->> 'accountId' = ${String(leaving.id)}
+              AND jsonb_exists(payload -> 'authorizations', ${clientId}::text))`;
+    expect(left).toEqual([]);
+  });
+});
+
 describe("signing keys", () => {
   it("generates the JWKS once, 0600, and loads the same key afterwards", () => {
     const dir = mkdtempSync(join(tmpdir(), "theta-jwks-"));

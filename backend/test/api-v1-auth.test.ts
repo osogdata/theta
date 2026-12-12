@@ -110,6 +110,7 @@ function signIdToken(claims: Record<string, unknown> = {}): string {
     iss: ISSUER,
     aud: CLIENT_ID,
     sub: "mitid-subject-default",
+    authenticationtype: "urn:grn:authn:dk:mitid:substantial",
     birthdate: "1980-01-01",
     exp: Math.floor(Date.now() / 1000) + 300,
     iat: Math.floor(Date.now() / 1000),
@@ -2065,6 +2066,33 @@ describe("POST /api/v1/me/identity-verification", () => {
     expect(rows[0]!.n).toBe(0);
   });
 
+  /** OSO-2333: the level is read from the signed token, not from what the device asked for. */
+  it("binds only a token issued at substantial or high", async () => {
+    const verify = async (level: Record<string, unknown>) => {
+      const user = await seedAccount();
+      const res = await call({
+        method: "POST",
+        url: "/api/v1/me/identity-verification",
+        headers: { cookie: await signIn(user.id) },
+        payload: { idToken: signIdToken({ sub: uniq("level-subject"), ...level }) },
+      });
+      const [row] = await admin<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM user_profiles WHERE user_id = ${user.id} AND mitid_cpr_hash IS NOT NULL`;
+      return { status: res.statusCode, code: res.json<{ error?: { code: string } }>().error?.code, bound: row!.n };
+    };
+    const refused = { status: 422, code: "validationFailed", bound: 0 };
+
+    expect(await verify({ authenticationtype: "urn:grn:authn:dk:mitid:low" })).toEqual(refused);
+    expect(await verify({ authenticationtype: undefined })).toEqual(refused);
+    expect(await verify({ authenticationtype: undefined, acr: "urn:grn:authn:dk:mitid:low" })).toEqual(refused);
+    expect(await verify({ acr: "urn:grn:authn:dk:mitid:low" })).toEqual(refused);
+    expect(await verify({ authenticationtype: "urn:grn:authn:dk:mitid:high" })).toMatchObject({ status: 201, bound: 1 });
+    expect(await verify({ authenticationtype: undefined, acr: "urn:grn:authn:dk:mitid:substantial" })).toMatchObject({
+      status: 201,
+      bound: 1,
+    });
+  });
+
   /**
    * The invariant, not the check that usually enforces it.
    *
@@ -2197,6 +2225,23 @@ describe("rate limiting (D19)", () => {
     }
     expect(refused).toBe(true);
     expect(outbox.to(user.email).length).toBeLessThanOrEqual(5);
+  });
+
+  /** OSO-2333: the website's MitID token routes share the app flow's allowance. */
+  it("limits refused MitID tokens on the website's routes, both doors to one bucket", async () => {
+    const user = await seedAccount();
+    const cookie = await signIn(user.id);
+    resetAuthRateLimits();
+    const low = () => signIdToken({ sub: uniq("low-subject"), authenticationtype: "urn:grn:authn:dk:mitid:low" });
+
+    const statuses: number[] = [];
+    for (let i = 0; i < 12 && statuses.at(-1) !== 429; i += 1) {
+      const url = i % 2 === 0 ? "/api/v1/me/identity-verification" : "/api/v1/me/verified-name/mitid";
+      statuses.push((await call({ method: "POST", url, headers: { cookie }, payload: { idToken: low() } })).statusCode);
+    }
+    expect(statuses.at(-1)).toBe(429);
+    expect(statuses.slice(0, -1).every((status) => status === 422)).toBe(true);
+    expect(statuses.length).toBeLessThanOrEqual(11);
   });
 
   it("a correct sign-in clears the account's failure counter", async () => {
