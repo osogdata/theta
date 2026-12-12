@@ -52,6 +52,12 @@ type Props = {
    * names the event's people, and there is no group emoji.
    */
   grouplessEventId?: number;
+  /**
+   * A "Nyheder fra Theta" post (OSO-2326), under a hidden group nobody is a
+   * member of: files go under the blog's own scope, and there are no group
+   * members to @ and no group emoji.
+   */
+  thetaNews?: boolean;
   me: UserSummary | null;
   selfId: number | null;
   target: BoxTarget;
@@ -81,7 +87,7 @@ type Props = {
  * composer's own field in a binary without the rich-text box
  * (src/compose/RichField.tsx `useMarkdownBox`). What is sent is that markdown.
  */
-export const CommentBox = forwardRef<CommentBoxHandle, Props>(function CommentBox({ post, allowAnonymous, grouplessEventId, me, selfId, target, onTargetDone, onSent, onFocus, bottomInset, t }, ref) {
+export const CommentBox = forwardRef<CommentBoxHandle, Props>(function CommentBox({ post, allowAnonymous, grouplessEventId, thetaNews = false, me, selfId, target, onTargetDone, onSent, onFocus, bottomInset, t }, ref) {
   const locale = useLocale();
   const tm = useT(m);
   const tc = useT(common);
@@ -365,7 +371,12 @@ export const CommentBox = forwardRef<CommentBoxHandle, Props>(function CommentBo
         onSend={onSend}
         onFocus={onFocus}
         onUpload={async (d, onProgress, signal) =>
-          (grouplessEventId !== undefined ? await api.uploadToEvent(grouplessEventId, d, onProgress, signal) : await api.uploadToGroup(post.group.id, d, onProgress, signal)).id
+          (thetaNews
+            ? await api.uploadToThetaNews(d, onProgress, signal)
+            : grouplessEventId !== undefined
+              ? await api.uploadToEvent(grouplessEventId, d, onProgress, signal)
+              : await api.uploadToGroup(post.group.id, d, onProgress, signal)
+          ).id
         }
         seedDrafts={seed}
         holdOnSend
@@ -418,9 +429,9 @@ export const CommentBox = forwardRef<CommentBoxHandle, Props>(function CommentBo
               ) : (
                 <Text style={[styles.hint, { color: t.muted }]}>{ta.anonymousRefused}</Text>
               ))}
-            <MentionSuggestions groupId={grouplessEventId !== undefined ? { eventId: grouplessEventId } : post.group.id} text={text} caret={caret} mentions={mentions} t={t} onPick={pickMention} />
+            {!thetaNews && <MentionSuggestions groupId={grouplessEventId !== undefined ? { eventId: grouplessEventId } : post.group.id} text={text} caret={caret} mentions={mentions} t={t} onPick={pickMention} />}
             {showPreview && <ComposerLinkPreview url={url} t={t} onDismiss={() => setDismissed(url)} />}
-            {grouplessEventId === undefined && <EmojiPreview groupId={post.group.id} text={text} t={t} />}
+            {grouplessEventId === undefined && !thetaNews && <EmojiPreview groupId={post.group.id} text={text} t={t} />}
           </>
         }
         tools={
@@ -453,7 +464,7 @@ export const CommentBox = forwardRef<CommentBoxHandle, Props>(function CommentBo
           )
         }
       />
-      <EmojiPickerSheet open={emoji} t={t} groups={grouplessEventId !== undefined ? [] : [post.group]} keepsCaret refocus={() => composer.current?.focus()} onPick={insertEmoji} onClose={() => setEmoji(false)} />
+      <EmojiPickerSheet open={emoji} t={t} groups={grouplessEventId !== undefined || thetaNews ? [] : [post.group]} keepsCaret refocus={() => composer.current?.focus()} onPick={insertEmoji} onClose={() => setEmoji(false)} />
     </>
   );
 });

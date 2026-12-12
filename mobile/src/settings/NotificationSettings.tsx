@@ -25,6 +25,8 @@ import { RowAction } from "../ui/RowAction";
 import { useGroup } from "../group/hooks";
 import common from "../i18n/messages/common";
 import { LoadFailed } from "../ui/LoadFailed";
+import thetaNews from "../i18n/messages/thetaNews";
+import { ThetaNewsSwitches } from "../thetaNews/Switches";
 import {
   CATEGORIES,
   categorySummary,
@@ -55,6 +57,7 @@ export function NotificationSettingsScreen() {
   const tm = useT(m);
   const ts = useT(settings);
   const tu = useT(ui);
+  const tn = useT(thetaNews);
   const { dockSpace } = useShell();
   const push = useSettingsPush();
   const prefs = useNotificationPrefs();
@@ -98,6 +101,8 @@ export function NotificationSettingsScreen() {
               <NavRow key={c.id} label={tm.category(c.id)} value={categorySummary(p, c, tm)} onPress={() => push(`/indstillinger/kategori/${c.id}`)} />
             ))}
           </Section>
+          {/* Nyheder fra Theta (OSO-2326, D12): the blog's two switches, the same value as at its top. */}
+          <ThetaNewsSwitches title={tn.title} />
           <Section title={tm.newsHeading} footer={tm.newsHint}>
             <SwitchRow label={tm.newsToggle} value={p.emailNews} disabled={!p.can.update} onChange={(v) => update({ emailNews: v })} />
           </Section>

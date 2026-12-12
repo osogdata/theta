@@ -78,6 +78,12 @@ export function nativeRouteFor(webPath: string): string | null {
   // screen, which reads an event post by its id as it reads a group's.
   const eventPost = path.match(/^\/begivenheder\/\d+\/opslag\/(\d+)\/?$/);
   if (eventPost) return withComment(`/opslag/${eventPost[1]}`);
+  // NYHEDER FRA THETA (OSO-2326, D16): the blog is a screen of its own, a post
+  // on it the post screen; its changelog (`/om/nyheder/changelog`) stays web.
+  // An old changelog link's day (`#2026-05-04`) is the web's to forward there.
+  if (/^\/om\/nyheder\/?$/.test(path)) return /^\d{4}-\d{2}-\d{2}$/.test(hash) ? null : "/om/nyheder";
+  const newsPost = path.match(/^\/om\/nyheder\/(\d+)\/?$/);
+  if (newsPost) return withComment(`/opslag/${newsPost[1]}`);
   // The rest keep their query: a screen may read it (`/grupper?location=`,
   // `/profil/5?rediger=1`, `/grupper/x/admin/medlemmer?search=`).
   const withQuery = (route: string) => (query ? `${route}?${query}` : route);
@@ -109,7 +115,7 @@ export function nativeRouteFor(webPath: string): string | null {
   if (/^\/grupper\/?$/.test(path)) return withQuery("/udforsk");
   const profile = path.match(/^\/profil\/(\d+)\/?$/);
   if (profile) return withQuery(`/profil/${profile[1]}`);
-  // Ofte stillede spørgsmål, from the bulb's drawer (OSO-1989); the rest of /om stays web.
+  // Ofte stillede spørgsmål, from the bulb's drawer (OSO-1989); the rest of /om stays web, but for Nyheder (above).
   if (/^\/om\/greatest-feedback\/?$/.test(path)) return "/om/greatest-feedback";
   // The newcomer's welcome screen (OSO-974).
   if (/^\/velkommen\/?$/.test(path)) return "/velkommen";
@@ -325,7 +331,7 @@ export function hrefFor(webPath: string): string {
  */
 const GROUP_TABS = String.raw`om|begivenheder|medlemmer|medier|dokumenter(\/\d+)?|undergrupper|emojis|opslag\/\d+`;
 const ADMIN = String.raw`admin(\/(anmodninger|moderering|spam|medlemmer|invitationer|indstillinger|faner|gruppechat|undergrupper|statistik|massepost|bot))?`;
-const TAKE_OVER = String.raw`^\/(beskeder(\/(\d+|ny|anmodninger))?|feed(\/nyheder)?|notifikationer|indstillinger(\/(konto|notifikationer|privatliv|udseende|verificering))?|grupper|grupper\/mine|grupper\/opret|grupper\/(?!(mine|opret)(\/|$))[^/]+(\/(${GROUP_TABS}|${ADMIN}))?|opslag\/\d+|begivenheder(\/opret|\/\d+(\/diskussion|\/opslag\/\d+)?)?|profil(\/\d+)?|afgoerelser\/\d+|soeg|velkommen|om\/greatest-feedback|anmeld|beskeder\/om\/\d+|invitationer\/samtale\/[^/]+|indstillinger\/notifikationer\/[^/]+)\/?$`;
+const TAKE_OVER = String.raw`^\/(beskeder(\/(\d+|ny|anmodninger))?|feed(\/nyheder)?|notifikationer|indstillinger(\/(konto|notifikationer|privatliv|udseende|verificering))?|grupper|grupper\/mine|grupper\/opret|grupper\/(?!(mine|opret)(\/|$))[^/]+(\/(${GROUP_TABS}|${ADMIN}))?|opslag\/\d+|begivenheder(\/opret|\/\d+(\/diskussion|\/opslag\/\d+)?)?|profil(\/\d+)?|afgoerelser\/\d+|soeg|velkommen|om\/greatest-feedback|om\/nyheder(\/\d+)?|anmeld|beskeder\/om\/\d+|invitationer\/samtale\/[^/]+|indstillinger\/notifikationer\/[^/]+)\/?$`;
 
 export function takeOverPattern(ownProfile?: string): RegExp {
   // And a page's MitID button: the app runs MitID itself (src/settings/mitid.ts).
