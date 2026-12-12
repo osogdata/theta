@@ -101,7 +101,7 @@ export const UpdateThetaNewsBodySchema = z
 /** `GET /theta-news/audience`: "Udgiv og send til N" (D13). */
 export const ThetaNewsAudienceSchema = z
   .object({
-    /** Members who said yes to the push right now. */
+    /** The people an article published now would reach: everybody who has not turned it off. */
     pushCount: z.number().int().nonnegative(),
   })
   .meta({ id: "ThetaNewsAudience" });

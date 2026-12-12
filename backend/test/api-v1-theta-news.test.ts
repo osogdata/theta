@@ -324,6 +324,11 @@ describe("the publisher (D10, D11, D13)", () => {
     const yes = await createUser({ name: "Ja", email: `${randomUUID()}@example.org` });
     const no = await createUser({ name: "Nej", email: `${randomUUID()}@example.org` });
     const unasked = await createUser({ name: "Ved ikke", email: `${randomUUID()}@example.org` });
+    // Not people to reach: an unconfirmed signup and an invite placeholder.
+    const unconfirmed = await createUser({ name: "Ubekræftet", email: `${randomUUID()}@example.org` });
+    const placeholder = await createUser({ name: "Pladsholder", email: `${randomUUID()}@example.org` });
+    await admin`UPDATE users SET active = false WHERE id = ${unconfirmed.id}`;
+    await admin`UPDATE users SET staged = true WHERE id = ${placeholder.id}`;
     cookies[yes.id] = await signIn(yes.id);
     cookies[unasked.id] = await signIn(unasked.id);
     await admin`
@@ -346,6 +351,8 @@ describe("the publisher (D10, D11, D13)", () => {
     expect(recipients).toContain(yes.id);
     expect(recipients).not.toContain(no.id);
     expect(recipients).toContain(unasked.id);
+    expect(recipients).not.toContain(unconfirmed.id);
+    expect(recipients).not.toContain(placeholder.id);
     expect(rows.filter((r) => Number(r.user_id) === unasked.id)[0]!.in_bell).toBe(true);
     const mine = rows.filter((r) => Number(r.user_id) === yes.id);
     expect(mine).toHaveLength(1);
@@ -382,7 +389,7 @@ describe("the publisher (D10, D11, D13)", () => {
     const [live] = await admin<{ n: number }[]>`
       SELECT count(*)::int AS n FROM users u
         LEFT JOIN notification_preferences np ON np.user_id = u.id
-       WHERE u.deleted_at IS NULL AND NOT u.is_bot
+       WHERE u.active AND NOT u.staged AND u.deleted_at IS NULL AND NOT u.is_bot
          AND (u.suspended_till IS NULL OR u.suspended_till <= now())
          AND np.push_theta_news IS DISTINCT FROM false`;
     expect(audience.json().data.pushCount).toBe(live!.n);

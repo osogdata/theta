@@ -270,12 +270,16 @@ function wantsThetaNews(): SQL {
 }
 
 /**
- * Who a Nyt push may reach: a live account, not a bot, not suspended (a
+ * Who a Nyt push may reach: a person who can be reached (`active AND NOT
+ * staged`, as `data/users.ts` DS13 and the digests read it: no unconfirmed
+ * signup, no invite placeholder), not deleted, not a bot, not suspended (a
  * suspended account has no session, so a push would open a page it cannot
  * use).
  */
 function liveRecipient(): SQL[] {
   return [
+    eq(users.active, true),
+    eq(users.staged, false),
     isNull(users.deletedAt),
     eq(users.isBot, false),
     sql`(${users.suspendedTill} IS NULL OR ${users.suspendedTill} <= now())`,

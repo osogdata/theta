@@ -4,6 +4,7 @@ import { useId, useRef, useState } from "react";
 import { RichTextInput, type RichTextInputHandle } from "@/components/RichTextInput";
 import { BORDERLESS_EDITOR_RING } from "@/components/editorRing";
 import { AddAttachmentButton, AttachmentTray } from "@/components/AttachmentTray";
+import { picturesOnly } from "./picturesOnly";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -194,7 +195,7 @@ export function ThetaNewsComposer() {
               multiline
               minHeight={160}
               autoResize
-              onPasteFiles={files.addFiles}
+              onPasteFiles={picturesOnly(files.addFiles)}
               className={`text-content leading-relaxed text-foreground ${BORDERLESS_EDITOR_RING}`}
             />
           </div>

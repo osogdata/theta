@@ -30,7 +30,7 @@ export default defineMessages({
   en: {
     title: "News from Theta",
     badge: "Theta",
-    cardLead: "New from Theta:",
+    cardLead: "News from Theta:",
     closeCard: "Close the news",
     closed: "The news is closed",
     pushSwitch: "News notifications",

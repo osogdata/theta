@@ -23836,7 +23836,7 @@ export interface paths {
         put?: never;
         /**
          * Skriv en nyhed fra Theta.
-         * @description Site admins only (D4). The body and pictures are a post's; pictures are uploaded under `{"type":"theta_news"}`. `publishAt` absent or past: published now; future: scheduled, seen by site admins only until then. Either way the members who said yes are pushed within a minute of its time, once. Answers the card; `Location` is the post.
+         * @description Site admins only (D4). The body and pictures are a post's; pictures are uploaded under `{"type":"theta_news"}`. `publishAt` absent or past: published now; future: scheduled, seen by site admins only until then. Either way everybody who has not turned it off is pushed within a minute of its time, once. Answers the card; `Location` is the post.
          */
         post: {
             parameters: {
@@ -24122,7 +24122,7 @@ export interface paths {
         put?: never;
         /**
          * Kortet fra Theta er set.
-         * @description 204. The card for `postId` was on screen for about a second, or its page was opened (D8): `GET /theta-news/top` answers `post: null` until a newer post comes out. Idempotent; a mark for an older post than one already seen changes nothing. 404 for a post the viewer cannot read.
+         * @description 204. The member opened the article, or closed its feed card with × (D8, v2): `GET /theta-news/top` answers `post: null` until a newer article comes out. Idempotent; a mark for an older post than one already seen changes nothing. 404 for a post the viewer cannot read.
          */
         post: {
             parameters: {
@@ -24262,7 +24262,7 @@ export interface paths {
         };
         /**
          * Mine valg for Nyheder fra Theta.
-         * @description The member's two switches (D9, D10, D12): the push answer (`null` = not asked, counts as no) and "Vis i mit feed". The same values on `/om/nyheder` and in Indstillinger › Notifikationer.
+         * @description The member's two switches (v2): "Notifikationer om nyheder" (a push and a bell row per article; on unless turned off) and "Vis i mit feed" (the slim card). The same values on `/om/nyheder` and in Indstillinger › Notifikationer.
          */
         get: {
             parameters: {
@@ -24388,7 +24388,7 @@ export interface paths {
         };
         /**
          * Gem mine valg for Nyheder fra Theta.
-         * @description Each field given is written, absent ones stay. `push: true` is the card's "Ja tak" (the client then asks for the OS or browser push permission as it does elsewhere), `push: false` its "Nej tak"; either answer removes the question for good. Answers with the new values.
+         * @description Each field given is written, absent ones stay. Turning `push` on, the client asks for the OS or browser push permission as it does elsewhere. Answers with the new values.
          */
         put: {
             parameters: {

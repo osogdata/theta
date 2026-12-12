@@ -409,8 +409,8 @@ export function commentCapabilities(
     // same reader: `findVisiblePost` filters `hidden_at IS NULL` for everyone,
     // and a moderator's thread view (`includeHidden: viewer.canModerate`) is
     // where a held comment's `can` block is actually rendered.
-    react: participates(viewer) && !comment.isHidden,
-    // OSO-2326 (D5): a Nyt post's closed comments take no more replies.
+    // OSO-2326 (v2): nothing under an article from Theta takes a reaction or a reply.
+    react: participates(viewer) && !comment.isHidden && !viewer.thetaNews,
     reply: participates(viewer) && !viewer.thetaNews,
     // A COMMENT IS FLAGGABLE on exactly the same terms — `findFlaggablePost`
     // has never restricted reporting to root posts and

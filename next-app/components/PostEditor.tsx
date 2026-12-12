@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useContext } from "react";
 import { createPortal } from "react-dom";
 import { RichTextInput, type RichTextInputHandle } from "./RichTextInput";
 import { BORDERLESS_EDITOR_RING } from "./editorRing";
@@ -10,7 +10,8 @@ import { Dialog, DialogHeader, DialogTitle } from "./ui/Dialog";
 import { updatePost } from "@/lib/api/posts";
 import { showNotice } from "@/lib/notice";
 import { useAttachments } from "@/lib/hooks/useAttachments";
-import { useContentUploadScope } from "@/lib/hooks/useGrouplessEvent";
+import { ThetaNewsContext, useContentUploadScope } from "@/lib/hooks/useGrouplessEvent";
+import { PICTURE_TYPES, picturesOnly } from "./thetaNews/picturesOnly";
 import { useBodyScrollLock } from "@/lib/hooks/useBodyScrollLock";
 import type { Attachment } from "@theta/api-client";
 import { useT } from "@/lib/i18n/client";
@@ -67,6 +68,9 @@ export function PostEditor({
   const [saveError, setSaveError] = useState<string | null>(null);
   const mentionRef = useRef<RichTextInputHandle>(null);
   const files = useAttachments(useContentUploadScope(groupId), initialAttachments);
+  // An article from Theta: pictures only, no video, no file (review of #257).
+  const thetaNews = useContext(ThetaNewsContext);
+  const addFiles = thetaNews ? picturesOnly(files.addFiles) : files.addFiles;
 
   useBodyScrollLock(!page);
 
@@ -144,7 +148,7 @@ export function PostEditor({
           groupSlug={groupSlug}
           hideMentionAll
           mentionSourceHtml={initialBodyHtml}
-          onPasteFiles={files.addFiles}
+          onPasteFiles={addFiles}
           onSubmit={handleSave}
           hideFormattingIcon
           formattingOpen={showFormatting}
@@ -172,17 +176,23 @@ export function PostEditor({
             {files.attachments.length > 0 ? t.editAttachments : t.addToPost}
           </span>
 
-          <AddAttachmentButton onFiles={files.addFiles} label={t.addPhotoOrVideo} />
-          <AddAttachmentButton
-            onFiles={files.addFiles}
-            accept="*/*"
-            label={t.attachFile}
-            className="w-9 h-9 rounded-full hover:bg-blue-50 dark:hover:bg-gray-800 flex items-center justify-center text-blue-500 transition-colors"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
-            </svg>
-          </AddAttachmentButton>
+          {thetaNews ? (
+            <AddAttachmentButton onFiles={addFiles} accept={PICTURE_TYPES} />
+          ) : (
+            <AddAttachmentButton onFiles={addFiles} label={t.addPhotoOrVideo} />
+          )}
+          {!thetaNews && (
+            <AddAttachmentButton
+              onFiles={addFiles}
+              accept="*/*"
+              label={t.attachFile}
+              className="w-9 h-9 rounded-full hover:bg-blue-50 dark:hover:bg-gray-800 flex items-center justify-center text-blue-500 transition-colors"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+              </svg>
+            </AddAttachmentButton>
+          )}
 
           <EmojiPicker
             groupId={groupId}

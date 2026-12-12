@@ -31,7 +31,7 @@ export const metadata: Metadata = (() => {
       description: t.description,
       siteName: "Theta",
       type: "website",
-      images: ["/opengraph-image"],
+      images: [{ url: "/om/nyheder/opengraph-image", width: 1200, height: 630, alt: t.title }],
     },
   };
 })();

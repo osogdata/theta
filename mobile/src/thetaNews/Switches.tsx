@@ -36,7 +36,9 @@ export function ThetaNewsSwitches({ title }: { title?: string }) {
     if (no) AccessibilityInfo.announceForAccessibility(tm.pushBlocked);
   };
   return (
-    <Section title={title} footer={blocked ? tm.pushBlocked : undefined}>
+    // "Turn them on in the phone's settings" only where the phone will not ask
+    // again: where it can, the "Slå push til" row below asks in place (review of #257).
+    <Section title={title} footer={blocked && !permission.canAskAgain ? tm.pushBlocked : undefined}>
       <SwitchRow label={tm.pushSwitch} value={s.push} onChange={(on) => (on ? turnOn() : update({ push: false }))} />
       {blocked && !title &&
         (permission.canAskAgain ? (

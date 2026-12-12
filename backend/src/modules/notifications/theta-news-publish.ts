@@ -6,7 +6,7 @@ import { NOTIFICATION_TYPES } from "./types.ts";
 /**
  * THE "NYHEDER FRA THETA" PUBLISHER (OSO-2326, D10/D11/D13): every minute,
  * each post whose time has come and that nobody has pushed yet is pushed, once,
- * to the members who said yes — and only to them.
+ * to everybody who has not turned "Notifikationer om nyheder" off (v2).
  *
  * ONCE, WHOEVER RUNS IT. `claimDuePostForJob` takes one row `FOR UPDATE SKIP
  * LOCKED` and stamps `pushed_at` in the transaction the notifications are

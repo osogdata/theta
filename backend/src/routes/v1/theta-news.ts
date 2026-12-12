@@ -25,9 +25,9 @@ import {
  * "NYHEDER FRA THETA" (OSO-2326): the team's miniblog. Design:
  * theta-internal/plans/superpowers/specs/2026-12-12-theta-news-design.md.
  *
- * The posts themselves are read, reacted to and commented on at the ordinary
- * `/posts/{id}` addresses; these are the blog's own: its list, the feed card,
- * the member's two switches, and the site admins' composer.
+ * The articles themselves are read at the ordinary `/posts/{id}` address
+ * (v2: no reactions, no comments); these are the blog's own: its list, the
+ * slim feed card, the member's two switches, and the site admins' composer.
  */
 
 const NewsIdParams = z.object({ id: z.coerce.number().int().positive() });
@@ -81,7 +81,7 @@ export async function thetaNewsRoutes(app: FastifyInstance): Promise<void> {
       const user = request.optionalUser();
       if (!user) throw new Problem("unauthenticated");
       const top = await request.data(async (ctx) => {
-        const none = { post: null };
+        const none: { post: null } = { post: null };
         const state = await thetaNewsRepo.readerState(ctx, user.id);
         if (!state.inFeed) return none;
         const newest = await thetaNewsRepo.newestPublished(ctx);
@@ -91,10 +91,9 @@ export async function thetaNewsRoutes(app: FastifyInstance): Promise<void> {
         // they came: the next article is their first card.
         if (state.signedUpAt && state.signedUpAt.getTime() > newest.publishAt.getTime()) return none;
         if (state.seenAt && state.seenAt.getTime() >= newest.publishAt.getTime()) return none;
-        // Read through the card, so the read rule (D7) and the public id hold.
-        const [card] = await thetaNewsCards(ctx, [newest.postId]);
-        if (!card?.thetaNews) return none;
-        return { post: { id: card.id, headline: card.thetaNews.headline, publishAt: card.thetaNews.publishAt } };
+        // `newestPublished` already applies the read rule (`shownPost`, D7):
+        // three fields need no card built (review of #257).
+        return { post: { id: newest.postId, headline: newest.headline, publishAt: newest.publishAt.toISOString() } };
       });
       return ok(top);
     },
@@ -107,9 +106,9 @@ export async function thetaNewsRoutes(app: FastifyInstance): Promise<void> {
     unverified: "allowed",
     summary: "Kortet fra Theta er set.",
     description:
-      "204. The card for `postId` was on screen for about a second, or its " +
-      "page was opened (D8): `GET /theta-news/top` answers `post: null` until " +
-      "a newer post comes out. Idempotent; a mark for an older post than one " +
+      "204. The member opened the article, or closed its feed card with × " +
+      "(D8, v2): `GET /theta-news/top` answers `post: null` until a newer " +
+      "article comes out. Idempotent; a mark for an older post than one " +
       "already seen changes nothing. 404 for a post the viewer cannot read.",
     schema: { body: ThetaNewsSeenBodySchema },
     response: { noContent: true },
@@ -130,8 +129,9 @@ export async function thetaNewsRoutes(app: FastifyInstance): Promise<void> {
     visibility: AUTHENTICATED,
     summary: "Mine valg for Nyheder fra Theta.",
     description:
-      "The member's two switches (D9, D10, D12): the push answer (`null` = not " +
-      "asked, counts as no) and \"Vis i mit feed\". The same values on " +
+      "The member's two switches (v2): \"Notifikationer om nyheder\" (a push " +
+      "and a bell row per article; on unless turned off) and \"Vis i mit " +
+      "feed\" (the slim card). The same values on " +
       "`/om/nyheder` and in Indstillinger › Notifikationer.",
     response: { data: ThetaNewsSettingsSchema },
     handler: async (request) => {
@@ -149,10 +149,9 @@ export async function thetaNewsRoutes(app: FastifyInstance): Promise<void> {
     unverified: "allowed",
     summary: "Gem mine valg for Nyheder fra Theta.",
     description:
-      "Each field given is written, absent ones stay. `push: true` is the " +
-      "card's \"Ja tak\" (the client then asks for the OS or browser push " +
-      "permission as it does elsewhere), `push: false` its \"Nej tak\"; either " +
-      "answer removes the question for good. Answers with the new values.",
+      "Each field given is written, absent ones stay. Turning `push` on, the " +
+      "client asks for the OS or browser push permission as it does " +
+      "elsewhere. Answers with the new values.",
     schema: { body: UpdateThetaNewsSettingsBodySchema },
     response: { data: ThetaNewsSettingsSchema },
     handler: async (request) => {
@@ -196,7 +195,7 @@ export async function thetaNewsRoutes(app: FastifyInstance): Promise<void> {
       "Site admins only (D4). The body and pictures are a post's; pictures " +
       "are uploaded under `{\"type\":\"theta_news\"}`. `publishAt` absent or " +
       "past: published now; future: scheduled, seen by site admins only " +
-      "until then. Either way the members who said yes are pushed within a " +
+      "until then. Either way everybody who has not turned it off is pushed within a " +
       "minute of its time, once. Answers the card; `Location` is the post.",
     schema: { body: CreateThetaNewsBodySchema },
     response: { data: PostCardSchema },
