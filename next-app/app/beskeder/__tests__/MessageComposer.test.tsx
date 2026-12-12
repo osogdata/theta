@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ThetaError } from "@theta/api-client";
 import { MessageComposer } from "../MessageComposer";
 import { BOT_ADDRESS_CLASS } from "@/lib/richText/editorDom";
 
@@ -155,6 +156,22 @@ describe("MessageComposer — across a send", () => {
     type("Hej");
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await vi.waitFor(() => expect(editor().textContent).toBe("Hej"));
+  });
+
+  it("says why the server refused it, in the field's own words (OSO-2331)", async () => {
+    const message = "Beskeden kan højst være 20.000 tegn.";
+    const onSend = vi.fn().mockRejectedValue(
+      new ThetaError({
+        code: "validationFailed",
+        status: 422,
+        message: "Ugyldige felter.",
+        fields: [{ path: "bodyMarkdown", code: "validationFailed", message }],
+      }),
+    );
+    setup(onSend);
+    type("Hej");
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
   });
 
   it("keeps what was typed while the message was sending", async () => {

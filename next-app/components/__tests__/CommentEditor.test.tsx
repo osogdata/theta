@@ -70,3 +70,28 @@ describe("CommentEditor: an edit that comes back held", () => {
     expect(showNotice).not.toHaveBeenCalled();
   });
 });
+
+describe("CommentEditor: an edit the server refuses", () => {
+  it("shows the server's own sentence, not a generic failure (OSO-2331)", async () => {
+    const message = "Teksten kan højst være 100.000 tegn.";
+    server.use(
+      http.patch("/api/v1/posts/:id", () =>
+        HttpResponse.json(
+          {
+            error: { code: "validationFailed", message: "Ugyldige felter.", fields: [{ path: "bodyMarkdown", code: "validationFailed", message }] },
+            meta,
+          },
+          { status: 422 }
+        )
+      )
+    );
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <CommentEditor commentId={5} initialText="hej" initialAttachments={[]} hidden={false} onCancel={() => {}} onSaved={() => {}} />
+      </QueryClientProvider>
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Gem" }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+  });
+});

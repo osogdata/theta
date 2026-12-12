@@ -985,7 +985,8 @@
         "type": "object",
         "properties": {
           "bodyMarkdown": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100000
           },
           "title": {
             "anyOf": [
@@ -1080,7 +1081,8 @@
         "type": "object",
         "properties": {
           "bodyMarkdown": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100000
           },
           "title": {
             "anyOf": [
@@ -1156,7 +1158,8 @@
         "type": "object",
         "properties": {
           "bodyMarkdown": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100000
           },
           "attachments": {
             "type": "array",
@@ -1371,7 +1374,8 @@
             }
           },
           "bodyMarkdown": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 20000
           },
           "name": {
             "type": "string",
@@ -1390,7 +1394,8 @@
         "type": "object",
         "properties": {
           "bodyMarkdown": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 20000
           },
           "replyToMessageId": {
             "anyOf": [
@@ -1455,7 +1460,8 @@
         "type": "object",
         "properties": {
           "bodyMarkdown": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 20000
           }
         },
         "required": [
@@ -2300,7 +2306,8 @@
           "description": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 100000
               },
               {
                 "type": "null"
@@ -2541,7 +2548,8 @@
           "description": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 100000
               },
               {
                 "type": "null"
@@ -2837,7 +2845,8 @@
         "type": "object",
         "properties": {
           "bodyMarkdown": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100000
           },
           "attachments": {
             "type": "array",
@@ -3250,7 +3259,8 @@
             "maxLength": 80
           },
           "bodyMarkdown": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100000
           },
           "attachments": {
             "type": "array",
@@ -4594,7 +4604,8 @@
         "type": "object",
         "properties": {
           "bodyMarkdown": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100000
           },
           "title": {
             "anyOf": [
