@@ -50,6 +50,8 @@ export interface PostCapabilities {
   shareInChat: boolean;
   /** OSO-672: this viewer's hide or delete sends the author a notice. */
   removalNotifiesAuthor: boolean;
+  /** "Gem opslag": `PUT /posts/{id}/bookmark` would save it. */
+  bookmark: boolean;
 }
 
 export interface PostSubject {
@@ -99,6 +101,12 @@ export interface PinnableSubject extends PostSubject {
    * the group's chat, and the chat has no card for this post yet.
    */
   inChatToShare: boolean;
+  /**
+   * "Gem opslag": `contentRepo.bookmarkableSql` for this viewer, selected on
+   * the row (`FeedPostRow.viewerMayBookmark`). The predicate the save route
+   * runs, read rather than restated, so the two cannot drift.
+   */
+  mayBookmark: boolean;
 }
 
 export interface PostViewer {
@@ -302,6 +310,7 @@ export function postCapabilities(
      */
     shareInChat: post.inChatToShare && post.isPublished && !post.isHidden && viewer.suspendedUntil == null,
     removalNotifiesAuthor: removalNotifiesAuthor(post, viewer, isAuthor),
+    bookmark: signedIn && post.mayBookmark,
   };
 }
 

@@ -378,6 +378,8 @@ export async function assembleModeratedContent(
                     // The card's own answer (`assembleCards` read the seat);
                     // only the hold is re-asked here.
                     inChatToShare: rest.can.shareInChat,
+                    // Likewise the card's own answer, from the same row.
+                    mayBookmark: rest.can.bookmark,
                   },
                   viewer,
                 ),

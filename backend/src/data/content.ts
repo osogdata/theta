@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "dri
 import { followableGroup } from "../db/follow-rule.ts";
 import { alias } from "drizzle-orm/pg-core";
 import {
+  bookmarks,
   broadcasts,
   groups,
   moderationFlags,
@@ -184,6 +185,8 @@ export interface FeedPostRow {
   discussionEvent?: { id: number; groupless: boolean } | null;
   viewerRole: "member" | "moderator" | "admin" | null;
   viewerBookmarked: boolean;
+  /** "Gem opslag": `bookmarkableSql` for this viewer, i.e. `can.bookmark`. */
+  viewerMayBookmark: boolean;
   /** OSO-1640: the viewer switched this post's notifications off (`post_mutes`). */
   viewerMutedNotifications: boolean;
   /**
@@ -777,6 +780,124 @@ export async function homeFeedPage(
       return { row, unpinned: at?.unpinned ?? true, key: at?.key ?? "" };
     }),
     hasMore,
+  };
+}
+
+/* bookmarks ("Gemte opslag") */
+
+/** The viewer's own bookmark on a post, switched on or off. Idempotent. */
+export async function setBookmarked(ctx: DataContext, postId: number, on: boolean): Promise<void> {
+  const viewer = ctx.viewer.id;
+  if (viewer == null) return;
+  if (on) {
+    await ctx.tx.insert(bookmarks).values({ postId, userId: viewer }).onConflictDoNothing();
+  } else {
+    await ctx.tx.delete(bookmarks).where(and(eq(bookmarks.postId, postId), eq(bookmarks.userId, viewer)));
+  }
+}
+
+/**
+ * MAY THIS VIEWER SAVE THIS POST? One predicate for `PUT /posts/{id}/bookmark`
+ * (`isBookmarkable`) and for `can.bookmark` (selected on every card as
+ * `viewerMayBookmark`), so the menu item and the route cannot disagree.
+ *
+ * Signed in; a root post in a group's own feed, not an event's card (not
+ * saveable yet) and not inside an event's discussion (`/me/bookmarks` lists
+ * feed cards only); and what `reactionsRepo.findVisiblePost` admits: not
+ * deleted, not held (for its author and moderators too), published or the
+ * viewer's own, and `postReadable` (here `groupVisible`), which has no arm
+ * for a post its author made public, so a non-member who opened one by link
+ * cannot save it.
+ */
+export function bookmarkableSql(ctx: DataContext): SQL<boolean> {
+  const viewer = ctx.viewer;
+  if (viewer.id == null) return sql<boolean>`false`;
+  return sql<boolean>`(${and(
+    isNull(posts.parentId),
+    eq(posts.containerType, "group"),
+    isNull(posts.eventId),
+    isNull(posts.deletedAt),
+    isNull(posts.hiddenAt),
+    publishedRow(posts.publishedAt, posts.authorId, viewer),
+    // `postReadable` reduces to this once `container_type = 'group'` holds, and
+    // skipping its event subplans saves 2-4 ms of planning on every card hydrate.
+    groupVisible(posts.groupId, viewer.id),
+  )})`;
+}
+
+/** `bookmarkableSql` for one post: the guard of `PUT /posts/{id}/bookmark`. */
+export async function isBookmarkable(ctx: DataContext, postId: number): Promise<boolean> {
+  const rows = await ctx.tx
+    .select({ id: posts.id })
+    .from(posts)
+    .where(and(eq(posts.id, postId), bookmarkableSql(ctx)))
+    .limit(1);
+  return rows.length > 0;
+}
+
+/** One row of "Gemte opslag": the card, and when and as which row it was saved. */
+export interface BookmarkEntry {
+  row: FeedPostRow;
+  /** The bookmark's `created_at`, as text at microsecond precision: the cursor key. */
+  key: string;
+  bookmarkId: number;
+}
+
+/**
+ * The viewer's saved posts, newest saved first: keyset on the bookmark's
+ * `(created_at, id)`, `limit + 1` for an honest `hasMore`.
+ *
+ * A saved post the viewer can no longer see (left the group, held, deleted,
+ * the group went private) is skipped, and the row stays: it comes back if
+ * access does. So is an event's card, which cannot be saved yet. The skip happens HERE, before the LIMIT, with the very
+ * predicates `hydrateFeed` applies after it (`feedItemPredicateSql`,
+ * `publishedSql`, and `groupVisible`, which is what `postVisible` is).
+ * Filtering only in the hydrate would shrink a page below its limit, or to
+ * nothing, while `hasMore` said there was more.
+ */
+export async function bookmarksPage(
+  ctx: DataContext,
+  opts: { limit: number; after: { key: string; id: number } | null },
+): Promise<{ entries: BookmarkEntry[]; hasMore: boolean; last: { key: string; id: number } | null }> {
+  const viewerId = ctx.viewer.id;
+  if (viewerId == null) return { entries: [], hasMore: false, last: null };
+
+  const after = opts.after;
+  const cursorPredicate =
+    after == null ? sql`TRUE` : sql`(b.created_at, b.id) < (${after.key}::timestamptz, ${after.id})`;
+
+  const raw = [
+    ...(await ctx.tx.execute<{ id: string | number; post_id: string | number; key: string }>(sql`
+      SELECT b.id, b.post_id, b.created_at::text AS key
+        FROM bookmarks b
+        JOIN posts p ON p.id = b.post_id
+       WHERE b.user_id = ${viewerId}
+         AND ${feedItemPredicateSql("p", viewerId)}
+         AND ${publishedSql("p", viewerId)}
+         AND ${groupVisible(sql`p.group_id`, viewerId)}
+         -- An event's card cannot be saved (\`bookmarkableSql\`); an older
+         -- save of one stays in the table and off the list.
+         AND p.event_id IS NULL
+         AND ${cursorPredicate}
+       ORDER BY b.created_at DESC, b.id DESC
+       LIMIT ${opts.limit + 1}
+    `)),
+  ].map((r) => ({ bookmarkId: num(r.id), postId: num(r.post_id), key: timestampKey(r.key) }));
+
+  const hasMore = raw.length > opts.limit;
+  const page = hasMore ? raw.slice(0, opts.limit) : raw;
+  const rows = new Map((await hydrateFeed(ctx, page.map((r) => r.postId))).map((row) => [row.id, row]));
+  const tail = page[page.length - 1];
+
+  return {
+    entries: page.flatMap((r) => {
+      const row = rows.get(r.postId);
+      return row ? [{ row, key: r.key, bookmarkId: r.bookmarkId }] : [];
+    }),
+    hasMore,
+    // From the page SQL produced, not from what the hydrate kept: the cursor
+    // has to move past a row even if it were dropped there.
+    last: tail === undefined ? null : { key: tail.key, id: tail.bookmarkId },
   };
 }
 
@@ -2027,6 +2148,7 @@ async function hydrateFeed(
           ? sql<boolean>`false`
           : sql<boolean>`EXISTS (SELECT 1 FROM bookmarks bm
                 WHERE bm.post_id = ${posts.id} AND bm.user_id = ${viewerId})`,
+      viewerMayBookmark: bookmarkableSql(ctx),
       viewerMutedNotifications:
         viewerId == null
           ? sql<boolean>`false`
@@ -3794,6 +3916,7 @@ export async function hydrateFlaggedContent(
           ? sql<boolean>`false`
           : sql<boolean>`EXISTS (SELECT 1 FROM bookmarks bm
                 WHERE bm.post_id = ${posts.id} AND bm.user_id = ${viewerId})`,
+      viewerMayBookmark: bookmarkableSql(ctx),
       viewerMutedNotifications:
         viewerId == null
           ? sql<boolean>`false`

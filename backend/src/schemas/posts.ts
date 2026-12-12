@@ -469,6 +469,14 @@ export const PostCapabilitiesSchema = z
      * "Forfatteren får besked" and its rule picker follow it.
      */
     removalNotifiesAuthor: z.boolean(),
+    /**
+     * "Gem opslag": `PUT /posts/{id}/bookmark` would save it. Signed in, on a
+     * root post in a group the viewer can see; false on a held post (its
+     * author and moderators included), an event's card, a post in an event's
+     * discussion, and a post its author made public in a group the viewer is
+     * not in. "Fjern fra gemte" needs no capability: its DELETE always works.
+     */
+    bookmark: z.boolean(),
   })
   .meta({ id: "PostCapabilities" });
 

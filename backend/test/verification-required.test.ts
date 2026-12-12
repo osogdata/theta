@@ -280,6 +280,8 @@ describe("the write gate", () => {
     "DELETE /api/v1/events/:id/mute",
     "PUT /api/v1/posts/:id/mute",
     "DELETE /api/v1/posts/:id/mute",
+    "PUT /api/v1/posts/:id/bookmark",
+    "DELETE /api/v1/posts/:id/bookmark",
     "PATCH /api/v1/notifications/:id/mute-options",
     // Stepping back: leaving, declining, withdrawing.
     "DELETE /api/v1/groups/:ref/membership",
