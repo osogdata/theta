@@ -8,7 +8,9 @@ import type { DataContext } from "./context.ts";
  * `banned_identities` holds hashes only, no user id, so a person shut out
  * cannot come back on a new account with the same MitID or CPR number. The
  * hashes never pass through here: the two writers copy them from the person's
- * profile and live grant inside SQL, and the reader answers yes or no.
+ * profile and live grant inside SQL, and the reader answers yes or no. The
+ * MitID side takes every identity the account has held
+ * (`mitid_identity_history`, drizzle/0210), not only the one it holds now.
  */
 
 export type IdentityKind = "mitid" | "cpr";
@@ -29,7 +31,11 @@ export async function banIdentitiesOf(
   );
 }
 
-/** Lifting a suspension takes its rows out. A deletion's stay. */
+/**
+ * Lifting a suspension takes its rows out. A deletion's stay. An identity
+ * another account that is still suspended has held stays barred, until the
+ * latest of those suspensions' ends.
+ */
 export async function liftIdentityBansOf(ctx: DataContext, userId: number): Promise<void> {
   await ctx.tx.execute(sql`SELECT app_lift_identity_bans_of(${userId})`);
 }

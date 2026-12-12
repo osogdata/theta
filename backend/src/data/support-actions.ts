@@ -111,7 +111,9 @@ export async function mitidHashHeldBy(ctx: DataContext, userId: number): Promise
  * "FRIGIV MITID": the account loses its MitID verification, and with it a
  * confirmed name from MitID (the 0199 trigger), and the identity's row is
  * deleted, so the identity may bind to another account at once. Logged with
- * who and why. The caller has refused a staff-banned identity. `false`, and
+ * who and why. The account's `mitid_identity_history` (drizzle/0210) keeps
+ * the hash, so a later staff suspension or deletion of the account still
+ * bars it. The caller has refused a staff-banned identity. `false`, and
  * nothing logged, when the account holds no identity. Platform admins only
  * (RLS on `mitid_bindings`; staff may write any profile).
  */

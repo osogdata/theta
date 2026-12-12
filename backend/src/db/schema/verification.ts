@@ -7,6 +7,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
@@ -250,6 +251,35 @@ export const bannedIdentities = pgTable(
     uniqueIndex("banned_identities_kind_hash_key").on(t.kind, t.hash),
     check("banned_identities_kind_check", sql`${t.kind} IN ('mitid', 'cpr')`),
     check("banned_identities_action_check", sql`${t.action} IN ('suspended', 'deleted')`),
+  ],
+);
+
+/**
+ * EVERY MITID IDENTITY AN ACCOUNT HAS BEEN BOUND TO (OSO-2214, drizzle/0210).
+ *
+ * Holds the account id, each `user_profiles.mitid_cpr_hash` it has held and
+ * when it first held it; nothing else. Kept for as long as the account exists
+ * and removed with it (cascade), also after support frees the identity
+ * ("Frigiv MitID") or the account verifies with another one. Its one use: a
+ * staff suspension or deletion (`app_ban_identities_of`) bars every identity
+ * here, not only the current one.
+ *
+ * Written only by the binding trigger on `user_profiles`
+ * (`app_track_mitid_binding`), read only by the SECURITY DEFINER ban
+ * functions in 0210; RLS admits platform admins alone.
+ */
+export const mitidIdentityHistory = pgTable(
+  "mitid_identity_history",
+  {
+    userId: fk()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    mitidCprHash: text().notNull(),
+    firstBoundAt: ts().notNull().default(nowDefault),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.mitidCprHash] }),
+    index("mitid_identity_history_mitid_cpr_hash_idx").on(t.mitidCprHash),
   ],
 );
 
