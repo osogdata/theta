@@ -7,6 +7,7 @@ import {
   connectedApps,
   groups,
   memberships,
+  oidcPayloads,
   posts,
   users,
 } from "../db/schema/index.ts";
@@ -553,7 +554,18 @@ export async function myConsents(ctx: DataContext): Promise<MyConsentRow[]> {
     .orderBy(sql`${connectedAppConsents.grantedAt} DESC`);
 }
 
-/** "Fjern adgang": the viewer's live consent to the app `slug` is revoked. False when there is none. */
+/**
+ * "Fjern adgang": the viewer's live consent to the app `slug` is revoked. False when there is none.
+ *
+ * The app's access ends now, not when its tokens expire (OSO-2333): in the
+ * same transaction, everything oidc-provider holds for this person AND this
+ * app goes. Its grants, access tokens, codes and refresh tokens all carry
+ * `accountId` and `clientId` in `oidc_payloads.payload` (oidc-provider 9.x,
+ * as `interopRepo.deleteOidcPayloadsForClient` reads them), and the person's
+ * provider session drops its entry for the app. `oidc_payloads` has no RLS
+ * (src/data/oidc.ts), so the viewer's own transaction may do it. The app's
+ * own client-credentials tokens name no account and stay.
+ */
 export async function revokeMyConsent(ctx: DataContext, slug: string): Promise<boolean> {
   if (ctx.viewer.id == null) return false;
   const rows = await ctx.tx
@@ -566,6 +578,29 @@ export async function revokeMyConsent(ctx: DataContext, slug: string): Promise<b
         sql`${connectedAppConsents.appId} = (SELECT id FROM connected_apps WHERE slug = ${slug})`,
       ),
     )
-    .returning({ appId: connectedAppConsents.appId });
-  return rows.length > 0;
+    .returning({ clientId: sql<string>`(SELECT client_id FROM connected_apps WHERE id = ${connectedAppConsents.appId})` });
+  if (rows.length === 0) return false;
+
+  // The person's OIDC `sub` (`subForUser`, modules/interop/oidc/account.ts).
+  const sub = String(ctx.viewer.id);
+  const { clientId } = rows[0]!;
+  await ctx.tx
+    .delete(oidcPayloads)
+    .where(
+      and(
+        sql`${oidcPayloads.payload} ->> 'accountId' = ${sub}`,
+        sql`${oidcPayloads.payload} ->> 'clientId' = ${clientId}`,
+      ),
+    );
+  await ctx.tx
+    .update(oidcPayloads)
+    .set({ payload: sql`${oidcPayloads.payload} #- ARRAY['authorizations', ${clientId}::text]` })
+    .where(
+      and(
+        eq(oidcPayloads.type, "Session"),
+        sql`${oidcPayloads.payload} ->> 'accountId' = ${sub}`,
+        sql`jsonb_exists(${oidcPayloads.payload} -> 'authorizations', ${clientId}::text)`,
+      ),
+    );
+  return true;
 }
