@@ -19,7 +19,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { ImageCropper, croppedFile } from "@/components/ImageCropper";
 import { CoverFlow } from "@/components/krea/CoverFlow";
 import { VerifiedBadge } from "@/components/MitidBadge";
-import { MitidAsk } from "@/components/WelcomePosts";
+import { MitidAsk, TwoStepAsk } from "@/components/WelcomePosts";
 import { LocationPicker } from "@/components/LocationPicker";
 import { Input } from "@/components/ui/Input";
 import { SignInToSee } from "@/components/SignInToSee";
@@ -822,10 +822,9 @@ export default function ProfileClient({
           )}
 
           {/* The MitID ask (own, unverified profile only): the feed card's box (WelcomePosts' MitidAsk), one look for one question. */}
-          {isOwn && !editing && !profile.mitIdVerifiedAt && !profile.thetaVerifiedAt && (
-            <div className="mt-5">
-              <MitidAsk />
-            </div>
+          {/* An organisation's account never uses MitID: two-step is its ask, until it is verified. */}
+          {isOwn && !editing && (profile.organisation ? !profile.organisation.verified : !profile.mitIdVerifiedAt && !profile.thetaVerifiedAt) && (
+            <div className="mt-5">{profile.organisation ? <TwoStepAsk /> : <MitidAsk />}</div>
           )}
         </div>
       </div>

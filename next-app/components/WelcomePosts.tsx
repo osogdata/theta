@@ -123,18 +123,27 @@ function OrganisationWelcomePost({ profile, at }: { profile: UserProfile; at: st
         </div>
         <div className="mt-4 flex flex-col gap-1">
           <ProfileCard profile={profile} />
-          {!verification?.isVerified && (
-            <Link
-              href={TWO_STEP_SETTINGS}
-              className="block rounded-xl bg-highlight-muted p-5 text-sm text-foreground transition-[filter] hover:brightness-95 forced-colors:border forced-colors:border-[color:LinkText]"
-            >
-              <span className="block font-semibold">{to.setUpTwoStep}</span>
-              <span className="block mt-1">{to.twoStepAskBody}</span>
-            </Link>
-          )}
+          {!verification?.isVerified && <TwoStepAsk />}
         </div>
       </div>
     </article>
+  );
+}
+
+/**
+ * "Slå totrinsbekræftelse til": an organisation's account's MitID box, the
+ * same look, to the two-step settings (what makes it able to write).
+ */
+export function TwoStepAsk() {
+  const to = useT(orgMessages);
+  return (
+    <Link
+      href={TWO_STEP_SETTINGS}
+      className="block rounded-xl bg-highlight-muted p-5 text-sm text-foreground transition-[filter] hover:brightness-95 forced-colors:border forced-colors:border-[color:LinkText]"
+    >
+      <span className="block font-semibold">{to.setUpTwoStep}</span>
+      <span className="block mt-1">{to.twoStepAskBody}</span>
+    </Link>
   );
 }
 
