@@ -182,7 +182,8 @@ export const TabWebView = forwardRef<TabWebViewHandle, Props>(
             }
             // The web's MitID flow STARTING by a load (a link tap is the bridge's
             // `open`): MitID cannot run in a WebView, the app runs it (OSO-846).
-            const path = req.url.startsWith(THETA_URL) ? req.url.slice(THETA_URL.length) : null;
+            const own = fromTheta(req.url) ? new URL(req.url) : null;
+            const path = own ? own.pathname + own.search + own.hash : null;
             if (path && req.isTopFrame !== false && isWebMitidStart(path)) {
               onMessage({ type: "open", path });
               return false;
