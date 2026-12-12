@@ -464,9 +464,9 @@ export interface AdminCallRow {
   createdAt: Date;
   answeredAt: Date | null;
   endedAt: Date | null;
+  /** Who sat in each seat is left out on purpose: see `listCallsForAdmin`. */
   participants: {
-    userId: number;
-    name: string | null;
+    seat: number;
     state: CallParticipantState;
     joinedAt: Date | null;
     leftAt: Date | null;
@@ -483,6 +483,12 @@ export interface AdminCallRow {
  * policies (drizzle/0172); for anybody else this lists only their own calls,
  * and the route refuses them first. `next` is the last row's id when there
  * may be more.
+ *
+ * NO NAMES, NO USER IDS (OSO-2335). The page is for call quality, and a list
+ * of who rang whom in private conversations is not. Each seat is numbered
+ * within its call (1 is the caller, the rest in a fixed order), so the seats
+ * of one call can be told apart and nothing joins one to an account or to
+ * a seat in another call. `users` is not read at all.
  */
 export async function listCallsForAdmin(
   ctx: DataContext,
@@ -495,11 +501,11 @@ export async function listCallsForAdmin(
   const rows = await ctx.tx.execute<Record<string, unknown>>(sql`
     SELECT c.id, c.kind, c.media, c.state, c.end_reason, c.created_at, c.answered_at, c.ended_at,
            COALESCE((SELECT json_agg(json_build_object(
-                               'userId', p.user_id, 'name', u.name, 'state', p.state,
+                               'state', p.state,
                                'joinedAt', p.joined_at, 'leftAt', p.left_at, 'stats', p.stats,
                                'feedback', p.feedback, 'feedbackAt', p.feedback_at)
-                             ORDER BY p.user_id)
-                       FROM call_participants p JOIN users u ON u.id = p.user_id
+                             ORDER BY p.user_id IS NOT DISTINCT FROM c.created_by DESC, p.user_id)
+                       FROM call_participants p
                       WHERE p.call_id = c.id), '[]'::json) AS participants
       FROM calls c
      WHERE true ${after}
@@ -518,8 +524,6 @@ export async function listCallsForAdmin(
     endedAt: dateOrNull(r.ended_at),
     participants: (
       (typeof r.participants === "string" ? JSON.parse(r.participants) : r.participants) as {
-        userId: number | string;
-        name: string | null;
         state: CallParticipantState;
         joinedAt: string | null;
         leftAt: string | null;
@@ -527,9 +531,8 @@ export async function listCallsForAdmin(
         feedback: CallFeedback | null;
         feedbackAt: string | null;
       }[]
-    ).map((p) => ({
-      userId: Number(p.userId),
-      name: p.name ?? null,
+    ).map((p, i) => ({
+      seat: i + 1,
       state: p.state,
       joinedAt: dateOrNull(p.joinedAt),
       leftAt: dateOrNull(p.leftAt),

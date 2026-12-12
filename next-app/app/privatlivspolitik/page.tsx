@@ -34,7 +34,13 @@ import { PAGE_TITLE } from "@/components/ui/PageHeader";
  *
  * The processor list is also our sub-processor register. Video has been
  * self-hosted on our own storage since 2026-11-10 (OSO-1450), so Bunny is
- * no longer a processor.
+ * no longer a processor. Calls run on our own LiveKit, so it is none either.
+ * syv.ai gets a feedback voice memo's audio, and only that
+ * (modules/feedback/transcription.ts); Bifrost gets the typed address text
+ * from our server, never the reader's IP (modules/places/search.ts).
+ * The cookies listed are every one the code sets: `_t` (auth/session.ts),
+ * `theta_locale` (lib/i18n), and oidc-provider's three for "Log ind med
+ * Theta" (modules/interop/oidc/provider.ts, its default names and `ttl`).
  */
 const UPDATED = "12. december 2026";
 /** The same day, in the English text. */
@@ -202,7 +208,9 @@ export default async function PrivatlivspolitikPage() {
               basis="legitim interesse"
             >
               Det du sender via feedback-knappen, også lydbeskeder og billeder.
-              Lydbeskeder kan blive skrevet ud til tekst på vores egne servere.
+              Lydbeskeder kan blive skrevet ud til tekst. Så sender vi lyden til
+              syv.ai, som laver den om til tekst. Det er kun lydbeskeder i
+              feedback, der bliver sendt til syv.ai.
             </Item>
             <Item
               basisLabel="Grundlag"
@@ -230,7 +238,13 @@ export default async function PrivatlivspolitikPage() {
               Navn og beskrivelse er synlige.
             </li>
             <li>
-              <strong>Skjulte grupper:</strong> kun medlemmer ved, at de findes.
+              <strong>Skjulte grupper:</strong> vises ikke i søgning, lister
+              eller forslag. Har man gruppens link, kan man, også uden login, se
+              det samme som i en privat gruppe: navn, billede, placering, antal
+              medlemmer, hvilken gruppe den hører under, det, der står under Om,
+              og spørgsmålene til at blive medlem. Opslag og medlemslisten kan
+              kun medlemmer se. Et opslag, som forfatteren selv har gjort
+              offentligt, kan dog læses af alle med linket til opslaget.
             </li>
             <li>
               <strong>Din profil og medlemslister:</strong> kun for personer,
@@ -304,6 +318,17 @@ export default async function PrivatlivspolitikPage() {
             </li>
             <li>
               <strong>Push-notifikationer i Theta-appen:</strong> Expo (USA).
+            </li>
+            <li>
+              <strong>Lydbeskeder i feedback, som skal skrives ud til tekst:</strong>{" "}
+              syv.ai. De får kun lyden fra lydbeskeden.
+            </li>
+            <li>
+              <strong>Adressesøgning på kortet:</strong> Klimadatastyrelsen
+              (Bifrost), en dansk myndighed. Søger du efter en adresse for at
+              sætte en nål på kortet, sender vores server det, du har skrevet,
+              så de kan finde adressen. De får ikke din IP-adresse eller at
+              vide, hvem du er.
             </li>
             <li>
               <strong>
@@ -425,10 +450,32 @@ export default async function PrivatlivspolitikPage() {
 
         <Section title="Cookies">
           <p>
-            Theta bruger én cookie: login-cookien <code>_t</code>, som er
-            nødvendig, for at du kan være logget ind. Ingen statistik, reklame
-            eller sporing. Nogle ting gemmes kun i din egen browser, fx
-            lyst/mørkt tema og kladder, du ikke har sendt.
+            Theta bruger kun cookies, der er nødvendige, for at Theta virker,
+            eller som husker et valg, du selv har truffet. Ingen statistik,
+            reklame eller sporing.
+          </p>
+          <ul className="list-disc pl-5 space-y-1.5">
+            <li>
+              <code>_t</code>: holder dig logget ind. Den udløber efter et år,
+              eller når du logger ud.
+            </li>
+            <li>
+              <code>theta_locale</code>: husker det sprog, du har valgt. Den
+              gemmes i et år.
+            </li>
+            <li>
+              <code>_session</code>, <code>_interaction</code> og{" "}
+              <code>_interaction_resume</code>: bruges kun, når du logger ind i
+              en forbundet app med Theta. <code>_session</code> husker, at du
+              er logget ind, i 14 dage. De to andre holder styr på selve
+              login-forløbet i højst en time. Hver af dem har en{" "}
+              <code>.sig</code>-cookie ved siden af, som viser, at den ikke er
+              ændret.
+            </li>
+          </ul>
+          <p>
+            Nogle ting gemmes kun i din egen browser, fx lyst/mørkt tema og
+            kladder, du ikke har sendt.
           </p>
         </Section>
 

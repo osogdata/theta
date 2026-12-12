@@ -149,8 +149,12 @@ export const AdminCallsQuerySchema = z.strictObject({
 
 const AdminCallSeatSchema = z
   .object({
-    userId: entityId("user"),
-    name: z.string(),
+    /**
+     * The seat's number within this call, from 1; 1 is the caller. In place
+     * of a name or a user id (OSO-2335): it tells the seats of one call apart
+     * and joins to nothing outside it.
+     */
+    seat: z.number().int().min(1),
     state: CallParticipantState,
     joinedAt: timestamp().nullable(),
     leftAt: timestamp().nullable(),

@@ -56,6 +56,8 @@ describe("/privatlivspolitik", () => {
       /Linear/,
       /Hetzner/,
       /Expo/,
+      /syv\.ai/,
+      /Klimadatastyrelsen/,
     ]) {
       expect(screen.getAllByText(name).length).toBeGreaterThan(0);
     }
@@ -84,6 +86,20 @@ describe("/privatlivspolitik", () => {
     // DM encryption's limit: a backup copy stays readable until it expires, so
     // the text may promise nothing sooner than the last pre-encryption backup.
     expect(text).toMatch(/fuldt ud fra den\s+13\. november 2026/);
+  });
+  it("says where voice memos go, every cookie, and what a hidden group shows (OSO-2335)", async () => {
+    const { container } = render(await PrivatlivspolitikPage());
+    const text = container.textContent ?? "";
+    // Transcription is syv.ai's, not ours.
+    expect(text).not.toMatch(/på vores egne servere/);
+    expect(text).toMatch(/sender vi lyden til\s+syv\.ai/);
+    for (const cookie of ["_t", "theta_locale", "_session", "_interaction", "_interaction_resume"]) {
+      expect(screen.getAllByText(cookie, { selector: "code" }).length).toBeGreaterThan(0);
+    }
+    expect(text).not.toMatch(/én cookie/);
+    // Skjult is unlisted, not secret (OSO-932).
+    expect(text).not.toMatch(/kun medlemmer ved, at de findes/);
+    expect(text).toMatch(/Har man gruppens link/);
   });
 });
 
@@ -130,6 +146,8 @@ describe("/privatlivspolitik in English", () => {
       /Linear/,
       /Hetzner/,
       /Expo/,
+      /syv\.ai/,
+      /Klimadatastyrelsen/,
     ]) {
       expect(screen.getAllByText(name).length).toBeGreaterThan(0);
     }

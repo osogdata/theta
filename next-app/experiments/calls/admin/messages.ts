@@ -7,7 +7,9 @@ import { defineMessages } from "@/lib/i18n/core";
 
 const da = {
   pageTitle: "Opkald – Admin",
-  intro: "De nyeste opkald med målinger, hændelseslog og feedback fra hver deltager.",
+  intro:
+    "De nyeste opkald med målinger, hændelseslog og feedback fra hver deltager. Deltagerne har et nummer i hvert opkald, ikke et navn, og deltager 1 ringede op.",
+  seat: (n: number) => `Deltager ${n}`,
   noAccess: "Ingen adgang",
   loadFailed: "Opkaldene kunne ikke hentes.",
   empty: "Ingen opkald endnu.",
@@ -43,7 +45,9 @@ const da = {
 
 const en: typeof da = {
   pageTitle: "Calls – Admin",
-  intro: "The newest calls with measurements, event log and feedback from each participant.",
+  intro:
+    "The newest calls with measurements, event log and feedback from each participant. Participants have a number in each call, not a name, and participant 1 made the call.",
+  seat: (n) => `Participant ${n}`,
   noAccess: "No access",
   loadFailed: "The calls could not be loaded.",
   empty: "No calls yet.",

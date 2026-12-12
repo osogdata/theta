@@ -850,19 +850,31 @@ describe("call telemetry: the stats log, feedback, and the admin list", () => {
 
     const listed = page.calls.find((c) => c.id === newer.id)!;
     expect(listed).toMatchObject({ kind: "direct", media: "video", state: "ringing", endedAt: null });
-    const seat = listed.participants.find((p: any) => p.userId === other.id);
+    // Seat 1 is the caller; the seats carry a number, never who sat in them (OSO-2335).
+    expect(listed.participants.map((p: any) => p.seat)).toEqual([1, 2]);
+    const [seat, callee2] = listed.participants;
     expect(seat).toMatchObject({
+      seat: 1,
       state: "joined",
       stats: { platform: "android", log: logOf(2) },
       feedback: { rating: "bad", reasons: ["video"], comment: "Sort" },
     });
-    expect(typeof seat.name).toBe("string");
     expect(typeof seat.feedbackAt).toBe("string");
-    expect(listed.participants.find((p: any) => p.userId === callee.id)).toMatchObject({
-      stats: null,
-      feedback: null,
-      feedbackAt: null,
-    });
+    expect(callee2).toMatchObject({ seat: 2, stats: null, feedback: null, feedbackAt: null });
+
+    // No participant's name or user id, under any key, anywhere in the answer.
+    for (const p of listed.participants) {
+      expect(Object.keys(p).sort()).toEqual(
+        ["feedback", "feedbackAt", "joinedAt", "leftAt", "seat", "state", "stats"],
+      );
+    }
+    const people = await admin<{ id: string; name: string }[]>`
+      SELECT id::text, name FROM users WHERE id IN (${caller.id}, ${callee.id}, ${other.id})`;
+    expect(people).toHaveLength(3);
+    for (const u of people) {
+      expect(res.body).not.toContain(u.id);
+      expect(res.body).not.toContain(u.name);
+    }
 
     // Paged by `before`: one per page, and the next page starts after it.
     const one = (await call(boss, "GET", "/admin/calls?limit=1")).json<Body>().data;
