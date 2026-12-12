@@ -19,6 +19,7 @@ import { grouplessEventOf } from "../events/discussion";
 import type { CardPost, Group } from "./types";
 import { useT } from "../i18n";
 import m from "../i18n/messages/post";
+import bookmarkMessages from "../i18n/messages/bookmarks";
 import common from "../i18n/messages/common";
 import events from "../i18n/messages/events";
 import groupsMessages from "../i18n/messages/groups";
@@ -47,11 +48,11 @@ export function menuItems(post: CardPost, canReport: boolean, selfId: number | n
       ? [post.notificationsMuted ? ({ key: "unmute", icon: "notifications-outline" } as const) : ({ key: "mute", icon: "notifications-off-outline" } as const)]
       : []),
     // Gemte opslag, private to the reader. A saved post can always be taken off (the server's
-    // DELETE is 204 whatever the post is now). A save is for a group post the reader may act on
-    // as a member (`can.react`, as reacting), not held, and not in an event's discussion, which
-    // the list cannot show: the server refuses those (404).
+    // DELETE is 204 whatever the post is now). A save only where the server's PUT takes it: a
+    // group's post, not held, not in an event's discussion, and one made public (`isPublic`) only
+    // by a member, as reacting (`can.react`). The rest are its 404s.
     ...(selfId !== null && post.isBookmarked === true ? [{ key: "unbookmark", icon: "bookmark" } as const] : []),
-    ...(selfId !== null && post.isBookmarked === false && can.react && !post.isHidden && !post.permalink?.startsWith("/begivenheder/")
+    ...(selfId !== null && post.isBookmarked === false && !post.isHidden && !post.discussionEvent && (can.react || !post.isPublic)
       ? [{ key: "bookmark", icon: "bookmark-outline" } as const]
       : []),
     ...(can.edit ? [{ key: "edit", icon: "create-outline" } as const] : []),
@@ -89,6 +90,8 @@ export function ActionsSheet({
   onPick: (key: MenuKey) => void;
 }) {
   const tm = useT(m);
+  const tb = useT(bookmarkMessages);
+  const label = (key: MenuKey) => (key === "bookmark" ? tb.save : key === "unbookmark" ? tb.unsave : tm.menu(key));
   return (
     <Sheet open={open} onClose={onClose}>
       <View style={styles.actions}>
@@ -100,7 +103,7 @@ export function ActionsSheet({
             accessibilityRole="button"
           >
             <Ionicons name={a.icon} size={22} color={a.destructive ? t.danger : t.text} />
-            <Text style={[styles.actionLabel, { color: a.destructive ? t.danger : t.text }]}>{tm.menu(a.key)}</Text>
+            <Text style={[styles.actionLabel, { color: a.destructive ? t.danger : t.text }]}>{label(a.key)}</Text>
           </DrawerPressable>
         ))}
         {flagged && (
