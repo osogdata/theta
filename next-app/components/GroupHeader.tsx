@@ -1,6 +1,6 @@
 "use client";
 
-import { RunByLine } from "./OrganisationBadge";
+import { RunByLine } from "./RunByLine";
 import { useState, useCallback, type ReactNode } from "react";
 import { memberCountLabel } from "@/lib/counts";
 import Link from "next/link";
@@ -368,7 +368,7 @@ export function GroupHeader({ group }: { group: Group }) {
         <div className="min-w-0">
           <h1 className="font-bold text-foreground text-2xl">{group.name}</h1>
           <GroupParentLink group={group} />
-          <RunByLine runBy={group.runBy} className="mt-1" />
+          <RunByLine runBy={group.runBy} groupId={group.id} className="mt-1" />
           <p className="text-sm text-muted-foreground mt-1">
             {privacyLabel} &middot; {memberCountLabel(group.memberCount, locale)}{/* i18n-ignore: a separator */}
             {/* OSO-1524: only the follower is told; nobody sees a count of followers. */}

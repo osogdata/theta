@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { OrganisationFactsBlock, RunByLine } from "../OrganisationBadge";
+import { OrganisationFactsBlock } from "../OrganisationBadge";
+import { RunByLine } from "../RunByLine";
 
 /**
  * ORGANISATIONSKONTI v1: the display name is the organisation's own choice,
@@ -16,6 +17,11 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+// The card itself is ProfileHoverCard's own concern; here only that the name is its trigger.
+vi.mock("../ProfileHoverCard", () => ({
+  ProfileHoverCard: ({ children }: { children: ReactNode }) => <>{children}</>,
+}));
+
 describe("OrganisationFactsBlock", () => {
   it("names the official name, the CVR and where the verification came from", () => {
     render(
@@ -23,15 +29,14 @@ describe("OrganisationFactsBlock", () => {
         facts={{ officialName: "Foreningen Testby", cvr: "12345678", verifiedBy: "mitidErhverv", verified: true }}
       />,
     );
-    expect(screen.getByText("Verificeret organisation")).toBeTruthy();
-    expect(screen.getByText("med MitID Erhverv")).toBeTruthy();
+    expect(screen.getByText("Verificeret organisation med MitID Erhverv")).toBeTruthy();
     expect(screen.getByText(/Foreningen Testby/)).toBeTruthy();
     expect(screen.getByText(/CVR 12345678/)).toBeTruthy();
   });
 
   it("claims nothing for an organisation that cannot write yet, and shows no CVR it does not have", () => {
     render(<OrganisationFactsBlock facts={{ officialName: "Lille Klub", cvr: null, verifiedBy: "theta", verified: false }} />);
-    expect(screen.queryByText("Verificeret organisation")).toBeNull();
+    expect(screen.queryByText(/Verificeret organisation/)).toBeNull();
     expect(screen.getByText("Organisation")).toBeTruthy();
     expect(screen.queryByText(/CVR/)).toBeNull();
   });

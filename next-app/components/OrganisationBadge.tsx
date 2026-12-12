@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import type { components } from "@theta/api-client";
 import { Tooltip } from "./ui/Tooltip";
 import { cn } from "./ui/cn";
@@ -77,16 +76,14 @@ export function OrganisationFactsBlock({ facts, className }: { facts: Organisati
           facts.verified ? "border-primary-muted bg-primary-muted text-primary-muted-foreground" : "border-border bg-muted text-muted-foreground",
         )}
       >
-        <span className="inline-flex items-center gap-1.5">
+        <span className="flex items-start gap-1.5">
           {/* Read-only for now (no two-step, or nobody verified behind it): no check. */}
-          {facts.verified && <SealCheck size={12} />}
-          {facts.verified ? (
-            <>
-              {t.verifiedOrganisation} <span>{facts.verifiedBy === "mitidErhverv" ? t.viaErhverv : t.viaTheta}</span>
-            </>
-          ) : (
-            t.unverifiedOrganisation
-          )}
+          {facts.verified && <SealCheck size={12} className="mt-px shrink-0" />}
+          <span>
+            {facts.verified
+              ? `${t.verifiedOrganisation} ${facts.verifiedBy === "mitidErhverv" ? t.viaErhverv : t.viaTheta}`
+              : t.unverifiedOrganisation}
+          </span>
         </span>
         <span className="font-mono font-normal wrap-anywhere">
           {facts.officialName}
@@ -94,24 +91,5 @@ export function OrganisationFactsBlock({ facts, className }: { facts: Organisati
         </span>
       </span>
     </div>
-  );
-}
-
-/** "Drevet af <organisation>" under a group's name, while an organisation is one of its admins. */
-export function RunByLine({ runBy, className }: { runBy: readonly { id: number; name: string }[] | undefined; className?: string }) {
-  const t = useT(m);
-  if (!runBy || runBy.length === 0) return null;
-  return (
-    <p className={cn("text-sm text-muted-foreground", className)}>
-      {t.runBy}{" "}
-      {runBy.map((org, i) => (
-        <span key={org.id}>
-          {i > 0 && ", "}
-          <Link href={`/profil/${org.id}`} className="font-medium text-foreground underline-offset-2 hover:underline">
-            {org.name}
-          </Link>
-        </span>
-      ))}
-    </p>
   );
 }
