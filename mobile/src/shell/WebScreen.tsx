@@ -15,6 +15,7 @@ import events from "../i18n/messages/events";
 import adminSettings from "../i18n/messages/adminSettings";
 import profile from "../i18n/messages/profile";
 import settings from "../i18n/messages/settings";
+import thetaNews from "../i18n/messages/thetaNews";
 
 /**
  * Which stack a screen is on: set by app/(tabs)/(feed,grupper,begivenheder,notifikationer,profil)/_layout.tsx,
@@ -134,12 +135,14 @@ function useNamedPageTitle(path: string): string | null {
   const ta = useT(adminSettings);
   const tp = useT(profile);
   const ts = useT(settings);
+  const tn = useT(thetaNews);
   // A route report's path carries the query and the hash (bridge.ts): `/tilgaengelighed#kontakt` is the page too.
   const [pathname, query = ""] = path.split("#")[0].split("?");
   if (/^\/grupper\/opret\/?$/.test(pathname)) return new URLSearchParams(query).has("parent_group_id") ? ta.createSubGroup : tg.createNewGroup;
   if (/^\/begivenheder\/opret\/?$/.test(pathname)) return te.createEvent;
   if (/^\/om\/?$/.test(pathname)) return tp.aboutTheta;
-  if (/^\/om\/nyheder\/?$/.test(pathname)) return tp.news;
+  // The changelog (OSO-2326, D1): named as the blog's link to it names it. The blog itself is native.
+  if (/^\/om\/nyheder\/changelog\/?$/.test(pathname)) return tn.allChanges;
   if (/^\/tilgaengelighed\/?$/.test(pathname)) return tp.accessibility;
   if (/^\/privatlivspolitik\/?$/.test(pathname)) return ts.privacyPolicy;
   return null;

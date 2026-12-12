@@ -282,8 +282,8 @@ export function ModerationSheet({
   // The server says whether this removal reaches the author (OSO-672; web: `moderatingRemoval`): a post
   // whose author's account is gone arrives with `author: null`, as an anonymous one does, whose author IS told.
   const moderating = post.can.removalNotifiesAuthor;
-  // A groupless event's post (OSO-1643): its hidden group has no rules to give and is never asked.
-  const rules = useGroupRules(post.group.id, moderating && grouplessEventOf(post) === null);
+  // A groupless event's post (OSO-1643) or a "Nyheder fra Theta" post (OSO-2326): its hidden group has no rules to give and is never asked.
+  const rules = useGroupRules(post.group.id, moderating && grouplessEventOf(post) === null && !post.thetaNews);
   const [ruleId, setRuleId] = useState<number | null>(null);
   const [state, setState] = useState<"form" | "sending" | "error">("form");
   const qc = useQueryClient();

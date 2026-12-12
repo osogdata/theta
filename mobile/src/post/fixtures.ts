@@ -386,7 +386,7 @@ const eventPosts = [
   post(HAVE, PETER, 60 * 2, [p("Hvem har en trillebør, vi kan låne?")], inEvent),
 ];
 // An event's discussion is the event's, never a feed's: 501's here, and the groupless one's (OSO-1643) further down.
-const inFeed = (x: FixturePost) => !x.permalink.startsWith("/begivenheder/") && !(STORE_SHOTS && testCases.has(x));
+const inFeed = (x: FixturePost) => !x.permalink.startsWith("/begivenheder/") && !x.thetaNews && !(STORE_SHOTS && testCases.has(x));
 
 // Emphasis in every weight it can sit in — the faces differ per platform
 // (interFace, src/ui/Text.tsx), so 07-feed screenshots this card. Made last so
@@ -645,6 +645,25 @@ const grouplessPosts = [
 ];
 // `discussionEvent`: how the server tells the app a post is a groupless event's (src/events/discussion.ts).
 for (const x of grouplessPosts) Object.assign(x, { permalink: `/begivenheder/${GROUPLESS_EVENT_ID}/opslag/${x.id}`, discussionEvent: { id: GROUPLESS_EVENT_ID, groupless: true } });
+
+/**
+ * OSO-2326: NYHEDER FRA THETA, the team's blog. Its posts are filed under the
+ * server's hidden system group, which nothing may open or ask for; the blog
+ * stands in for it (`thetaNews`, `/om/nyheder/N`). Nobody is a member: taking
+ * part is signed in, reports go to Theta alone. The newest one is the feed's
+ * card, asking about push until answered. Made last so no id moves (the
+ * notification fixture's `theta_news` opens the newest, 3037).
+ */
+const NEWS_GROUP: GroupSummary = { id: eid<"group">(991), slug: "nyheder-fra-theta", name: "Nyheder fra Theta" };
+const reader = { ...member, flag: false };
+const newsMeta = (headline: string, minAgo: number, commentsClosed = false) => ({ headline, publishAt: ago(minAgo), published: true, commentsClosed, canManage: false });
+const newsPosts = [
+  testCase(post(NEWS_GROUP, PETER, 60 * 24 * 9, [p("Fra i dag står de ændringer, vi laver, på en side for sig. Der er link til den nederst på Nyheder fra Theta.")], { can: { ...reader, comment: false }, thetaNews: newsMeta("Alle ændringer har fået deres egen side", 60 * 24 * 9, true) })),
+  testCase(post(NEWS_GROUP, MAJA, 90, [p("Nu kan vi fortælle jer om det, vi arbejder på, her i appen. Skriv gerne en kommentar, hvis I har spørgsmål."), p("Vil du have besked, når vi skriver nyt? Slå det til øverst på siden.")], { can: reader, attachments: [image("theta-nyt", 1200, 800)], reactions: reactions(["❤️", 12], ["👍", 4]), thetaNews: newsMeta("Velkommen til Nyheder fra Theta", 90) })),
+];
+for (const x of newsPosts) x.permalink = `/om/nyheder/${x.id}`;
+newsPosts.reverse(); // newest first, as the server lists them
+const newsState: { push: boolean | null; inFeed: boolean; seen: number | null } = { push: null, inFeed: true, seen: null };
 
 export const PREFS: NotificationPreferences = {
   pushActivity: true, pushReactions: true, pushMentions: true, pushGroups: true, pushEvents: true, pushModeration: true, pushMessages: true, pushPosts: true, pushInvites: true,
@@ -948,6 +967,20 @@ export function handlePostRequest({ method, path, query, body }: ApiRequest): Ap
   if (method === "GET" && (m = path.match(/^\/events\/(\d+)$/))) return +m[1] === EVENT_ID ? ok(EVENT) : notFound();
   if (method === "GET" && (m = path.match(/^\/events\/(\d+)\/posts$/))) return ok(+m[1] === EVENT_ID ? eventPosts : +m[1] === GROUPLESS_EVENT_ID ? grouplessPosts : [], { page: {} });
 
+  // OSO-2326: Nyheder fra Theta.
+  if (method === "GET" && path === "/theta-news") return ok(newsPosts, { page: {} });
+  if (method === "GET" && path === "/theta-news/top") {
+    const top = newsState.inFeed && newsState.seen !== newsPosts[0].id ? newsPosts[0] : null;
+    return ok({ post: top, askPush: !!top && newsState.push === null });
+  }
+  if (method === "POST" && path === "/theta-news/seen") {
+    newsState.seen = Number(b.postId);
+    return { status: 204, body: null };
+  }
+  if (path === "/me/theta-news") {
+    if (method === "PUT") Object.assign(newsState, typeof b.push === "boolean" ? { push: b.push } : {}, typeof b.inFeed === "boolean" ? { inFeed: b.inFeed } : {});
+    return ok({ push: newsState.push, inFeed: newsState.inFeed });
+  }
   if ((m = path.match(/^\/posts\/(\d+)$/)) && !posts.has(+m[1])) {
     // A comment by its own id: its document (for editing), an edit, a delete.
     const root = rootOf(+m[1]);
