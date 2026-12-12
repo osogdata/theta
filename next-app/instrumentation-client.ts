@@ -30,10 +30,11 @@ import { SENTRY_TUNNEL, sharedOptions } from "./lib/sentry-shared";
  *   cannot reproduce come with the clicks that produced them.
  *
  * `beforeSend` IS WHERE THE BROWSER'S OWN NOISE STOPS. It is set here and not
- * in `sharedOptions` because both rules in `lib/sentry-noise.ts` are about
- * things only a browser does — an in-app WebView injecting a script into our
- * page, and a fetch cancelled by navigation. Read that file before adding to
- * it; the second rule is only correct while no client code aborts on a timer.
+ * in `sharedOptions` because every rule in `lib/sentry-noise.ts` is about
+ * something only a browser does — a browser, extension or in-app WebView
+ * injecting a script into our page, and a fetch cancelled by navigation. Read
+ * that file before adding to it; the abort rule is only correct while no
+ * client code aborts on a timer.
  */
 Sentry.init({
   ...sharedOptions,
