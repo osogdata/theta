@@ -154,6 +154,26 @@ async function verifyWithMitid(userId: number, sub: string) {
   return call("POST", "/me/identity-verification", await signIn(userId), { idToken: idToken(sub) });
 }
 
+/** The MitID hashes the account has held (drizzle/0210). */
+async function historyOf(userId: number): Promise<string[]> {
+  const rows = await admin<{ mitid_cpr_hash: string }[]>`
+    SELECT mitid_cpr_hash FROM mitid_identity_history WHERE user_id = ${userId} ORDER BY mitid_cpr_hash`;
+  return rows.map((r) => r.mitid_cpr_hash);
+}
+
+/** Support's "Frigiv MitID" (drizzle/0201): the account loses its identity, which may bind elsewhere at once. */
+async function releaseMitid(userId: number) {
+  return call("POST", `/admin/users/${userId}/mitid-release`, cookies.get(staff.id)!, {});
+}
+
+/** `sub` leaves `from` through support's release and is bound to `to`. */
+async function moveMitid(from: number, to: number, sub: string) {
+  const released = await releaseMitid(from);
+  expect(released.statusCode, released.body).toBe(201);
+  const bound = await verifyWithMitid(to, sub);
+  expect(bound.statusCode, bound.body).toBe(201);
+}
+
 describe("only a platform admin", () => {
   it("is let through; a member and a site moderator get 403 on every route", async () => {
     const target = await createUser();
@@ -396,6 +416,7 @@ describe("barred identities (drizzle/0187)", () => {
     const sub = uniq("mitid-selv");
     const target = await createSignedInUser();
     await withMitid(target.id, sub);
+    expect(await historyOf(target.id)).toEqual([mitidHash(sub)]);
     const session = await passwordSignIn(app, target.email);
     const res = await as(app, session, {
       method: "DELETE",
@@ -404,6 +425,8 @@ describe("barred identities (drizzle/0187)", () => {
     });
     expect(res.statusCode, res.body).toBe(204);
     expect(await bansOf(mitidHash(sub))).toEqual([]);
+    // The history goes with the account.
+    expect(await historyOf(target.id)).toEqual([]);
   });
 
   it("bars the CPR number of a 'Verificeret af Theta' grant: staff cannot grant it to another account", async () => {
@@ -433,6 +456,170 @@ describe("barred identities (drizzle/0187)", () => {
       await tx`SET LOCAL ROLE theta_app`;
       await tx`SELECT set_config('app.user_id', ${String(member.id)}, true)`;
       return tx`SELECT 1 FROM banned_identities`;
+    });
+    expect(rows).toHaveLength(0);
+  });
+});
+
+describe("a ban reaches every MitID identity the account has held (drizzle/0210)", () => {
+  it("a staff deletion bars an identity support freed from the account, before its history goes", async () => {
+    const sub = uniq("mitid-frigivet-slettet");
+    const first = await createUser();
+    const second = await createUser();
+    expect((await verifyWithMitid(first.id, sub)).statusCode).toBe(201);
+    await moveMitid(first.id, second.id, sub);
+    expect(
+      await admin`SELECT 1 FROM user_profiles WHERE user_id = ${first.id} AND mitid_cpr_hash IS NOT NULL`,
+    ).toHaveLength(0);
+    expect(await historyOf(first.id)).toEqual([mitidHash(sub)]);
+
+    // The route bans BEFORE `app_delete_account`, whose cascade takes the history.
+    expect((await asStaff("DELETE", `/admin/users/${first.id}`)).statusCode).toBe(204);
+    expect(await bansOf(mitidHash(sub))).toEqual([
+      { kind: "mitid", action: "deleted", until: null, created_by_id: staff.id },
+    ]);
+    expect(await historyOf(first.id)).toEqual([]);
+
+    // The account holding it now cannot verify with it again, support cannot
+    // free it, and a new account cannot bind it.
+    const again = await verifyWithMitid(second.id, sub);
+    expect(again.statusCode, again.body).toBe(403);
+    expect(codeOf(again)).toBe("forbidden");
+    expect((await releaseMitid(second.id)).statusCode).toBe(409);
+    const comeback = await createUser();
+    expect((await verifyWithMitid(comeback.id, sub)).statusCode).toBe(403);
+  });
+
+  it("a suspension bars an identity the account replaced with another one, and lifting it frees both", async () => {
+    const before = uniq("mitid-foer");
+    const now = uniq("mitid-nu");
+    const target = await createUser();
+    expect((await verifyWithMitid(target.id, before)).statusCode).toBe(201);
+    const replaced = await verifyWithMitid(target.id, now);
+    expect(replaced.statusCode, replaced.body).toBe(201);
+    expect(await historyOf(target.id)).toEqual([mitidHash(before), mitidHash(now)].sort());
+
+    await suspend(target.id, "untilLifted");
+    for (const sub of [before, now]) {
+      expect(await bansOf(mitidHash(sub))).toEqual([
+        { kind: "mitid", action: "suspended", until: null, created_by_id: staff.id },
+      ]);
+    }
+    const comeback = await createUser();
+    const refused = await verifyWithMitid(comeback.id, before);
+    expect(refused.statusCode, refused.body).toBe(403);
+    expect(codeOf(refused)).toBe("forbidden");
+
+    expect((await asStaff("DELETE", `/admin/users/${target.id}/suspension`)).statusCode).toBe(200);
+    expect(await bansOf(mitidHash(before))).toEqual([]);
+    expect(await bansOf(mitidHash(now))).toEqual([]);
+  });
+
+  it("a suspension bars an identity support freed from the account, and lifting it frees the identity again", async () => {
+    const sub = uniq("mitid-frigivet");
+    const first = await createUser();
+    const second = await createUser();
+    expect((await verifyWithMitid(first.id, sub)).statusCode).toBe(201);
+    await moveMitid(first.id, second.id, sub);
+
+    await suspend(first.id, "untilLifted");
+    expect(await bansOf(mitidHash(sub))).toEqual([
+      { kind: "mitid", action: "suspended", until: null, created_by_id: staff.id },
+    ]);
+    const refused = await verifyWithMitid(second.id, sub);
+    expect(refused.statusCode, refused.body).toBe(403);
+    expect(codeOf(refused)).toBe("forbidden");
+
+    expect((await asStaff("DELETE", `/admin/users/${first.id}/suspension`)).statusCode).toBe(200);
+    expect(await bansOf(mitidHash(sub))).toEqual([]);
+    expect((await verifyWithMitid(second.id, sub)).statusCode).toBe(201);
+  });
+
+  it("lifting one suspension keeps an identity another suspended account has held barred", async () => {
+    const sub = uniq("mitid-delt");
+    const first = await createUser();
+    const second = await createUser();
+    expect((await verifyWithMitid(first.id, sub)).statusCode).toBe(201);
+    await moveMitid(first.id, second.id, sub);
+    await suspend(first.id, "untilLifted");
+    await suspend(second.id, "untilLifted");
+
+    expect((await asStaff("DELETE", `/admin/users/${first.id}/suspension`)).statusCode).toBe(200);
+    expect((await bansOf(mitidHash(sub))).map((b) => b.action)).toEqual(["suspended"]);
+
+    expect((await asStaff("DELETE", `/admin/users/${second.id}/suspension`)).statusCode).toBe(200);
+    expect(await bansOf(mitidHash(sub))).toEqual([]);
+  });
+
+  it("keeps a shared identity's row as long as the longest live suspension: 7 days, then until lifted", async () => {
+    const sub = uniq("mitid-7-then-lifted");
+    const earlier = await createUser();
+    const holder = await createUser();
+    expect((await verifyWithMitid(earlier.id, sub)).statusCode).toBe(201);
+    await moveMitid(earlier.id, holder.id, sub);
+
+    await suspend(earlier.id, "7d");
+    const earlierTill = (await userRow(earlier.id))!.suspended_till!;
+    expect((await bansOf(mitidHash(sub)))[0]!.until!.toISOString()).toBe(earlierTill.toISOString());
+    await suspend(holder.id, "untilLifted");
+    expect((await bansOf(mitidHash(sub)))[0]!.until).toBeNull();
+
+    // Lifting the longer one falls back to the 7 days still running.
+    expect((await asStaff("DELETE", `/admin/users/${holder.id}/suspension`)).statusCode).toBe(200);
+    expect((await bansOf(mitidHash(sub)))[0]!.until!.toISOString()).toBe(earlierTill.toISOString());
+
+    // Suspended again until lifted; meanwhile the 7 days end by time, with no
+    // lift. Lifting the holder then finds no live suspension left: the row goes.
+    await suspend(holder.id, "untilLifted");
+    expect((await bansOf(mitidHash(sub)))[0]!.until).toBeNull();
+    await admin`UPDATE users SET suspended_till = now() - interval '1 minute' WHERE id = ${earlier.id}`;
+    expect((await asStaff("DELETE", `/admin/users/${holder.id}/suspension`)).statusCode).toBe(200);
+    expect(await bansOf(mitidHash(sub))).toEqual([]);
+    expect((await verifyWithMitid(holder.id, sub)).statusCode).toBe(201);
+  });
+
+  it("keeps a shared identity's row as long as the longest live suspension: until lifted, then 7 days", async () => {
+    const sub = uniq("mitid-lifted-then-7");
+    const earlier = await createUser();
+    const holder = await createUser();
+    expect((await verifyWithMitid(earlier.id, sub)).statusCode).toBe(201);
+    await moveMitid(earlier.id, holder.id, sub);
+
+    await suspend(earlier.id, "untilLifted");
+    await suspend(holder.id, "7d");
+    // The shorter, later suspension does not shorten the bar.
+    expect((await bansOf(mitidHash(sub)))[0]!.until).toBeNull();
+
+    expect((await asStaff("DELETE", `/admin/users/${earlier.id}/suspension`)).statusCode).toBe(200);
+    const holderTill = (await userRow(holder.id))!.suspended_till!;
+    expect((await bansOf(mitidHash(sub)))[0]!.until!.toISOString()).toBe(holderTill.toISOString());
+  });
+
+  it("a deletion's row stays when an account that shared the identity is suspended and lifted", async () => {
+    const sub = uniq("mitid-slettet-suspenderet");
+    const first = await createUser();
+    const second = await createUser();
+    expect((await verifyWithMitid(first.id, sub)).statusCode).toBe(201);
+    await moveMitid(first.id, second.id, sub);
+    expect((await suspend(second.id, "7d")).statusCode).toBe(200);
+    expect((await asStaff("DELETE", `/admin/users/${first.id}`)).statusCode).toBe(204);
+    expect((await bansOf(mitidHash(sub)))[0]).toMatchObject({ action: "deleted", until: null });
+
+    expect((await suspend(second.id, "30d")).statusCode).toBe(200);
+    expect((await asStaff("DELETE", `/admin/users/${second.id}/suspension`)).statusCode).toBe(200);
+    expect(await bansOf(mitidHash(sub))).toEqual([
+      { kind: "mitid", action: "deleted", until: null, created_by_id: staff.id },
+    ]);
+  });
+
+  it("is not readable by a member, not even the account's own", async () => {
+    const someone = await createUser();
+    await withMitid(someone.id, uniq("mitid-ulaeselig"));
+    expect(await historyOf(someone.id)).toHaveLength(1);
+    const rows = await admin.begin(async (tx) => {
+      await tx`SET LOCAL ROLE theta_app`;
+      await tx`SELECT set_config('app.user_id', ${String(someone.id)}, true)`;
+      return tx`SELECT 1 FROM mitid_identity_history`;
     });
     expect(rows).toHaveLength(0);
   });
