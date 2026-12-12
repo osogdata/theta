@@ -597,7 +597,8 @@ function PostCardBody(props: PostCardProps) {
 
   return (
     <View
-      style={[styles.card, groupTab && styles.underTab, variant === "detail" ? { backgroundColor: t.bg } : [styles.inset, { backgroundColor: t.card, borderColor: groupTab ? t.feedEdge : t.cardBorder }]]}
+      // A Nyt post (OSO-2326) is framed in violet, as on the web, so the team's word stands out.
+      style={[styles.card, groupTab && styles.underTab, variant === "detail" ? { backgroundColor: t.bg } : [styles.inset, { backgroundColor: t.card, borderColor: groupTab ? t.feedEdge : t.cardBorder }, news && { borderColor: t.primary, borderWidth: 1 }]]}
       {...a11y}
     >
       {/* The post screen's heading (WCAG 1.3.1), as the web's sr-only h1: most posts have no title, so it is who wrote it, and the title (a Nyt post's headline) after that. */}

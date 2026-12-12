@@ -1136,7 +1136,9 @@ function PostCardBody({
           // A link in the post's own text that is no URL at all: not the post.
         }
       } : undefined}
-      className={channel ? "group/row relative pl-11 hover:bg-muted transition-colors" : threadParent ? "relative pl-11" : groupTab ? "bg-surface rounded-card border border-border max-sm:border-feed-edge" : "bg-surface rounded-card border border-border"}
+      // A Nyt post (OSO-2326) is framed in violet, so the team's word stands
+      // out from the members' posts around it.
+      className={channel ? "group/row relative pl-11 hover:bg-muted transition-colors" : threadParent ? "relative pl-11" : news ? "bg-surface rounded-card border border-primary" : groupTab ? "bg-surface rounded-card border border-border max-sm:border-feed-edge" : "bg-surface rounded-card border border-border"}
       data-pending={pending || undefined}
       data-pending-reason={pending ? (blockedByFailure ? "failed" : "processing") : undefined}
     >
