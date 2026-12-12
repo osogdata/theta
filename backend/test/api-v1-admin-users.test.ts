@@ -595,13 +595,30 @@ describe("a ban reaches every MitID identity the account has held (drizzle/0210)
     expect((await bansOf(mitidHash(sub)))[0]!.until!.toISOString()).toBe(holderTill.toISOString());
   });
 
-  it("is not readable by a member", async () => {
+  it("a deletion's row stays when an account that shared the identity is suspended and lifted", async () => {
+    const sub = uniq("mitid-slettet-suspenderet");
+    const first = await createUser();
+    const second = await createUser();
+    expect((await verifyWithMitid(first.id, sub)).statusCode).toBe(201);
+    await moveMitid(first.id, second.id, sub);
+    expect((await suspend(second.id, "7d")).statusCode).toBe(200);
+    expect((await asStaff("DELETE", `/admin/users/${first.id}`)).statusCode).toBe(204);
+    expect((await bansOf(mitidHash(sub)))[0]).toMatchObject({ action: "deleted", until: null });
+
+    expect((await suspend(second.id, "30d")).statusCode).toBe(200);
+    expect((await asStaff("DELETE", `/admin/users/${second.id}/suspension`)).statusCode).toBe(200);
+    expect(await bansOf(mitidHash(sub))).toEqual([
+      { kind: "mitid", action: "deleted", until: null, created_by_id: staff.id },
+    ]);
+  });
+
+  it("is not readable by a member, not even the account's own", async () => {
     const someone = await createUser();
     await withMitid(someone.id, uniq("mitid-ulaeselig"));
     expect(await historyOf(someone.id)).toHaveLength(1);
     const rows = await admin.begin(async (tx) => {
       await tx`SET LOCAL ROLE theta_app`;
-      await tx`SELECT set_config('app.user_id', ${String(member.id)}, true)`;
+      await tx`SELECT set_config('app.user_id', ${String(someone.id)}, true)`;
       return tx`SELECT 1 FROM mitid_identity_history`;
     });
     expect(rows).toHaveLength(0);

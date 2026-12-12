@@ -37,6 +37,15 @@
 -- "Verificeret af Theta" (`theta_verifications`) is unchanged: a staff grant,
 -- with its own audit rows.
 
+-- Locks first, as 0205 does: the FK below needs SHARE ROW EXCLUSIVE on
+-- "users", and the backfill must see every binding. The migrator runs the
+-- batch as one transaction, so until it commits live verifications still run
+-- 0202's trigger body (no history insert); holding "user_profiles" and
+-- "mitid_bindings" makes them wait and then run the new one. 5 s at most;
+-- past that the batch fails cleanly and the Job can run again.
+SET LOCAL lock_timeout = '5s';--> statement-breakpoint
+LOCK TABLE "users", "user_profiles", "mitid_bindings" IN SHARE ROW EXCLUSIVE MODE;--> statement-breakpoint
+
 CREATE TABLE "mitid_identity_history" (
 	"user_id" bigint NOT NULL,
 	"mitid_cpr_hash" text NOT NULL,
@@ -53,9 +62,7 @@ CREATE POLICY mitid_identity_history_platform_admin ON mitid_identity_history FO
   USING (app_is_platform_admin())
   WITH CHECK (app_is_platform_admin());--> statement-breakpoint
 
--- 0202's body, plus the history insert after the binding is recorded. The
--- trigger before the backfill, so a verification committing while this runs
--- is recorded by one or the other (the backfill skips what is there).
+-- 0202's body, plus the history insert after the binding is recorded.
 CREATE OR REPLACE FUNCTION app_track_mitid_binding()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -157,8 +164,10 @@ BEGIN
   END IF;
   -- The account's row first, then the identities: the order the suspend route
   -- already takes them in (it writes `suspended_till` before it bans), so two
-  -- staff acting on one account at once wait instead of deadlocking.
-  PERFORM 1 FROM users WHERE id = p_user_id FOR UPDATE;
+  -- staff acting on one account at once wait instead of deadlocking. NO KEY
+  -- UPDATE, the lock that UPDATE itself takes: a plain FOR UPDATE would also
+  -- wait on the member's own FK inserts (KEY SHARE) and could deadlock with them.
+  PERFORM 1 FROM users WHERE id = p_user_id FOR NO KEY UPDATE;
   FOR r IN
     SELECT h.kind, h.hash
       FROM (
@@ -220,8 +229,10 @@ BEGIN
   END IF;
   -- The account's row first, then the identities: the order the suspend route
   -- already takes them in (it writes `suspended_till` before it bans), so two
-  -- staff acting on one account at once wait instead of deadlocking.
-  PERFORM 1 FROM users WHERE id = p_user_id FOR UPDATE;
+  -- staff acting on one account at once wait instead of deadlocking. NO KEY
+  -- UPDATE, the lock that UPDATE itself takes: a plain FOR UPDATE would also
+  -- wait on the member's own FK inserts (KEY SHARE) and could deadlock with them.
+  PERFORM 1 FROM users WHERE id = p_user_id FOR NO KEY UPDATE;
   FOR r IN
     SELECT h.kind, h.hash
       FROM (
@@ -254,3 +265,17 @@ BEGIN
   END LOOP;
 END
 $$;
+--> statement-breakpoint
+
+-- A suspension live as this runs barred only the identity on the profile.
+-- Bar the rest of each such account's history too, until the latest live
+-- end among the accounts that have held it (-1: no account excepted).
+INSERT INTO banned_identities AS b (kind, hash, until, action, created_by_id)
+SELECT 'mitid', h.hash, nullif(app_mitid_suspended_till(h.hash, -1), timestamptz 'infinity'), 'suspended', NULL
+  FROM (SELECT DISTINCT m.mitid_cpr_hash AS hash
+          FROM mitid_identity_history m
+          JOIN users u ON u.id = m.user_id
+         WHERE u.suspended_till > now()) h
+ON CONFLICT (kind, hash) DO UPDATE
+   SET until = EXCLUDED.until
+ WHERE b.action = 'suspended';
