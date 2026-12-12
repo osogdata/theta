@@ -159,8 +159,9 @@ export function PolicyEn({ updated }: { updated: string }) {
               basis="legitimate interest"
             >
               What you send through the feedback button, voice messages and
-              pictures included. Voice messages may be transcribed to text on
-              our own servers.
+              pictures included. Voice messages may be transcribed to text. We
+              then send the audio to syv.ai, which turns it into text. Only
+              voice messages in feedback are sent to syv.ai.
             </Item>
             <Item
               basisLabel={basis}
@@ -189,7 +190,13 @@ export function PolicyEn({ updated }: { updated: string }) {
               Name and description are visible.
             </li>
             <li>
-              <strong>Hidden groups:</strong> only members know they exist.
+              <strong>Hidden groups:</strong> are not shown in search, lists or
+              suggestions. Someone who has the group&apos;s link can, also
+              without logging in, see the same as in a private group: name,
+              picture, location, number of members, which group it belongs to,
+              what is under About, and the questions for joining. Only members
+              can see posts and the member list. A post its author has made
+              public can still be read by anyone with the link to that post.
             </li>
             <li>
               <strong>Your profile and member lists:</strong> only for people
@@ -265,6 +272,17 @@ export function PolicyEn({ updated }: { updated: string }) {
             </li>
             <li>
               <strong>Push notifications in the Theta app:</strong> Expo (USA).
+            </li>
+            <li>
+              <strong>Voice messages in feedback that are to be transcribed:</strong>{" "}
+              syv.ai. They get only the audio of the voice message.
+            </li>
+            <li>
+              <strong>Address search on the map:</strong> Klimadatastyrelsen
+              (Bifrost), a Danish public authority. If you search for an
+              address to put a pin on the map, our server sends what you typed,
+              so they can find the address. They do not get your IP address or
+              learn who you are.
             </li>
             <li>
               <strong>Feedback we pass on to our development tool:</strong>{" "}
@@ -384,10 +402,31 @@ export function PolicyEn({ updated }: { updated: string }) {
 
         <Section title="Cookies">
           <p>
-            Theta uses one cookie: the login cookie <code>_t</code>, which is
-            needed for you to stay logged in. No statistics, advertising or
-            tracking. Some things are stored only in your own browser, e.g.
-            light or dark theme and drafts you have not sent.
+            Theta only uses cookies that are needed for Theta to work, or that
+            remember a choice you have made yourself. No statistics,
+            advertising or tracking.
+          </p>
+          <ul className="list-disc pl-5 space-y-1.5">
+            <li>
+              <code>_t</code>: keeps you logged in. It expires after a year, or
+              when you log out.
+            </li>
+            <li>
+              <code>theta_locale</code>: remembers the language you have
+              chosen. It is kept for a year.
+            </li>
+            <li>
+              <code>_session</code>, <code>_interaction</code> and{" "}
+              <code>_interaction_resume</code>: used only when you log in to a
+              connected app with Theta. <code>_session</code> remembers that you
+              are logged in for 14 days. The other two keep track of the login
+              itself for at most an hour. Each has a <code>.sig</code> cookie
+              beside it, which shows that it has not been changed.
+            </li>
+          </ul>
+          <p>
+            Some things are stored only in your own browser, e.g. light or dark
+            theme and drafts you have not sent.
           </p>
         </Section>
 
