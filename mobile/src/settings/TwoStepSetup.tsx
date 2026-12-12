@@ -8,6 +8,7 @@ import { Alert, BackHandler, Linking, Platform, Pressable, ScrollView, Share, St
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAuthMaybe } from "../auth/AuthProvider";
+import { CodeBoxes } from "../auth/CodeBoxes";
 import { biometry, makePasskey, passkeysAvailable, type Biometry } from "../auth/passkeys";
 import { offerAfterSignIn, offerSettled, TWO_STEP_KEY, useOfferDue, type TwoStep } from "../auth/twoStep";
 import { serverMessage } from "../comments/hooks";
@@ -336,7 +337,7 @@ function ProofStep() {
     patchSetup({ proof: hasPassword ? { currentPassword: password } : { emailCode: code.trim() }, proofError: null });
     nav.push(setup.refusedOn ?? (passkeysAvailable() ? "adgangsnoegle" : "app"));
   };
-  const ready = hasPassword ? password.length > 0 : sent && code.trim().length > 0;
+  const ready = hasPassword ? password.length > 0 : sent && code.length === 6;
 
   return (
     <SetupPage>
@@ -361,19 +362,14 @@ function ProofStep() {
               autoFocus
             />
           ) : (
-            <TextField
+            <CodeBoxes
               value={code}
               onChangeText={(v) => {
-                setCode(v.replace(/\s+/g, ""));
+                setCode(v);
                 if (state.proofError) patchSetup({ proofError: null });
               }}
-              keyboardType="number-pad"
-              textContentType="oneTimeCode"
-              autoComplete="one-time-code"
-              returnKeyType="next"
-              onSubmitEditing={() => ready && next()}
-              accessibilityLabel={ts.proofCode}
-              invalid={!!state.proofError}
+              onSubmit={() => ready && next()}
+              label={ts.proofCode}
               autoFocus
             />
           )}
@@ -557,22 +553,17 @@ function AppStep({ doc }: { doc: TwoStep }) {
           <Numbered n={2}>
             <Text style={[styles.intro, { color: t.text }]}>{tm.appStep2}</Text>
             <View style={styles.field}>
-              <FieldName style={[styles.label, { color: t.text }]}>{tm.codeLabel}</FieldName>
-              <TextField
+              <FieldName style={[styles.label, { color: t.text }]}>{tm.appCodeLabel}</FieldName>
+              <CodeBoxes
                 value={code}
-                onChangeText={(v) => {
-                  const digits = v.replace(/\D/g, "").slice(0, 6);
+                onChangeText={(digits) => {
                   setCode(digits);
                   step.setError(null);
                   if (digits.length === 6) void confirm(digits);
                 }}
-                keyboardType="number-pad"
-                textContentType="oneTimeCode"
-                autoComplete="one-time-code"
-                maxLength={7}
-                editable={!step.busy && !expired}
-                invalid={!!step.error}
-                accessibilityLabel={tm.codeLabel}
+                onSubmit={() => code.length === 6 && void confirm(code)}
+                label={tm.appCodeLabel}
+                disabled={step.busy || expired}
               />
             </View>
             <ErrorLine text={step.error} />

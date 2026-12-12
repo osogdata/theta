@@ -16,13 +16,14 @@ const DA_UNLOCK = { faceId: "Face ID", touchId: "Touch ID", fingerprint: "finger
 const EN_UNLOCK = { faceId: "Face ID", touchId: "Touch ID", fingerprint: "fingerprint" } as const;
 
 const da = {
-  // The two-step card (login) and the step-up sheet: one field for the app's code and a recovery code (decision 9).
+  // The two-step card (login) and the step-up sheet: the app's code in six boxes, a recovery code in a field of its own.
   heading: "Totrinsbekræftelse",
-  codeIntro: "Skriv koden fra din godkendelsesapp eller en af dine reservekoder.",
+  codeIntro: "Skriv koden fra din godkendelsesapp.",
   passkeyIntro: "Brug din adgangsnøgle, eller skriv en af dine reservekoder.",
   noMethodHere: "Din adgangsnøgle kan ikke bruges i denne version af appen. Brug en reservekode, eller opdater appen.",
-  codeLabel: "Kode",
-  codeHint: "Mellemrum og bindestreger er ligegyldige. Seks cifre sendes af sig selv.",
+  appCodeLabel: "Kode fra din app",
+  recoveryLabel: "Reservekode",
+  useAppCode: "Brug koden fra din app",
   recoveryOnlyIntro: "Skriv en af dine reservekoder.",
   recoveryOnlyHint: "Mellemrum og bindestreger er ligegyldige.",
   paste: "Sæt ind",
@@ -168,11 +169,12 @@ const da = {
 
 const en: typeof da = {
   heading: "Two-step verification",
-  codeIntro: "Enter the code from your authenticator app or one of your recovery codes.",
+  codeIntro: "Enter the code from your authenticator app.",
   passkeyIntro: "Use your passkey, or enter one of your recovery codes.",
   noMethodHere: "Your passkey can't be used in this version of the app. Use a recovery code, or update the app.",
-  codeLabel: "Code",
-  codeHint: "Spaces and hyphens don't matter. Six digits are sent by themselves.",
+  appCodeLabel: "Code from your app",
+  recoveryLabel: "Recovery code",
+  useAppCode: "Use the code from your app",
   recoveryOnlyIntro: "Enter one of your recovery codes.",
   recoveryOnlyHint: "Spaces and hyphens don't matter.",
   paste: "Paste",
