@@ -3,12 +3,13 @@ import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/cPost";
 import common from "@/lib/i18n/messages/common";
 import documents from "@/lib/i18n/messages/groupDocuments";
+import bookmarks from "@/lib/i18n/messages/bookmarks";
 
 /**
  * The ⋮ menu on a post: open the post, write to its participants (OSO-1047),
  * edit, hide/show again, pin, share in the group chat (OSO-1634), make public or private (OSO-931), file it in the
  * group's documents (OSO-1255), turn its notifications off or on (OSO-1640),
- * delete, flag. Flagging opens Anmeld
+ * save it to Gemte opslag or take it off, delete, flag. Flagging opens Anmeld
  * (`ContentReport`): a dialog, or on a phone its own page (OSO-1532).
  *
  * EVERY ACTION IS A CAPABILITY, NOT A ROLE. The props were `isAuthor` and
@@ -43,6 +44,8 @@ export function PostActionMenu({
   onMakePrivate,
   notificationsMuted = null,
   onToggleNotifications,
+  bookmarked = null,
+  onToggleBookmark,
   canDelete,
   onDelete,
   canFlag,
@@ -88,6 +91,13 @@ export function PostActionMenu({
    */
   notificationsMuted?: boolean | null;
   onToggleNotifications?: () => void;
+  /**
+   * Whether the viewer has saved the post (`isBookmarked`), which draws "Gem
+   * opslag" / "Fjern fra gemte"; `null` where it cannot be saved (signed out,
+   * or a post in an event's discussion, which the list cannot show).
+   */
+  bookmarked?: boolean | null;
+  onToggleBookmark?: () => void;
   canDelete: boolean;
   onDelete: () => void;
   canFlag: boolean;
@@ -98,6 +108,7 @@ export function PostActionMenu({
   const t = useT(m);
   const tc = useT(common);
   const td = useT(documents);
+  const tb = useT(bookmarks);
   return (
     <ActionMenu
       label={t.postActions(authorName)}
@@ -136,6 +147,9 @@ export function PostActionMenu({
         <ActionMenuItem onSelect={onToggleNotifications}>
           {notificationsMuted ? t.unmuteNotifications : t.muteNotifications}
         </ActionMenuItem>
+      )}
+      {bookmarked !== null && onToggleBookmark && (
+        <ActionMenuItem onSelect={onToggleBookmark}>{bookmarked ? tb.unsave : tb.save}</ActionMenuItem>
       )}
       {canDelete && (
         <ActionMenuItem onSelect={onDelete} destructive>

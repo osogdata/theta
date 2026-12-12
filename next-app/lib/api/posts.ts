@@ -119,6 +119,14 @@ export function unpinPost(postId: number): Promise<Post> {
     .then(dataOf<Post>);
 }
 
+/** "Gem opslag" / "Fjern fra gemte": private, 204 either way, idempotent. */
+export async function setBookmarked(postId: number, on: boolean): Promise<void> {
+  const params = { params: { path: { id: postId } } };
+  await (on ? thetaApi.http.PUT("/posts/{id}/bookmark", params) : thetaApi.http.DELETE("/posts/{id}/bookmark", params)).then(
+    dataOf<null>,
+  );
+}
+
 /**
  * Make a post in a private or Skjult group readable by anyone with its link
  * (OSO-931), or members-only again. Offered on `can.makePublic` /
