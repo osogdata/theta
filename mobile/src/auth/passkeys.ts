@@ -12,8 +12,19 @@ export type PasskeyResult =
   // `detail`: the phone's own words for a failure (iOS/Android), shown only in the dev build.
   | { error: "cancelled" | "none" | "failed" | "unavailable"; detail?: string };
 
-/** This build can make and use passkeys (both functions are in its native module). */
+/**
+ * PASSKEYS ARE OFF IN V1 (Niels, 2026-12-12): two-step is the authenticator
+ * app and recovery codes only. Every passkey offer in the app (the login's
+ * autofill and saved-login sheet, the setup, "Tilføj en adgangsnøgle", the
+ * two-step card) asks `passkeysAvailable` first, so this one line hides them
+ * all. Keep it in step with the backend's `THETA_PASSKEYS` and the web's
+ * `NEXT_PUBLIC_THETA_PASSKEYS`.
+ */
+export const PASSKEYS = false;
+
+/** This build can make and use passkeys (both functions are in its native module), and Theta offers them (`PASSKEYS`). */
 export function passkeysAvailable(): boolean {
+  if (!PASSKEYS) return false;
   if (typeof ThetaCredentials?.createPasskey !== "function" || typeof ThetaCredentials?.getPasskey !== "function") return false;
   return ThetaCredentials.passkeysSupported?.() ?? true;
 }

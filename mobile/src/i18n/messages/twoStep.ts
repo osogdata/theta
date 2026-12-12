@@ -35,7 +35,7 @@ const da = {
   helpHeading: "Andre måder at komme ind på",
   helpIntro: "Har du gemt dine reservekoder, kan du bruge en af dem.",
   mitidHeading: "Har du MitID?",
-  mitidBody: "Er din konto verificeret med MitID, kan du nulstille totrinsbekræftelse med det. Dine adgangsnøgler, din godkendelsesapp og dine reservekoder bliver fjernet, og du bliver logget ud alle andre steder.",
+  mitidBody: "Er din konto verificeret med MitID, kan du nulstille totrinsbekræftelse med det. Din godkendelsesapp og dine reservekoder bliver fjernet, og du bliver logget ud alle andre steder.",
   mitidReset: "Nulstil med MitID",
   mitidResetDone: "Totrinsbekræftelse er nulstillet. Du kan slå den til igen under Indstillinger.",
   contactHeading: "Har du ingen af delene?",
@@ -54,7 +54,7 @@ const da = {
 
   // Indstillinger › Konto › Totrinsbekræftelse.
   settingsHeading: "Totrinsbekræftelse",
-  intro: "Når totrinsbekræftelse er slået til, skal du også bruge en adgangsnøgle eller en kode fra en godkendelsesapp, når du logger ind på en ny enhed. Så er din adgangskode eller en kode fra din mail ikke nok alene.",
+  intro: "Når totrinsbekræftelse er slået til, skal du også bruge en kode fra en godkendelsesapp, når du logger ind. Så er din adgangskode eller en kode fra din mail ikke nok alene.",
   statusOn: "Totrinsbekræftelse er slået til.",
   statusOff: "Totrinsbekræftelse er slået fra.",
   notOpen: "Totrinsbekræftelse kan ikke slås til endnu.",
@@ -182,7 +182,7 @@ const en: typeof da = {
   helpHeading: "Other ways in",
   helpIntro: "If you saved your recovery codes, you can use one of them.",
   mitidHeading: "Do you have MitID?",
-  mitidBody: "If your account is verified with MitID, you can reset two-step verification with it. Your passkeys, authenticator app and recovery codes are removed, and you're signed out everywhere else.",
+  mitidBody: "If your account is verified with MitID, you can reset two-step verification with it. Your authenticator app and recovery codes are removed, and you're signed out everywhere else.",
   mitidReset: "Reset with MitID",
   mitidResetDone: "Two-step verification has been reset. You can turn it on again in Settings.",
   contactHeading: "Have neither?",
@@ -200,7 +200,7 @@ const en: typeof da = {
   updateApp: "Update the app",
 
   settingsHeading: "Two-step verification",
-  intro: "With two-step verification on, you also need a passkey or a code from an authenticator app when you sign in on a new device. Your password or a code from your email is then not enough on its own.",
+  intro: "With two-step verification on, you also need a code from an authenticator app when you sign in. Your password or a code from your email is then not enough on its own.",
   statusOn: "Two-step verification is on.",
   statusOff: "Two-step verification is off.",
   notOpen: "Two-step verification can't be turned on yet.",
