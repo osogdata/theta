@@ -666,6 +666,8 @@ function eventCardOnceSql(idExpr: SQL): SQL {
 
 /**
  * The viewer's active memberships, and the groups they follow, as a CTE.
+ * Not a group the member took out of their feed (`hidden_from_feed`, the
+ * group header's bell); that also moves the token's `group_mark`.
  *
  * Every home-feed query starts here, because it is the only thing that turns
  * "the whole corpus" into "a list of about a dozen group ids" BEFORE any post
@@ -683,6 +685,7 @@ function viewerGroupsCte(viewerId: number): SQL {
       FROM memberships m
      WHERE m.user_id = ${viewerId}
        AND m.status = 'active'
+       AND NOT m.hidden_from_feed
     UNION
     SELECT f.group_id
       FROM group_follows f

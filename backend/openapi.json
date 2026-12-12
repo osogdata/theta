@@ -3051,6 +3051,9 @@
           "isFavourite": {
             "type": "boolean"
           },
+          "hiddenFromFeed": {
+            "type": "boolean"
+          },
           "notifyOnFlags": {
             "type": "boolean"
           },
@@ -6459,6 +6462,9 @@
             "const": true
           },
           "isFavourite": {
+            "type": "boolean"
+          },
+          "hiddenFromFeed": {
             "type": "boolean"
           },
           "showWelcome": {
@@ -39224,7 +39230,7 @@
         }
       },
       "patch": {
-        "summary": "Mine indstillinger for gruppen: favorit, flag-notifikationer, besøgt, velkomsthilsen.",
+        "summary": "Mine indstillinger for gruppen: favorit, i mit feed, flag-notifikationer, besøgt, velkomsthilsen.",
         "description": "Three legacy verbs merge here (§2.14): `PUT …/favourite` (a TOGGLE with no body — two tabs toggling twice left it in whichever state the race decided), `GET …/moderation/notify` and `PUT …/moderation/notify`. ONE conditional UPDATE with `status = 'active'` in the WHERE clause (quirk SG6/S4), so a pending applicant, a banned member and an inherited parent admin with no row of their own all get `404`. `hasVisited: true` is what CLEARS THE UNREAD BADGE — §1.6 forbids a GET with side effects, so the stamp the old by-slug read did on the way past is an explicit act here. `welcomeDismissed: true` closes the group's welcome greeting, which is what turns `Group.viewerMembership.showWelcome` false; there is no verb that opens it again.",
         "requestBody": {
           "required": true,

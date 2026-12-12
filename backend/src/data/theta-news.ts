@@ -13,7 +13,7 @@ import type { DataContext } from "./context.ts";
 /**
  * NYHEDER FRA THETA (OSO-2326): the miniblog's own rows. The posts are
  * ordinary `posts` rows in the hidden `theta_news` system group
- * (drizzle/0205); this is the side table beside them, the per-member card
+ * (drizzle/0209); this is the side table beside them, the per-member card
  * state, and the publisher's reads.
  *
  * Every read of a post here carries `thetaNewsReadable` beside the RLS policy
@@ -26,7 +26,7 @@ export async function thetaNewsGroupId(ctx: DataContext): Promise<number> {
     sql`SELECT app_theta_news_group_id() AS id`,
   );
   const id = rows[0]?.id;
-  if (id == null) throw new Error("the Nyheder fra Theta group is missing (drizzle/0205)");
+  if (id == null) throw new Error("the Nyheder fra Theta group is missing (drizzle/0209)");
   return Number(id);
 }
 

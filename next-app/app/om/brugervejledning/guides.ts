@@ -75,18 +75,10 @@ export const GUIDES: Guide[] = [
     title: "inviteTitle",
     intro: "inviteIntro",
     steps: {
-      web: [
-        { text: "inviteWeb1", shot: "inviter-1" },
-        { text: "inviteWeb2", shot: "inviter-2" },
-        { text: "inviteWeb3", shot: "inviter-3" },
-        { text: "inviteStep4" },
-      ],
-      app: [
-        { text: "inviteApp1", shot: "inviter-1" },
-        { text: "inviteApp2", shot: "inviter-2" },
-        { text: "inviteApp3", shot: "inviter-3" },
-        { text: "inviteStep4" },
-      ],
+      // No pictures until they are taken again: the old ones showed the
+      // Inviter button and its dialog, which went on 2026-12-12.
+      web: [{ text: "inviteWeb1" }, { text: "inviteWeb2" }, { text: "inviteWeb3" }, { text: "inviteStep4" }],
+      app: [{ text: "inviteApp1" }, { text: "inviteApp2" }, { text: "inviteApp3" }, { text: "inviteStep4" }],
     },
     notes: ["inviteNote"],
   },

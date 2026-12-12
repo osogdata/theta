@@ -182,7 +182,7 @@ export const notificationPreferences = pgTable(
     newsEmailOptInAt: ts(),
     /**
      * "Nyheder fra Theta" on push, and the bell row that pairs with it
-     * (OSO-2326, drizzle/0205). THREE states: NULL is "not asked yet", which
+     * (OSO-2326, drizzle/0209). THREE states: NULL is "not asked yet", which
      * counts as no; the first Nyt card a member sees asks. Never mailed.
      */
     pushThetaNews: boolean(),

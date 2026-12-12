@@ -5,7 +5,7 @@ import { posts } from "./posts.ts";
 import { users } from "./users.ts";
 
 /**
- * NYHEDER FRA THETA (OSO-2326, drizzle/0205): what a Nyt post has that a post
+ * NYHEDER FRA THETA (OSO-2326, drizzle/0209): what a Nyt post has that a post
  * does not. The post itself is an ordinary `posts` row in the hidden
  * `theta_news` system group; this is its headline, when it is published, and
  * whether the publisher has pushed it. Read under `theta_news_posts_select`:

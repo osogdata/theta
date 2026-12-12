@@ -166,7 +166,7 @@ export const groups = pgTable(
      * group every groupless event's discussion is filed under: no members,
      * hidden from every reader by `groups_select`. NULL for every real group.
      * OSO-2326: `theta_news` is the one group every "Nyheder fra Theta" post
-     * is filed under, on the same terms (drizzle/0205).
+     * is filed under, on the same terms (drizzle/0209).
      */
     systemRole: text(),
 
@@ -294,6 +294,12 @@ export const memberships = pgTable(
      */
     welcomeDismissedAt: ts(),
     isFavourite: boolean().notNull().default(false),
+    /**
+     * The member took this group out of their home feed (drizzle/0205), from
+     * the group header's bell. The group's own page is unchanged, and so are
+     * its notifications: those are the bell's other switches.
+     */
+    hiddenFromFeed: boolean().notNull().default(false),
     /**
      * Where the member put this group in their side menu, 1 = top (drizzle
      * 0085). NULL until they first reorder, and for a group joined since —

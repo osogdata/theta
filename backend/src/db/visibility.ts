@@ -880,7 +880,7 @@ export function postReadable(
  * and signed out the published root alone, unless it is held.
  *
  * Every Nyt post is filed under the one hidden `theta_news` system group
- * (drizzle/0205), whose members are nobody, so `groupVisible` admits it to
+ * (drizzle/0209), whose members are nobody, so `groupVisible` admits it to
  * nobody and this is the whole rule for it. The RLS twin is
  * `app_theta_news_post_open`, which the `posts_theta_news` policy reads.
  *
