@@ -24,6 +24,7 @@ import { eventPostCard, eventPostCommentCan } from "../events/post-container.ts"
 import { groupPath } from "../groups/path.ts";
 import { groupSummary } from "../groups/serialize.ts";
 import { legacyMediaIds, relocateEmojiHtml } from "../media/relocate.ts";
+import { ownImagesHtml } from "../../lib/own-images.ts";
 import { publicTierSet } from "../media/tier.ts";
 import {
   type Flag,
@@ -318,7 +319,7 @@ export async function assembleModeratedContent(
         // A removed post is the one body-carrying shape that reaches the wire
         // without going through `serializePostCard`, so the emoji `<img>` its
         // author wrote needs the same relocation here (OSO-431).
-        bodyHtml: relocateEmojiHtml(row.bodyHtml),
+        bodyHtml: ownImagesHtml(relocateEmojiHtml(row.bodyHtml)),
         excerpt: excerptFromHtml(row.bodyHtml) ?? "",
         createdAt: row.createdAt.toISOString(),
         deletedAt: row.deletedAt ? row.deletedAt.toISOString() : null,
@@ -577,7 +578,7 @@ function reportedCopy(
   if (flag.snapshotBodyHtml == null) return null;
   const copy = {
     title: flag.snapshotTitle,
-    bodyHtml: relocateEmojiHtml(flag.snapshotBodyHtml),
+    bodyHtml: ownImagesHtml(relocateEmojiHtml(flag.snapshotBodyHtml)),
   };
   if (!row) return { because: "unavailable", ...copy };
   if (row.deletedByAuthor) return { because: "deleted", ...copy };

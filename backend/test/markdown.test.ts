@@ -6,6 +6,8 @@ import {
   htmlMentionsEveryone,
   renderMarkdown,
 } from "../src/lib/markdown.ts";
+import { config } from "../src/config.ts";
+import { renderOption } from "../src/modules/reactions/polls.ts";
 import {
   applyMentionLabels,
   mentionIdsInText,
@@ -116,6 +118,42 @@ describe("markdown rendering", () => {
     expect(html).not.toContain("<img");
     expect(html).not.toContain("<a ");
     expect(html).toContain("se her");
+  });
+});
+
+describe("pictures only from Theta's own media, at write time (OSO-2213)", () => {
+  const own = config().frontendUrl;
+
+  it("keeps a picture on Theta's own media paths, relative or absolute", () => {
+    expect(renderMarkdown("![kort](/uploads/kort.png)")).toContain('<img src="/uploads/kort.png" alt="kort"');
+    expect(renderMarkdown(`![kort](${own}/api/v1/media/9/full)`)).toContain(`<img src="${own}/api/v1/media/9/full"`);
+  });
+
+  it("turns any other picture into a link reading its alt text, or its address", () => {
+    const html = renderMarkdown("se ![kortet](https://andet.example/k.png) og ![](https://andet.example/l.png)");
+    expect(html).not.toContain("<img");
+    expect(html).toContain('<a href="https://andet.example/k.png" rel="nofollow ugc noopener" target="_blank">kortet</a>');
+    expect(html).toContain(">https://andet.example/l.png</a>");
+    // Our own origin, but not a media path.
+    expect(renderMarkdown("![x](/api/v1/me/verifications/1/start)")).toBe(
+      '<p><a href="/api/v1/me/verifications/1/start">x</a></p>',
+    );
+  });
+
+  it("a picture inside a link is its words, inside that link; a data: picture its words", () => {
+    expect(renderMarkdown("[![kortet](https://andet.example/k.png)](https://theta.dk)")).toBe(
+      '<p><a href="https://theta.dk" rel="nofollow ugc noopener" target="_blank">kortet</a></p>',
+    );
+    expect(renderMarkdown("![kortet](data:image/png;base64,AAAA)")).toBe("<p>kortet</p>");
+  });
+
+  it("a poll option keeps only the words: it is drawn inside a button", () => {
+    expect(renderOption("Ja ![kortet](https://andet.example/k.png)")).toBe("Ja kortet");
+  });
+
+  it("keeps a custom emoji", () => {
+    const html = renderMarkdown("god :sol:", { customEmoji: new Map([["sol", "/theta/media/9"]]) });
+    expect(html).toContain('<img src="/theta/media/9" class="theta-emoji"');
   });
 });
 

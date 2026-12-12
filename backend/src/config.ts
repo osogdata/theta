@@ -551,6 +551,28 @@ const schema = z.object({
    * No trailing slash (one is stripped; read `uploadsPublicBase`).
    */
   UPLOADS_PUBLIC_BASE_URL: z.string().default(""),
+  /**
+   * Other origins, comma-separated, that are Theta's and that an OLD body may
+   * name a picture on — the old forum's own address, say (OSO-2213). A body's
+   * `<img>` is shown only from Theta's media paths on `FRONTEND_URL`, on these
+   * origins, or under `UPLOADS_PUBLIC_BASE_URL` (src/lib/own-images.ts). Empty
+   * by default.
+   */
+  OWN_IMAGE_LEGACY_ORIGINS: z
+    .string()
+    .default("")
+    .refine(
+      (v) =>
+        v.split(",").map((s) => s.trim()).filter(Boolean).every((o) => {
+          try {
+            const u = new URL(o);
+            return /^https?:$/.test(u.protocol) && u.origin === o.replace(/\/+$/, "");
+          } catch {
+            return false;
+          }
+        }),
+      "each entry must be an absolute http(s) origin, like https://example.org (no path)",
+    ),
 
   // Uploads: the S3-compatible driver.
   UPLOADS_S3_BUCKET: z.string().default(""),
@@ -994,6 +1016,8 @@ export type Config = z.infer<typeof schema> & {
   rateLimitEnabled: boolean;
   /** `UPLOADS_PUBLIC_BASE_URL` with any trailing slash removed, or null. */
   uploadsPublicBase: string | null;
+  /** `OWN_IMAGE_LEGACY_ORIGINS`, split. */
+  ownImageLegacyOrigins: string[];
   /** The extension allowlist as a lowercased set. */
   uploadsAuthorizedExtensions: ReadonlySet<string>;
   /** The five Bunny Stream settings, or null when `VIDEO_HOST` is `local`. */
@@ -1395,6 +1419,9 @@ export function config(): Config {
     pushEnabled: env.THETA_VAPID_PUBLIC_KEY.length > 0,
     rateLimitEnabled: env.RATE_LIMIT_ENABLED ?? env.NODE_ENV !== "test",
     uploadsPublicBase: trimmed(env.UPLOADS_PUBLIC_BASE_URL)?.replace(/\/+$/, "") ?? null,
+    ownImageLegacyOrigins: env.OWN_IMAGE_LEGACY_ORIGINS.split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
     uploadsAuthorizedExtensions: new Set(
       env.UPLOADS_AUTHORIZED_EXTENSIONS.split("|")
         .map((s) => s.trim().toLowerCase().replace(/^\./, ""))

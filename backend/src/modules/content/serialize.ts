@@ -15,6 +15,7 @@ import { filedKey } from "../../data/documents.ts";
 import { userSummary } from "../users/serialize.ts";
 import { RASTER_EXTENSIONS } from "../../lib/mime.ts";
 import { relocateEmojiBlocks, relocateEmojiHtml, relocateEmojiUrl } from "../media/relocate.ts";
+import { ownImagesBlocks, ownImagesHtml } from "../../lib/own-images.ts";
 import { BODY_FORMAT } from "../../schemas/body-blocks.ts";
 import { bunnyMediaUrl, displayRendition, mediaUrlV1, mediaUrlV1Variant } from "../media/sign-url.ts";
 import { POSTER_VARIANT } from "../media/variants.ts";
@@ -312,7 +313,7 @@ export function serializePoll(
       // on the wire because "id" alongside every other numeric entity id in
       // this contract would read as one.
       digest: option.id,
-      html: option.html,
+      html: ownImagesHtml(option.html, { words: true }),
       voteCount: row.resultsVisible ? option.votes : null,
       // Already empty wherever the viewer may not see the ballot — the
       // repository applied `pollVotersVisibleTo` and never read the rows. No
@@ -524,9 +525,9 @@ export function serializePostComment(
     // A `:shortcode:` custom emoji was expanded at write time and the stored
     // `<img>` carries the internal `/theta/media` address; it is rebuilt on
     // the v1 builder here, exactly as the reaction below is (OSO-431).
-    bodyHtml: relocateEmojiHtml(row.bodyHtml),
+    bodyHtml: ownImagesHtml(relocateEmojiHtml(row.bodyHtml)),
     bodyFormat: BODY_FORMAT,
-    bodyBlocks: relocateEmojiBlocks(row.bodyBlocks),
+    bodyBlocks: ownImagesBlocks(relocateEmojiBlocks(row.bodyBlocks)),
     dismissedLinkPreviewUrl: row.dismissedLinkPreviewUrl,
     attachments: extras.attachments.map((a) =>
       contentAttachment(a, extras, groupId),
@@ -673,9 +674,9 @@ export function serializePostCard(
     title: row.title,
     // See `serializePostComment`: the emoji `<img>` written at compose time
     // names an upload row, and the address it names is not served (OSO-431).
-    bodyHtml: relocateEmojiHtml(row.bodyHtml),
+    bodyHtml: ownImagesHtml(relocateEmojiHtml(row.bodyHtml)),
     bodyFormat: BODY_FORMAT,
-    bodyBlocks: relocateEmojiBlocks(row.bodyBlocks),
+    bodyBlocks: ownImagesBlocks(relocateEmojiBlocks(row.bodyBlocks)),
     // `null` for an empty body; the contract says a string, and "" is the
     // honest rendering of "there is no text" for a picture-only post.
     excerpt: excerptFromHtml(row.bodyHtml) ?? "",
