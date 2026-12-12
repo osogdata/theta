@@ -70,6 +70,8 @@ export const OPEN_TO_UNVERIFIED: readonly string[] = [
   "DELETE /events/:id/mute",
   "PUT /posts/:id/mute",
   "DELETE /posts/:id/mute",
+  "PUT /posts/:id/bookmark",
+  "DELETE /posts/:id/bookmark",
   "PATCH /notifications/:id/mute-options",
   "DELETE /groups/:ref/membership",
   "DELETE /groups/:ref/follow",
