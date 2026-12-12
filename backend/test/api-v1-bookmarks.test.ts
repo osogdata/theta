@@ -139,12 +139,13 @@ describe("PUT / DELETE /posts/{id}/bookmark", () => {
     await admin`UPDATE posts SET hidden_at = now() WHERE id = ${held}`;
     expect((await save(held, author)).statusCode).toBe(404);
 
-    const shared = await createPost({ groupId: closed.id, authorId: author.id, bodyRaw: "delt" });
-    await admin`UPDATE groups SET allow_public_posts = true WHERE id = ${closed.id}`;
+    // A group of its own, so the setting cannot leak into later tests.
+    const sharing = await createGroup({ privacyLevel: "private_group", name: uniq("Deler") });
+    await admin`UPDATE groups SET allow_public_posts = true WHERE id = ${sharing.id}`;
+    const shared = await createPost({ groupId: sharing.id, authorId: author.id, bodyRaw: "delt" });
     await admin`UPDATE posts SET is_public = true WHERE id = ${shared}`;
     expect((await call("GET", `/posts/${shared}`, stranger)).statusCode).toBe(200);
     expect((await save(shared, stranger)).statusCode).toBe(404);
-    await admin`UPDATE groups SET allow_public_posts = false WHERE id = ${closed.id}`;
   });
 
   it("DELETE answers 204 for any id, touching only the caller's own row", async () => {

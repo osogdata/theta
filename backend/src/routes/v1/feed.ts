@@ -324,7 +324,7 @@ export async function feedRoutes(app: FastifyInstance): Promise<void> {
           viewersForGroups(access, request.viewer.id),
         );
         const entries: FeedEntry[] = saved.entries.map((entry, index) => ({
-          sortedAt: savedAt(entry.key, entry.row.feedAt),
+          sortedAt: sortedAtFor("newest", entry.key, entry.row.feedAt),
           post: cards[index]!,
         }));
         return { entries, hasMore: saved.hasMore, fingerprint, last: saved.last };
@@ -367,10 +367,4 @@ function sortedAtFor(sort: FeedSort, key: string, feedAt: Date): string {
   if (sort === "popular" || key === "") return feedAt.toISOString();
   const at = new Date(key);
   return Number.isNaN(at.getTime()) ? feedAt.toISOString() : at.toISOString();
-}
-
-/** `FeedEntry.sortedAt` on "Gemte opslag": when it was saved, never a throw. */
-function savedAt(key: string, fallback: Date): string {
-  const at = new Date(key);
-  return Number.isNaN(at.getTime()) ? fallback.toISOString() : at.toISOString();
 }
