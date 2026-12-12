@@ -12,6 +12,7 @@ import { installErrorHandler } from "./http/errors.ts";
 import { installPasswordWork } from "./auth/password-work.ts";
 import { installLocale } from "./http/locale.ts";
 import { installNulByteGuard } from "./http/nul.ts";
+import { installSurrogateRepair } from "./http/surrogates.ts";
 import { installOpenapi } from "./http/openapi.ts";
 import { installRateLimit } from "./http/rate-limit.ts";
 import { installRequestLog } from "./http/request-log.ts";
@@ -228,6 +229,7 @@ export async function buildServer(opts: { logStream?: NodeJS.WritableStream } = 
   installErrorHandler(app);
   await installRateLimit(app);
   installNulByteGuard(app);
+  installSurrogateRepair(app);
 
   /**
    * THE KUBELET'S PROBE: is this PROCESS alive and answering? Nothing else.

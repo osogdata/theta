@@ -23,6 +23,7 @@
  * identity, which the check script asserts.
  */
 import type { Mention } from "../comments/mentions";
+import type { Block, Inline as BlockInline } from "../post/types";
 
 /**
  * What a body field holds (src/compose/RichField.tsx). The markdown field's
@@ -65,19 +66,7 @@ function needsBoundary(acc: string): boolean {
 /** The stored markdown as the editor's HTML; `labels` names the tokens' people (id -> name). Empty text is "", so the placeholder shows. */
 export function markdownToHtml(md: string, labels: ReadonlyMap<string, string>): string {
   if (md === "") return "";
-  const source = md.split("\n");
-  const lines: Line[] = [];
-  for (const line of source) {
-    const prev = lines[lines.length - 1];
-    lines.push(readLine(line, labels, prev?.kind === "ol" ? prev.n + 1 : 1));
-  }
-  // A line straight after an item continues that item on the page (markdown's
-  // lazy continuation), which an editor paragraph cannot show: the run of
-  // items before it stays text. Bottom up, so the whole run goes.
-  for (let i = lines.length - 2; i >= 0; i--) {
-    const kind = lines[i].kind;
-    if ((kind === "ul" || kind === "ol") && lines[i + 1].kind === "p") lines[i] = asText(source[i], labels);
-  }
+  const lines = readLines(md, labels);
   let html = "";
   let open: "ul" | "ol" | null = null;
   for (const l of lines) {
@@ -92,6 +81,76 @@ export function markdownToHtml(md: string, labels: ReadonlyMap<string, string>):
   }
   if (open) html += `</${open}>`;
   return `<html>${html}</html>`;
+}
+
+/** The markdown's lines as the editor reads them. */
+function readLines(md: string, labels: ReadonlyMap<string, string>): Line[] {
+  const source = md.split("\n");
+  const lines: Line[] = [];
+  for (const line of source) {
+    const prev = lines[lines.length - 1];
+    lines.push(readLine(line, labels, prev?.kind === "ol" ? prev.n + 1 : 1));
+  }
+  // A line straight after an item continues that item on the page (markdown's
+  // lazy continuation), which an editor paragraph cannot show: the run of
+  // items before it stays text. Bottom up, so the whole run goes.
+  for (let i = lines.length - 2; i >= 0; i--) {
+    const kind = lines[i].kind;
+    if ((kind === "ul" || kind === "ol") && lines[i + 1].kind === "p") lines[i] = asText(source[i], labels);
+  }
+  return lines;
+}
+
+// ---------------------------------------------------------------- markdown -> blocks
+
+/**
+ * THE STORED MARKDOWN AS THE SERVER'S BLOCKS (`bodyBlocks`), for a comment
+ * being sent: drawn formatted at once, not as the characters typed until the
+ * server's row lands (2026-12-08). The server's renderer has `breaks: true`, so
+ * lines in a row are one paragraph with breaks and an empty line ends it.
+ * What the editor cannot hold stays text, as `markdownToHtml` keeps it.
+ */
+export function markdownToBlocks(md: string, labels: ReadonlyMap<string, string>): Block[] {
+  if (md === "") return [];
+  const blocks: Block[] = [];
+  let paragraph: BlockInline[] | null = null;
+  let list: Extract<Block, { type: "list" }> | null = null;
+  for (const l of readLines(md, labels)) {
+    if (l.kind === "p") {
+      list = null;
+      if (paragraph) paragraph.push({ type: "break" }, ...inlineBlocks(l.c));
+      else {
+        paragraph = inlineBlocks(l.c);
+        blocks.push({ type: "paragraph", content: paragraph });
+      }
+      continue;
+    }
+    paragraph = null;
+    if (l.kind === "empty") {
+      list = null;
+    } else if (l.kind === "h") {
+      list = null;
+      blocks.push({ type: "heading", level: l.level, content: inlineBlocks(l.c) });
+    } else {
+      const ordered = l.kind === "ol";
+      if (!list || list.ordered !== ordered) {
+        list = ordered ? { type: "list", ordered, start: l.kind === "ol" ? l.n : 1, items: [] } : { type: "list", ordered, items: [] };
+        blocks.push(list);
+      }
+      list.items.push([{ type: "paragraph", content: inlineBlocks(l.c) }]);
+    }
+  }
+  return blocks;
+}
+
+function inlineBlocks(c: Inline[]): BlockInline[] {
+  return c.flatMap((n): BlockInline[] => {
+    if (n.t === "text") return [{ type: "text", text: n.s }];
+    if (n.t === "mention") return [{ type: "mention", userId: n.m.id === "alle" ? null : (Number(n.m.id) as Extract<BlockInline, { type: "mention" }>["userId"]), name: n.m.name }];
+    if (n.t === "a") return [{ type: "link", href: n.href, content: [{ type: "text", text: n.label }] }];
+    if (n.t === "span") return inlineBlocks(n.c);
+    return [{ type: n.t === "b" ? "strong" : n.t === "i" ? "em" : "underline", content: inlineBlocks(n.c) }];
+  });
 }
 
 /** One line: a heading, an item (an ordered one only numbered `expect`, as the editor will number it), or a paragraph. */

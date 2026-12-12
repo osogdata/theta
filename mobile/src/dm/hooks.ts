@@ -568,9 +568,24 @@ export function useThread(conversationId: number, focused: boolean, around?: num
     void load();
   }, [load]);
 
-  const replaceMessage = useCallback((m: Message) => {
-    setState((s) => ({ ...s, messages: merge(s.messages, [m]) }));
+  /**
+   * A write of the reader's own (a send, an edit, a deletion) drops the poll in
+   * flight: it read the thread before the write, and landing after it, it
+   * would take a sent message out as deleted, put the words from before an
+   * edit back, or bring a deleted message back, until the next poll put it
+   * right (2026-12-08). The next poll reads again on the window's token.
+   */
+  const dropPollInFlight = useCallback(() => {
+    pollSeq.current++;
   }, []);
+
+  const replaceMessage = useCallback(
+    (m: Message) => {
+      dropPollInFlight();
+      setState((s) => ({ ...s, messages: merge(s.messages, [m]) }));
+    },
+    [dropPollInFlight],
+  );
 
   const setReactions = useCallback((messageId: number, reactions: MessageReaction[]) => {
     setState((s) => ({ ...s, messages: s.messages.map((m) => (m.id === messageId ? { ...m, reactions } : m)) }));
@@ -650,20 +665,22 @@ export function useThread(conversationId: number, focused: boolean, around?: num
         replaceMessage(message);
       }
     },
-    [api, replaceMessage, qc],
+    [api, replaceMessage, dropPollInFlight, qc],
   );
 
   const remove = useCallback(
     async (message: Message) => {
+      dropPollInFlight();
       setState((s) => ({ ...s, messages: s.messages.filter((m) => m.id !== message.id) }));
       try {
         await api.remove(message.id);
+        dropPollInFlight();
         void qc.invalidateQueries({ queryKey: MESSAGE_SEARCH_KEY });
       } catch {
         replaceMessage(message);
       }
     },
-    [api, replaceMessage, qc],
+    [api, replaceMessage, dropPollInFlight, qc],
   );
 
   return { ...state, messages, pending, loadOlder, loadNewer, toNewest, send, retry, discard, toggleReaction, edit, remove, reload: load };

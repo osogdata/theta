@@ -27,7 +27,7 @@ import { Avatar } from "./ui/Avatar";
 import { OrganisationAvatarCorner } from "./OrganisationBadge";
 import { OverlayScrollArea, PANEL_INSET } from "./ui/OverlayScrollArea";
 import { DropdownHeader } from "./ui/DropdownHeader";
-import { HEADER_ICON_NOT_READY_CLASS, headerAvatarButtonClass, headerAvatarRingClass, headerIconClass } from "./ui/headerIcon";
+import { HEADER_ICON_BUTTON, HEADER_ICON_NOT_READY_CLASS, HEADER_ICON_PLACEHOLDER, headerAvatarButtonClass, headerAvatarRingClass, headerIconClass } from "./ui/headerIcon";
 import { ADMIN_PATH, BellIcon, BulbIcon, FAQ_GLYPH, INVITE_PATHS, MenuIcon, SearchIcon, MessagesIcon } from "./HeaderIcons";
 import { useShownPathname } from "./NavigationPendingContext";
 import { NOT_READY_CLASS, READY_IN_CLASS, READY_TRANSITION_CLASS } from "./ui/notReady";
@@ -98,6 +98,91 @@ function MenuRowIcon({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * THE FEEDBACK PILL (Figma "New header", 2026-12-09): the bulb with its word,
+ * on the icons' muted fill. 36px tall with 12px text in the header, as tall as
+ * the search field; floating on a phone it is 40px with 14px text and a
+ * shadow, so it reads as lifted off the page beneath it.
+ */
+const FEEDBACK_PILL = "flex shrink-0 items-center justify-center gap-1 h-9 px-2 rounded-full text-xs font-medium [&>svg]:size-4";
+const FEEDBACK_PILL_FLOATING =
+  "flex items-center justify-center gap-1 h-10 px-3 rounded-full text-sm font-medium [&>svg]:size-4 shadow-[0_2px_3px_rgb(0_0_0/0.3),0_6px_10px_4px_rgb(0_0_0/0.15)] forced-colors:border forced-colors:border-[color:ButtonText]";
+
+/**
+ * FEEDBACK'S MENU OF TWO: Ofte stillede spørgsmål, the answers to what is
+ * written most often, first, so they are seen before Giv feedback (the dialog) writes
+ * the same once more. In the header on a computer; `floating` on a phone,
+ * where it opens upwards from the bottom of the screen.
+ */
+function FeedbackMenu({
+  floating = false,
+  className,
+  "data-floating-feedback": floatingMarker,
+}: {
+  floating?: boolean;
+  className?: string;
+  /** Marks the phone's floating one, so the page leaves room for it (globals.css). */
+  "data-floating-feedback"?: boolean;
+}) {
+  const tff = useT(feedbackFaqMessages);
+  const { openFeedback } = useFeedback();
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const ref = useDismissable<HTMLDivElement>(open, () => setOpen(false), { returnFocus: buttonRef });
+  const menuId = floating ? "feedbackmenu-flydende" : "feedbackmenu";
+  return (
+    <div className={cn("relative", className)} ref={ref} data-floating-feedback={floatingMarker || undefined}>
+      <button
+        type="button"
+        ref={buttonRef}
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+        className={cn(floating ? FEEDBACK_PILL_FLOATING : FEEDBACK_PILL, headerIconClass(open))}
+      >
+        <BulbIcon />
+        {tff.menu}
+      </button>
+      {open && (
+        <div
+          id={menuId}
+          role="group"
+          aria-label={tff.menu}
+          className={cn(
+            "absolute right-0 w-max max-w-[min(20rem,calc(100vw-6rem))] bg-surface rounded-xl border border-border shadow-lg overflow-hidden z-50",
+            floating ? "bottom-full mb-2" : "top-full mt-1",
+          )}
+        >
+          <Link
+            href={FEEDBACK_FAQ_PATH}
+            onClick={() => setOpen(false)}
+            aria-current={pathname === FEEDBACK_FAQ_PATH ? "page" : undefined}
+            className={MENU_ROW}
+          >
+            <MenuRowIcon>{FAQ_GLYPH}</MenuRowIcon>
+            {tff.title}
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              openFeedback();
+            }}
+            className={`w-full text-left ${MENU_ROW}`}
+          >
+            <MenuRowIcon>
+              <path d="M12 5v14M5 12h14" />
+            </MenuRowIcon>
+            {tff.add}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** How long the drawer stays on screen sliding out — `.animate-slide-out-left`. */
 const DRAWER_EXIT_MS = 200;
 
@@ -153,12 +238,6 @@ export function SiteHeader() {
   const avatarButtonRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useDismissable<HTMLDivElement>(dropdownOpen, () => setDropdownOpen(false), {
     returnFocus: avatarButtonRef,
-  });
-
-  const [bulbOpen, setBulbOpen] = useState(false);
-  const bulbButtonRef = useRef<HTMLButtonElement>(null);
-  const bulbRef = useDismissable<HTMLDivElement>(bulbOpen, () => setBulbOpen(false), {
-    returnFocus: bulbButtonRef,
   });
 
   const [notifOpen, setNotifOpen] = useState(false);
@@ -267,7 +346,7 @@ export function SiteHeader() {
 
   const logout = useLogout();
   const { data: me } = useMe();
-  const { openFeedback, feedbackAvailable } = useFeedback();
+  const { feedbackAvailable } = useFeedback();
   const tff = useT(feedbackFaqMessages);
   const tSearch = useT(searchMessages);
   const ti = useT(inviterMessages);
@@ -503,7 +582,7 @@ export function SiteHeader() {
         >
           {/* The field is this row, so a "Søg i …" pill sits inside it, in
               front of what the reader types; the row shows the focus. */}
-          <div className="flex items-center gap-1.5 pl-3 pr-1 rounded-full bg-muted border border-transparent has-[:focus-visible]:border-violet-300 dark:has-[:focus-visible]:border-violet-600 has-[:focus-visible]:bg-surface transition-colors">
+          <div className="flex items-center gap-1.5 h-9 pl-3 pr-1 rounded-full bg-muted border border-transparent has-[:focus-visible]:border-violet-300 dark:has-[:focus-visible]:border-violet-600 has-[:focus-visible]:bg-surface transition-colors">
             <svg
               className="shrink-0 text-subtle-foreground"
               width="16"
@@ -536,7 +615,7 @@ export function SiteHeader() {
               aria-expanded={searchOpen}
               aria-controls={searchOpen ? "soegeforslag" : undefined}
               aria-activedescendant={searchOpen && activeIndex >= 0 ? optionId(activeIndex) : undefined}
-              className="flex-1 min-w-0 h-auto px-1 py-2 text-sm text-ellipsis bg-transparent dark:text-gray-100 border-0 focus-visible:ring-0 focus:outline-none"
+              className="flex-1 min-w-0 h-auto px-1 py-2 text-xs font-medium text-ellipsis bg-transparent dark:text-gray-100 border-0 focus-visible:ring-0 focus:outline-none"
             />
           </div>
           {searchOpen && (
@@ -599,9 +678,10 @@ export function SiteHeader() {
 
         {/* The live icons replace the dimmed placeholders below as different
             elements, so they fade up from the placeholders' 40% instead. */}
-        {/* Five 40px icons since Giv feedback joined them: on a 320px phone they
-            stand edge to edge, so the last one is not cut off. */}
-        <div className={`flex items-center gap-1 max-[359px]:gap-0 sm:gap-3 shrink-0 ml-auto ${isLoading ? "" : READY_IN_CLASS}`}>
+        {/* 36px circles 10px apart (Figma "New header", 2026-12-09). On a
+            phone Feedback floats at the bottom instead (`FeedbackMenu`), so
+            four fit a 320px screen with room to spare. */}
+        <div className={`flex items-center gap-2.5 shrink-0 ml-auto ${isLoading ? "" : READY_IN_CLASS}`}>
           {isLoading ? (
             /* THE HEADER AS IT WILL BE, WHILE THE SESSION LOADS. Every icon
                in its final box — same element, padding and visibility classes
@@ -609,34 +689,35 @@ export function SiteHeader() {
                profile picture is a grey pulsing circle. Not interactive, and
                hidden from screen readers: there is nothing to press yet. */
             <>
-              <span aria-hidden className={`lg:hidden p-2.5 rounded-lg ${HEADER_ICON_NOT_READY_CLASS}`}>
+              <span aria-hidden className={`lg:hidden ${HEADER_ICON_BUTTON} ${HEADER_ICON_PLACEHOLDER}`}>
                 <SearchIcon />
               </span>
-              <span aria-hidden className={`lg:hidden native:hidden relative p-2.5 rounded-lg ${HEADER_ICON_NOT_READY_CLASS}`}>
+              <span aria-hidden className={`lg:hidden native:hidden ${HEADER_ICON_BUTTON} ${HEADER_ICON_PLACEHOLDER}`}>
                 <MessagesIcon />
               </span>
+              <span aria-hidden className={`hidden lg:flex native:hidden ${FEEDBACK_PILL} ${HEADER_ICON_PLACEHOLDER}`}>
+                <BulbIcon />
+                {tff.menu}
+              </span>
               <div aria-hidden className="hidden lg:block native:hidden relative">
-                <span className={`relative flex p-2 rounded-lg ${HEADER_ICON_NOT_READY_CLASS}`}>
+                <span className={`${HEADER_ICON_BUTTON} ${HEADER_ICON_PLACEHOLDER}`}>
                   <MessagesIcon />
                 </span>
               </div>
-              <span aria-hidden className={`lg:hidden native:hidden relative p-2.5 rounded-lg ${HEADER_ICON_NOT_READY_CLASS}`}>
+              <span aria-hidden className={`lg:hidden native:hidden ${HEADER_ICON_BUTTON} ${HEADER_ICON_PLACEHOLDER}`}>
                 <BellIcon />
               </span>
               <div aria-hidden className="hidden lg:block native:hidden relative">
-                <span className={`relative flex p-2 rounded-lg ${HEADER_ICON_NOT_READY_CLASS}`}>
+                <span className={`${HEADER_ICON_BUTTON} ${HEADER_ICON_PLACEHOLDER}`}>
                   <BellIcon />
                 </span>
               </div>
-              <span aria-hidden className={`flex native:hidden p-2.5 lg:p-2 rounded-lg ${HEADER_ICON_NOT_READY_CLASS}`}>
-                <BulbIcon />
-              </span>
               {/* The face's button, not ready: the same grey as the dimmed
                   icons beside it — their colour (`text-muted-foreground`) as a
                   fill, at their 40%. High contrast would drop the fill, so
                   there it is drawn in GrayText, the icons' "disabled" colour. */}
-              <span aria-hidden className={`native:hidden rounded-full p-1 ${NOT_READY_CLASS}`}>
-                <span className="block w-8 h-8 rounded-full bg-muted-foreground forced-color-adjust-none forced-colors:bg-[color:GrayText]" />
+              <span aria-hidden className={`native:hidden rounded-full ${NOT_READY_CLASS}`}>
+                <span className="block w-9 h-9 rounded-full bg-muted-foreground forced-color-adjust-none forced-colors:bg-[color:GrayText]" />
               </span>
             </>
           ) : user ? (
@@ -644,7 +725,7 @@ export function SiteHeader() {
             <Link
               href={searchScope ? `/soeg?gruppe=${searchScope.id}` : "/soeg"}
               aria-current={pathname === "/soeg" ? "page" : undefined}
-              className={`lg:hidden p-2.5 ${headerIconClass(pathname === "/soeg")} rounded-lg`}
+              className={`lg:hidden ${HEADER_ICON_BUTTON} ${headerIconClass(pathname === "/soeg")}`}
               title={searchScope ? tSearch.scopedTo(searchScope.name) : tc.search}
             >
               <SearchIcon />
@@ -653,7 +734,7 @@ export function SiteHeader() {
             <Link
               href="/beskeder"
               aria-current={pathname.startsWith("/beskeder") ? "page" : undefined}
-              className={`lg:hidden native:hidden relative p-2.5 ${headerIconClass(pathname.startsWith("/beskeder"))} rounded-lg`}
+              className={`lg:hidden native:hidden ${HEADER_ICON_BUTTON} ${headerIconClass(pathname.startsWith("/beskeder"))}`}
               title={t.messages}
               aria-label={messagesLabel}
             >
@@ -661,13 +742,17 @@ export function SiteHeader() {
               <DmBadge count={unreadMessages} className="absolute -top-0.5 -right-0.5" />
             </Link>
 
+            {/* FEEDBACK: a labelled pill first in the row on a computer; on a
+                phone it floats at the bottom right instead (below). */}
+            {feedbackAvailable && <FeedbackMenu className="hidden lg:block native:hidden" />}
+
             <MessagesDropdown unreadMessages={unreadMessages} label={messagesLabel} />
 
             {/* Notification bell — mobile: link, desktop: dropdown */}
             <Link
               href="/notifikationer"
               aria-current={pathname === "/notifikationer" ? "page" : undefined}
-              className={`lg:hidden native:hidden relative p-2.5 ${headerIconClass(pathname === "/notifikationer")} rounded-lg`}
+              className={`lg:hidden native:hidden ${HEADER_ICON_BUTTON} ${headerIconClass(pathname === "/notifikationer")}`}
               title={t.notifications}
               aria-label={notificationsLabel}
             >
@@ -680,7 +765,7 @@ export function SiteHeader() {
                 ref={bellButtonRef}
                 onClick={() => setNotifOpen((prev) => !prev)}
                 aria-expanded={notifOpen}
-                className={`relative p-2 ${headerIconClass(notifOpen)} rounded-lg`}
+                className={`${HEADER_ICON_BUTTON} ${headerIconClass(notifOpen)}`}
                 title={t.notifications}
                 aria-label={notificationsLabel}
               >
@@ -805,54 +890,6 @@ export function SiteHeader() {
               )}
             </div>
 
-            {/* FEEDBACK: the bulb beside the bell, on every page and at every
-                width. A menu of two: Ofte stillede spørgsmål, the answers to what is
-                written most often, first, so they are seen before Giv feedback
-                (the feedback dialog) writes the same once more. */}
-            {feedbackAvailable && (
-              <div className="relative native:hidden" ref={bulbRef}>
-                <button
-                  type="button"
-                  ref={bulbButtonRef}
-                  onClick={() => setBulbOpen((open) => !open)}
-                  aria-label={tff.menu}
-                  title={tff.menu}
-                  aria-haspopup="menu"
-                  aria-expanded={bulbOpen}
-                  aria-controls="feedbackmenu"
-                  className={`flex p-2.5 lg:p-2 ${headerIconClass(bulbOpen)} rounded-lg`}
-                >
-                  <BulbIcon />
-                </button>
-                {bulbOpen && (
-                  <div id="feedbackmenu" role="group" aria-label={tff.menu} className="absolute right-0 top-full mt-1 w-max max-w-[min(20rem,calc(100vw-6rem))] bg-surface rounded-xl border border-border shadow-lg overflow-hidden z-50">
-                    <Link
-                      href={FEEDBACK_FAQ_PATH}
-                      onClick={() => setBulbOpen(false)}
-                      aria-current={pathname === FEEDBACK_FAQ_PATH ? "page" : undefined}
-                      className={MENU_ROW}
-                    >
-                      <MenuRowIcon>{FAQ_GLYPH}</MenuRowIcon>
-                      {tff.title}
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBulbOpen(false);
-                        openFeedback();
-                      }}
-                      className={`w-full text-left ${MENU_ROW}`}
-                    >
-                      <MenuRowIcon>
-                        <path d="M12 5v14M5 12h14" />
-                      </MenuRowIcon>
-                      {tff.add}
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
             {/* Inside the app the dock's last tab is the avatar, so this one
                 goes; what only its menu offered moves to the drawer's "Konto"
                 section below (OSO-747). */}
@@ -869,7 +906,7 @@ export function SiteHeader() {
                 <Avatar
                   url={resolvedAvatar}
                   name={user.name || user.username}
-                  size="sm"
+                  size="header"
                 />
                 {user.isOrganisation && <OrganisationAvatarCorner />}
               </span>
@@ -900,7 +937,7 @@ export function SiteHeader() {
                   <Avatar
                     url={resolvedAvatar}
                     name={user.name || user.username}
-                    size="sm"
+                    size="header"
                   />
                   {user.isOrganisation && <OrganisationAvatarCorner />}
                 </span>
@@ -988,6 +1025,16 @@ export function SiteHeader() {
         </div>
       </div>
     </header>
+
+    {/* FEEDBACK ON A PHONE: floating at the bottom right, over the page, where
+        the header had no room for its label. Outside the header, which slides
+        away on scroll (a transform would carry a fixed child with it).
+        It steps aside for a page's own bar at the bottom, marked
+        `data-bottom-bar` (a conversation's message field, Gem ændringer, the
+        event sign-up bar …), whose buttons sit right where it floats. */}
+    {user && feedbackAvailable && (
+      <FeedbackMenu floating data-floating-feedback className="[body:has([data-bottom-bar])_&]:hidden lg:hidden native:hidden fixed right-5 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-40" />
+    )}
 
     {drawer.mounted && (
       <>

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { OverlayScrollArea } from "@/components/ui/OverlayScrollArea";
 import { DropdownHeader } from "@/components/ui/DropdownHeader";
-import { headerIconClass } from "@/components/ui/headerIcon";
+import { HEADER_ICON_BUTTON, headerIconClass } from "@/components/ui/headerIcon";
 import { MessagesIcon, SearchIcon } from "@/components/HeaderIcons";
 import { Input } from "@/components/ui/Input";
 import { TimeAgo } from "@/components/TimeAgo";
@@ -58,7 +58,7 @@ export function MessagesDropdown({ unreadMessages, label }: { unreadMessages: nu
         ref={triggerRef}
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        className={`relative p-2 ${headerIconClass(open)} rounded-lg`}
+        className={`${HEADER_ICON_BUTTON} ${headerIconClass(open)}`}
         title={t.messages}
         aria-label={label}
       >

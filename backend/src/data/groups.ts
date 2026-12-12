@@ -929,12 +929,15 @@ export interface NewGroup {
 
 /**
  * How many groups `userId` created since `since`, split by whether the lists
- * show them: `listed` (public and private, sub-groups too) and `hidden`
- * (Skjult, `secret_group`). Groups keep no creator column; `createGroup`
+ * show them: `listed` (public and private: top-level, or an `open`
+ * sub-group) and `hidden` (Skjult, or a members-only sub-group that only the
+ * parent's members see). Groups keep no creator column; `createGroup`
  * writes the creator's admin membership in the same transaction, so its
  * `created_at` (`now()`, fixed per transaction) is exactly the group's.
  * Feeds the per-day caps on `POST /groups`.
  */
+const listedGroup = sql`${groups.privacyLevel} <> 'secret_group' and (${groups.parentId} is null or ${groups.audience} = 'open')`;
+
 export async function countGroupsCreatedSince(
   ctx: DataContext,
   userId: number,
@@ -942,8 +945,9 @@ export async function countGroupsCreatedSince(
 ): Promise<{ listed: number; hidden: number }> {
   const rows = await ctx.tx
     .select({
-      listed: sql<number>`count(*) filter (where ${groups.privacyLevel} <> 'secret_group')::int`,
-      hidden: sql<number>`count(*) filter (where ${groups.privacyLevel} = 'secret_group')::int`,
+      // `isListed` in routes/v1/groups.ts: a members-only sub-group is not in the lists.
+      listed: sql<number>`count(*) filter (where ${listedGroup})::int`,
+      hidden: sql<number>`count(*) filter (where not (${listedGroup}))::int`,
     })
     .from(memberships)
     .innerJoin(groups, eq(groups.id, memberships.groupId))

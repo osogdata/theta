@@ -108,13 +108,97 @@ function isSafariEmptyRanges(event: ErrorEvent): boolean {
 }
 
 /**
+ * RULE 4: a global that an in-app browser injects, and we never define.
+ *
+ * Firefox for iOS injects `window.__firefox__` (reader mode, YouTube quality),
+ * iOS in-app browsers post to `window.webkit.messageHandlers`, and a few others
+ * bring their own bridge object. When the browser tears the object down while
+ * its own script still runs, the throw lands in our page. None of these names
+ * occurs in our source (2026-12-12: about 1,700 events a week, mostly
+ * `__firefox__`; THETA-APP-13/14/2G/2H/2V/2X/22/34 and their kin).
+ *
+ * IF WE EVER USE ONE OF THESE GLOBALS OURSELVES, take it out of this list.
+ */
+const INJECTED_GLOBALS = [
+  /\b__firefox__\b/,
+  /\bwindow\.webkit\.messageHandlers\b/,
+  /\bSCDynimacBridge\b/,
+  /\b__\d+_Friendly\./,
+];
+
+function isInjectedGlobal(event: ErrorEvent): boolean {
+  return (event.exception?.values ?? []).some((value) =>
+    INJECTED_GLOBALS.some((pattern) => pattern.test(value.value ?? "")),
+  );
+}
+
+/**
+ * RULE 5: thrown inside a browser extension's script.
+ *
+ * Extensions run content scripts in our page, and their errors carry their own
+ * script as the frame that threw: MetaMask's `scripts/inpage.js`
+ * (THETA-APP-3A), an extension's `executors/<n>.js` reading `M_ID` (THETA-APP-
+ * 2J/68, about 3,900 events a week), `assets/js/ff-content.js` and `page.js`.
+ * Our own code is only ever served from `/_next/`.
+ *
+ * ONLY THE FRAME THAT THREW COUNTS, not any frame: extensions wrap `fetch` and
+ * event listeners, so their scripts also turn up in the middle of stacks whose
+ * error is ours. Sentry's own wrapper frames (not in app) are skipped.
+ */
+const EXTENSION_SCRIPT = new RegExp(
+  [
+    "^(chrome|moz|safari|safari-web)-extension://",
+    "^app:///scripts/inpage\\.js$",
+    "^app:///executors/\\d+\\.js$",
+    "^app:///assets/js/ff-content\\.js$",
+    "^app:///page\\.js$",
+  ].join("|"),
+);
+
+function thrownInExtension(event: ErrorEvent): boolean {
+  return (event.exception?.values ?? []).some((value) => {
+    const frames = (value.stacktrace?.frames ?? []).filter((frame) => frame.in_app !== false);
+    const top = frames[frames.length - 1];
+    return [top?.filename, top?.abs_path].some((path) => path && EXTENSION_SCRIPT.test(path));
+  });
+}
+
+/**
+ * RULE 6: an extension's own message, arriving without a stack.
+ *
+ * Wallet and helper extensions reject with these and no usable frames
+ * (THETA-APP-1D/3A/6G/6H/7A/8W, about 150 events a week). Each is a fixed
+ * string from the extension, matched as a substring because the SDK wraps some
+ * as "Non-Error promise rejection captured with value: …".
+ */
+const EXTENSION_MESSAGES = [
+  "Failed to connect to MetaMask",
+  "Invalid call to runtime.sendMessage(). Tab not found.",
+  "No secure channel available",
+  "no secure channel (conf.eventName",
+  'Window message "chrome: call method" timed out',
+  "Talisman extension has not been configured",
+];
+
+function isExtensionMessage(event: ErrorEvent): boolean {
+  return (event.exception?.values ?? []).some((value) =>
+    EXTENSION_MESSAGES.some((message) => (value.value ?? "").includes(message)),
+  );
+}
+
+/**
  * `beforeSend`: return the event to report it, `null` to drop it. Dropping also
  * drops the session replay that would have been attached, which is the point —
  * a masked recording of somebody's screen is not worth keeping for an error we
  * have already decided we will not act on.
  */
 export function dropBrowserNoise(event: ErrorEvent): ErrorEvent | null {
-  return isInjectedBridgeNoise(event) || isTeardownAbort(event) || isSafariEmptyRanges(event)
+  return isInjectedBridgeNoise(event) ||
+    isTeardownAbort(event) ||
+    isSafariEmptyRanges(event) ||
+    isInjectedGlobal(event) ||
+    thrownInExtension(event) ||
+    isExtensionMessage(event)
     ? null
     : event;
 }

@@ -21,7 +21,7 @@ import { __resetGrupperUrl, noteGrupperUrlWritten } from "@/lib/grupperUrl";
 const copyText = vi.hoisted(() => vi.fn());
 // The group's own chat (OSO-1016) is an experiment with its own query; outside it the button is "Ny besked".
 vi.mock("@/lib/hooks/useGroupChat", () => ({ useGroupChatLink: () => groupChatLink }));
-let groupChatLink: { href: string; unread: number } | null = null;
+let groupChatLink: { href: string; unread: number; fresh: boolean } | null = null;
 vi.mock("@/lib/clipboard", () => ({ copyToClipboard: copyText }));
 vi.mock("next/link", () => ({
   __esModule: true,
@@ -672,7 +672,7 @@ describe("GroupHeader — the chat tab and Del gruppen", () => {
   });
 
   it("has the group's chat as the tab right after Opslag, with its unread count", () => {
-    groupChatLink = { href: "/grupper/test-group/chat", unread: 3 };
+    groupChatLink = { href: "/grupper/test-group/chat", unread: 3, fresh: false };
     try {
       render(<GroupHeader group={makeGroup()} />);
       const tab = screen.getByRole("link", { name: "Chat, 3 ulæste beskeder" });
@@ -688,8 +688,20 @@ describe("GroupHeader — the chat tab and Del gruppen", () => {
     }
   });
 
+  it("has a quiet dot, no count, when something is new for a reader without one", () => {
+    groupChatLink = { href: "/grupper/test-group/chat", unread: 0, fresh: true };
+    try {
+      render(<GroupHeader group={makeGroup()} />);
+      const tab = screen.getByRole("link", { name: "Chat, nye beskeder" });
+      expect(tab.querySelector("[data-count-badge]")).toBeNull();
+      expect(tab.querySelector('span[aria-hidden="true"].rounded-full')).not.toBeNull();
+    } finally {
+      groupChatLink = null;
+    }
+  });
+
   it("is the current tab on the chat's own page", () => {
-    groupChatLink = { href: "/grupper/test-group/chat", unread: 0 };
+    groupChatLink = { href: "/grupper/test-group/chat", unread: 0, fresh: false };
     route.pathname = "/grupper/test-group/chat";
     try {
       render(<GroupHeader group={makeGroup()} />);
@@ -703,7 +715,7 @@ describe("GroupHeader — the chat tab and Del gruppen", () => {
   });
 
   it("is the current tab on the group's number address too, where the opt-in notice links", () => {
-    groupChatLink = { href: "/grupper/test-group/chat", unread: 0 };
+    groupChatLink = { href: "/grupper/test-group/chat", unread: 0, fresh: false };
     route.pathname = "/grupper/1/chat";
     try {
       render(<GroupHeader group={makeGroup()} />);

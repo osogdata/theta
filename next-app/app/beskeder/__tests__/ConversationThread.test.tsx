@@ -857,6 +857,23 @@ describe("ConversationThread — a group chat's preview", () => {
     expect(markReadMock).not.toHaveBeenCalled();
   });
 
+  it("a preview marks this browser's seen mark with the newest message it shows, for the Chat tab's dot", () => {
+    localStorage.clear();
+    stub.conversation = preview();
+    held([1, 2], null);
+    stub.messages[1] = { ...stub.messages[1], createdAt: "2026-01-01T10:05:00.000Z" };
+    renderThread();
+    expect(JSON.parse(localStorage.getItem("theta.groupChatSeen") ?? "[]")).toEqual([[1, "2026-01-01T10:05:00.000Z"]]);
+  });
+
+  it("a seat keeps no seen mark: its read marker is the server's", () => {
+    localStorage.clear();
+    stub.conversation = makeConversation({ isGroup: true, group: preview().group });
+    held([1, 2], null);
+    renderThread();
+    expect(localStorage.getItem("theta.groupChatSeen")).toBeNull();
+  });
+
   it("turns into the preview in place after leaving, with focus on the way back in", async () => {
     stub.conversation = makeConversation({
       isGroup: true,

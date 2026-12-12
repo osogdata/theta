@@ -312,7 +312,7 @@ function PostCardBody({
     threadParent ? <div className="-ml-11">{node}</div> : node;
   const dock = (node: React.ReactNode) =>
     threadParent ? (
-      <div className="sticky bottom-0 z-10 -ml-11 border-t border-border bg-muted [&_[role=textbox]]:bg-surface">
+      <div data-bottom-bar className="sticky bottom-0 z-10 -ml-11 border-t border-border bg-muted [&_[role=textbox]]:bg-surface">
         {node}
       </div>
     ) : (
