@@ -24,6 +24,7 @@ const da = {
   codeLabel: "Kode",
   codeHint: "Mellemrum og bindestreger er ligegyldige. Seks cifre sendes af sig selv.",
   paste: "Sæt ind",
+  pasteNoCode: "Der er ingen kode at sætte ind. Kopiér koden, og prøv igen.",
   confirm: "Bekræft",
   checking: "Tjekker…",
   /** "Brug Face ID", "Brug fingeraftryk"; "Brug adgangsnøgle" when the phone does not say. */
@@ -171,6 +172,7 @@ const en: typeof da = {
   codeLabel: "Code",
   codeHint: "Spaces and hyphens don't matter. Six digits are sent by themselves.",
   paste: "Paste",
+  pasteNoCode: "There is no code to paste. Copy the code, and try again.",
   confirm: "Confirm",
   checking: "Checking…",
   usePasskey: (b) => `Use ${b ? EN_UNLOCK[b] : "passkey"}`,

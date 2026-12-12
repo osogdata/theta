@@ -31,6 +31,17 @@ export function readCode(typed: string, totp = true): { method: "totp" | "recove
 }
 
 /**
+ * The code in pasted text: all of it, or else its first line or word that is
+ * one ("Kopiér koderne" copies a heading line and ten codes).
+ */
+export function codeIn(text: string, totp = true): string | null {
+  if (readCode(text, totp)) return text;
+  for (const line of text.split(/\n/)) if (readCode(line, totp)) return line.trim();
+  for (const word of text.split(/\s+/).map((w) => w.replace(/[^\p{L}\p{N}-]/gu, ""))) if (readCode(word, totp)) return word;
+  return null;
+}
+
+/**
  * THE SECOND FACTOR, ASKED (OSO-2226, decision 9): the login's two-step card
  * and the step-up sheet both draw this. ONE field takes the code from the
  * authenticator app and a recovery code alike: six digits go by themselves, a
@@ -117,8 +128,10 @@ export function TwoStepForm({
   const paste = async () => {
     const text = (await Clipboard.getStringAsync().catch(() => "")).trim();
     if (!text) return;
-    change(text);
-    if (readCode(text, hasApp)?.method === "recoveryCode") submit(text);
+    const found = codeIn(text, hasApp);
+    if (!found) return setError(tm.pasteNoCode);
+    change(found);
+    if (readCode(found, hasApp)?.method === "recoveryCode") submit(found);
   };
 
   const codeBusy = busy === "totp" || busy === "recoveryCode";

@@ -544,7 +544,7 @@ function AppStep({ doc }: { doc: TwoStep }) {
             <Button
               label={ios ? tm.openInPasswords : tm.openInApp}
               icon="open-outline"
-              onPress={() => void Linking.openURL(totp.otpauthUri).catch(() => Alert.alert(tm.noAppFound))}
+              onPress={() => void Linking.openURL(totp.otpauthUri).catch(() => Alert.alert("", tm.noAppFound))}
             />
             <Disclosure label={tm.showKey}>
               <Text style={[styles.intro, { color: t.text }]}>{tm.setupKey}</Text>
