@@ -907,6 +907,15 @@ const schema = z.object({
    */
   THETA_TWO_STEP_FROM: z.string().optional(),
   /**
+   * PASSKEYS, SWITCHED (2026-12-12): `1` offers passkeys (setup, sign-in, the
+   * second step); anything else, or unset, is v1's authenticator app only.
+   * Niels chose the app for v1: a passkey made on the phone stranded its owner
+   * in a desktop browser. Off, every passkey route answers `404` with
+   * `passkeysOff` and `TwoStep.methods.passkey` is false; the web and the app
+   * hide passkeys by their own `PASSKEYS` constant, kept in step with this.
+   */
+  THETA_PASSKEYS: z.string().optional(),
+  /**
    * PASSKEYS FROM THE ANDROID APP (OSO-2224): the WebAuthn origins Android's
    * Credential Manager signs for an installed app, comma-separated,
    * `android:apk-key-hash:<base64url SHA-256 of the signing certificate>`.
@@ -921,15 +930,6 @@ const schema = z.object({
    * Unset: passkeys work on the web and iOS only. A malformed entry refuses
    * to boot.
    */
-  /**
-   * PASSKEYS, SWITCHED (2026-12-12): `1` offers passkeys (setup, sign-in, the
-   * second step); anything else, or unset, is v1's authenticator app only.
-   * Niels chose the app for v1: a passkey made on the phone stranded its owner
-   * in a desktop browser. Off, every passkey route answers `404` with
-   * `passkeysOff` and `TwoStep.methods.passkey` is false; the web and the app
-   * hide passkeys by their own `PASSKEYS` constant, kept in step with this.
-   */
-  THETA_PASSKEYS: z.string().optional(),
   THETA_PASSKEY_ANDROID_ORIGINS: z
     .string()
     .default("")
