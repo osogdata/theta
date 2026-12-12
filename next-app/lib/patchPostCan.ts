@@ -55,3 +55,26 @@ export function patchPostEverywhere(
     return next === data ? undefined : next;
   });
 }
+
+/** The first copy of the post in `node`, matched as `splice` matches it. */
+function findPost(node: unknown, postId: number): Record<string, unknown> | null {
+  if (node === null || typeof node !== "object") return null;
+  const record = node as Record<string, unknown>;
+  if (record.id === postId && record.can !== null && typeof record.can === "object" && "pin" in record.can) {
+    return record;
+  }
+  for (const value of Array.isArray(node) ? node : Object.values(record)) {
+    const found = findPost(value, postId);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** The post's `isBookmarked` as the cache has it now; `undefined` when no copy is cached. */
+export function cachedBookmarked(queryClient: QueryClient, postId: number): boolean | undefined {
+  for (const [, data] of queryClient.getQueriesData({ queryKey: ["v1"] })) {
+    const post = findPost(data, postId);
+    if (post) return post.isBookmarked === true;
+  }
+  return undefined;
+}

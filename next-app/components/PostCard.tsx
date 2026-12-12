@@ -842,11 +842,10 @@ function PostCardBody({
   /**
    * "Gem opslag" / "Fjern fra gemte": the label flips in every cached copy at
    * once and "Gemt" is said (`useSetBookmarked`). A saved post can always be
-   * taken off again. Saving takes what reacting takes (`can.react`: a member,
-   * on a post that is not held), and not a post in an event's discussion
-   * (`discussionEvent`), which the list cannot draw; the server refuses both.
+   * taken off again; saving is the server's word (`can.bookmark`, the save
+   * route's own predicate). `=== true`: a server from before the field.
    */
-  const bookmarked = post.isBookmarked ? true : can.react && !post.discussionEvent ? false : null;
+  const bookmarked = post.isBookmarked ? true : can.bookmark === true ? false : null;
   const bookmark = useSetBookmarked(post.id);
   const toggleBookmark = () => bookmark.mutate(!post.isBookmarked);
   const togglePin = async (pin: boolean) => {

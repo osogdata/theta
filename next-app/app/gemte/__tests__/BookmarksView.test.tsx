@@ -50,6 +50,7 @@ const CAN: PostCapabilities = {
   addToDocuments: false,
   shareInChat: false,
   removalNotifiesAuthor: false,
+  bookmark: true,
 };
 
 function makePost(id: number, overrides: Partial<V1PostCard> = {}): V1PostCard {
@@ -124,7 +125,7 @@ describe("/gemte", () => {
       myRsvp: null,
       can: { rsvp: false, rsvpGoing: false },
     };
-    serveList([entry(makePost(1)), entry(makePost(2, { event, can: { ...CAN, react: false, comment: false } }))]);
+    serveList([entry(makePost(1)), entry(makePost(2, { event, can: { ...CAN, react: false, comment: false, bookmark: false } }))]);
     renderWith(<BookmarksView />);
     expect(await screen.findByText("Opslag nummer 1")).toBeInTheDocument();
     const card = screen.getByRole("article", { name: "Fællesspisning" });
@@ -169,6 +170,50 @@ describe("/gemte", () => {
     // The re-read after the write agrees.
     await waitFor(() => expect(screen.queryByText("Opslag nummer 1")).toBeNull());
   });
+
+  it("hands focus on to the next card, and to the heading once none is left (WCAG 2.4.3)", async () => {
+    let remaining = [entry(makePost(1)), entry(makePost(2))];
+    server.use(
+      http.get("/api/v1/me/bookmarks", () =>
+        HttpResponse.json({
+          data: remaining,
+          page: { nextCursor: null, prevCursor: null, hasMore: false, limit: 20 },
+          meta: { requestId: "req_test" },
+        }),
+      ),
+      http.delete("/api/v1/posts/:id/bookmark", ({ params }) => {
+        remaining = remaining.filter((e) => String(e.post.id) !== String(params.id));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderWith(<BookmarksView />);
+    await screen.findByText("Opslag nummer 1");
+
+    openMenuOf("Forfatter 1");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Fjern fra gemte" }));
+    await waitFor(() => expect(document.activeElement?.contains(screen.getByText("Opslag nummer 2"))).toBe(true));
+    expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
+
+    openMenuOf("Forfatter 2");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Fjern fra gemte" }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Gemte opslag" })),
+    );
+  });
+
+  it("puts a card back where it stood when taking it off fails, and says so", async () => {
+    serveList([entry(makePost(1)), entry(makePost(2)), entry(makePost(3))]);
+    server.use(http.delete("/api/v1/posts/:id/bookmark", () => HttpResponse.json({}, { status: 500 })));
+    renderWith(<BookmarksView />);
+    await screen.findByText("Opslag nummer 2");
+    openMenuOf("Forfatter 2");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Fjern fra gemte" }));
+    await waitFor(() => expect(currentNotice()?.text).toBe("Opslaget kunne ikke fjernes fra gemte. Prøv igen."));
+    const order = screen.getAllByText(/^Opslag nummer \d$/).map((p) => p.textContent);
+    expect(order).toEqual(["Opslag nummer 1", "Opslag nummer 2", "Opslag nummer 3"]);
+    openMenuOf("Forfatter 2");
+    expect(screen.getByRole("menuitem", { name: "Fjern fra gemte" })).toBeInTheDocument();
+  });
 });
 
 describe("Gem opslag on a post's ⋮", () => {
@@ -195,23 +240,21 @@ describe("Gem opslag on a post's ⋮", () => {
     await waitFor(() => expect(currentNotice()?.text).toBe("Opslaget kunne ikke gemmes. Prøv igen."));
   });
 
-  it("offers no save where the viewer cannot react (a held post, a non-member) or in an event's discussion", () => {
-    const held = renderWith(<PostCard post={makePost(1, { isBookmarked: false, isHidden: true, can: { ...CAN, react: false } })} />);
+  it("offers Gem opslag on the server's word (can.bookmark) and nowhere else", () => {
+    // A held post, a post in an event's discussion: the server says no.
+    const refused = renderWith(<PostCard post={makePost(1, { isBookmarked: false, isHidden: true, can: { ...CAN, bookmark: false } })} />);
     openMenuOf("Forfatter 1");
     expect(screen.queryByRole("menuitem", { name: "Gem opslag" })).toBeNull();
-    held.unmount();
+    refused.unmount();
 
-    renderWith(
-      <PostCard
-        post={makePost(1, { isBookmarked: false, discussionEvent: { id: 7, groupless: false } } as Partial<V1PostCard>)}
-      />,
-    );
+    // A follower of a public group who is not a member: no reacting, but saving.
+    renderWith(<PostCard post={makePost(1, { isBookmarked: false, can: { ...CAN, react: false, comment: false, bookmark: true } })} />);
     openMenuOf("Forfatter 1");
-    expect(screen.queryByRole("menuitem", { name: "Gem opslag" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Gem opslag" })).toBeInTheDocument();
   });
 
   it("always lets a saved post be taken off, held or not", () => {
-    renderWith(<PostCard post={makePost(1, { isBookmarked: true, isHidden: true, can: { ...CAN, react: false } })} />);
+    renderWith(<PostCard post={makePost(1, { isBookmarked: true, isHidden: true, can: { ...CAN, react: false, bookmark: false } })} />);
     openMenuOf("Forfatter 1");
     expect(screen.getByRole("menuitem", { name: "Fjern fra gemte" })).toBeInTheDocument();
   });

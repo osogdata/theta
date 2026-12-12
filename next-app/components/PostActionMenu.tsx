@@ -92,9 +92,8 @@ export function PostActionMenu({
   notificationsMuted?: boolean | null;
   onToggleNotifications?: () => void;
   /**
-   * Whether the viewer has saved the post (`isBookmarked`), which draws "Gem
-   * opslag" / "Fjern fra gemte"; `null` where it cannot be saved (signed out,
-   * or a post in an event's discussion, which the list cannot show).
+   * Gemte opslag: `true` draws "Fjern fra gemte" (the post is saved), `false`
+   * draws "Gem opslag" (it may be saved: `can.bookmark`), `null` draws neither.
    */
   bookmarked?: boolean | null;
   onToggleBookmark?: () => void;
