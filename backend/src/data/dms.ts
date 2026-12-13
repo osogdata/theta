@@ -1751,6 +1751,14 @@ export async function addParticipants(
  * unblocking changes nothing either. Left and removed seats do not count,
  * as they never did.
  *
+ * WRITTEN IN THIS SEATING, NOT AN EARLIER ONE: only messages after their
+ * last `invited_user` line count. `addParticipants` writes that line (its
+ * author is the newcomer) every time it seats somebody, and it re-seats one
+ * who left as `pending`, or `declined` when they have blocked the adder. That
+ * happens in a 1:1 too: a left seat still counts as a seat, so adding the
+ * other person back keeps it a 1:1. Their messages from before would make
+ * that declined seat contact where the pending one is none: the block, told.
+ *
  * NOT COVERED: an accepted seat they never wrote in and
  * then declined; nothing records that it was once accepted.
  *
@@ -1789,7 +1797,12 @@ export async function usersWithPriorContact(
             isNull(mine.removedAt),
             sql`EXISTS (SELECT 1 FROM messages m
                          WHERE m.conversation_id = ${mine.conversationId}
-                           AND m.author_id = ${mine.userId} AND m.kind = 'regular')`,
+                           AND m.author_id = ${mine.userId} AND m.kind = 'regular'
+                           AND m.seq > coalesce((
+                                 SELECT max(s.seq) FROM messages s
+                                  WHERE s.conversation_id = ${mine.conversationId}
+                                    AND s.author_id = ${mine.userId}
+                                    AND s.kind = 'system' AND s.action_code = 'invited_user'), 0))`,
           ),
         ),
       ),

@@ -572,6 +572,23 @@ describe("a group conversation is a stored fact", () => {
       await req("POST", "/conversations", eva!, { recipientUserIds: [dan!.id], bodyMarkdown: "Hej Dan" }),
     );
     expect((await seat(evaToDan.id, dan!.id))!.state).toBe("pending");
+
+    // WRITTEN IN AN EARLIER SEATING is no contact, in a 1:1 too. Bo wrote in
+    // Anna's 1:1, left it, and Anna added him back: a request if he has not
+    // blocked her, a silent `declined` seat if he has. Both answer alike.
+    const readded = async (blocks: boolean) => {
+      const pair = await wrote();
+      expect((await req("POST", `/conversations/${pair.one.id}/leave`, pair.bo)).statusCode).toBe(200);
+      if (blocks) await block(pair.bo, pair.anna);
+      const back = await req("POST", `/conversations/${pair.one.id}/participants`, pair.anna, { userIds: [pair.bo.id] });
+      expect(back.statusCode, back.body).toBe(200);
+      expect((await seat(pair.one.id, pair.bo.id))!.state).toBe(blocks ? "declined" : "pending");
+      const res = await req("POST", "/conversations", pair.anna, { recipientUserIds: [pair.bo.id], startAsGroup: true });
+      return [res.statusCode, strip(res.body).replace(/Bo B\w*/g, "X")] as const;
+    };
+    const notBlocked = await readded(false);
+    expect(notBlocked[0]).toBe(403);
+    expect(await readded(true)).toEqual(notBlocked);
   });
 
   it("still needs somebody or a name, and a first message for the people it names", async () => {
