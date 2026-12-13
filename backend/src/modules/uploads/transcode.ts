@@ -134,7 +134,19 @@ export interface VideoProbe {
   videoProfile: string | null;
   /** `yuv420p`, `yuv420p10le` (iPhone HDR), `yuvj420p`, … */
   pixelFormat: string | null;
+  /** The first audio stream ffmpeg can DECODE; `null` when there is none. */
   audioCodec: string | null;
+  /**
+   * That stream's index in the file, for `-map 0:<n>`; `null` = no decodable
+   * audio. Absent on a hand-made probe: the encode then maps `0:a:0?`.
+   */
+  audioStream?: number | null;
+  /**
+   * The file has an audio stream ffmpeg has no decoder for: an iPhone's spatial
+   * audio (APAC) beside its stereo AAC track. Mapping it fails the whole job
+   * ("Decoder (codec none) not found", 27 videos refused 2026-12-06..13).
+   */
+  undecodableAudio?: boolean;
   width: number | null;
   height: number | null;
   /** Seconds, off `format.duration`. `null` where ffprobe would not say — it
@@ -219,7 +231,9 @@ export function planFor(probe: VideoProbe): TranscodePlan {
   const inMp4Family = probe.container.some((n) => REMUXABLE_CONTAINERS.has(n));
   const profile = probe.videoProfile?.toLowerCase() ?? null;
   const okProfile = profile == null || REMUXABLE_PROFILES.has(profile);
-  const okAudio = probe.audioCodec == null || probe.audioCodec === "aac";
+  // A copy cannot choose tracks safely: ffmpeg's default pick is the audio
+  // with the most channels, which is the spatial one nothing plays.
+  const okAudio = (probe.audioCodec == null || probe.audioCodec === "aac") && !probe.undecodableAudio;
   const okWidth = probe.width != null && probe.width <= MAX_WIDTH;
 
   return inMp4Family &&
@@ -307,9 +321,11 @@ export function ffprobeArgs(input: string): string[] {
  *
  *   -nostdin                 ffmpeg reads stdin by default and a background
  *                            process has none; without this it can block.
- *   -map 0:v:0 -map 0:a:0?   first video, first audio IF THERE IS ONE. The `?`
- *                            is load-bearing: without it a silent clip fails
- *                            the whole job.
+ *   -map 0:v:0 -map 0:<n>    first video, and the first audio stream ffmpeg
+ *                            can decode (`audioMap`), or none: a silent clip,
+ *                            or one whose only audio is a codec ffmpeg lacks,
+ *                            keeps its picture. A probe without `audioStream`
+ *                            maps `0:a:0?`; the `?` lets a silent clip through.
  *   scale=trunc(…/2)*2:-2   BOTH edges even, which x264 requires with yuv420p.
  *                            `-2` only evens the HEIGHT; a source already
  *                            narrower than the cap kept its own width, and a
@@ -359,8 +375,7 @@ export function ffmpegArgs(
     input,
     "-map",
     "0:v:0",
-    "-map",
-    "0:a:0?",
+    ...audioMap(probe),
     ...noLocation,
     "-vf",
     plan === "tonemap"
@@ -406,6 +421,13 @@ export function ffmpegArgs(
     "1024",
     output,
   ];
+}
+
+/** `-map` for the audio: the decodable stream the probe found, none, or `0:a:0?`. */
+function audioMap(probe: VideoProbe | undefined): string[] {
+  if (probe?.audioStream === undefined) return ["-map", "0:a:0?"];
+  if (probe.audioStream === null) return [];
+  return ["-map", `0:${probe.audioStream}`];
 }
 
 /** The poster's own ceiling — see `posterArgs`. Far below the video's `MAX_WIDTH`. */
@@ -629,6 +651,7 @@ export interface MediaTools {
 }
 
 interface ProbeStream {
+  index?: number;
   codec_type?: string;
   codec_name?: string;
   profile?: string;
@@ -639,6 +662,11 @@ interface ProbeStream {
   color_primaries?: string;
   color_space?: string;
   color_range?: string;
+}
+
+/** ffprobe names no codec for a stream it has no decoder for (Apple's APAC). */
+function decodable(s: ProbeStream): boolean {
+  return !!s.codec_name && s.codec_name !== "none";
 }
 
 /**
@@ -660,13 +688,17 @@ export function ffmpegTools(threads: number = config().TRANSCODE_THREADS): Media
       }
       const streams = parsed.streams ?? [];
       const video = streams.find((s) => s.codec_type === "video");
-      const audio = streams.find((s) => s.codec_type === "audio");
+      const audios = streams.filter((s) => s.codec_type === "audio");
+      const audio = audios.find(decodable);
       return {
         container: (parsed.format?.format_name ?? "").split(",").filter(Boolean),
         videoCodec: video?.codec_name ?? null,
         videoProfile: video?.profile ?? null,
         pixelFormat: video?.pix_fmt ?? null,
         audioCodec: audio?.codec_name ?? null,
+        // No index from ffprobe (never seen): left out, so `0:a:0?` as before.
+        ...(audio?.index !== undefined || !audio ? { audioStream: audio?.index ?? null } : {}),
+        undecodableAudio: audios.some((a) => !decodable(a)),
         width: video?.width ?? null,
         height: video?.height ?? null,
         colorTransfer: video?.color_transfer ?? null,
