@@ -286,6 +286,12 @@ export const LockScope = {
    * order, deadlocked. One at a time per member; members never wait on each other.
    */
   notificationReads: 3,
+  /**
+   * The per-day caps on reports (OSO-2216): a post's illegal-content report, a
+   * rule report to a group's moderators, a group report and a DM report. One
+   * scope for all four: only one person's own reports wait on each other.
+   */
+  reports: 4,
 } as const satisfies Record<string, number>;
 
 export type LockScopeId = (typeof LockScope)[keyof typeof LockScope];
