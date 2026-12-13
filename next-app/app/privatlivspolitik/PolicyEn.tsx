@@ -367,10 +367,28 @@ export function PolicyEn({ updated }: { updated: string }) {
             </li>
             <li>
               <strong>MitID information:</strong> as long as your account
-              exists, and until support moves your MitID to another account. If
-              you delete your account, we keep the code for 30 days, tied to no
-              account, so it cannot be used on a new account straight away, and
-              then we delete it.
+              exists. We keep the code of every MitID your account has had, also
+              if support has moved it to another account, or you have verified
+              with another MitID. That way a suspension or deletion by Theta
+              covers them too. If you delete your account, we keep the code for
+              30 days, tied to no account, so it cannot be used on a new account
+              straight away, and then we delete it.
+            </li>
+            <li>
+              <strong>Suspension and deletion by Theta:</strong> if Theta
+              suspends your account, we put the code of every MitID the account
+              has had, and of your CPR number if Theta verified you, on a block
+              list tied to no account. They then cannot be used to verify
+              another account while the suspension lasts: 7 days, 30 days or
+              until we lift it. If we lift it, or it ends, we delete the codes
+              from the list within a day. If Theta deletes your account, the
+              codes stay on the list for good, so you cannot verify a new
+              account with the same MitID or CPR number. The code of a MitID is
+              made from the id the MitID service gives us, not from your CPR
+              number, so we cannot see from the code who you are. We can only
+              recognise the same MitID if it is used again. Of a CPR number,
+              too, the list holds only a code, not the number itself, and it is
+              used only to recognise the same CPR number if it is used again.
             </li>
             <li>
               <strong>Verification without MitID:</strong> the request, until it

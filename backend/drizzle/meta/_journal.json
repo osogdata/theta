@@ -1478,6 +1478,13 @@
       "when": 1797086280000,
       "tag": "0210_delete_feedback_with_account",
       "breakpoints": true
+    },
+    {
+      "idx": 211,
+      "version": "7",
+      "when": 1797150682692,
+      "tag": "0211_mitid_identity_history",
+      "breakpoints": true
     }
   ]
 }
