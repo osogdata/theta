@@ -56,6 +56,7 @@ describe("/privatlivspolitik", () => {
       /Linear/,
       /Hetzner/,
       /Expo/,
+      /syv\.ai/,
     ]) {
       expect(screen.getAllByText(name).length).toBeGreaterThan(0);
     }
@@ -84,6 +85,27 @@ describe("/privatlivspolitik", () => {
     // DM encryption's limit: a backup copy stays readable until it expires, so
     // the text may promise nothing sooner than the last pre-encryption backup.
     expect(text).toMatch(/fuldt ud fra den\s+13\. november 2026/);
+  });
+  it("says where voice memos go, every cookie, and what a hidden group shows (OSO-2335)", async () => {
+    const { container } = render(await PrivatlivspolitikPage());
+    const text = container.textContent ?? "";
+    // Transcription is syv.ai's, not ours.
+    expect(text).not.toMatch(/på vores egne servere/);
+    expect(text).toMatch(/sender vi lyden til\s+syv\.ai/);
+    expect(text).toMatch(/syv\.ai, i Danmark/);
+    // No DPA with syv.ai, and the text must not claim one (owner, 2026-12-13).
+    expect(text).toMatch(/Alle undtagen syv\.ai er bundet af en databehandleraftale/);
+    expect(text).not.toMatch(/Alle er bundet af en databehandleraftale/);
+    // Klimadatastyrelsen is a lookup, not a processor: out of the list, with what it gets.
+    expect(text).toMatch(/hos\s+Klimadatastyrelsen \(en dansk myndighed\)\. De får kun den tekst/);
+    for (const cookie of ["_t", "theta_locale", "_session", "_interaction", "_interaction_resume"]) {
+      expect(screen.getAllByText(cookie, { selector: "code" }).length).toBeGreaterThan(0);
+    }
+    expect(text).not.toMatch(/én cookie/);
+    // Skjult is unlisted, not secret (OSO-932).
+    expect(text).not.toMatch(/kun medlemmer ved, at de findes/);
+    expect(text).toMatch(/For alle, der har gruppens link, er den ellers som\s+en privat gruppe/);
+    expect(text).not.toMatch(/Navn og beskrivelse er synlige/);
   });
 });
 
@@ -120,8 +142,11 @@ describe("/privatlivspolitik in English", () => {
     ).toHaveAttribute("href", "https://www.datatilsynet.dk");
   });
 
-  it("names the same processors as the Danish", async () => {
-    render(await PrivatlivspolitikPage());
+  it("names the same processors as the Danish, and no DPA with syv.ai", async () => {
+    const { container } = render(await PrivatlivspolitikPage());
+    expect(container.textContent).toMatch(/All except syv\.ai are bound by a data processing agreement/);
+    expect(container.textContent).toMatch(/syv\.ai, in Denmark/);
+    expect(container.textContent).toMatch(/Klimadatastyrelsen \(a Danish public authority\)/);
     for (const name of [
       /Sentry/,
       /Resend/,
@@ -130,6 +155,7 @@ describe("/privatlivspolitik in English", () => {
       /Linear/,
       /Hetzner/,
       /Expo/,
+      /syv\.ai/,
     ]) {
       expect(screen.getAllByText(name).length).toBeGreaterThan(0);
     }

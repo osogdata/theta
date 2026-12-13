@@ -507,6 +507,15 @@ export async function confirmEmailToken(
 }
 
 /**
+ * Give a confirmed token back, in the transaction that confirmed it: an event
+ * sign-up's link redeemed by a two-step account that has not passed its
+ * second factor yet (OSO-2223), which sends it again once it has.
+ */
+export async function unconfirmEmailToken(ctx: DataContext, id: number): Promise<void> {
+  await ctx.tx.update(emailTokens).set({ confirmedAt: null }).where(eq(emailTokens.id, id));
+}
+
+/**
  * Invalidate an account's outstanding `signup` links for ONE event's sign-up
  * (OSO-785): "Send igen" mails a new one, and the newest mail is the one that
  * works. A `signup` token minted by anything else is left alone.
@@ -1451,6 +1460,20 @@ export async function findUserIdByCprHash(
     .where(eq(userProfiles.mitidCprHash, cprHash))
     .limit(1);
   return rows[0]?.userId ?? null;
+}
+
+/**
+ * The MitID identity hash on the account itself, or null when it has none.
+ * The two-step reset (OSO-2224) compares a fresh MitID with THIS and nothing
+ * else: no other account is looked up.
+ */
+export async function ownCprHash(ctx: DataContext, userId: number): Promise<string | null> {
+  const rows = await ctx.tx
+    .select({ cprHash: userProfiles.mitidCprHash })
+    .from(userProfiles)
+    .where(eq(userProfiles.userId, userId))
+    .limit(1);
+  return rows[0]?.cprHash ?? null;
 }
 
 /**

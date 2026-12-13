@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { entityId, timestamp } from "./common.ts";
 import { GroupSummarySchema } from "./groups.ts";
+import { postBody } from "./posts.ts";
 import { UserSummarySchema } from "./user.ts";
 
 /**
@@ -91,7 +92,7 @@ export type Broadcast = z.infer<typeof BroadcastSchema>;
  */
 export const CreateBroadcastBodySchema = z
   .strictObject({
-    bodyMarkdown: z.string(),
+    bodyMarkdown: postBody(),
     title: z.string().nullish(),
     targetGroupIds: z.array(entityId("group")),
   })

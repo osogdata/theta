@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { withLocale } from "../src/lib/i18n.ts";
+import { pacePushes } from "../src/modules/notifications/policy.ts";
 import { escapeHtml, row } from "../src/modules/mail/index.ts";
 import {
   buildDigestEmail,
   buildNotificationEmail,
 } from "../src/modules/notifications/email.ts";
-import { formatActorNames, OTHERS_COUNTED_MAX } from "../src/modules/notifications/render.ts";
-import { NOTIFICATION_GROUP_MEMBER_LIMIT } from "../src/data/notifications.ts";
+import { formatActorNames } from "../src/modules/notifications/render.ts";
 import { verifyEmailPreferencesToken } from "../src/modules/notifications/email-token.ts";
 import {
   buildPushPayload,
@@ -93,6 +93,7 @@ describe("the type registry", () => {
       contentReportResolved: 1037,
       thetaMessage: 1038,
       groupChatOptIn: 1039,
+      thetaNews: 1040,
     });
   });
 
@@ -157,6 +158,24 @@ describe("the type registry", () => {
   it("lists groupChatOptIn in the bell, on the groups switch", () => {
     expect(BELL_TYPES).toContain("groupChatOptIn");
     expect(PREFERENCE_GROUP.groupChatOptIn).toBe("groups");
+  });
+
+  // OSO-2326: "Nyheder fra Theta", its own opt-in switch for push and bell, never mailed.
+  it("lists thetaNews in the bell, on its own switch, on unless turned off (v2)", () => {
+    expect(BELL_TYPES).toContain("thetaNews");
+    expect(PREFERENCE_GROUP.thetaNews).toBe("thetaNews");
+    const decide = (pushThetaNews: boolean) => ({
+      notificationType: NOTIFICATION_TYPES.thetaNews,
+      preferences: { ...DEFAULT_PREFERENCES, pushThetaNews, pushActivity: false, inAppActivity: false, emailActivity: true },
+      override: null,
+    });
+    expect(DEFAULT_PREFERENCES.pushThetaNews).toBe(true);
+    expect(shouldSendPush(decide(true))).toBe(true);
+    expect(shouldShowInApp(decide(true))).toBe(true);
+    expect(shouldSendEmail(decide(true))).toBe(false);
+    expect(shouldSendPush(decide(false))).toBe(false);
+    expect(shouldShowInApp(decide(false))).toBe(false);
+    expect(shouldSendPush({ ...decide(false), preferences: null })).toBe(true);
   });
 
   it("maps ids back to names", () => {
@@ -1346,20 +1365,6 @@ describe("formatActorNames", () => {
     ).toBe("Ada, Bo, Cecilie og 3 andre");
   });
 
-  /**
-   * The bell counts people over a capped set of members, so past 100 others
-   * the number is a floor. The member cap (104) leaves room for three names
-   * plus 101 others, so "mere end 100" is only said when it is true.
-   */
-  it("says 'mere end 100 andre' once more than 100 others are counted", () => {
-    const others = ["Bo Bendtsen", "Cecilie Dahl"];
-    expect(formatActorNames("Ada Nielsen", others, 103)).toBe("Ada, Bo, Cecilie og 100 andre");
-    expect(formatActorNames("Ada Nielsen", others, 104)).toBe(
-      "Ada, Bo, Cecilie og mere end 100 andre",
-    );
-    expect(NOTIFICATION_GROUP_MEMBER_LIMIT).toBeGreaterThanOrEqual(OTHERS_COUNTED_MAX + 4);
-  });
-
   /** Danish has a singular here that `${n} others` gets wrong. */
   it("says 'anden' for one remaining person and 'andre' for more", () => {
     expect(formatActorNames("Ada Nielsen", ["Bo Bendtsen"], 3)).toBe("Ada, Bo og 1 anden");
@@ -1394,5 +1399,24 @@ describe("formatActorNames", () => {
   it("falls back to Nogen when there is no name at all", () => {
     expect(formatActorNames("", [], 1)).toBe("Nogen");
     expect(formatActorNames("   ", [], 1)).toBe("Nogen");
+  });
+});
+
+describe("pacePushes (Nyheder fra Theta, 2026-12-12)", () => {
+  it("sends a short list at once, held as asked", () => {
+    expect(pacePushes([1, 2], 5, 800)).toEqual([{ startAfterSeconds: 5, slice: [1, 2] }]);
+    expect(pacePushes([1, 2, 3], 0)).toEqual([{ startAfterSeconds: 0, slice: [1, 2, 3] }]);
+    expect(pacePushes([], 0, 800)).toEqual([]);
+  });
+
+  it("cuts a long list into one slice a minute, every push kept", () => {
+    const list = Array.from({ length: 2_001 }, (_, i) => i);
+    const paced = pacePushes(list, 0, 800);
+    expect(paced.map((p) => [p.startAfterSeconds, p.slice.length])).toEqual([
+      [0, 800],
+      [60, 800],
+      [120, 401],
+    ]);
+    expect(paced.flatMap((p) => p.slice)).toEqual(list);
   });
 });

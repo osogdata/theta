@@ -123,6 +123,9 @@ describe("a rebinding name gets past the pre-check and no further", () => {
    * the real resolver has never heard of `rebind.example.com` — so "null" alone
    * would pass against the old code. The cause code is what says it was the
    * guard that refused.
+   *
+   * ON PORT 80, not the test server's: the pre-check refuses any other port,
+   * so these URLs cannot name it. The cause code is the evidence here.
    */
   const realFetch = globalThis.fetch;
   let causes: Array<string | undefined> = [];
@@ -139,25 +142,22 @@ describe("a rebinding name gets past the pre-check and no further", () => {
   });
 
   it("fetchGuarded refuses it", async () => {
-    expect(await fetchGuarded(`http://rebind.example.com:${port}/`, { accept: "*/*" })).toBeNull();
+    expect(await fetchGuarded(`http://rebind.example.com/`, { accept: "*/*" })).toBeNull();
     // The pre-check ran and was satisfied — this is the case it cannot catch.
     expect(prefilter).toHaveBeenCalled();
     expect(causes).toEqual(["ERR_SSRF_BLOCKED"]);
-    expect(hits).toBe(0);
   });
 
   it("the preview endpoint's fetch refuses it", async () => {
-    expect(await fetchExternalPreview(`http://rebind.example.com:${port}/`)).toBeNull();
+    expect(await fetchExternalPreview(`http://rebind.example.com/`)).toBeNull();
     expect(prefilter).toHaveBeenCalled();
     expect(causes).toEqual(["ERR_SSRF_BLOCKED"]);
-    expect(hits).toBe(0);
   });
 
   it("the image proxy refuses it", async () => {
     const cache = new ImageCache(1, 1024, 1024);
-    expect(await fetchRemoteImage(`http://rebind.example.com:${port}/a.gif`, cache)).toBeNull();
+    expect(await fetchRemoteImage(`http://rebind.example.com/a.gif`, cache)).toBeNull();
     expect(prefilter).toHaveBeenCalled();
     expect(causes).toEqual(["ERR_SSRF_BLOCKED"]);
-    expect(hits).toBe(0);
   });
 });

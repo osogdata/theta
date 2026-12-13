@@ -15,17 +15,19 @@ import { setVerificationRule, verificationSheetView } from "@/lib/verificationSh
  */
 
 const replace = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push: vi.fn() }), usePathname: () => "/velkommen" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push }), usePathname: () => "/velkommen" }));
 vi.mock("next/link", () => ({
   __esModule: true,
   default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a>,
 }));
 vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
 let welcome = true;
+let twoStepOffer = false;
 vi.mock("@/lib/hooks/useCurrentUser", () => ({
   meKey: ["v1", "me"],
-  useMe: () => ({ data: { id: 7, name: "Ny", welcome }, isLoading: false, isPending: false, isError: false }),
+  useMe: () => ({ data: { id: 7, name: "Ny", welcome, twoStepOffer }, isLoading: false, isPending: false, isError: false }),
 }));
+const push = vi.fn();
 
 const meta = { requestId: "req_test" };
 const avatar = { small: "", medium: "", large: "" };
@@ -65,6 +67,8 @@ afterEach(() => {
   cleanup();
   seen = 0;
   welcome = true;
+  twoStepOffer = false;
+  push.mockClear();
   setVerificationRule(undefined);
   replace.mockClear();
 });
@@ -97,6 +101,26 @@ describe("/velkommen", () => {
     expect(seen).toBe(1);
   });
 
+  it("ends with Beskyt din konto for an account offered two-step: Spring over puts it off, then the feed", async () => {
+    twoStepOffer = true;
+    let dismissed = 0;
+    server.use(
+      http.post("/api/v1/me/two-step/offer/dismiss", () => {
+        dismissed += 1;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderWith(<WelcomePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Videre til forsiden" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Beskyt din konto" })).toBeTruthy();
+    expect(screen.getByText(/^Sidste trin\./)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Slå totrinsbekræftelse til" }).getAttribute("href")).toBe(
+      "/indstillinger/totrinsbekraeftelse/opsaet?redirect=%2Ffeed",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Spring over" }));
+    await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/feed"));
+    expect(dismissed).toBe(1);
+  });
 });
 
 /**

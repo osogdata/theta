@@ -1,5 +1,6 @@
 import type { components } from "@theta/api-client";
 
+import type { TwoStep, TwoStepFactor } from "../auth/twoStep";
 import { type Call } from "../post/api";
 import type { DataExport, NotificationPreferences } from "./logic";
 
@@ -85,5 +86,43 @@ export function settingsCalls(call: Call) {
     dropHeldConversationJoin: (conversationId: number) => call<null>({ method: "DELETE", path: `/me/verification/held-conversation-joins/${conversationId}` }),
     /** Verified, with something still kept (the first run was interrupted): run it now. */
     completeHeld: () => call<S["VerificationCompleted"]>({ method: "POST", path: "/me/verification/complete-held" }),
+
+    /*
+     * TOTRINSBEKRÆFTELSE (OSO-2226, backend OSO-2223/2224). A refused step-up
+     * (`403 twoStepStepUpRequired`) never reaches these: the transport asks
+     * for the factor and sends the call once more (src/auth/twoStep.ts).
+     */
+    twoStep: () => call<TwoStep>({ method: "GET", path: "/me/two-step" }),
+    /** A fresh secret, its `otpauth://` URI and the setup token for `confirmTotp`, valid 15 minutes. */
+    startTotp: () => call<S["TotpEnrolment"]>({ method: "POST", path: "/me/two-step/totp" }),
+    /**
+     * The FIRST factor needs the account's proof when `setupProofRequired` (else `{}`), and answers the ten
+     * recovery codes, once. It is kept but not on until `activateTwoStep` (decision 4); a later one is on at once.
+     */
+    confirmTotp: (enrolment: string, code: string, proof?: AccountProof) =>
+      call<FactorAdded>({ method: "POST", path: "/me/two-step/totp/confirm", body: { enrolment, code, ...proof } }),
+    /** WebAuthn creation options for the native module (typed here until OSO-2224 is in the generated client). */
+    // The FIRST passkey's proof goes with the options (OSO-2224 r1): checked before the phone makes anything.
+    // A missing or wrong one is a field-level 422, and no options are issued. `{}` while two-step is on (step-up).
+    passkeyOptions: (proof?: AccountProof) => call<unknown>({ method: "POST", path: "/me/two-step/passkeys/options", body: { ...proof } }),
+    /** 201 `{ factor, recoveryCodes }`; 409 when this passkey is already on the account. */
+    addPasskey: (credential: Record<string, unknown>, name?: string) =>
+      call<FactorAdded>({ method: "POST", path: "/me/two-step/passkeys", body: { credential, ...(name ? { name } : {}) } }),
+    /** Turns two-step on after the first method and the saved codes (decision 4); this session counts as passed. */
+    // 409 when this session has no method waiting ("Opsætningen er udløbet. Start forfra.").
+    activateTwoStep: () => call<TwoStep>({ method: "POST", path: "/me/two-step/activate" }),
+    /** "Ikke nu" / "Spring over" on the offer (204): asked again in 30 days, once. */
+    dismissTwoStepOffer: () => call<null>({ method: "POST", path: "/me/two-step/offer/dismiss" }),
+    /** The last one turns two-step off. */
+    removeTwoStepFactor: (id: number) => call<null>({ method: "DELETE", path: `/me/two-step/factors/${id}` }),
+    turnOffTwoStep: () => call<null>({ method: "DELETE", path: "/me/two-step" }),
+    newRecoveryCodes: () => call<S["RecoveryCodes"]>({ method: "POST", path: "/me/two-step/recovery-codes" }),
+    /** Aktive sessioner (D11): newest first. */
+    sessions: () => call<S["Session"][]>({ method: "GET", path: "/sessions", query: { limit: 50 } }),
+    revokeSession: (id: number) => call<null>({ method: "DELETE", path: `/sessions/${id}` }),
+    revokeOtherSessions: () => call<null>({ method: "DELETE", path: "/sessions", query: { scope: "others" } }),
   };
 }
+
+/** A factor was added; the ten recovery codes when it is the first (shown once), else null. */
+export type FactorAdded = { factor: TwoStepFactor; recoveryCodes: string[] | null };

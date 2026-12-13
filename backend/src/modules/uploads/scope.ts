@@ -89,6 +89,8 @@ export const UploadScopeSchema = z
     z.strictObject({ type: z.literal("event"), id: z.number().int().positive() }),
     /** OSO-1643: a groupless event's cover. Names no subject. */
     z.strictObject({ type: z.literal("event_cover") }),
+    // OSO-2326: a "Nyheder fra Theta" post's or comment's file. No id.
+    z.strictObject({ type: z.literal("theta_news") }),
   ])
   .meta({ id: "UploadScope" });
 
@@ -109,6 +111,7 @@ export function storedScope(input: UploadScopeInput): {
     case "feedback":
     case "profile_cover":
     case "event_cover":
+    case "theta_news":
       return { scopeType: input.type, scopeId: null };
     case "document":
       return { scopeType: "document", scopeId: input.groupId };
@@ -135,6 +138,7 @@ export function wireScope(row: {
     case "feedback":
     case "profile_cover":
     case "event_cover":
+    case "theta_news":
       return { type: row.scopeType };
     case "document":
       return row.scopeId == null

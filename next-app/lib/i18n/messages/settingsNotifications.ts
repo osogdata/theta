@@ -25,7 +25,7 @@ export default defineMessages({
       "Push er ikke aktivt på denne enhed, så indstillingerne i Push-kolonnen gælder kun dine øvrige tilmeldte enheder.",
     enableOnThisDevice: "Aktivér på denne enhed",
     /** After `pushInactiveNote`: why push is off here, and how to turn it on. */
-    pushBlockedHow: "De er blokeret – tillad dem i din browsers indstillinger for dette websted.",
+    pushBlockedHow: "De er blokeret. Tillad dem i din browsers indstillinger for dette websted.",
     pushUnsupportedHow: "På iPhone og iPad skal du først føje Theta til hjemmeskærmen via Del-menuen i Safari.",
     pushAppHow: "Tjek, at Theta må sende notifikationer i telefonens indstillinger, og åbn så appen igen.",
     columnPush: "Push",
@@ -132,7 +132,7 @@ export default defineMessages({
     pushInactiveNote:
       "Push isn't active on this device, so the settings in the Push column only apply to your other signed-up devices.",
     enableOnThisDevice: "Turn on for this device",
-    pushBlockedHow: "They're blocked – allow them in your browser's settings for this site.",
+    pushBlockedHow: "They're blocked. Allow them in your browser's settings for this site.",
     pushUnsupportedHow: "On iPhone and iPad, first add Theta to your home screen from the Share menu in Safari.",
     pushAppHow: "Check that Theta is allowed to send notifications in your phone's settings, then open the app again.",
     columnPush: "Push",

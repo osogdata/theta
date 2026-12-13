@@ -61,7 +61,7 @@ function idToken(sub: string): string {
   const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
   const now = Math.floor(Date.now() / 1000);
   const head = b64({ alg: "RS256", typ: "JWT", kid: KID });
-  const body = b64({ iss: `https://${DOMAIN}`, aud: CLIENT_ID, sub, birthdate: "1980-01-01", exp: now + 300, iat: now });
+  const body = b64({ iss: `https://${DOMAIN}`, aud: CLIENT_ID, authenticationtype: "urn:grn:authn:dk:mitid:substantial", sub, birthdate: "1980-01-01", exp: now + 300, iat: now });
   const signer = createSign("RSA-SHA256");
   signer.update(`${head}.${body}`);
   signer.end();
@@ -230,6 +230,27 @@ describe("the write gate", () => {
     "POST /api/v1/sessions",
     "DELETE /api/v1/sessions/current",
     "DELETE /api/v1/sessions/:id",
+    "DELETE /api/v1/sessions",
+    // Totrinsbekræftelse (OSO-2223): the person's own account's security.
+    "POST /api/v1/me/two-step/totp",
+    "POST /api/v1/me/two-step/totp/confirm",
+    "PATCH /api/v1/me/two-step/factors/:id",
+    "DELETE /api/v1/me/two-step/factors/:id",
+    "DELETE /api/v1/me/two-step",
+    "POST /api/v1/me/two-step/recovery-codes",
+    "POST /api/v1/two-step/verify",
+    // OSO-2224: passkeys, the passkey sign-in and the MitID reset.
+    "POST /api/v1/me/two-step/passkeys/options",
+    "POST /api/v1/me/two-step/passkeys",
+    "POST /api/v1/two-step/passkey-options",
+    "POST /api/v1/two-step/mitid-reset",
+    "POST /api/v1/two-step/mitid-reset/app-flow",
+    "POST /api/v1/two-step/mitid-reset/app-flow/complete",
+    "POST /api/v1/two-step/mitid-reset/start",
+    "POST /api/v1/sessions/passkey/options",
+    "POST /api/v1/sessions/passkey",
+    // The setup's last step (drizzle/0208).
+    "POST /api/v1/me/two-step/activate",
     "POST /api/v1/password-resets",
     "POST /api/v1/password-resets/redeem",
     "POST /api/v1/login-codes",
@@ -252,6 +273,9 @@ describe("the write gate", () => {
     "POST /api/v1/me/email-change/confirm",
     "POST /api/v1/me/account-code",
     "POST /api/v1/me/welcome/seen",
+    // Nyheder fra Theta (OSO-2326): the reader's own switches and seen mark.
+    "PUT /api/v1/me/theta-news",
+    "POST /api/v1/theta-news/seen",
     "POST /api/v1/me/data-exports",
     "PUT /api/v1/me/group-order",
     "PUT /api/v1/me/blocks/:userId",

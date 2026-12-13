@@ -5,6 +5,7 @@ import { AdminFrame, AdminSectionPageLoading, isAdminPath } from "@/components/A
 import { PendingOutlet } from "@/components/NavigationPending";
 import { PendingTabProvider, usePendingTab } from "@/components/PendingTab";
 import { useMe } from "@/lib/hooks/useCurrentUser";
+import { StaffLockBanner } from "@/components/StaffLockBanner";
 import { useScrollFloor } from "@/lib/hooks/useScrollFloor";
 
 /**
@@ -14,6 +15,8 @@ import { useScrollFloor } from "@/lib/hooks/useScrollFloor";
  */
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const { data: me, isLoading } = useMe();
+  // Staff, locked out until two-step is passed (OSO-2225, D5): every page here would refuse.
+  if (me?.staffLocked) return <StaffLockBanner lock={me.staffLocked} />;
   if (!isLoading && !me?.can.administerSite) return children;
   return (
     <PendingTabProvider>

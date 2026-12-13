@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { authRepo, groupsRepo, identityVerificationRepo } from "../../data/index.ts";
+import { authRepo, groupsRepo, identityVerificationRepo, peopleReadsRepo } from "../../data/index.ts";
 import type { MembershipRow } from "../../data/groups.ts";
-import type { DataContext } from "../../data/context.ts";
+import { withData, type DataContext } from "../../data/context.ts";
 import { slugify } from "../../modules/groups/slug.ts";
 import {
   cursorFingerprint,
@@ -35,6 +35,7 @@ import {
   canExpel,
   canLiftSuspension,
   canModerate,
+  effectiveRole,
   canReadApplicationAnswers,
   canReject,
   audienceAdmits,
@@ -205,6 +206,32 @@ async function requireVerification(ctx: DataContext, groupId: number): Promise<v
   });
 }
 
+/**
+ * WHAT A MEMBER LIST SHOWS SOMEBODY WHO DOES NOT RUN THE GROUP (2026-12-12).
+ *
+ * On 2026-12-11 one signed-in account read 90,504 memberships of 15 large
+ * groups through this route, and published an analysis of who is in which
+ * group. Names here are real and often MitID-confirmed, and which groups a
+ * person is in can say their politics, health or faith. Three limits, for
+ * everybody but the group's moderators and admins and platform staff:
+ *
+ *  - NOT A MEMBER: the first `NON_MEMBER_PAGE` rows and no next page. A
+ *    search (`?q=`) still finds a person by name. The admin and moderator
+ *    lists (`?role=`) are whole: a public group's staff are public.
+ *  - `joinedAt` is the viewer's own and nobody else's: the day each person
+ *    joined is an activity record, and the analysis charted it day by day.
+ *  - `PEOPLE_ROWS_PER_DAY` people a day across all member lists, counted in
+ *    the database (drizzle/0204), refused with 429 past it.
+ */
+export const NON_MEMBER_PAGE = 20;
+export const PEOPLE_ROWS_PER_DAY = 2000;
+/**
+ * The group page's facepile (web and app ask for 8): a first page this small,
+ * with no search, is not counted, or browsing 250 groups would spend the day.
+ * It cannot be paged without a cursor, and a cursor is counted.
+ */
+export const PREVIEW_ROWS = 8;
+
 export async function membershipRoutes(app: FastifyInstance): Promise<void> {
   /* the members */
 
@@ -226,7 +253,13 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
       "about themselves are different disclosures (SG1). " +
       "`?includeInherited=true` prepends the parent group's admins on the " +
       "FIRST page only. The group's bot is left out unless `?bots=include` " +
-      "or `?bots=only` asks for it, so the list is the set `memberCount` counts.",
+      "or `?bots=only` asks for it, so the list is the set `memberCount` counts. " +
+      "Below the group's moderators (and platform staff): `joinedAt` is null on " +
+      "every row but the viewer's own; a viewer who is not a member gets the " +
+      "first 20 rows and no next page (`?role=admin|moderator` is whole), and a " +
+      "`cursor` from them is `404`; and member-list rows count against " +
+      "2,000 people a day per account (a first page of 8 or fewer without " +
+      "`q` is not counted), `429` past it.",
     schema: { params: RefParams, querystring: MemberListQuery },
     response: { collection: MembershipSchema },
     handler: async (request) => {
@@ -241,6 +274,14 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
 
       const showAnswers = canReadApplicationAnswers(access);
       const bots = query.bots ?? "exclude";
+
+      // See `NON_MEMBER_PAGE` above. The staff lists and the bot are not
+      // lists of the group's people, so neither is capped nor counted.
+      const runsGroup = canModerate(access) || access.viewerIsStaff;
+      const peopleList = query.role !== "admin" && query.role !== "moderator" && bots !== "only";
+      const capped = !runsGroup && peopleList && effectiveRole(access) === null;
+      if (capped && query.cursor) throw new Problem("notFound");
+      const pageLimit = capped ? Math.min(limit, NON_MEMBER_PAGE) : limit;
 
       const fingerprint = cursorFingerprint(
         "groupMembers",
@@ -266,7 +307,7 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
             avatarFirst: query.sort === "avatarFirst",
             bots,
           },
-          { limit, after },
+          { limit: pageLimit, after },
         );
 
         /**
@@ -301,15 +342,35 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
             ...result.rows.map((row) =>
               serializeMembership(row, access, viewerId, showAnswers),
             ),
-          ],
-          hasMore: result.hasMore,
+          ].map((row) =>
+            runsGroup || row.user.id === viewerId ? row : { ...row, joinedAt: null },
+          ),
+          people: result.rows.length,
+          hasMore: capped ? false : result.hasMore,
           last: result.last,
         };
       });
 
+      const preview = !query.cursor && query.q === undefined && pageLimit <= PREVIEW_ROWS;
+      if (!runsGroup && peopleList && !preview && page.people > 0) {
+        // On the primary, in a transaction of its own: see `chargePeopleRows`.
+        const today = await withData(request.viewer, (ctx) =>
+          peopleReadsRepo.chargePeopleRows(ctx, page.people),
+        );
+        if (today > PEOPLE_ROWS_PER_DAY) {
+          request.log.warn(
+            { userId: viewerId, groupId: access.groupId, today },
+            "member list allowance exceeded",
+          );
+          throw new Problem("rateLimited", {
+            message: t(groupMessages).memberListsPerDay(PEOPLE_ROWS_PER_DAY),
+          });
+        }
+      }
+
       return okPage(
         page.rows,
-        pageInfo({ limit, hasMore: page.hasMore, fingerprint, last: page.last }),
+        pageInfo({ limit: pageLimit, hasMore: page.hasMore, fingerprint, last: page.last }),
       );
     },
   });
@@ -565,7 +626,7 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
     unverified: "allowed",
     visibility: groupExists,
     summary:
-      "Mine indstillinger for gruppen: favorit, flag-notifikationer, besøgt, velkomsthilsen.",
+      "Mine indstillinger for gruppen: favorit, i mit feed, flag-notifikationer, besøgt, velkomsthilsen.",
     description:
       "Three legacy verbs merge here (§2.14): `PUT …/favourite` (a TOGGLE " +
       "with no body — two tabs toggling twice left it in whichever state the " +
@@ -606,6 +667,7 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
           user.id,
           {
             ...(body.isFavourite !== undefined ? { isFavourite: body.isFavourite } : {}),
+            ...(body.hiddenFromFeed !== undefined ? { hiddenFromFeed: body.hiddenFromFeed } : {}),
             ...(body.notifyOnFlags !== undefined
               ? { notifyOnFlags: body.notifyOnFlags }
               : {}),

@@ -77,6 +77,8 @@ export interface VisiblePost {
   eventId: number | null;
   /** `null` on a root post. */
   parentId: number | null;
+  /** OSO-2326: a "Nyheder fra Theta" post or a comment under one. */
+  inThetaNews: boolean;
 }
 
 /**
@@ -100,6 +102,7 @@ function visiblePost(ctx: DataContext, postIdColumn: PgColumn | SQL): SQL {
         sql`p.container_type`,
         sql`p.container_id`,
         ctx.viewer.id,
+        sql`p.id`,
       )}
   )`;
 }
@@ -118,6 +121,7 @@ export async function findVisiblePost(
       authorId: posts.authorId,
       eventId: posts.eventId,
       parentId: posts.parentId,
+      inThetaNews: sql<boolean>`COALESCE(${posts.groupId} = (SELECT app_theta_news_group_id()), false)`,
     })
     .from(posts)
     .where(
@@ -172,6 +176,7 @@ export async function findVisiblePost(
           posts.containerType,
           posts.containerId,
           ctx.viewer.id,
+          posts.id,
         ),
       ),
     )

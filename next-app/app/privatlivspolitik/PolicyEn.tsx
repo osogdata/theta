@@ -159,8 +159,9 @@ export function PolicyEn({ updated }: { updated: string }) {
               basis="legitimate interest"
             >
               What you send through the feedback button, voice messages and
-              pictures included. Voice messages may be transcribed to text on
-              our own servers.
+              pictures included. Voice messages may be transcribed to text. We
+              then send the audio to syv.ai, which turns it into text. Only
+              voice messages in feedback are sent to syv.ai.
             </Item>
             <Item
               basisLabel={basis}
@@ -185,15 +186,27 @@ export function PolicyEn({ updated }: { updated: string }) {
               picture, and can be found by search engines.
             </li>
             <li>
-              <strong>Private groups:</strong> only members see the content.
-              Name and description are visible.
+              <strong>Private groups:</strong> only members see the posts and
+              the member list. A post its author has made public can still be
+              read by anyone with the link to that post. What describes the
+              group can be seen by everyone, also without logging in: name,
+              picture, location, number of members, which group it belongs to,
+              what is under About, the questions for joining and some of the
+              group&apos;s settings.
             </li>
             <li>
-              <strong>Hidden groups:</strong> only members know they exist.
+              <strong>Hidden groups:</strong> they are not shown in search,
+              lists or suggestions. For anyone who has the group&apos;s link, a
+              hidden group is otherwise like a private group.
             </li>
             <li>
               <strong>Your profile and member lists:</strong> only for people
-              logged in to Theta.
+              logged in to Theta. Someone who is not a member of a group sees
+              only the first 20 on its list and can search for a name. When
+              you joined is seen only by the group&apos;s admins and
+              moderators. So that nobody can collect member lists in bulk, we
+              count how many members each account is shown today, and delete
+              the count again the next day.
             </li>
             <li>
               <strong>Messages:</strong> only those in the conversation.
@@ -233,7 +246,7 @@ export function PolicyEn({ updated }: { updated: string }) {
         </Section>
 
         <Section title="Who helps us (data processors)">
-          <p>All are bound by a data processing agreement with us.</p>
+          <p>All except syv.ai are bound by a data processing agreement with us.</p>
           <ul className="list-disc pl-5 space-y-1.5">
             <li>
               <strong>Servers and database:</strong> DTU Computerome, in
@@ -260,6 +273,10 @@ export function PolicyEn({ updated }: { updated: string }) {
             </li>
             <li>
               <strong>Push notifications in the Theta app:</strong> Expo (USA).
+            </li>
+            <li>
+              <strong>Voice messages in feedback that are to be transcribed:</strong>{" "}
+              syv.ai, in Denmark. They get only the audio of the voice message.
             </li>
             <li>
               <strong>Feedback we pass on to our development tool:</strong>{" "}
@@ -295,6 +312,12 @@ export function PolicyEn({ updated }: { updated: string }) {
           <p>
             <strong>The group map</strong> still fetches the map tiles directly
             from OpenStreetMap (United Kingdom). They get your IP address.
+          </p>
+          <p>
+            <strong>The address search on the map:</strong> if you look up an
+            address when you put a pin on the map, our server looks it up with
+            Klimadatastyrelsen (a Danish public authority). They get only the
+            text you typed, not your IP address or who you are.
           </p>
         </Section>
 
@@ -335,7 +358,9 @@ export function PolicyEn({ updated }: { updated: string }) {
               <strong>Feedback:</strong> 180 days after we have handled it, with
               voice messages and pictures. Feedback we have not handled yet is
               kept until it is. If we have passed it on to Linear, it stays
-              there until we close the case and delete it.
+              there until we close the case and delete it. If you delete your
+              account, we delete your feedback on Theta at once, and its voice
+              messages and pictures within a day.
             </li>
             <li>
               <strong>Confirmed name:</strong> while it is on.
@@ -379,10 +404,31 @@ export function PolicyEn({ updated }: { updated: string }) {
 
         <Section title="Cookies">
           <p>
-            Theta uses one cookie: the login cookie <code>_t</code>, which is
-            needed for you to stay logged in. No statistics, advertising or
-            tracking. Some things are stored only in your own browser, e.g.
-            light or dark theme and drafts you have not sent.
+            Theta only uses cookies that are needed for Theta to work, or that
+            remember a choice you have made yourself. No statistics,
+            advertising or tracking.
+          </p>
+          <ul className="list-disc pl-5 space-y-1.5">
+            <li>
+              <code>_t</code>: keeps you logged in. It expires after a year, or
+              when you log out.
+            </li>
+            <li>
+              <code>theta_locale</code>: remembers the language you have
+              chosen. It is kept for a year.
+            </li>
+            <li>
+              <code>_session</code>, <code>_interaction</code> and{" "}
+              <code>_interaction_resume</code>: used only when you log in to a
+              connected app with Theta. <code>_session</code> remembers that you
+              are logged in for 14 days. The other two keep track of the login
+              itself for at most an hour. Each has a <code>.sig</code> cookie
+              beside it, which shows that it has not been changed.
+            </li>
+          </ul>
+          <p>
+            Some things are stored only in your own browser, e.g. light or dark
+            theme and drafts you have not sent.
           </p>
         </Section>
 

@@ -22,6 +22,7 @@ import {
   buildEmailChangeCodeEmail,
   buildEmailChangedEmail,
   buildNameChangedEmail,
+  buildTwoStepEmail,
   buildEventSignupEmail,
   buildContentRemovedEmail,
   buildStaffDmReportEmail,
@@ -998,6 +999,8 @@ describe("templates", () => {
       buildThetaVerifiedEmail({ to: "a@x.test", joined: ["G"], requested: [], created: [] }),
       // A name change, with its "Fortryd" link (drizzle/0200).
       buildNameChangedEmail({ to: "a@x.test", from: "Bo Hansen", name: "Hr Hansen", url: "https://x/n" }),
+      // Totrinsbekræftelse's family (OSO-2223), one template for every change.
+      buildTwoStepEmail({ to: "a@x.test", change: { kind: "recoveryCodeUsed", left: 9 } }),
     ];
 
     /**

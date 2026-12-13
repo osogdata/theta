@@ -61,8 +61,8 @@ const chips = () =>
 describe("Bekræftet navn, off", () => {
   it("offers MitID for the name to somebody verified with MitID", () => {
     renderSection("mitid");
-    expect(screen.getByRole("heading", { name: "Vis bekræftet navn" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Vis bekræftet navn" })).toHaveAttribute(
+    expect(screen.getByRole("heading", { name: "Verificér dig med navn" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Verificér dig med navn" })).toHaveAttribute(
       "href",
       "/verificer?formaal=navn&return=%2Findstillinger%2Fverificering",
     );
@@ -71,7 +71,7 @@ describe("Bekræftet navn, off", () => {
   it("only explains, with no button, to somebody Theta verified", () => {
     renderSection("theta");
     expect(screen.getByText(/Theta kan bekræfte dit navn ud fra din legitimation/)).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Vis bekræftet navn" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Verificér dig med navn" })).toBeNull();
     expect(screen.queryByRole("button")).toBeNull();
   });
 });
@@ -126,7 +126,7 @@ describe("the picker, over MitID's offer", () => {
     fireEvent.click(screen.getByRole("button", { name: "Annuller" }));
     expect(sessionStorage.getItem(NAME_OFFER_KEY)).toBeNull();
     expect(screen.queryByRole("list", { name: "Dit fulde navn" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Vis bekræftet navn" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Verificér dig med navn" })).toBeInTheDocument();
     expect(PUT).not.toHaveBeenCalled();
   });
 });

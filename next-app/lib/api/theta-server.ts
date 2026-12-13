@@ -1,8 +1,10 @@
 import { cache } from "react";
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { createThetaClient, type ThetaClient } from "@theta/api-client";
 import { BACKEND_URL } from "@/lib/backend-url";
 import { applyForwardedHeaders, pickForwardedHeaders } from "@/lib/api/forwarded-headers";
+import { PAGE_HEADER, twoStepPath } from "@/lib/twoStep";
 
 /**
  * THE /api/v1 CLIENT FOR CODE THAT RUNS ON THE SERVER — spec §5.4
@@ -98,13 +100,15 @@ const SERVER_READ_TIMEOUT_MS = 5_000;
 const requestDeadline = cache(() => Date.now() + SERVER_READ_TIMEOUT_MS);
 
 export async function thetaServerApi(): Promise<ThetaClient> {
-  const forwarded = pickForwardedHeaders(await headers());
+  const incoming = await headers();
+  const forwarded = pickForwardedHeaders(incoming);
+  const page = incoming.get(PAGE_HEADER);
 
   return createThetaClient({
     baseUrl: `${BACKEND_URL}/api/v1`,
     auth: { mode: "cookie" },
     clientId: "theta-web-ssr/0.8.0",
-    fetch: (input, init) => {
+    fetch: async (input, init) => {
       // `openapi-fetch` hands its own `Request` to the injected fetch, so the
       // headers to amend are on the request, not in `init`. Both shapes are
       // accepted because the signature allows both.
@@ -113,10 +117,23 @@ export async function thetaServerApi(): Promise<ThetaClient> {
       // At least 1 ms so an already-spent budget still produces a real abort
       // rather than a signal that was born aborted and throws synchronously.
       const remaining = Math.max(1, requestDeadline() - Date.now());
-      return globalThis.fetch(request, {
+      const response = await globalThis.fetch(request, {
         cache: "no-store",
         signal: AbortSignal.timeout(remaining),
       });
+      /**
+       * A SESSION THAT HAS NOT PASSED TWO-STEP (OSO-2225, D4) is refused
+       * everything: on a signed-in page load (`middleware.ts` marks it), off
+       * to the two-step screen and back after, rather than rendering the page
+       * as if it were not found. `redirect` throws Next's own signal, which
+       * the loaders re-throw (`server-reads.ts`); a caller that swallows it
+       * degrades as before, and the browser's first request goes there instead.
+       */
+      if (response.status === 403 && page) {
+        const body = (await response.clone().json().catch(() => null)) as { error?: { code?: string } } | null;
+        if (body?.error?.code === "twoStepRequired") redirect(twoStepPath(page));
+      }
+      return response;
     },
   });
 }
