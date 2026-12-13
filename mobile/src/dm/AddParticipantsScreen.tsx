@@ -8,7 +8,7 @@ import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } 
 import { ConversationInviteLink } from "./ConversationInviteLink";
 import { firstName, otherUsers } from "./format";
 import { conversationsKey, useApi, useConversation, usePatchConversation } from "./hooks";
-import { MAX_PARTICIPANTS, PersonRow, RecipientField, useGroupRecipients, useRecipientSearch, useRequestedOf } from "./PeoplePicker";
+import { MAX_PARTICIPANTS, PersonRow, RecipientField, useContactSuggestions, useGroupRecipients, useRecipientSearch, useRequestedOf } from "./PeoplePicker";
 import { useTheme } from "../ui/theme";
 import type { Conversation, GroupSummary, UserSummary } from "./types";
 import { Text, TextInput } from "../ui/Text";
@@ -20,6 +20,7 @@ import { useLocale } from "../i18n";
 import { Loader, LoadingScreen } from "../ui/Loading";
 import { useT } from "../i18n";
 import m from "../i18n/messages/dm";
+import contactMessages from "../i18n/messages/contacts";
 import peopleSearch from "../i18n/messages/peopleSearch";
 import common from "../i18n/messages/common";
 import { HeaderEnd } from "../ui/HeaderButtons";
@@ -129,6 +130,7 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
   // A white page: the side strips sideways are white too (src/shell/sides.tsx).
   usePageColor(t.bg);
   const tm = useT(m);
+  const tk = useT(contactMessages);
   const tc = useT(common);
   const api = useApi();
   const qc = useQueryClient();
@@ -150,7 +152,9 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
   const others = otherUsers(c);
   const excluded = new Set([...c.participants.map((p) => p.user.id), ...picked.map((u) => u.id)]);
   const room = MAX_PARTICIPANTS - c.participantCount - picked.length;
-  const list = debounced ? (results ?? []).filter((u) => !excluded.has(u.id)) : [];
+  // Nothing typed: your contacts not here yet (OSO-2341, D9), under "Kontakter".
+  const contacts = useContactSuggestions(true);
+  const list = (debounced ? (results ?? []) : contacts).filter((u) => !excluded.has(u.id));
 
   const pick = (u: UserSummary) => {
     if (room <= 0) return setError(tm.tooMany);
@@ -242,13 +246,16 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
             {debounced ? (
               <Text accessibilityRole="header" style={[styles.section, { color: t.muted }]}>{tm.peopleHeader}</Text>
             ) : (
-              <View style={styles.groups}>
-                {c.sharedGroups
-                  .filter((g) => g.members.length === others.length)
-                  .map(({ group }) => (
-                    <PickGroup key={group.id} group={group} excluded={excluded} room={room} onPick={(users) => setPicked((p) => [...p, ...users])} />
-                  ))}
-              </View>
+              <>
+                <View style={styles.groups}>
+                  {c.sharedGroups
+                    .filter((g) => g.members.length === others.length)
+                    .map(({ group }) => (
+                      <PickGroup key={group.id} group={group} excluded={excluded} room={room} onPick={(users) => setPicked((p) => [...p, ...users])} />
+                    ))}
+                </View>
+                {list.length > 0 && <Text accessibilityRole="header" style={[styles.section, { color: t.muted }]}>{tk.title}</Text>}
+              </>
             )}
           </>
         }

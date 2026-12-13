@@ -69,6 +69,8 @@ import type { UserProfile } from "./api";
 import { profileKey, useProfile, useUpdateMe } from "./hooks";
 import { GroupTile } from "../groups/GroupTile";
 import { useMessagePerson } from "./useMessagePerson";
+import { ContactButton } from "../contacts/ContactButton";
+import contactMessages from "../i18n/messages/contacts";
 import { serverMessage } from "../comments/hooks";
 import { VerifiedBadge } from "./MitidBadge";
 import verifiedNameMessages from "../i18n/messages/verifiedName";
@@ -109,6 +111,7 @@ export function ProfileScreen({ id }: { id: number }) {
   const ta = useT(authMessages);
   const tc = useT(common);
   const tad = useT(adminMessages);
+  const tcn = useT(contactMessages);
   const locale = useLocale();
   const { confirm } = useConfirm();
   const api = useApi();
@@ -350,6 +353,8 @@ export function ProfileScreen({ id }: { id: number }) {
               ) : (
                 <RefusedMessageButton t={t} userId={profile.id} name={profile.name ?? ""} />
               )}
+              {/* Kontakter (D12): someone else's, a person's (a bot is nobody's contact). */}
+              {!own && !profile.isBot && <ContactButton profile={profile} style={styles.button} />}
             </>
           )}
         </View>
@@ -369,6 +374,8 @@ export function ProfileScreen({ id }: { id: number }) {
         {/* Under the card, full width, one above the other — as the web's phone profile. */}
         {own && (
           <View style={styles.pageButtons}>
+            {/* Kontakter (OSO-2341): only yours to see, so on your own profile. */}
+            <Button variant="secondary" icon="people-outline" label={tcn.title} onPress={() => openPath("/kontakter")} style={styles.button} />
             <Button variant="secondary" icon="settings-outline" label={tm.settings} onPress={() => openPath("/indstillinger")} style={styles.button} />
             {/* The site administration (the web header's shield), here rather than in the dock (OSO-961). */}
             {me?.can.administerSite && <Button variant="secondary" icon="shield-outline" label={tm.admin} onPress={() => openPath("/admin")} style={styles.button} />}

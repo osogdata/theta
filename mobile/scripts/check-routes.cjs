@@ -372,6 +372,14 @@ assert.strictEqual(r.nativeRouteFor("/invitationer/samtale/a.b-c"), "/beskeder/i
 assert.strictEqual(r.hrefFor("/invitationer/samtale/abc"), "/beskeder/invitation?token=abc");
 assert.strictEqual(r.nativeRouteFor("/invitationer/abc"), null);
 assert.strictEqual(r.nativeRouteFor("/invitationer/personlig/abc"), null);
+// Kontakter (OSO-2341): native, on the Profil tab from anywhere that is not a tab of its own (a contact request's push).
+eq(r.nativeRouteFor("/kontakter"), "/kontakter");
+eq(r.nativeRouteFor("/kontakter/"), "/kontakter");
+eq(r.nativeRouteFor("/kontakter/x"), null);
+eq(r.hrefFor("/kontakter"), "/(tabs)/(profil)/kontakter");
+eq(r.targetFor("/kontakter", { tab: "notifikationer" }), { kind: "push", tab: "notifikationer", route: "/kontakter" });
+eq(r.stackHref("beskeder", "/kontakter"), "/(tabs)/(profil)/kontakter");
+assert(fs.existsSync("app/(tabs)/(feed,grupper,begivenheder,notifikationer,profil)/kontakter.tsx"), "Kontakter's route file");
 
 // The page's link regex (bridge.ts) says yes exactly where the table does.
 const own = "/profil/12";
@@ -393,6 +401,7 @@ const samples = [
   "/indstillinger/notifikationer", "/indstillinger/privatliv", "/indstillinger/udseende", "/indstillinger/verificering",
   "/indstillinger/eksperimentelt", "/indstillinger/konto/totrinsbekraeftelse", "/indstillinger/konto/sessioner", "/indstillinger/konto/x", "/indstillinger/totrinsbekraeftelse/opsaet", "/indstillinger/totrinsbekraeftelse", "/profil", "/profil/x", "/grupper/opret/medlemmer", "/grupper/mine/admin",
   "/velkommen", "/velkommen/", "/velkommen/x", "/om", "/om/greatest-feedback", "/om/greatest-feedback/", "/om/nyheder", "/om/nyheder/", "/om/nyheder/12", "/om/nyheder/changelog", "/om/nyheder/12/x", "/inviter", "/inviter/", "/inviter/x", "/inviter/nyt-link",
+  "/kontakter", "/kontakter/", "/kontakter/x",
   "/begivenheder/opret", "/begivenheder/opret/", "/begivenheder/opret/x", "/begivenheder/4/rediger",
   "/afgoerelser/12", "/afgoerelser/12/", "/begivenheder/4/opslag/9", "/begivenheder/4/opslag/9/", "/begivenheder/4/opslag", "/begivenheder/4/opslag/x", "/afgoerelser", "/afgoerelser/x",
 ];
