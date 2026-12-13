@@ -159,6 +159,26 @@ describe("den åbne invitationslink-side", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it("lets a public group be visited first, carrying the invitation there (2026-12-12)", async () => {
+    link = { groupPrivacyLevel: "public_group" };
+    await renderPage();
+    await hero();
+    expect(screen.getByRole("link", { name: "Besøg gruppen først" })).toHaveAttribute("href", "/grupper/42?invitation=t0ken");
+  });
+
+  it("offers no visit when joining also joins a parent: a members-only sub-group's page is closed to them", async () => {
+    link = { groupPrivacyLevel: "public_group", alsoJoins: [{ id: 41, slug: "41", name: "Hele gaden" }] };
+    await renderPage();
+    await hero();
+    expect(screen.queryByRole("link", { name: "Besøg gruppen først" })).not.toBeInTheDocument();
+  });
+
+  it("offers no visit to a private group: a stranger would see only what this page shows", async () => {
+    await renderPage();
+    await hero();
+    expect(screen.queryByRole("link", { name: "Besøg gruppen først" })).not.toBeInTheDocument();
+  });
+
   it("says who invited you, beside their picture", async () => {
     link = { inviter: { name: "Bodil Berg", avatar: { small: "/a/s.png", medium: "/a/m.png", large: "/a/l.png" } } };
     await renderPage();

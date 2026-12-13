@@ -20,8 +20,8 @@ const transpile = (from, to) =>
   fs.writeFileSync(to, ts.transpileModule(fs.readFileSync(from, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText);
 for (const f of ["src/tabs.ts", "src/bridge.ts", "src/shell/routes.ts"]) transpile(f, path.join(out, f.replace(/^src\//, "").replace(/\.ts$/, ".js")));
 transpile("../next-app/lib/shareMessage.ts", path.join(root, "next-app", "lib", "shareMessage.js"));
-// bridge.ts reads the app's version and routes.ts the site's address from config.ts, which needs React Native: a stand-in.
-fs.writeFileSync(path.join(out, "config.js"), 'exports.APP_VERSION = {}; exports.THETA_URL = "https://theta.test";');
+// bridge.ts reads the app's version and origin and routes.ts the site's address from config.ts, which needs React Native: a stand-in.
+fs.writeFileSync(path.join(out, "config.js"), 'exports.APP_VERSION = {}; exports.THETA_URL = "https://theta.test"; exports.THETA_ORIGIN = "https://theta.test";');
 const r = require(path.join(out, "shell/routes.js"));
 const eq = (a, b) => assert.deepStrictEqual(a, b);
 
@@ -80,6 +80,12 @@ eq(r.targetFor("/begivenheder/4?fane=anmodninger", { tab: "notifikationer" }), {
 eq(r.nativeRouteFor("/profil/5?rediger=1"), "/profil/5?rediger=1");
 eq(r.nativeRouteFor("/indstillinger"), "/indstillinger");
 eq(r.nativeRouteFor("/indstillinger/notifikationer#grupper"), "/indstillinger/notifikationer");
+// Totrinsbekræftelse and Aktive sessioner (OSO-2226): the web's pages under Konto, the app's beside it.
+eq(r.nativeRouteFor("/indstillinger/konto/totrinsbekraeftelse"), "/indstillinger/totrinsbekraeftelse");
+eq(r.nativeRouteFor("/indstillinger/konto/sessioner/"), "/indstillinger/sessioner");
+eq(r.nativeRouteFor("/indstillinger/konto/x"), null);
+eq(r.nativeRouteFor("/indstillinger/totrinsbekraeftelse/opsaet"), "/indstillinger/totrinsbekraeftelse/opsaet");
+eq(r.nativeRouteFor("/indstillinger/totrinsbekraeftelse"), null);
 eq(r.nativeRouteFor("/soeg?q=nabo"), "/soeg?q=nabo"); // search is native (OSO-973)
 eq(r.nativeRouteFor("/soeg?q=sokker&gruppe=42"), "/soeg?q=sokker&gruppe=42"); // "Søg i {gruppe}" (OSO-1282)
 
@@ -339,6 +345,18 @@ assert.strictEqual(r.nativeRouteFor("/velkommen"), "/velkommen");
 // Ofte stillede spørgsmål (OSO-1989) is native; the rest of Om Theta stays web.
 assert.strictEqual(r.nativeRouteFor("/om/greatest-feedback"), "/om/greatest-feedback");
 assert.strictEqual(r.nativeRouteFor("/om"), null);
+// Nyheder fra Theta (OSO-2326): the index is native; an article is the web's page (a web screen), and so are
+// the changelog and an old link to a day of it (`#YYYY-MM-DD`), which the web forwards to the changelog.
+eq(r.nativeRouteFor("/om/nyheder"), "/om/nyheder");
+eq(r.nativeRouteFor("/om/nyheder/"), "/om/nyheder");
+eq(r.nativeRouteFor("/om/nyheder#2026-05-04"), null);
+eq(r.nativeRouteFor("/om/nyheder/12"), null);
+eq(r.nativeRouteFor("/om/nyheder/changelog"), null);
+eq(r.nativeRouteFor("/om/nyheder/changelog#2026-05-04"), null);
+eq(r.hrefFor("/om/nyheder"), "/(tabs)/(feed)/om/nyheder");
+eq(r.hrefFor("/om/nyheder/12"), "/(tabs)/(feed)/web?path=%2Fom%2Fnyheder%2F12");
+eq(r.targetFor("/om/nyheder/12", { tab: "notifikationer" }), { kind: "push", tab: "notifikationer", route: "/web?path=%2Fom%2Fnyheder%2F12" });
+assert(fs.existsSync("app/(tabs)/(feed,grupper,begivenheder,notifikationer,profil)/om/nyheder/index.tsx"), "the blog's route file");
 // "Inviter til Theta" is the web's alone (2026-12-08): Native opens the web page.
 assert.strictEqual(r.nativeRouteFor("/inviter"), null);
 assert.strictEqual(r.nativeRouteFor("/inviter/nyt-link?grupper=4,7"), null);
@@ -373,8 +391,8 @@ const samples = [
   "/grupper/haven/admin/undergrupper", "/grupper/haven/admin/statistik", "/grupper/haven/admin/massepost",
   "/grupper/haven/admin/bot", "/grupper/haven/admin/x", "/begivenheder", "/begivenheder/", "/indstillinger/konto",
   "/indstillinger/notifikationer", "/indstillinger/privatliv", "/indstillinger/udseende", "/indstillinger/verificering",
-  "/indstillinger/eksperimentelt", "/profil", "/profil/x", "/grupper/opret/medlemmer", "/grupper/mine/admin",
-  "/velkommen", "/velkommen/", "/velkommen/x", "/om", "/om/greatest-feedback", "/om/greatest-feedback/", "/om/nyheder", "/inviter", "/inviter/", "/inviter/x", "/inviter/nyt-link",
+  "/indstillinger/eksperimentelt", "/indstillinger/konto/totrinsbekraeftelse", "/indstillinger/konto/sessioner", "/indstillinger/konto/x", "/indstillinger/totrinsbekraeftelse/opsaet", "/indstillinger/totrinsbekraeftelse", "/profil", "/profil/x", "/grupper/opret/medlemmer", "/grupper/mine/admin",
+  "/velkommen", "/velkommen/", "/velkommen/x", "/om", "/om/greatest-feedback", "/om/greatest-feedback/", "/om/nyheder", "/om/nyheder/", "/om/nyheder/12", "/om/nyheder/changelog", "/om/nyheder/12/x", "/inviter", "/inviter/", "/inviter/x", "/inviter/nyt-link",
   "/begivenheder/opret", "/begivenheder/opret/", "/begivenheder/opret/x", "/begivenheder/4/rediger",
   "/afgoerelser/12", "/afgoerelser/12/", "/begivenheder/4/opslag/9", "/begivenheder/4/opslag/9/", "/begivenheder/4/opslag", "/begivenheder/4/opslag/x", "/afgoerelser", "/afgoerelser/x",
 ];
@@ -417,6 +435,36 @@ for (const href of ["/grupper/haven/admin/x", "/grupper/haven#top", "/grupper/ha
 assert(!tap("/opslag/5", { target: "_blank" }));
 eq(posted.map((m) => m.type + " " + m.path), ["route /grupper/haven", "open /opslag/5#kommentar-2", "open /grupper/h%C3%B8st", "open /profil/12", "open /notifikationer", "open /grupper/haven/medlemmer"]);
 
+// Only Theta's own pages talk to the app (OSO-2332): a message counts when the
+// frame it came from is on Theta's origin, as iOS (the frame's address) and
+// Android (the frame's origin, "null" when opaque) report it.
+{
+  const { fromTheta, opensOutside, sessionCookieScript } = require(path.join(out, "bridge.js"));
+  for (const url of ["https://theta.test", "https://theta.test/", "https://theta.test/login?next=%2Ffeed", "https://THETA.test/grupper/haven#x"]) assert(fromTheta(url), url);
+  for (const url of [undefined, "", "null", "about:blank", "data:text/html,<p>x", "blob:https://evil.example/1", "http://theta.test/login", "https://theta.test:8443/login", "https://x.theta.test/login", "https://theta.test.example/login", "https://evil.example/theta.test", "https://pp.mitid.dk/login", "https://theta.idura.broker/login", "https://www.youtube-nocookie.com/embed/x"]) assert(!fromTheta(url), String(url));
+  // TabWebView asks it before anything else; Shell sets the cookie only through the guarded script.
+  const tabWebView = fs.readFileSync("src/TabWebView.tsx", "utf8");
+  const shell = fs.readFileSync("src/shell/Shell.tsx", "utf8");
+  assert(/onMessage=\{\(e\) => \{\s*(\/\/[^\n]*\s*)*if \(!fromTheta\(e\.nativeEvent\.url\)\) return;/.test(tabWebView), "TabWebView: onMessage drops what is not from Theta");
+  assert(/sessionCookieScript\(/.test(shell) && !/document\.cookie/.test(shell), "Shell: the cookie only through sessionCookieScript");
+
+  // Outside the app: a web page, a mail, a call; no other app's scheme.
+  for (const url of ["https://example.com/x", "http://example.com", "HTTPS://example.com", "mailto:hej@example.com", "tel:+4512345678"]) assert(opensOutside(url), url);
+  for (const url of ["intent://x#Intent;scheme=y;end", "javascript:alert(1)", "file:///etc/hosts", "sms:123", "otpauth://totp/x", "theta://verificer", "market://details?id=x", " https://example.com", "data:text/html,x"]) assert(!opensOutside(url), url);
+  assert(/if \(opensOutside\(req\.url\)\) Linking\.openURL\(req\.url\)/.test(tabWebView) && tabWebView.match(/Linking\.openURL/g).length === 1, "TabWebView: every openURL behind opensOutside");
+
+  // The cookie lands only on a page that is on Theta's origin when the script runs.
+  const run = (origin) => {
+    const doc = { cookie: "" };
+    const loc = { origin, replaced: null, replace(u) { this.replaced = u; } };
+    new Function("document", "location", sessionCookieScript('tok"en', "/grupper/haven"))(doc, loc);
+    return [doc.cookie, loc.replaced];
+  };
+  eq(run("https://theta.test"), ['_t=tok"en; path=/; samesite=lax; secure', "/grupper/haven"]);
+  eq(run("https://pp.mitid.dk"), ["", null]);
+  eq(run("null"), ["", null]);
+}
+
 // The post screen's group tab steps back to the group's page right under it
 // (OSO-1552, the web's groupTabStepsBack), by slug or id, from any of its tabs;
 // anything else under it, or a screen in between, opens the group anew.
@@ -453,7 +501,7 @@ eq(posted.map((m) => m.type + " " + m.path), ["route /grupper/haven", "open /ops
   assert(/<CoverBack \/>/.test(src("src/events/EventScreen.tsx")), "EventScreen: the round ‹");
   assert(/<PageHeader back /.test(src("src/events/EventScreen.tsx")), "EventScreen: the pop-in header's ‹");
   assert(!/<GroupHeader\b[^\n]*\sback\b/.test(src("src/screens/PostScreen.tsx")), "a post's join card has its bar's ‹, not a round one");
-  assert(/headerTitle: g \? \(\) => <GroupBarTitle/.test(src("src/screens/PostScreen.tsx")), "the post screen's bar title is its group");
+  assert(/headerTitle: g\s*\?\s*\(\) => <GroupBarTitle/.test(src("src/screens/PostScreen.tsx")), "the post screen's bar title is its group");
   assert(/const g = eventPost \? undefined/.test(src("src/screens/PostScreen.tsx")), "an event's post shows no group in the bar");
   assert(!/showGroup/.test(src("src/screens/PostScreen.tsx")), "the post screen has one band on top: no group tab under the bar");
   // Until the page is there (loading, failed, not found) there is no cover: the stack's bar keeps its "‹".

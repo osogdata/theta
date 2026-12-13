@@ -177,8 +177,10 @@ describe("GET /api/v1/me", () => {
       "locale",
       "name",
       "nameChangesLeft",
+      "staffLocked",
       "textSize",
       "theme",
+      "twoStepOffer",
       "verification",
       "verifiedName",
       "welcome",
@@ -347,8 +349,10 @@ describe("GET /api/v1/openapi.json", () => {
       "/admin/users/{id}/mitid-release",
       "/admin/users/{id}/name-changes",
       "/admin/users/{id}/review-account",
+      "/admin/users/{id}/security-events",
       "/admin/users/{id}/suspension",
       "/admin/users/{id}/theta-verification",
+      "/admin/users/{id}/two-step-reset",
       "/admin/users/{id}/verified-name",
       "/admin/verification",
       "/admin/verification-requests",
@@ -511,6 +515,16 @@ describe("GET /api/v1/openapi.json", () => {
       "/me/password",
       "/me/push-subscriptions",
       "/me/push-subscriptions/{id}",
+      "/me/theta-news",
+      "/me/two-step",
+      "/me/two-step/activate",
+      "/me/two-step/factors/{id}",
+      "/me/two-step/offer/dismiss",
+      "/me/two-step/passkeys",
+      "/me/two-step/passkeys/options",
+      "/me/two-step/recovery-codes",
+      "/me/two-step/totp",
+      "/me/two-step/totp/confirm",
       "/me/verification",
       "/me/verification-request",
       "/me/verification/complete-held",
@@ -586,9 +600,22 @@ describe("GET /api/v1/openapi.json", () => {
       "/search",
       "/sessions",
       "/sessions/current",
+      "/sessions/passkey",
+      "/sessions/passkey/options",
       "/sessions/{id}",
       "/signup-requests",
       "/signup-requests/redeem-code",
+      "/theta-news",
+      "/theta-news/audience",
+      "/theta-news/seen",
+      "/theta-news/top",
+      "/theta-news/{id}",
+      "/two-step/mitid-reset",
+      "/two-step/mitid-reset/app-flow",
+      "/two-step/mitid-reset/app-flow/complete",
+      "/two-step/mitid-reset/start",
+      "/two-step/passkey-options",
+      "/two-step/verify",
       "/uploads",
       "/uploads/video",
       "/uploads/{id}",
@@ -635,8 +662,9 @@ describe("GET /api/v1/openapi.json", () => {
     // `Me` type at all (§3.2 rule 1).
     expect(doc.components.schemas).toHaveProperty("Me");
     expect(doc.components.schemas).toHaveProperty("PlatformMeta");
-    // Nothing from the legacy surface is documented as if it had a contract.
-    expect(Object.keys(doc.paths).some((p) => p.startsWith("/theta"))).toBe(false);
+    // Nothing from the legacy surface (`/theta/...`) is documented as if it had
+    // a contract. `/theta-news` (OSO-2326) is not that surface.
+    expect(Object.keys(doc.paths).some((p) => p === "/theta" || p.startsWith("/theta/"))).toBe(false);
   });
 });
 
@@ -665,6 +693,7 @@ describe("visibility is required, and enforced", () => {
       textSize: null,
       boldText: null,
       highContrast: null,
+      staffLocked: null,
     };
     local.decorateRequest("optionalUser", function () {
       return this.headers["x-test-user"] ? stubUser : null;

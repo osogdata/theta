@@ -647,3 +647,20 @@ describe("middleware: a link that chooses the language", () => {
     expect(res.headers.get("location")).toBeNull();
   });
 });
+
+/**
+ * OSO-2225: a signed-in page load tells its server reads which page it is, so
+ * a session that has not passed two-step is sent to the two-step screen and
+ * back here after (`lib/api/theta-server.ts`).
+ */
+describe("middleware: the page, for the two-step screen", () => {
+  it("passes the page and its query on to the server reads of a signed-in page load", async () => {
+    const res = await middleware(request("/feed?vis=nyeste", "GET", { ...BROWSER, cookie: "_t=session" }));
+    expect(res.headers.get("x-middleware-request-x-theta-page")).toBe("/feed?vis=nyeste");
+  });
+
+  it("does not on a public page", async () => {
+    const res = await middleware(request("/login", "GET", { ...BROWSER, cookie: "_t=session" }));
+    expect(res.headers.get("x-middleware-request-x-theta-page")).toBeNull();
+  });
+});

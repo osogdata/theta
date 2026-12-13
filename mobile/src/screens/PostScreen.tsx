@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useIsFocused, useNavigation, useRoute, useRouter } from "expo-router";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -34,7 +34,8 @@ import { GroupBarTitle } from "../post/GroupTab";
 import { PostCard } from "../post/PostCard";
 import { isOwnAnonymousPost } from "../../../next-app/lib/ownAnonymousPost";
 import type { Comment, GroupSummary, UserSummary } from "../post/types";
-import { groupPageBelow } from "../shell/routes";
+import { groupPageBelow, stackHref, webScreenRoute } from "../shell/routes";
+import { StackTabContext } from "../shell/WebScreen";
 import { useShell } from "../shell/Shell";
 import { useOffline } from "../auth/AuthProvider";
 import { HiddenHeading, Text } from "../ui/Text";
@@ -86,7 +87,14 @@ export function PostScreen({ id, slug, commentIds, focusComposer = false }: { id
   const offline = useOffline();
   // A GROUPLESS event's post (OSO-1643) is filed under a hidden group that 404s to everybody: never asked for.
   const grouplessEventId = grouplessEventOf(post.data);
-  const group = useGroup(grouplessEventId !== null ? undefined : (slug ?? post.data?.group.slug));
+  // A "Nyheder fra Theta" article (OSO-2326) is the web's page, as the web's
+  // `/opslag/N` forwards it: this screen gives way to it, its hidden group never asked for.
+  const news = !!post.data?.thetaNews;
+  const stackTab = useContext(StackTabContext);
+  useEffect(() => {
+    if (news) router.replace(stackHref(stackTab, webScreenRoute(`/om/nyheder/${id}`)) as never);
+  }, [news, router, stackTab, id]);
+  const group = useGroup(grouplessEventId !== null || news ? undefined : (slug ?? post.data?.group.slug));
   // OSO-931: a non-member reading a PUBLIC post. Its thread is the group's
   // content and stays members-only, so it is not asked for (it would 404 on
   // every poll); the group's own header — join, apply — stands in for it.
@@ -94,7 +102,7 @@ export function PostScreen({ id, slug, commentIds, focusComposer = false }: { id
   // from a co-hosting group reads it and its thread (the server let the post through).
   const eventPost = post.data?.permalink.startsWith("/begivenheder/") ?? false;
   const locked = !eventPost && group.data?.can.readContent === false;
-  const thread = useComments(id, focused && !!post.data && !locked);
+  const thread = useComments(id, focused && !!post.data && !locked && !news);
   const [target, setTarget] = useState<BoxTarget>(null);
   const [revealed, setRevealed] = useState<ReadonlySet<number>>(() => new Set());
   const reveal = (ids: number[]) => setRevealed((prev) => new Set([...prev, ...ids]));
@@ -243,8 +251,8 @@ export function PostScreen({ id, slug, commentIds, focusComposer = false }: { id
   const gone = post.isError && isGone(post.error);
   // Nothing for a second, then the loader; the post fades in (`ui/Loading`).
   const gate = useLoadGate(!!p || !post.isLoading);
-  if (!p || gone || !gate.show) {
-    if (!gone && !offline && (post.isLoading || !gate.show)) {
+  if (!p || gone || !gate.show || news) {
+    if (news || (!gone && !offline && (post.isLoading || !gate.show))) {
       return (
         <View style={[styles.center, { backgroundColor: t.bg }]}>
           <Loader />

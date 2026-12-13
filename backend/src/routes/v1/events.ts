@@ -59,6 +59,7 @@ import {
   notifyGrouplessEventPost,
   notifyEventUpdated,
   notifyModerationVerdict,
+  withdrawEventRsvp,
 } from "../../modules/notifications/producers.ts";
 import {
   CreateEventBodySchema,
@@ -990,6 +991,7 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
          * advertise here.
          */
         await eventsRepo.removeRsvp(ctx, id, user.id);
+        await withdrawEventRsvp(ctx, { eventId: id, userIds: [user.id] });
         return eventsRepo.rsvpSummary(ctx, id);
       });
 

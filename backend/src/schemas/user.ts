@@ -370,6 +370,24 @@ export const MeSchema = z
      * false is the announcement: nothing is refused yet.
      */
     verification: MeVerificationSchema,
+    /**
+     * OSO-2223 (D5): why this staff account's powers are off on this
+     * session, or `null`. `enrol`: the account has no two-step ("Opsæt
+     * totrinsbekræftelse for at bruge personaleværktøjerne"). `verify`: the
+     * session has not passed it within 7 days on the web, 30 in the app
+     * ("Bekræft igen"). While it is set, `can.administerSite` is false and
+     * every staff route refuses, exactly as for a member.
+     */
+    staffLocked: z.enum(["enrol", "verify"]).nullable(),
+    /**
+     * Offer to turn on totrinsbekræftelse, as a step right after sign-in
+     * (and last in the welcome): two-step is open to members
+     * (`THETA_TWO_STEP_FROM`), the account has none, it is verified with
+     * MitID, and "Ikke nu" (`POST /me/two-step/offer/dismiss`) was pressed
+     * at most once, 30 days ago or more. Shown once per sign-in; false on a
+     * session waiting for two-step.
+     */
+    twoStepOffer: z.boolean(),
   })
   .meta({ id: "Me" });
 

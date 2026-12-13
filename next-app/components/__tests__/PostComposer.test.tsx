@@ -706,6 +706,12 @@ describe("PostComposer — a shared post's link", () => {
     expect(getCaretOffsetInText(editor())).toBe(getTextRepresentation(editor()).length);
   });
 
+  it("puts an article from Theta's link in the box too (OSO-2326)", async () => {
+    renderShared("/om/nyheder/7");
+
+    await waitFor(() => expect(editor().textContent).toContain(`${window.location.origin}/om/nyheder/7`));
+  });
+
   it("puts nothing in the box for a crafted path with words of its own", async () => {
     renderShared("/opslag/1 KØB BILLIGE PILLER");
 

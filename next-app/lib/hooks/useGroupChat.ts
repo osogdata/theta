@@ -9,6 +9,8 @@ import { groupDocumentKey } from "./useGroupPage";
 import { conversationsKey } from "./useConversations";
 import { retryUnlessRefused } from "./queryRetry";
 import { groupChatKey } from "./groupChatKeys";
+import { useGroupChatSeen } from "@/lib/groupChatSeen";
+import { groupChatMark } from "@/lib/groupChatMark";
 
 /**
  * A GROUP'S OWN CHAT (OSO-1016): one conversation per group. Being in the
@@ -75,20 +77,18 @@ export function useDeleteGroupChat(ref: string) {
 
 /**
  * The group page's Chat tab, once the group has its chat: the group's own
- * page for it, `/grupper/{slug}/chat` (group chat opt-in), and how many
- * messages wait there. Only a member who has JOINED is counted for — a member
- * reading along has no unread count, and their conversation is not even asked
- * for — and a muted chat counts nothing, as in the header's badge.
+ * page for it, `/grupper/{slug}/chat` (group chat opt-in), and what waits
+ * there (`groupChatMark`): a count for a member who joined it, a quiet dot for
+ * one who reads along or muted it. Asked for every member, seated or not; the
+ * page polls it once a minute, as the header's badge does.
  */
-export function useGroupChatLink(group: Group): { href: string; unread: number } | null {
+export function useGroupChatLink(group: Group): { href: string; unread: number; fresh: boolean } | null {
   const member = group.viewerMembership?.status === "active";
   const { data } = useGroupChat(group.slug, member);
   const id = data?.conversationId ?? 0;
-  const joined = data?.joined === true;
-  const { data: conversation } = useConversation(joined ? id : 0, { refetchMs: 60_000 });
+  const { data: conversation } = useConversation(id, { refetchMs: 60_000 });
+  const seen = useGroupChatSeen(id);
   if (!id) return null;
-  return {
-    href: `/grupper/${group.slug}/chat`,
-    unread: joined && conversation && !isMuted(conversation) ? conversation.unreadCount : 0,
-  };
+  const mark = conversation ? groupChatMark(conversation, isMuted(conversation), seen) : { unread: 0, fresh: false };
+  return { href: `/grupper/${group.slug}/chat`, ...mark };
 }

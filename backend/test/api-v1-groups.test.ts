@@ -1170,7 +1170,7 @@ describe("POST /api/v1/groups — per-day caps: listed groups, and Skjulte ones"
    * caps never meet the other tests' groups.
    */
   beforeAll(async () => {
-    for (const [name, admin] of [["listedCap", false], ["subCap", false], ["hiddenCap", false], ["staff", true], ["raceCap", false], ["inlineCap", false], ["flipCap", false]] as const) {
+    for (const [name, admin] of [["listedCap", false], ["subCap", false], ["hiddenCap", false], ["staff", true], ["raceCap", false], ["inlineCap", false], ["flipCap", false], ["membersCap", false], ["audienceCap", false]] as const) {
       const user = await createUser({ name: uniq(name), admin });
       cookies[name] = await signIn(user.id);
     }
@@ -1192,20 +1192,52 @@ describe("POST /api/v1/groups — per-day caps: listed groups, and Skjulte ones"
     expect((await make("listedCap", { privacyLevel: "secret_group" })).statusCode).toBe(201);
   });
 
-  it("counts a listed sub-group, the ones made in the same request included", async () => {
+  it("counts an open sub-group, the ones made in the same request included", async () => {
     const parent = await make("subCap", {});
     expect(parent.statusCode).toBe(201);
     const parentGroupId = parent.json<{ data: { id: number } }>().data.id;
     for (let i = 1; i < LISTED_GROUPS_PER_DAY - 1; i++) {
-      expect((await make("subCap", { parentGroupId })).statusCode).toBe(201);
+      expect((await make("subCap", { parentGroupId, audience: "open" })).statusCode).toBe(201);
     }
     // One left: a group with one listed sub-group asks for two.
-    const two = await make("subCap", { subGroups: [{ name: uniq("Under"), privacyLevel: "public_group" }] });
+    const two = await make("subCap", { subGroups: [{ name: uniq("Under"), privacyLevel: "public_group", audience: "open" }] });
     expect(two.statusCode).toBe(429);
     // ...but with a Skjult sub-group it asks for one listed and one hidden.
     const mixed = await make("subCap", { subGroups: [{ name: uniq("Under"), privacyLevel: "secret_group" }] });
     expect(mixed.statusCode).toBe(201);
-    expect((await make("subCap", { parentGroupId })).statusCode).toBe(429);
+    expect((await make("subCap", { parentGroupId, audience: "open" })).statusCode).toBe(429);
+  });
+
+  it("counts a members-only sub-group as hidden: only the parent's members see it", async () => {
+    // 2026-12-10: an organisation setting up its local branches was stopped after nine.
+    const parent = await make("membersCap", {});
+    expect(parent.statusCode).toBe(201);
+    const parentGroupId = parent.json<{ data: { id: number } }>().data.id;
+    for (let i = 0; i < LISTED_GROUPS_PER_DAY + 2; i++) {
+      const privacyLevel = i % 2 ? "private_group" : "public_group";
+      expect((await make("membersCap", { parentGroupId, audience: "members_only", privacyLevel })).statusCode).toBe(201);
+    }
+    // No audience on a sub-group means members-only (D5): hidden too.
+    expect((await make("membersCap", { parentGroupId })).statusCode).toBe(201);
+    // The listed cap holds only the parent so far.
+    for (let i = 1; i < LISTED_GROUPS_PER_DAY; i++) {
+      expect((await make("membersCap", {})).statusCode).toBe(201);
+    }
+    expect((await make("membersCap", { parentGroupId, audience: "open" })).statusCode).toBe(429);
+  });
+
+  it("applies the listed cap when a members-only sub-group is opened to everyone", async () => {
+    const parent = await make("audienceCap", {});
+    const parentGroupId = parent.json<{ data: { id: number } }>().data.id;
+    const sub = await make("audienceCap", { parentGroupId, audience: "members_only" });
+    expect(sub.statusCode).toBe(201);
+    const subId = sub.json<{ data: { id: number } }>().data.id;
+    for (let i = 1; i < LISTED_GROUPS_PER_DAY; i++) {
+      expect((await make("audienceCap", {})).statusCode).toBe(201);
+    }
+    const refused = await write("PATCH", `/api/v1/groups/${subId}`, "audienceCap", { audience: "open" });
+    expect(refused.statusCode).toBe(429);
+    expect(refusal(refused).code).toBe("rateLimited");
   });
 
   it(`refuses the ${HIDDEN_GROUPS_PER_DAY + 1}th Skjult group with 429`, async () => {
@@ -1237,7 +1269,7 @@ describe("POST /api/v1/groups — per-day caps: listed groups, and Skjulte ones"
   it("counts sub-groups made with their parent in later requests too", async () => {
     // Two requests of a parent and four listed sub-groups: ten listed groups.
     for (let i = 0; i < 2; i++) {
-      const subGroups = Array.from({ length: 4 }, () => ({ name: uniq("Under"), privacyLevel: "public_group" }));
+      const subGroups = Array.from({ length: 4 }, () => ({ name: uniq("Under"), privacyLevel: "public_group", audience: "open" }));
       expect((await make("inlineCap", { subGroups })).statusCode).toBe(201);
     }
     expect((await make("inlineCap", {})).statusCode).toBe(429);

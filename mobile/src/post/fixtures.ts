@@ -359,7 +359,7 @@ testCase(post(HAVE, ME, 5, [p("Video fra i dag kommer her")], { publishedAt: nul
 testCase(post(CYKEL, ME, 60 * 30, null, { publishedAt: null, excerpt: "", attachments: [video("failed")] }));
 
 // 14 — hidden, as its moderator sees it.
-testCase(post(HAVE, PETER, 60 * 32, [p("Sælger billige cykler, skriv privat")], { isHidden: true, can: { ...moderator, hide: false, unhide: true } }));
+testCase(post(HAVE, PETER, 60 * 32, [p("Sælger billige cykler, skriv privat")], { isHidden: true, can: { ...moderator, hide: false, unhide: true, bookmark: false } }));
 
 // 15–17 — the three anonymous cases.
 const compost = post(HAVE, null, 60 * 34, [p("Er der andre, der synes, at kompostbunken lugter lidt meget?")], { isAnonymous: true, can: moderator });
@@ -380,13 +380,14 @@ testCase(post(CYKEL, MAJA, 60 * 46, null, { excerpt: "Et opslag fra før blokken
 
 // The event's discussion.
 // A group event's posts carry `discussionEvent` too, with `groupless: false` (only `true` changes anything).
-const inEvent = { permalink: `/begivenheder/${EVENT_ID}`, discussionEvent: { id: eid<"event">(EVENT_ID), groupless: false } };
+// Both authors are in HAVE, so `moderator`; never saveable in an event's discussion.
+const inEvent = { permalink: `/begivenheder/${EVENT_ID}`, discussionEvent: { id: eid<"event">(EVENT_ID), groupless: false }, can: { ...moderator, bookmark: false } };
 const eventPosts = [
   post(HAVE, ANNA, 60 * 3, [p("Jeg tager kage med til arbejdsdagen 🍰")], { ...inEvent, reactions: reactions(["👍", 2]) }),
   post(HAVE, PETER, 60 * 2, [p("Hvem har en trillebør, vi kan låne?")], inEvent),
 ];
 // An event's discussion is the event's, never a feed's: 501's here, and the groupless one's (OSO-1643) further down.
-const inFeed = (x: FixturePost) => !x.permalink.startsWith("/begivenheder/") && !(STORE_SHOTS && testCases.has(x));
+const inFeed = (x: FixturePost) => !x.permalink.startsWith("/begivenheder/") && !x.thetaNews && !(STORE_SHOTS && testCases.has(x));
 
 // Emphasis in every weight it can sit in — the faces differ per platform
 // (interFace, src/ui/Text.tsx), so 07-feed screenshots this card. Made last so
@@ -638,13 +639,31 @@ export const CHAT_CARDS = { picture: article, unread: welcome, anonymous: compos
  */
 export const GROUPLESS_EVENT_ID = 510;
 const EVENT_HOST: GroupSummary = { id: eid<"group">(990), slug: "begivenhedsvaert", name: "Loppemarked i gården" };
-const organizing = { ...member, delete: true, hide: true, flag: false, reportIllegal: true, removalNotifiesAuthor: true };
+const organizing = { ...member, delete: true, hide: true, flag: false, reportIllegal: true, removalNotifiesAuthor: true, bookmark: false };
 const grouplessPosts = [
   testCase(post(EVENT_HOST, MAJA, 60 * 5, [p("Jeg kommer med en kasse børnebøger. Er der borde nok til alle?")], { can: organizing, reactions: reactions(["👍", 3]) })),
   testCase(post(EVENT_HOST, KAREN, 60, [p("Må man komme med kage og sælge kaffe?")], { can: organizing })),
 ];
 // `discussionEvent`: how the server tells the app a post is a groupless event's (src/events/discussion.ts).
 for (const x of grouplessPosts) Object.assign(x, { permalink: `/begivenheder/${GROUPLESS_EVENT_ID}/opslag/${x.id}`, discussionEvent: { id: GROUPLESS_EVENT_ID, groupless: true } });
+
+/**
+ * OSO-2326: NYHEDER FRA THETA, the team's articles. Filed under the server's
+ * hidden system group, which nothing may open or ask for; an article is the
+ * web's page (`thetaNews`, `/om/nyheder/N`). No comments, no reactions. The
+ * newest is the feed's slim card until opened or closed. Made last so no id
+ * moves (the notification fixture's `theta_news` opens the newest, 3037).
+ */
+const NEWS_GROUP: GroupSummary = { id: eid<"group">(991), slug: "nyheder-fra-theta", name: "Nyheder fra Theta" };
+const reader = { ...member, flag: false, comment: false, react: false };
+const newsMeta = (headline: string, minAgo: number) => ({ headline, publishAt: ago(minAgo), published: true, commentsClosed: false, canManage: false });
+const newsPosts = [
+  testCase(post(NEWS_GROUP, PETER, 60 * 24 * 9, [p("Fra i dag står de ændringer, vi laver, på en side for sig. Der er link til den nederst på Nyheder fra Theta.")], { can: reader, thetaNews: newsMeta("Alle ændringer har fået deres egen side", 60 * 24 * 9) })),
+  testCase(post(NEWS_GROUP, MAJA, 90, [p("Nu kan vi fortælle jer om det, vi arbejder på, her i appen."), p("Vil du ikke have besked, når vi skriver nyt? Slå det fra øverst på siden.")], { can: reader, attachments: [image("theta-nyt", 1200, 800)], thetaNews: newsMeta("Velkommen til Nyheder fra Theta", 90) })),
+];
+for (const x of newsPosts) x.permalink = `/om/nyheder/${x.id}`;
+newsPosts.reverse(); // newest first, as the server lists them
+const newsState: { push: boolean; inFeed: boolean; seen: number | null } = { push: true, inFeed: true, seen: null };
 
 export const PREFS: NotificationPreferences = {
   pushActivity: true, pushReactions: true, pushMentions: true, pushGroups: true, pushEvents: true, pushModeration: true, pushMessages: true, pushPosts: true, pushInvites: true,
@@ -948,6 +967,21 @@ export function handlePostRequest({ method, path, query, body }: ApiRequest): Ap
   if (method === "GET" && (m = path.match(/^\/events\/(\d+)$/))) return +m[1] === EVENT_ID ? ok(EVENT) : notFound();
   if (method === "GET" && (m = path.match(/^\/events\/(\d+)\/posts$/))) return ok(+m[1] === EVENT_ID ? eventPosts : +m[1] === GROUPLESS_EVENT_ID ? grouplessPosts : [], { page: {} });
 
+  // OSO-2326: Nyheder fra Theta.
+  if (method === "GET" && path === "/theta-news") return ok(newsPosts, { page: {} });
+  if (method === "GET" && path === "/theta-news/top") {
+    const top = newsState.inFeed && newsState.seen !== newsPosts[0].id ? newsPosts[0] : null;
+    // The whole card plus the slim fields, as the server answers (v1 bundles draw the card).
+    return ok({ post: top && { ...top, headline: top.thetaNews!.headline, publishAt: top.thetaNews!.publishAt } });
+  }
+  if (method === "POST" && path === "/theta-news/seen") {
+    newsState.seen = Number(b.postId);
+    return { status: 204, body: null };
+  }
+  if (path === "/me/theta-news") {
+    if (method === "PUT") Object.assign(newsState, typeof b.push === "boolean" ? { push: b.push } : {}, typeof b.inFeed === "boolean" ? { inFeed: b.inFeed } : {});
+    return ok({ push: newsState.push, inFeed: newsState.inFeed });
+  }
   if ((m = path.match(/^\/posts\/(\d+)$/)) && !posts.has(+m[1])) {
     // A comment by its own id: its document (for editing), an edit, a delete.
     const root = rootOf(+m[1]);

@@ -8,6 +8,7 @@ import {
   type Pollable,
 } from "@theta/api-client";
 import { noteRefusal } from "../verificationSheet";
+import { noteTwoStepRequired, requestStepUp, stepUpPassedSince } from "../twoStep";
 
 /**
  * The /api/v1 client, configured once for the web app.
@@ -51,13 +52,48 @@ export const thetaApi = createThetaClient({
    * wrapper) sees these requests instead of being bypassed.
    */
   fetch: async (input, init) => {
+    const again = resendable(input);
+    const sentAt = Date.now();
     const response = await globalThis.fetch(input, init);
+    if (response.status !== 403 || typeof window === "undefined") return response;
     // OSO-1577: a write refused because the account is unverified opens the
     // verification sheet, whichever screen sent it (`lib/verificationSheet.ts`).
-    if (response.status === 403 && typeof window !== "undefined") void noteRefusal(response);
+    void noteRefusal(response);
+    // OSO-2225: two-step (`lib/twoStep.ts`). A pending session goes to the
+    // two-step screen; an act that needs a fresh check asks for one in the
+    // step-up sheet and is sent once more, so no screen has to know.
+    const code = await refusalCode(response);
+    if (code === "twoStepRequired") noteTwoStepRequired(input instanceof Request ? input.url : String(input));
+    // Refused before a step-up that has passed since (two writes at once): sent again, no second sheet.
+    if (code === "twoStepStepUpRequired" && again && (stepUpPassedSince(sentAt) || (await requestStepUp()))) {
+      return globalThis.fetch(again, init);
+    }
     return response;
   },
 });
+
+/**
+ * A copy of a write to send again after a step-up (OSO-2225): a body can be
+ * read once, so it is taken before the first send. Not a read (nothing to
+ * confirm) and not an upload (`multipart/*`: the copy would hold the whole
+ * file in memory, and no upload asks for a step-up).
+ */
+function resendable(input: RequestInfo | URL): Request | null {
+  if (typeof window === "undefined" || !(input instanceof Request)) return null;
+  if (input.method === "GET" || input.method === "HEAD") return null;
+  if (input.headers.get("content-type")?.startsWith("multipart/")) return null;
+  return input.clone();
+}
+
+/** A refusal's `error.code`, read off a clone so the caller still gets its `ThetaError`. */
+async function refusalCode(response: Response): Promise<string | undefined> {
+  try {
+    const body = (await response.clone().json()) as { error?: { code?: string } };
+    return body.error?.code;
+  } catch {
+    return undefined; // Not the contract's JSON (a proxy's 403).
+  }
+}
 
 /**
  * The number the header badge shows: notifications plus DM conversations with

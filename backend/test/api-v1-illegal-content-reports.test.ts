@@ -507,6 +507,24 @@ describe("a post or a comment reported as illegal", () => {
     // Ten are listed; the rest are counted.
     expect(mail!.text).toContain("10 mere, som ikke er vist her.");
   });
+
+  it("holds the cap against reports sent at the same time (OSO-2216)", async () => {
+    const reporter = await createUser({ name: uniq("Samtidig") });
+    await createMembership(reporter.id, group.id);
+    cookies[reporter.id] = await signIn(reporter.id);
+    const posts = await Promise.all(Array.from({ length: 29 }, (_, i) => newPost(`Samtidig ${i}`)));
+    // Nineteen already filed, and already in a morning mail.
+    for (const postId of posts.slice(0, 19)) {
+      await admin`
+        INSERT INTO content_reports (post_id, root_post_id, kind, group_id, group_name, reported_by_id,
+                                     reported_user_id, category, operator_alerted_at)
+        VALUES (${postId}, ${postId}, 'post', ${group.id}, 'Gruppen', ${reporter.id}, ${author.id}, 'fraud', now())`;
+    }
+    const results = await Promise.all(posts.slice(19).map((postId) => reportIllegal(reporter, postId)));
+    expect(results.map((r) => r.statusCode).sort()).toEqual([201, ...Array(9).fill(429)]);
+    // The one taken is this test's: the next morning mail a later test reads starts after it.
+    expect((await morningMail()).run.illegalReports).toBe(1);
+  });
 });
 
 interface Thread {

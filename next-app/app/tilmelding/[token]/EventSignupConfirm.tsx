@@ -12,6 +12,7 @@ import m from "@/lib/i18n/messages/eventSignup";
 import attendance from "@/lib/i18n/messages/eventAttendance";
 import { AUTH_HEADING, AuthCard, buttonClass, errorClass, secondaryButtonClass } from "@/app/login/AuthCard";
 import { safeRedirect } from "@/app/login/redirect";
+import type { EventAnswer } from "./answer";
 
 /**
  * "Bekræft tilmelding" (OSO-785). A BUTTON, NOT A REDIRECT — a mail scanner
@@ -30,7 +31,16 @@ import { safeRedirect } from "@/app/login/redirect";
  * is not widened). That is said here too — "Din anmodning er sendt" — with
  * the way on to the event, which shows the pending request.
  */
-export function EventSignupConfirm({ token, eventId }: { token: string; eventId: number | null }) {
+export function EventSignupConfirm({
+  token,
+  eventId,
+  answered = null,
+}: {
+  token: string;
+  eventId: number | null;
+  /** Confirmed already, from the two-step screen (`./answer.ts`). */
+  answered?: EventAnswer | null;
+}) {
   const t = useT(m);
   const a = useT(auth);
   const ta = useT(attendance);
@@ -41,8 +51,8 @@ export function EventSignupConfirm({ token, eventId }: { token: string; eventId:
   const [error, setError] = useState<string | null>(null);
   const [gone, setGone] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [closedAt, setClosedAt] = useState<string | null>(null);
-  const [requestedAt, setRequestedAt] = useState<string | null>(null);
+  const [closedAt, setClosedAt] = useState<string | null>(answered?.kind === "closed" ? answered.to : null);
+  const [requestedAt, setRequestedAt] = useState<string | null>(answered?.kind === "requested" ? answered.to : null);
   const adopt = useAdoptAccountLocale();
 
   async function confirm() {

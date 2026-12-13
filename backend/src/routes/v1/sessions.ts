@@ -48,7 +48,7 @@ import {
   SessionSchema,
   type Session,
 } from "../../schemas/auth.ts";
-import { buildMe } from "./session.ts";
+import { buildMe, pendingMe } from "./session.ts";
 import authMessages from "../../messages/auth.ts";
 // A cycle (login-codes.ts imports `authenticatedSession` from here), safe
 // because both sides only call each other inside handlers.
@@ -244,7 +244,12 @@ export async function authenticatedSession(
     sessionId: started.sessionId,
     ...bodyToken(request, started),
     expiresAt: started.expiresAt.toISOString(),
-    user: await request.data((ctx) => buildMe(ctx, authUser)),
+    twoStepRequired: started.twoStepRequired,
+    // A pending session has proved one factor: it gets who it is, not what
+    // the account holds (OSO-2223). Nothing is read as it.
+    user: started.twoStepRequired
+      ? pendingMe(authUser)
+      : await request.data((ctx) => buildMe(ctx, authUser)),
   };
 }
 
@@ -257,6 +262,9 @@ export async function sessionsRoutes(app: FastifyInstance): Promise<void> {
     method: "POST",
     url: "/sessions",
     unverified: "allowed",
+    // A pending session (OSO-2223) may sign in again, as nobody: the new
+    // session replaces its cookie.
+    twoStepPending: "anonymous",
     /**
      * PUBLIC: anonymous may call it, and the answer does not depend on who is
      * asking — the credential in the body decides everything. Not
@@ -402,6 +410,8 @@ export async function sessionsRoutes(app: FastifyInstance): Promise<void> {
      * nuisance.
      */
     visibility: VIEWER_SCOPED,
+    // A pending session (OSO-2223) may always sign out.
+    twoStepPending: "allowed",
     summary: "Log ud.",
     description:
       "Revokes the `sessions` row this request is authenticated by — whichever " +
@@ -451,6 +461,29 @@ export async function sessionsRoutes(app: FastifyInstance): Promise<void> {
         page.rows.map((row) => serializeSession(row, viewer.id, currentSessionId)),
         pageInfo({ limit, hasMore: page.hasMore, fingerprint, last: page.last }),
       );
+    },
+  });
+
+  /* sign out everywhere else (OSO-2223, D11) */
+
+  defineRoute(app, {
+    method: "DELETE",
+    url: "/sessions",
+    unverified: "allowed",
+    visibility: AUTHENTICATED,
+    summary: "Log ud alle andre steder.",
+    description:
+      "`?scope=others` (required): revokes every session of the account but " +
+      "the one this request is authenticated by, which stays signed in. 204. " +
+      "Not open to a pending session: one factor must not be enough to sign " +
+      "the owner out everywhere.",
+    schema: { querystring: z.strictObject({ scope: z.literal("others") }) },
+    response: { noContent: true },
+    handler: async (request) => {
+      const viewer = request.optionalUser();
+      const current = request.authSession?.id;
+      if (!viewer || current === undefined) throw new Problem("unauthenticated");
+      await request.data((ctx) => sessionsRepo.revokeOtherSessions(ctx, viewer.id, current));
     },
   });
 

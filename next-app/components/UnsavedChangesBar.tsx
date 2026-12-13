@@ -34,7 +34,7 @@ export function UnsavedChangesBar({
   const t = useT(m);
   if (!shown) return null;
   return (
-    <div className="sticky bottom-0 native:bottom-[calc(var(--native-dock-space)+1rem)] z-30 mt-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] native:pb-0">
+    <div data-bottom-bar className="sticky bottom-0 native:bottom-[calc(var(--native-dock-space)+1rem)] z-30 mt-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] native:pb-0">
       <div
         role="region"
         aria-label={t.unsaved}

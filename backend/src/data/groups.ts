@@ -142,6 +142,8 @@ export interface GroupRow {
   pendingRequestsCount: number;
   pendingSpamReportsCount: number;
   isFavourite: boolean;
+  /** The viewer, a member, took the group out of their home feed (drizzle/0205). */
+  hiddenFromFeed: boolean;
   /** OSO-1524: the viewer follows it (a public group they are not a member of). */
   isFollowing: boolean;
   unreadCount: number;
@@ -261,12 +263,14 @@ function viewerInParentExpr(viewerId: number | null): SQL<boolean> {
   return sql<boolean>`(${groups.parentId} IS NOT NULL AND ${effectiveMembership(groups.parentId, viewerId)})`;
 }
 
-/** Platform staff — read for `can.move` (D13) and nothing else in this domain. */
+/**
+ * Platform staff — read for `can.move` (D13) and nothing else in this domain.
+ * `app_is_staff()`, so a staff session without recent two-step is not staff
+ * here either (OSO-2223, drizzle/0206).
+ */
 function viewerIsStaffExpr(viewerId: number | null): SQL<boolean> {
   if (viewerId == null) return sql<boolean>`false`;
-  return sql<boolean>`EXISTS (
-    SELECT 1 FROM users su
-     WHERE su.id = ${viewerId} AND (su.admin OR su.moderator) AND su.deleted_at IS NULL)`;
+  return sql<boolean>`(${viewerId}::bigint = app_current_user_id() AND app_is_staff())`;
 }
 
 /**
@@ -470,6 +474,9 @@ function columnsFor(ctx: DataContext) {
 
     isFavourite: sql<boolean>`COALESCE(${memberships.status} = 'active' AND ${memberships.isFavourite}, false)`.as(
       "is_favourite",
+    ),
+    hiddenFromFeed: sql<boolean>`COALESCE(${memberships.status} = 'active' AND ${memberships.hiddenFromFeed}, false)`.as(
+      "hidden_from_feed",
     ),
     isFollowing: (viewerId == null ? sql<boolean>`false` : sql<boolean>`${liveFollowSql(sql`${groups}`, viewerId)}`).as(
       "is_following",
@@ -922,12 +929,15 @@ export interface NewGroup {
 
 /**
  * How many groups `userId` created since `since`, split by whether the lists
- * show them: `listed` (public and private, sub-groups too) and `hidden`
- * (Skjult, `secret_group`). Groups keep no creator column; `createGroup`
+ * show them: `listed` (public and private: top-level, or an `open`
+ * sub-group) and `hidden` (Skjult, or a members-only sub-group that only the
+ * parent's members see). Groups keep no creator column; `createGroup`
  * writes the creator's admin membership in the same transaction, so its
  * `created_at` (`now()`, fixed per transaction) is exactly the group's.
  * Feeds the per-day caps on `POST /groups`.
  */
+const listedGroup = sql`${groups.privacyLevel} <> 'secret_group' and (${groups.parentId} is null or ${groups.audience} = 'open')`;
+
 export async function countGroupsCreatedSince(
   ctx: DataContext,
   userId: number,
@@ -935,8 +945,9 @@ export async function countGroupsCreatedSince(
 ): Promise<{ listed: number; hidden: number }> {
   const rows = await ctx.tx
     .select({
-      listed: sql<number>`count(*) filter (where ${groups.privacyLevel} <> 'secret_group')::int`,
-      hidden: sql<number>`count(*) filter (where ${groups.privacyLevel} = 'secret_group')::int`,
+      // `isListed` in routes/v1/groups.ts: a members-only sub-group is not in the lists.
+      listed: sql<number>`count(*) filter (where ${listedGroup})::int`,
+      hidden: sql<number>`count(*) filter (where not (${listedGroup}))::int`,
     })
     .from(memberships)
     .innerJoin(groups, eq(groups.id, memberships.groupId))
@@ -1448,6 +1459,7 @@ export interface MembershipPatch {
   suspensionReason?: string | null;
   applicationAnswers?: Record<string, string> | null;
   isFavourite?: boolean;
+  hiddenFromFeed?: boolean;
   notifyOnFlags?: boolean;
   lastVisitedAt?: Date;
   welcomeDismissedAt?: Date;
@@ -1547,6 +1559,7 @@ export async function setMembershipPreferences(
   userId: number,
   patch: {
     isFavourite?: boolean;
+    hiddenFromFeed?: boolean;
     notifyOnFlags?: boolean;
     visitedNow?: boolean;
     welcomeDismissedNow?: boolean;
@@ -1554,6 +1567,7 @@ export async function setMembershipPreferences(
 ): Promise<MembershipRow | null> {
   const set: MembershipPatch = {};
   if (patch.isFavourite !== undefined) set.isFavourite = patch.isFavourite;
+  if (patch.hiddenFromFeed !== undefined) set.hiddenFromFeed = patch.hiddenFromFeed;
   if (patch.notifyOnFlags !== undefined) set.notifyOnFlags = patch.notifyOnFlags;
   if (patch.visitedNow) set.lastVisitedAt = new Date();
   /**

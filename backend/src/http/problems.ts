@@ -134,6 +134,23 @@ const CATALOGUE = {
   signupCodeTooManyTries: 401,
   /** D6: cookie-authenticated mutation with no `X-Theta-Client` / bad Origin. */
   clientHeaderRequired: 403,
+  /**
+   * OSO-2223 (D4): the session belongs to an account with two-step and has
+   * not passed it. Every route but the two-step ones answers this
+   * (`src/auth/plugin.ts`); a client shows its two-step screen.
+   */
+  twoStepRequired: 403,
+  /**
+   * OSO-2223 (D6): the act needs a second factor within 15 minutes (step-up).
+   * The client asks for one (`POST /two-step/verify`), then sends the request
+   * again.
+   */
+  twoStepStepUpRequired: 403,
+  /**
+   * OSO-2223 (D13): an installed app too old for two-step tried to sign into
+   * an account that has it. No session was made; the message says to update.
+   */
+  appUpdateRequired: 403,
 
   // 404 / 409 / 410 / 412.
   notFound: 404,

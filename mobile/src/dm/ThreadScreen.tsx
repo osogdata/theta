@@ -67,6 +67,7 @@ import { HEADER_END_ICON, HeaderEnd } from "../ui/HeaderButtons";
 import { MoreButton } from "../ui/MoreButton";
 import { useActionSheet } from "../ui/ActionSheet";
 import { usePageColor } from "../shell/sides";
+import { markChatSeen } from "../group/chatSeen";
 
 type ListItem = Row | { kind: "pending"; key: string; pending: PendingMessage };
 
@@ -238,6 +239,15 @@ export function ThreadScreen({
     // The dock's badge is /me's: read it once the server has the mark (OSO-1441).
     api.markRead(id, newest.id).then(() => refreshMe?.(), () => {});
   }, [onScreen, newest?.id, thread.hasNewer, conversation?.lastReadMessageId, conversation?.unreadCount, conversation?.hasUnseenActivity, conversation?.can.markRead, id, api, patchConversation, refreshMe]);
+
+  // A preview is seen where a seat is read: a member reading a group's chat
+  // along has no read marker, so the newest message they had in front goes to
+  // the phone's mark (group/chatSeen.ts), which takes the Chat tab's dot away
+  // until somebody writes again.
+  const preview = conversation?.preview === true;
+  useEffect(() => {
+    if (preview && onScreen && newest && !thread.hasNewer) markChatSeen(id, newest.createdAt);
+  }, [preview, onScreen, newest?.createdAt, thread.hasNewer, id]);
 
   // In front, the thread is read: its notifications leave the shade and
   // Notification Center (OSO-951) — on opening it, and on coming back to it.

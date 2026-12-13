@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useMe } from "@/lib/hooks/useCurrentUser";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { Button } from "@/components/ui/Button";
@@ -10,11 +11,34 @@ import { EmailChangeModal } from "@/components/EmailChangeModal";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/settingsAccount";
 import { SettingsPage } from "@/components/SettingsSidebar";
+import { useTwoStep } from "@/lib/hooks/useTwoStep";
+
+/** A row that opens a page of its own (Totrinsbekræftelse, Aktive sessioner, OSO-2225): the whole row is the link. */
+function SecurityRow({ href, label, hint, status }: { href: string; label: string; hint: string; status?: string }) {
+  return (
+    <Link
+      href={href}
+      className="-mx-2 flex min-h-11 items-center justify-between gap-3 rounded-xl px-2 py-1 hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <span className="min-w-0">
+        <span className="block text-sm font-medium text-foreground">{label}</span>
+        <span className="block text-xs text-muted-foreground">{hint}</span>
+      </span>
+      <span className="flex shrink-0 items-center gap-1 text-sm text-muted-foreground">
+        {status}
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m9 18 6-6-6-6" />
+        </svg>
+      </span>
+    </Link>
+  );
+}
 
 export default function KontoPage() {
   const t = useT(m);
   useTitle(t.title);
   const { data: me, isLoading } = useMe();
+  const { data: twoStep } = useTwoStep();
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [emailModalOpen, setEmailModalOpen] = useState(false);
@@ -102,6 +126,16 @@ export default function KontoPage() {
               {me?.hasPassword === false ? t.choose : t.change}
             </button>
           </div>
+          {/* Before `THETA_TWO_STEP_FROM` (`live`) a member sees no row (D13); staff come from the /admin lock. */}
+          {twoStep && (twoStep.enabled || twoStep.live) && (
+            <SecurityRow
+              href="/indstillinger/konto/totrinsbekraeftelse"
+              label={t.twoFactor}
+              hint={t.twoFactorHint}
+              status={twoStep.enabled ? t.twoFactorOn : t.twoFactorOff}
+            />
+          )}
+          <SecurityRow href="/indstillinger/konto/sessioner" label={t.sessions} hint={t.sessionsHint} />
         </div>
       </div>
 

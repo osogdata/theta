@@ -21,6 +21,7 @@ type T = (typeof m)["da"];
  * `/admin/opkald`: the newest calls, each opening to its participants with
  * what their client measured, how it went in their words, and the call's
  * event log (codes only, 1.0.14). For diagnosing a failed call afterwards.
+ * A participant is "Deltager 2", never a name or an id (OSO-2335).
  */
 export default function AdminCallsPage() {
   const t = useT(m);
@@ -138,7 +139,7 @@ function CallRow({ call, t }: { call: AdminCall; t: T }) {
           <td colSpan={6} className="px-3 pb-4">
             <div className="space-y-3">
               {call.participants.map((p) => (
-                <Seat key={p.userId} seat={p} t={t} />
+                <Seat key={p.seat} seat={p} t={t} />
               ))}
             </div>
           </td>
@@ -154,9 +155,9 @@ function Seat({ seat, t }: { seat: AdminCallSeat; t: T }) {
   const s = seat.stats;
   const f = seat.feedback;
   return (
-    <section className="rounded-card border border-border p-3" aria-label={seat.name}>
+    <section className="rounded-card border border-border p-3" aria-label={t.seat(seat.seat)}>
       <h4 className="font-semibold text-foreground">
-        {seat.name} <span className="font-mono text-xs text-muted-foreground">#{seat.userId} · {seat.state}</span>
+        {t.seat(seat.seat)} <span className="font-mono text-xs text-muted-foreground">{seat.state}</span>
       </h4>
       <p className="text-xs text-muted-foreground font-mono">
         {t.joined}: {seat.joinedAt ?? "–"} · {t.left}: {seat.leftAt ?? "–"}

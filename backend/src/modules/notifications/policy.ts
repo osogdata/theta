@@ -60,6 +60,11 @@ export interface PreferenceValues {
   pushMessages: boolean;
   pushPosts: boolean;
   pushInvites: boolean;
+  /**
+   * OSO-2326 (D10): "Nyheder fra Theta", opt-in. One answer for the push AND
+   * the bell row that pairs with it (D11): no yes, no bell row either.
+   */
+  pushThetaNews: boolean;
   /** "I appen": the bell and its badge (OSO-1298). Messages have none. */
   inAppActivity: boolean;
   inAppReactions: boolean;
@@ -140,6 +145,8 @@ export const DEFAULT_PREFERENCES: PreferenceValues = Object.freeze({
   pushPosts: false,
   /** "<name> kom på Theta via dit link" — on, like the other kinds (drizzle/0087). */
   pushInvites: true,
+  /** On unless turned off (v2): `notification_preferences.push_theta_news` null counts as yes. */
+  pushThetaNews: true,
   /** The bell's switches restate push's defaults (drizzle/0144): on, posts off. */
   inAppActivity: true,
   inAppReactions: true,
@@ -216,6 +223,37 @@ export const DM_PUSH_HOLD_SECONDS = 5;
 export function pushHoldSeconds(notificationType: number): number {
   return notificationType === NOTIFICATION_TYPES.directMessage ? DM_PUSH_HOLD_SECONDS : 0;
 }
+
+/**
+ * A PUSH TO EVERYBODY GOES OUT A SLICE A MINUTE. Every push opens the app on
+ * some phones, and every open reads `/me`, the feed, the bell and the group
+ * list at once. On 2026-12-12 "Nyheder fra Theta" queued 196,000 pushes in one
+ * go: the workers sent about 4,500 a minute, traffic tripled, the database's
+ * read copies ran out of CPU and requests took 5 to 18 seconds; every other
+ * push (messages, replies) waited up to 15 minutes behind the news in the one
+ * push queue. 800 a minute was what the platform carried that evening.
+ */
+export const THETA_NEWS_PUSHES_PER_MINUTE = 800;
+
+/** `list` cut into slices of `perMinute`, the n-th held n minutes more than `holdSeconds`. */
+export function pacePushes<T>(
+  list: T[],
+  holdSeconds: number,
+  perMinute?: number,
+): { startAfterSeconds: number; slice: T[] }[] {
+  if (list.length === 0) return [];
+  if (!perMinute || perMinute <= 0 || list.length <= perMinute) {
+    return [{ startAfterSeconds: holdSeconds, slice: list }];
+  }
+  const out: { startAfterSeconds: number; slice: T[] }[] = [];
+  for (let i = 0; i * perMinute < list.length; i += 1) {
+    out.push({
+      startAfterSeconds: holdSeconds + i * 60,
+      slice: list.slice(i * perMinute, (i + 1) * perMinute),
+    });
+  }
+  return out;
+}
 /**
  * How long after a signup push the next one for the same key waits (OSO-1271
  * §3, `push-hold.ts`): at most one push per key an hour, the rest in a summary.
@@ -234,6 +272,7 @@ const PUSH_KEY: Record<PreferenceGroup, keyof PreferenceValues> = {
   messages: "pushMessages",
   posts: "pushPosts",
   invites: "pushInvites",
+  thetaNews: "pushThetaNews",
 };
 
 /**
@@ -251,9 +290,12 @@ const IN_APP_KEY: Record<PreferenceGroup, keyof PreferenceValues> = {
   messages: "pushMessages",
   posts: "inAppPosts",
   invites: "inAppInvites",
+  // OSO-2326 (D11): the bell row goes with the push, on the one answer.
+  thetaNews: "pushThetaNews",
 };
 
-const EMAIL_KEY: Record<PreferenceGroup, keyof PreferenceValues> = {
+// OSO-2326 (D11): "Nyheder fra Theta" is never mailed, so it has no e-mail key.
+const EMAIL_KEY: Record<Exclude<PreferenceGroup, "thetaNews">, keyof PreferenceValues> = {
   activity: "emailActivity",
   reactions: "emailReactions",
   mentions: "emailMentions",
@@ -335,6 +377,8 @@ function pushOrInApp(
 export function shouldSendEmail(input: DeliveryInput): boolean {
   const group = preferenceGroupFor(input.notificationType);
   if (!group) return false;
+  // OSO-2326 (D11): never mailed, whatever anybody ticked.
+  if (group === "thetaNews") return false;
 
   if (input.override) {
     if (input.override.muted) return false;
