@@ -1,6 +1,7 @@
 import { thetaNewsRepo } from "../../data/index.ts";
 import { withSystemData } from "../../data/notifications.ts";
 import { thetaNewsPath } from "../theta-news/names.ts";
+import { THETA_NEWS_PUSHES_PER_MINUTE } from "./policy.ts";
 import { NOTIFICATION_TYPES } from "./types.ts";
 
 /**
@@ -16,6 +17,10 @@ import { NOTIFICATION_TYPES } from "./types.ts";
  *
  * A post deleted or held before its time is stamped and tells nobody. A post
  * still waiting on its video waits for a later tick.
+ *
+ * PACED: the pushes go out `THETA_NEWS_PUSHES_PER_MINUTE` a minute (pg-boss
+ * `startAfter`), so other pushes are never stuck behind them and the app opens
+ * they cause arrive spread out. The bell rows are written at once.
  *
  * Its own preference (`thetaNews`), not `activity` (D10); never mailed
  * (`pushOnly`, D11); from Theta, no actor and no group.
@@ -51,6 +56,9 @@ export async function runThetaNewsPublishJob(): Promise<{ posts: number; notifie
           },
           pushOnly: true,
         })),
+        new Date(),
+        // A slice a minute, so the app opens it causes do not all arrive at once.
+        { pushesPerMinute: THETA_NEWS_PUSHES_PER_MINUTE },
       );
     });
     if (sent == null) break;

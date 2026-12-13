@@ -7,6 +7,7 @@ import { enqueueMany, QUEUES } from "./queue.ts";
 import type { NotificationData } from "./payload.ts";
 import {
   EMAIL_DELAY_MINUTES,
+  pacePushes,
   pushHoldSeconds,
   shouldPushNow,
   shouldSendPush,
@@ -307,6 +308,8 @@ export async function notifyBatch(
   ctx: DataContext,
   items: NotifyInput[],
   now: Date = new Date(),
+  /** A fan-out to everybody paces its pushes (`THETA_NEWS_PUSHES_PER_MINUTE`). */
+  options: { pushesPerMinute?: number } = {},
 ): Promise<number> {
   const wanted = await withoutMuted(
     ctx,
@@ -411,7 +414,11 @@ export async function notifyBatch(
 
   await notificationsRepo.queuePendingEmailsForJob(ctx, emails);
 
-  for (const [hold, list] of pushes) await enqueuePush(ctx, list, hold);
+  for (const [hold, list] of pushes) {
+    for (const { startAfterSeconds, slice } of pacePushes(list, hold, options.pushesPerMinute)) {
+      await enqueuePush(ctx, slice, startAfterSeconds);
+    }
+  }
 
   // All of them in one statement (OSO-943): one send each was a round trip
   // per recipient that the request waited on, ten thousand of them for an
