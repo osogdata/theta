@@ -121,7 +121,13 @@ export function ParticipantPicker({
   /** The `autoFocus` focus, still to come: see the field's `onFocus`. */
   const arrivalFocus = useRef(autoFocus);
   const blank = term.trim().length === 0;
-  const { results, truncated, answered, failed } = useRecipientSearch(term, inGroup, self != null, sharedGroupsOnly, !!browse);
+  /**
+   * ASKED FOR THE EMPTY-FIELD LIST ONLY ONCE IT IS WANTED: a click, ↓ or a
+   * focus that is not the page's own on arrival. Somebody who types at once
+   * never sends the empty search (a page of 100 and their shared groups).
+   */
+  const [wanted, setWanted] = useState(false);
+  const { results, truncated, answered, failed } = useRecipientSearch(term, inGroup, self != null, sharedGroupsOnly, !!browse && wanted);
 
   // BY ID, not by handle: `username` is off the wire (O-21), and ten accounts
   // carried a numeric username equal to a different user's id (O-21a), so a
@@ -278,8 +284,9 @@ export function ParticipantPicker({
     // makes it their conversation (you are seated in every one you start).
     onChange([...value.filter((v) => v.id !== self?.id), user]);
     setTerm("");
-    // A browsing picker shows its list again for the next one, with nothing to type (OSO-2340).
-    setOpen(!!browse);
+    // The group invitation shows its contacts again for the next one, with nothing to type
+    // (OSO-2340). Ny besked and Tilføj deltagere stay shut: what is under the field comes next.
+    setOpen(browse === "contacts");
   }
 
   function remove(userId: number) {
@@ -385,10 +392,14 @@ export function ParticipantPicker({
               arrivalFocus.current = false;
               if (blank) return;
             }
+            setWanted(true);
             setOpen(true);
           }}
           // A click in the field it already has the caret in brings a dismissed or picked-from list back.
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            setWanted(true);
+            setOpen(true);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Backspace" && term === "" && value.length > 0) {
               remove(value[value.length - 1].id);
@@ -411,7 +422,8 @@ export function ParticipantPicker({
                * with no rows in it yet, because the term survived the
                * dismissal — so that case reads the term, not the rows.
                */
-              const canReopen = !listOpen && (!blank || (!!browse && options.length > 0));
+              // Never asked yet, ↓ is the asking.
+              const canReopen = !listOpen && (!blank || (!!browse && (options.length > 0 || !wanted)));
               const canMove = listOpen && options.length > 0;
               if (!canReopen && !canMove) return;
 
@@ -423,6 +435,7 @@ export function ParticipantPicker({
                 // highlight at the same time would spend the press on a list
                 // nobody could see, so the first row would be skipped before
                 // it was ever shown.
+                setWanted(true);
                 setOpen(true);
                 return;
               }

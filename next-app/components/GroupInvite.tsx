@@ -227,12 +227,16 @@ export function InvitePerson({
   const [result, setResult] = useState<{ type: "success" | "error"; message: string } | null>(null);
   /** OSO-1495 (D9): the last invitation also joins these parents, said under the picker. */
   const [parents, setParents] = useState<string | null>(null);
+  /** Invited by name here, this visit: left out of the picker from then on. */
+  const [invitedIds, setInvitedIds] = useState<number[]>([]);
 
   function send(target: InviteTarget) {
     // The last answer stays until the next one replaces it: clearing it first
     // would shrink the dialog only to grow it again a moment later.
     inviteMutation.mutate(target, {
       onSuccess: (invite) => {
+        // Not offered again at the top of the empty field's contacts (OSO-2340).
+        if ("userId" in target) setInvitedIds((ids) => [...ids, target.userId]);
         const joins = (invite.alsoJoins ?? []).map((g) => g.name);
         const who = invite.user ? personNameIn(locale)(invite.user) : (invite.email ?? "");
         setParents(joins.length > 0 ? tt.inviteeAlsoJoins(who, joins) : null);
@@ -261,6 +265,7 @@ export function InvitePerson({
         <ParticipantPicker
           id={pickerId}
           value={[]}
+          excludeIds={invitedIds}
           onChange={(picked) => {
             const person = picked[0];
             if (person) send({ userId: person.id });

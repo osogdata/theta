@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isThetaError } from "@theta/api-client";
 import { ActionMenu, ActionMenuItem } from "@/components/ui/ActionMenu";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { cn } from "@/components/ui/cn";
+import { Glyph } from "@/components/ui/Glyph";
 import { errorText } from "@/lib/errors";
 import {
   useAcceptContactRequest,
@@ -20,6 +21,9 @@ import m from "@/lib/i18n/messages/contacts";
 import { openVerificationSheet } from "@/lib/verificationSheet";
 
 export type ContactState = "none" | "outgoing" | "incoming" | "contact";
+
+/** Busy, a button keeps its focus (`aria-disabled`, not `disabled`) and only looks it. */
+const BUSY = "aria-disabled:opacity-50";
 
 /** The outline button's look, for the two states whose button opens a menu. */
 const MENU_TRIGGER =
@@ -52,7 +56,7 @@ export function ContactButton({
   requestId: number | null;
 }) {
   const t = useT(m);
-  const { verification } = useVerificationGate();
+  const { verification, intercept } = useVerificationGate();
   const send = useSendContactRequest();
   const accept = useAcceptContactRequest();
   const decline = useDeclineContactRequest();
@@ -62,8 +66,24 @@ export function ContactButton({
   const [error, setError] = useState<string | null>(null);
   const busy = send.isPending || accept.isPending || decline.isPending || withdraw.isPending || remove.isPending;
 
+  /**
+   * FOCUS FOLLOWS THE PRESS. A new state swaps the control that had focus for
+   * another one (Tilføj → Anmodning sendt), and focus would fall to the page:
+   * so once a press has been answered, the new state's first control takes it.
+   */
+  const box = useRef<HTMLDivElement>(null);
+  const pressed = useRef(false);
+  useEffect(() => {
+    if (!pressed.current) return;
+    pressed.current = false;
+    const active = document.activeElement;
+    if (active && active !== document.body && !box.current?.contains(active)) return;
+    box.current?.querySelector<HTMLElement>("button")?.focus();
+  }, [state]);
+
   /** A press's answer: the last one's error goes as it is sent. */
   const handlers = () => {
+    pressed.current = true;
     setError(null);
     return {
       onError: (e: unknown) => {
@@ -73,7 +93,10 @@ export function ContactButton({
       },
     };
   };
-  /** Not verified, as far as `/me` has said: the sheet instead of the request. */
+  /**
+   * Sending is for the verified only, whatever the date (D6): known unverified,
+   * the sheet instead. Accepting is any write: read-only, the sheet (`intercept`).
+   */
   const verifyFirst = () => {
     if (!verification || verification.isVerified) return false;
     openVerificationSheet();
@@ -82,10 +105,13 @@ export function ContactButton({
 
   return (
     <>
+      {/* `contents`: the controls stay items of the profile's row of buttons. */}
+      <div ref={box} className="contents">
       {state === "none" && (
         <Button
           variant="outline"
-          disabled={busy}
+          aria-disabled={busy || undefined}
+          className={BUSY}
           onClick={() => {
             if (!busy && !verifyFirst()) send.mutate(userId, handlers());
           }}
@@ -98,14 +124,20 @@ export function ContactButton({
       {state === "incoming" && requestId != null && (
         <>
           <Button
-            disabled={busy}
+            aria-disabled={busy || undefined}
+            className={BUSY}
             onClick={() => {
-              if (!busy && !verifyFirst()) accept.mutate(requestId, handlers());
+              if (!busy && !intercept()) accept.mutate(requestId, handlers());
             }}
           >
             {t.acceptRequest}
           </Button>
-          <Button variant="outline" disabled={busy} onClick={() => !busy && decline.mutate(requestId, handlers())}>
+          <Button
+            variant="outline"
+            aria-disabled={busy || undefined}
+            className={BUSY}
+            onClick={() => !busy && decline.mutate(requestId, handlers())}
+          >
             {t.decline}
           </Button>
         </>
@@ -151,6 +183,7 @@ export function ContactButton({
         </ActionMenu>
       )}
 
+      </div>
       {error && (
         <p role="alert" className="w-full text-xs text-destructive">
           {error}
@@ -171,15 +204,8 @@ export function ContactButton({
   );
 }
 
-function Glyph({ children }: { children: React.ReactNode }) {
-  return (
-    <svg aria-hidden width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
-      {children}
-    </svg>
-  );
-}
 const PersonPlusGlyph = () => (
-  <Glyph>
+  <Glyph size={14}>
     <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
     <circle cx="9" cy="7" r="4" />
     <path d="M19 8v6" />
@@ -187,19 +213,19 @@ const PersonPlusGlyph = () => (
   </Glyph>
 );
 const CheckGlyph = () => (
-  <Glyph>
+  <Glyph size={14}>
     <path d="M20 6 9 17l-5-5" />
   </Glyph>
 );
 /** "Anmodning sendt": waiting, so it does not read as "Kontakt ✓". */
 const ClockGlyph = () => (
-  <Glyph>
+  <Glyph size={14}>
     <circle cx="12" cy="12" r="10" />
     <path d="M12 6v6l4 2" />
   </Glyph>
 );
 const ChevronGlyph = () => (
-  <Glyph>
+  <Glyph size={14}>
     <path d="m6 9 6 6 6-6" />
   </Glyph>
 );

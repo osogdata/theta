@@ -22,7 +22,8 @@ export type ContactRelation = Schemas["ContactRelation"];
 export type ContactLink = Schemas["ContactLink"];
 
 export const myContactsKey = ["v1", "me", "contacts"] as const;
-export const contactLinkKey = ["v1", "me", "contact-link"] as const;
+// Not under `["v1", "me"]`: every `/me` invalidation would POST it again.
+export const contactLinkKey = ["v1", "contact-link"] as const;
 
 function invalidateRelations(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: myContactsKey });

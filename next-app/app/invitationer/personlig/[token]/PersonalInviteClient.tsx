@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { usePublicPersonalInviteLink } from "@/lib/hooks/useInvites";
@@ -17,7 +17,6 @@ import auth from "@/lib/i18n/messages/auth";
 import contacts from "@/lib/i18n/messages/contacts";
 import { useAcceptLinkContact } from "@/lib/hooks/useContacts";
 import { useVerificationGate } from "@/lib/hooks/useVerification";
-import { openVerificationSheet } from "@/lib/verificationSheet";
 import { isThetaError } from "@theta/api-client";
 import { errorText } from "@/lib/errors";
 
@@ -53,6 +52,9 @@ export default function PersonalInviteClient() {
   );
 }
 
+/** The page's heading: where focus goes when the contact offer is turned down. */
+const INVITE_HEADING = "personal-invite-heading";
+
 function PersonalInviteContent() {
   const token = useParams().token as string;
   const t = useT(m);
@@ -86,7 +88,7 @@ function PersonalInviteContent() {
     <div className="flex flex-col items-center gap-4">
       <Avatar url={inviter.avatar.medium} name={inviter.name} alt="" size="xl" />
       <div className="w-full flex flex-col gap-4">
-        <h1 className="text-2xl font-bold leading-8 text-center text-foreground">
+        <h1 id={INVITE_HEADING} tabIndex={-1} className="text-2xl font-bold leading-8 text-center text-foreground">
           {me && groups.length > 0 ? t.recommends(inviter.name) : t.invitedToTheta(inviter.name)}
         </h1>
         {message && <p className="text-sm font-light text-foreground whitespace-pre-line break-words">{message}</p>}
@@ -164,57 +166,71 @@ function LinkContactOffer({
 }) {
   const t = useT(contacts);
   const accept = useAcceptLinkContact(token);
-  const { verification } = useVerificationGate();
+  const { intercept } = useVerificationGate();
   const [declined, setDeclined] = useState(false);
+  const status = useRef<HTMLParagraphElement>(null);
+  const nowContacts = accept.isSuccess && state === "contact";
 
-  // Answered: said once the page's own read says contacts (a blocked pair's 204 made nothing).
-  if (accept.isSuccess) {
-    if (state !== "contact") return null;
-    return (
-      <p role="status" className="text-sm font-semibold text-center text-foreground">
-        {t.nowContacts}
-      </p>
-    );
-  }
-  if (state === "contact") {
-    return <p className="text-sm text-center text-muted-foreground">{t.alreadyContacts}</p>;
-  }
-  if (state !== "none" || declined) return null;
+  // The offer's buttons are gone once answered: focus goes to what replaced them,
+  // the "I er nu kontakter" line, or (Afvis) the page's heading.
+  useEffect(() => {
+    if (nowContacts) status.current?.focus();
+  }, [nowContacts]);
+  useEffect(() => {
+    if (declined) document.getElementById(INVITE_HEADING)?.focus();
+  }, [declined]);
 
   // The verification sheet says its own; anything else in the server's words.
   const failed =
     accept.isError && !isThetaError(accept.error, "identityVerificationRequired")
       ? errorText(accept.error, t.actionFailed)
       : null;
+  // Answered, it waits for the page's own read to say contacts (a blocked pair's 204 made nothing).
+  const offering = state === "none" && !declined && !accept.isSuccess;
 
+  if (state == null || state === "own") return null;
   return (
-    <section aria-labelledby="link-contact-offer" className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4">
-      <h2 id="link-contact-offer" className="text-base font-semibold text-foreground">
-        {t.wantsToBeContact(inviterName)}
-      </h2>
-      <div className="flex gap-2">
-        <Button
-          className="flex-1"
-          disabled={accept.isPending}
-          onClick={() => {
-            if (verification && !verification.isVerified) {
-              openVerificationSheet();
-              return;
-            }
-            if (!accept.isPending) accept.mutate();
-          }}
-        >
-          {t.accept}
-        </Button>
-        <Button variant="outline" className="flex-1" disabled={accept.isPending} onClick={() => setDeclined(true)}>
-          {t.decline}
-        </Button>
-      </div>
-      {failed && (
-        <p role="alert" className="text-sm text-destructive">
-          {failed}
-        </p>
+    <>
+      {state === "contact" && !accept.isSuccess && (
+        <p className="text-sm text-center text-muted-foreground">{t.alreadyContacts}</p>
       )}
-    </section>
+      {offering && (
+        <section aria-labelledby="link-contact-offer" className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4">
+          <h2 id="link-contact-offer" className="text-base font-semibold text-foreground">
+            {t.wantsToBeContact(inviterName)}
+          </h2>
+          <div className="flex gap-2">
+            <Button
+              className="flex-1"
+              disabled={accept.isPending}
+              onClick={() => {
+                // Accepting is a write: read-only, the verification sheet instead.
+                if (intercept() || accept.isPending) return;
+                accept.mutate();
+              }}
+            >
+              {t.accept}
+            </Button>
+            <Button variant="outline" className="flex-1" disabled={accept.isPending} onClick={() => setDeclined(true)}>
+              {t.decline}
+            </Button>
+          </div>
+          {failed && (
+            <p role="alert" className="text-sm text-destructive">
+              {failed}
+            </p>
+          )}
+        </section>
+      )}
+      {/* Mounted before it has words, so they are read out when they come. */}
+      <p
+        ref={status}
+        role="status"
+        tabIndex={-1}
+        className="text-sm font-semibold text-center text-foreground empty:hidden"
+      >
+        {nowContacts ? t.nowContacts : ""}
+      </p>
+    </>
   );
 }

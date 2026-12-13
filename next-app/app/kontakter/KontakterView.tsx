@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { isThetaError } from "@theta/api-client";
 import { personNameIn } from "@/app/beskeder/participants";
 import { ShareButton } from "@/components/ShareButton";
@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/Input";
 import { Loader, useLoadGate } from "@/components/ui/Loading";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { cn } from "@/components/ui/cn";
+import { EllipsisGlyph } from "@/components/ui/Glyph";
 import type { UserSummary } from "@/lib/api/messages";
 import {
   useAcceptContactRequest,
@@ -44,6 +45,11 @@ const QrDialog = dynamic(() => import("@/components/QrDialog").then((mod) => mod
 const quiet = (error: unknown) => isThetaError(error, "notFound") || isThetaError(error, "identityVerificationRequired");
 
 const SECTION_TITLE = "text-sm font-semibold text-muted-foreground pb-3 border-b border-border";
+const REQUESTS = "kontakter-anmodninger";
+const MINE = "kontakter-mine";
+const SENT = "kontakter-sendt";
+/** Busy, a button keeps its focus (`aria-disabled`, not `disabled`) and only looks it. */
+const BUSY = "aria-disabled:opacity-50";
 
 /**
  * KONTAKTER (OSO-2340, spec D11), under the profile menu. Top to bottom: your
@@ -73,8 +79,25 @@ export function KontakterView() {
   const searchId = useId();
   const page = useLoadGate(!contacts.isPending, { once: true });
 
+  /**
+   * WHERE FOCUS GOES WHEN ITS ROW LEAVES. A row answered (accepted, declined,
+   * withdrawn, removed) is gone once the list is read again, and the button
+   * that had focus with it: focus would fall to the page. So the section's
+   * heading takes it, or "Dine kontakter" when the section went too.
+   */
+  const refocus = useRef<string | null>(null);
+  useEffect(() => {
+    const target = refocus.current;
+    if (!target) return;
+    refocus.current = null;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    (document.getElementById(target) ?? document.getElementById(MINE))?.focus();
+  }, [contacts.data]);
+
   /** One handler for every row's answer: said out loud, as a row that just vanishes is nothing to a screen reader. */
-  const handlers = (done: string) => {
+  const handlers = (done: string, section: string) => {
+    refocus.current = section;
     setFailed(null);
     return {
       onSuccess: () => setNotice(done),
@@ -118,21 +141,22 @@ export function KontakterView() {
             )}
 
             {data.incoming.length > 0 && (
-              <section aria-labelledby="kontakter-anmodninger">
-                <h2 id="kontakter-anmodninger" className={SECTION_TITLE}>
+              <section aria-labelledby={REQUESTS}>
+                <h2 id={REQUESTS} tabIndex={-1} className={SECTION_TITLE}>
                   {t.requests}
                 </h2>
                 <ul>
                   {data.incoming.map((r) => {
                     return (
-                      <PersonRow key={r.id} user={r.user} line={t.wantsToBeContact(name(r.user))}>
+                      <PersonRow key={r.id} user={r.user} line={t.wantsToBeContact(name(r.user))} stacked>
                         <Button
                           size="sm"
-                          disabled={busy}
+                          aria-disabled={busy || undefined}
+                          className={BUSY}
                           aria-label={t.acceptFrom(name(r.user))}
                           onClick={() => {
                             if (busy) return;
-                            const { onSuccess, onError } = handlers(t.accepted(name(r.user)));
+                            const { onSuccess, onError } = handlers(t.accepted(name(r.user)), REQUESTS);
                             // Said only when the answer is "contact": anything else is no news.
                             accept.mutate(r.id, { onSuccess: (rel) => rel.state === "contact" && onSuccess(), onError });
                           }}
@@ -142,9 +166,10 @@ export function KontakterView() {
                         <Button
                           size="sm"
                           variant="outline"
-                          disabled={busy}
+                          aria-disabled={busy || undefined}
+                          className={BUSY}
                           aria-label={t.declineFrom(name(r.user))}
-                          onClick={() => !busy && decline.mutate(r.id, handlers(t.declined))}
+                          onClick={() => !busy && decline.mutate(r.id, handlers(t.declined, REQUESTS))}
                         >
                           {t.decline}
                         </Button>
@@ -155,8 +180,8 @@ export function KontakterView() {
               </section>
             )}
 
-            <section aria-labelledby="kontakter-mine">
-              <h2 id="kontakter-mine" className={SECTION_TITLE}>
+            <section aria-labelledby={MINE}>
+              <h2 id={MINE} tabIndex={-1} className={SECTION_TITLE}>
                 {t.yourContacts}
               </h2>
               {nothingYet ? (
@@ -176,11 +201,11 @@ export function KontakterView() {
                     placeholder={t.search}
                     className="mt-3 h-10 w-full"
                   />
-                  {shown.length === 0 ? (
-                    <p role="status" className="pt-4 text-sm text-muted-foreground">
-                      {t.noMatch}
-                    </p>
-                  ) : (
+                  {/* Mounted before it has words, so the words are read out when they come. */}
+                  <p role="status" className="pt-4 text-sm text-muted-foreground empty:hidden">
+                    {shown.length === 0 ? t.noMatch : ""}
+                  </p>
+                  {shown.length > 0 && (
                     <ul>
                       {shown.map((c) => (
                         <PersonRow key={c.user.id} user={c.user}>
@@ -207,8 +232,8 @@ export function KontakterView() {
             </section>
 
             {data.outgoing.length > 0 && (
-              <section aria-labelledby="kontakter-sendt">
-                <h2 id="kontakter-sendt" className={SECTION_TITLE}>
+              <section aria-labelledby={SENT}>
+                <h2 id={SENT} tabIndex={-1} className={SECTION_TITLE}>
                   {t.sent}
                 </h2>
                 <ul>
@@ -217,9 +242,10 @@ export function KontakterView() {
                       <Button
                         size="sm"
                         variant="outline"
-                        disabled={busy}
+                        aria-disabled={busy || undefined}
+                        className={BUSY}
                         aria-label={t.withdrawTo(name(r.user))}
-                        onClick={() => !busy && withdraw.mutate(r.id, handlers(t.withdrawn))}
+                        onClick={() => !busy && withdraw.mutate(r.id, handlers(t.withdrawn, SENT))}
                       >
                         {t.withdraw}
                       </Button>
@@ -242,7 +268,7 @@ export function KontakterView() {
         onConfirm={() => {
           if (!removing || remove.isPending) return;
           const who = removing;
-          remove.mutate(who.id, { ...handlers(t.removed(name(who))), onSettled: () => setRemoving(null) });
+          remove.mutate(who.id, { ...handlers(t.removed(name(who)), MINE), onSettled: () => setRemoving(null) });
         }}
         onCancel={() => setRemoving(null)}
       />
@@ -252,11 +278,27 @@ export function KontakterView() {
 }
 
 /** A person: their face and name to their profile, a line under it, and what may be done on the right. */
-function PersonRow({ user, line, children }: { user: UserSummary; line?: string; children: ReactNode }) {
+function PersonRow({
+  user,
+  line,
+  stacked = false,
+  children,
+}: {
+  user: UserSummary;
+  line?: string;
+  /** Two buttons beside a sentence: under it on a narrow phone, in line from `sm`. */
+  stacked?: boolean;
+  children: ReactNode;
+}) {
   const locale = useLocale();
   const name = personNameIn(locale)(user);
   return (
-    <li className="flex items-center gap-3 py-3 border-b border-border">
+    <li
+      className={cn(
+        "flex gap-3 py-3 border-b border-border",
+        stacked ? "flex-col sm:flex-row sm:items-center" : "items-center",
+      )}
+    >
       <Link href={`/profil/${user.id}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg hover:underline">
         <Avatar url={user.avatar.small} name={name} alt="" size="md" />
         <span className="min-w-0">
@@ -264,7 +306,8 @@ function PersonRow({ user, line, children }: { user: UserSummary; line?: string;
           {line && <span className="block text-xs text-muted-foreground">{line}</span>}
         </span>
       </Link>
-      <div className="flex shrink-0 items-center gap-2">{children}</div>
+      {/* Stacked, the buttons start under the name: the face's 40px and the gap. */}
+      <div className={cn("flex shrink-0 items-center gap-2", stacked && "pl-[52px] sm:pl-0")}>{children}</div>
     </li>
   );
 }
@@ -366,6 +409,12 @@ function YourLink() {
         </>
       )}
 
+      {/* A failed replace says so even with the old link still shown (it may be dead now). */}
+      {replace.isError && url && (
+        <p role="alert" className="text-sm text-destructive">
+          {errorText(replace.error, ts.linkFailed)}
+        </p>
+      )}
       <p role="status" className="text-sm text-muted-foreground empty:hidden">
         {replace.isSuccess ? t.replaced : null}
       </p>
@@ -376,7 +425,7 @@ function YourLink() {
         </Link>
       </p>
 
-      {url && showingQr && <QrDialog url={url} name={t.yourLink} onClose={() => setShowingQr(false)} />}
+      {url && showingQr && <QrDialog url={url} name={t.qrName} onClose={() => setShowingQr(false)} />}
       <ConfirmDialog
         open={replacing}
         title={t.replaceTitle}
@@ -389,16 +438,5 @@ function YourLink() {
         onCancel={() => setReplacing(false)}
       />
     </section>
-  );
-}
-
-/* Lucide's ellipsis, at the buttons' 16px. */
-function EllipsisGlyph() {
-  return (
-    <svg aria-hidden width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="1" />
-      <circle cx="19" cy="12" r="1" />
-      <circle cx="5" cy="12" r="1" />
-    </svg>
   );
 }

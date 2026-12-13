@@ -180,12 +180,13 @@ export default function ProfileClient({
   );
   const refusedBySetting = !canSendMessage && messagingRefusal?.reason === "recipient_setting";
   /**
-   * KONTAKTER (OSO-2340): on somebody else's profile, for a signed-in viewer.
+   * KONTAKTER (OSO-2340): on somebody else's profile (`GET /users/{id}` is
+   * signed-in only, so not waiting on `me`, which the server render lacks).
    * Not on a group's bot, which cannot be a contact (the server's `404`), nor
    * on somebody the viewer has blocked (`can.unblock`): a block ends contact.
    */
   const contactState =
-    profile && !isOwn && me && !profile.isBot && !profile.can.unblock ? (profile.contactState ?? null) : null;
+    profile && !isOwn && !profile.isBot && !profile.can.unblock ? (profile.contactState ?? null) : null;
 
   // Editing state
   const [editing, setEditing] = useState(false);

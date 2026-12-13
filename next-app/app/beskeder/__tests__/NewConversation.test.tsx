@@ -264,7 +264,7 @@ describe("Ny besked — the inbox's own, a To field in the middle pane (OSO-1563
   it("finds you too, for a note to yourself, and opens the notes you have", async () => {
     renderDraft();
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "t" } });
-    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("t", undefined, true, false, true);
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("t", undefined, true, false, false);
 
     useRecipientSearchMock.mockReturnValue({ results: [ME], truncated: false });
     messagingAnswers({ conversationId: 55 });
@@ -772,7 +772,7 @@ describe("Ny besked — limited to one group (?gruppe=)", () => {
 
     expect(useV1GroupMock).toHaveBeenCalledWith("haven");
     // A group's members: you are not offered there.
-    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", "haven", false, false, true);
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", "haven", false, false, false);
     expect(screen.getByText("Medlemmer af Haven")).toBeInTheDocument();
   });
 
@@ -830,7 +830,7 @@ describe("Ny besked — limited to one group (?gruppe=)", () => {
   ])("is the plain search for %s", (_, arrange) => {
     arrange();
     renderDraft("gruppe=findes-ikke");
-    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, true, false, true);
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, true, false, false);
     expect(screen.queryByText(/Medlemmer af/)).not.toBeInTheDocument();
     expect(selectAll()).not.toBeInTheDocument();
   });

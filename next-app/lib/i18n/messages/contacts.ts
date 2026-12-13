@@ -18,6 +18,8 @@ export default defineMessages({
     linkIntro: "Den, der bruger dit link, kan blive din kontakt. Er de allerede på Theta, bliver de spurgt først. Er de ikke, bliver de inviteret til at oprette en konto.",
     linkLabel: "Dit personlige link",
     share: "Del",
+    /** The QR code's name for a screen reader and its files: "QR-kode til dit personlige link". */
+    qrName: "dit personlige link",
     replaceLink: "Udskift linket",
     replaceTitle: "Vil du udskifte linket?",
     replaceBody: "Det gamle link og dets QR-kode holder op med at virke. Dem, der allerede er dine kontakter, forbliver det.",
@@ -62,7 +64,6 @@ export default defineMessages({
     requestSent: "Anmodning sendt",
     acceptRequest: "Accepter anmodning",
     isContact: "Kontakt",
-    tooManyRequests: "Du har mange ubesvarede anmodninger.",
 
     // A personal link's page
     alreadyContacts: "I er allerede kontakter",
@@ -81,6 +82,7 @@ export default defineMessages({
     linkIntro: "Whoever uses your link can become your contact. If they are already on Theta, they are asked first. If not, they are invited to create an account.",
     linkLabel: "Your personal link",
     share: "Share",
+    qrName: "your personal link",
     replaceLink: "Replace the link",
     replaceTitle: "Replace the link?",
     replaceBody: "The old link and its QR code stop working. People who are already your contacts stay your contacts.",
@@ -119,7 +121,6 @@ export default defineMessages({
     requestSent: "Request sent",
     acceptRequest: "Accept request",
     isContact: "Contact",
-    tooManyRequests: "You have many unanswered requests.",
 
     alreadyContacts: "You are already contacts",
     nowContacts: "You are now contacts",
@@ -137,6 +138,7 @@ export default defineMessages({
     linkIntro: "Linkit atortoq attavigisarilersinnaavat. Theta-mi atuisuugaluarpata siullermik apeqqutigineqassapput. Atuisuunngippata kontomik pilersitsinissamut qaaqqusaassapput.",
     linkLabel: "Linkit nammineq atugassat",
     share: "Siammaruk",
+    qrName: "linkit nammineq atugassat",
     replaceLink: "Linki taarseruk",
     replaceTitle: "Linki taarserniarpiuk?",
     replaceBody: "Linki pisoqaq QR-kodialu atorsinnaajunnaassapput. Attavigisatit attavigisariinnassavatit.",
@@ -175,7 +177,6 @@ export default defineMessages({
     requestSent: "Qinnuteqaat nassiunneqarpoq",
     acceptRequest: "Qinnuteqaat akueriuk",
     isContact: "Attavigisaq",
-    tooManyRequests: "Qinnuteqaatitit akineqanngitsut amerlapput.",
 
     alreadyContacts: "Attavigisariireerpusi",
     nowContacts: "Maanna attavigisariipusi",
@@ -185,13 +186,13 @@ export default defineMessages({
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646). Kontakter (OSO-2340).
   klPending: [
     "title", "intro", "loadFailed", "actionFailed",
-    "yourLink", "linkIntro", "linkLabel", "share", "replaceLink", "replaceTitle", "replaceBody", "replaced", "moreLinks",
+    "yourLink", "linkIntro", "linkLabel", "share", "qrName", "replaceLink", "replaceTitle", "replaceBody", "replaced", "moreLinks",
     "requests", "wantsToBeContact", "accept", "decline", "acceptFrom", "declineFrom", "accepted", "declined",
     "yourContacts", "search", "noMatch", "contactActions", "sendMessage", "removeContact", "removeTitle", "removeBody",
     "remove", "removing", "removed",
     "sent", "withdraw", "withdrawTo", "withdrawn",
     "emptyTitle",
-    "addContact", "requestSent", "acceptRequest", "isContact", "tooManyRequests",
+    "addContact", "requestSent", "acceptRequest", "isContact",
     "alreadyContacts", "nowContacts",
     "contactMark",
   ],

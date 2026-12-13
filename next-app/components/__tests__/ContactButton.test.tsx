@@ -115,4 +115,28 @@ describe("ContactButton", () => {
     fireEvent.click(screen.getByRole("button", { name: "Fjern" }));
     await waitFor(() => expect(calls).toEqual(["remove 9"]));
   });
+
+  it("gives focus to the new state's control once the press is answered", async () => {
+    setVerificationRule(VERIFIED);
+    const { rerender } = renderButton("none");
+    const add = screen.getByRole("button", { name: "Tilføj som kontakt" });
+    add.focus();
+    fireEvent.click(add);
+    await waitFor(() => expect(calls).toHaveLength(1));
+    // The profile read again says "outgoing": the button that had focus is gone.
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <ContactButton userId={9} name="Bo Berg" state="outgoing" requestId={5} />
+      </QueryClientProvider>,
+    );
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Anmodning sendt" }));
+  });
+
+  it("lets a verified-later reader accept while not read-only (only sending needs verification)", async () => {
+    setVerificationRule({ isVerified: false, method: null, requiredFrom: null, enforced: false });
+    renderButton("incoming", 6);
+    fireEvent.click(screen.getByRole("button", { name: "Accepter anmodning" }));
+    await waitFor(() => expect(calls).toEqual(["accept 6"]));
+    expect(verificationSheetView()).toBeNull();
+  });
 });

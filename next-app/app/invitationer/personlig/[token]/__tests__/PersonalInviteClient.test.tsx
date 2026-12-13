@@ -166,8 +166,10 @@ describe("a personal invitation link's contact offer", () => {
 
     expect(await screen.findByRole("heading", { name: "Mette Hansen vil gerne være din kontakt" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Accepter" }));
-    expect(await screen.findByText("I er nu kontakter")).toBeTruthy();
+    const now = await screen.findByText("I er nu kontakter");
     expect(accepted).toEqual(["tok"]);
+    // The buttons are gone: focus is on what replaced them.
+    await waitFor(() => expect(document.activeElement).toBe(now));
     expect(screen.queryByRole("button", { name: "Accepter" })).toBeNull();
   });
 
@@ -179,6 +181,7 @@ describe("a personal invitation link's contact offer", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Afvis" }));
     expect(screen.queryByText("Mette Hansen vil gerne være din kontakt")).toBeNull();
     expect(accepted).toEqual([]);
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
     // The rest of the page stays.
     expect(screen.getByText("Mette Hansen har inviteret dig til Theta")).toBeTruthy();
   });

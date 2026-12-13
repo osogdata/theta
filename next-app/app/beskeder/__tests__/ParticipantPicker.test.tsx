@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { createEvent, fireEvent, render, screen } from "@testing-library/react";
+import { act, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import type { UserSummary } from "@/lib/api/messages";
 
 const { useRecipientSearchMock } = vi.hoisted(() => ({
@@ -621,12 +621,14 @@ describe("ParticipantPicker — your contacts as the field opens", () => {
     sharedGroups: { groups: [{ id: 1, slug: "haven", name: "Haven" }], total: 1 },
   });
 
-  it("asks with an empty term and lists them on a click, marked Kontakt", () => {
+  it("asks with an empty term once clicked, not before, and lists them marked Kontakt", () => {
     useRecipientSearchMock.mockReturnValue({ results: [contact(6, "Anna Andersen"), groupmate(7, "Bo Berg")], truncated: false });
     render(<ParticipantPicker value={[]} onChange={() => {}} browse="everyone" />);
-    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, false, false, true);
+    // Not on mount: somebody who types at once never sends the empty search.
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, false, false, false);
     expect(screen.queryByRole("listbox")).toBeNull();
     fireEvent.click(screen.getByRole("combobox"));
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, false, false, true);
     const rows = screen.getAllByRole("option").map((o) => o.textContent);
     expect(rows).toEqual(["Anna Andersen, Kontakt", "Bo Berg, 1 fælles gruppe · Haven"]);
   });
@@ -634,10 +636,34 @@ describe("ParticipantPicker — your contacts as the field opens", () => {
   it("does not open over the page on its own focus on arrival", () => {
     useRecipientSearchMock.mockReturnValue({ results: [contact(6, "Anna Andersen")], truncated: false });
     render(<ParticipantPicker value={[]} onChange={() => {}} browse="everyone" autoFocus />);
-    expect(document.activeElement).toBe(screen.getByRole("combobox"));
+    const box = screen.getByRole("combobox");
+    expect(document.activeElement).toBe(box);
     expect(screen.queryByRole("listbox")).toBeNull();
-    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, false, false, false);
+    // ↓ asks.
+    fireEvent.keyDown(box, { key: "ArrowDown" });
     expect(screen.getAllByRole("option")).toHaveLength(1);
+    // And a later focus, the reader's own, opens it.
+    fireEvent.keyDown(box, { key: "Escape" });
+    act(() => box.blur());
+    expect(screen.queryByRole("listbox")).toBeNull();
+    act(() => box.focus());
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+  });
+
+  it("a focus that is the reader's own opens it, without an autoFocus to skip", () => {
+    useRecipientSearchMock.mockReturnValue({ results: [contact(6, "Anna Andersen")], truncated: false });
+    render(<ParticipantPicker value={[]} onChange={() => {}} browse="everyone" />);
+    act(() => screen.getByRole("combobox").focus());
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+  });
+
+  it("Ny besked's list stays shut after a pick: what is under the field comes next", () => {
+    useRecipientSearchMock.mockReturnValue({ results: [contact(6, "Anna Andersen"), contact(8, "Carla Krog")], truncated: false });
+    render(<ParticipantPicker value={[]} onChange={() => {}} browse="everyone" />);
+    fireEvent.click(screen.getByRole("combobox"));
+    fireEvent.click(screen.getAllByRole("option")[0]);
+    expect(screen.queryByRole("listbox")).toBeNull();
   });
 
   it("lists only contacts for a contacts picker, until something is typed", () => {

@@ -49,6 +49,7 @@ const server = setupServer(
   }),
   http.post("*/api/v1/me/contact-link/replace", () => {
     calls.push("replace");
+    if (refuse) return refusal(refuse);
     return HttpResponse.json({ data: link(4), meta });
   }),
   http.post("*/api/v1/me/contact-requests/:id/accept", ({ params }) => {
@@ -64,6 +65,7 @@ const server = setupServer(
   http.post("*/api/v1/me/contact-requests/:id/decline", ({ params }) => {
     calls.push(`decline ${params.id}`);
     if (refuse) return refusal(refuse);
+    mine = { ...mine, incoming: [] };
     return new HttpResponse(null, { status: 204 });
   }),
   http.delete("*/api/v1/me/contact-requests/:id", ({ params }) => {
@@ -249,5 +251,26 @@ describe("Kontakter", () => {
     expect(screen.queryByRole("button", { name: "Kopiér" })).toBeNull();
     expect(calls).toEqual([]);
     expect(verificationSheetView()).toBeNull();
+  });
+
+  it("gives focus to a heading when the answered row's section goes", async () => {
+    mine = FULL();
+    renderPage();
+    const decline = await screen.findByRole("button", { name: "Afvis: Carla Krog" });
+    decline.focus();
+    fireEvent.click(decline);
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Anmodninger" })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Dine kontakter" })));
+  });
+
+  it("says a failed Udskift linket, with the old link still shown", async () => {
+    mine = { contacts: [], incoming: [], outgoing: [] };
+    renderPage();
+    await screen.findByDisplayValue("https://theta.dk/invitationer/personlig/tok3");
+    refuse = { status: 500, code: "internalError", message: "Noget gik galt." };
+    fireEvent.click(screen.getByRole("button", { name: "Udskift linket" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Udskift linket" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Noget gik galt.");
+    expect(screen.getByDisplayValue("https://theta.dk/invitationer/personlig/tok3")).toBeTruthy();
   });
 });
