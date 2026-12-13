@@ -1,3 +1,4 @@
+import { config } from "../config.ts";
 import { and, asc, desc, eq, inArray, isNull, lt, ne, sql, type SQL } from "drizzle-orm";
 import { descendantIds } from "../db/tree.ts";
 import {
@@ -1700,6 +1701,8 @@ export async function searchRanked(
        WHERE m.user_id = ${viewer}
          AND m.status = 'active'
          AND shared_g.deleted_at IS NULL
+         -- Off: no shared groups, every weight 0, names alone (THETA_PEOPLE_YOU_KNOW).
+         AND ${config().THETA_PEOPLE_YOU_KNOW ? sql`true` : sql`false`}
          AND ${groupVisible(sql`shared_g.id`, viewer)})`);
     ctes.push(sql`people_candidates AS MATERIALIZED (
       SELECT u.id

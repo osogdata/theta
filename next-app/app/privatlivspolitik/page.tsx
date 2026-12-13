@@ -417,11 +417,30 @@ export default async function PrivatlivspolitikPage() {
               <strong>Bekræftet navn:</strong> så længe det er slået til.
             </li>
             <li>
-              <strong>MitID-oplysninger:</strong> så længe din konto findes, og
-              indtil support flytter dit MitID til en anden konto. Sletter du
-              din konto, gemmer vi koden i 30 dage uden forbindelse til nogen
-              konto, så den ikke kan bruges på en ny konto med det samme, og
-              derefter sletter vi den.
+              <strong>MitID-oplysninger:</strong> så længe din konto findes. Vi
+              gemmer koden af hvert MitID, din konto har haft, også hvis support
+              har flyttet det til en anden konto, eller du har verificeret dig
+              med et andet MitID. Så gælder en suspendering eller sletning fra
+              Theta også dem. Sletter du din konto, gemmer vi koden i 30 dage
+              uden forbindelse til nogen konto, så den ikke kan bruges på en ny
+              konto med det samme, og derefter sletter vi den.
+            </li>
+            <li>
+              <strong>Suspendering og sletning fra Theta:</strong> suspenderer
+              Theta din konto, sætter vi koden af hvert MitID, kontoen har haft,
+              og af dit CPR-nummer, hvis Theta har verificeret dig, på en
+              spærreliste uden forbindelse til nogen konto. Så kan de ikke
+              bruges til at verificere en anden konto, mens suspenderingen
+              varer: 7 dage, 30 dage eller til vi ophæver den. Ophæver vi den,
+              eller slutter den, sletter vi koderne fra listen inden for et
+              døgn. Sletter Theta din konto, bliver koderne på listen for altid,
+              så du ikke kan verificere en ny konto med samme MitID eller
+              CPR-nummer. Koden af et MitID er lavet ud fra det id,
+              MitID-tjenesten giver os, ikke ud fra dit CPR-nummer, så vi kan
+              ikke se ud fra koden, hvem du er. Vi kan kun genkende det samme
+              MitID, hvis det bliver brugt igen. Af et CPR-nummer står der også
+              kun en kode på listen, ikke selve nummeret, og den bruges kun til
+              at genkende det samme CPR-nummer, hvis det bliver brugt igen.
             </li>
             <li>
               <strong>Verificering uden MitID:</strong> anmodningen, til den er
