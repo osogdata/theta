@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { timeConnectionWait } from "../lib/load-signals.ts";
 import { withAfterCommit } from "./after-commit.ts";
 import { db } from "./client.ts";
 import { INSTANCE_POSITION, ReplicaBehindError } from "./position.ts";
@@ -74,9 +75,10 @@ export async function withViewer<T>(
   const viewer = viewerId == null ? "" : String(viewerId);
   const staff = opts.staffMasked ? "off" : "";
   // `withAfterCommit`: what a caller hands `afterCommit(tx, …)` runs once
-  // this commits — see after-commit.ts.
+  // this commits — see after-commit.ts. `timeConnectionWait`: the wait for a
+  // free connection, one of the adaptive poll floor's signals (load-signals.ts).
   return withAfterCommit<Parameters<typeof fn>[0], T>(
-    (body) => database.transaction(body),
+    timeConnectionWait<Parameters<typeof fn>[0], T>((body) => database.transaction(body)),
     async (tx) => {
       // `true` = local to this transaction. Rolled back at COMMIT.
       if (opts.minPosition) {
