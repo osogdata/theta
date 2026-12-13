@@ -705,7 +705,8 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       "else is sent: no name needed, any number of recipients from none, " +
       "and no first message needed (then nothing is written and nobody is " +
       "pushed). WITHOUT a first message every recipient must be somebody " +
-      "the caller already has contact with: `403` otherwise, naming them, " +
+      "the caller already has contact with (an accepted 1:1; a shared group " +
+      "conversation is not contact): `403` otherwise, naming them, " +
       "because a request carries a message. With one, a recipient without " +
       "prior contact gets a request as always. " +
       "With one recipient it is a NEW group beside the pair's 1:1, which is " +
