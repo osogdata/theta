@@ -24,7 +24,9 @@ import { PAGE_TITLE } from "@/components/ui/PageHeader";
  * A login keeps its IP truncated to the /24 (/48) and its user agent cut to
  * "Browser / OS" (src/auth/ip.ts, user-agent.ts); closed feedback is purged
  * 180 days after it was closed (FEEDBACK_RETENTION_DAYS, drizzle/0065) — in
- * Theta only; the Linear issue built from it is not purged by this code.
+ * Theta only; the Linear issue built from it is not purged by this code. A
+ * deleted account's feedback goes with it, its files the next night
+ * (`app_delete_account`, drizzle/0210, OSO-2334).
  * Backups: CNPG base backup + WAL, uploads and OpenBao — 30 days at Hetzner,
  * encrypted before they leave the cluster (new-cluster infra plan, Tasks 10/15).
  * Change the behaviour and this page is wrong
@@ -381,6 +383,8 @@ export default async function PrivatlivspolitikPage() {
               med lydbeskeder og billeder. Feedback, vi ikke har behandlet
               endnu, gemmes, til den er behandlet. Har vi sendt den videre til
               Linear, ligger den dér, til vi lukker sagen og sletter den.
+              Sletter du din konto, sletter vi din feedback på Theta med det samme,
+              og lydbeskeder og billeder er væk inden for et døgn.
             </li>
             <li>
               <strong>Bekræftet navn:</strong> så længe det er slået til.

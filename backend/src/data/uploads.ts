@@ -846,9 +846,9 @@ export async function isReferenced(
  *
  * THE LAST TWO ARE NOT FOREIGN KEYS. `feedbacks.voice_url` / `image_urls` are
  * the pre-0019 feedback attachments, bare `/uploads/…` paths the admin triage
- * screen still opens (src/modules/feedback/serialize-admin.ts). Feedback is
- * kept when its author's account is deleted (only `user_id` is nulled), so a
- * file one of those rows names is referenced like any other.
+ * screen still opens (src/modules/feedback/serialize-admin.ts), so a file one
+ * of those rows names is referenced like any other. Deleting an account
+ * deletes its feedback (drizzle/0210), which frees its files for the reaper.
  */
 const referencedSql = sql`(
      EXISTS (SELECT 1 FROM users ref WHERE ref.avatar_upload_id = u.id)

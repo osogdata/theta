@@ -340,7 +340,9 @@ export function PolicyEn({ updated }: { updated: string }) {
               <strong>Feedback:</strong> 180 days after we have handled it, with
               voice messages and pictures. Feedback we have not handled yet is
               kept until it is. If we have passed it on to Linear, it stays
-              there until we close the case and delete it.
+              there until we close the case and delete it. If you delete your
+              account, we delete your feedback on Theta at once, and its voice
+              messages and pictures within a day.
             </li>
             <li>
               <strong>Confirmed name:</strong> while it is on.

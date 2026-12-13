@@ -1471,6 +1471,13 @@
       "when": 1797086220000,
       "tag": "0209_theta_news",
       "breakpoints": true
+    },
+    {
+      "idx": 210,
+      "version": "7",
+      "when": 1797086280000,
+      "tag": "0210_delete_feedback_with_account",
+      "breakpoints": true
     }
   ]
 }
