@@ -271,6 +271,17 @@ export const NOTIFICATION_TYPES = {
   contactRequest: 1041,
   /** Your contact request was accepted: to its sender, naming the accepter. Links to their profile. */
   contactAccepted: 1042,
+  /**
+   * AN ORGANIZER INVITED YOU TO AN EVENT BY NAME — "Inviter personer"
+   * (OSO-2342, Kontakter D10): "{navn} har inviteret dig til «{begivenhed}»".
+   * Once per person per event, ever: only a NEW row on the event's invite
+   * list (`event_invitees.user_id`) is told, so a re-invite says nothing.
+   * Not to somebody who blocked the organizer or whom the organizer blocked,
+   * nor to whoever already answered yes or was declined. Bell and push,
+   * never mailed. About you, so a mute on the event does not hold it back.
+   * Links to the event.
+   */
+  eventInvitation: 1043,
 } as const satisfies Record<string, number>;
 
 /** The name a `thetaMessage` is shown under, in every language. */
@@ -383,6 +394,7 @@ export const WIRE_NAMES: Record<NotificationTypeName, string> = {
   thetaNews: "theta_news",
   contactRequest: "contact_request",
   contactAccepted: "contact_accepted",
+  eventInvitation: "event_invitation",
 };
 
 /**
@@ -495,6 +507,8 @@ export const BELL_TYPES: readonly NotificationTypeName[] = [
   "thetaMessage",
   // OSO-1228: a grant to you, like `membershipApproved`.
   "eventEditorAdded",
+  // OSO-2342: an invitation addressed to you; the push is gone once read.
+  "eventInvitation",
   // Invite-only events: a request is something an editor has to act on, and
   // the answer is a decision about you — neither has another surface.
   "eventAttendanceRequested",
@@ -660,6 +674,7 @@ export const EVENT_TYPES: readonly NotificationTypeName[] = [
   "eventAttendanceRequested",
   "eventAttendanceApproved",
   "eventAttendanceDeclined",
+  "eventInvitation",
 ];
 
 /**
@@ -756,6 +771,7 @@ export const PREFERENCE_GROUP: Partial<
   eventRsvp: "events",
   eventFull: "events",
   eventEditorAdded: "events",
+  eventInvitation: "events",
   eventAttendanceRequested: "events",
   eventAttendanceApproved: "events",
   eventAttendanceDeclined: "events",

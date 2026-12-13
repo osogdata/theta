@@ -96,6 +96,7 @@ describe("the type registry", () => {
       thetaNews: 1040,
       contactRequest: 1041,
       contactAccepted: 1042,
+      eventInvitation: 1043,
     });
   });
 

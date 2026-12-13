@@ -602,14 +602,16 @@ async function withoutBlocked<T extends Pick<NotifyInput, "userId" | "actorId" |
  *
  * Four kinds still come through, on purpose: the CANCELLATION (somebody who
  * muted an event they are going to must still hear it is off), being made a
- * CO-EDITOR, the organisers' ANSWER to your request to attend, and a video of
- * yours that FAILED to process (about you, not the event's activity), and the
+ * CO-EDITOR or INVITED by name (OSO-2342), the organisers' ANSWER to your
+ * request to attend, and a video of yours that FAILED to process (about you,
+ * not the event's activity), and the
  * MODERATION queue and verdicts (a moderator's duty to the group, and
  * decisions about you). A REQUEST to attend is activity and stays muted.
  */
 const MUTE_EXEMPT_TYPE_IDS: ReadonlySet<number> = new Set([
   NOTIFICATION_TYPES.eventCancelled,
   NOTIFICATION_TYPES.eventEditorAdded,
+  NOTIFICATION_TYPES.eventInvitation,
   NOTIFICATION_TYPES.eventAttendanceApproved,
   NOTIFICATION_TYPES.eventAttendanceDeclined,
   NOTIFICATION_TYPES.mediaFailed,

@@ -241,6 +241,11 @@ export const eventMutes = pgTable(
  * mirrors that outside source — approving a request does not add to it — and
  * is purged about 30 days after the event ends. Read by e-mail on every
  * visibility check (`eventInvited`), hence the second index.
+ *
+ * OSO-2342 (drizzle/0214): or a Theta user invited BY NAME ("Inviter
+ * personer"), on any event. Each row is one or the other (`user_id` or
+ * `email`). A named row opens an invite-only event exactly as an e-mail row
+ * does, is never touched by `PUT …/invitees`, and goes with the account.
  */
 export const eventInvitees = pgTable(
   "event_invitees",
@@ -248,12 +253,16 @@ export const eventInvitees = pgTable(
     eventId: bigint({ mode: "number" })
       .notNull()
       .references(() => events.id, { onDelete: "cascade" }),
-    email: text().notNull(),
+    email: text(),
+    userId: fk().references(() => users.id, { onDelete: "cascade" }),
     ...createdAtOnly,
   },
   (t) => [
     uniqueIndex("event_invitees_event_id_email_key").on(t.eventId, t.email),
     index("event_invitees_email_idx").on(t.email),
+    uniqueIndex("event_invitees_event_id_user_id_key").on(t.eventId, t.userId),
+    index("event_invitees_user_id_idx").on(t.userId),
+    check("event_invitees_email_or_user", sql`num_nonnulls(${t.email}, ${t.userId}) = 1`),
   ],
 );
 

@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, ne, not, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne, not, or, sql } from "drizzle-orm";
 import {
   conversationParticipants,
   conversations,
@@ -75,6 +75,29 @@ export interface GroupRef {
   name: string;
   slug: string;
   privacyLevel: "public_group" | "private_group" | "secret_group";
+}
+
+/**
+ * Which of `userIds` blocked `actorId`, or were blocked by them: a block
+ * either way, for a notification that skips the pair whoever blocked whom
+ * (OSO-2342). The chokepoint asks only the recipient's side.
+ */
+export async function blockedEitherWay(
+  ctx: DataContext,
+  actorId: number,
+  userIds: number[],
+): Promise<Set<number>> {
+  if (userIds.length === 0) return new Set();
+  const rows = await ctx.tx
+    .select({ userId: dmBlocks.userId, blockedUserId: dmBlocks.blockedUserId })
+    .from(dmBlocks)
+    .where(
+      or(
+        and(eq(dmBlocks.blockedUserId, actorId), inArray(dmBlocks.userId, userIds)),
+        and(eq(dmBlocks.userId, actorId), inArray(dmBlocks.blockedUserId, userIds)),
+      ),
+    );
+  return new Set(rows.map((r) => (r.userId === actorId ? r.blockedUserId : r.userId)));
 }
 
 /** The acting user's public identity, for the notification's `data`. */

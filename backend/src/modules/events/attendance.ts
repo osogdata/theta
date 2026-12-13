@@ -9,6 +9,7 @@ import { joinGroup } from "../groups/join.ts";
 import {
   notifyEventAttendanceDecided,
   notifyEventAttendanceRequested,
+  notifyEventInvitation,
   withdrawEventAttendanceRequested,
   withdrawEventRsvp,
 } from "../notifications/producers.ts";
@@ -136,6 +137,34 @@ export async function replaceInviteList(
   const approved = pending.slice(0, Math.min(pending.length, seatsLeft(locked)));
   await approve(ctx, input.eventId, input.editorId, approved);
   return { added: added.length, removed, autoApproved: approved.length };
+}
+
+/**
+ * INVITE BY NAME (OSO-2342, Kontakter D10), on any event; the caller has
+ * checked the viewer organizes it. The people NEW on the list are handled as
+ * a newly listed address is (`replaceInviteList`): a pending request is
+ * approved, oldest first, while seats last. Of the rest, those who have not
+ * answered yes and were not declined are told, once — a re-invite adds no row
+ * and so tells nobody.
+ */
+export async function inviteByName(
+  ctx: DataContext,
+  input: { eventId: number; organizerId: number; userIds: number[] },
+): Promise<{ added: number; autoApproved: number }> {
+  const locked = await eventsRepo.lockEventForRsvp(ctx, input.eventId, input.organizerId);
+  if (!locked) throw new Problem("notFound");
+  const added = await eventAttendanceRepo.addNamedInvitees(ctx, input.eventId, input.userIds);
+  const rows = await eventAttendanceRepo.attendanceRowsFor(ctx, input.eventId, added);
+  const pending = rows.filter((r) => r.status === "requested");
+  const approved = pending.slice(0, Math.min(pending.length, seatsLeft(locked)));
+  await approve(ctx, input.eventId, input.organizerId, approved);
+  const answered = new Set(rows.filter((r) => r.status !== "not_going").map((r) => r.userId));
+  await notifyEventInvitation(ctx, {
+    eventId: input.eventId,
+    actorId: input.organizerId,
+    userIds: added.filter((id) => !answered.has(id)),
+  });
+  return { added: added.length, autoApproved: approved.length };
 }
 
 /**

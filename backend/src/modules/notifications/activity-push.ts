@@ -220,6 +220,7 @@ export function coverKind(notificationType: number): PushMedia["image"]["kind"] 
     case NOTIFICATION_TYPES.eventCancelled:
     case NOTIFICATION_TYPES.eventFull:
     case NOTIFICATION_TYPES.eventEditorAdded:
+    case NOTIFICATION_TYPES.eventInvitation:
     case NOTIFICATION_TYPES.eventAttendanceRequested:
     case NOTIFICATION_TYPES.eventAttendanceApproved:
     case NOTIFICATION_TYPES.eventAttendanceDeclined:

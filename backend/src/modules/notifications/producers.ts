@@ -1868,6 +1868,35 @@ export async function notifyEventEditorAdded(
 }
 
 /**
+ * INVITED BY NAME (OSO-2342, D10): "{navn} har inviteret dig til «…»". The
+ * caller passes only the people NEW on the list, so nobody hears it twice.
+ * A block either way drops the pair, silently: the organizer's answer does
+ * not change, only who is told. Never mailed.
+ */
+export async function notifyEventInvitation(
+  ctx: DataContext,
+  input: { eventId: number; actorId: number; userIds: number[] },
+): Promise<void> {
+  if (input.userIds.length === 0) return;
+  const event = await producersRepo.eventNotificationContext(ctx, input.eventId);
+  if (!event) return;
+  const actor = await producersRepo.actorRef(ctx, input.actorId);
+  if (!actor) return;
+  const blocked = await producersRepo.blockedEitherWay(ctx, actor.id, input.userIds);
+  await notifyMany(
+    ctx,
+    input.userIds.filter((id) => !blocked.has(id)),
+    {
+      actorId: actor.id,
+      notificationType: NOTIFICATION_TYPES.eventInvitation,
+      ...(event.groupId == null ? {} : { groupId: event.groupId }),
+      pushOnly: true,
+      data: { display_name: display(actor), ...eventPayload(event) },
+    },
+  );
+}
+
+/**
  * SOMEBODY ASKED TO ATTEND AN INVITE-ONLY EVENT — "Efter invitation".
  *
  * The audience is `notifyEventRsvp`'s: the creator and the co-editors in force,
