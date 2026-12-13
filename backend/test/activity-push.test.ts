@@ -348,6 +348,9 @@ describe("covers", () => {
       groupChatOptIn: null,
       // OSO-2326: from Theta, no group, no cover.
       thetaNews: null,
+      // OSO-2339: about a person, no group, no cover.
+      contactRequest: null,
+      contactAccepted: null,
     });
   });
 
