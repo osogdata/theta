@@ -35,10 +35,11 @@ import common from "@/lib/i18n/messages/common";
 import strangerMessages from "@/lib/i18n/messages/strangerDms";
 import inviterMessages from "@/lib/i18n/messages/inviter";
 import contactsMessages from "@/lib/i18n/messages/contacts";
+import bookmarkMessages from "@/lib/i18n/messages/bookmarks";
 import headerMessages from "@/lib/i18n/messages/cSiteHeader";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EditButton } from "@/components/EditButton";
-import { AdminIcon, ContactsIcon, InviteIcon } from "@/components/HeaderIcons";
+import { AdminIcon, BookmarkIcon, ContactsIcon, InviteIcon } from "@/components/HeaderIcons";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import { ProfileLinkList, ProfileLinksEditor } from "@/components/ProfileLinks";
 import { GroupInitial } from "@/components/GroupInitial";
@@ -105,6 +106,7 @@ export default function ProfileClient({
   const locale = useLocale();
   const tc = useT(common);
   const ti = useT(inviterMessages);
+  const tb = useT(bookmarkMessages);
   const tk = useT(contactsMessages);
   const th = useT(headerMessages);
   const { data: me } = useMe();
@@ -913,6 +915,10 @@ export default function ProfileClient({
           computer they are in the header's menu. Log ud is red and asks first. */}
       {isOwn && !editing && (
         <div className="lg:hidden flex flex-col gap-2">
+          <Link href="/gemte" className={`${PAGE_BUTTON} text-foreground hover:bg-muted`}>
+            <BookmarkIcon size={18} />
+            {tb.title}
+          </Link>
           <Link href="/kontakter" className={`${PAGE_BUTTON} text-foreground hover:bg-muted`}>
             <ContactsIcon size={18} />
             {tk.title}

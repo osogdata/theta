@@ -136,10 +136,10 @@ const reactions = (...rows: [string, number, boolean?, string?][]): ReactionSumm
 const NONE: ReactionSummary = { counts: [], mine: null };
 
 // --- capabilities ----------------------------------------------------------------
-const member = { edit: false, delete: false, hide: false, unhide: false, react: true, comment: true, flag: true, reportIllegal: true, pin: false, unpin: false, makePublic: false, makePrivate: false, addToDocuments: false, shareInChat: false, removalNotifiesAuthor: false };
-const own = { edit: true, delete: true, hide: false, unhide: false, react: true, comment: true, flag: false, reportIllegal: false, pin: false, unpin: false, makePublic: false, makePrivate: false, addToDocuments: false, shareInChat: false, removalNotifiesAuthor: false };
+const member = { edit: false, delete: false, hide: false, unhide: false, react: true, comment: true, flag: true, reportIllegal: true, pin: false, unpin: false, makePublic: false, makePrivate: false, addToDocuments: false, shareInChat: false, removalNotifiesAuthor: false, bookmark: true };
+const own = { edit: true, delete: true, hide: false, unhide: false, react: true, comment: true, flag: false, reportIllegal: false, pin: false, unpin: false, makePublic: false, makePrivate: false, addToDocuments: false, shareInChat: false, removalNotifiesAuthor: false, bookmark: true };
 // The admin of Fælleshaven (see `memberships`): moderation plus the pin.
-const moderator = { edit: false, delete: true, hide: true, unhide: false, react: true, comment: true, flag: false, reportIllegal: false, pin: true, unpin: false, makePublic: false, makePrivate: false, addToDocuments: true, shareInChat: false, removalNotifiesAuthor: true };
+const moderator = { edit: false, delete: true, hide: true, unhide: false, react: true, comment: true, flag: false, reportIllegal: false, pin: true, unpin: false, makePublic: false, makePrivate: false, addToDocuments: true, shareInChat: false, removalNotifiesAuthor: true, bookmark: true };
 const canIn = (group: GroupSummary, author: UserSummary | null) => (author?.id === ME.id ? own : group.id === HAVE.id ? moderator : member);
 
 // --- posts ---------------------------------------------------------------------
@@ -359,7 +359,7 @@ testCase(post(HAVE, ME, 5, [p("Video fra i dag kommer her")], { publishedAt: nul
 testCase(post(CYKEL, ME, 60 * 30, null, { publishedAt: null, excerpt: "", attachments: [video("failed")] }));
 
 // 14 — hidden, as its moderator sees it.
-testCase(post(HAVE, PETER, 60 * 32, [p("Sælger billige cykler, skriv privat")], { isHidden: true, can: { ...moderator, hide: false, unhide: true } }));
+testCase(post(HAVE, PETER, 60 * 32, [p("Sælger billige cykler, skriv privat")], { isHidden: true, can: { ...moderator, hide: false, unhide: true, bookmark: false } }));
 
 // 15–17 — the three anonymous cases.
 const compost = post(HAVE, null, 60 * 34, [p("Er der andre, der synes, at kompostbunken lugter lidt meget?")], { isAnonymous: true, can: moderator });
@@ -380,7 +380,8 @@ testCase(post(CYKEL, MAJA, 60 * 46, null, { excerpt: "Et opslag fra før blokken
 
 // The event's discussion.
 // A group event's posts carry `discussionEvent` too, with `groupless: false` (only `true` changes anything).
-const inEvent = { permalink: `/begivenheder/${EVENT_ID}`, discussionEvent: { id: eid<"event">(EVENT_ID), groupless: false } };
+// Both authors are in HAVE, so `moderator`; never saveable in an event's discussion.
+const inEvent = { permalink: `/begivenheder/${EVENT_ID}`, discussionEvent: { id: eid<"event">(EVENT_ID), groupless: false }, can: { ...moderator, bookmark: false } };
 const eventPosts = [
   post(HAVE, ANNA, 60 * 3, [p("Jeg tager kage med til arbejdsdagen 🍰")], { ...inEvent, reactions: reactions(["👍", 2]) }),
   post(HAVE, PETER, 60 * 2, [p("Hvem har en trillebør, vi kan låne?")], inEvent),
@@ -638,7 +639,7 @@ export const CHAT_CARDS = { picture: article, unread: welcome, anonymous: compos
  */
 export const GROUPLESS_EVENT_ID = 510;
 const EVENT_HOST: GroupSummary = { id: eid<"group">(990), slug: "begivenhedsvaert", name: "Loppemarked i gården" };
-const organizing = { ...member, delete: true, hide: true, flag: false, reportIllegal: true, removalNotifiesAuthor: true };
+const organizing = { ...member, delete: true, hide: true, flag: false, reportIllegal: true, removalNotifiesAuthor: true, bookmark: false };
 const grouplessPosts = [
   testCase(post(EVENT_HOST, MAJA, 60 * 5, [p("Jeg kommer med en kasse børnebøger. Er der borde nok til alle?")], { can: organizing, reactions: reactions(["👍", 3]) })),
   testCase(post(EVENT_HOST, KAREN, 60, [p("Må man komme med kage og sælge kaffe?")], { can: organizing })),

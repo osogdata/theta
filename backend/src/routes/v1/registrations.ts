@@ -95,9 +95,11 @@ export async function tellInviterOfActivation(request: FastifyRequest, userId: n
       const invitation = await personalInvitesRepo.invitationOf(ctx, userId);
       if (invitation?.invitedById == null) return;
       // OSO-2339 (D5): a PERSONAL link makes the two contacts, whatever its
-      // notify switch says. A group's link or an e-mailed invitation does not.
+      // notify switch says, if it is still live. A group's link or an
+      // e-mailed invitation does not, nor a link revoked since the signup.
       const contact =
         invitation.inviteLinkId != null &&
+        (await personalInvitesRepo.ownInviteLinkLive(ctx, userId)) === true &&
         (await contactsRepo.makeContact(ctx, userId, invitation.invitedById, "link"));
       // Skip only an explicit false: null (no personal link) and true both still tell.
       if ((await personalInvitesRepo.ownInviteLinkNotifies(ctx, userId)) !== false) {

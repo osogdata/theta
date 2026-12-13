@@ -1,3 +1,4 @@
+import { config } from "../config.ts";
 import { and, asc, desc, eq, gt, gte, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { refuseHeldBack } from "./identity-verification.ts";
 import { alias, type PgColumn } from "drizzle-orm/pg-core";
@@ -2157,7 +2158,8 @@ async function recommendedPage(
     .innerJoin(rankCo, and(eq(rankCo.groupId, rankMine.groupId), eq(rankCo.status, "active")))
     .innerJoin(users, and(eq(users.id, rankCo.userId), eq(users.isBot, false)))
     .where(
-      viewerId == null
+      // Off: nobody is known, and the term below adds 0 (THETA_PEOPLE_YOU_KNOW).
+      viewerId == null || !config().THETA_PEOPLE_YOU_KNOW
         ? sql`false`
         : and(
             eq(rankMine.userId, viewerId),
