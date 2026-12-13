@@ -960,11 +960,16 @@ export async function searchUsersPage(
         FROM contacts c WHERE c.user_a_id = ${viewer} OR c.user_b_id = ${viewer}
       UNION
       ${sharedGroupPeerIds(viewer)})`;
+    // The OR's ORDER MATTERS: Postgres tries its arms left to right. A
+    // non-contact is in `candidates` only as a group peer, so `NOT isContact`
+    // settles it; a contact tries `writableStranger` next, and `sharesGroup`
+    // last, which would otherwise build a second hashed copy of the peers
+    // `candidates` already has (~8 ms, its RLS check run again).
     const reachable = strangers
       ? or(sharesGroup, writableStranger(ctx, users.id))!
       : opts.sharedGroupsOnly
         ? candidates
-        : and(candidates, or(sql`NOT ${isContact}`, sharesGroup, writableStranger(ctx, users.id)))!;
+        : and(candidates, or(sql`NOT ${isContact}`, writableStranger(ctx, users.id), sharesGroup))!;
     conditions.push(
       opts.includeSelf
         // Yourself whether or not you are in any group: the rule protects a

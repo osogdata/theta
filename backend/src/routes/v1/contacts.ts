@@ -243,6 +243,9 @@ async function addContact(ctx: DataContext, viewerId: number, targetId: number) 
   // Told once per 30 days: a withdraw-and-send loop does not ping them again.
   // Worked out the same way on every path, silent or not, so the row the
   // sender reads back (its `createdAt`) cannot tell a block or a decline.
+  // One edge this accepts: a silent resend moves `createdAt` too, so after an
+  // unblock, a withdraw and resend within 30 days of it waits unannounced (it
+  // still shows as incoming). Rare, and it tells the sender nothing.
   const renotify = !mine || now - mine.createdAt.getTime() >= COOLDOWN_MS;
   const id = await contactsRepo.putRequest(ctx, viewerId, targetId, { declined: silent, renotify });
   if (renotify && !silent) await notifyContactRequest(ctx, { fromId: viewerId, toId: targetId, requestId: id });
