@@ -1,17 +1,22 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import { Stack } from "expo-router";
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import webQr from "../../../next-app/lib/i18n/messages/cQr";
+import { serverMessage } from "../comments/hooks";
 import { useApi } from "../dm/hooks";
+import { ApiError } from "../dm/transport";
 import type { UserSummary } from "../dm/types";
 import { share } from "../group/share";
+import { useOnReturn, useRefresh } from "../group/ui";
 import { useT } from "../i18n";
 import common from "../i18n/messages/common";
 import m from "../i18n/messages/contacts";
 import verifiedName from "../i18n/messages/verifiedName";
+import verification from "../i18n/messages/verification";
+import { isReadOnly, openVerificationSheet } from "../verification/gate";
 import { useMessagePerson } from "../profile/useMessagePerson";
 import { useShell } from "../shell/Shell";
 import { useActionSheet } from "../ui/ActionSheet";
@@ -29,7 +34,7 @@ import { SearchField } from "../ui/SearchField";
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
 import { SYSTEM_SAYS_COPIED, useToast } from "../ui/Toast";
-import { contactLinkKey, useContactsChanged, useMyContacts } from "./hooks";
+import { contactLinkKey, useContactWrite, useMyContacts } from "./hooks";
 
 /** From this many contacts on, the list has a search over it; fewer are read at a glance. */
 const SEARCH_FROM = 6;
@@ -50,33 +55,15 @@ export function ContactsScreen() {
   const tm = useT(m);
   const tc = useT(common);
   const api = useApi();
-  const toast = useToast();
   const sheet = useActionSheet();
   const { confirm } = useConfirm();
   const { dockSpace, openPath } = useShell();
   const query = useMyContacts();
-  const changed = useContactsChanged();
   const [search, setSearch] = useState("");
-  /** The row whose write is on its way (`accept:5`, `withdraw:7`): its button spins, the rest wait. */
-  const [busy, setBusy] = useState<string | null>(null);
-  const busyNow = useRef(false);
-
-  const run = async (key: string, write: () => Promise<unknown>, userId: number, done?: string) => {
-    if (busyNow.current) return;
-    busyNow.current = true;
-    setBusy(key);
-    try {
-      await write();
-      if (done) toast(done);
-      await changed(userId);
-    } catch {
-      // A refusal for verification has opened its sheet; the toast stays quiet for it (src/verification/gate.ts).
-      toast(tm.failed);
-    } finally {
-      busyNow.current = false;
-      setBusy(null);
-    }
-  };
+  const { busy, run } = useContactWrite();
+  // Read again when the screen comes back to the front (a profile's button pressed meanwhile), and on a pull.
+  useOnReturn(() => void query.refetch());
+  const refreshControl = useRefresh(() => query.refetch());
 
   const data = query.data;
   const nameOf = (u: UserSummary) => u.name ?? tc.unknown;
@@ -92,12 +79,12 @@ export function ContactsScreen() {
         text: tm.remove,
         icon: "person-remove-outline",
         destructive: true,
-        onPress: () => confirm(tm.removeTitle(nameOf(u)), tm.removeBody, tm.remove, () => void run(`remove:${u.id}`, () => api.removeContact(u.id), u.id, tm.removed)),
+        onPress: () => confirm(tm.removeTitle(nameOf(u)), tm.removeBody, tm.remove, () => void run(`remove:${u.id}`, u.id, () => api.removeContact(u.id), () => tm.removed)),
       },
     ]);
 
   return (
-    <ListScreen dockSpace={dockSpace}>
+    <ListScreen dockSpace={dockSpace} refreshControl={refreshControl}>
       <Stack.Screen options={{ title: tm.title }} />
       {empty && <Empty icon="people-outline" title={tm.emptyTitle} text={tm.emptyText} />}
       <LinkSection />
@@ -123,7 +110,7 @@ export function ContactsScreen() {
                       accessibilityLabel={tm.acceptFor(nameOf(r.user))}
                       busy={busy === `accept:${r.id}`}
                       disabled={busy !== null && busy !== `accept:${r.id}`}
-                      onPress={() => void run(`accept:${r.id}`, () => api.acceptContactRequest(r.id), r.user.id, tm.nowContact(nameOf(r.user)))}
+                      onPress={() => void run(`accept:${r.id}`, r.user.id, () => api.acceptContactRequest(r.id), (a) => (a.data.state === "contact" ? tm.nowContact(nameOf(r.user)) : null))}
                     />
                     <Button
                       size="small"
@@ -132,7 +119,7 @@ export function ContactsScreen() {
                       accessibilityLabel={tm.declineFor(nameOf(r.user))}
                       busy={busy === `decline:${r.id}`}
                       disabled={busy !== null && busy !== `decline:${r.id}`}
-                      onPress={() => void run(`decline:${r.id}`, () => api.declineContactRequest(r.id), r.user.id)}
+                      onPress={() => void run(`decline:${r.id}`, r.user.id, () => api.declineContactRequest(r.id))}
                     />
                   </View>
                 </PersonLine>
@@ -164,7 +151,7 @@ export function ContactsScreen() {
                       accessibilityLabel={tm.withdrawFor(nameOf(r.user))}
                       busy={busy === `withdraw:${r.id}`}
                       disabled={busy !== null && busy !== `withdraw:${r.id}`}
-                      onPress={() => void run(`withdraw:${r.id}`, () => api.withdrawContactRequest(r.id), r.user.id)}
+                      onPress={() => void run(`withdraw:${r.id}`, r.user.id, () => api.withdrawContactRequest(r.id))}
                     />
                   </View>
                 </PersonLine>
@@ -232,11 +219,22 @@ function LinkSection() {
   const tm = useT(m);
   const tc = useT(common);
   const tq = useT(webQr);
+  const tv = useT(verification);
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
   const { confirm } = useConfirm();
-  const link = useQuery({ queryKey: contactLinkKey, queryFn: async () => (await api.contactLink()).data });
+  const { me } = useShell();
+  // Making the link is a write: a read-only account (OSO-1577) is not asked to make one by looking,
+  // which would bring the verification sheet up unasked; it gets the way to verify instead.
+  const readOnly = isReadOnly(me?.verification);
+  const link = useQuery({
+    queryKey: contactLinkKey,
+    queryFn: async () => (await api.contactLink()).data,
+    enabled: !readOnly,
+    // A refusal (a 403 that may not invite) says the same again: only a transport failure is retried.
+    retry: (n, e) => !(e instanceof ApiError && e.status >= 400 && e.status < 500) && n < 2,
+  });
   const [qr, setQr] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const url = link.data?.url ?? null;
@@ -245,8 +243,8 @@ function LinkSection() {
     setReplacing(true);
     try {
       qc.setQueryData(contactLinkKey, (await api.replaceContactLink()).data);
-    } catch {
-      toast(tm.replaceFailed);
+    } catch (e) {
+      toast(serverMessage(e, tm.replaceFailed));
     }
     setReplacing(false);
   };
@@ -256,10 +254,19 @@ function LinkSection() {
       () => toast(tm.copyFailed),
     );
 
-  if (!url) {
+  if (readOnly) {
     return (
-      <Section title={tm.linkTitle} footer={link.isError ? tm.linkFailed : tm.linkHelp}>
-        {link.isError ? <ButtonRow label={tc.tryAgain} busy={link.isFetching} onPress={() => void link.refetch()} /> : <Loader fill={false} />}
+      <Section title={tm.linkTitle} footer={tm.linkHelp}>
+        <ButtonRow icon="shield-checkmark-outline" label={tv.verifyWithMitid} onPress={() => openVerificationSheet()} />
+      </Section>
+    );
+  }
+  if (!url) {
+    // A refusal is the server's answer, and asking again would not change it: no "Prøv igen" for a 4xx.
+    const refused = link.error instanceof ApiError && link.error.status >= 400 && link.error.status < 500;
+    return (
+      <Section title={tm.linkTitle} footer={link.isError ? serverMessage(link.error, tm.linkFailed) : tm.linkHelp}>
+        {link.isError ? (refused ? null : <ButtonRow label={tc.tryAgain} busy={link.isFetching} onPress={() => void link.refetch()} />) : <Loader fill={false} />}
       </Section>
     );
   }

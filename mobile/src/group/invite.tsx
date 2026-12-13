@@ -93,6 +93,8 @@ export function InvitePersonSection({ slug, onSent }: { slug: string; onSent?: (
       });
       // Cleared only if it still holds what was sent: a next name typed meanwhile stays.
       setQuery((now) => (now === term ? "" : now));
+      // Picked from the contacts an empty field lists (OSO-2341): they stay up for the next one.
+      if (!term.trim()) setPicked(false);
       onSent?.();
     } catch (e) {
       setSent({ ok: false, text: serverMessage(e, tm.somethingWentWrong) });

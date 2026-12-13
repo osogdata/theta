@@ -13,10 +13,10 @@ const da = {
   loading: "Indlæser kontakter",
   loadFailed: "Kontakterne kunne ikke indlæses",
   emptyTitle: "Ingen kontakter endnu",
-  emptyText: "Dine kontakter kan kun ses af dig. Del dit link, så bliver den, der åbner det, din kontakt.",
+  emptyText: "Dine kontakter kan kun ses af dig. Del dit link, så kan den, der åbner det, blive din kontakt.",
   // Your link.
   linkTitle: "Dit link",
-  linkHelp: "Den, der åbner dit link, bliver din kontakt. Er personen ikke på Theta, bliver vedkommende inviteret til at oprette en bruger.",
+  linkHelp: "Den, der åbner dit link, kan blive din kontakt. Er personen allerede på Theta, bliver vedkommende spurgt først. Ellers bliver vedkommende inviteret til at oprette en bruger.",
   linkFailed: "Dit link kunne ikke hentes.",
   share: "Del",
   shareHint: "Del dit link",
@@ -69,9 +69,9 @@ const en: typeof da = {
   loading: "Loading contacts",
   loadFailed: "Your contacts could not be loaded",
   emptyTitle: "No contacts yet",
-  emptyText: "Only you can see your contacts. Share your link, and whoever opens it becomes your contact.",
+  emptyText: "Only you can see your contacts. Share your link, and whoever opens it can become your contact.",
   linkTitle: "Your link",
-  linkHelp: "Whoever opens your link becomes your contact. Someone not on Theta yet is invited to create an account.",
+  linkHelp: "Whoever opens your link can become your contact. Someone already on Theta is asked first; anyone else is invited to create an account.",
   linkFailed: "Your link could not be loaded.",
   share: "Share",
   shareHint: "Share your link",
@@ -116,6 +116,7 @@ const en: typeof da = {
 
 export default defineMessages({
   da,
+  // Spelled out as a block, not `en,`: scripts/check-i18n.cjs finds the English by its `  en: {` line.
   en: {
     ...en,
   },

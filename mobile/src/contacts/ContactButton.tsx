@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { useApi } from "../dm/hooks";
@@ -8,8 +7,8 @@ import type { UserProfile } from "../profile/api";
 import { useActionSheet } from "../ui/ActionSheet";
 import { Button } from "../ui/Button";
 import { useConfirm } from "../ui/confirm";
-import { useToast } from "../ui/Toast";
-import { useContactsChanged } from "./hooks";
+import type { ContactRelation } from "./api";
+import { useContactWrite } from "./hooks";
 
 /**
  * THE PROFILE'S CONTACT BUTTON (D12), someone else's profile only, by the
@@ -25,41 +24,27 @@ import { useContactsChanged } from "./hooks";
 export function ContactButton({ profile, style }: { profile: UserProfile; style?: StyleProp<ViewStyle> }) {
   const tm = useT(m);
   const api = useApi();
-  const toast = useToast();
   const sheet = useActionSheet();
   const { confirm } = useConfirm();
-  const changed = useContactsChanged();
-  const [busy, setBusy] = useState<"add" | "decline" | "other" | null>(null);
+  const { busy, run } = useContactWrite();
   const state = profile.contactState;
   const requestId = profile.contactRequestId ?? null;
   const name = profile.name ?? "";
-  if (!state) return null;
-
-  const run = async (which: "add" | "decline" | "other", write: () => Promise<unknown>, done?: string) => {
-    if (busy) return;
-    setBusy(which);
-    try {
-      await write();
-      if (done) toast(done);
-    } catch {
-      toast(tm.failed);
-    }
-    // Whatever was answered, the profile says where the two stand now.
-    await changed(profile.id);
-    setBusy(null);
-  };
-  const add = () => void run("add", () => api.requestContact(profile.id));
+  // Nothing from a server that does not say; and nothing to offer somebody you have blocked (D7).
+  if (!state || (state === "none" && profile.can.unblock)) return null;
+  const said = (a: { data: ContactRelation }) => (a.data.state === "contact" ? tm.nowContact(name) : null);
+  const add = () => void run("add", profile.id, () => api.requestContact(profile.id), said);
 
   if (state === "none") return <Button variant="secondary" icon="person-add-outline" label={tm.add} busy={busy === "add"} onPress={add} style={style} />;
   if (state === "outgoing") {
     return (
       <Button
         variant="secondary"
-        icon="checkmark"
+        icon="paper-plane-outline"
         label={tm.requestSent}
         accessibilityHint={tm.requestSentHint}
         busy={busy !== null}
-        onPress={() => requestId != null && sheet(undefined, [{ text: tm.withdraw, icon: "close-circle-outline", onPress: () => void run("other", () => api.withdrawContactRequest(requestId)) }])}
+        onPress={() => requestId != null && sheet(undefined, [{ text: tm.withdraw, icon: "close-circle-outline", onPress: () => void run("other", profile.id, () => api.withdrawContactRequest(requestId)) }])}
         style={style}
       />
     );
@@ -73,11 +58,11 @@ export function ContactButton({ profile, style }: { profile: UserProfile; style?
           label={tm.acceptRequest}
           busy={busy === "add"}
           disabled={busy === "decline"}
-          onPress={() => void run("add", () => (requestId != null ? api.acceptContactRequest(requestId) : api.requestContact(profile.id)), tm.nowContact(name))}
+          onPress={() => void run("add", profile.id, () => (requestId != null ? api.acceptContactRequest(requestId) : api.requestContact(profile.id)), said)}
           style={styles.grow}
         />
         {requestId != null && (
-          <Button variant="secondary" label={tm.decline} accessibilityLabel={tm.declineFor(name)} busy={busy === "decline"} disabled={busy === "add"} onPress={() => void run("decline", () => api.declineContactRequest(requestId))} />
+          <Button variant="secondary" label={tm.decline} accessibilityLabel={tm.declineFor(name)} busy={busy === "decline"} disabled={busy === "add"} onPress={() => void run("decline", profile.id, () => api.declineContactRequest(requestId))} />
         )}
       </View>
     );
@@ -95,7 +80,7 @@ export function ContactButton({ profile, style }: { profile: UserProfile; style?
             text: tm.remove,
             icon: "person-remove-outline",
             destructive: true,
-            onPress: () => confirm(tm.removeTitle(name), tm.removeBody, tm.remove, () => void run("other", () => api.removeContact(profile.id), tm.removed)),
+            onPress: () => confirm(tm.removeTitle(name), tm.removeBody, tm.remove, () => void run("other", profile.id, () => api.removeContact(profile.id), () => tm.removed)),
           },
         ])
       }
