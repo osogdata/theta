@@ -250,7 +250,8 @@ const schema = z.object({
   THETA_POLL_AFTER_FLOOR_MS: z.coerce.number().int().min(0).default(0),
   /**
    * THE ADAPTIVE POLL FLOOR (src/http/adaptive-poll-floor.ts): each web pod
-   * raises the floor in steps (1 s → 10 s) as its event loop fills, and lowers
+   * raises the floor in steps (1 s → 10 s) as its event loop fills, its polls
+   * answer slowly or its requests wait for a database connection, and lowers
    * it again slowly, with ±10 % jitter on every advertised cadence. Off by
    * default; THETA_POLL_AFTER_FLOOR_MS still holds as the lower bound.
    */
