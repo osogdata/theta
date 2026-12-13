@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { ConversationInviteLink } from "./ConversationInviteLink";
-import { firstName, otherUsers } from "./format";
+import { firstName, otherUsers, startGroupWith } from "./format";
 import { conversationsKey, useApi, useConversation, usePatchConversation } from "./hooks";
 import { MAX_PARTICIPANTS, PersonRow, RecipientField, useGroupRecipients, useRecipientSearch, useRequestedOf } from "./PeoplePicker";
 import { useTheme } from "../ui/theme";
@@ -57,16 +57,16 @@ export function AddParticipantsScreen({ id, createLink = false }: { id: number; 
   // from the sheet, the inbox from a link — rather than a picker whose every
   // submit the server refuses, or a spinner with no end.
   // A failed read backs out too: `c` may be the inbox's row (useConversation), not the server's answer.
-  const refused = isError || (!!c && !c.can.addParticipants && !c.can.inviteLink && !c.can.startGroup);
+  const refused = isError || (!!c && !c.can.addParticipants && !c.can.inviteLink && !startGroupWith(c));
   useEffect(() => {
     if (refused) router.canGoBack() ? router.back() : router.replace(`/beskeder/${id}`);
   }, [refused, router, id]);
   if (!c || refused) return <LoadingScreen />;
-  const other = c.can.startGroup ? otherUsers(c)[0] : undefined;
+  const other = startGroupWith(c);
   const link = c.can.inviteLink ? <ConversationInviteLink id={id} name={c.name} create={createLink} /> : other ? <DirectLink other={other} /> : null;
   // Opened over a conversation just started to be filled by its link (`createLink`): the link is
   // the page, and the way on is into the conversation under it. Searching for people is Om samtalen's.
-  return (c.can.addParticipants || c.can.startGroup) && !createLink ? (
+  return (c.can.addParticipants || !!other) && !createLink ? (
     <AddForm c={c} link={link} />
   ) : (
     <LinkOnly into={createLink}>{link}</LinkOnly>
@@ -156,7 +156,7 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
 
   const others = otherUsers(c);
-  const startGroup = c.can.startGroup;
+  const startGroup = !!startGroupWith(c);
   /** Ny besked with everyone here but the bots and the people picked: a new conversation, the history stays here. */
   const toNewConversation = () =>
     router.replace(`/beskeder/ny?toUserIds=${[...others.filter((u) => !u.isBot), ...picked].map((u) => u.id).join(",")}`);

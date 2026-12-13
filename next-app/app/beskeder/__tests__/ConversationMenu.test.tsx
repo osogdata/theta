@@ -956,6 +956,15 @@ describe("Tilføj deltagere: the search and the link in one dialog", () => {
       expect(addParticipantsMock).not.toHaveBeenCalled();
     });
 
+    it("is not there in a 1:1 with a bot, which a new conversation would leave out", () => {
+      const withBot = oneToOne();
+      const bot = { ...withBot.participants[1]!, user: { ...withBot.participants[1]!.user, isBot: true } };
+      render(<ConversationMenu conversation={{ ...withBot, participants: [withBot.participants[0]!, bot] }} />, { wrapper });
+      openMenu();
+      expect(screen.queryByText("Start en gruppe")).not.toBeInTheDocument();
+      expect(screen.queryByText("Tilføj deltagere")).not.toBeInTheDocument();
+    });
+
     it("is not there in a note to yourself, which neither grows nor starts groups", () => {
       const self = {
         ...oneToOne(),

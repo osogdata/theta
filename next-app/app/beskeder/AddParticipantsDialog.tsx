@@ -39,12 +39,24 @@ export function arrivedForLink() {
  * (`can.startGroup`: a 1:1 never grows).
  */
 export function canAddAnyone(conversation: Conversation): boolean {
-  return conversation.can.addParticipants || conversation.can.inviteLink || conversation.can.startGroup;
+  return conversation.can.addParticipants || conversation.can.inviteLink || startGroupWith(conversation) != null;
+}
+
+/**
+ * Whom "Start en gruppe" starts a group with: the 1:1's other person, when
+ * the server says `can.startGroup` and they are not a bot. A new conversation
+ * takes no bot (Ny besked leaves them out), so with a bot it would be a 1:1
+ * with whoever was picked: no entry at all.
+ */
+export function startGroupWith(conversation: Conversation): UserSummary | null {
+  if (!conversation.can.startGroup) return null;
+  const others = otherParticipants(conversation.participants);
+  return others.length === 1 && !others[0]!.isBot ? others[0]! : null;
 }
 
 /** The menu's and "Om samtalen"'s words for this dialog: a 1:1 starts a group, a group adds people. */
 export function addAnyoneLabel(conversation: Conversation, t: { addParticipants: string; startGroup: string }): string {
-  return conversation.can.startGroup ? t.startGroup : t.addParticipants;
+  return startGroupWith(conversation) ? t.startGroup : t.addParticipants;
 }
 
 /**
@@ -110,11 +122,12 @@ export function AddParticipantsDialog({
     ? picked.filter((_, i) => pickedMessaging[i]?.data?.firstMessageIsRequest === true).map(personName)
     : [];
   const others = otherParticipants(conversation.participants);
-  const { addParticipants: canAdd, inviteLink: canLink, startGroup } = conversation.can;
+  const { addParticipants: canAdd, inviteLink: canLink } = conversation.can;
+  /** The one other of a 1:1, where a group means a new conversation with them (`startGroupWith`). */
+  const linkWith = startGroupWith(conversation);
+  const startGroup = linkWith != null;
   /** People are picked to add them here, or (a 1:1) for a new group with the other person. */
   const canPick = canAdd || startGroup;
-  /** The one other of a 1:1, where a link means a new group conversation with them. */
-  const linkWith = startGroup && others.length === 1 ? others[0]! : null;
   const hasLinkPart = canLink || linkWith != null;
   /** Opened on a link just asked for: that link and the way on, nothing else. */
   const linkOnly = linkAtOnce && canLink;

@@ -214,9 +214,11 @@ export function conversationCapabilities(
      * "START EN GRUPPE" IN A 1:1: an accepted seat, the same standing an add
      * needs. The client opens Ny besked with the other person and whoever is
      * picked, and `POST /conversations` decides each of them as usual. The
-     * 1:1 itself is not touched.
+     * 1:1 itself is not touched. BOTH SEATS LIVE: with the other person gone
+     * (left, or their account deleted) there is nobody to start it with, and
+     * Ny besked would open a 1:1 with whoever was picked.
      */
-    startGroup: viewer.seatState === "accepted" && oneToOne,
+    startGroup: viewer.seatState === "accepted" && oneToOne && viewer.participantCount === 2,
     /**
      * THE INVITE LINK AND ITS QR CODE (OSO-1713): whoever may add people may
      * see, copy, share, make and revoke it, IN A GROUP CONVERSATION ONLY. A

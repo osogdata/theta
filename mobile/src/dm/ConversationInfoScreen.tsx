@@ -4,7 +4,7 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { Avatar, ConversationAvatar } from "../ui/Avatar";
-import { conversationTitle, isMuted, muteEnd, otherUsers } from "./format";
+import { conversationTitle, isMuted, muteEnd, otherUsers, startGroupWith } from "./format";
 import { useMuteConversation } from "./mute";
 import { useTheme, type Theme } from "../ui/theme";
 import { TextField } from "../ui/TextField";
@@ -306,7 +306,7 @@ function Info({ id, c }: { id: number; c: NonNullable<ReturnType<typeof useConve
         )}
 
         {/* A 1:1 never grows: its card starts a new group with the other person (`can.startGroup`). */}
-        {c.can.startGroup && (
+        {startGroupWith(c) && (
           <Section t={t} title="">
             <AddRow t={t} onPress={onAddParticipants} startGroup />
           </Section>

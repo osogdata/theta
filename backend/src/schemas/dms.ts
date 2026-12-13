@@ -83,7 +83,8 @@ export const ConversationCapabilitiesSchema = z
     addParticipants: z.boolean(),
     /**
      * May I start a NEW group conversation with the other person in this
-     * 1:1 ("Start en gruppe")? An accepted seat in a 1:1. Nothing is added to
+     * 1:1 ("Start en gruppe")? An accepted seat in a 1:1 whose other seat is
+     * live (not left, not a deleted account). Nothing is added to
      * the 1:1: the client starts a conversation with the other person and
      * whoever is picked through `POST /conversations`, which decides each of
      * them as it always does.

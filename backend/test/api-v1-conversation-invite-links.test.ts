@@ -634,6 +634,9 @@ describe("a group conversation is a stored fact", () => {
     });
     // Bo has not answered yet: a request does not start groups either.
     expect(data<Conv>(await req("GET", `/conversations/${one.id}`, bo!)).can.startGroup).toBe(false);
+    // And once Bo has left there is nobody to start one with.
+    expect((await req("POST", `/conversations/${one.id}/leave`, bo!)).statusCode).toBe(200);
+    expect(data<Conv>(await req("GET", `/conversations/${one.id}`, anna!)).can.startGroup).toBe(false);
     // A group conversation is never `startGroup`: it adds people itself.
     const group = data<Conv>(
       await req("POST", "/conversations", anna!, { recipientUserIds: [bo!.id, cy!.id], bodyMarkdown: "Hej" }),
