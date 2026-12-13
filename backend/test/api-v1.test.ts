@@ -402,6 +402,7 @@ describe("GET /api/v1/openapi.json", () => {
       "/events/{id}/invitees",
       "/events/{id}/mention-candidates",
       "/events/{id}/mute",
+      "/events/{id}/people-invites",
       "/events/{id}/posts",
       "/events/{id}/posts/{postId}",
       "/events/{id}/removals",
