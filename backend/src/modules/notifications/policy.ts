@@ -227,11 +227,12 @@ export function pushHoldSeconds(notificationType: number): number {
 /**
  * A PUSH TO EVERYBODY GOES OUT A SLICE A MINUTE. Every push opens the app on
  * some phones, and every open reads `/me`, the feed, the bell and the group
- * list at once. On 2026-12-12 "Nyheder fra Theta" queued 196,000 pushes in one
- * go: the workers sent about 4,500 a minute, traffic tripled, the database's
- * read copies ran out of CPU and requests took 5 to 18 seconds; every other
- * push (messages, replies) waited up to 15 minutes behind the news in the one
- * push queue. 800 a minute was what the platform carried that evening.
+ * list at once. On 2026-12-12 "Nyheder fra Theta" queued a push to every
+ * member in one go: the workers sent them as fast as they could, traffic
+ * tripled, the database's read copies ran out of CPU and requests took 5 to
+ * 18 seconds; every other push (messages, replies) waited up to 15 minutes
+ * behind the news in the one push queue. 800 a minute was what the platform
+ * carried that evening.
  */
 export const THETA_NEWS_PUSHES_PER_MINUTE = 800;
 
