@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -118,17 +118,22 @@ describe("ContactButton", () => {
 
   it("gives focus to the new state's control once the press is answered", async () => {
     setVerificationRule(VERIFIED);
-    const { rerender } = renderButton("none");
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // The profile as its read again answers it (`["v1", "user", id]`): now "outgoing".
+    qc.setQueryData(["v1", "user", 9], { contactState: "outgoing" });
+    const view = (state: ContactState, requestId: number | null) => (
+      <QueryClientProvider client={qc}>
+        <ContactButton userId={9} name="Bo Berg" state={state} requestId={requestId} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(view("none", null));
     const add = screen.getByRole("button", { name: "Tilføj som kontakt" });
     add.focus();
     fireEvent.click(add);
     await waitFor(() => expect(calls).toHaveLength(1));
-    // The profile read again says "outgoing": the button that had focus is gone.
-    rerender(
-      <QueryClientProvider client={new QueryClient()}>
-        <ContactButton userId={9} name="Bo Berg" state="outgoing" requestId={5} />
-      </QueryClientProvider>,
-    );
+    await waitFor(() => expect(add.getAttribute("aria-disabled")).toBeNull());
+    // The profile page draws the new state: the button that had focus is gone.
+    rerender(view("outgoing", 5));
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Anmodning sendt" }));
   });
 
@@ -138,5 +143,21 @@ describe("ContactButton", () => {
     fireEvent.click(screen.getByRole("button", { name: "Accepter anmodning" }));
     await waitFor(() => expect(calls).toEqual(["accept 6"]));
     expect(verificationSheetView()).toBeNull();
+  });
+
+  it("a refused press gives up its claim on focus", async () => {
+    setVerificationRule(VERIFIED);
+    tooMany = true;
+    const { rerender } = renderButton("none");
+    fireEvent.click(screen.getByRole("button", { name: "Tilføj som kontakt" }));
+    await screen.findByRole("alert");
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    // Later, and unrelated: the profile changes under a reader who is elsewhere.
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <ContactButton userId={9} name="Bo Berg" state="incoming" requestId={7} />
+      </QueryClientProvider>,
+    );
+    expect(document.activeElement).toBe(document.body);
   });
 });

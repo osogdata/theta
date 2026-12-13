@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { isThetaError } from "@theta/api-client";
+import { useQueryClient } from "@tanstack/react-query";
+import { isThetaError, type UserProfile } from "@theta/api-client";
 import { ActionMenu, ActionMenuItem } from "@/components/ui/ActionMenu";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -57,6 +58,7 @@ export function ContactButton({
 }) {
   const t = useT(m);
   const { verification, intercept } = useVerificationGate();
+  const queryClient = useQueryClient();
   const send = useSendContactRequest();
   const accept = useAcceptContactRequest();
   const decline = useDeclineContactRequest();
@@ -84,8 +86,18 @@ export function ContactButton({
   /** A press's answer: the last one's error goes as it is sent. */
   const handlers = () => {
     pressed.current = true;
+    const before = state;
     setError(null);
     return {
+      /**
+       * After the profile's read again (`useContacts`). The same state, or no
+       * profile read at all, is no change to follow: the claim on focus goes,
+       * or a later, unrelated change would take it.
+       */
+      onSettled: () => {
+        const now = queryClient.getQueryData<UserProfile>(["v1", "user", userId])?.contactState;
+        if (now === undefined || now === before) pressed.current = false;
+      },
       onError: (e: unknown) => {
         // Gone already (the profile is read again), or the verification sheet says it.
         if (isThetaError(e, "notFound") || isThetaError(e, "identityVerificationRequired")) return;
@@ -197,7 +209,17 @@ export function ContactButton({
         confirmLabel={t.remove}
         pending={remove.isPending}
         pendingLabel={t.removing}
-        onConfirm={() => !busy && remove.mutate(userId, { ...handlers(), onSettled: () => setRemoving(false) })}
+        onConfirm={() => {
+          if (busy) return;
+          const { onSettled, ...rest } = handlers();
+          remove.mutate(userId, {
+            ...rest,
+            onSettled: () => {
+              onSettled();
+              setRemoving(false);
+            },
+          });
+        }}
         onCancel={() => setRemoving(false)}
       />
     </>

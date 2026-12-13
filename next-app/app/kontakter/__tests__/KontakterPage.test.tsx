@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor, within, cleanup } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, within, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -94,11 +94,14 @@ afterAll(() => server.close());
 
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={qc}>
-      <KontakterPage />
-    </QueryClientProvider>,
-  );
+  return {
+    qc,
+    ...render(
+      <QueryClientProvider client={qc}>
+        <KontakterPage />
+      </QueryClientProvider>,
+    ),
+  };
 }
 
 const FULL = () => ({
@@ -272,5 +275,20 @@ describe("Kontakter", () => {
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Udskift linket" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Noget gik galt.");
     expect(screen.getByDisplayValue("https://theta.dk/invitationer/personlig/tok3")).toBeTruthy();
+  });
+
+  it("a press that changed nothing gives up its claim on focus", async () => {
+    mine = FULL();
+    refuse = { status: 422, code: "validationFailed", message: "Det kan du ikke." };
+    const { qc } = renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Afvis: Carla Krog" }));
+    await screen.findByRole("alert");
+    // Later, and unrelated: the reader is elsewhere, and a read brings a new request.
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    refuse = null;
+    mine = { ...mine, incoming: [...mine.incoming, { id: 22, user: person(10, "Erik Eng"), createdAt: "2026-12-13T11:00:00Z" }] };
+    await act(() => qc.invalidateQueries({ queryKey: ["v1", "me", "contacts"] }));
+    expect(await screen.findByText("Erik Eng")).toBeTruthy();
+    expect(document.activeElement).toBe(document.body);
   });
 });

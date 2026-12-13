@@ -18,7 +18,9 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { cn } from "@/components/ui/cn";
 import { EllipsisGlyph } from "@/components/ui/Glyph";
 import type { UserSummary } from "@/lib/api/messages";
+import { useQueryClient } from "@tanstack/react-query";
 import {
+  myContactsKey,
   useAcceptContactRequest,
   useContactLink,
   useDeclineContactRequest,
@@ -67,6 +69,7 @@ export function KontakterView() {
   const name = personNameIn(locale);
   const { data: me } = useMe();
   const contacts = useMyContacts();
+  const queryClient = useQueryClient();
   const accept = useAcceptContactRequest();
   const decline = useDeclineContactRequest();
   const withdraw = useWithdrawContactRequest();
@@ -84,6 +87,10 @@ export function KontakterView() {
    * withdrawn, removed) is gone once the list is read again, and the button
    * that had focus with it: focus would fall to the page. So the section's
    * heading takes it, or "Dine kontakter" when the section went too.
+   *
+   * Only for the press that changed the list: one that changed nothing (a
+   * refusal, a read that came back the same) drops its claim when it settles,
+   * or a later, unrelated read would take focus to a heading.
    */
   const refocus = useRef<string | null>(null);
   useEffect(() => {
@@ -98,10 +105,15 @@ export function KontakterView() {
   /** One handler for every row's answer: said out loud, as a row that just vanishes is nothing to a screen reader. */
   const handlers = (done: string, section: string) => {
     refocus.current = section;
+    const before = contacts.data;
     setFailed(null);
     return {
       onSuccess: () => setNotice(done),
       onError: (error: unknown) => setFailed(quiet(error) ? null : errorText(error, t.actionFailed)),
+      // After the read again (`useContacts`): the same list is no change to follow.
+      onSettled: () => {
+        if (queryClient.getQueryData(myContactsKey) === before) refocus.current = null;
+      },
     };
   };
   /** One press at a time: a second while the first is on its way sends nothing. */
@@ -156,9 +168,9 @@ export function KontakterView() {
                           aria-label={t.acceptFrom(name(r.user))}
                           onClick={() => {
                             if (busy) return;
-                            const { onSuccess, onError } = handlers(t.accepted(name(r.user)), REQUESTS);
+                            const { onSuccess, ...rest } = handlers(t.accepted(name(r.user)), REQUESTS);
                             // Said only when the answer is "contact": anything else is no news.
-                            accept.mutate(r.id, { onSuccess: (rel) => rel.state === "contact" && onSuccess(), onError });
+                            accept.mutate(r.id, { ...rest, onSuccess: (rel) => rel.state === "contact" && onSuccess() });
                           }}
                         >
                           {t.accept}
@@ -268,7 +280,14 @@ export function KontakterView() {
         onConfirm={() => {
           if (!removing || remove.isPending) return;
           const who = removing;
-          remove.mutate(who.id, { ...handlers(t.removed(name(who)), MINE), onSettled: () => setRemoving(null) });
+          const { onSettled, ...rest } = handlers(t.removed(name(who)), MINE);
+          remove.mutate(who.id, {
+            ...rest,
+            onSettled: () => {
+              onSettled();
+              setRemoving(null);
+            },
+          });
         }}
         onCancel={() => setRemoving(null)}
       />

@@ -25,12 +25,19 @@ export const myContactsKey = ["v1", "me", "contacts"] as const;
 // Not under `["v1", "me"]`: every `/me` invalidation would POST it again.
 export const contactLinkKey = ["v1", "contact-link"] as const;
 
+/**
+ * Answered once the open screens have read again: a mutation's own
+ * `onSettled` (and so the caller's) comes after, with the new relation in the
+ * cache, which is how a screen can tell a press that changed nothing.
+ */
 function invalidateRelations(queryClient: QueryClient) {
-  void queryClient.invalidateQueries({ queryKey: myContactsKey });
-  // `["v1", "user", id]`: the profile page's key, and its `contactState`.
-  void queryClient.invalidateQueries({ queryKey: ["v1", "user"] });
-  void queryClient.invalidateQueries({ queryKey: ["v1", "recipients"] });
-  void queryClient.invalidateQueries({ queryKey: ["v1", "personal-invite-link-token"] });
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: myContactsKey }),
+    // `["v1", "user", id]`: the profile page's key, and its `contactState`.
+    queryClient.invalidateQueries({ queryKey: ["v1", "user"] }),
+    queryClient.invalidateQueries({ queryKey: ["v1", "recipients"] }),
+    queryClient.invalidateQueries({ queryKey: ["v1", "personal-invite-link-token"] }),
+  ]);
 }
 
 /** `GET /me/contacts`: contacts A-Å, the requests waiting on you, and "Sendt". */
