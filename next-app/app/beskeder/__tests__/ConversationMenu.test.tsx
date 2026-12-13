@@ -110,6 +110,7 @@ function conversation(overrides: Partial<Conversation> = {}): Conversation {
       markRead: true,
       markUnread: true,
       addParticipants: false,
+      startGroup: false,
       inviteLink: false,
       removeParticipants: false,
       call: false,
@@ -869,18 +870,19 @@ describe("Tilføj deltagere: the search and the link in one dialog", () => {
         isGroup: false,
         participants: conversation().participants.slice(0, 2),
         participantCount: 2,
-        can: { ...conversation().can, addParticipants: true },
+        can: { ...conversation().can, addParticipants: false, startGroup: true },
       });
 
     beforeEach(() => {
       startConversationMock.mockReset();
+      addParticipantsMock.mockReset();
       routerPush.mockReset();
     });
 
     function openLinkPart() {
       render(<ConversationMenu conversation={oneToOne()} />, { wrapper });
       openMenu();
-      fireEvent.click(screen.getByText("Tilføj deltagere"));
+      fireEvent.click(screen.getByText("Start en gruppe"));
       return within(screen.getByRole("dialog")).getByRole("region", { name: "Del et link" });
     }
 
@@ -938,12 +940,42 @@ describe("Tilføj deltagere: the search and the link in one dialog", () => {
       expect(screen.getByRole("combobox")).toBeInTheDocument();
     });
 
-    it("has no link part in a note to yourself", () => {
-      const self = { ...oneToOne(), isSelfConversation: true, participants: oneToOne().participants.slice(0, 1) };
+    it("is a NEW group with the other person and whoever is picked, and adds nobody to the 1:1", async () => {
+      searchRecipientsMock.mockResolvedValue({ items: [user(4, "Dina Dahl")], hasMore: false, nextCursor: null });
+      openLinkPart();
+      const dialog = screen.getByRole("dialog");
+      expect(within(dialog).getByRole("heading", { name: "Start en gruppe" })).toBeInTheDocument();
+      expect(within(dialog).getByText("Vælg, hvem der skal med i en ny gruppesamtale med dig og Bo Bendtsen.")).toBeInTheDocument();
+      const submit = within(dialog).getByRole("button", { name: "Start en gruppe" });
+      expect(submit).toBeDisabled();
+      fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "Dina" } });
+      fireEvent.click(await within(dialog).findByText("Dina Dahl"));
+      fireEvent.click(submit);
+      // No question about the history: the new group has none. Straight to Ny besked with both.
+      expect(routerPush).toHaveBeenCalledWith("/beskeder/ny?til-ids=2,4");
+      expect(addParticipantsMock).not.toHaveBeenCalled();
+    });
+
+    it("is not there in a 1:1 with a bot, which a new conversation would leave out", () => {
+      const withBot = oneToOne();
+      const bot = { ...withBot.participants[1]!, user: { ...withBot.participants[1]!.user, isBot: true } };
+      render(<ConversationMenu conversation={{ ...withBot, participants: [withBot.participants[0]!, bot] }} />, { wrapper });
+      openMenu();
+      expect(screen.queryByText("Start en gruppe")).not.toBeInTheDocument();
+      expect(screen.queryByText("Tilføj deltagere")).not.toBeInTheDocument();
+    });
+
+    it("is not there in a note to yourself, which neither grows nor starts groups", () => {
+      const self = {
+        ...oneToOne(),
+        isSelfConversation: true,
+        participants: oneToOne().participants.slice(0, 1),
+        can: { ...oneToOne().can, startGroup: false },
+      };
       render(<ConversationMenu conversation={self} />, { wrapper });
       openMenu();
-      fireEvent.click(screen.getByText("Tilføj deltagere"));
-      expect(screen.queryByText("Del et link")).not.toBeInTheDocument();
+      expect(screen.queryByText("Start en gruppe")).not.toBeInTheDocument();
+      expect(screen.queryByText("Tilføj deltagere")).not.toBeInTheDocument();
     });
   });
 

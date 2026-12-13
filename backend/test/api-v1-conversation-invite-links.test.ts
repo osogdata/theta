@@ -630,14 +630,29 @@ describe("a group conversation is a stored fact", () => {
     expect(after.can.inviteLink).toBe(true);
   });
 
-  it("becomes one the moment a 1:1 gets a third seat, and a 1:1 is none", async () => {
+  it("never grows a 1:1 into one: a third person is refused, and it starts a group instead", async () => {
     const [anna, bo, cy] = await Promise.all([person("Anna A"), person("Bo B"), person("Cy C")]);
     const one = data<Conv>(
       await req("POST", "/conversations", anna!, { recipientUserIds: [bo!.id], bodyMarkdown: "Hej" }),
     );
     expect(one.isGroup).toBe(false);
+    expect(one.can).toMatchObject({ addParticipants: false, startGroup: true, inviteLink: false });
     const grown = await req("POST", `/conversations/${one.id}/participants`, anna!, { userIds: [cy!.id] });
-    expect(data<Conv>(grown).isGroup).toBe(true);
+    expect(grown.statusCode).toBe(403);
+    expect(data<Conv>(await req("GET", `/conversations/${one.id}`, anna!))).toMatchObject({
+      isGroup: false,
+      participantCount: 2,
+    });
+    // Bo has not answered yet: a request does not start groups either.
+    expect(data<Conv>(await req("GET", `/conversations/${one.id}`, bo!)).can.startGroup).toBe(false);
+    // And once Bo has left there is nobody to start one with.
+    expect((await req("POST", `/conversations/${one.id}/leave`, bo!)).statusCode).toBe(200);
+    expect(data<Conv>(await req("GET", `/conversations/${one.id}`, anna!)).can.startGroup).toBe(false);
+    // A group conversation is never `startGroup`: it adds people itself.
+    const group = data<Conv>(
+      await req("POST", "/conversations", anna!, { recipientUserIds: [bo!.id, cy!.id], bodyMarkdown: "Hej" }),
+    );
+    expect(group.can).toMatchObject({ addParticipants: true, startGroup: false });
   });
 
   it("backfills every conversation that ever held more than two seats, or holds a name", async () => {

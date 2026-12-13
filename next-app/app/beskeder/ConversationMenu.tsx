@@ -25,7 +25,7 @@ import { conversationTitle, otherParticipants, personNameIn } from "./participan
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/dmsMenu";
 import mc from "@/lib/i18n/messages/common";
-import { AddParticipantsDialog, canAddAnyone } from "./AddParticipantsDialog";
+import { AddParticipantsDialog, addAnyoneLabel, canAddAnyone } from "./AddParticipantsDialog";
 import { useReportPerson } from "./ReportDialog";
 import { MUTE_CHOICES, isMuted, mutedUntilParts, useUnmuteLabel, type MuteChoice } from "@/lib/conversationMute";
 import { DropdownHeader } from "@/components/ui/DropdownHeader";
@@ -227,7 +227,8 @@ export function ConversationMenu({
 
   // `can.addParticipants` IS "my seat is accepted, and there is room", decided
   // by the same predicate the route enforces (D11), never re-derived here.
-  // By picking them or by the link (OSO-1713): one entry for both.
+  // By picking them or by the link (OSO-1713): one entry for both, and in a
+  // 1:1 "Start en gruppe" (`can.startGroup`).
   const canAddParticipants = canAddAnyone(conversation);
   // And `can.rename` IS "my seat is live, and this is either a group thread or
   // one that already HAS a name", decided by the server. Counting participants
@@ -553,7 +554,7 @@ export function ConversationMenu({
                 <line x1="20" y1="8" x2="20" y2="14" />
                 <line x1="23" y1="11" x2="17" y2="11" />
               </svg>
-              {t.addParticipants}
+              {addAnyoneLabel(conversation, t)}
             </button>
           )}
 

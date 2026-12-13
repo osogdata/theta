@@ -137,6 +137,7 @@ const NO_CAN = {
   markRead: false,
   markUnread: false,
   addParticipants: false,
+  startGroup: false,
   inviteLink: false,
   removeParticipants: false,
   rename: false,
