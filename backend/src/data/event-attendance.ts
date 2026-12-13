@@ -347,17 +347,17 @@ export async function replaceInvitees(
  * Already on the list is a no-op (the unique key), which is what keeps a
  * re-invite from telling anybody twice. A row is marked `stranger` when the
  * two share no group and are not contacts: the 30-a-day cap counts those
- * (`strangerInvitesSince`).
+ * (`namedInvitesSince`).
  */
 export async function addNamedInvitees(
   ctx: DataContext,
   eventId: number,
   userIds: number[],
-): Promise<number[]> {
+): Promise<{ userId: number; stranger: boolean }[]> {
   const viewer = ctx.viewer.id;
   if (viewer == null || userIds.length === 0) return [];
   const sharesGroup = sharesActiveGroupWith(ctx, users.id);
-  const rows = await ctx.tx.execute<{ user_id: string | number }>(sql`
+  const rows = await ctx.tx.execute<{ user_id: string | number; stranger: boolean }>(sql`
     INSERT INTO event_invitees (event_id, user_id, invited_by_id, stranger)
     SELECT ${eventId}, ${users.id}, ${viewer},
            NOT ${sharesGroup} AND NOT EXISTS (
@@ -372,8 +372,8 @@ export async function addNamedInvitees(
        AND NOT app_event_removed(${eventId}, ${users.id})
        AND app_event_invitable(${eventId}, ${users.id})
     ON CONFLICT (event_id, user_id) DO NOTHING
-    RETURNING user_id`);
-  return [...rows].map((r) => Number(r.user_id));
+    RETURNING user_id, stranger`);
+  return [...rows].map((r) => ({ userId: Number(r.user_id), stranger: r.stranger === true }));
 }
 
 export interface NamedInviteeRow {
@@ -414,24 +414,35 @@ export async function listNamedInvitees(ctx: DataContext, eventId: number): Prom
 }
 
 /**
- * The organizer's invites by name to STRANGERS since `since`, and the oldest
- * of them: the 30-a-day cap's count and its Retry-After.
+ * The organizer's invites by name since `since`, all of them and those to
+ * STRANGERS, each with its oldest: the two daily caps' counts and their
+ * Retry-After.
  */
-export async function strangerInvitesSince(
+export async function namedInvitesSince(
   ctx: DataContext,
   organizerId: number,
   since: Date,
-): Promise<{ count: number; oldest: Date | null }> {
+): Promise<{ total: number; strangers: number; oldest: Date | null; oldestStranger: Date | null }> {
   const rows = await ctx.tx
-    .select({ count: sql<number>`count(*)::int`, oldest: sql<string | null>`min(${eventInvitees.createdAt})::text` })
+    .select({
+      total: sql<number>`count(*)::int`,
+      strangers: sql<number>`(count(*) FILTER (WHERE ${eventInvitees.stranger}))::int`,
+      oldest: sql<string | null>`min(${eventInvitees.createdAt})::text`,
+      oldestStranger: sql<string | null>`(min(${eventInvitees.createdAt}) FILTER (WHERE ${eventInvitees.stranger}))::text`,
+    })
     .from(eventInvitees)
     .where(
       and(
         eq(eventInvitees.invitedById, organizerId),
-        eq(eventInvitees.stranger, true),
         sql`${eventInvitees.createdAt} > ${since.toISOString()}::timestamptz`,
       ),
     );
   const row = rows[0];
-  return { count: row?.count ?? 0, oldest: row?.oldest ? new Date(row.oldest) : null };
+  const date = (v: string | null | undefined) => (v ? new Date(v) : null);
+  return {
+    total: row?.total ?? 0,
+    strangers: row?.strangers ?? 0,
+    oldest: date(row?.oldest),
+    oldestStranger: date(row?.oldestStranger),
+  };
 }

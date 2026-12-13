@@ -303,6 +303,12 @@ describe("strangers", () => {
     });
     const id = res.json().data.id as number;
 
+    // A send that could never fit is a 422, and keeps nothing.
+    const tooMany = await invite(id, strangers.map((u) => u.id), busy);
+    expect(tooMany.statusCode).toBe(422);
+    expect(tooMany.headers["retry-after"]).toBeUndefined();
+    expect(await admin`SELECT 1 FROM event_invitees WHERE event_id = ${id}`).toHaveLength(0);
+
     expect((await invite(id, strangers.slice(0, 30).map((u) => u.id), busy)).json().data.added).toBe(30);
     const over = await invite(id, [strangers[30]!.id, fellow.id], busy);
     expect(over.statusCode).toBe(429);
@@ -317,6 +323,45 @@ describe("strangers", () => {
     const known = await invite(id, [fellow.id, contact.id], busy);
     expect(known.statusCode).toBe(200);
     expect(known.json().data.added).toBe(2);
+  });
+});
+
+describe("fellow members", () => {
+  it("are 200 named invites a rolling day in all, however big the group joined (B4)", async () => {
+    const joiner = await createUser({ name: "Tilflytter" });
+    const big = await createGroup({ privacyLevel: "public_group", slug: uniq("stor") });
+    await createMembership(joiner.id, big.id, { role: "admin" });
+    const crowd: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      const u = await createUser({ name: `Medlem Stor ${i}` });
+      await createMembership(u.id, big.id);
+      crowd.push(u.id);
+    }
+    await admin`
+      INSERT INTO user_profiles (user_id, verified_at) VALUES (${joiner.id}, now())
+      ON CONFLICT (user_id) DO UPDATE SET verified_at = now()`;
+    cookies[joiner.id] = await signIn(joiner.id);
+    const event = async () =>
+      (
+        await send("POST", "/api/v1/events", joiner, {
+          title: uniq("stor"),
+          startsAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+          groupIds: [big.id],
+        })
+      ).json().data.id as number;
+
+    // Fellow members are no strangers: five sends of 40 pass the 30-a-day cap.
+    for (let i = 0; i < 5; i++) {
+      const res = await invite(await event(), crowd, joiner);
+      expect(res.statusCode).toBe(200);
+      expect(res.json().data.added).toBe(40);
+    }
+    const sixth = await event();
+    const over = await invite(sixth, crowd.slice(0, 1), joiner);
+    expect(over.statusCode).toBe(429);
+    expect(over.json().error.message).toMatch(/^Du kan højst invitere 200 personer om dagen/);
+    expect(Number(over.headers["retry-after"])).toBeGreaterThan(0);
+    expect(await admin`SELECT 1 FROM event_invitees WHERE event_id = ${sixth}`).toHaveLength(0);
   });
 });
 

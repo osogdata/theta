@@ -322,9 +322,11 @@ export async function eventAttendanceRoutes(app: FastifyInstance): Promise<void>
       "open only when it is invite-only) — anybody who is not an active " +
       "member of one of its groups that the caller is also in. A block never " +
       "changes who is added, so neither `added` nor the list says who " +
-      "blocked whom. `429` when the send would take the caller past 30 " +
-      "people a rolling day who share no group with them and are not their " +
-      "contacts; nothing of that send is kept. Answers the list as `GET` does.",
+      "blocked whom. Two caps per caller per rolling day: 30 people who " +
+      "share no group with them and are not their contacts, and 200 named " +
+      "invites in all. A send that takes the caller past one is refused " +
+      "whole: `429` with `Retry-After` when it would fit later, `422` when " +
+      "it never could (send fewer). Answers the list as `GET` does.",
     schema: { params: EventIdParams, body: InvitePeopleBodySchema },
     response: { data: InvitePeopleResultSchema },
     handler: async (request) => {
