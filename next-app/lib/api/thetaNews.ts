@@ -10,7 +10,8 @@ import { dataOf, pageOf, thetaApi, unwrapV1 } from "./theta";
 
 type Schemas = components["schemas"];
 export type ThetaNewsTop = Schemas["ThetaNewsTop"];
-export type ThetaNewsSlim = Schemas["ThetaNewsSlim"];
+/** What the slim card reads of the top post (the rest of the card is there for v1 app bundles). */
+export type ThetaNewsSlim = Pick<Schemas["ThetaNewsTopPost"], "id" | "headline" | "publishAt">;
 export type ThetaNewsSettings = Schemas["ThetaNewsSettings"];
 export type CreateThetaNewsInput = Schemas["CreateThetaNewsInput"];
 export type UpdateThetaNewsInput = Schemas["UpdateThetaNewsInput"];

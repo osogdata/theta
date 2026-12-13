@@ -273,6 +273,10 @@ describe("the feed card, GET /theta-news/top (D8, D9)", () => {
     let top = (await get("/api/v1/theta-news/top", reader)).json().data;
     expect(top.post).toMatchObject({ id: newest, headline: "Anden" });
     expect(Object.keys(top)).toEqual(["post"]);
+    // v1 app bundles draw it as a post card and crash without its group (THETA-MOBILE-6B).
+    expect(top.post.group).toMatchObject({ slug: expect.any(String) });
+    expect(top.post).toHaveProperty("can");
+    expect(top.post).toHaveProperty("author");
 
     expect((await send("POST", "/api/v1/theta-news/seen", reader, { postId: newest })).statusCode).toBe(204);
     expect((await get("/api/v1/theta-news/top", reader)).json().data.post).toBeNull();

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { THETA_NEWS_HEADLINE_MAX } from "../modules/theta-news/names.ts";
 import { entityId, timestamp } from "./common.ts";
-import { attachmentAltText, postBody } from "./posts.ts";
+import { attachmentAltText, PostCardSchema, postBody } from "./posts.ts";
 
 /**
  * "NYHEDER FRA THETA" (OSO-2326): the team's miniblog at `/om/nyheder`.
@@ -42,6 +42,15 @@ export const ThetaNewsSlimSchema = z
   })
   .meta({ id: "ThetaNewsSlim" });
 
+/**
+ * The top card's article: the slim fields (v2) on the whole `PostCard`. App
+ * bundles from v1 (the OTA of 2026-12-12 18:08 UTC) draw `post` as a post card
+ * and crash on a slim one (THETA-MOBILE-6B); a phone that crashes at launch
+ * never takes the OTA that fixes it, so the server answers both. Drop the card
+ * part once no v1 bundle is left.
+ */
+export const ThetaNewsTopPostSchema = PostCardSchema.extend(ThetaNewsSlimSchema.shape).meta({ id: "ThetaNewsTopPost" });
+
 /** `GET /theta-news/top`: the slim feed card (D8, v2). */
 export const ThetaNewsTopSchema = z
   .object({
@@ -51,7 +60,7 @@ export const ThetaNewsTopSchema = z
      * when it came out more than 7 days ago, or before they signed up. A newer
      * article brings a card back.
      */
-    post: ThetaNewsSlimSchema.nullable(),
+    post: ThetaNewsTopPostSchema.nullable(),
   })
   .meta({ id: "ThetaNewsTop" });
 
