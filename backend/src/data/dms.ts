@@ -1711,6 +1711,9 @@ export async function addParticipants(
         leftAt: sql`NULL`,
         // Added back by hand: a removal no longer stands (OSO-1713).
         removedAt: sql`NULL`,
+        // A new seating: a yes from the last one is not contact (drizzle/0213).
+        // The trigger sets it again when this one is accepted.
+        everAccepted: false,
         updatedAt: now,
       },
       setWhere: eq(conversationParticipants.state, "left"),
@@ -1733,9 +1736,9 @@ export async function addParticipants(
 /**
  * Who in `userIds` does `senderId` have PRIOR CONTACT with? The ONE
  * definition, for seating a new participant, for the silent-group refusal and
- * for `firstMessageIsRequest`: in a 1:1 with the sender, they hold an
- * ACCEPTED seat, or a DECLINED one in which they wrote a `regular` message
- * (not a system line: "B was added" is authored by B).
+ * for `firstMessageIsRequest`: a 1:1 with the sender in which they said yes
+ * (`ever_accepted`, drizzle/0213), and whose seat is still accepted or
+ * declined: not left, not removed.
  *
  * ONLY A 1:1 COUNTS: no group conversation (`is_group`) and no group's own
  * chat (`group_id`). Sitting in the same group conversation is not having
@@ -1743,24 +1746,17 @@ export async function addParticipants(
  * and anyone in a large group conversation could otherwise write to everyone
  * else in it past the request queue.
  *
- * THE DECLINED ARM IS WHY NO ANSWER MOVES WHEN SOMEBODY BLOCKS OR DECLINES.
- * A block declines the blocker's 1:1 seat and is never told to the sender; had
- * the seat stopped counting, the sender's next create (refused, or a request
- * where there was none) would tell them. Writing always accepted the seat,
- * so a declined seat they wrote in was contact. No block is read here, so
- * unblocking changes nothing either. Left and removed seats do not count,
- * as they never did.
+ * A YES IS KEPT, SO NO ANSWER MOVES WHEN SOMEBODY BLOCKS OR DECLINES. A block
+ * declines the blocker's 1:1 seat and is never told to the sender; had the
+ * seat stopped counting, the sender's next create (refused, or a request
+ * where there was none) would tell them. The trigger only ever sets the flag,
+ * and no block is read here, so unblocking changes nothing either.
  *
- * WRITTEN IN THIS SEATING, NOT AN EARLIER ONE: only messages after their
- * last `invited_user` line count. `addParticipants` writes that line (its
- * author is the newcomer) every time it seats somebody, and it re-seats one
- * who left as `pending`, or `declined` when they have blocked the adder. That
- * happens in a 1:1 too: a left seat still counts as a seat, so adding the
- * other person back keeps it a 1:1. Their messages from before would make
- * that declined seat contact where the pending one is none: the block, told.
- *
- * NOT COVERED: an accepted seat they never wrote in and
- * then declined; nothing records that it was once accepted.
+ * WRITTEN IN THIS SEATING, NOT AN EARLIER ONE: `addParticipants` clears the
+ * flag when it seats somebody again (a left seat still counts as a seat, so
+ * adding the other person back keeps a 1:1 a 1:1). A yes from before would
+ * make a blocker's re-seated `declined` seat contact where a non-blocker's
+ * `pending` one is none: the block, told.
  *
  * This is the ONE surviving piece of the plugin's four-clause request
  * predicate, and it now runs once — when a participant row is written — rather
@@ -1790,21 +1786,9 @@ export async function usersWithPriorContact(
         inArray(mine.userId, unique),
         isNull(conversations.groupId),
         eq(conversations.isGroup, false),
-        or(
-          eq(mine.state, "accepted"),
-          and(
-            eq(mine.state, "declined"),
-            isNull(mine.removedAt),
-            sql`EXISTS (SELECT 1 FROM messages m
-                         WHERE m.conversation_id = ${mine.conversationId}
-                           AND m.author_id = ${mine.userId} AND m.kind = 'regular'
-                           AND m.seq > coalesce((
-                                 SELECT max(s.seq) FROM messages s
-                                  WHERE s.conversation_id = ${mine.conversationId}
-                                    AND s.author_id = ${mine.userId}
-                                    AND s.kind = 'system' AND s.action_code = 'invited_user'), 0))`,
-          ),
-        ),
+        eq(mine.everAccepted, true),
+        inArray(mine.state, ["accepted", "declined"]),
+        isNull(mine.removedAt),
       ),
     );
 
