@@ -947,7 +947,9 @@ describe("GET /conversations/{id}", () => {
     expect(data.id).toBe(conversation.id);
     expect(data.createdBy?.id).toBe(me.id);
     expect(data.can.reply).toBe(true);
-    expect(data.can.addParticipants).toBe(true);
+    // A 1:1 never grows: it starts a group instead.
+    expect(data.can.addParticipants).toBe(false);
+    expect(data.can.startGroup).toBe(true);
     // /details folded in: every shared group carries its members' tenure.
     const shared = data.sharedGroups.find((g) => g.group.id === sharedG.id);
     expect(shared).toBeDefined();
