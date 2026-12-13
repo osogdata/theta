@@ -36,6 +36,7 @@ beforeEach(async () => {
   await admin`DELETE FROM dm_reports`;
   await admin`DELETE FROM content_reports`;
   await admin`DELETE FROM processed_events`;
+  await admin`DELETE FROM banned_identities`;
 });
 
 async function session(
@@ -150,6 +151,7 @@ describe("expired data purge", () => {
       securityEvents: 0,
       mitidBindings: 0,
       carriedBans: 0,
+      suspensionBans: 0,
       twoStepChallenges: 0,
     });
     expect(await remaining("sessions")).toEqual([live]);
@@ -433,6 +435,24 @@ describe("expired data purge", () => {
     const left = await admin<{ id: number }[]>`
       SELECT id FROM security_events WHERE user_id = ${user.id}`;
     expect(left.map((r) => Number(r.id))).toEqual([recent]);
+  });
+
+  // drizzle/0187, 0211: a suspension's barred identities go once it has ended by
+  // time; a live one, one "until lifted" and a deletion's stay.
+  it("deletes a suspension's barred identities once it has ended, and nothing else", async () => {
+    const [ended, live, untilLifted, deleted] = [uniq("ended"), uniq("live"), uniq("lifted"), uniq("deleted")];
+    await admin`
+      INSERT INTO banned_identities (kind, hash, until, action) VALUES
+        ('mitid', ${ended}, now() - interval '1 minute', 'suspended'),
+        ('cpr', ${live}, now() + interval '6 days', 'suspended'),
+        ('mitid', ${untilLifted}, NULL, 'suspended'),
+        ('mitid', ${deleted}, NULL, 'deleted')`;
+
+    const result = await runPurgeExpiredDataJob(new Date(), 1);
+
+    expect(result.suspensionBans).toBe(1);
+    const left = await admin<{ hash: string }[]>`SELECT hash FROM banned_identities`;
+    expect(left.map((r) => r.hash).sort()).toEqual([live, untilLifted, deleted].sort());
   });
 
   // OSO-2224: a WebAuthn challenge nobody answered in its five minutes.

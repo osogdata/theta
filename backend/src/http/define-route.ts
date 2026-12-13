@@ -5,6 +5,7 @@ import type {
   HTTPMethods,
 } from "fastify";
 import { z } from "zod";
+import { recordPollResponse } from "../lib/load-signals.ts";
 import { jitterPollAfterMs, pollFloorMs } from "./adaptive-poll-floor.ts";
 import {
   envelope,
@@ -654,7 +655,11 @@ export function defineRoute<
       void reply.code(status);
       const body = finishEnvelope(result, String(request.id), pollFloorMs());
       const meta = body.meta as { pollAfterMs?: number };
-      if (meta.pollAfterMs !== undefined) meta.pollAfterMs = jitterPollAfterMs(meta.pollAfterMs);
+      if (meta.pollAfterMs !== undefined) {
+        meta.pollAfterMs = jitterPollAfterMs(meta.pollAfterMs);
+        // A poll's own time, for the adaptive floor (src/lib/load-signals.ts).
+        recordPollResponse(reply.elapsedTime);
+      }
       return body;
     },
   });
