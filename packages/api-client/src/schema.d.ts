@@ -37511,7 +37511,7 @@ export interface paths {
         put?: never;
         /**
          * Tilføj deltagere. Alle, der har accepteret samtalen.
-         * @description ANY PARTICIPANT WHOSE SEAT IS ACCEPTED (OSO-1630), not only the creator. Request-ness FOLLOWS THE ADDER, and that is what makes this safe: each newcomer is decided as `POST /conversations` decides a recipient of the adder (OSO-1576, which dropped OSO-361's one-shared-group rule). One the adder may not write to is a 403 naming them, and one without prior contact with the ADDER is seated `pending`, a request from the adder (`addedBy` on their `Conversation`). Being in a conversation vouches for nobody: the vouch is the adder's own, never the creator's, so it is not transitive. `userIds`, not usernames. An adder who has been BLOCKED by a participant gets a 200 that is BYTE-IDENTICAL to the permitted one — same body, same ordering, same status — while nothing is written: the work runs inside a savepoint that is rolled back once the answer exists. A refusal that looked different from a success would be an oracle telling a blocked sender who blocked them.
+         * @description ANY PARTICIPANT WHOSE SEAT IS ACCEPTED (OSO-1630), not only the creator, IN A GROUP CONVERSATION. A 1:1 never grows: adding to one is a 403, and `can.startGroup` is there instead. Request-ness FOLLOWS THE ADDER, and that is what makes this safe: each newcomer is decided as `POST /conversations` decides a recipient of the adder (OSO-1576, which dropped OSO-361's one-shared-group rule). One the adder may not write to is a 403 naming them, and one without prior contact with the ADDER is seated `pending`, a request from the adder (`addedBy` on their `Conversation`). Being in a conversation vouches for nobody: the vouch is the adder's own, never the creator's, so it is not transitive. `userIds`, not usernames. An adder who has been BLOCKED by a participant gets a 200 that is BYTE-IDENTICAL to the permitted one — same body, same ordering, same status — while nothing is written: the work runs inside a savepoint that is rolled back once the answer exists. A refusal that looked different from a success would be an oracle telling a blocked sender who blocked them.
          */
         post: {
             parameters: {
@@ -57293,6 +57293,7 @@ export interface components {
             markRead: boolean;
             markUnread: boolean;
             addParticipants: boolean;
+            startGroup: boolean;
             inviteLink: boolean;
             removeParticipants: boolean;
             rename: boolean;

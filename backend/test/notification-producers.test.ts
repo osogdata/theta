@@ -2193,6 +2193,7 @@ describe("direct messages", () => {
     from: Actor,
     to: Actor[],
     raw: string,
+    startAsGroup = false,
   ): Promise<number> {
     /**
      * IDS, NOT USERNAMES (D8, ruling O-21): the picker already holds the id,
@@ -2204,6 +2205,7 @@ describe("direct messages", () => {
       url: "/api/v1/conversations",
       payload: JSON.stringify({
         recipientUserIds: to.map((u) => u.id),
+        ...(startAsGroup ? { startAsGroup } : {}),
         bodyMarkdown: raw,
       }),
     });
@@ -2323,7 +2325,8 @@ describe("direct messages", () => {
   });
 
   it("tells somebody they were ADDED to an existing conversation", async () => {
-    const id = await startConversation(bob, [carol], "Vi to");
+    // A group conversation: a 1:1 never grows.
+    const id = await startConversation(bob, [carol], "Vi to", true);
     await admin`DELETE FROM notifications`;
 
     const res = await as(bob, {

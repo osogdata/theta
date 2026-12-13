@@ -75,10 +75,20 @@ export const ConversationCapabilitiesSchema = z
      * ANY ACCEPTED SEAT, not the creator alone (OSO-1630). Safe because each
      * newcomer is decided by THE ADDER's own prior contact: one without it
      * gets a request from the adder (`addedBy`), so the vouch is never
-     * transitive. False on a group's own chat, a note to yourself, and once
-     * the roster is at `MAX_PARTICIPANTS`, the other ways the route refuses.
+     * transitive. A GROUP CONVERSATION ONLY: false in a 1:1, which never
+     * grows (see `startGroup`). False on a group's own chat, a note to
+     * yourself, and once the roster is at `MAX_PARTICIPANTS`, the other ways
+     * the route refuses.
      */
     addParticipants: z.boolean(),
+    /**
+     * May I start a NEW group conversation with the other person in this
+     * 1:1 ("Start en gruppe")? An accepted seat in a 1:1. Nothing is added to
+     * the 1:1: the client starts a conversation with the other person and
+     * whoever is picked through `POST /conversations`, which decides each of
+     * them as it always does.
+     */
+    startGroup: z.boolean(),
     /**
      * OSO-1713. May I show, copy, share, make and revoke this conversation's
      * INVITE LINK (and its QR code)? Whoever may add people, in a GROUP

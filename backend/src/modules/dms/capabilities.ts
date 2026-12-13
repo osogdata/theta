@@ -142,6 +142,7 @@ export function conversationCapabilities(
       markRead: false,
       markUnread: false,
       addParticipants: false,
+      startGroup: false,
       inviteLink: false,
       removeParticipants: false,
       rename: false,
@@ -151,10 +152,12 @@ export function conversationCapabilities(
     };
   }
   const live = viewer.seatState !== "left";
+  /** A 1:1: two people, never a group, a group's chat or a note to yourself. */
+  const oneToOne = !viewer.isGroup && !viewer.isGroupChat && !viewer.isSelfConversation;
   const addParticipants =
     viewer.seatState === "accepted" &&
+    viewer.isGroup &&
     !viewer.isGroupChat &&
-    !viewer.isSelfConversation &&
     viewer.participantCount < MAX_PARTICIPANTS;
   return {
     /**
@@ -200,18 +203,30 @@ export function conversationCapabilities(
      *
      * No shared-group condition since OSO-1576: each newcomer is decided by
      * `POST /participants` as a recipient of the adder.
+     *
+     * A GROUP CONVERSATION ONLY: A 1:1 NEVER GROWS. Whoever was added to a
+     * 1:1 read everything the two had written, and the pair lost the 1:1
+     * that counts as their contact (`usersWithPriorContact`). A 1:1 starts a
+     * new group with the other person instead (`startGroup`).
      */
     addParticipants,
+    /**
+     * "START EN GRUPPE" IN A 1:1: an accepted seat, the same standing an add
+     * needs. The client opens Ny besked with the other person and whoever is
+     * picked, and `POST /conversations` decides each of them as usual. The
+     * 1:1 itself is not touched.
+     */
+    startGroup: viewer.seatState === "accepted" && oneToOne,
     /**
      * THE INVITE LINK AND ITS QR CODE (OSO-1713): whoever may add people may
      * see, copy, share, make and revoke it, IN A GROUP CONVERSATION ONLY. A
      * 1:1 has no link, ever: a forwarded link must never open two people's
-     * private history, and a 1:1 grows by adding somebody by hand first
-     * (which makes it a group). And not for somebody who may not write to
+     * private history, and a 1:1 never grows (`addParticipants`). And not
+     * for somebody who may not write to
      * strangers: joining runs as an add by the link's creator, so the link
      * is theirs to make only while an add would be.
      */
-    inviteLink: addParticipants && viewer.isGroup && !viewer.strangersRevoked,
+    inviteLink: addParticipants && !viewer.strangersRevoked,
     /**
      * "FJERN FRA SAMTALEN" (OSO-1713): ANY ACCEPTED SEAT of a group
      * conversation removes anybody else in it. There is no admin role in a
