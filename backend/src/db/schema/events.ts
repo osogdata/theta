@@ -255,6 +255,10 @@ export const eventInvitees = pgTable(
       .references(() => events.id, { onDelete: "cascade" }),
     email: text(),
     userId: fk().references(() => users.id, { onDelete: "cascade" }),
+    /** Who invited by name; with `stranger`, what the 30-a-day cap counts. */
+    invitedById: fk().references(() => users.id, { onDelete: "set null" }),
+    /** Invited by name with no shared group and no contact between the two. */
+    stranger: boolean().notNull().default(false),
     ...createdAtOnly,
   },
   (t) => [
@@ -262,6 +266,7 @@ export const eventInvitees = pgTable(
     index("event_invitees_email_idx").on(t.email),
     uniqueIndex("event_invitees_event_id_user_id_key").on(t.eventId, t.userId),
     index("event_invitees_user_id_idx").on(t.userId),
+    index("event_invitees_invited_by_id_created_at_idx").on(t.invitedById, t.createdAt),
     check("event_invitees_email_or_user", sql`num_nonnulls(${t.email}, ${t.userId}) = 1`),
   ],
 );

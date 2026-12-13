@@ -1,6 +1,6 @@
 import { afterCommit } from "../../db/after-commit.ts";
 import type { DataContext } from "../../data/context.ts";
-import { eventAttendanceRepo, eventsRepo, groupsRepo, withData } from "../../data/index.ts";
+import { eventAttendanceRepo, eventsRepo, groupsRepo, LockScope, lockActor, withData } from "../../data/index.ts";
 import { Problem } from "../../http/problems.ts";
 import { t } from "../../lib/i18n.ts";
 import eventMessages from "../../messages/events.ts";
@@ -27,6 +27,16 @@ import {
  */
 
 type Approved = { userId: number; joinGroupId: number | null };
+
+/**
+ * OSO-2342: invites by name to STRANGERS (no shared group, not a contact) per
+ * organizer per rolling day, as many as new conversations a day
+ * (`modules/dms/limits.ts`): both reach a person who has only said they take
+ * messages from anybody. Contacts and fellow members are bounded by the 50 a
+ * send alone.
+ */
+export const STRANGER_INVITES_PER_DAY = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Seats left on the locked event; Infinity when it is unlimited. */
 function seatsLeft(state: eventsRepo.CapacityState): number {
@@ -151,9 +161,20 @@ export async function inviteByName(
   ctx: DataContext,
   input: { eventId: number; organizerId: number; userIds: number[] },
 ): Promise<{ added: number; autoApproved: number }> {
+  // The organizer first, so two sends at once cannot both count under the cap.
+  await lockActor(ctx, LockScope.strangerInvites, input.organizerId);
   const locked = await eventsRepo.lockEventForRsvp(ctx, input.eventId, input.organizerId);
   if (!locked) throw new Problem("notFound");
   const added = await eventAttendanceRepo.addNamedInvitees(ctx, input.eventId, input.userIds);
+  // Counted after the write, which the refusal rolls back: the whole send or none of it.
+  const now = Date.now();
+  const used = await eventAttendanceRepo.strangerInvitesSince(ctx, input.organizerId, new Date(now - DAY_MS));
+  if (used.count > STRANGER_INVITES_PER_DAY) {
+    throw new Problem("rateLimited", {
+      message: t(eventMessages).strangerInvitesPerDay(STRANGER_INVITES_PER_DAY),
+      retryAfter: used.oldest ? Math.max(1, Math.ceil((used.oldest.getTime() + DAY_MS - now) / 1000)) : DAY_MS / 1000,
+    });
+  }
   const rows = await eventAttendanceRepo.attendanceRowsFor(ctx, input.eventId, added);
   const pending = rows.filter((r) => r.status === "requested");
   const approved = pending.slice(0, Math.min(pending.length, seatsLeft(locked)));

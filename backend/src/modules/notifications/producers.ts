@@ -1882,7 +1882,7 @@ export async function notifyEventInvitation(
   if (!event) return;
   const actor = await producersRepo.actorRef(ctx, input.actorId);
   if (!actor) return;
-  const blocked = await producersRepo.blockedEitherWay(ctx, actor.id, input.userIds);
+  const blocked = await producersRepo.blockedEitherWayAmong(ctx, actor.id, input.userIds);
   await notifyMany(
     ctx,
     input.userIds.filter((id) => !blocked.has(id)),

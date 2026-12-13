@@ -292,6 +292,8 @@ export const LockScope = {
    * scope for all four: only one person's own reports wait on each other.
    */
   reports: 4,
+  /** The per-day cap on invites by name to strangers (OSO-2342). */
+  strangerInvites: 5,
 } as const satisfies Record<string, number>;
 
 export type LockScopeId = (typeof LockScope)[keyof typeof LockScope];

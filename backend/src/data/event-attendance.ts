@@ -341,10 +341,13 @@ export async function replaceInvitees(
  *                     strangers (`writableStranger`). No block is asked here:
  *                     a block must not change who lands on the list.
  *   removed           taken off this (groupless) event by its organizers
- *   a closed group    `app_event_invitable` (drizzle/0214): never past one
+ *   a closed group    `app_event_invitable` (drizzle/0214): never past one,
+ *                     nor past a members-only event
  *
  * Already on the list is a no-op (the unique key), which is what keeps a
- * re-invite from telling anybody twice.
+ * re-invite from telling anybody twice. A row is marked `stranger` when the
+ * two share no group and are not contacts: the 30-a-day cap counts those
+ * (`strangerInvitesSince`).
  */
 export async function addNamedInvitees(
   ctx: DataContext,
@@ -353,14 +356,19 @@ export async function addNamedInvitees(
 ): Promise<number[]> {
   const viewer = ctx.viewer.id;
   if (viewer == null || userIds.length === 0) return [];
+  const sharesGroup = sharesActiveGroupWith(ctx, users.id);
   const rows = await ctx.tx.execute<{ user_id: string | number }>(sql`
-    INSERT INTO event_invitees (event_id, user_id)
-    SELECT ${eventId}, ${users.id}
+    INSERT INTO event_invitees (event_id, user_id, invited_by_id, stranger)
+    SELECT ${eventId}, ${users.id}, ${viewer},
+           NOT ${sharesGroup} AND NOT EXISTS (
+             SELECT 1 FROM contacts c
+              WHERE c.user_a_id = least(${viewer}::bigint, ${users.id})
+                AND c.user_b_id = greatest(${viewer}::bigint, ${users.id}))
       FROM ${users}
      WHERE ${users.id} IN ${[...new Set(userIds)]}
        AND ${users.id} <> ${viewer}
        AND ${users.active} AND NOT ${users.staged} AND ${users.deletedAt} IS NULL
-       AND (${sharesActiveGroupWith(ctx, users.id)} OR ${writableStranger(ctx, users.id)})
+       AND (${sharesGroup} OR ${writableStranger(ctx, users.id)})
        AND NOT app_event_removed(${eventId}, ${users.id})
        AND app_event_invitable(${eventId}, ${users.id})
     ON CONFLICT (event_id, user_id) DO NOTHING
@@ -390,7 +398,10 @@ export async function listNamedInvitees(ctx: DataContext, eventId: number): Prom
       invitedAt: eventInvitees.createdAt,
     })
     .from(eventInvitees)
-    .innerJoin(users, and(eq(users.id, eventInvitees.userId), isNull(users.deletedAt)))
+    .innerJoin(
+      users,
+      and(eq(users.id, eventInvitees.userId), isNull(users.deletedAt), eq(users.active, true), eq(users.staged, false)),
+    )
     .leftJoin(eventRsvps, and(eq(eventRsvps.eventId, eventInvitees.eventId), eq(eventRsvps.userId, users.id)))
     .where(eq(eventInvitees.eventId, eventId))
     .orderBy(sql`lower(coalesce(${users.name}, ''))`, asc(users.id));
@@ -400,4 +411,27 @@ export async function listNamedInvitees(ctx: DataContext, eventId: number): Prom
       rsvp === "going" || rsvp === "interested" ? "attending" : rsvp === "declined" ? "declined" : "not_responded",
     invitedAt,
   }));
+}
+
+/**
+ * The organizer's invites by name to STRANGERS since `since`, and the oldest
+ * of them: the 30-a-day cap's count and its Retry-After.
+ */
+export async function strangerInvitesSince(
+  ctx: DataContext,
+  organizerId: number,
+  since: Date,
+): Promise<{ count: number; oldest: Date | null }> {
+  const rows = await ctx.tx
+    .select({ count: sql<number>`count(*)::int`, oldest: sql<string | null>`min(${eventInvitees.createdAt})::text` })
+    .from(eventInvitees)
+    .where(
+      and(
+        eq(eventInvitees.invitedById, organizerId),
+        eq(eventInvitees.stranger, true),
+        sql`${eventInvitees.createdAt} > ${since.toISOString()}::timestamptz`,
+      ),
+    );
+  const row = rows[0];
+  return { count: row?.count ?? 0, oldest: row?.oldest ? new Date(row.oldest) : null };
 }

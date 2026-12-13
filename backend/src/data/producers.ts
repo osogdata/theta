@@ -82,7 +82,7 @@ export interface GroupRef {
  * either way, for a notification that skips the pair whoever blocked whom
  * (OSO-2342). The chokepoint asks only the recipient's side.
  */
-export async function blockedEitherWay(
+export async function blockedEitherWayAmong(
   ctx: DataContext,
   actorId: number,
   userIds: number[],

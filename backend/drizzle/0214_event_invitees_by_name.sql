@@ -13,7 +13,9 @@
 --   THE ROW     `email` OR `user_id`, never both, never neither. The named
 --               row cascades with the account (no change to
 --               `app_delete_account`); the nightly purge of a past event's
---               list takes both kinds.
+--               list takes both kinds. `invited_by_id` and `stranger` (the
+--               person shared no group and was no contact of the organizer)
+--               are what the 30-a-day cap on invites to strangers counts.
 --
 --   THE ARM     `app_viewer_is_invited` (0126) and its per-user twin
 --               `app_user_is_invited` (0184) gain one EXISTS on
@@ -21,14 +23,16 @@
 --               only wider.
 --
 --   THE GATE    `app_event_invitable(event, user)`: may the session's user,
---               an organizer, invite this person? An invitation never
---               pierces a closed group: an event in a live group that is not
---               public takes only active members of one of its live groups. SECURITY DEFINER because the event's
---               groups and their members are not all the organizer's to read
---               (a secret co-host group they are not in), and it must fail
---               closed there, not open. It answers only an organizer
---               (`app_can_manage_event`), so it tells nobody else anything
---               about anybody's memberships.
+--               an organizer, invite this person? Anybody, to a groupless
+--               event or to one a stranger could open through its groups
+--               (not members-only, or invite-only, which the invite opens).
+--               Otherwise only an active member of one of its live groups
+--               that the ORGANIZER is an active member of too: an invitation
+--               never pierces a closed group or a members-only event, and
+--               never tells an organizer who is in a co-host group they are
+--               not in. SECURITY DEFINER because those groups and their
+--               members are not all the organizer's to read; it answers only
+--               an organizer (`app_can_manage_event`).
 --
 -- EXPAND-ONLY, with one window: `email` becomes nullable while the previous
 -- build is still serving. That build never writes a named row, but during the
@@ -51,6 +55,14 @@ ALTER TABLE event_invitees DROP CONSTRAINT IF EXISTS event_invitees_email_or_use
 ALTER TABLE event_invitees ADD CONSTRAINT event_invitees_email_or_user
   CHECK (num_nonnulls(email, user_id) = 1) NOT VALID;--> statement-breakpoint
 ALTER TABLE event_invitees VALIDATE CONSTRAINT event_invitees_email_or_user;--> statement-breakpoint
+ALTER TABLE event_invitees ADD COLUMN IF NOT EXISTS invited_by_id bigint;--> statement-breakpoint
+ALTER TABLE event_invitees DROP CONSTRAINT IF EXISTS event_invitees_invited_by_id_users_id_fk;--> statement-breakpoint
+ALTER TABLE event_invitees ADD CONSTRAINT event_invitees_invited_by_id_users_id_fk
+  FOREIGN KEY (invited_by_id) REFERENCES users(id) ON DELETE SET NULL NOT VALID;--> statement-breakpoint
+ALTER TABLE event_invitees VALIDATE CONSTRAINT event_invitees_invited_by_id_users_id_fk;--> statement-breakpoint
+ALTER TABLE event_invitees ADD COLUMN IF NOT EXISTS stranger boolean NOT NULL DEFAULT false;--> statement-breakpoint
+-- The organizer's invites of the last day, for the cap (and the SET NULL).
+CREATE INDEX IF NOT EXISTS event_invitees_invited_by_id_created_at_idx ON event_invitees (invited_by_id, created_at);--> statement-breakpoint
 -- One row per person per event: the re-invite that tells nobody again.
 CREATE UNIQUE INDEX IF NOT EXISTS event_invitees_event_id_user_id_key ON event_invitees (event_id, user_id);--> statement-breakpoint
 -- The account cascade.
@@ -106,18 +118,22 @@ CREATE OR REPLACE FUNCTION app_event_invitable(p_event_id bigint, p_user_id bigi
   SET search_path = public, pg_temp
 AS $$
   SELECT app_can_manage_event(p_event_id)
-     AND (
-       NOT EXISTS (SELECT 1 FROM event_groups eg
-                     JOIN groups g ON g.id = eg.group_id
-                    WHERE eg.event_id = p_event_id
-                      AND g.deleted_at IS NULL
-                      AND g.privacy_level <> 'public_group')
-       OR EXISTS (SELECT 1 FROM event_groups eg
-                    JOIN groups g ON g.id = eg.group_id AND g.deleted_at IS NULL
-                    JOIN memberships m ON m.group_id = eg.group_id
-                   WHERE eg.event_id = p_event_id
-                     AND m.user_id = p_user_id
-                     AND m.status = 'active')
+     AND EXISTS (
+       SELECT 1 FROM events e
+        WHERE e.id = p_event_id
+          AND (
+            e.groupless
+            -- What a stranger could open through the event's groups, or what the invite opens.
+            OR ((NOT e.is_private OR e.invite_only) AND app_user_sees_event_groups(e.id, NULL, false))
+            -- Otherwise a fellow member, in a live group of the event both are in.
+            OR EXISTS (SELECT 1 FROM event_groups eg
+                         JOIN groups g ON g.id = eg.group_id AND g.deleted_at IS NULL
+                         JOIN memberships theirs ON theirs.group_id = eg.group_id
+                         JOIN memberships mine ON mine.group_id = eg.group_id
+                        WHERE eg.event_id = e.id
+                          AND theirs.user_id = p_user_id AND theirs.status = 'active'
+                          AND mine.user_id = app_current_user_id() AND mine.status = 'active')
+          )
      )
 $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION app_event_invitable(bigint, bigint) FROM PUBLIC;--> statement-breakpoint

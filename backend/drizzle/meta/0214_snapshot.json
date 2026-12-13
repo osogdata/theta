@@ -4565,6 +4565,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "invited_by_id": {
+          "name": "invited_by_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stranger": {
+          "name": "stranger",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -4645,6 +4658,27 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "event_invitees_invited_by_id_created_at_idx": {
+          "name": "event_invitees_invited_by_id_created_at_idx",
+          "columns": [
+            {
+              "expression": "invited_by_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -4672,6 +4706,19 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "event_invitees_invited_by_id_users_id_fk": {
+          "name": "event_invitees_invited_by_id_users_id_fk",
+          "tableFrom": "event_invitees",
+          "tableTo": "users",
+          "columnsFrom": [
+            "invited_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },

@@ -317,10 +317,14 @@ export async function eventAttendanceRoutes(app: FastifyInstance): Promise<void>
       "they already said yes or were declined. Left out WITHOUT A WORD: the " +
       "caller, an account that is gone, anybody the caller could not find in " +
       "the people picker (`GET /users?messageableBy=me`), somebody the " +
-      "organizers removed, and — on an event in a group that is not public " +
-      "— anybody who is not an active member of one of its groups. A block " +
-      "never changes who is added, so neither `added` nor the list says who " +
-      "blocked whom. Answers the list as `GET` does.",
+      "organizers removed, and — unless the event is groupless, or a " +
+      "stranger could open it through its groups (members-only counts as " +
+      "open only when it is invite-only) — anybody who is not an active " +
+      "member of one of its groups that the caller is also in. A block never " +
+      "changes who is added, so neither `added` nor the list says who " +
+      "blocked whom. `429` when the send would take the caller past 30 " +
+      "people a rolling day who share no group with them and are not their " +
+      "contacts; nothing of that send is kept. Answers the list as `GET` does.",
     schema: { params: EventIdParams, body: InvitePeopleBodySchema },
     response: { data: InvitePeopleResultSchema },
     handler: async (request) => {

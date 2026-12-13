@@ -213,6 +213,113 @@ describe("a closed group", () => {
   });
 });
 
+describe("a members-only event", () => {
+  it("in a public group takes its members, never a stranger (P1)", async () => {
+    const id = await createEvent(openGroup, { isPrivate: true });
+    const res = await invite(id, [outsider.id, member2.id]);
+    expect(res.json().data.added).toBe(1);
+    expect(await listed(id)).toEqual([member2.id]);
+    expect(await invitations(outsider.id, id)).toBe(0);
+  });
+
+  it("in a sub-group for its parent's members only, never a stranger (P2)", async () => {
+    const sub = await createGroup({
+      privacyLevel: "public_group",
+      parentId: closedGroup.id,
+      audience: "members_only",
+      slug: uniq("sub"),
+    });
+    await createMembership(host.id, sub.id, { role: "admin" });
+    const id = await createEvent(sub);
+    expect((await invite(id, [outsider2.id])).json().data.added).toBe(0);
+    expect(await invitations(outsider2.id, id)).toBe(0);
+  });
+});
+
+describe("a co-host group the organizer is not in", () => {
+  it("says nothing about who is in it (P3)", async () => {
+    const secret = await createGroup({ privacyLevel: "secret_group", slug: uniq("hemmelig") });
+    const x = await createUser({ name: "Hemmelig X" });
+    await createMembership(x.id, secret.id);
+    const id = await createEvent(closedGroup);
+    await admin`INSERT INTO event_groups (event_id, group_id) VALUES (${id}, ${secret.id})`;
+    expect((await invite(id, [x.id])).json().data.added).toBe(0);
+    expect((await invite(id, [member.id])).json().data.added).toBe(1);
+  });
+});
+
+describe("the other organizers", () => {
+  it("a co-editor invites", async () => {
+    const id = await createEvent(openGroup);
+    await admin`INSERT INTO event_editors (event_id, user_id) VALUES (${id}, ${member2.id})`;
+    const res = await invite(id, [outsider.id], member2);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.added).toBe(1);
+  });
+
+  it("an admin of a co-host group invites", async () => {
+    const coHost = await createGroup({ privacyLevel: "public_group", slug: uniq("medvaert") });
+    const coAdmin = await createUser({ name: "Medvaert" });
+    await createMembership(coAdmin.id, coHost.id, { role: "admin" });
+    cookies[coAdmin.id] = await signIn(coAdmin.id);
+    const id = await createEvent(openGroup);
+    await admin`INSERT INTO event_groups (event_id, group_id) VALUES (${id}, ${coHost.id})`;
+    const res = await invite(id, [outsider.id], coAdmin);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.added).toBe(1);
+  });
+});
+
+describe("sends at once", () => {
+  it("add the person once and tell them once (P4)", async () => {
+    const id = await createEvent(openGroup);
+    const sends = await Promise.all([invite(id, [member2.id]), invite(id, [member2.id]), invite(id, [member2.id])]);
+    expect(sends.map((r) => r.statusCode)).toEqual([200, 200, 200]);
+    expect(sends.map((r) => r.json().data.added as number).sort()).toEqual([0, 0, 1]);
+    expect(await invitations(member2.id, id)).toBe(1);
+  });
+});
+
+describe("strangers", () => {
+  it("are 30 a rolling day per organizer; contacts and fellow members are not counted", async () => {
+    const busy = await createUser({ name: "Travl" });
+    const group = await createGroup({ privacyLevel: "public_group", slug: uniq("travl") });
+    const fellow = await createUser({ name: "Medlem Travl" });
+    await createMembership(busy.id, group.id, { role: "admin" });
+    await createMembership(fellow.id, group.id);
+    const contact = await createUser({ name: "Kontakt Travl" });
+    const [a, b] = busy.id < contact.id ? [busy.id, contact.id] : [contact.id, busy.id];
+    await admin`INSERT INTO contacts (user_a_id, user_b_id, source) VALUES (${a}, ${b}, 'request')`;
+    await admin`
+      INSERT INTO user_profiles (user_id, verified_at) VALUES (${busy.id}, now())
+      ON CONFLICT (user_id) DO UPDATE SET verified_at = now()`;
+    cookies[busy.id] = await signIn(busy.id);
+    const strangers: SeededUser[] = [];
+    for (let i = 0; i < 31; i++) strangers.push(await createUser({ name: `Fremmed ${i}` }));
+    const res = await send("POST", "/api/v1/events", busy, {
+      title: uniq("travl"),
+      startsAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      groupIds: [group.id],
+    });
+    const id = res.json().data.id as number;
+
+    expect((await invite(id, strangers.slice(0, 30).map((u) => u.id), busy)).json().data.added).toBe(30);
+    const over = await invite(id, [strangers[30]!.id, fellow.id], busy);
+    expect(over.statusCode).toBe(429);
+    expect(over.json().error.message).toMatch(/^Du kan højst invitere 30 personer om dagen/);
+    expect(Number(over.headers["retry-after"])).toBeGreaterThan(0);
+    // Nothing of the refused send was kept.
+    const kept = await admin<{ user_id: string }[]>`SELECT user_id FROM event_invitees WHERE event_id = ${id}`;
+    expect(kept.map((r) => Number(r.user_id))).not.toContain(fellow.id);
+    expect(kept).toHaveLength(30);
+    expect(await invitations(strangers[30]!.id, id)).toBe(0);
+
+    const known = await invite(id, [fellow.id, contact.id], busy);
+    expect(known.statusCode).toBe(200);
+    expect(known.json().data.added).toBe(2);
+  });
+});
+
 describe("an invite-only event", () => {
   it("opens to a named invitee exactly as to an invited address", async () => {
     const id = await createEvent(openGroup, { inviteOnly: true, isPrivate: true });
