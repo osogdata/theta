@@ -417,6 +417,18 @@ describe("7. the notify switch", () => {
     expect((await activate(onToken)).statusCode).toBe(200);
     expect(await inviteeJoinedRows(mette.id)).toHaveLength(before + 1);
   });
+
+  it("a link revoked between signup and activation makes no contact (OSO-2339)", async () => {
+    const { id, token } = await makeLink([]);
+    const email = `${uniq("tilbagekaldt")}@example.test`;
+    await signUp(token, email);
+    const activation = outbox.to(email).map((m) => m.text.match(/\/login\/opret-konto\/([\w.]+)/)![1]!)[0]!;
+    expect((await req("DELETE", `/me/invite-links/${id}`, "mette")).statusCode).toBe(204);
+    expect((await activate(activation)).statusCode).toBe(200);
+    const [created] = await admin<{ id: number }[]>`SELECT id FROM users WHERE email = ${email}`;
+    const [low, high] = [mette.id, Number(created!.id)].sort((a, b) => a - b) as [number, number];
+    expect(await admin`SELECT 1 FROM contacts WHERE user_a_id = ${low} AND user_b_id = ${high}`).toHaveLength(0);
+  });
 });
 
 /**

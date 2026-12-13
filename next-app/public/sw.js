@@ -79,7 +79,7 @@ const SHELL_CACHE = `theta-shell-${CACHE_VERSION}`;
 // Also out: /login, /indstillinger (the account's own settings), /forbind (a
 // consent screen) and /admin. None is a page to read offline.
 const SHELL_SECTIONS = new Set([
-  "afgoerelser", "anmeld", "begivenheder", "beskeder", "boernesikkerhed", "feed", "feedback",
+  "afgoerelser", "anmeld", "begivenheder", "beskeder", "boernesikkerhed", "feed", "feedback", "gemte",
   "gruppe-kanal", "grupper", "hent-appen", "inviter", "kort", "notifikationer", "om", "opslag",
   "privatlivspolitik", "profil", "soeg", "tilgaengelighed", "velkommen", "vilkaar-for-brug",
 ]);

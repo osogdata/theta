@@ -670,6 +670,23 @@ export function sharesActiveGroupWith(
 }
 
 /**
+ * `sharesActiveGroupWith`'s rule as a SET: everybody with an active
+ * membership in a live group the viewer is an active member of. The same
+ * WHERE, uncorrelated, so a search can hash it instead of probing per row.
+ */
+function sharedGroupPeerIds(viewer: number): SQL {
+  return sql`SELECT shared_peer.user_id
+      FROM memberships shared_mine
+      JOIN memberships shared_peer
+        ON shared_peer.group_id = shared_mine.group_id AND shared_peer.status = 'active'
+      JOIN groups shared_g ON shared_g.id = shared_mine.group_id
+     WHERE shared_mine.user_id = ${viewer}
+       AND shared_mine.status = 'active'
+       AND shared_g.deleted_at IS NULL
+       AND ${groupVisible(sql`shared_g.id`, viewer)}`;
+}
+
+/**
  * THE GROUPS THE VIEWER SHARES WITH EACH OF `userIds` — the first `named` of
  * them and how many there are in all, for the recipient picker's "Fælles: …"
  * line (OSO-1232). Absent from the map: shares none (or is the viewer).
@@ -931,13 +948,28 @@ export async function searchUsersPage(
     // ONE PREDICATE, not a second copy of it: see the note on
     // `sharesActiveGroupWith` for what the second copy got wrong — and
     // `writableStranger` for the rest of `messagingVerdict` (OSO-1576).
-    // OSO-2339 (D9): contacts too. The group invitation takes any contact; a
-    // message only one it may be written to, `messagingVerdict`'s stranger arm.
+    /**
+     * OSO-2339 (D9): contacts too. The group invitation takes any contact; a
+     * message only one it may be written to, `messagingVerdict`'s stranger
+     * arm. Without a term the scope is ONE uncorrelated set, contacts plus
+     * shared-group peers, which the planner hashes once: an `OR` of the two
+     * per-row probes cost 3-4x at 100k accounts.
+     */
+    const candidates = sql`${users.id} IN (
+      SELECT CASE WHEN c.user_a_id = ${viewer} THEN c.user_b_id ELSE c.user_a_id END
+        FROM contacts c WHERE c.user_a_id = ${viewer} OR c.user_b_id = ${viewer}
+      UNION
+      ${sharedGroupPeerIds(viewer)})`;
+    // The OR's ORDER MATTERS: Postgres tries its arms left to right. A
+    // non-contact is in `candidates` only as a group peer, so `NOT isContact`
+    // settles it; a contact tries `writableStranger` next, and `sharesGroup`
+    // last, which would otherwise build a second hashed copy of the peers
+    // `candidates` already has (~8 ms, its RLS check run again).
     const reachable = strangers
       ? or(sharesGroup, writableStranger(ctx, users.id))!
       : opts.sharedGroupsOnly
-        ? or(isContact, sharesGroup)!
-        : or(and(isContact, writableStranger(ctx, users.id)), sharesGroup)!;
+        ? candidates
+        : and(candidates, or(sql`NOT ${isContact}`, writableStranger(ctx, users.id), sharesGroup))!;
     conditions.push(
       opts.includeSelf
         // Yourself whether or not you are in any group: the rule protects a

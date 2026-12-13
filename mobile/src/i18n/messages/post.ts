@@ -4,7 +4,8 @@ import { defineMessages, klCase } from "../core";
 /** A post: its card, menu, media, polls, reactions and comment rows. */
 export default defineMessages({
   da: {
-    menu: (key: MenuKey): string =>
+    /** The ⋮ rows; Gem opslag's two are bookmarks.ts's (`bookmarkLabel`). */
+    menu: (key: Exclude<MenuKey, "bookmark" | "unbookmark">): string =>
       ({ mute: "Slå notifikationer fra for opslaget", unmute: "Slå notifikationer til for opslaget", edit: "Redigér", hide: "Skjul", unhide: "Vis igen", pin: "Fastgør", unpin: "Frigør", shareInChat: "Del i gruppechatten", makePublic: "Gør offentligt", makePrivate: "Gør privat igen", participants: "Skriv til deltagerne", addToDocuments: "Tilføj til dokumenter", flag: "Anmeld", delete: "Slet" })[key],
     reported: "Anmeldt ✓",
     moderation: (mode: Moderation): { title: string; description: string; confirm: string; pending: string; error: string } =>

@@ -410,7 +410,7 @@ describe("sw.js — pages that are never cached (OSO-1616)", () => {
    * stood where it does, and an `@slot` is not a page of its own.
    */
   const CACHED = [
-    "afgoerelser", "anmeld", "begivenheder", "beskeder", "boernesikkerhed", "feed", "feedback",
+    "afgoerelser", "anmeld", "begivenheder", "beskeder", "boernesikkerhed", "feed", "feedback", "gemte",
     "gruppe-kanal", "grupper", "hent-appen", "inviter", "kort", "notifikationer", "om", "opslag",
     "privatlivspolitik", "profil", "soeg", "tilgaengelighed", "velkommen", "vilkaar-for-brug",
   ];

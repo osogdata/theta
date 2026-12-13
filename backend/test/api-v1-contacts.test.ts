@@ -181,6 +181,78 @@ describe("3. a decline is silent", () => {
   });
 });
 
+describe("3b. the sender's row reads the same, blocked or not", () => {
+  it("moves createdAt on a resend after 30 days whether or not it goes anywhere", async () => {
+    const sent: string[] = [];
+    for (const blockIt of [false, true]) {
+      const [ada, bo] = [await person(`Ada Orakel ${blockIt}`), await person(`Bo Orakel ${blockIt}`)];
+      const { requestId } = dataOf(await add(ada, bo));
+      await req("DELETE", `/me/contact-requests/${requestId}`, ada);
+      await admin`UPDATE contact_requests SET created_at = now() - interval '40 days' WHERE id = ${requestId}`;
+      if (blockIt) await req("PUT", `/me/blocks/${ada.id}`, bo);
+      expect(dataOf(await add(ada, bo)).state).toBe("outgoing");
+      sent.push(dataOf(await req("GET", "/me/contacts", ada)).outgoing[0].createdAt);
+      expect(await told(bo.id, REQUEST)).toBe(blockIt ? 1 : 2);
+    }
+    // Both resends are stamped now, not 40 days ago: nothing tells the block.
+    for (const at of sent) expect(Date.now() - new Date(at).getTime()).toBeLessThan(60_000);
+  });
+});
+
+describe("3c. racing", () => {
+  it("crossing adds make one contact and no 500", async () => {
+    for (let i = 0; i < 5; i++) {
+      const [ada, bo] = [await person(`Ada Kryds ${i}`), await person(`Bo Kryds ${i}`)];
+      const [r1, r2] = await Promise.all([add(ada, bo), add(bo, ada)]);
+      expect([r1.statusCode, r2.statusCode]).toEqual([200, 200]);
+      expect([dataOf(r1).state, dataOf(r2).state].sort()).toEqual(["contact", "outgoing"]);
+      expect((await stateOf(ada, bo)).state).toBe("contact");
+      const left = await admin<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM contact_requests WHERE from_user_id IN (${ada.id}, ${bo.id})`;
+      expect(left[0]!.n).toBe(0);
+    }
+  });
+
+  it("three parallel sends tell once; three parallel accepts make one", async () => {
+    const [ada, bo] = [await person("Ada Dobbelt"), await person("Bo Dobbelt")];
+    const sends = await Promise.all([add(ada, bo), add(ada, bo), add(ada, bo)]);
+    expect(sends.map((r) => r.statusCode)).toEqual([200, 200, 200]);
+    expect(await told(bo.id, REQUEST)).toBe(1);
+    const { requestId } = dataOf(sends[0]!);
+    const accepts = await Promise.all(
+      [1, 2, 3].map(() => req("POST", `/me/contact-requests/${requestId}/accept`, bo)),
+    );
+    expect(accepts.map((r) => r.statusCode).sort()).toEqual([200, 404, 404]);
+    expect(await told(ada.id, ACCEPTED)).toBe(1);
+  });
+
+  it("a block racing an accept never leaves a contact behind", async () => {
+    for (let i = 0; i < 5; i++) {
+      const [ada, bo] = [await person(`Ada Kapløb ${i}`), await person(`Bo Kapløb ${i}`)];
+      const { requestId } = dataOf(await add(ada, bo));
+      const [accepted, blocked] = await Promise.all([
+        req("POST", `/me/contact-requests/${requestId}/accept`, bo),
+        req("PUT", `/me/blocks/${bo.id}`, ada),
+      ]);
+      expect(accepted.statusCode).toBeLessThan(500);
+      expect(blocked.statusCode).toBeLessThan(300);
+      const [low, high] = [ada.id, bo.id].sort((a, b) => a - b) as [number, number];
+      expect(await admin`SELECT 1 FROM contacts WHERE user_a_id = ${low} AND user_b_id = ${high}`).toHaveLength(0);
+    }
+  });
+
+  it("refuses a third party, and the sender accepting their own", async () => {
+    const [ada, bo, cy] = [await person("Ada Tredje"), await person("Bo Tredje"), await person("Cy Tredje")];
+    const { requestId } = dataOf(await add(ada, bo));
+    expect((await req("POST", `/me/contact-requests/${requestId}/decline`, cy)).statusCode).toBe(404);
+    expect((await req("POST", `/me/contact-requests/${requestId}/decline`, ada)).statusCode).toBe(404);
+    expect((await req("DELETE", `/me/contact-requests/${requestId}`, bo)).statusCode).toBe(404);
+    expect((await req("POST", `/me/contact-requests/${requestId}/accept`, cy)).statusCode).toBe(404);
+    await req("DELETE", `/me/contact-requests/${requestId}`, ada);
+    expect((await req("POST", `/me/contact-requests/${requestId}/accept`, bo)).statusCode).toBe(404);
+  });
+});
+
 describe("4. the cap, and removing", () => {
   it("refuses the 51st outstanding request, declined ones counted", async () => {
     const ada = await person("Ada Travl");

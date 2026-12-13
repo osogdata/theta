@@ -398,13 +398,16 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
            * Would a NEW conversation seat them `pending`? The same query
            * `createConversation` seats them with (`usersWithPriorContact`):
            * an accepted seat in ANY conversation with the viewer (a group chat
-           * too), or a declined one they wrote in, means no.
+           * too), a declined one they wrote in, or being contacts (OSO-2339)
+           * means no.
            *
-           * A BLOCK MUST NOT MOVE IT (see above), and a block declines the
-           * blocker's seat in every 1:1 with the viewer. So: `false` whenever
-           * there is a 1:1 to open or rejoin (no new conversation is made, and
-           * both clients read this only when there is none); the declined
-           * seat they wrote in is the query's own, block or no block.
+           * A block declines the blocker's seat in every 1:1 with the viewer,
+           * so this is `false` whenever there is a 1:1 to open or rejoin (no
+           * new conversation is made, and both clients read this only when
+           * there is none); the declined seat they wrote in is the query's
+           * own, block or no block. A block DOES end a contact (D7), so it can
+           * turn this `true` where being contacts alone made it `false`: that
+           * reveals nothing the vanished contact does not already.
            */
           const viewerId = ctx.viewer.id!;
           const firstMessageIsRequest =

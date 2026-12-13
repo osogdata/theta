@@ -43,6 +43,7 @@ const CAN: PostCapabilities = {
   addToDocuments: false,
   shareInChat: false,
   removalNotifiesAuthor: false,
+  bookmark: false,
 };
 
 const comment = (id: number, parentId: number | null, authorId: number, createdAt: string) =>
