@@ -50,7 +50,7 @@ import { roundPoint, type Point } from "../modules/places/areas.ts";
  * for the same reason.
  */
 import type { FeedPostRow, NewAttachment } from "./content.ts";
-import { HELD_REASON, replaceAttachments, replaceMentions } from "./content.ts";
+import { bookmarkableSql, HELD_REASON, replaceAttachments, replaceMentions } from "./content.ts";
 
 /** The FAQ's stored item (OSO-1227), for the modules that render it. */
 export type { EventFaqItem };
@@ -2922,6 +2922,8 @@ function eventPostSelection(ctx: DataContext) {
         ? sql<boolean>`false`
         : sql<boolean>`EXISTS (SELECT 1 FROM bookmarks bm
               WHERE bm.post_id = ${posts.id} AND bm.user_id = ${viewerId})`,
+    // Always false here (an event's discussion), but from the one predicate.
+    viewerMayBookmark: bookmarkableSql(ctx),
     viewerMutedNotifications:
       viewerId == null
         ? sql<boolean>`false`

@@ -256,6 +256,16 @@ const schema = z.object({
    * default; THETA_POLL_AFTER_FLOOR_MS still holds as the lower bound.
    */
   THETA_POLL_FLOOR_ADAPTIVE: booleanish.default(false),
+  /**
+   * "PEOPLE YOU KNOW", the emergency switch (2026-12-13). On: the Grupper
+   * ranking adds its people-you-know term (`recommendedPage`) and people
+   * search weighs people by the groups they share with you (`people_mine`).
+   * Off: both read an empty set of known people, so the Grupper list ranks
+   * by size, activity and nearness alone and people search by name alone.
+   * Those two queries were a third of the read replicas' time when a push to
+   * everybody brought a crowd. Set it on the ConfigMap; no deploy needed.
+   */
+  THETA_PEOPLE_YOU_KNOW: booleanish.default(true),
   /** Lifetime of a `_t` session cookie. Discourse used a year; so do we. */
   SESSION_TTL_DAYS: z.coerce.number().int().positive().default(365),
   /**
