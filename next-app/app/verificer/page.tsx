@@ -85,7 +85,7 @@ function VerificationFlow() {
   };
 
   /**
-   * MITID FOR THE CONFIRMED NAME ("Vis bekræftet navn", `?formaal=navn`), not
+   * MITID FOR THE CONFIRMED NAME ("Verificér dig med navn", `?formaal=navn`), not
    * for verifying. The purpose rides through the OAuth redirect in
    * sessionStorage, as `returnTo` does; a visit without it clears it, so the
    * ordinary flow below is the ordinary flow.

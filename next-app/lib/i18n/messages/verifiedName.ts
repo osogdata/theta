@@ -33,7 +33,7 @@ export default defineMessages({
     heading: "Bekræftet navn",
     offIntro:
       "Med Bekræftet navn står der et lille blåt flueben ved dit navn. Det viser andre, at dit navn er en del af dit rigtige, fulde navn fra MitID.",
-    turnOn: "Vis bekræftet navn",
+    turnOn: "Verificér dig med navn",
     thetaOff:
       "Theta kan bekræfte dit navn ud fra din legitimation. Skriv til admin@theta.dk, eller spørg ved dit næste møde med Theta.",
     pickerIntro: "Fjern de dele af dit fulde navn, du ikke vil vise. Det sidste ord, du beholder, er dit efternavn.",
@@ -95,7 +95,7 @@ export default defineMessages({
     heading: "Confirmed name",
     offIntro:
       "With a confirmed name, a small blue check appears by your name. It shows others that your name is part of your real, full name from MitID.",
-    turnOn: "Show confirmed name",
+    turnOn: "Verify with your name",
     thetaOff:
       "Theta can confirm your name from your ID. Write to admin@theta.dk, or ask at your next meeting with Theta.",
     pickerIntro: "Remove the parts of your full name you don't want to show. The last word you keep is your last name.",
@@ -156,7 +156,7 @@ export default defineMessages({
     heading: "Bekræftet navn",
     offIntro:
       "Med Bekræftet navn står der et lille blåt flueben ved dit navn. Det viser andre, at dit navn er en del af dit rigtige, fulde navn fra MitID.",
-    turnOn: "Vis bekræftet navn",
+    turnOn: "Verificér dig med navn",
     thetaOff:
       "Theta kan bekræfte dit navn ud fra din legitimation. Skriv til admin@theta.dk, eller spørg ved dit næste møde med Theta.",
     pickerIntro: "Fjern de dele af dit fulde navn, du ikke vil vise. Det sidste ord, du beholder, er dit efternavn.",
