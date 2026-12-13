@@ -196,4 +196,22 @@ describe("a personal invitation link's contact offer", () => {
     expect(await screen.findByText("Mette Hansen har inviteret dig til Theta")).toBeTruthy();
     expect(screen.queryByText(/vil gerne være din kontakt|kontakter/)).toBeNull();
   });
+
+  it("says a refusal in the server's words", async () => {
+    server.use(
+      http.get("/api/v1/personal-invite-links/token/:token", () =>
+        HttpResponse.json({ data: { inviter: { name: "Mette Hansen", avatar }, message: null, groups: [], contactState: "none" }, meta }),
+      ),
+      http.post("/api/v1/personal-invite-links/token/:token/contact", () =>
+        HttpResponse.json(
+          { error: { code: "validationFailed", message: "Det kan du ikke.", fields: null, retryAfter: null }, meta },
+          { status: 422 },
+        ),
+      ),
+      meRoute(true),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Accepter" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Det kan du ikke.");
+  });
 });

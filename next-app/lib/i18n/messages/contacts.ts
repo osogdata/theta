@@ -15,7 +15,7 @@ export default defineMessages({
 
     // Your link
     yourLink: "Dit personlige link",
-    linkIntro: "Den, der bruger dit link, bliver din kontakt. Er de ikke på Theta endnu, bliver de inviteret til at oprette en konto.",
+    linkIntro: "Den, der bruger dit link, kan blive din kontakt. Er de allerede på Theta, bliver de spurgt først. Er de ikke, bliver de inviteret til at oprette en konto.",
     linkLabel: "Dit personlige link",
     share: "Del",
     replaceLink: "Udskift linket",
@@ -78,7 +78,7 @@ export default defineMessages({
     actionFailed: "That didn't work. Try again.",
 
     yourLink: "Your personal link",
-    linkIntro: "Whoever uses your link becomes your contact. If they aren't on Theta yet, they are invited to create an account.",
+    linkIntro: "Whoever uses your link can become your contact. If they are already on Theta, they are asked first. If not, they are invited to create an account.",
     linkLabel: "Your personal link",
     share: "Share",
     replaceLink: "Replace the link",
@@ -134,7 +134,7 @@ export default defineMessages({
     actionFailed: "Iluatsinngilaq. Misileeqqigit.",
 
     yourLink: "Linkit nammineq atugassat",
-    linkIntro: "Linkit atortoq attavigisarilissavat. Suli Theta-mi atuisuunngippata kontomik pilersitsinissamut qaaqqusaassapput.",
+    linkIntro: "Linkit atortoq attavigisarilersinnaavat. Theta-mi atuisuugaluarpata siullermik apeqqutigineqassapput. Atuisuunngippata kontomik pilersitsinissamut qaaqqusaassapput.",
     linkLabel: "Linkit nammineq atugassat",
     share: "Siammaruk",
     replaceLink: "Linki taarseruk",

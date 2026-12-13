@@ -959,4 +959,11 @@ describe("ProfileClient — Kontakter (OSO-2340, D12)", () => {
     await screen.findByText("Rigtig Bruger");
     expect(screen.queryByRole("button", { name: "Tilføj som kontakt" })).toBeNull();
   });
+
+  it("is not on somebody you have blocked", async () => {
+    user.mockResolvedValue(makeProfile({ contactState: "none", can: { edit: false, message: false, block: false, unblock: true } } as Partial<UserProfile>));
+    renderProfile(181);
+    await screen.findByText("Rigtig Bruger");
+    expect(screen.queryByRole("button", { name: "Tilføj som kontakt" })).toBeNull();
+  });
 });

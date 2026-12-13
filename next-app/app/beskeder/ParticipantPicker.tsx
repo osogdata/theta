@@ -278,7 +278,8 @@ export function ParticipantPicker({
     // makes it their conversation (you are seated in every one you start).
     onChange([...value.filter((v) => v.id !== self?.id), user]);
     setTerm("");
-    setOpen(false);
+    // A browsing picker shows its list again for the next one, with nothing to type (OSO-2340).
+    setOpen(!!browse);
   }
 
   function remove(userId: number) {

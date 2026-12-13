@@ -1,9 +1,10 @@
-import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, within, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import KontakterPage from "../page";
+import { setVerificationRule, verificationSheetView } from "@/lib/verificationSheet";
 
 /**
  * KONTAKTER (OSO-2340, spec D11): your link, the requests waiting on you,
@@ -33,11 +34,17 @@ const link = (id: number) => ({
 
 let mine: { contacts: unknown[]; incoming: unknown[]; outgoing: unknown[] };
 const calls: string[] = [];
+/** What the next press answers instead of its success. */
+let refuse: { status: number; code: string; message: string } | null = null;
+let linkRefused = false;
+const refusal = (r: { status: number; code: string; message: string }) =>
+  HttpResponse.json({ error: { code: r.code, message: r.message, fields: null, retryAfter: null }, meta }, { status: r.status });
 
 const server = setupServer(
   http.get("*/api/v1/me/contacts", () => HttpResponse.json({ data: mine, meta })),
   http.post("*/api/v1/me/contact-link", () => {
     calls.push("link");
+    if (linkRefused) return refusal({ status: 403, code: "forbidden", message: "Du kan ikke invitere lige nu." });
     return HttpResponse.json({ data: link(3), meta });
   }),
   http.post("*/api/v1/me/contact-link/replace", () => {
@@ -46,11 +53,17 @@ const server = setupServer(
   }),
   http.post("*/api/v1/me/contact-requests/:id/accept", ({ params }) => {
     calls.push(`accept ${params.id}`);
+    if (refuse) {
+      // Withdrawn meanwhile: the request is gone from the list too.
+      mine = { ...mine, incoming: [] };
+      return refusal(refuse);
+    }
     mine = { ...mine, incoming: [], contacts: [{ user: person(8, "Carla Krog"), since: "2026-12-13T10:00:00Z" }, ...mine.contacts] };
     return HttpResponse.json({ data: { state: "contact", requestId: null }, meta });
   }),
   http.post("*/api/v1/me/contact-requests/:id/decline", ({ params }) => {
     calls.push(`decline ${params.id}`);
+    if (refuse) return refusal(refuse);
     return new HttpResponse(null, { status: 204 });
   }),
   http.delete("*/api/v1/me/contact-requests/:id", ({ params }) => {
@@ -66,9 +79,12 @@ const server = setupServer(
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+beforeEach(() => setVerificationRule({ isVerified: true, method: "mitid", requiredFrom: null, enforced: false }));
 afterEach(() => {
   cleanup();
   calls.length = 0;
+  refuse = null;
+  linkRefused = false;
   me.canInvite = true;
   push.mockReset();
 });
@@ -196,5 +212,42 @@ describe("Kontakter", () => {
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Fjern" }));
     await waitFor(() => expect(screen.queryByText("Bo Berg")).toBeNull());
     expect(calls).toContain("remove 7");
+  });
+
+  it("drops a request withdrawn meanwhile, saying nothing (a 404 on Accepter)", async () => {
+    mine = FULL();
+    refuse = { status: 404, code: "notFound", message: "Findes ikke." };
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Accepter: Carla Krog" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Anmodninger" })).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("Carla Krog er nu din kontakt.")).toBeNull();
+  });
+
+  it("says a refusal in the server's words", async () => {
+    mine = FULL();
+    refuse = { status: 422, code: "validationFailed", message: "Du har mange ubesvarede anmodninger." };
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Afvis: Carla Krog" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Du har mange ubesvarede anmodninger.");
+  });
+
+  it("says why the link is refused, with no Prøv igen", async () => {
+    linkRefused = true;
+    mine = { contacts: [], incoming: [], outgoing: [] };
+    renderPage();
+    expect(await screen.findByText("Du kan ikke invitere lige nu.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Prøv igen" })).toBeNull();
+    expect(calls).toEqual(["link"]);
+  });
+
+  it("asks for no link while read-only, and opens no verification sheet", async () => {
+    setVerificationRule({ isVerified: false, method: null, requiredFrom: "2026-12-01", enforced: true });
+    mine = { contacts: [], incoming: [], outgoing: [] };
+    renderPage();
+    await screen.findByText("Du har ingen kontakter endnu");
+    expect(screen.queryByRole("button", { name: "Kopiér" })).toBeNull();
+    expect(calls).toEqual([]);
+    expect(verificationSheetView()).toBeNull();
   });
 });

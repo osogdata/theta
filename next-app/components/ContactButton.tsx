@@ -87,7 +87,7 @@ export function ContactButton({
           variant="outline"
           disabled={busy}
           onClick={() => {
-            if (!verifyFirst()) send.mutate(userId, handlers());
+            if (!busy && !verifyFirst()) send.mutate(userId, handlers());
           }}
         >
           <PersonPlusGlyph />
@@ -100,12 +100,12 @@ export function ContactButton({
           <Button
             disabled={busy}
             onClick={() => {
-              if (!verifyFirst()) accept.mutate(requestId, handlers());
+              if (!busy && !verifyFirst()) accept.mutate(requestId, handlers());
             }}
           >
             {t.acceptRequest}
           </Button>
-          <Button variant="outline" disabled={busy} onClick={() => decline.mutate(requestId, handlers())}>
+          <Button variant="outline" disabled={busy} onClick={() => !busy && decline.mutate(requestId, handlers())}>
             {t.decline}
           </Button>
         </>
@@ -117,6 +117,7 @@ export function ContactButton({
           triggerClassName={cn(MENU_TRIGGER, busy && "opacity-50")}
           triggerContent={
             <>
+              <ClockGlyph />
               {t.requestSent}
               <ChevronGlyph />
             </>
@@ -124,7 +125,7 @@ export function ContactButton({
           panelClassName="top-full mt-1 w-56"
           align="left"
         >
-          <ActionMenuItem disabled={busy} onSelect={() => withdraw.mutate(requestId, handlers())}>
+          <ActionMenuItem disabled={busy} onSelect={() => !busy && withdraw.mutate(requestId, handlers())}>
             {t.withdraw}
           </ActionMenuItem>
         </ActionMenu>
@@ -163,7 +164,7 @@ export function ContactButton({
         confirmLabel={t.remove}
         pending={remove.isPending}
         pendingLabel={t.removing}
-        onConfirm={() => remove.mutate(userId, { ...handlers(), onSettled: () => setRemoving(false) })}
+        onConfirm={() => !busy && remove.mutate(userId, { ...handlers(), onSettled: () => setRemoving(false) })}
         onCancel={() => setRemoving(false)}
       />
     </>
@@ -188,6 +189,13 @@ const PersonPlusGlyph = () => (
 const CheckGlyph = () => (
   <Glyph>
     <path d="M20 6 9 17l-5-5" />
+  </Glyph>
+);
+/** "Anmodning sendt": waiting, so it does not read as "Kontakt ✓". */
+const ClockGlyph = () => (
+  <Glyph>
+    <circle cx="12" cy="12" r="10" />
+    <path d="M12 6v6l4 2" />
   </Glyph>
 );
 const ChevronGlyph = () => (

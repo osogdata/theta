@@ -660,4 +660,14 @@ describe("ParticipantPicker — your contacts as the field opens", () => {
     render(<ParticipantPicker value={[]} onChange={() => {}} />);
     expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, false, false, false);
   });
+
+  it("shows the list again after a pick, with nothing typed (the group invitation)", () => {
+    useRecipientSearchMock.mockReturnValue({ results: [contact(6, "Anna Andersen"), contact(8, "Carla Krog")], truncated: false });
+    const picked: number[] = [];
+    render(<ParticipantPicker value={[]} onChange={(next) => picked.push(...next.map((u) => u.id))} browse="contacts" sharedGroupsOnly />);
+    fireEvent.click(screen.getByRole("combobox"));
+    fireEvent.click(screen.getAllByRole("option")[0]);
+    expect(picked).toEqual([6]);
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+  });
 });

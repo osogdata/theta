@@ -19,6 +19,7 @@ import { useAcceptLinkContact } from "@/lib/hooks/useContacts";
 import { useVerificationGate } from "@/lib/hooks/useVerification";
 import { openVerificationSheet } from "@/lib/verificationSheet";
 import { isThetaError } from "@theta/api-client";
+import { errorText } from "@/lib/errors";
 
 /**
  * A MEMBER'S PERSONAL INVITATION LINK — OSO-454, spec 2026-10-09 §3.4.
@@ -166,7 +167,9 @@ function LinkContactOffer({
   const { verification } = useVerificationGate();
   const [declined, setDeclined] = useState(false);
 
+  // Answered: said once the page's own read says contacts (a blocked pair's 204 made nothing).
   if (accept.isSuccess) {
+    if (state !== "contact") return null;
     return (
       <p role="status" className="text-sm font-semibold text-center text-foreground">
         {t.nowContacts}
@@ -178,9 +181,11 @@ function LinkContactOffer({
   }
   if (state !== "none" || declined) return null;
 
+  // The verification sheet says its own; anything else in the server's words.
   const failed =
-    accept.isError &&
-    !isThetaError(accept.error, "identityVerificationRequired");
+    accept.isError && !isThetaError(accept.error, "identityVerificationRequired")
+      ? errorText(accept.error, t.actionFailed)
+      : null;
 
   return (
     <section aria-labelledby="link-contact-offer" className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4">
@@ -196,7 +201,7 @@ function LinkContactOffer({
               openVerificationSheet();
               return;
             }
-            accept.mutate();
+            if (!accept.isPending) accept.mutate();
           }}
         >
           {t.accept}
@@ -207,7 +212,7 @@ function LinkContactOffer({
       </div>
       {failed && (
         <p role="alert" className="text-sm text-destructive">
-          {t.actionFailed}
+          {failed}
         </p>
       )}
     </section>

@@ -27,6 +27,8 @@ import {
   useWithdrawContactRequest,
 } from "@/lib/hooks/useContacts";
 import { useMe } from "@/lib/hooks/useCurrentUser";
+import { useVerificationGate } from "@/lib/hooks/useVerification";
+import { errorText } from "@/lib/errors";
 import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -64,7 +66,8 @@ export function KontakterView() {
   const withdraw = useWithdrawContactRequest();
   const remove = useRemoveContact();
   const [removing, setRemoving] = useState<UserSummary | null>(null);
-  const [failed, setFailed] = useState(false);
+  /** The last press's refusal, in the server's words (the 50-request cap's, say). */
+  const [failed, setFailed] = useState<string | null>(null);
   const [notice, setNotice] = useNotice();
   const [term, setTerm] = useState("");
   const searchId = useId();
@@ -72,12 +75,17 @@ export function KontakterView() {
 
   /** One handler for every row's answer: said out loud, as a row that just vanishes is nothing to a screen reader. */
   const handlers = (done: string) => {
-    setFailed(false);
+    setFailed(null);
     return {
       onSuccess: () => setNotice(done),
-      onError: (error: unknown) => setFailed(!quiet(error)),
+      onError: (error: unknown) => setFailed(quiet(error) ? null : errorText(error, t.actionFailed)),
     };
   };
+  /** One press at a time: a second while the first is on its way sends nothing. */
+  const busy = accept.isPending || decline.isPending || withdraw.isPending || remove.isPending;
+  // Read-only (mandatory verification, not verified): the link is a write the server refuses, so it is not asked for.
+  // Not known yet (`/me` not here): not asked either, or a refusal would open the verification sheet unasked.
+  const { readOnly, verification } = useVerificationGate();
 
   const data = contacts.data;
   const needle = term.trim().toLocaleLowerCase(locale);
@@ -88,7 +96,7 @@ export function KontakterView() {
     <div className="max-w-[548px] mx-auto px-6 py-10 sm:py-16">
       <PageHeader title={t.title} />
       <div className="flex flex-col gap-10">
-        {me?.can.invite && <YourLink />}
+        {me?.can.invite && verification && !readOnly && <YourLink />}
 
         {!page.show ? (
           <Loader />
@@ -105,7 +113,7 @@ export function KontakterView() {
           <div className={cn("flex flex-col gap-10", page.fade && "animate-arrive")}>
             {failed && (
               <p role="alert" className="text-sm text-destructive">
-                {t.actionFailed}
+                {failed}
               </p>
             )}
 
@@ -116,14 +124,18 @@ export function KontakterView() {
                 </h2>
                 <ul>
                   {data.incoming.map((r) => {
-                    const busy = (accept.isPending && accept.variables === r.id) || (decline.isPending && decline.variables === r.id);
                     return (
                       <PersonRow key={r.id} user={r.user} line={t.wantsToBeContact(name(r.user))}>
                         <Button
                           size="sm"
                           disabled={busy}
                           aria-label={t.acceptFrom(name(r.user))}
-                          onClick={() => accept.mutate(r.id, handlers(t.accepted(name(r.user))))}
+                          onClick={() => {
+                            if (busy) return;
+                            const { onSuccess, onError } = handlers(t.accepted(name(r.user)));
+                            // Said only when the answer is "contact": anything else is no news.
+                            accept.mutate(r.id, { onSuccess: (rel) => rel.state === "contact" && onSuccess(), onError });
+                          }}
                         >
                           {t.accept}
                         </Button>
@@ -132,7 +144,7 @@ export function KontakterView() {
                           variant="outline"
                           disabled={busy}
                           aria-label={t.declineFrom(name(r.user))}
-                          onClick={() => decline.mutate(r.id, handlers(t.declined))}
+                          onClick={() => !busy && decline.mutate(r.id, handlers(t.declined))}
                         >
                           {t.decline}
                         </Button>
@@ -205,9 +217,9 @@ export function KontakterView() {
                       <Button
                         size="sm"
                         variant="outline"
-                        disabled={withdraw.isPending && withdraw.variables === r.id}
+                        disabled={busy}
                         aria-label={t.withdrawTo(name(r.user))}
-                        onClick={() => withdraw.mutate(r.id, handlers(t.withdrawn))}
+                        onClick={() => !busy && withdraw.mutate(r.id, handlers(t.withdrawn))}
                       >
                         {t.withdraw}
                       </Button>
@@ -228,7 +240,7 @@ export function KontakterView() {
         pending={remove.isPending}
         pendingLabel={t.removing}
         onConfirm={() => {
-          if (!removing) return;
+          if (!removing || remove.isPending) return;
           const who = removing;
           remove.mutate(who.id, { ...handlers(t.removed(name(who))), onSettled: () => setRemoving(null) });
         }}
@@ -277,6 +289,9 @@ function YourLink() {
   // Being replaced, the old URL is on its way out: nothing is shown until the new one is here.
   const url = replace.isPending ? null : (shown.data?.url ?? null);
   const failed = !shown.isFetching && !replace.isPending && !url && (shown.isError || replace.isError);
+  const error = replace.isError ? replace.error : shown.error;
+  /** A 403 (may not invite, not verified) stays true however often it is asked: no "Prøv igen" for it. */
+  const refused = isThetaError(error) && error.status === 403;
 
   return (
     <section aria-labelledby={`${ids}-title`} className="flex flex-col gap-3">
@@ -288,20 +303,22 @@ function YourLink() {
       {failed ? (
         <div className="flex items-center justify-between gap-3">
           <p role="alert" className="text-sm text-destructive">
-            {ts.linkFailed}
+            {refused ? errorText(error, ts.linkFailed) : ts.linkFailed}
           </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="shrink-0"
-            onClick={() => {
-              replace.reset();
-              void shown.refetch();
-            }}
-          >
-            {ts.retry}
-          </Button>
+          {!refused && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="shrink-0"
+              onClick={() => {
+                replace.reset();
+                void shown.refetch();
+              }}
+            >
+              {ts.retry}
+            </Button>
+          )}
         </div>
       ) : (
         <>
@@ -367,7 +384,7 @@ function YourLink() {
         confirmLabel={t.replaceLink}
         onConfirm={() => {
           setReplacing(false);
-          replace.mutate();
+          if (!replace.isPending) replace.mutate();
         }}
         onCancel={() => setReplacing(false)}
       />
