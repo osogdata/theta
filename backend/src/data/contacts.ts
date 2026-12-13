@@ -97,6 +97,9 @@ export async function removeContact(ctx: DataContext, a: number, b: number): Pro
  * decline. Called by `usersRepo.putBlock`, the one writer of `dm_blocks`.
  */
 export async function severOnBlock(ctx: DataContext, blockerId: number, blockedId: number): Promise<void> {
+  // The pair's lock, as every other write to it takes: an accept racing the
+  // block either commits first (and is undone here) or waits and sees it.
+  await lockPair(ctx, blockerId, blockedId);
   await removeContact(ctx, blockerId, blockedId);
   const now = new Date();
   await ctx.tx
