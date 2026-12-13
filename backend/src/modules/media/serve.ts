@@ -336,27 +336,60 @@ export function forgetKnownVariants(): void {
   knownVariants.clear();
 }
 
+/**
+ * ORIGINALS THAT CANNOT BE RENDERED (Sentry THETA-APP-6R, 2026-12-08): a
+ * truncated PNG made libvips throw "libpng read error" on every request for
+ * its card, and every one became a 500 and a Sentry event. The bytes will not
+ * get better, so the first failure is logged at warn and remembered (by sha1,
+ * per pod, insertion-order capped like `knownVariants`), and the rendition
+ * answers 404 from then on, as a variant that cannot exist does. NOT the
+ * original: a rendition's signature must not serve more than the rendition
+ * (test/media.test.ts, "refuses a RENDITION of something unresizable").
+ */
+const unrenderable = new Set<string>();
+const UNRENDERABLE_MAX = 1_000;
+
+/** Test helper. */
+export function forgetUnrenderable(): void {
+  unrenderable.clear();
+}
+
+type VariantOutcome = "ready" | "missing" | "unrenderable";
+
 async function ensureVariant(
   row: UploadRow,
   key: string,
   size: RenderedSize,
-): Promise<boolean> {
+  log?: Pick<FastifyRequest["log"], "warn">,
+): Promise<VariantOutcome> {
   const store = uploadStore();
-  if (await variantExists(key)) return true;
+  if (unrenderable.has(row.sha1)) return "unrenderable";
+  if (await variantExists(key)) return "ready";
 
   const originalStoreKey = keyForUrl(row.url);
-  if (!originalStoreKey) return false;
+  if (!originalStoreKey) return "missing";
   const original = await store.get(originalStoreKey);
-  if (!original) return false;
+  if (!original) return "missing";
 
   const bytes = await bufferOf(original.body);
-  const rendered =
-    typeof size === "number"
-      ? await renderVariant(bytes, row.extension!, size)
-      : await renderSquare(bytes, row.extension!, size.square, row.squareAt ?? SQUARE_CENTRE);
+  let rendered: Buffer;
+  try {
+    rendered =
+      typeof size === "number"
+        ? await renderVariant(bytes, row.extension!, size)
+        : await renderSquare(bytes, row.extension!, size.square, row.squareAt ?? SQUARE_CENTRE);
+  } catch (err) {
+    if (unrenderable.size >= UNRENDERABLE_MAX) {
+      const oldest = unrenderable.values().next();
+      if (!oldest.done) unrenderable.delete(oldest.value);
+    }
+    unrenderable.add(row.sha1);
+    log?.warn({ err, sha1: row.sha1, key }, "original cannot be rendered; its renditions answer 404");
+    return "unrenderable";
+  }
   await store.put(key, rendered, row.contentType);
   rememberVariant(key);
-  return true;
+  return "ready";
 }
 
 /**
@@ -367,7 +400,7 @@ async function ensureVariant(
 export async function variantBytes(row: UploadRow, size: number): Promise<Buffer | null> {
   const target = keyFor(row, size);
   if (!target) return null;
-  if (typeof target.size === "number" && !(await ensureVariant(row, target.key, target.size))) {
+  if (typeof target.size === "number" && (await ensureVariant(row, target.key, target.size)) !== "ready") {
     return null;
   }
   const object = await uploadStore().get(target.key);
@@ -405,7 +438,6 @@ export async function deliverMedia(
   const store = uploadStore();
   const target = keyFor(row, size);
   if (!target) throw notFound();
-  const { key } = target;
 
   /**
    * A redirect points a browser at a key, so the object has to BE there first —
@@ -413,9 +445,11 @@ export async function deliverMedia(
    * one. Rendering happens at most once; the key is a pure function of
    * (sha1, size) over a closed set of sizes.
    */
-  if (isRendered(target.size) && !(await ensureVariant(row, key, target.size))) {
-    throw notFound();
+  if (isRendered(target.size)) {
+    const outcome = await ensureVariant(row, target.key, target.size, request.log);
+    if (outcome !== "ready") throw notFound();
   }
+  const { key } = target;
   // `ensureVariant` is NOT extended to posters: a missing still 404s, and
   // `<video poster>` with a 404 degrades to today's behaviour (§3.6).
   if (target.size === "poster" && !(await variantExists(key))) {

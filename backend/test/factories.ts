@@ -250,6 +250,16 @@ export async function ensureEventHostGroup(): Promise<number> {
   return Number(host!.id);
 }
 
+/** OSO-2326: the "Nyheder fra Theta" system group, put back as `ensureEventHostGroup` puts its own. */
+export async function ensureThetaNewsGroup(): Promise<number> {
+  await admin`
+    INSERT INTO groups (name, privacy_level, allow_anonymous_posts, allow_public_posts, custom_emojis_enabled, system_role)
+    SELECT 'Nyheder fra Theta', 'secret_group', false, false, false, 'theta_news'
+     WHERE NOT EXISTS (SELECT 1 FROM groups WHERE system_role = 'theta_news')`;
+  const [group] = await admin<{ id: number }[]>`SELECT id FROM groups WHERE system_role = 'theta_news'`;
+  return Number(group!.id);
+}
+
 export async function closeFactories(): Promise<void> {
   await admin.end();
 }

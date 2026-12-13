@@ -19,6 +19,9 @@ export default defineMessages({
     verificationRequired: "Gruppen kræver et bekræftet medlemskab.",
     identityVerificationRequired:
       "Du skal verificere din identitet, før du kan gøre dette. Åbn Indstillinger og vælg Verificering.",
+    twoStepRequired: "Bekræft, at det er dig, med totrinsbekræftelse.",
+    twoStepStepUpRequired: "Bekræft igen med totrinsbekræftelse for at gøre dette.",
+    appUpdateRequired: "Opdater Theta-appen for at logge ind.",
     // Not "du bliver medlem": a group that approves its members gets a request.
     joinHeld:
       "Dit ønske om at blive medlem er gemt og går videre, så snart du er verificeret. Åbn Indstillinger og vælg Verificering.",
@@ -100,6 +103,9 @@ export default defineMessages({
       "You need to verify your identity before you can do this. Open Settings and choose Verification.",
     joinHeld:
       "Your wish to join is saved and goes ahead as soon as you're verified. Open Settings and choose Verification.",
+    twoStepRequired: "Confirm it's you with two-step verification.",
+    twoStepStepUpRequired: "Confirm again with two-step verification to do this.",
+    appUpdateRequired: "Update the Theta app to sign in.",
     groupCreationHeld:
       "The community will be created as soon as you have verified your identity. Open Settings and choose Verification.",
     userNotEligible:
@@ -176,6 +182,10 @@ export default defineMessages({
       "You need to verify your identity before you can do this. Open Settings and choose Verification.",
     joinHeld:
       "Your wish to join is saved and goes ahead as soon as you're verified. Open Settings and choose Verification.",
+    // English until translated: no guessed Greenlandic.
+    twoStepRequired: "Confirm it's you with two-step verification.",
+    twoStepStepUpRequired: "Confirm again with two-step verification to do this.",
+    appUpdateRequired: "Update the Theta app to sign in.",
     groupCreationHeld:
       "The community will be created as soon as you have verified your identity. Open Settings and choose Verification.",
     userNotEligible:
@@ -245,5 +255,6 @@ export default defineMessages({
     "parentMembershipRequired", "pinOutsideDenmark", "placesUnavailable", "searchTimedOut",
     "userNotEligible", "verificationRequired",
     "signupCodeExpired", "signupCodeTooManyTries", "signupCodeWrong",
+    "appUpdateRequired", "twoStepRequired", "twoStepStepUpRequired",
   ],
 });

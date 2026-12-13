@@ -20,9 +20,8 @@ vi.mock("@/lib/hooks/useCurrentUser", () => ({
 const meta = { requestId: "req_test" };
 const befores: (string | null)[] = [];
 
-const seat = (userId: number, name: string, extra: Record<string, unknown> = {}) => ({
-  userId,
-  name,
+const seat = (n: number, extra: Record<string, unknown> = {}) => ({
+  seat: n,
   state: "left",
   joinedAt: "2026-12-02T10:00:01.000Z",
   leftAt: "2026-12-02T10:04:06.000Z",
@@ -42,7 +41,7 @@ const first = {
   answeredAt: "2026-12-02T10:00:01.000Z",
   endedAt: "2026-12-02T10:04:06.000Z",
   participants: [
-    seat(1, "Anna Holm", {
+    seat(1, {
       stats: {
         rttMsP50: 40,
         rttMsP95: 92.34,
@@ -61,7 +60,7 @@ const first = {
       feedback: { rating: "bad", reasons: ["audio", "dropped"], comment: "Lyden forsvandt" },
       feedbackAt: "2026-12-02T10:05:00.000Z",
     }),
-    seat(2, "Bo Berg"),
+    seat(2),
   ],
 };
 const second = { ...first, id: 222, kind: "group", media: "audio", endReason: "missed", answeredAt: null, participants: [] };
@@ -105,7 +104,8 @@ describe("AdminCallsPage", () => {
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
 
-    expect(screen.getByText("Anna Holm")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Deltager 1" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Deltager 2" })).toBeTruthy();
     expect(screen.getByText("40 ms / 92.3 ms")).toBeTruthy();
     expect(screen.getByText("Dårligt")).toBeTruthy();
     expect(screen.getByText("(audio, dropped)")).toBeTruthy();

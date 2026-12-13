@@ -19,7 +19,7 @@ import { VerifiedBadge } from "./MitidBadge";
 import { NameConfirmedPill } from "./NameBadge";
 import { SignInToSee } from "./SignInToSee";
 import { retryUnlessRefused } from "@/lib/hooks/queryRetry";
-import { useGrouplessEventId } from "@/lib/hooks/useGrouplessEvent";
+import { useHiddenGroup } from "@/lib/hooks/useGrouplessEvent";
 import { PROFILE_COVER_ASPECT_CLASS } from "@/lib/coverAspect";
 import { formatMonthYear } from "@/lib/dates";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -170,8 +170,8 @@ export function ProfileHoverCardPanel({
   onMissing?: (userId: number) => void;
 }) {
   const locale = useLocale();
-  // A groupless event's discussion (OSO-1643): its host group is nobody's context.
-  const categoryId = useGrouplessEventId() == null ? categoryIdProp : undefined;
+  // A groupless event's discussion (OSO-1643) or a Nyt post (OSO-2326): a hidden group is nobody's context.
+  const categoryId = useHiddenGroup() ? undefined : categoryIdProp;
   const t = useT(m);
   // Prefixed `["v1", "user", id]` so the profile PAGE's invalidation of that
   // key also refreshes any card open for the same person.

@@ -9,7 +9,10 @@ name: "Store screenshot — Udseende with the language choice"
     text: "Open"
     optional: true
 - assertVisible: "Lys.*"
-# The section heading may be drawn in capitals.
-- assertVisible: "(?i)sprog · language"
+# The section heading may be drawn in capitals; it is below Tema, Tekststørrelse and the switches.
+- scrollUntilVisible:
+    element: "(?i)sprog · language"
+    direction: DOWN
+    centerElement: true
 - waitForAnimationToEnd
 - takeScreenshot: 07-language

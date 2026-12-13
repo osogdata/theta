@@ -5,6 +5,8 @@ import { GroupSummarySchema } from "./groups.ts";
 import { AttachmentSchema, ATTACHMENT_KINDS, attachmentAltText, PostCardSchema } from "./posts.ts";
 import { AvatarSchema, UserSummarySchema } from "./user.ts";
 import { IllegalContentCategorySchema } from "./content-reports.ts";
+import { t } from "../lib/i18n.ts";
+import conversationMessages from "../messages/conversations.ts";
 
 /**
  * Direct messages on the wire — spec §2.10.
@@ -659,6 +661,15 @@ export const MessageReactionsSchema = z
 
 export const MAX_CONVERSATION_NAME_LENGTH = 80;
 
+/**
+ * The longest message, in characters (OSO-2331): every one is rendered and
+ * sealed when it is sent. A fifth of a post's `MAX_POST_BODY`, and still far
+ * beyond any message written by hand.
+ */
+export const MAX_MESSAGE_BODY = 20_000;
+const messageBody = () =>
+  z.string().max(MAX_MESSAGE_BODY, { error: () => t(conversationMessages).bodyTooLong(MAX_MESSAGE_BODY) });
+
 export const CreateConversationBodySchema = z
   .strictObject({
     /**
@@ -672,7 +683,7 @@ export const CreateConversationBodySchema = z
      * and nobody else (both below); then nothing is written and nobody is
      * pushed.
      */
-    bodyMarkdown: z.string().optional(),
+    bodyMarkdown: messageBody().optional(),
     /**
      * OSO-1713: START A GROUP CONVERSATION, called this. It is a group from
      * the start (`isGroup`), whoever is in it, and it is the one shape that
@@ -697,7 +708,7 @@ export const CreateConversationBodySchema = z
 
 export const CreateMessageBodySchema = z
   .strictObject({
-    bodyMarkdown: z.string(),
+    bodyMarkdown: messageBody(),
     /**
      * AN UNRESOLVABLE TARGET IS DROPPED, NOT REJECTED. The message is still a
      * message, and the client already renders a missing parent from
@@ -757,7 +768,7 @@ export const CreateMessageBodySchema = z
  */
 export const UpdateMessageBodySchema = z
   .strictObject({
-    bodyMarkdown: z.string(),
+    bodyMarkdown: messageBody(),
   })
   .meta({ id: "UpdateMessage" });
 

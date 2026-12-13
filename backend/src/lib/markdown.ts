@@ -4,7 +4,8 @@ import type StateInline from "markdown-it/lib/rules_inline/state_inline.mjs";
 import type Token from "markdown-it/lib/token.mjs";
 import sanitizeHtml from "sanitize-html";
 
-import { blocksToMarkup, toBlocks, type Block } from "./body-blocks.ts";
+import { altText, blocksToMarkup, toBlocks, type Block } from "./body-blocks.ts";
+import { imageAsLink, isOwnImageSrc } from "./own-images.ts";
 import { displayName } from "../modules/users/display-name.ts";
 
 /**
@@ -100,6 +101,11 @@ export interface RenderOptions {
    * regular member gets no chip and, downstream, no fan-out.
    */
   mentionsEveryone?: boolean;
+  /**
+   * A picture that is not ours becomes its words, never a link (OSO-2213):
+   * a poll option is drawn inside a button, which cannot hold one.
+   */
+  imagesAsWords?: boolean;
 }
 
 /**
@@ -402,6 +408,8 @@ interface RenderEnv {
   thetaBotAddressLength?: number;
   /** `RenderOptions.mentionsEveryone` — the caller authorized `@[alle]`. */
   thetaMentionsEveryone?: boolean;
+  /** `RenderOptions.imagesAsWords`. */
+  thetaImagesAsWords?: boolean;
 }
 
 /**
@@ -486,6 +494,48 @@ function stripUploadTokens(children: Token[]): Token[] {
 }
 
 /**
+ * PICTURES ONLY FROM THETA'S OWN MEDIA (OSO-2213) — the write-time half; the
+ * rule and the read-time half are in ./own-images.ts. A TOKEN REWRITE, so
+ * `body_html` and `body_blocks` get it from the same parse: an image that is
+ * not ours becomes a link to its address reading its alt text, or, inside a
+ * link (an anchor cannot hold one) or under `imagesAsWords`, just its words.
+ */
+const ownImagesOnlyPlugin: PluginSimple = (md) => {
+  md.core.ruler.push("theta_own_images_only", (state) => {
+    const words = !!(state.env as RenderEnv | undefined)?.thetaImagesAsWords;
+    for (const block of state.tokens) {
+      if (block.type !== "inline" || !block.children) continue;
+      const out: Token[] = [];
+      let linkDepth = 0;
+      for (const token of block.children) {
+        if (token.type === "link_open") linkDepth++;
+        if (token.type === "link_close") linkDepth--;
+        const src = token.attrGet("src") ?? "";
+        // An emoji's `src` is `customEmojiMap`'s, never the author's.
+        if (token.type !== "image" || token.attrGet("class") === "theta-emoji" || isOwnImageSrc(src)) {
+          out.push(token);
+          continue;
+        }
+        const node = imageAsLink(src, altText(token.children), linkDepth > 0 || words);
+        if (!node) continue;
+        const text = new state.Token("text", "", 0);
+        if (node.type !== "link") {
+          text.content = (node as { text: string }).text;
+          out.push(text);
+          continue;
+        }
+        text.content = (node.content[0] as { text: string }).text;
+        const open = new state.Token("link_open", "a", 1);
+        open.attrSet("href", node.href);
+        out.push(open, text, new state.Token("link_close", "a", -1));
+      }
+      block.children = out;
+    }
+    return true;
+  });
+};
+
+/**
  * The top-level domains a BARE domain or email is auto-linked for.
  *
  * linkify-it needs an allowlist here or it turns "etc." and "report.pdf" into
@@ -529,7 +579,8 @@ const md = new MarkdownIt("default", {
   .use(insPlugin)
   .use(customEmojiPlugin)
   .use(botAddressPlugin)
-  .use(dropUploadRefsPlugin);
+  .use(dropUploadRefsPlugin)
+  .use(ownImagesOnlyPlugin);
 
 md.linkify.tlds(LINKIFY_TLDS, false);
 
@@ -648,6 +699,7 @@ export function renderBody(raw: string, options: RenderOptions = {}): RenderedBo
   if (options.customEmoji) env.thetaCustomEmoji = options.customEmoji;
   if (options.botAddressLength) env.thetaBotAddressLength = options.botAddressLength;
   if (options.mentionsEveryone) env.thetaMentionsEveryone = true;
+  if (options.imagesAsWords) env.thetaImagesAsWords = true;
   const tokens = md.parse(raw ?? "", env);
   return {
     bodyHtml: sanitizeHtml(md.renderer.render(tokens, md.options, env), SANITIZE).trim(),

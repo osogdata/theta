@@ -103,5 +103,5 @@ export function goToNamePicker() {
 
 export const NAME_SETTINGS_PATH = "/indstillinger/verificering";
 
-/** "Vis bekræftet navn": MitID for the name, and back to the settings after. */
+/** "Verificér dig med navn": MitID for the name, and back to the settings after. */
 export const NAME_MITID_HREF = `/verificer?formaal=${NAME_PURPOSE}&return=${encodeURIComponent(NAME_SETTINGS_PATH)}`;

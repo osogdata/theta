@@ -223,6 +223,9 @@ export async function notifyPostCreated(
 ): Promise<void> {
   const post = await producersRepo.postNotificationContext(ctx, input.postId);
   if (!post || post.groupId == null) return;
+  // OSO-2326: a Nyt post is announced by its publisher, at its time, to the
+  // members who asked (`theta-news-publish.ts`), never to a group.
+  if (post.inThetaNews) return;
   const actor = actorFacts(
     await producersRepo.actorRef(ctx, input.actorId),
     input.actorId,
@@ -348,6 +351,10 @@ export async function notifyCommentCreated(
 
   const actorRow = await producersRepo.actorRef(ctx, input.actorId);
   const actor = actorFacts(actorRow, input.actorId, post.isAnonymous);
+  if (post.inThetaNews) {
+    await notifyThetaNewsReply(ctx, post, actor);
+    return;
+  }
 
   const base = postNotificationData(post, actor);
   const audience = await audienceGroups(ctx, post);
@@ -523,6 +530,33 @@ export async function notifyCommentCreated(
  * (2026-10-07) — and a person's own setting in EACH of their groups counts,
  * so they hear about it when any one of those settings says yes.
  */
+/**
+ * A COMMENT UNDER A "NYHEDER FRA THETA" POST (OSO-2326). Its group has no
+ * members to fan out to, so of the four kinds above only one is left: the
+ * person whose COMMENT was answered hears about it (D14), with no membership
+ * asked — any member may comment there. The post's author is not told of each
+ * comment on it (D14: tens of thousands of readers), and nobody gets the
+ * group-wide or co-comment rows.
+ *
+ * NEVER MAILED (D17, `pushOnly`), and filed under no group: the row's address
+ * is the blog's (`theta_news` in `data`, `render.ts#postPage`).
+ */
+async function notifyThetaNewsReply(ctx: DataContext, post: PostContext, actor: Actor): Promise<void> {
+  if (post.parentPostId == null || post.parentPostId === post.rootPostId || post.rootWithdrawn) return;
+  const [replyTo] = others(actor, [post.parentAuthorId]);
+  if (replyTo == null) return;
+  await notify(ctx, {
+    userId: replyTo,
+    notificationType: NOTIFICATION_TYPES.reply,
+    actorId: actor.visibleId,
+    groupId: null,
+    rootPostId: post.rootPostId,
+    postId: post.postId,
+    pushOnly: true,
+    data: { ...postNotificationData(post, actor), is_reply_to_comment: true, theta_news: true },
+  });
+}
+
 interface AudienceGroups {
   groupIds: number[];
   /** Event posts only: the active members of those groups. */
@@ -925,6 +959,9 @@ export async function notifyReaction(
     input.actorId,
     false,
   );
+  // OSO-2326 (D14): a Nyt post's author is not told of each reaction to it;
+  // a reaction to a COMMENT under one is told to its author as anywhere.
+  if (post.inThetaNews && post.postId === post.rootPostId) return;
   const [recipient] = others(actor, [post.authorId]);
   if (recipient == null) return;
 
@@ -949,7 +986,10 @@ export async function notifyReaction(
     userId: recipient,
     actorId: actor.visibleId,
     notificationType: NOTIFICATION_TYPES.reaction,
-    groupId: post.groupId,
+    // OSO-2326: a Nyt comment's reaction is filed under no group and never
+    // mailed (D17); its address is the blog's (`theta_news`).
+    groupId: post.inThetaNews ? null : post.groupId,
+    ...(post.inThetaNews ? { pushOnly: true } : {}),
     rootPostId: post.rootPostId,
     // The PRE-EXISTING post, which is why reactions group by it — see
     // GROUPABLE_BY_POST_TYPES and OSO-382.
@@ -961,6 +1001,7 @@ export async function notifyReaction(
       excerpt: excerpt(post.bodyRaw, EXCERPT_LENGTH),
       // The push's heading (OSO-1177, `activity-push.ts`); the sentence does not name it.
       ...(post.groupName ? { group: post.groupName } : {}),
+      ...(post.inThetaNews ? { theta_news: true } : {}),
     },
   });
 }
@@ -2156,17 +2197,25 @@ export async function notifyPostRejected(
     actorId: number;
   },
 ): Promise<void> {
-  const group = await producersRepo.groupRef(ctx, input.groupId);
-  if (!group) return;
   const post = await producersRepo.postNotificationContext(ctx, input.postId);
   if (!post || post.authorId == null) return;
   if (post.authorId === input.actorId) return;
+  /**
+   * OSO-2326: a Nyt comment removed by Theta's staff (D5). Its group is
+   * hidden from every reader, staff included, so `groupRef` finds nothing:
+   * the row is filed under no group and links to the post on the blog
+   * (`theta_news` in `data`, `render.ts`).
+   */
+  const group = post.inThetaNews ? null : await producersRepo.groupRef(ctx, input.groupId);
+  if (!group && !post.inThetaNews) return;
 
   await notify(ctx, {
     userId: post.authorId,
     actorId: null,
     notificationType: NOTIFICATION_TYPES.postRejected,
-    groupId: group.id,
+    groupId: group?.id ?? null,
+    // D17: nothing about a Nyt post is mailed.
+    ...(post.inThetaNews ? { pushOnly: true } : {}),
     rootPostId: post.rootPostId,
     postId: post.postId,
     data: {
@@ -2177,7 +2226,7 @@ export async function notifyPostRejected(
         ? { rule_position: input.rule.position, rule_title: input.rule.title }
         : {}),
       removal: input.removal,
-      group: group.name,
+      ...(group ? { group: group.name } : { theta_news: true }),
     },
   });
 }

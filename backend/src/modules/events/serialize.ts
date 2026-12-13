@@ -10,6 +10,7 @@ import type {
   SignupGroupRow,
 } from "../../data/events.ts";
 import { joinNeedsApproval } from "../groups/access.ts";
+import { ownImagesBlocks, ownImagesHtml } from "../../lib/own-images.ts";
 import { mediaUrlV1VariantOrNull } from "../media/sign-url.ts";
 import { COVER_VARIANT, SQUARE_VARIANT, SQUARE_VARIANT_2X } from "../media/variants.ts";
 import { publicTierSet } from "../media/tier.ts";
@@ -129,9 +130,13 @@ export function serializeEvent(
     id: row.id,
     title: row.title,
     description: row.description,
-    descriptionHtml: row.descriptionHtml,
-    descriptionBlocks: row.descriptionBlocks,
-    faq: row.faq,
+    descriptionHtml: ownImagesHtml(row.descriptionHtml),
+    descriptionBlocks: ownImagesBlocks(row.descriptionBlocks),
+    faq: row.faq.map((item) => ({
+      ...item,
+      answerHtml: ownImagesHtml(item.answerHtml),
+      answerBlocks: ownImagesBlocks(item.answerBlocks) ?? [],
+    })),
     location: row.location,
     locationUrl: row.locationUrl,
     point: row.locationLat != null && row.locationLng != null ? { lat: row.locationLat, lng: row.locationLng } : null,

@@ -1,3 +1,4 @@
+import { runThetaNewsPublishJob } from "./theta-news-publish.ts";
 import { config } from "../../config.ts";
 import { reportError } from "../../sentry.ts";
 import { runCompleteHeldJob } from "./held-sweep.ts";
@@ -25,6 +26,7 @@ import {
   moderationRepo,
   notificationsRepo,
   sessionsRepo,
+  twoStepRepo,
   uploadsRepo,
   verificationsRepo,
 } from "../../data/index.ts";
@@ -1860,9 +1862,11 @@ export async function runExpireTempBansJob(
 }
 
 /**
- * `theta.feedback-linear-sync`, every 15 minutes: the admin's sync, over
- * every open linked row, on the BYPASSRLS connection. Nothing to do on a
- * deployment without a Linear key.
+ * `theta.feedback-linear-sync`, hourly: the admin's sync, over every open
+ * linked row, on the BYPASSRLS connection. Nothing to do on a deployment
+ * without a Linear key. Pages of 1000 rows, because Linear is asked once per
+ * page per 100 distinct issues (`issueStates`): on prod in 2026-12, 4,499
+ * rows on 543 issues made about ten requests a run.
  */
 export async function runFeedbackLinearSyncJob(): Promise<{ checked: number; moved: number; skipped: number }> {
   const client = currentLinearClient();
@@ -1872,7 +1876,7 @@ export async function runFeedbackLinearSyncJob(): Promise<{ checked: number; mov
   let afterId: number | null = null;
   for (;;) {
     const page = await notificationsRepo.withSystemData((ctx) =>
-      discoveryRepo.feedbacksAwaitingLinearSyncPage(ctx, { limit: 100, afterId }),
+      discoveryRepo.feedbacksAwaitingLinearSyncPage(ctx, { limit: 1000, afterId }),
     );
     const result = await syncLinearStates({
       candidates: page.rows,
@@ -2160,6 +2164,9 @@ export async function runRepairUnpublishedJob(): Promise<{ published: number }> 
  */
 const LOGIN_DATA_RETENTION_DAYS = 30;
 
+/** `security_events` (OSO-2223, spec D10): who changed an account's two-step, and staff acts on it. */
+const SECURITY_EVENT_RETENTION_DAYS = 365;
+
 /**
  * How long a report keeps its copy of what it reported (OSO-699) — the
  * flag's copy of a post, and a DM report's frozen messages. Measured from
@@ -2251,8 +2258,10 @@ export async function runPurgeExpiredDataJob(
   eventInvitees: number;
   botTraces: number;
   emailBatches: number;
+  securityEvents: number;
   mitidBindings: number;
   carriedBans: number;
+  twoStepChallenges: number;
 }> {
   const inviteeCutoff = new Date(now.getTime() - EVENT_INVITEE_RETENTION_DAYS * 86_400_000);
   const cutoff = new Date(now.getTime() - LOGIN_DATA_RETENTION_DAYS * 86_400_000);
@@ -2326,6 +2335,14 @@ export async function runPurgeExpiredDataJob(
         batchSize,
       ),
     ),
+    // OSO-2223 (D10): the security log is kept a year.
+    securityEvents: await drain((ctx) =>
+      twoStepRepo.deleteOldSecurityEventsForJob(
+        ctx,
+        new Date(now.getTime() - SECURITY_EVENT_RETENTION_DAYS * 86_400_000),
+        batchSize,
+      ),
+    ),
     // drizzle/0196, 0201: a MitID identity unbound 30 days ago is forgotten, and may verify a new account.
     mitidBindings: await drain((ctx) =>
       supportActionsRepo.deleteUnboundMitidBindingsForJob(
@@ -2337,6 +2354,10 @@ export async function runPurgeExpiredDataJob(
     // drizzle/0202: a timed group ban kept past its account's own deletion ends.
     carriedBans: await drain((ctx) =>
       bannedIdentitiesRepo.deleteEndedCarriedBansForJob(ctx, now, batchSize),
+    ),
+    // OSO-2224: WebAuthn challenges nobody answered within their 5 minutes.
+    twoStepChallenges: await drain((ctx) =>
+      twoStepRepo.deleteExpiredChallengesForJob(ctx, now, batchSize),
     ),
   };
 
@@ -2476,8 +2497,9 @@ export const SCHEDULES: { queue: QueueName; cron: string }[] = [
   { queue: QUEUES.eventReminder, cron: "*/15 * * * *" },
   { queue: QUEUES.expireTempBans, cron: "5 * * * *" },
   // So a fix done in Linear shows up in "Fikset – mangler svar" without
-  // anybody pressing "Synkronisér".
-  { queue: QUEUES.feedbackLinearSync, cron: "*/15 * * * *" },
+  // anybody pressing "Synkronisér". Hourly, not every 15 minutes: the
+  // 15-minute pass read one issue per request and hit Linear's rate limit.
+  { queue: QUEUES.feedbackLinearSync, cron: "7 * * * *" },
   { queue: QUEUES.memberSnapshot, cron: "30 3 1 * *" },
   /**
    * 00:05 for the day just ended, so its content counts are complete. The
@@ -2528,6 +2550,9 @@ export const SCHEDULES: { queue: QueueName; cron: string }[] = [
   // Monday to Friday at 08:30, in THETA_LOCAL_TIME_ZONE like every schedule
   // here: what came in since the last one, in one mail.
   { queue: QUEUES.operatorDigest, cron: "30 8 * * 1-5" },
+  // OSO-2326: a scheduled post goes out within a minute of its time. A tick
+  // with nothing due is one indexed query (`theta_news_posts_unpushed_idx`).
+  { queue: QUEUES.thetaNewsPublish, cron: "* * * * *" },
 ];
 
 /** The handler for each queue, by name. Exported so a test can drive them. */
@@ -2545,6 +2570,7 @@ export const HANDLERS: Record<
   [QUEUES.mail]: (data) => runMailJob(data),
   [QUEUES.digest]: () => runDigestJob(),
   [QUEUES.eventReminder]: () => runEventReminderJob(),
+  [QUEUES.thetaNewsPublish]: () => runThetaNewsPublishJob(),
   [QUEUES.expireTempBans]: () => runExpireTempBansJob(),
   [QUEUES.feedbackLinearSync]: () => runFeedbackLinearSyncJob(),
   [QUEUES.memberSnapshot]: () => runMemberSnapshotJob(),

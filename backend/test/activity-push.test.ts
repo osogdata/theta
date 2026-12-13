@@ -346,6 +346,8 @@ describe("covers", () => {
       eventPost: "event",
       // drizzle/0194: bell only, never pushed.
       groupChatOptIn: null,
+      // OSO-2326: from Theta, no group, no cover.
+      thetaNews: null,
     });
   });
 

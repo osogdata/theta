@@ -46,7 +46,7 @@ function startingPick(words: string[], current: { firstName?: string | null; las
 /**
  * "BEKRÆFTET NAVN" in Indstillinger › Verificering (tier 2), for a verified
  * person only:
- *  - off, verified with MitID: "Vis bekræftet navn" runs MitID for the name
+ *  - off, verified with MitID: "Verificér dig med navn" runs MitID for the name
  *    (`/verificer?formaal=navn`), which comes back with an offer of the name's
  *    words, and the picker;
  *  - off, verified by Theta: Theta confirms the name from an ID, so text only;

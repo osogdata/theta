@@ -251,6 +251,16 @@ export const NOTIFICATION_TYPES = {
    * the group's chat tab, where they can join again.
    */
   groupChatOptIn: 1039,
+  /**
+   * "NYHEDER FRA THETA" (OSO-2326): a post on the team's miniblog came out.
+   * Written once per post, at its publish time, by the publisher job
+   * (`theta-news-publish.ts`) to every member who said yes to it (D10), and
+   * to nobody else. Shown under Theta's name and logo, the headline as its
+   * text, linking to `/om/nyheder/{id}` (D11). Push and a bell row, NEVER
+   * mailed; no actor, no group, no root post. Its own preference category
+   * (`thetaNews`), so the `activity` switch does not govern it.
+   */
+  thetaNews: 1040,
 } as const satisfies Record<string, number>;
 
 /** The name a `thetaMessage` is shown under, in every language. */
@@ -360,6 +370,7 @@ export const WIRE_NAMES: Record<NotificationTypeName, string> = {
   contentReportResolved: "content_report_resolved",
   thetaMessage: "theta_message",
   groupChatOptIn: "group_chat_opt_in",
+  thetaNews: "theta_news",
 };
 
 /**
@@ -489,6 +500,8 @@ export const BELL_TYPES: readonly NotificationTypeName[] = [
   "contentReportResolved",
   // drizzle/0194: written only by the one-time trim, never pushed: the bell is its one surface.
   "groupChatOptIn",
+  // OSO-2326 (D11): the bell row that pairs with the push.
+  "thetaNews",
   // OSO-991: pushed, so findable again. Sign-ups collapse by event
   // (GROUPABLE_BY_EVENT_TYPES).
   ...RSVP_FOLLOWING_EVENT_TYPES,
@@ -695,7 +708,12 @@ export type PreferenceGroup =
   | "messages"
   | "posts"
   /** "<name> kom på Theta via dit link" (OSO-454): the spec asks for its own switch. */
-  | "invites";
+  | "invites"
+  /**
+   * "Nyheder fra Theta" (OSO-2326): opt-in, push and bell on one answer, never
+   * mailed. Its own so `activity` does not govern it (D10/D11).
+   */
+  | "thetaNews";
 
 export const PREFERENCE_GROUP: Partial<
   Record<NotificationTypeName, PreferenceGroup>
@@ -769,6 +787,7 @@ export const PREFERENCE_GROUP: Partial<
   inviteeJoined: "invites",
   appNotification: "activity",
   thetaMessage: "activity",
+  thetaNews: "thetaNews",
 };
 
 /**
@@ -952,7 +971,15 @@ const MUTE_CATEGORY_WITHHELD: ReadonlySet<number> = new Set([
   NOTIFICATION_TYPES.eventAttendanceRequested,
 ]);
 
-export function muteCategoryFor(notificationType: number): Exclude<PreferenceGroup, "moderation"> | null {
+/**
+ * NOR "Nyheder fra Theta" (OSO-2326): its one switch is `/me/theta-news`, with
+ * no e-mail column for the menu's three channels to write.
+ */
+export function muteCategoryFor(
+  notificationType: number,
+): Exclude<PreferenceGroup, "moderation" | "thetaNews"> | null {
   const group = preferenceGroupFor(notificationType);
-  return group == null || group === "moderation" || MUTE_CATEGORY_WITHHELD.has(notificationType) ? null : group;
+  return group == null || group === "moderation" || group === "thetaNews" || MUTE_CATEGORY_WITHHELD.has(notificationType)
+    ? null
+    : group;
 }

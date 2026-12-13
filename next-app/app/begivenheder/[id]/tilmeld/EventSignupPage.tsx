@@ -336,6 +336,7 @@ function SignupBar({ shown, title, when, onClick }: { shown: boolean; title: str
   return (
     <div
       inert={!shown}
+      data-bottom-bar={shown || undefined}
       className={cn(
         "fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur",
         "pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 px-4",

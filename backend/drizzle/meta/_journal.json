@@ -1438,10 +1438,52 @@
       "breakpoints": true
     },
     {
+      "idx": 205,
+      "version": "7",
+      "when": 1797073065780,
+      "tag": "0205_hidden_from_feed",
+      "breakpoints": true
+    },
+    {
       "idx": 206,
       "version": "7",
-      "when": 1796817952674,
-      "tag": "0206_bookmarks_rls",
+      "when": 1797073125780,
+      "tag": "0206_two_step",
+      "breakpoints": true
+    },
+    {
+      "idx": 207,
+      "version": "7",
+      "when": 1797073185780,
+      "tag": "0207_two_step_admin_reset",
+      "breakpoints": true
+    },
+    {
+      "idx": 208,
+      "version": "7",
+      "when": 1797073245780,
+      "tag": "0208_two_step_setup",
+      "breakpoints": true
+    },
+    {
+      "idx": 209,
+      "version": "7",
+      "when": 1797086220000,
+      "tag": "0209_theta_news",
+      "breakpoints": true
+    },
+    {
+      "idx": 210,
+      "version": "7",
+      "when": 1797086280000,
+      "tag": "0210_delete_feedback_with_account",
+      "breakpoints": true
+    },
+    {
+      "idx": 211,
+      "version": "7",
+      "when": 1797087280000,
+      "tag": "0211_bookmarks_rls",
       "breakpoints": true
     }
   ]

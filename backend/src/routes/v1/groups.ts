@@ -110,11 +110,24 @@ export const LISTED_GROUPS_PER_DAY = 10;
 export const HIDDEN_GROUPS_PER_DAY = 50;
 
 /**
+ * Whether a group shows in the lists outsiders read (Udforsk, search): not
+ * Skjult, and top-level or an `open` sub-group. A members-only sub-group is
+ * seen only by the parent's members (0136), so it counts as hidden. The SQL
+ * twin is in `groupsRepo.countGroupsCreatedSince`.
+ */
+function isListed(privacy: Privacy, parentId: number | null, audience: GroupAudience | null | undefined): boolean {
+  return privacy !== "secret_group" && (parentId == null || audience === "open");
+}
+
+/**
  * NEW GROUPS A DAY (2026-12-07): one account made 118 public groups in an
  * hour, named after parties, the royal house and companies, the night Theta
  * was in the news. What hurts is the lists, so the tight cap is on groups they
- * show (public and private, sub-groups too): `LISTED_GROUPS_PER_DAY`. Skjulte
- * groups are only seen by their members: `HIDDEN_GROUPS_PER_DAY`. Refuses with
+ * show (`isListed`: public and private, open sub-groups too):
+ * `LISTED_GROUPS_PER_DAY`. Skjulte groups and members-only sub-groups are
+ * only seen by members: `HIDDEN_GROUPS_PER_DAY`. 2026-12-10: a members-only
+ * sub-group counted as listed, and an organisation setting up its local
+ * branches under one parent was stopped after nine. Refuses with
  * `429 rateLimited` when `newListed`/`newHidden` more would cross a cap.
  *
  * Takes the member's own advisory lock first, so parallel requests are
@@ -1221,12 +1234,6 @@ export async function groupCatalogueRoutes(app: FastifyInstance): Promise<void> 
       const created = await request.data(async (ctx) => {
         const make = async (): Promise<Group> => {
           await refuseReviewAccount(ctx, user.id);
-          // The caps (`refuseOverGroupCaps`); the sub-groups made here count, each by its own privacy.
-          {
-            const asked = [body.privacyLevel ?? "public_group", ...(body.subGroups ?? []).map((sg) => sg.privacyLevel)];
-            const newHidden = asked.filter((p) => p === "secret_group").length;
-            await refuseOverGroupCaps(ctx, user, asked.length - newHidden, newHidden);
-          }
           const privacy: Privacy = body.privacyLevel ?? "public_group";
           let parentId: number | null = null;
           let audience: GroupAudience | undefined;
@@ -1269,6 +1276,16 @@ export async function groupCatalogueRoutes(app: FastifyInstance): Promise<void> 
             audience = body.audience ?? "members_only";
           }
           if (body.subGroups?.length && newDepth >= MAX_GROUP_DEPTH) throw groupTooDeep("subGroups");
+          // The caps (`refuseOverGroupCaps`), once the parent is known; the
+          // sub-groups made here count too, each by its own privacy and audience.
+          {
+            const listed = [
+              isListed(privacy, parentId, audience),
+              ...(body.subGroups ?? []).map((sg) => isListed(sg.privacyLevel, 0, sg.audience ?? "members_only")),
+            ];
+            const newListed = listed.filter(Boolean).length;
+            await refuseOverGroupCaps(ctx, user, newListed, listed.length - newListed);
+          }
 
           /**
            * A non-public group ALWAYS requires approval. Without it "private"
@@ -1500,9 +1517,13 @@ export async function groupCatalogueRoutes(app: FastifyInstance): Promise<void> 
          * kept precisely because the column still exists.
          */
         const newPrivacy = patch.privacyLevel ?? access.privacyLevel;
-        // A Skjult group made public or private enters the lists: the listed cap
-        // applies, or 50 Skjulte groups flipped one by one would get round it.
-        if (access.privacyLevel === "secret_group" && newPrivacy !== "secret_group") {
+        // A hidden group that enters the lists (Skjult made public or private,
+        // members-only made open): the listed cap applies, or 50 hidden groups
+        // flipped one by one would get round it.
+        if (
+          !isListed(access.privacyLevel, access.parentId, access.audience) &&
+          isListed(newPrivacy, access.parentId, patch.audience ?? access.audience)
+        ) {
           await refuseOverGroupCaps(ctx, user, 1, 0);
         }
         if (newPrivacy !== "public_group") {

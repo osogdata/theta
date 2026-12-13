@@ -1,4 +1,3 @@
-import { createHmac } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { hashPassword } from "../../auth/password.ts";
@@ -19,7 +18,7 @@ import { AUTHENTICATED, defineRoute, PUBLIC } from "../../http/define-route.ts";
 import { ok } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
 import { requireMitidConfig } from "../../modules/auth/env.ts";
-import { fetchJwks, verifyIdToken } from "../../modules/auth/jwt.ts";
+import { verifiedMitidToken } from "../../modules/auth/mitid-subject.ts";
 import {
   appAuthorizeUrl,
   appSwitchPlatform,
@@ -716,10 +715,12 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       // 422 `integrationNotConfigured`, reported — never a silent 501. OSO-567;
       // see `requireMitidConfig`.
       const cfg = requireMitidConfig(request.id);
+      const attempt = chargeAuthAttempt(request, "mitidAppFlow", String(viewer.id));
 
       const { verifiedAt, nameOffer } = await verifyAndBind(request, viewer.id, cfg, request.body.idToken, {
         withName: request.body.withName === true,
       });
+      attempt.succeeded();
       return ok({ verifiedAt, completed: await afterVerified(request, viewer.id), nameOffer });
     },
   });
@@ -821,7 +822,10 @@ export async function registrationRoutes(app: FastifyInstance): Promise<void> {
       const viewer = request.optionalUser();
       if (!viewer) throw new Problem("unauthenticated");
       const cfg = requireMitidConfig(request.id);
-      return ok(await verifiedNameOffer(request, viewer.id, cfg, request.body.idToken));
+      const attempt = chargeAuthAttempt(request, "mitidAppFlow", String(viewer.id));
+      const offer = await verifiedNameOffer(request, viewer.id, cfg, request.body.idToken);
+      attempt.succeeded();
+      return ok(offer);
     },
   });
 
@@ -1165,9 +1169,10 @@ async function appFlowIdToken(
 
 /**
  * THE TOKEN'S CHECKS, shared by binding an identity and by turning on a
- * confirmed name: signature, issuer, audience, expiry and nonce, a subject,
- * and 18 or older. Resolves to the identity's hash and the claims (the
- * confirmed name reads `name` from them).
+ * confirmed name: the shared MitID checks (`verifiedMitidToken`: signature,
+ * issuer, audience, expiry, nonce, level of assurance, a subject), and 18 or
+ * older. Resolves to the identity's hash and the claims (the confirmed name
+ * reads `name` from them).
  */
 async function verifyMitidToken(
   request: FastifyRequest,
@@ -1175,46 +1180,12 @@ async function verifyMitidToken(
   idToken: string,
   nonce?: string,
 ): Promise<{ cprHash: string; claims: Record<string, unknown> }> {
-  const jwks = await fetchJwks(cfg.domain);
-  // Idura's keys unreachable is an upstream fault, not the member's token.
-  if (!jwks) {
-    reportError(new Error("MitID JWKS could not be fetched"), {
-      requestId: request.id,
-      where: "mitid-jwks",
-    });
-  }
-  const claims = jwks
-    ? await verifyIdToken(idToken, {
-        jwks,
-        issuer: `https://${cfg.domain}`,
-        audience: cfg.clientId,
-      })
-    : null;
-  /**
-   * ONE refusal for every way a token can fail — bad signature, wrong
-   * issuer, wrong audience, expired, malformed, and a JWKS we could not
-   * fetch. `verifyIdToken` returns `null` rather than a reason for exactly
-   * this: telling a caller WHICH check failed is telling an attacker how
-   * to iterate. A `nonce` that is not the one this flow asked for is the same
-   * refusal: the app flow's nonce is what ties the token to THIS request.
-   */
-  if (!claims || (nonce !== undefined && claims.nonce !== nonce)) {
-    throw new Problem("validationFailed", {
-      message: t(authMessages).mitidUnverifiable,
-    });
-  }
-
-  const subject = typeof claims.sub === "string" ? claims.sub.trim() : "";
-  if (subject === "") {
-    throw new Problem("validationFailed", {
-      message: t(authMessages).mitidNoIdentity,
-    });
-  }
+  const { cprHash, claims } = await verifiedMitidToken(request, cfg, idToken, nonce);
 
   /**
    * 18 OR OLDER, from the token's `birthdate` (Idura sends it with `openid`).
    * Checked before anything is looked up or bound, so a refused person leaves
-   * no hash behind. Compared and forgotten: the
+   * nothing behind. Compared and forgotten: the
    * date is never stored or logged. A token without one is refused, not let
    * through: the rule is the point.
    */
@@ -1229,10 +1200,6 @@ async function verifyMitidToken(
   if (!adult) {
     throw new Problem("forbidden", { message: t(authMessages).mitidUnderage, expected: true });
   }
-
-  const cprHash = createHmac("sha256", cfg.cprHmacSecret)
-    .update(subject)
-    .digest("hex");
   return { cprHash, claims };
 }
 

@@ -697,26 +697,37 @@ describe("SiteHeader user menu", () => {
     feedback.available = false;
   });
 
-  it("puts the feedback bulb beside the bell at every width: a menu of Ofte stillede spørgsmål, then Giv feedback", () => {
+  it("puts Feedback in the header on a computer and floating on a phone, each a menu of Ofte stillede spørgsmål, then Giv feedback", () => {
     currentUser.value = ida;
     feedback.available = true;
     feedback.open.mockClear();
     render(<SiteHeader />);
 
-    const bulb = screen.getByRole("button", { name: "Feedback" });
-    expect(bulb.className).not.toContain("hidden lg:");
-    expect(bulb).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(bulb);
-    expect(bulb).toHaveAttribute("aria-expanded", "true");
-    const menu = document.getElementById("feedbackmenu")!;
-    expect(within(menu).queryByRole("heading")).toBeNull();
-    const rows = menu.querySelectorAll("a, button");
-    expect(rows[0].getAttribute("href")).toBe("/om/greatest-feedback");
-    expect(rows[0].textContent).toBe("Ofte stillede spørgsmål");
-    expect(rows[1].textContent).toBe("Giv feedback");
-    fireEvent.click(within(menu).getByRole("button", { name: "Giv feedback" }));
-    expect(feedback.open).toHaveBeenCalledTimes(1);
-    expect(document.getElementById("feedbackmenu")).toBeNull();
+    const [inHeader, floating] = screen.getAllByRole("button", { name: "Feedback" });
+    // First in the header's row, from a computer's width up …
+    expect(inHeader.closest("header")).not.toBeNull();
+    expect(inHeader.parentElement!.className).toContain("hidden lg:block");
+    // … and at the bottom right of a phone, out of the header (which slides
+    // away on scroll), giving way to a page's own bar at the bottom.
+    expect(floating.closest("header")).toBeNull();
+    expect(floating.parentElement!.className).toContain("lg:hidden");
+    expect(floating.parentElement!.className).toContain("fixed");
+    expect(floating.parentElement!.className).toContain("[body:has([data-bottom-bar])_&]:hidden");
+
+    for (const [bulb, id] of [[inHeader, "feedbackmenu"], [floating, "feedbackmenu-flydende"]] as const) {
+      expect(bulb).toHaveAttribute("aria-expanded", "false");
+      fireEvent.click(bulb);
+      expect(bulb).toHaveAttribute("aria-expanded", "true");
+      const menu = document.getElementById(id)!;
+      expect(within(menu).queryByRole("heading")).toBeNull();
+      const rows = menu.querySelectorAll("a, button");
+      expect(rows[0].getAttribute("href")).toBe("/om/greatest-feedback");
+      expect(rows[0].textContent).toBe("Ofte stillede spørgsmål");
+      expect(rows[1].textContent).toBe("Giv feedback");
+      fireEvent.click(within(menu).getByRole("button", { name: "Giv feedback" }));
+      expect(document.getElementById(id)).toBeNull();
+    }
+    expect(feedback.open).toHaveBeenCalledTimes(2);
     feedback.available = false;
   });
 

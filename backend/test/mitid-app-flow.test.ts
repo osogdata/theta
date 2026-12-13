@@ -51,7 +51,7 @@ const b64 = (value: unknown): string => Buffer.from(JSON.stringify(value)).toStr
 function signIdToken(claims: Record<string, unknown>): string {
   const now = Math.floor(Date.now() / 1000);
   const head = b64({ alg: "RS256", typ: "JWT", kid: KID });
-  const body = b64({ iss: `https://${DOMAIN}`, aud: CLIENT_ID, birthdate: "1980-01-01", exp: now + 300, iat: now, ...claims });
+  const body = b64({ iss: `https://${DOMAIN}`, aud: CLIENT_ID, authenticationtype: "urn:grn:authn:dk:mitid:substantial", birthdate: "1980-01-01", exp: now + 300, iat: now, ...claims });
   const signer = createSign("RSA-SHA256");
   signer.update(`${head}.${body}`);
   return `${head}.${body}.${signer.sign(privateKey).toString("base64url")}`;
@@ -63,6 +63,8 @@ interface Issued {
   nonce: string;
   sub: string;
   idNonce?: string;
+  /** More claims for the id token, or claims to replace. */
+  claims?: Record<string, unknown>;
 }
 const issued = new Map<string, Issued>();
 let tokenRequests: URLSearchParams[] = [];
@@ -95,7 +97,7 @@ beforeAll(async () => {
       if (!grant || createHash("sha256").update(verifier).digest("base64url") !== grant.challenge) {
         return Response.json({ error: "invalid_grant" }, { status: 400 });
       }
-      return Response.json({ id_token: signIdToken({ sub: grant.sub, nonce: grant.idNonce ?? grant.nonce }) });
+      return Response.json({ id_token: signIdToken({ sub: grant.sub, nonce: grant.idNonce ?? grant.nonce, ...grant.claims }) });
     }
     return new Response("not found", { status: 404 });
   }) as typeof fetch;
@@ -267,6 +269,30 @@ describe("POST /me/identity-verification/app-flow/complete", () => {
     expect(res.statusCode).toBe(422);
     expect(res.json().error.code).toBe("validationFailed");
     expect(await boundHash(id)).toBeNull();
+  });
+
+  /** OSO-2333: the authorize URL asks for substantial, but only the signed token is believed. */
+  it("binds only a token issued at substantial or high", async () => {
+    const attempt = async (claims: Record<string, unknown>) => {
+      const { id, cookie } = await member();
+      const { state, url } = await startFlow(cookie);
+      const res = await complete(cookie, { code: mitidIssuesCode(url, uniq("level-subject"), { claims }), state });
+      return { status: res.statusCode, bound: (await boundHash(id)) !== null };
+    };
+
+    expect(await attempt({ authenticationtype: "urn:grn:authn:dk:mitid:low" })).toEqual({ status: 422, bound: false });
+    expect(await attempt({ authenticationtype: undefined })).toEqual({ status: 422, bound: false });
+    expect(await attempt({ acr: "urn:grn:authn:dk:mitid:low" })).toEqual({ status: 422, bound: false });
+    expect(reported).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining("level Theta does not accept") }),
+      expect.objectContaining({ where: "mitid-level" }),
+    );
+    expect(await attempt({ authenticationtype: "urn:grn:authn:dk:mitid:substantial" })).toEqual({ status: 201, bound: true });
+    expect(await attempt({ authenticationtype: "urn:grn:authn:dk:mitid:high" })).toEqual({ status: 201, bound: true });
+    expect(await attempt({ authenticationtype: undefined, acr: "urn:grn:authn:dk:mitid:high" })).toEqual({
+      status: 201,
+      bound: true,
+    });
   });
 
   it("rejects an expired state quietly, without calling Idura", async () => {

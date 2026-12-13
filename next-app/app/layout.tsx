@@ -12,6 +12,8 @@ import { PushPrompt } from "@/components/PushPrompt";
 import { NoticeHost } from "@/components/NoticeHost";
 import { DrawerHost } from "@/components/ui/Drawer";
 import { VerificationSheetHost } from "@/components/VerificationSheet";
+import { TwoStepStepUpHost } from "@/components/TwoStepStepUpHost";
+import { TwoStepOfferHost } from "@/components/TwoStepOfferHost";
 import { SignOutUnconfirmedDialog } from "@/components/SignOutUnconfirmedDialog";
 import { FeedbackProvider } from "@/components/FeedbackButton";
 import { ChatDockProvider } from "@/components/ChatDock";
@@ -292,6 +294,9 @@ export default async function RootLayout({
                   <NavigationPendingProvider>{children}</NavigationPendingProvider>
                 </main>
               </ChannelShell>
+              {/* After `main`: drawn over the dialog whose act asked for a step-up. */}
+              <TwoStepStepUpHost />
+              <TwoStepOfferHost />
               <InstallPrompt />
               <PushPrompt />
               <NoticeHost />

@@ -15,6 +15,7 @@ import { filedKey } from "../../data/documents.ts";
 import { userSummary } from "../users/serialize.ts";
 import { RASTER_EXTENSIONS } from "../../lib/mime.ts";
 import { relocateEmojiBlocks, relocateEmojiHtml, relocateEmojiUrl } from "../media/relocate.ts";
+import { ownImagesBlocks, ownImagesHtml } from "../../lib/own-images.ts";
 import { BODY_FORMAT } from "../../schemas/body-blocks.ts";
 import { bunnyMediaUrl, displayRendition, mediaUrlV1, mediaUrlV1Variant } from "../media/sign-url.ts";
 import { POSTER_VARIANT } from "../media/variants.ts";
@@ -22,6 +23,7 @@ import type { Comment, Post, PostCard, PostComment } from "../../schemas/posts.t
 import type { z } from "zod";
 import type { AttachmentSchema, ReactionSummarySchema, PollSchema } from "../../schemas/posts.ts";
 import { groupPath } from "../groups/path.ts";
+import { thetaNewsPath } from "../theta-news/names.ts";
 import { groupSummary } from "../groups/serialize.ts";
 import {
   commentCapabilities,
@@ -311,7 +313,7 @@ export function serializePoll(
       // on the wire because "id" alongside every other numeric entity id in
       // this contract would read as one.
       digest: option.id,
-      html: option.html,
+      html: ownImagesHtml(option.html, { words: true }),
       voteCount: row.resultsVisible ? option.votes : null,
       // Already empty wherever the viewer may not see the ballot — the
       // repository applied `pollVotersVisibleTo` and never read the rows. No
@@ -523,9 +525,9 @@ export function serializePostComment(
     // A `:shortcode:` custom emoji was expanded at write time and the stored
     // `<img>` carries the internal `/theta/media` address; it is rebuilt on
     // the v1 builder here, exactly as the reaction below is (OSO-431).
-    bodyHtml: relocateEmojiHtml(row.bodyHtml),
+    bodyHtml: ownImagesHtml(relocateEmojiHtml(row.bodyHtml)),
     bodyFormat: BODY_FORMAT,
-    bodyBlocks: relocateEmojiBlocks(row.bodyBlocks),
+    bodyBlocks: ownImagesBlocks(relocateEmojiBlocks(row.bodyBlocks)),
     dismissedLinkPreviewUrl: row.dismissedLinkPreviewUrl,
     attachments: extras.attachments.map((a) =>
       contentAttachment(a, extras, groupId),
@@ -597,7 +599,9 @@ export interface PostCardOptions {
 }
 
 /** C13: the post's own address, so nothing resolves a group slug to build it. */
-export function defaultPermalink(row: { id: number; groupId: number }): string {
+export function defaultPermalink(row: { id: number; groupId: number; inThetaNews?: boolean }): string {
+  // OSO-2326 (D1): a Nyt post's page is the blog's, never its hidden group's.
+  if (row.inThetaNews) return thetaNewsPath(row.id);
   return groupPath(row.groupId, `/opslag/${row.id}`);
 }
 
@@ -632,6 +636,17 @@ export function serializePostCard(
     id: row.id,
     group: groupSummary({ id: row.groupId, name: row.groupName }),
     ...(row.discussionEvent ? { discussionEvent: row.discussionEvent } : {}),
+    ...(row.thetaNews
+      ? {
+          thetaNews: {
+            headline: row.thetaNews.headline,
+            publishAt: row.thetaNews.publishAt.toISOString(),
+            published: row.thetaNews.publishAt.getTime() <= Date.now(),
+            commentsClosed: row.thetaNews.commentsClosed,
+            canManage: viewer.thetaNews?.siteAdmin === true,
+          },
+        }
+      : {}),
     author:
       anonymous || row.authorId == null
         ? null
@@ -660,9 +675,9 @@ export function serializePostCard(
     title: row.title,
     // See `serializePostComment`: the emoji `<img>` written at compose time
     // names an upload row, and the address it names is not served (OSO-431).
-    bodyHtml: relocateEmojiHtml(row.bodyHtml),
+    bodyHtml: ownImagesHtml(relocateEmojiHtml(row.bodyHtml)),
     bodyFormat: BODY_FORMAT,
-    bodyBlocks: relocateEmojiBlocks(row.bodyBlocks),
+    bodyBlocks: ownImagesBlocks(relocateEmojiBlocks(row.bodyBlocks)),
     // `null` for an empty body; the contract says a string, and "" is the
     // honest rendering of "there is no text" for a picture-only post.
     excerpt: excerptFromHtml(row.bodyHtml) ?? "",
@@ -753,6 +768,8 @@ export function serializePostCard(
         isPublicStored: row.isPublicStored,
         inChatToShare: extras.inChatToShare,
         mayBookmark: row.viewerMayBookmark,
+        commentsClosed: row.thetaNews?.commentsClosed === true,
+        thetaNewsRoot: row.thetaNews != null,
       },
       viewer,
     ),
@@ -799,6 +816,8 @@ export function serializePost(
       isPublicStored: row.isPublicStored,
       inChatToShare: extras.inChatToShare,
       mayBookmark: row.viewerMayBookmark,
+      commentsClosed: row.thetaNews?.commentsClosed === true,
+      thetaNewsRoot: row.thetaNews != null,
     },
     viewer,
   );
