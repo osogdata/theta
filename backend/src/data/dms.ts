@@ -1663,8 +1663,8 @@ export async function addParticipants(
    * participant may add, so keying this on the creator would let one invited
    * stranger seat accounts of their choosing as `accepted` on the creator's
    * standing: a transitive vouch. Keyed on the adder, a newcomer skips the
-   * request only for somebody they have already been in an accepted
-   * conversation with, exactly as a 1:1 from the adder would.
+   * request only for somebody who has already accepted a 1:1 with them,
+   * exactly as a 1:1 from the adder would.
    */
   const priorContact = await usersWithPriorContact(ctx, adderId, userIds);
 
@@ -1733,27 +1733,23 @@ export async function addParticipants(
 /**
  * Who in `userIds` does `senderId` have PRIOR CONTACT with? The ONE
  * definition, for seating a new participant, for the silent-group refusal and
- * for `firstMessageIsRequest`: in a conversation the sender has a seat in,
- * they hold an ACCEPTED seat, or a DECLINED one in which they wrote a
- * `regular` message (not a system line: "B was added" is authored by B).
+ * for `firstMessageIsRequest`: in a 1:1 with the sender, they hold an
+ * ACCEPTED seat, or a DECLINED one in which they wrote a `regular` message
+ * (not a system line: "B was added" is authored by B).
+ *
+ * ONLY A 1:1 COUNTS: no group conversation (`is_group`) and no group's own
+ * chat (`group_id`). Sitting in the same group conversation is not having
+ * said yes to this person: a group's chat seated every member before 0193,
+ * and anyone in a large group conversation could otherwise write to everyone
+ * else in it past the request queue.
  *
  * THE DECLINED ARM IS WHY NO ANSWER MOVES WHEN SOMEBODY BLOCKS OR DECLINES.
- * A block declines the blocker's 1:1 seat, "Rapportér" with block ticked
- * declines one in a group chat, and neither is ever told to the sender; had
+ * A block declines the blocker's 1:1 seat and is never told to the sender; had
  * the seat stopped counting, the sender's next create (refused, or a request
  * where there was none) would tell them. Writing always accepted the seat,
  * so a declined seat they wrote in was contact. No block is read here, so
  * unblocking changes nothing either. Left and removed seats do not count,
  * as they never did.
- *
- * WRITTEN IN THIS SEATING, NOT AN EARLIER ONE: only messages after their
- * last `invited_user` line count. `addParticipants` writes that line (its
- * author is the newcomer) every time it seats somebody, and it re-seats one
- * who left or was removed as `pending`, or `declined` when they have blocked
- * the adder. Their messages from before would make that declined seat
- * contact where the pending one is none: the block, told. Coming back by
- * their own hand (`rejoin`, the invite link) seats them `accepted` whatever
- * the blocks and writes other lines, so what they wrote before still counts.
  *
  * NOT COVERED: an accepted seat they never wrote in and
  * then declined; nothing records that it was once accepted.
@@ -1780,9 +1776,12 @@ export async function usersWithPriorContact(
       theirs,
       and(eq(theirs.conversationId, mine.conversationId), eq(theirs.userId, senderId)),
     )
+    .innerJoin(conversations, eq(conversations.id, mine.conversationId))
     .where(
       and(
         inArray(mine.userId, unique),
+        isNull(conversations.groupId),
+        eq(conversations.isGroup, false),
         or(
           eq(mine.state, "accepted"),
           and(
@@ -1790,12 +1789,7 @@ export async function usersWithPriorContact(
             isNull(mine.removedAt),
             sql`EXISTS (SELECT 1 FROM messages m
                          WHERE m.conversation_id = ${mine.conversationId}
-                           AND m.author_id = ${mine.userId} AND m.kind = 'regular'
-                           AND m.seq > coalesce((
-                                 SELECT max(s.seq) FROM messages s
-                                  WHERE s.conversation_id = ${mine.conversationId}
-                                    AND s.author_id = ${mine.userId}
-                                    AND s.kind = 'system' AND s.action_code = 'invited_user'), 0))`,
+                           AND m.author_id = ${mine.userId} AND m.kind = 'regular')`,
           ),
         ),
       ),

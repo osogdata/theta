@@ -461,3 +461,18 @@ describe("notifications follow the seat", () => {
     expect(rows.map((r) => Number(r.user_id))).toEqual([w.m.id]);
   });
 });
+
+describe("a seat in a group's chat", () => {
+  it("is no contact: a first message from somebody else in the chat is still a request", async () => {
+    const w = await world();
+    expect((await post(`/conversations/${w.chatId}/join`, w.cookie.m)).statusCode).toBe(200);
+    expect((await post(`/conversations/${w.chatId}/messages`, w.cookie.m, { bodyMarkdown: "Hej alle" })).statusCode).toBe(201);
+    expect((await seatOf(w.chatId, w.m.id))!.state).toBe("accepted");
+
+    const asked = await get(`/users/${w.m.id}/messaging`, w.cookie.boss);
+    expect(asked.json().data.firstMessageIsRequest).toBe(true);
+    const sent = await post("/conversations", w.cookie.boss, { recipientUserIds: [w.m.id], bodyMarkdown: "Hej Mia" });
+    expect(sent.statusCode).toBe(201);
+    expect((await seatOf(sent.json().data.id as number, w.m.id))!.state).toBe("pending");
+  });
+});

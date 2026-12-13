@@ -394,8 +394,9 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           /**
            * Would a NEW conversation seat them `pending`? The same query
            * `createConversation` seats them with (`usersWithPriorContact`):
-           * an accepted seat in ANY conversation with the viewer (a group chat
-           * too), or a declined one they wrote in, means no.
+           * an accepted seat in a 1:1 with the viewer, or a declined one they
+           * wrote in, means no. A group conversation or a group's chat they
+           * share does not.
            *
            * A BLOCK MUST NOT MOVE IT (see above), and a block declines the
            * blocker's seat in every 1:1 with the viewer. So: `false` whenever
