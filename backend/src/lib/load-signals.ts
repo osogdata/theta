@@ -47,11 +47,14 @@ export class RecentDurations {
   private next = 0;
   private size = 0;
 
-  constructor(
-    readonly windowMs = 30_000,
-    readonly minSamples = 20,
-    capacity = 4_096,
-  ) {
+  // Plain fields, not parameter properties: Node runs this file with its
+  // types stripped, and strip-only mode refuses `constructor(readonly x)`.
+  readonly windowMs: number;
+  readonly minSamples: number;
+
+  constructor(windowMs = 30_000, minSamples = 20, capacity = 4_096) {
+    this.windowMs = windowMs;
+    this.minSamples = minSamples;
     this.ms = new Float64Array(capacity);
     this.at = new Float64Array(capacity);
     this.scratch = new Float64Array(capacity);
