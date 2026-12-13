@@ -36,15 +36,17 @@ import { PAGE_TITLE } from "@/components/ui/PageHeader";
  * self-hosted on our own storage since 2026-11-10 (OSO-1450), so Bunny is
  * no longer a processor. Calls run on our own LiveKit, so it is none either.
  * syv.ai gets a feedback voice memo's audio, and only that
- * (modules/feedback/transcription.ts); Bifrost gets the typed address text
- * from our server, never the reader's IP (modules/places/search.ts).
+ * (modules/feedback/transcription.ts); there is no DPA with it, which the
+ * list's opening sentence says. Bifrost is not a processor: our server sends
+ * it the typed address text and nothing about the member
+ * (modules/places/search.ts), so it sits under "Indhold fra andre".
  * The cookies listed are every one the code sets: `_t` (auth/session.ts),
  * `theta_locale` (lib/i18n), and oidc-provider's three for "Log ind med
  * Theta" (modules/interop/oidc/provider.ts, its default names and `ttl`).
  */
-const UPDATED = "12. december 2026";
+const UPDATED = "13. december 2026";
 /** The same day, in the English text. */
-const UPDATED_EN = "12 December 2026";
+const UPDATED_EN = "13 December 2026";
 
 export async function generateMetadata(): Promise<Metadata> {
   return (await getLocale()) === "en"
@@ -294,7 +296,7 @@ export default async function PrivatlivspolitikPage() {
         </Section>
 
         <Section title="Hvem hjælper os (databehandlere)">
-          <p>Alle er bundet af en databehandleraftale med os.</p>
+          <p>Alle undtagen syv.ai er bundet af en databehandleraftale med os.</p>
           <ul className="list-disc pl-5 space-y-1.5">
             <li>
               <strong>Servere og database:</strong> DTU Computerome, i Danmark.
@@ -322,14 +324,7 @@ export default async function PrivatlivspolitikPage() {
             </li>
             <li>
               <strong>Lydbeskeder i feedback, som skal skrives ud til tekst:</strong>{" "}
-              syv.ai. De får kun lyden fra lydbeskeden.
-            </li>
-            <li>
-              <strong>Adressesøgning på kortet:</strong> Klimadatastyrelsen
-              (Bifrost), en dansk myndighed. Søger du efter en adresse for at
-              sætte en nål på kortet, sender vores server det, du har skrevet,
-              så de kan finde adressen. De får ikke din IP-adresse eller at
-              vide, hvem du er.
+              syv.ai, i Danmark. De får kun lyden fra lydbeskeden.
             </li>
             <li>
               <strong>
@@ -366,6 +361,12 @@ export default async function PrivatlivspolitikPage() {
           <p>
             <strong>Gruppekortet</strong> henter stadig korttegningerne direkte
             fra OpenStreetMap (Storbritannien). De får din IP-adresse.
+          </p>
+          <p>
+            <strong>Adressesøgningen på kortet:</strong> søger du en adresse
+            frem, når du sætter en nål på kortet, slår vores server den op hos
+            Klimadatastyrelsen (en dansk myndighed). De får kun den tekst, du
+            har skrevet, ikke din IP-adresse eller hvem du er.
           </p>
         </Section>
 

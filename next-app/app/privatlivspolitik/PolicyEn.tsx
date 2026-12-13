@@ -246,7 +246,7 @@ export function PolicyEn({ updated }: { updated: string }) {
         </Section>
 
         <Section title="Who helps us (data processors)">
-          <p>All are bound by a data processing agreement with us.</p>
+          <p>All except syv.ai are bound by a data processing agreement with us.</p>
           <ul className="list-disc pl-5 space-y-1.5">
             <li>
               <strong>Servers and database:</strong> DTU Computerome, in
@@ -276,14 +276,7 @@ export function PolicyEn({ updated }: { updated: string }) {
             </li>
             <li>
               <strong>Voice messages in feedback that are to be transcribed:</strong>{" "}
-              syv.ai. They get only the audio of the voice message.
-            </li>
-            <li>
-              <strong>Address search on the map:</strong> Klimadatastyrelsen
-              (Bifrost), a Danish public authority. If you search for an
-              address to put a pin on the map, our server sends what you typed,
-              so they can find the address. They do not get your IP address or
-              learn who you are.
+              syv.ai, in Denmark. They get only the audio of the voice message.
             </li>
             <li>
               <strong>Feedback we pass on to our development tool:</strong>{" "}
@@ -319,6 +312,12 @@ export function PolicyEn({ updated }: { updated: string }) {
           <p>
             <strong>The group map</strong> still fetches the map tiles directly
             from OpenStreetMap (United Kingdom). They get your IP address.
+          </p>
+          <p>
+            <strong>The address search on the map:</strong> if you look up an
+            address when you put a pin on the map, our server looks it up with
+            Klimadatastyrelsen (a Danish public authority). They get only the
+            text you typed, not your IP address or who you are.
           </p>
         </Section>
 
