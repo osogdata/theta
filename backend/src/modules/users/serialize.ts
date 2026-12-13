@@ -1,6 +1,6 @@
 import type { DataContext } from "../../data/context.ts";
 import { profileBadgesFor } from "../interop/verification/badges.ts";
-import { authRepo, dmsRepo, usersRepo } from "../../data/index.ts";
+import { authRepo, contactsRepo, dmsRepo, usersRepo } from "../../data/index.ts";
 import { Problem } from "../../http/problems.ts";
 import { avatarObject } from "../../http/serialize.ts";
 import { mediaUrlV1VariantOrNull } from "../media/sign-url.ts";
@@ -61,7 +61,7 @@ export async function serializeUserProfile(
   rel: UserRelationship,
   scope: ProfileScope,
 ): Promise<UserProfile> {
-  const [counts, groups, groupCount, membership, affiliation, coverIsPublic, badges] =
+  const [counts, groups, groupCount, membership, affiliation, coverIsPublic, badges, contact] =
     await Promise.all([
     authRepo.countProfilePosts(ctx, profile.id),
     // One extra row, so `hasMoreGroups` is honest without a second COUNT —
@@ -91,6 +91,8 @@ export async function serializeUserProfile(
       : isPublicTier(ctx, profile.coverImageId),
     // Contracts §6. Empty with THETA_INTEROP off.
     profileBadgesFor(ctx, profile.id),
+    // Kontakter (OSO-2339): the viewer's own relation, never anybody else's.
+    contactsRepo.stateWith(ctx, rel.viewerId, profile.id),
   ]);
 
   const hasMoreGroups = groups.length > PROFILE_GROUP_LIMIT;
@@ -164,6 +166,8 @@ export async function serializeUserProfile(
       : null,
     can: userCapabilities(rel),
     isBot: profile.isBot,
+    contactState: contact.state,
+    contactRequestId: contact.requestId,
   };
 }
 

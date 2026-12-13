@@ -125,10 +125,12 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       "rule (OSO-1576): the people you share an active group with, and — " +
       "only when `q` is non-empty, so the list cannot be browsed — anybody " +
       "else you may write to (they take messages from strangers, and you " +
-      "may write to strangers). Those you share a group with rank first, " +
-      "then a name prefix above a substring. `sharedGroupsOnly=true` keeps " +
-      "it to shared groups, as before OSO-1341: a group invitation by name " +
-      "accepts nobody else.",
+      "may write to strangers). Your CONTACTS are in it too, even with no " +
+      "`q`, when you may write to them (OSO-2339). Contacts rank first, then " +
+      "those you share a group with, then the rest; a name prefix above a " +
+      "substring inside each. `sharedGroupsOnly=true` keeps it to shared " +
+      "groups and contacts: a group invitation by name accepts nobody else. " +
+      "`isContact` is the viewer's own relation to each row, in every scope.",
     schema: {
       querystring: z.strictObject({
         q: z.string().optional(),
@@ -200,7 +202,8 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           ...(query.includeSelf ? ["self"] : []),
           // OSO-1576 changed who `messageableBy=me` finds and how it ranks
           // them, so a cursor from before cannot page it.
-          ...(query.messageableBy === "me" ? [query.sharedGroupsOnly ? "shared" : "reachable"] : []),
+          // OSO-2339 ranked contacts first and added them to both sets.
+          ...(query.messageableBy === "me" ? [query.sharedGroupsOnly ? "shared" : "reachable", "contacts"] : []),
         );
         const after: CursorPosition | null = query.cursor
           ? decodeCursor(query.cursor, fingerprint)

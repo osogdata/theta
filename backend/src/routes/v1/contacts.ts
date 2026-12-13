@@ -1,0 +1,252 @@
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { z } from "zod";
+import { contactsRepo, usersRepo, type DataContext } from "../../data/index.ts";
+import { AUTHENTICATED, defineRoute } from "../../http/define-route.ts";
+import { ok } from "../../http/envelope.ts";
+import { Problem } from "../../http/problems.ts";
+import { t } from "../../lib/i18n.ts";
+import { notifyContactAccepted, notifyContactRequest } from "../../modules/notifications/producers.ts";
+import {
+  ContactRelationSchema,
+  CreateContactRequestBodySchema,
+  MyContactsSchema,
+} from "../../schemas/contacts.ts";
+import userMessages from "../../messages/users.ts";
+
+/**
+ * KONTAKTER — OSO-2339, spec theta-internal/plans/superpowers/specs/2026-12-13-kontakter-design.md.
+ *
+ * A private, mutual list. Everything here is under `/me/`: nobody can read,
+ * add to or take from anybody else's, and a request or a contact that is not
+ * the caller's is the same `404` as one that does not exist.
+ *
+ * NOTHING HERE IS AN ORACLE (the spec's anti-goals). A declined request still
+ * reads as sent to its sender, and so does one to or from a blocked pair; a
+ * second request within 30 days of a decline changes nothing and tells
+ * nobody; the 50 cap counts what the sender sees as sent, declined ones
+ * included. `DELETE /me/contacts/{userId}` answers `204` for any id.
+ *
+ * Personal links (D3/D4) make contacts too: `personal-invite-links.ts`.
+ */
+
+/** D6: what the sender may have outstanding at once. */
+const MAX_OUTSTANDING_REQUESTS = 50;
+/** D6: how long a decline holds off the same sender. */
+const COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
+
+const RequestParams = z.object({ id: z.coerce.number().int().positive() });
+const UserParams = z.object({ userId: z.coerce.number().int().positive() });
+
+export async function contactRoutes(app: FastifyInstance): Promise<void> {
+  defineRoute(app, {
+    method: "GET",
+    url: "/me/contacts",
+    visibility: AUTHENTICATED,
+    summary: "Mine kontakter og kontaktanmodninger.",
+    description:
+      "The caller's contacts A-Å, the requests waiting on them and their own " +
+      "(\"Sendt\"), newest first. Not paged: a list nobody else sees and " +
+      "nobody is added to without saying yes. A request the caller declined " +
+      "is gone from `incoming`; one of theirs that was declined is still in " +
+      "`outgoing`, as it always reads to them.",
+    response: { data: MyContactsSchema },
+    handler: async (request) => {
+      const viewer = viewerOf(request);
+      const out = await request.data(async (ctx) => {
+        const [mine, requests] = await Promise.all([
+          contactsRepo.contactsOf(ctx, viewer),
+          contactsRepo.requestsOf(ctx, viewer),
+        ]);
+        const people = await usersRepo.userSummariesByIds(ctx, [
+          ...mine.map((c) => c.userId),
+          ...requests.incoming.map((r) => r.fromUserId),
+          ...requests.outgoing.map((r) => r.toUserId),
+        ]);
+        const contacts = mine.flatMap((c) => {
+          const user = people.get(c.userId);
+          return user ? [{ user, since: c.since.toISOString() }] : [];
+        });
+        contacts.sort((a, b) => (a.user.name ?? "").localeCompare(b.user.name ?? "", "da"));
+        const asRequest = (r: contactsRepo.RequestRow, otherId: number) => {
+          const user = people.get(otherId);
+          return user ? [{ id: r.id, user, createdAt: r.createdAt.toISOString() }] : [];
+        };
+        return {
+          contacts,
+          incoming: requests.incoming.flatMap((r) => asRequest(r, r.fromUserId)),
+          outgoing: requests.outgoing.flatMap((r) => asRequest(r, r.toUserId)),
+        };
+      });
+      return ok(out);
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/me/contact-requests",
+    visibility: AUTHENTICATED,
+    summary: "Tilføj som kontakt.",
+    description:
+      "VERIFIED CALLERS ONLY (D6), whatever the date of mandatory " +
+      "verification: `403 identityVerificationRequired` otherwise. Answers " +
+      "where the two now stand. If the person has a request to the caller " +
+      "waiting, this accepts it (`contact`). Otherwise it is a request " +
+      "(`outgoing`), and the person is told once. Sending again is the same " +
+      "answer and tells nobody again. A request to or from somebody either " +
+      "of the two has blocked, and one within 30 days of the person " +
+      "declining the caller's last, answers `outgoing` too and goes nowhere. " +
+      "`422` past 50 of the caller's own not withdrawn. `404` for an id that " +
+      "names nobody who can be a contact.",
+    schema: { body: CreateContactRequestBodySchema },
+    response: { data: ContactRelationSchema },
+    handler: async (request) => {
+      const viewer = viewerOf(request);
+      if (request.authVerification === null) throw new Problem("identityVerificationRequired");
+      const targetId = request.body.userId;
+      if (targetId === viewer) {
+        throw new Problem("validationFailed", { message: t(userMessages).cannotContactSelf });
+      }
+      return ok(await request.data((ctx) => addContact(ctx, viewer, targetId)));
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/me/contact-requests/:id/accept",
+    visibility: AUTHENTICATED,
+    summary: "Accepter en kontaktanmodning.",
+    description:
+      "A request waiting on the caller: the two become contacts and the " +
+      "sender is told. `404` for anything else (not theirs, answered, " +
+      "withdrawn). Answers `contact`.",
+    schema: { params: RequestParams },
+    response: { data: ContactRelationSchema },
+    handler: async (request) => {
+      const viewer = viewerOf(request);
+      const out = await request.data(async (ctx) => {
+        const row = await contactsRepo.findRequest(ctx, request.params.id);
+        if (!row || row.toUserId !== viewer) throw new Problem("notFound");
+        await contactsRepo.lockPair(ctx, viewer, row.fromUserId);
+        // Read again under the lock: the sender may have withdrawn meanwhile.
+        const live = await contactsRepo.requestBetween(ctx, row.fromUserId, viewer);
+        if (!live || live.id !== row.id || live.declinedAt || live.withdrawnAt) throw new Problem("notFound");
+        return accept(ctx, viewer, row.fromUserId);
+      });
+      return ok(out);
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/me/contact-requests/:id/decline",
+    unverified: "allowed",
+    visibility: AUTHENTICATED,
+    summary: "Afvis en kontaktanmodning.",
+    description:
+      "204. SILENT: the sender is not told and keeps seeing it as sent, and " +
+      "cannot ask again for 30 days. `404` for a request not waiting on the caller.",
+    schema: { params: RequestParams },
+    response: { noContent: true },
+    handler: async (request) => {
+      const viewer = viewerOf(request);
+      await request.data(async (ctx) => {
+        if (!(await contactsRepo.declineRequest(ctx, viewer, request.params.id))) throw new Problem("notFound");
+      });
+    },
+  });
+
+  defineRoute(app, {
+    method: "DELETE",
+    url: "/me/contact-requests/:id",
+    unverified: "allowed",
+    visibility: AUTHENTICATED,
+    summary: "Træk en kontaktanmodning tilbage.",
+    description:
+      "204: the caller's own request is gone from the person's list. A " +
+      "decline still holds its 30 days. `404` for a request that is not the " +
+      "caller's, or is already withdrawn.",
+    schema: { params: RequestParams },
+    response: { noContent: true },
+    handler: async (request) => {
+      const viewer = viewerOf(request);
+      await request.data(async (ctx) => {
+        if (!(await contactsRepo.withdrawRequest(ctx, viewer, request.params.id))) throw new Problem("notFound");
+      });
+    },
+  });
+
+  defineRoute(app, {
+    method: "DELETE",
+    url: "/me/contacts/:userId",
+    unverified: "allowed",
+    visibility: AUTHENTICATED,
+    summary: "Fjern som kontakt.",
+    description:
+      "204 for EVERY id, a contact or not, so it probes nothing. Removed for " +
+      "both, told to neither.",
+    schema: { params: UserParams },
+    response: { noContent: true },
+    handler: async (request) => {
+      const viewer = viewerOf(request);
+      await request.data(async (ctx) => {
+        await contactsRepo.removeContact(ctx, viewer, request.params.userId);
+      });
+    },
+  });
+}
+
+function viewerOf(request: FastifyRequest): number {
+  const viewer = request.optionalUser();
+  if (!viewer) throw new Problem("unauthenticated");
+  return viewer.id;
+}
+
+/** Accept the other's request: contacts, and they hear who accepted. */
+async function accept(ctx: DataContext, viewerId: number, requesterId: number) {
+  if (await contactsRepo.makeContact(ctx, viewerId, requesterId, "request")) {
+    await notifyContactAccepted(ctx, { requesterId, accepterId: viewerId });
+    return { state: "contact" as const, requestId: null };
+  }
+  return { state: "none" as const, requestId: null };
+}
+
+/**
+ * "Tilføj som kontakt", all of D6 in one place, under the pair's lock. The
+ * order matters: a contact or the other's waiting request first, then
+ * anything already sent (the same answer, nothing new), then the cap (for
+ * every new send alike, so it cannot tell a blocked pair from another), and
+ * only then whether it really goes anywhere.
+ */
+async function addContact(ctx: DataContext, viewerId: number, targetId: number) {
+  const target = await usersRepo.findUserProfileById(ctx, targetId);
+  if (!target || !target.active || target.staged || target.isBot) throw new Problem("notFound");
+
+  await contactsRepo.lockPair(ctx, viewerId, targetId);
+  if (await contactsRepo.areContacts(ctx, viewerId, targetId)) return { state: "contact" as const, requestId: null };
+
+  const blocked = await contactsRepo.blockedEitherWay(ctx, viewerId, targetId);
+  const theirs = await contactsRepo.requestBetween(ctx, targetId, viewerId);
+  // Theirs is still "sent" to them, declined or not: saying yes now is accepting it.
+  if (!blocked && theirs && theirs.withdrawnAt == null) return accept(ctx, viewerId, targetId);
+
+  const mine = await contactsRepo.requestBetween(ctx, viewerId, targetId);
+  if (mine && mine.withdrawnAt == null) return { state: "outgoing" as const, requestId: mine.id };
+
+  if ((await contactsRepo.outstandingCount(ctx, viewerId)) >= MAX_OUTSTANDING_REQUESTS) {
+    throw new Problem("validationFailed", { message: t(userMessages).tooManyContactRequests, expected: true });
+  }
+
+  const now = Date.now();
+  const coolingDown = mine?.declinedAt != null && now - mine.declinedAt.getTime() < COOLDOWN_MS;
+  if (blocked || coolingDown) {
+    // Looks sent, goes nowhere: declined from the start, or still declined.
+    const id = await contactsRepo.putRequest(ctx, viewerId, targetId, { declined: true, renotify: false });
+    return { state: "outgoing" as const, requestId: id };
+  }
+
+  // Told once per 30 days: a withdraw-and-send loop does not ping them again.
+  const renotify = !mine || now - mine.createdAt.getTime() >= COOLDOWN_MS;
+  const id = await contactsRepo.putRequest(ctx, viewerId, targetId, { declined: false, renotify });
+  if (renotify) await notifyContactRequest(ctx, { fromId: viewerId, toId: targetId, requestId: id });
+  return { state: "outgoing" as const, requestId: id };
+}

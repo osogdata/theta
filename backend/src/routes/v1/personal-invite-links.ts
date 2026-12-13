@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { hashToken } from "../../auth/tokens.ts";
 import { isKnownKeyId } from "../../crypto/keys.ts";
-import { personalInvitesRepo, usersRepo, type DataContext } from "../../data/index.ts";
+import { contactsRepo, personalInvitesRepo, usersRepo, type DataContext } from "../../data/index.ts";
 import { AUTHENTICATED, defineRoute, PUBLIC } from "../../http/define-route.ts";
 import { ok } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
@@ -27,7 +27,9 @@ import {
   PublicPersonalInviteLinkSchema,
   UpdatePersonalInviteLinkBodySchema,
 } from "../../schemas/invites.ts";
+import { ContactLinkSchema } from "../../schemas/contacts.ts";
 import documentMessages from "../../messages/documents.ts";
+import userMessages from "../../messages/users.ts";
 import groupMessages from "../../messages/groups.ts";
 import { signUpThroughLink } from "./invite-links.ts";
 
@@ -114,26 +116,9 @@ export async function personalInviteLinkRoutes(app: FastifyInstance): Promise<vo
       const link = await request.data(async (ctx) => {
         await requireCanInvite(ctx, viewer.id);
         await requireRecommendable(ctx, viewer.id, groupIds);
-
-        const created = await personalInvitesRepo.createLink(ctx, {
-          createdById: viewer.id,
-          label,
-          message,
-          groupIds,
-          notifySignups: request.body.notifySignups,
-          placeholderHash: placeholderInviteLinkHash(),
-        });
-        // The token is a function of the id, so the row has to exist first.
-        await personalInvitesRepo.setTokenHash(
-          ctx,
-          created.id,
-          hashToken(personalInviteLinkTokenFor(created.id)),
+        return serializeLink(
+          await createLink(ctx, viewer.id, { label, message, groupIds, notifySignups: request.body.notifySignups }),
         );
-        const row = (await personalInvitesRepo.listMyLinks(ctx, viewer.id)).find(
-          (r) => r.id === created.id,
-        );
-        if (!row) throw new Problem("internalError");
-        return serializeLink(row);
       });
 
       return ok(link);
@@ -240,6 +225,73 @@ export async function personalInviteLinkRoutes(app: FastifyInstance): Promise<vo
     },
   });
 
+  /* Kontakter's link (OSO-2339, D3) */
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/me/contact-link",
+    visibility: AUTHENTICATED,
+    summary: "Mit link til Kontakter.",
+    description:
+      "The caller's NEWEST LIVE personal link and its URL, the one Kontakter " +
+      "shows. Every personal link makes contacts (D3), so this is one of the " +
+      "links `/me/invite-links` lists, not a kind of its own. With none, a " +
+      "default one is made first (no label, no message, no groups), so it is " +
+      "a POST: a read makes nothing (§1.6), and a URL leaves the server only " +
+      "from one (A9). `403` while the caller may not invite.",
+    response: { data: ContactLinkSchema },
+    handler: async (request) => {
+      const viewer = request.optionalUser();
+      if (!viewer) throw new Problem("unauthenticated");
+      return ok(
+        await request.data(async (ctx) => {
+          await requireCanInvite(ctx, viewer.id);
+          const newest = (await personalInvitesRepo.listMyLinks(ctx, viewer.id))[0];
+          const row = newest ?? (await createLink(ctx, viewer.id, DEFAULT_CONTACT_LINK));
+          return { link: serializeLink(row), url: await linkUrl(ctx, viewer.id, row.id) };
+        }),
+      );
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/me/contact-link/replace",
+    visibility: AUTHENTICATED,
+    summary: "Udskift linket.",
+    description:
+      "Deactivates the link `POST /me/contact-link` answers and makes a new " +
+      "one with the same label, message, groups (those it may still " +
+      "recommend) and `notifySignups`; answers the new one. Whoever holds the " +
+      "old URL holds a dead link. `403` while the caller may not invite.",
+    response: { data: ContactLinkSchema },
+    handler: async (request) => {
+      const viewer = request.optionalUser();
+      if (!viewer) throw new Problem("unauthenticated");
+      return ok(
+        await request.data(async (ctx) => {
+          await requireCanInvite(ctx, viewer.id);
+          const old = (await personalInvitesRepo.listMyLinks(ctx, viewer.id))[0];
+          let fields = DEFAULT_CONTACT_LINK;
+          if (old) {
+            await personalInvitesRepo.revokeLink(ctx, viewer.id, old.id);
+            const ids = old.groups.map((g) => g.id);
+            const membersOnly = new Set(await personalInvitesRepo.membersOnlyGroupIds(ctx, ids));
+            const mine = new Set(await personalInvitesRepo.activeGroupIdsOf(ctx, viewer.id, ids));
+            fields = {
+              label: old.label,
+              message: old.message,
+              groupIds: ids.filter((id) => mine.has(id) && !membersOnly.has(id)),
+              notifySignups: old.notifySignups,
+            };
+          }
+          const row = await createLink(ctx, viewer.id, fields);
+          return { link: serializeLink(row), url: await linkUrl(ctx, viewer.id, row.id) };
+        }),
+      );
+    },
+  });
+
   /* the holder's side */
 
   defineRoute(app, {
@@ -265,14 +317,20 @@ export async function personalInviteLinkRoutes(app: FastifyInstance): Promise<vo
         const hash = hashToken(expandInviteToken("personal-invite-link", request.params.token));
         const target = await personalInvitesRepo.findLiveLinkByTokenHash(ctx, hash);
         if (!target) return null;
-        const [shown, message] = await Promise.all([
+        const [shown, message, contactState] = await Promise.all([
           linkPreview(ctx, target.linkId, target.creatorId),
           personalInvitesRepo.messageByTokenHash(ctx, hash),
+          linkContactState(ctx, target.creatorId),
         ]);
-        return { ...shown, message };
+        return { ...shown, message, contactState };
       });
       if (!preview?.inviter) throw new Problem("notFound");
-      return ok({ inviter: preview.inviter, message: preview.message, groups: preview.groups });
+      return ok({
+        inviter: preview.inviter,
+        message: preview.message,
+        groups: preview.groups,
+        contactState: preview.contactState,
+      });
     },
   });
 
@@ -315,6 +373,80 @@ export async function personalInviteLinkRoutes(app: FastifyInstance): Promise<vo
       return ok(null);
     },
   });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/personal-invite-links/token/:token/contact",
+    visibility: AUTHENTICATED,
+    summary: "Bliv kontakt med den, der har delt linket.",
+    description:
+      "Kontakter (OSO-2339, D4): \"Accepter\" on a personal link's page, " +
+      "signed in. THE TOKEN IS THE CREATOR'S CONSENT, so the two become " +
+      "contacts at once: no request, and nobody is told. 204, and also when " +
+      "they already were, or when either has blocked the other (then nothing " +
+      "is made: the page offered nothing, and this says nothing either). " +
+      "\"Afvis\" has no route: it records nothing. Your own link is `422`; a " +
+      "dead one the same `404` as its read.",
+    schema: { params: TokenParams },
+    response: { noContent: true },
+    handler: async (request) => {
+      const viewer = request.optionalUser();
+      if (!viewer) throw new Problem("unauthenticated");
+      await request.data(async (ctx) => {
+        const hash = hashToken(expandInviteToken("personal-invite-link", request.params.token));
+        const target = await personalInvitesRepo.findLiveLinkByTokenHash(ctx, hash);
+        if (!target) throw new Problem("notFound");
+        if (target.creatorId === viewer.id) {
+          throw new Problem("validationFailed", { message: t(userMessages).cannotContactSelf });
+        }
+        await contactsRepo.lockPair(ctx, viewer.id, target.creatorId);
+        await contactsRepo.makeContact(ctx, viewer.id, target.creatorId, "link");
+      });
+    },
+  });
+}
+
+/**
+ * What a personal link's page offers the person opening it (D4): nothing to
+ * an anonymous opener, nor where either has blocked the other.
+ */
+async function linkContactState(
+  ctx: DataContext,
+  creatorId: number,
+): Promise<"none" | "contact" | "own" | null> {
+  const viewer = ctx.viewer.id;
+  if (viewer == null) return null;
+  if (viewer === creatorId) return "own";
+  if (await contactsRepo.blockedEitherWay(ctx, viewer, creatorId)) return null;
+  return (await contactsRepo.areContacts(ctx, viewer, creatorId)) ? "contact" : "none";
+}
+
+/** Kontakter's default link (D3): nothing on it but the person. */
+const DEFAULT_CONTACT_LINK: LinkFields = { label: null, message: null, groupIds: [], notifySignups: true };
+
+interface LinkFields {
+  label: string | null;
+  message: string | null;
+  groupIds: number[];
+  notifySignups: boolean;
+}
+
+/** Make a live link of the caller's: the row first, then its derived token's hash. */
+async function createLink(
+  ctx: DataContext,
+  creatorId: number,
+  fields: LinkFields,
+): Promise<personalInvitesRepo.MyInviteLinkRow> {
+  const created = await personalInvitesRepo.createLink(ctx, {
+    createdById: creatorId,
+    ...fields,
+    placeholderHash: placeholderInviteLinkHash(),
+  });
+  // The token is a function of the id, so the row has to exist first.
+  await personalInvitesRepo.setTokenHash(ctx, created.id, hashToken(personalInviteLinkTokenFor(created.id)));
+  const row = (await personalInvitesRepo.listMyLinks(ctx, creatorId)).find((r) => r.id === created.id);
+  if (!row) throw new Problem("internalError");
+  return row;
 }
 
 // Shared
@@ -388,6 +520,13 @@ async function requireCanInvite(ctx: DataContext, userId: number): Promise<void>
   if (!me?.canInvite) {
     throw new Problem("forbidden", { message: t(groupMessages).cannotInvite });
   }
+}
+
+/** A live link of the caller's, as the URL to share. */
+async function linkUrl(ctx: DataContext, creatorId: number, linkId: number): Promise<string> {
+  const link = await personalInvitesRepo.findOwnLiveLink(ctx, creatorId, linkId);
+  if (!link) throw new Problem("internalError");
+  return personalInviteLinkUrl(await liveToken(ctx, link));
 }
 
 /** `liveLinkToken`'s twin (invite-links.ts): survives a key rotation. */

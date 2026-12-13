@@ -83,7 +83,8 @@ import { thetaNewsPath } from "../theta-news/names.ts";
  * `getNotifHref` guards against, pinned by a test in
  * `test/notification-policy.test.ts`.
  *
- * ONE ARM LINKS TO A PERSON — `inviteeJoined`, to the newcomer — and it is
+ * TWO ARMS LINK TO A PERSON — `inviteeJoined`, to the newcomer, and
+ * `contactAccepted`, to the accepter — and it is
  * `/profil/{id}`, never a handle: ruling O-21a, ten real accounts carry a
  * numeric username that collides with a DIFFERENT user's id, so a
  * name-addressed profile link serves the wrong person.
@@ -464,10 +465,26 @@ export function renderNotification(input: RenderInput): RenderedNotification {
       break;
     }
 
-    case "inviteeJoined":
+    case "inviteeJoined": {
+      // OSO-2339 (D5): through a personal link, the newcomer is now a contact.
+      const contact = d["contact"] === true;
       set("actorName", actors);
       set("otherActorCount", input.otherActorCount);
-      text = grouped ? m.inviteeJoinedGrouped(actors) : m.inviteeJoined(actorName);
+      if (contact) set("contact", true);
+      text = contact
+        ? grouped ? m.inviteeJoinedContactGrouped(actors) : m.inviteeJoinedContact(actorName)
+        : grouped ? m.inviteeJoinedGrouped(actors) : m.inviteeJoined(actorName);
+      break;
+    }
+
+    case "contactRequest":
+      set("actorName", actorName);
+      set("contactRequestId", num(d["contact_request_id"]));
+      text = m.contactRequest(actorName);
+      break;
+    case "contactAccepted":
+      set("actorName", actorName);
+      text = m.contactAccepted(actorName);
       break;
 
     /**
@@ -853,8 +870,10 @@ export function notificationHref(input: {
     if (token) return `/invitationer/${token}`;
     if (group) return group;
   }
+  // OSO-2339: a request is answered in Kontakter; an acceptance shows who.
+  if (type === "contactRequest") return "/kontakter";
   /** The newcomer, by id (O-21a) — see the header. */
-  if (type === "inviteeJoined") {
+  if (type === "inviteeJoined" || type === "contactAccepted") {
     if ((input.otherActorCount ?? 0) > 0) return "/inviter";
     const userId = num(d["user_id"]);
     if (userId != null) return `/profil/${userId}`;

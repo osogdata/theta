@@ -322,7 +322,10 @@ describe("4–6. signing up through a link", () => {
     // And the bell row reads and links as the spec says.
     const bell = dataOf(await req("GET", "/notifications", "mette"));
     const row = bell.find((n: { notificationType: string }) => n.notificationType === "invitee_joined");
-    expect(row.text).toBe("Ny Tilflytter kom på Theta via dit link");
+    expect(row.text).toBe("Ny Tilflytter er nu din kontakt");
+    // OSO-2339 (D5): a personal link's newcomer is the creator's contact now.
+    const [low, high] = [mette.id, Number(created!.id)].sort((a, b) => a - b) as [number, number];
+    expect(await admin`SELECT 1 FROM contacts WHERE user_a_id = ${low} AND user_b_id = ${high}`).toHaveLength(1);
     expect(row.href).toBe(`/profil/${created!.id}`);
 
     // Activated, so the link and the admin page count them now.

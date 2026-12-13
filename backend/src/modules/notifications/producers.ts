@@ -1320,7 +1320,7 @@ export async function notifyInviteAccepted(
  */
 export async function notifyInviteeJoined(
   ctx: DataContext,
-  input: { inviterId: number; newcomerId: number },
+  input: { inviterId: number; newcomerId: number; contact?: boolean },
 ): Promise<void> {
   const newcomer = await producersRepo.actorRef(ctx, input.newcomerId);
   if (!newcomer) return;
@@ -1329,7 +1329,38 @@ export async function notifyInviteeJoined(
     userId: input.inviterId,
     actorId: newcomer.id,
     notificationType: NOTIFICATION_TYPES.inviteeJoined,
-    data: { display_name: display(newcomer), user_id: newcomer.id },
+    // `contact`: came through a personal link, so now a contact (OSO-2339, D5).
+    data: { display_name: display(newcomer), user_id: newcomer.id, ...(input.contact ? { contact: true } : {}) },
+  });
+}
+
+/** "Tilføj som kontakt" (OSO-2339, D6): the recipient hears who asked. */
+export async function notifyContactRequest(
+  ctx: DataContext,
+  input: { fromId: number; toId: number; requestId: number },
+): Promise<void> {
+  const sender = await producersRepo.actorRef(ctx, input.fromId);
+  if (!sender) return;
+  await notify(ctx, {
+    userId: input.toId,
+    actorId: sender.id,
+    notificationType: NOTIFICATION_TYPES.contactRequest,
+    data: { display_name: display(sender), user_id: sender.id, contact_request_id: input.requestId },
+  });
+}
+
+/** The request was accepted: its sender hears who accepted it (D6). */
+export async function notifyContactAccepted(
+  ctx: DataContext,
+  input: { requesterId: number; accepterId: number },
+): Promise<void> {
+  const accepter = await producersRepo.actorRef(ctx, input.accepterId);
+  if (!accepter) return;
+  await notify(ctx, {
+    userId: input.requesterId,
+    actorId: accepter.id,
+    notificationType: NOTIFICATION_TYPES.contactAccepted,
+    data: { display_name: display(accepter), user_id: accepter.id },
   });
 }
 

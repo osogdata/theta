@@ -411,8 +411,9 @@ describe("GET /api/v1/users", () => {
     // O-21 took `username` off the wire and O-22 deleted the column, so there
     // is nothing to leak and nothing to search: `{id, name, avatar, isBot}` is
     // the whole of a person here — plus `sharedGroups` (OSO-1232), which is
-    // about the viewer and the person, and `null` in this scope.
-    expect(Object.keys(row).sort()).toEqual(["avatar", "id", "isBot", "name", "nameVerified", "sharedGroups"]);
+    // about the viewer and the person, and `null` in this scope, and
+    // `isContact` (OSO-2339), the viewer's own relation.
+    expect(Object.keys(row).sort()).toEqual(["avatar", "id", "isBot", "isContact", "name", "nameVerified", "sharedGroups"]);
     expect(row.sharedGroups).toBeNull();
     expect(Object.keys(row.avatar as object).sort()).toEqual([
       "large",

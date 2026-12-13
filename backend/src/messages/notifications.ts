@@ -140,6 +140,12 @@ export default defineMessages({
     inviteeJoined: (actor: string) => `${actor} kom på Theta via dit link`,
     // Past tense, right for one name and for a collapsed list (OSO-1271).
     inviteeJoinedGrouped: (actors: string) => `${actors} kom på Theta via dine invitationer`,
+    /** OSO-2339 (D5): the same activation, through a personal link, which now makes a contact. */
+    inviteeJoinedContact: (actor: string) => `${actor} er nu din kontakt`,
+    inviteeJoinedContactGrouped: (actors: string) => `${actors} er nu dine kontakter`,
+    /** OSO-2339 (D6): "Tilføj som kontakt", and its answer to the sender. */
+    contactRequest: (actor: string) => `${actor} vil gerne være din kontakt`,
+    contactAccepted: (actor: string) => `${actor} har accepteret din kontaktanmodning`,
     /** OSO-1495: a parent group's admins; the sub-group's invitation brought them in. */
     joinedViaSubGroup: (actor: string, group: string | null, sub: string | null) =>
       `${actor} kom ind i ${group ?? "gruppen"} via ${sub ?? "en undergruppe"}`,
@@ -332,6 +338,10 @@ export default defineMessages({
     inviteAccepted: (actor) => `${actor} has accepted your invitation`,
     inviteeJoined: (actor) => `${actor} joined Theta through your link`,
     inviteeJoinedGrouped: (actors) => `${actors} joined Theta through your invitations`,
+    inviteeJoinedContact: (actor) => `${actor} is now your contact`,
+    inviteeJoinedContactGrouped: (actors) => `${actors} are now your contacts`,
+    contactRequest: (actor) => `${actor} would like to be your contact`,
+    contactAccepted: (actor) => `${actor} accepted your contact request`,
     joinedViaSubGroup: (actor, group, sub) =>
       `${actor} joined ${group ?? "the group"} through ${sub ?? "a sub-group"}`,
     joinedViaSubGroupGrouped: (actors, group) => `${actors} joined ${group ?? "the group"} through sub-groups`,
@@ -510,6 +520,11 @@ export default defineMessages({
     inviteeJoined: (actor) => `${actor} linkitigut Theta-mut iserpoq`,
     inviteeJoinedGrouped: (actors) =>
       `${actors} Thetamut ${klVerb(actors, "pivoq", "pipput")} qaaqqusinitit aqqutigalugit`,
+    // OSO-2339: unreviewed drafts, shown in Danish (klPending) until a speaker has read them.
+    inviteeJoinedContact: (actor) => `${actor} attaveqarfigilerpat`,
+    inviteeJoinedContactGrouped: (actors) => `${actors} attaveqarfigilerpatit`,
+    contactRequest: (actor) => `${actor} attaveqarfiginiarpaatit`,
+    contactAccepted: (actor) => `${klOf(actor)} attaveqarfiginissamut qinnuteqaatit akuerivaa`,
     joinedViaSubGroup: (actor, group, sub) =>
       `${actor} ${group ? klTo(group) : "eqimattamut"} iserpoq ${sub ?? "eqimattap ataaniittoq"} aqqutigalugu`,
     joinedViaSubGroupGrouped: (actors, group) =>
@@ -655,5 +670,6 @@ export default defineMessages({
     "postShared",
     "contentRemovedByTheta", "contentReportDismissed", "contentReportRemoved", "groupContentRemovedByTheta", "illegalCategory",
     "groupChatOptIn",
+    "inviteeJoinedContact", "inviteeJoinedContactGrouped", "contactRequest", "contactAccepted",
   ],
 });

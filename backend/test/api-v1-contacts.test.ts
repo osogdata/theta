@@ -1,0 +1,338 @@
+import type { FastifyInstance } from "fastify";
+import postgres from "postgres";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildServer } from "../src/server.ts";
+import {
+  admin,
+  closeFactories,
+  createGroup,
+  createMembership,
+  createUser,
+  uniq,
+  type SeededUser,
+} from "./factories.ts";
+import { signIn } from "./groups-factories.ts";
+
+/**
+ * KONTAKTER — OSO-2339. One `describe` per promise the backend makes:
+ *
+ *  1. A request reaches its recipient once, and only a verified sender sends.
+ *  2. Accepting makes both contacts, and the sender hears it.
+ *  3. A decline is silent, for 30 days, through withdraw-and-send too.
+ *  4. The 50 cap, a mutual add, removal.
+ *  5. A block ends it and reveals nothing.
+ *  6. Contacts count for the DM gate and rank first in the pickers.
+ *  7. Personal links: Kontakter's link, the landing, accepting by token.
+ *  8. Nobody else can read anybody's contacts.
+ */
+
+let app: FastifyInstance;
+const CLIENT = { "x-theta-client": "theta-test/1.0" };
+const cookies = new Map<number, string>();
+
+beforeAll(async () => {
+  app = await buildServer();
+  await app.ready();
+});
+
+afterAll(async () => {
+  await app.close();
+  await closeFactories();
+});
+
+async function person(name: string, verified = true): Promise<SeededUser> {
+  const user = await createUser({ name, email: `${uniq("kontakt")}@example.org` });
+  if (verified) {
+    await admin`
+      INSERT INTO user_profiles (user_id, verified_at) VALUES (${user.id}, now())
+      ON CONFLICT (user_id) DO UPDATE SET verified_at = now()`;
+  }
+  cookies.set(user.id, await signIn(user.id));
+  return user;
+}
+
+function req(method: "GET" | "POST" | "PUT" | "DELETE", url: string, who: SeededUser | null, body?: unknown) {
+  return app.inject({
+    method,
+    url: `/api/v1${url}`,
+    headers: { ...CLIENT, ...(who ? { cookie: cookies.get(who.id)! } : {}) },
+    ...(body === undefined ? {} : { payload: body as object }),
+  });
+}
+
+const dataOf = (res: { body: string }) => JSON.parse(res.body).data;
+
+const add = (from: SeededUser, to: SeededUser) => req("POST", "/me/contact-requests", from, { userId: to.id });
+
+async function stateOf(viewer: SeededUser, subject: SeededUser) {
+  const profile = dataOf(await req("GET", `/users/${subject.id}`, viewer));
+  return { state: profile.contactState as string, requestId: profile.contactRequestId as number | null };
+}
+
+async function told(userId: number, type: number) {
+  const rows = await admin<{ n: string }[]>`
+    SELECT count(*) AS n FROM notifications WHERE user_id = ${userId} AND notification_type = ${type}`;
+  return Number(rows[0]!.n);
+}
+
+const REQUEST = 1041;
+const ACCEPTED = 1042;
+
+describe("1. sending a request", () => {
+  it("refuses an unverified sender, and an id that names nobody", async () => {
+    const [ada, bo] = [await person("Ada Uverificeret", false), await person("Bo Modtager")];
+    const refused = await add(ada, bo);
+    expect(refused.statusCode).toBe(403);
+    expect(JSON.parse(refused.body).error.code).toBe("identityVerificationRequired");
+    expect((await req("POST", "/me/contact-requests", bo, { userId: 1 })).statusCode).toBe(404);
+    expect((await add(bo, bo)).statusCode).toBe(422);
+  });
+
+  it("tells the recipient once, lists it on both sides, and a resend changes nothing", async () => {
+    const [ada, bo] = [await person("Ada Afsender"), await person("Bo Modtager")];
+    const sent = await add(ada, bo);
+    expect(sent.statusCode).toBe(200);
+    const { state, requestId } = dataOf(sent);
+    expect(state).toBe("outgoing");
+    expect(await told(bo.id, REQUEST)).toBe(1);
+
+    expect(dataOf(await add(ada, bo))).toEqual({ state: "outgoing", requestId });
+    expect(await told(bo.id, REQUEST)).toBe(1);
+
+    expect(await stateOf(ada, bo)).toEqual({ state: "outgoing", requestId });
+    expect(await stateOf(bo, ada)).toEqual({ state: "incoming", requestId });
+    expect(await stateOf(ada, ada)).toEqual({ state: "none", requestId: null });
+
+    const bos = dataOf(await req("GET", "/me/contacts", bo));
+    expect(bos.incoming.map((r: { id: number; user: { id: number } }) => [r.id, r.user.id])).toEqual([[requestId, ada.id]]);
+    const adas = dataOf(await req("GET", "/me/contacts", ada));
+    expect(adas.outgoing.map((r: { user: { id: number } }) => r.user.id)).toEqual([bo.id]);
+
+    const bell = dataOf(await req("GET", "/notifications", bo));
+    const row = bell.find((n: { notificationType: string }) => n.notificationType === "contact_request");
+    expect(row.text).toBe("Ada Afsender vil gerne være din kontakt");
+    expect(row.href).toBe("/kontakter");
+    expect(row.template.params.contactRequestId).toBe(requestId);
+  });
+});
+
+describe("2. accepting", () => {
+  it("makes both contacts, clears the request and tells the sender", async () => {
+    const [ada, bo] = [await person("Ada Afsender"), await person("Bo Accepterer")];
+    const { requestId } = dataOf(await add(ada, bo));
+    expect((await req("POST", `/me/contact-requests/${requestId}/accept`, ada)).statusCode).toBe(404);
+
+    const accepted = await req("POST", `/me/contact-requests/${requestId}/accept`, bo);
+    expect(dataOf(accepted)).toEqual({ state: "contact", requestId: null });
+    expect(await stateOf(ada, bo)).toEqual({ state: "contact", requestId: null });
+    expect(await stateOf(bo, ada)).toEqual({ state: "contact", requestId: null });
+    expect(await told(ada.id, ACCEPTED)).toBe(1);
+    const bell = dataOf(await req("GET", "/notifications", ada));
+    const row = bell.find((n: { notificationType: string }) => n.notificationType === "contact_accepted");
+    expect(row.text).toBe("Bo Accepterer har accepteret din kontaktanmodning");
+    expect(row.href).toBe(`/profil/${bo.id}`);
+
+    const adas = dataOf(await req("GET", "/me/contacts", ada));
+    expect(adas.contacts.map((c: { user: { id: number } }) => c.user.id)).toEqual([bo.id]);
+    expect(adas.outgoing).toEqual([]);
+    expect((await req("POST", `/me/contact-requests/${requestId}/accept`, bo)).statusCode).toBe(404);
+  });
+
+  it("accepts theirs when the other has already asked", async () => {
+    const [ada, bo] = [await person("Ada Først"), await person("Bo Bagefter")];
+    await add(ada, bo);
+    expect(dataOf(await add(bo, ada)).state).toBe("contact");
+    expect(await told(ada.id, ACCEPTED)).toBe(1);
+  });
+});
+
+describe("3. a decline is silent", () => {
+  it("still reads as sent, and holds off a resend for 30 days, withdrawn or not", async () => {
+    const [ada, bo] = [await person("Ada Afvist"), await person("Bo Afviser")];
+    const { requestId } = dataOf(await add(ada, bo));
+    expect((await req("POST", `/me/contact-requests/${requestId}/decline`, bo)).statusCode).toBe(204);
+
+    expect(await stateOf(ada, bo)).toEqual({ state: "outgoing", requestId });
+    expect(await stateOf(bo, ada)).toEqual({ state: "none", requestId: null });
+    expect(dataOf(await req("GET", "/me/contacts", bo)).incoming).toEqual([]);
+
+    expect((await req("DELETE", `/me/contact-requests/${requestId}`, ada)).statusCode).toBe(204);
+    expect((await stateOf(ada, bo)).state).toBe("none");
+    expect(dataOf(await add(ada, bo)).state).toBe("outgoing");
+    expect(await told(bo.id, REQUEST)).toBe(1);
+    expect(dataOf(await req("GET", "/me/contacts", bo)).incoming).toEqual([]);
+
+    // After the 30 days it is a request again, and they hear of it.
+    await admin`UPDATE contact_requests SET declined_at = now() - interval '31 days',
+                created_at = now() - interval '32 days', withdrawn_at = now() WHERE id = ${requestId}`;
+    expect(dataOf(await add(ada, bo)).state).toBe("outgoing");
+    expect(await told(bo.id, REQUEST)).toBe(2);
+    expect((await stateOf(bo, ada)).state).toBe("incoming");
+  });
+
+  it("does not tell them again after a withdraw-and-send", async () => {
+    const [ada, bo] = [await person("Ada Fortryder"), await person("Bo Modtager")];
+    const { requestId } = dataOf(await add(ada, bo));
+    await req("DELETE", `/me/contact-requests/${requestId}`, ada);
+    expect((await stateOf(bo, ada)).state).toBe("none");
+    expect(dataOf(await add(ada, bo))).toEqual({ state: "outgoing", requestId });
+    expect((await stateOf(bo, ada)).state).toBe("incoming");
+    expect(await told(bo.id, REQUEST)).toBe(1);
+  });
+});
+
+describe("4. the cap, and removing", () => {
+  it("refuses the 51st outstanding request, declined ones counted", async () => {
+    const ada = await person("Ada Travl");
+    const others = await Promise.all(Array.from({ length: 50 }, (_, i) => createUser({ name: `Fyld ${i}` })));
+    for (const [i, o] of others.entries()) {
+      await admin`INSERT INTO contact_requests (from_user_id, to_user_id, declined_at)
+                  VALUES (${ada.id}, ${o.id}, ${i % 2 === 0 ? new Date() : null})`;
+    }
+    const bo = await person("Bo Nummer 51");
+    const refused = await add(ada, bo);
+    expect(refused.statusCode).toBe(422);
+    expect(JSON.parse(refused.body).error.message).toContain("mange ubesvarede anmodninger");
+  });
+
+  it("removes for both, silently, and answers 204 for any id", async () => {
+    const [ada, bo] = [await person("Ada Fjerner"), await person("Bo Fjernet")];
+    await add(ada, bo);
+    await add(bo, ada);
+    expect((await req("DELETE", `/me/contacts/${bo.id}`, ada)).statusCode).toBe(204);
+    expect((await stateOf(bo, ada)).state).toBe("none");
+    expect(await told(bo.id, ACCEPTED)).toBe(0);
+    expect((await req("DELETE", `/me/contacts/${bo.id}`, ada)).statusCode).toBe(204);
+    expect((await req("DELETE", "/me/contacts/1", ada)).statusCode).toBe(204);
+  });
+});
+
+describe("5. a block ends it and tells nothing", () => {
+  it("removes the contact and leaves the blocked person's request reading as sent", async () => {
+    const [ada, bo, cy] = [await person("Ada Blokerer"), await person("Bo Kontakt"), await person("Cy Anmoder")];
+    await add(ada, bo);
+    await add(bo, ada);
+    const { requestId } = dataOf(await add(cy, ada));
+
+    await req("PUT", `/me/blocks/${bo.id}`, ada);
+    await req("PUT", `/me/blocks/${cy.id}`, ada);
+    expect((await stateOf(bo, ada)).state).toBe("none");
+    expect(await stateOf(cy, ada)).toEqual({ state: "outgoing", requestId });
+    expect(dataOf(await req("GET", "/me/contacts", ada)).incoming).toEqual([]);
+
+    // Asking again, either way, looks sent and reaches nobody.
+    expect(dataOf(await add(bo, ada)).state).toBe("outgoing");
+    expect(dataOf(await add(ada, bo)).state).toBe("outgoing");
+    expect(dataOf(await add(ada, cy)).state).toBe("outgoing");
+    expect((await stateOf(ada, bo)).state).toBe("outgoing");
+    expect(await told(ada.id, REQUEST)).toBe(1);
+    expect(await told(bo.id, REQUEST)).toBe(1);
+    expect(await told(cy.id, REQUEST)).toBe(0);
+  });
+});
+
+describe("6. the DM gate and the pickers", () => {
+  it("lands a contact's first message in the inbox", async () => {
+    const [ada, bo] = [await person("Ada Skriver"), await person("Bo Læser")];
+    expect(dataOf(await req("GET", `/users/${bo.id}/messaging`, ada)).firstMessageIsRequest).toBe(true);
+    await add(ada, bo);
+    await add(bo, ada);
+    expect(dataOf(await req("GET", `/users/${bo.id}/messaging`, ada)).firstMessageIsRequest).toBe(false);
+  });
+
+  it("lists contacts first, with nothing typed, and lets the group picker invite them", async () => {
+    const tag = uniq("Picker").replace(/[^A-Za-z]/g, "");
+    const ada = await person(`Ada ${tag}`);
+    const [zed, bea] = [await person(`Zed ${tag}`), await person(`Bea ${tag}`)];
+    const group = await createGroup({ privacyLevel: "public_group", name: uniq("Fælles") });
+    await createMembership(ada.id, group.id, { role: "admin" });
+    await createMembership(bea.id, group.id);
+    await add(ada, zed);
+    await add(zed, ada);
+
+    const empty = dataOf(await req("GET", "/users?messageableBy=me", ada));
+    const ids = empty.map((u: { id: number }) => u.id);
+    expect(ids.indexOf(zed.id)).toBe(0);
+    expect(ids).toContain(bea.id);
+    expect(empty[0].isContact).toBe(true);
+    expect(empty.find((u: { id: number }) => u.id === bea.id).isContact).toBe(false);
+
+    const typed = dataOf(await req("GET", `/users?messageableBy=me&q=${tag}`, ada));
+    expect(typed.map((u: { id: number }) => u.id).slice(0, 2)).toEqual([zed.id, bea.id]);
+
+    const invitable = dataOf(await req("GET", "/users?messageableBy=me&sharedGroupsOnly=true", ada));
+    expect(invitable.map((u: { id: number }) => u.id)).toContain(zed.id);
+    const invited = await app.inject({
+      method: "POST",
+      url: `/api/v1/groups/${group.id}/invites`,
+      headers: { ...CLIENT, cookie: cookies.get(ada.id)!, "idempotency-key": uniq("k") },
+      payload: { userId: zed.id },
+    });
+    expect(invited.statusCode).toBe(201);
+  });
+});
+
+describe("7. personal links", () => {
+  it("answers one link for Kontakter, makes one when there is none, and replaces it", async () => {
+    const ada = await person("Ada Linkejer");
+    const first = dataOf(await req("POST", "/me/contact-link", ada));
+    expect(first.url).toContain("/invitationer/personlig/");
+    expect(dataOf(await req("POST", "/me/contact-link", ada)).link.id).toBe(first.link.id);
+
+    await app.inject({
+      method: "PATCH",
+      url: `/api/v1/me/invite-links/${first.link.id}`,
+      headers: { ...CLIENT, cookie: cookies.get(ada.id)! },
+      payload: { label: "Kontakter", notifySignups: false },
+    });
+    const replaced = dataOf(await req("POST", "/me/contact-link/replace", ada));
+    expect(replaced.link.id).not.toBe(first.link.id);
+    expect(replaced.link.label).toBe("Kontakter");
+    expect(replaced.link.notifySignups).toBe(false);
+    const token = (first.url as string).split("/").pop()!;
+    expect((await req("GET", `/personal-invite-links/token/${token}`, null)).statusCode).toBe(404);
+  });
+
+  it("offers a signed-in opener the contact, and the token makes it at once", async () => {
+    const [ada, bo, cy] = [await person("Ada Deler"), await person("Bo Åbner"), await person("Cy Blokeret")];
+    const { url } = dataOf(await req("POST", "/me/contact-link", ada));
+    const token = (url as string).split("/").pop()!;
+    const landing = (who: SeededUser | null) => req("GET", `/personal-invite-links/token/${token}`, who);
+
+    expect(dataOf(await landing(null)).contactState).toBeNull();
+    expect(dataOf(await landing(ada)).contactState).toBe("own");
+    expect(dataOf(await landing(bo)).contactState).toBe("none");
+    await req("PUT", `/me/blocks/${ada.id}`, cy);
+    expect(dataOf(await landing(cy)).contactState).toBeNull();
+
+    expect((await req("POST", `/personal-invite-links/token/${token}/contact`, ada)).statusCode).toBe(422);
+    expect((await req("POST", `/personal-invite-links/token/${token}/contact`, bo)).statusCode).toBe(204);
+    expect(dataOf(await landing(bo)).contactState).toBe("contact");
+    expect((await stateOf(ada, bo)).state).toBe("contact");
+    expect(await told(ada.id, ACCEPTED)).toBe(0);
+
+    expect((await req("POST", `/personal-invite-links/token/${token}/contact`, cy)).statusCode).toBe(204);
+    expect((await stateOf(ada, cy)).state).toBe("none");
+  });
+});
+
+describe("8. nobody else's", () => {
+  it("shows a contact row to its two people only, under RLS", async () => {
+    const [ada, bo, eve] = [await person("Ada Privat"), await person("Bo Privat"), await person("Eve Nysgerrig")];
+    await add(ada, bo);
+    await add(bo, ada);
+    const appDb = postgres(process.env.DATABASE_URL!, { max: 1, prepare: false });
+    try {
+      const seen = (viewer: number) =>
+        appDb.begin(async (tx) => {
+          await tx`SELECT set_config('app.user_id', ${String(viewer)}, true)`;
+          return tx`SELECT 1 FROM contacts WHERE ${ada.id} IN (user_a_id, user_b_id)`;
+        });
+      expect(await seen(bo.id)).toHaveLength(1);
+      expect(await seen(eve.id)).toHaveLength(0);
+    } finally {
+      await appDb.end();
+    }
+    expect((await stateOf(eve, ada)).state).toBe("none");
+  });
+});

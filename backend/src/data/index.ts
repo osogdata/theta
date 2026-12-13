@@ -8,6 +8,7 @@ export * from "./context.ts";
 export * as usersRepo from "./users.ts";
 export * as authRepo from "./auth.ts";
 export * as personalInvitesRepo from "./personal-invites.ts";
+export * as contactsRepo from "./contacts.ts";
 export * as sessionsRepo from "./sessions.ts";
 export * as twoStepRepo from "./two-step.ts";
 export * as identityVerificationRepo from "./identity-verification.ts";

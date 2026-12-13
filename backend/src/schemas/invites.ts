@@ -499,6 +499,15 @@ export const PublicPersonalInviteLinkSchema = z
     /** The creator's personal message to whoever opens the link; null for none. */
     message: z.string().nullable(),
     groups: z.array(RecommendedGroupSchema),
+    /**
+     * Kontakter (OSO-2339, D4): what a SIGNED-IN opener is offered. `none`:
+     * "{navn} vil gerne være din kontakt", Accepter/Afvis
+     * (`POST /personal-invite-links/token/{token}/contact`); `contact`:
+     * already; `own`: their own link. `null`: no offer, for an anonymous
+     * opener and when either of the two has blocked the other. Optional on
+     * the wire for clients built before it.
+     */
+    contactState: z.enum(["none", "contact", "own"]).nullable().optional(),
   })
   .meta({ id: "PublicPersonalInviteLink" });
 

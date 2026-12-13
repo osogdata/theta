@@ -6,7 +6,7 @@ import { chargeAuthAttempt } from "../../auth/rate-limit.ts";
 import { bodyToken, startSession } from "../../auth/session.ts";
 import { hashToken } from "../../auth/tokens.ts";
 import { expandInviteToken, isCopiedInviteToken } from "../../modules/auth/tokens.ts";
-import { authRepo, bannedIdentitiesRepo, identityVerificationRepo, personalInvitesRepo, sessionsRepo, supportActionsRepo, usersRepo, verifiedNamesRepo, type DataContext } from "../../data/index.ts";
+import { authRepo, bannedIdentitiesRepo, contactsRepo, identityVerificationRepo, personalInvitesRepo, sessionsRepo, supportActionsRepo, usersRepo, verifiedNamesRepo, type DataContext } from "../../data/index.ts";
 import { activateOrHoldLinkJoins } from "../../modules/verification/held.ts";
 import {
   completeHeld,
@@ -86,18 +86,22 @@ async function afterVerified(request: FastifyRequest, userId: number): Promise<C
  * logged, not thrown: the person is signed in either way. Only for the call
  * that flipped the account (`activateUser` answering true), so a second
  * activation link does not tell the inviter twice. Also an event sign-up's
- * activation (OSO-785, `event-signups.ts`).
+ * activation (OSO-785, `event-signups.ts`). A personal link's newcomer and
+ * its creator become contacts here too (OSO-2339, D5).
  */
 export async function tellInviterOfActivation(request: FastifyRequest, userId: number): Promise<void> {
   try {
     await request.data(async (ctx) => {
       const invitation = await personalInvitesRepo.invitationOf(ctx, userId);
+      if (invitation?.invitedById == null) return;
+      // OSO-2339 (D5): a PERSONAL link makes the two contacts, whatever its
+      // notify switch says. A group's link or an e-mailed invitation does not.
+      const contact =
+        invitation.inviteLinkId != null &&
+        (await contactsRepo.makeContact(ctx, userId, invitation.invitedById, "link"));
       // Skip only an explicit false: null (no personal link) and true both still tell.
-      if (
-        invitation?.invitedById != null &&
-        (await personalInvitesRepo.ownInviteLinkNotifies(ctx, userId)) !== false
-      ) {
-        await notifyInviteeJoined(ctx, { inviterId: invitation.invitedById, newcomerId: userId });
+      if ((await personalInvitesRepo.ownInviteLinkNotifies(ctx, userId)) !== false) {
+        await notifyInviteeJoined(ctx, { inviterId: invitation.invitedById, newcomerId: userId, contact });
       }
     });
   } catch (err) {

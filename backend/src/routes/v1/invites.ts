@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { hashToken } from "../../auth/tokens.ts";
 import { isKnownKeyId } from "../../crypto/keys.ts";
-import { authRepo, dmsRepo, groupsRepo, identityVerificationRepo, usersRepo } from "../../data/index.ts";
+import { authRepo, contactsRepo, dmsRepo, groupsRepo, identityVerificationRepo, usersRepo } from "../../data/index.ts";
 import { joinParentChain, missingParents } from "../../modules/groups/parent-chain.ts";
 import type { DataContext } from "../../data/context.ts";
 import {
@@ -201,8 +201,9 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
     summary: "Inviter en person ind i gruppen — ved e-mail eller ved navn.",
     description:
       "EXACTLY ONE OF `email` AND `userId`. `userId` names somebody the " +
-      "inviter already shares an active group with — the same `sharesGroup` " +
-      "fact `GET /users?messageableBy=me&sharedGroupsOnly=true` filters the picker on — and " +
+      "inviter already shares an active group with, or is a contact of " +
+      "(OSO-2339) — the same facts `GET /users?messageableBy=me&sharedGroupsOnly=true` " +
+      "filters the picker on — and " +
       "anybody else is a `404`, byte-identical to a user id that names " +
       "nobody, so the parameter is not a probe of the user id space. The " +
       "resolved address is NOT echoed back: `Invite.email` is `null` " +
@@ -943,7 +944,10 @@ async function resolveInvitee(
   }
 
   const rel = await loadRelationship(ctx, named.userId);
-  if (!rel.sharesGroup) throw new Problem("notFound");
+  // OSO-2339 (D9): or a contact, as the picker's `sharedGroupsOnly` now finds them.
+  if (!rel.sharesGroup && !(await contactsRepo.areContacts(ctx, rel.viewerId, named.userId))) {
+    throw new Problem("notFound");
+  }
 
   // DS13's pair, reported by `findUserProfileById` rather than filtered by it,
   // so the refusal is this route's and not a repository's silence.
