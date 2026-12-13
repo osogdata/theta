@@ -17269,7 +17269,7 @@
         ],
         "additionalProperties": false
       },
-      "ThetaNewsSlim": {
+      "ThetaNewsTopPost": {
         "type": "object",
         "properties": {
           "id": {
@@ -17277,6 +17277,261 @@
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991,
             "x-theta-entity": "post"
+          },
+          "group": {
+            "$ref": "#/components/schemas/GroupSummary"
+          },
+          "discussionEvent": {
+            "$ref": "#/components/schemas/DiscussionEvent"
+          },
+          "thetaNews": {
+            "$ref": "#/components/schemas/ThetaNewsMeta"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "authorAffiliation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GroupSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "authorBadge": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VerificationBadge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "isAnonymous": {
+            "type": "boolean"
+          },
+          "anonymousAuthorRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bodyHtml": {
+            "type": "string"
+          },
+          "bodyFormat": {
+            "type": "number",
+            "const": 1
+          },
+          "bodyBlocks": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/BodyBlock"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "excerpt": {
+            "type": "string"
+          },
+          "dismissedLinkPreviewUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Attachment"
+            }
+          },
+          "polls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Poll"
+            }
+          },
+          "viaApp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ViaApp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "appCard": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AppCard"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event": {
+            "$ref": "#/components/schemas/FeedEvent"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bumpedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "editedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "replyCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "reactions": {
+            "$ref": "#/components/schemas/ReactionSummary"
+          },
+          "comments": {
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PostComment"
+            }
+          },
+          "isPinned": {
+            "type": "boolean"
+          },
+          "isPublic": {
+            "type": "boolean"
+          },
+          "isBookmarked": {
+            "type": "boolean"
+          },
+          "notificationsMuted": {
+            "type": "boolean"
+          },
+          "viewerLastSeenAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unreadCommentCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "topLevelCommentCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "broadcast": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991,
+                    "x-theta-entity": "broadcast"
+                  },
+                  "parent": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/GroupSummary"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "parent"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "isHidden": {
+            "type": "boolean"
+          },
+          "can": {
+            "$ref": "#/components/schemas/PostCapabilities"
+          },
+          "permalink": {
+            "type": "string"
           },
           "headline": {
             "type": "string"
@@ -17289,6 +17544,36 @@
         },
         "required": [
           "id",
+          "group",
+          "author",
+          "authorAffiliation",
+          "isAnonymous",
+          "anonymousAuthorRef",
+          "title",
+          "bodyHtml",
+          "bodyFormat",
+          "bodyBlocks",
+          "excerpt",
+          "dismissedLinkPreviewUrl",
+          "attachments",
+          "polls",
+          "createdAt",
+          "publishedAt",
+          "bumpedAt",
+          "editedAt",
+          "replyCount",
+          "reactions",
+          "comments",
+          "isPinned",
+          "isPublic",
+          "isBookmarked",
+          "viewerLastSeenAt",
+          "unreadCommentCount",
+          "topLevelCommentCount",
+          "broadcast",
+          "isHidden",
+          "can",
+          "permalink",
           "headline",
           "publishAt"
         ],
@@ -17300,7 +17585,7 @@
           "post": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ThetaNewsSlim"
+                "$ref": "#/components/schemas/ThetaNewsTopPost"
               },
               {
                 "type": "null"

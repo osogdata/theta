@@ -970,7 +970,8 @@ export function handlePostRequest({ method, path, query, body }: ApiRequest): Ap
   if (method === "GET" && path === "/theta-news") return ok(newsPosts, { page: {} });
   if (method === "GET" && path === "/theta-news/top") {
     const top = newsState.inFeed && newsState.seen !== newsPosts[0].id ? newsPosts[0] : null;
-    return ok({ post: top && { id: top.id, headline: top.thetaNews!.headline, publishAt: top.thetaNews!.publishAt } });
+    // The whole card plus the slim fields, as the server answers (v1 bundles draw the card).
+    return ok({ post: top && { ...top, headline: top.thetaNews!.headline, publishAt: top.thetaNews!.publishAt } });
   }
   if (method === "POST" && path === "/theta-news/seen") {
     newsState.seen = Number(b.postId);

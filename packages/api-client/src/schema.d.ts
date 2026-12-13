@@ -57862,14 +57862,57 @@ export interface components {
             push: boolean;
             inFeed: boolean;
         };
-        ThetaNewsSlim: {
+        ThetaNewsTopPost: {
             id: EntityId<"post">;
+            group: components["schemas"]["GroupSummary"];
+            discussionEvent?: components["schemas"]["DiscussionEvent"];
+            thetaNews?: components["schemas"]["ThetaNewsMeta"];
+            author: components["schemas"]["UserSummary"] | null;
+            authorAffiliation: components["schemas"]["GroupSummary"] | null;
+            authorBadge?: components["schemas"]["VerificationBadge"] | null;
+            isAnonymous: boolean;
+            anonymousAuthorRef: string | null;
+            title: string | null;
+            bodyHtml: string;
+            /** @constant */
+            bodyFormat: 1;
+            bodyBlocks: components["schemas"]["BodyBlock"][] | null;
+            excerpt: string;
+            dismissedLinkPreviewUrl: string | null;
+            attachments: components["schemas"]["Attachment"][];
+            polls: components["schemas"]["Poll"][];
+            viaApp?: components["schemas"]["ViaApp"] | null;
+            appCard?: components["schemas"]["AppCard"] | null;
+            event?: components["schemas"]["FeedEvent"];
+            /** Format: date-time */
+            createdAt: string;
+            publishedAt: string | null;
+            /** Format: date-time */
+            bumpedAt: string;
+            editedAt: string | null;
+            replyCount: number;
+            reactions: components["schemas"]["ReactionSummary"];
+            comments: components["schemas"]["PostComment"][];
+            isPinned: boolean;
+            isPublic: boolean;
+            isBookmarked: boolean;
+            notificationsMuted?: boolean;
+            viewerLastSeenAt: string | null;
+            unreadCommentCount: number;
+            topLevelCommentCount: number;
+            broadcast: {
+                id: EntityId<"broadcast">;
+                parent: components["schemas"]["GroupSummary"] | null;
+            } | null;
+            isHidden: boolean;
+            can: components["schemas"]["PostCapabilities"];
+            permalink: string;
             headline: string;
             /** Format: date-time */
             publishAt: string;
         };
         ThetaNewsTop: {
-            post: components["schemas"]["ThetaNewsSlim"] | null;
+            post: components["schemas"]["ThetaNewsTopPost"] | null;
         };
         ThetaNewsAudience: {
             pushCount: number;

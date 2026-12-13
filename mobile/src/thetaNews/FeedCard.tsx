@@ -10,7 +10,8 @@ import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
 import { thetaNewsPostPath, useMarkThetaNewsSeen } from "./hooks";
 
-type Slim = components["schemas"]["ThetaNewsSlim"];
+/** What the slim card reads of the top post (the rest is there for v1 bundles). */
+type Slim = Pick<components["schemas"]["ThetaNewsTopPost"], "id" | "headline" | "publishAt">;
 
 /**
  * THE SLIM VIOLET CARD AT THE TOP OF THE FEED (OSO-2326): "Nyt fra Theta:

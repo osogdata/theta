@@ -91,9 +91,12 @@ export async function thetaNewsRoutes(app: FastifyInstance): Promise<void> {
         // they came: the next article is their first card.
         if (state.signedUpAt && state.signedUpAt.getTime() > newest.publishAt.getTime()) return none;
         if (state.seenAt && state.seenAt.getTime() >= newest.publishAt.getTime()) return none;
-        // `newestPublished` already applies the read rule (`shownPost`, D7):
-        // three fields need no card built (review of #257).
-        return { post: { id: newest.postId, headline: newest.headline, publishAt: newest.publishAt.toISOString() } };
+        // The whole card as well as the slim fields: v1 app bundles draw it
+        // as a post card and crash without one (THETA-MOBILE-6B, see
+        // ThetaNewsTopPostSchema).
+        const [card] = await thetaNewsCards(ctx, [newest.postId]);
+        if (!card) return none;
+        return { post: { ...card, headline: newest.headline, publishAt: newest.publishAt.toISOString() } };
       });
       return ok(top);
     },
