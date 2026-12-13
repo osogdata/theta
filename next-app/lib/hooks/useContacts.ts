@@ -1,0 +1,141 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import type { components, EntityId } from "@theta/api-client";
+import { dataOf, thetaApi } from "@/lib/api/theta";
+import { retryUnlessRefused } from "./queryRetry";
+
+/**
+ * KONTAKTER (OSO-2338/OSO-2340): a private, mutual contact list. Only you see
+ * yours; nothing here asks about anybody else's.
+ *
+ * Every write invalidates what shows a relation: the Kontakter page, the
+ * profiles (`contactState` is on `GET /users/{id}`), the people pickers
+ * (contacts rank first and carry `isContact`) and a personal link's page
+ * (`contactState` there too). Cheap: each is one read, and only the open
+ * screens read again.
+ */
+
+type Schemas = components["schemas"];
+export type MyContacts = Schemas["MyContacts"];
+export type ContactRelation = Schemas["ContactRelation"];
+export type ContactLink = Schemas["ContactLink"];
+
+export const myContactsKey = ["v1", "me", "contacts"] as const;
+export const contactLinkKey = ["v1", "me", "contact-link"] as const;
+
+function invalidateRelations(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: myContactsKey });
+  // `["v1", "user", id]`: the profile page's key, and its `contactState`.
+  void queryClient.invalidateQueries({ queryKey: ["v1", "user"] });
+  void queryClient.invalidateQueries({ queryKey: ["v1", "recipients"] });
+  void queryClient.invalidateQueries({ queryKey: ["v1", "personal-invite-link-token"] });
+}
+
+/** `GET /me/contacts`: contacts A-Å, the requests waiting on you, and "Sendt". */
+export function useMyContacts() {
+  return useQuery({
+    queryKey: myContactsKey,
+    queryFn: async () => dataOf<MyContacts>(await thetaApi.http.GET("/me/contacts")),
+    retry: retryUnlessRefused,
+  });
+}
+
+/**
+ * THE LINK KONTAKTER SHOWS (D3): the newest live personal link, made on the
+ * spot (no label, no message, no groups) for somebody who has none. A POST,
+ * so it is asked once per visit: not on focus, and dropped with the page, as
+ * a conversation's link is (`useConversationInviteLink`).
+ */
+export function useContactLink(enabled: boolean) {
+  return useQuery({
+    queryKey: contactLinkKey,
+    queryFn: async () => dataOf<ContactLink>(await thetaApi.http.POST("/me/contact-link")),
+    enabled,
+    retry: false,
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** "Udskift linket": the old one stops working, and a new one with the same name, message and groups is shown. */
+export function useReplaceContactLink() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => dataOf<ContactLink>(await thetaApi.http.POST("/me/contact-link/replace")),
+    // A read still in flight would answer with the link this revokes.
+    onMutate: () => queryClient.cancelQueries({ queryKey: contactLinkKey }),
+    onSuccess: (link) => {
+      queryClient.setQueryData(contactLinkKey, link);
+      void queryClient.invalidateQueries({ queryKey: ["v1", "me", "invite-links"] });
+    },
+    // It may have failed half way (the old one revoked): what is live is read again.
+    onError: () => queryClient.invalidateQueries({ queryKey: contactLinkKey }),
+  });
+}
+
+/** "Tilføj som kontakt": a request, or accepting theirs if they asked first. Verified senders only (`403 identityVerificationRequired`). */
+export function useSendContactRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (userId: number) =>
+      dataOf<ContactRelation>(await thetaApi.http.POST("/me/contact-requests", { body: { userId: userId as EntityId<"user"> } })),
+    onSettled: () => invalidateRelations(queryClient),
+  });
+}
+
+export function useAcceptContactRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (requestId: number) =>
+      dataOf<ContactRelation>(
+        await thetaApi.http.POST("/me/contact-requests/{id}/accept", { params: { path: { id: requestId } } }),
+      ),
+    onSettled: () => invalidateRelations(queryClient),
+  });
+}
+
+/** Silent: the sender is not told. */
+export function useDeclineContactRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (requestId: number) =>
+      dataOf<null>(
+        await thetaApi.http.POST("/me/contact-requests/{id}/decline", { params: { path: { id: requestId } } }),
+      ),
+    onSettled: () => invalidateRelations(queryClient),
+  });
+}
+
+/** "Træk tilbage": your own request. */
+export function useWithdrawContactRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (requestId: number) =>
+      dataOf<null>(await thetaApi.http.DELETE("/me/contact-requests/{id}", { params: { path: { id: requestId } } })),
+    onSettled: () => invalidateRelations(queryClient),
+  });
+}
+
+/** "Fjern som kontakt": gone for both, told to neither. */
+export function useRemoveContact() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (userId: number) =>
+      dataOf<null>(await thetaApi.http.DELETE("/me/contacts/{userId}", { params: { path: { userId } } })),
+    onSettled: () => invalidateRelations(queryClient),
+  });
+}
+
+/** "Accepter" on somebody's personal link (D4): the token is their consent, so you are contacts at once. */
+export function useAcceptLinkContact(token: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () =>
+      dataOf<null>(
+        await thetaApi.http.POST("/personal-invite-links/token/{token}/contact", { params: { path: { token } } }),
+      ),
+    onSettled: () => invalidateRelations(queryClient),
+  });
+}

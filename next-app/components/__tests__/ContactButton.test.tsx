@@ -1,0 +1,118 @@
+import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
+import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { ContactButton, type ContactState } from "../ContactButton";
+import { closeVerificationSheet, setVerificationRule, verificationSheetView } from "@/lib/verificationSheet";
+
+/**
+ * The profile's contact button (OSO-2340, spec D12): the four states and the
+ * request each press sends. The hooks and the client are real; only the
+ * network is stubbed.
+ */
+
+const meta = { requestId: "req_test" };
+const calls: string[] = [];
+let tooMany = false;
+
+const server = setupServer(
+  http.post("*/api/v1/me/contact-requests", async ({ request }) => {
+    calls.push(`send ${JSON.stringify(await request.json())}`);
+    if (tooMany) {
+      return HttpResponse.json(
+        { error: { code: "validationFailed", message: "Du har mange ubesvarede anmodninger.", fields: null, retryAfter: null }, meta },
+        { status: 422 },
+      );
+    }
+    return HttpResponse.json({ data: { state: "outgoing", requestId: 5 }, meta });
+  }),
+  http.post("*/api/v1/me/contact-requests/:id/accept", ({ params }) => {
+    calls.push(`accept ${params.id}`);
+    return HttpResponse.json({ data: { state: "contact", requestId: null }, meta });
+  }),
+  http.post("*/api/v1/me/contact-requests/:id/decline", ({ params }) => {
+    calls.push(`decline ${params.id}`);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.delete("*/api/v1/me/contact-requests/:id", ({ params }) => {
+    calls.push(`withdraw ${params.id}`);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.delete("*/api/v1/me/contacts/:userId", ({ params }) => {
+    calls.push(`remove ${params.userId}`);
+    return new HttpResponse(null, { status: 204 });
+  }),
+);
+
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  cleanup();
+  calls.length = 0;
+  tooMany = false;
+  setVerificationRule(null);
+  closeVerificationSheet();
+});
+afterAll(() => server.close());
+
+function renderButton(state: ContactState, requestId: number | null = null) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <ContactButton userId={9} name="Bo Berg" state={state} requestId={requestId} />
+    </QueryClientProvider>,
+  );
+}
+
+const VERIFIED = { isVerified: true, method: "mitid" as const, requiredFrom: null, enforced: false };
+
+describe("ContactButton", () => {
+  it("Tilføj som kontakt sends a request", async () => {
+    setVerificationRule(VERIFIED);
+    renderButton("none");
+    fireEvent.click(screen.getByRole("button", { name: "Tilføj som kontakt" }));
+    await waitFor(() => expect(calls).toEqual(['send {"userId":9}']));
+  });
+
+  it("opens the verification sheet instead for somebody not verified, before any date", () => {
+    setVerificationRule({ isVerified: false, method: null, requiredFrom: null, enforced: false });
+    renderButton("none");
+    fireEvent.click(screen.getByRole("button", { name: "Tilføj som kontakt" }));
+    expect(verificationSheetView()).toBe("write");
+    expect(calls).toEqual([]);
+  });
+
+  it("says the server's sentence past the outstanding cap", async () => {
+    setVerificationRule(VERIFIED);
+    tooMany = true;
+    renderButton("none");
+    fireEvent.click(screen.getByRole("button", { name: "Tilføj som kontakt" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Du har mange ubesvarede anmodninger.");
+  });
+
+  it("Anmodning sendt has Træk tilbage in its menu", async () => {
+    renderButton("outgoing", 5);
+    fireEvent.click(screen.getByRole("button", { name: "Anmodning sendt" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Træk tilbage" }));
+    await waitFor(() => expect(calls).toEqual(["withdraw 5"]));
+  });
+
+  it("an incoming request is answered with Accepter anmodning or Afvis", async () => {
+    setVerificationRule(VERIFIED);
+    renderButton("incoming", 6);
+    fireEvent.click(screen.getByRole("button", { name: "Accepter anmodning" }));
+    await waitFor(() => expect(calls).toEqual(["accept 6"]));
+    fireEvent.click(screen.getByRole("button", { name: "Afvis" }));
+    await waitFor(() => expect(calls).toEqual(["accept 6", "decline 6"]));
+  });
+
+  it("Kontakt has Fjern som kontakt in its menu, asking first", async () => {
+    renderButton("contact");
+    fireEvent.click(screen.getByRole("button", { name: "Kontakt" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Fjern som kontakt" }));
+    expect(await screen.findByText("Vil du fjerne Bo Berg som kontakt?")).toBeTruthy();
+    expect(calls).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Fjern" }));
+    await waitFor(() => expect(calls).toEqual(["remove 9"]));
+  });
+});

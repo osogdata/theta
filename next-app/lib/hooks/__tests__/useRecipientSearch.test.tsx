@@ -59,4 +59,16 @@ describe("useRecipientSearch", () => {
     await waitFor(() => expect(result.current.failed).toBe(why), { timeout: 5000 });
     expect(result.current.answered).toBe(false);
   });
+
+  it("asks with nothing typed only for a picker that browses (Kontakter, OSO-2340)", async () => {
+    searchRecipientsMock.mockReset().mockResolvedValue({ items: [], hasMore: false });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    );
+    renderHook(() => useRecipientSearch("", undefined, false, false), { wrapper });
+    const browsing = renderHook(() => useRecipientSearch("", undefined, false, true, true), { wrapper });
+    await waitFor(() => expect(browsing.result.current.answered).toBe(true));
+    expect(searchRecipientsMock.mock.calls).toEqual([["", undefined, false, true]]);
+  });
 });

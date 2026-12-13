@@ -34,10 +34,11 @@ import m from "@/lib/i18n/messages/profile";
 import common from "@/lib/i18n/messages/common";
 import strangerMessages from "@/lib/i18n/messages/strangerDms";
 import inviterMessages from "@/lib/i18n/messages/inviter";
+import contactsMessages from "@/lib/i18n/messages/contacts";
 import headerMessages from "@/lib/i18n/messages/cSiteHeader";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EditButton } from "@/components/EditButton";
-import { AdminIcon, InviteIcon } from "@/components/HeaderIcons";
+import { AdminIcon, ContactsIcon, InviteIcon } from "@/components/HeaderIcons";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import { ProfileLinkList, ProfileLinksEditor } from "@/components/ProfileLinks";
 import { GroupInitial } from "@/components/GroupInitial";
@@ -45,6 +46,7 @@ import roleMessages from "@/lib/i18n/messages/cProfile";
 import { linkDrafts, linkProblem, linksBody, linksDiffer, type ProfileLinkDraft } from "@/lib/profileLinks";
 import { NOTICE_MS } from "@/lib/notice";
 import { CoverButton } from "@/components/CoverButton";
+import { ContactButton } from "@/components/ContactButton";
 
 /**
  * THE PROFILE PAGE, ON /api/v1 AND ADDRESSED BY ID
@@ -103,6 +105,7 @@ export default function ProfileClient({
   const locale = useLocale();
   const tc = useT(common);
   const ti = useT(inviterMessages);
+  const tk = useT(contactsMessages);
   const th = useT(headerMessages);
   const { data: me } = useMe();
   const tr = useT(roleMessages);
@@ -176,6 +179,11 @@ export default function ProfileClient({
     !!profile && !isOwn && !canSendMessage,
   );
   const refusedBySetting = !canSendMessage && messagingRefusal?.reason === "recipient_setting";
+  /**
+   * KONTAKTER (OSO-2340): on somebody else's profile, for a signed-in viewer.
+   * Not on a group's bot, which cannot be a contact (the server's `404`).
+   */
+  const contactState = profile && !isOwn && me && !profile.isBot ? (profile.contactState ?? null) : null;
 
   // Editing state
   const [editing, setEditing] = useState(false);
@@ -800,16 +808,27 @@ export default function ProfileClient({
           {/* Send a direct message (other people's profiles only) — see
               useSendMessageById for where the button goes; `can.message` is
               why it is drawn at all. */}
-          {canSendMessage && (
+          {(canSendMessage || contactState) && (
             <div className="flex flex-wrap gap-2 mt-4">
-              <button
-                onClick={handleSendMessage}
-                disabled={dmBusy}
-                className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-muted rounded-xl hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
-              >
-                <MessagesIcon size={14} />
-                {dmIsRequest ? t.replyToRequest : t.sendMessage}
-              </button>
+              {canSendMessage && (
+                <button
+                  onClick={handleSendMessage}
+                  disabled={dmBusy}
+                  className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-muted rounded-xl hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
+                >
+                  <MessagesIcon size={14} />
+                  {dmIsRequest ? t.replyToRequest : t.sendMessage}
+                </button>
+              )}
+              {/* Kontakter (OSO-2340, D12): the viewer's own relation to this person. */}
+              {contactState && (
+                <ContactButton
+                  userId={profile.id}
+                  name={profile.name ?? ""}
+                  state={contactState}
+                  requestId={profile.contactRequestId ?? null}
+                />
+              )}
               {dmError && (
                 <p className="w-full text-xs text-destructive">
                   {dmError}
@@ -891,6 +910,10 @@ export default function ProfileClient({
           computer they are in the header's menu. Log ud is red and asks first. */}
       {isOwn && !editing && (
         <div className="lg:hidden flex flex-col gap-2">
+          <Link href="/kontakter" className={`${PAGE_BUTTON} text-foreground hover:bg-muted`}>
+            <ContactsIcon size={18} />
+            {tk.title}
+          </Link>
           {me?.can.invite && (
             <Link href="/inviter" className={`${PAGE_BUTTON} text-foreground hover:bg-muted`}>
               <InviteIcon size={18} />

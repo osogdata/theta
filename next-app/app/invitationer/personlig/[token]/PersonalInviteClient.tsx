@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { usePublicPersonalInviteLink } from "@/lib/hooks/useInvites";
@@ -14,6 +14,11 @@ import { Button } from "@/components/ui/Button";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/invitations";
 import auth from "@/lib/i18n/messages/auth";
+import contacts from "@/lib/i18n/messages/contacts";
+import { useAcceptLinkContact } from "@/lib/hooks/useContacts";
+import { useVerificationGate } from "@/lib/hooks/useVerification";
+import { openVerificationSheet } from "@/lib/verificationSheet";
+import { isThetaError } from "@theta/api-client";
 
 /**
  * A MEMBER'S PERSONAL INVITATION LINK — OSO-454, spec 2026-10-09 §3.4.
@@ -92,6 +97,8 @@ function PersonalInviteContent() {
     return (
       <InvitationShell>
         {who}
+        {/* Kontakter (OSO-2340, D4): above the groups, as the reason the link was sent. */}
+        <LinkContactOffer token={token} inviterName={inviter.name ?? ""} state={link.data.contactState ?? null} />
         {groups.length > 0 ? (
           <RecommendedGroups groups={groups} signedIn tiles />
         ) : (
@@ -132,5 +139,77 @@ function PersonalInviteContent() {
 
       <GetTheApp />
     </InvitationShell>
+  );
+}
+
+/**
+ * "{navn} VIL GERNE VÆRE DIN KONTAKT" (OSO-2340, spec D4), for a signed-in
+ * opener of somebody else's personal link. The token is the owner's consent,
+ * so Accepter makes the two contacts at once. Afvis records nothing and tells
+ * nobody: it only hides the offer. Already contacts, it says so; on your own
+ * link, or where either has blocked the other (`null`), there is nothing.
+ *
+ * Accepting is a write: known unverified, it opens the verification sheet
+ * instead, and the server's `403 identityVerificationRequired` does the same.
+ */
+function LinkContactOffer({
+  token,
+  inviterName,
+  state,
+}: {
+  token: string;
+  inviterName: string;
+  state: "none" | "contact" | "own" | null;
+}) {
+  const t = useT(contacts);
+  const accept = useAcceptLinkContact(token);
+  const { verification } = useVerificationGate();
+  const [declined, setDeclined] = useState(false);
+
+  if (accept.isSuccess) {
+    return (
+      <p role="status" className="text-sm font-semibold text-center text-foreground">
+        {t.nowContacts}
+      </p>
+    );
+  }
+  if (state === "contact") {
+    return <p className="text-sm text-center text-muted-foreground">{t.alreadyContacts}</p>;
+  }
+  if (state !== "none" || declined) return null;
+
+  const failed =
+    accept.isError &&
+    !isThetaError(accept.error, "identityVerificationRequired");
+
+  return (
+    <section aria-labelledby="link-contact-offer" className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4">
+      <h2 id="link-contact-offer" className="text-base font-semibold text-foreground">
+        {t.wantsToBeContact(inviterName)}
+      </h2>
+      <div className="flex gap-2">
+        <Button
+          className="flex-1"
+          disabled={accept.isPending}
+          onClick={() => {
+            if (verification && !verification.isVerified) {
+              openVerificationSheet();
+              return;
+            }
+            accept.mutate();
+          }}
+        >
+          {t.accept}
+        </Button>
+        <Button variant="outline" className="flex-1" disabled={accept.isPending} onClick={() => setDeclined(true)}>
+          {t.decline}
+        </Button>
+      </div>
+      {failed && (
+        <p role="alert" className="text-sm text-destructive">
+          {t.actionFailed}
+        </p>
+      )}
+    </section>
   );
 }

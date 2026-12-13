@@ -137,3 +137,63 @@ describe("a personal invitation link", () => {
     expect(screen.queryByText(/Mette/)).toBeNull();
   });
 });
+
+/**
+ * KONTAKTER (OSO-2340, spec D4): a signed-in opener of somebody else's link
+ * is offered to become their contact, above the groups.
+ */
+describe("a personal invitation link's contact offer", () => {
+  function contactLink(contactState: "none" | "contact" | "own" | null) {
+    let state = contactState;
+    const accepted: string[] = [];
+    const routes = [
+      http.get("/api/v1/personal-invite-links/token/:token", () =>
+        HttpResponse.json({ data: { inviter: { name: "Mette Hansen", avatar }, message: null, groups: [], contactState: state }, meta }),
+      ),
+      http.post("/api/v1/personal-invite-links/token/:token/contact", ({ params }) => {
+        accepted.push(String(params.token));
+        state = "contact";
+        return new HttpResponse(null, { status: 204 });
+      }),
+    ];
+    return { routes, accepted };
+  }
+
+  it("offers Accepter and Afvis, and Accepter makes you contacts", async () => {
+    const { routes, accepted } = contactLink("none");
+    server.use(...routes, meRoute(true));
+    renderPage();
+
+    expect(await screen.findByRole("heading", { name: "Mette Hansen vil gerne være din kontakt" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Accepter" }));
+    expect(await screen.findByText("I er nu kontakter")).toBeTruthy();
+    expect(accepted).toEqual(["tok"]);
+    expect(screen.queryByRole("button", { name: "Accepter" })).toBeNull();
+  });
+
+  it("Afvis only hides the offer, and tells the server nothing", async () => {
+    const { routes, accepted } = contactLink("none");
+    server.use(...routes, meRoute(true));
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Afvis" }));
+    expect(screen.queryByText("Mette Hansen vil gerne være din kontakt")).toBeNull();
+    expect(accepted).toEqual([]);
+    // The rest of the page stays.
+    expect(screen.getByText("Mette Hansen har inviteret dig til Theta")).toBeTruthy();
+  });
+
+  it("says so when you already are contacts", async () => {
+    server.use(...contactLink("contact").routes, meRoute(true));
+    renderPage();
+    expect(await screen.findByText("I er allerede kontakter")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Accepter" })).toBeNull();
+  });
+
+  it.each(["own", null] as const)("offers nothing for %s", async (state) => {
+    server.use(...contactLink(state).routes, meRoute(true));
+    renderPage();
+    expect(await screen.findByText("Mette Hansen har inviteret dig til Theta")).toBeTruthy();
+    expect(screen.queryByText(/vil gerne være din kontakt|kontakter/)).toBeNull();
+  });
+});

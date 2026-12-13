@@ -130,6 +130,23 @@ export const INVITE_PATHS = (
   </>
 );
 
+/** Lucide's book-user, an address book: Kontakter in the avatar menu and on your own profile (OSO-2340). */
+export const CONTACTS_PATHS = (
+  <>
+    <path d="M15 13a3 3 0 1 0-6 0" />
+    <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />
+    <circle cx="12" cy="8" r="2" />
+  </>
+);
+
+export function ContactsIcon({ size = 20 }: { size?: number }) {
+  return (
+    <svg {...SVG} width={size} height={size}>
+      {CONTACTS_PATHS}
+    </svg>
+  );
+}
+
 /** The shield: Admin, in the avatar menu and on your own profile on a phone (OSO-1014). */
 export const ADMIN_PATH = <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />;
 

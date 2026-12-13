@@ -37,6 +37,11 @@ export function useRecipientSearch(
   includeSelf = false,
   /** Shared groups only (OSO-1576) — a group invitation by name. */
   sharedGroupsOnly = false,
+  /**
+   * Asked with nothing typed too (Kontakter, OSO-2340): the server then lists
+   * your contacts first, so a picker shows them as it opens.
+   */
+  browse = false,
 ): {
   results: UserSearchResult[];
   truncated: boolean;
@@ -50,11 +55,11 @@ export function useRecipientSearch(
   const { data, error, isError, isFetching, isPaused } = useQuery({
     queryKey: ["v1", "recipients", trimmed, inGroup ?? "", includeSelf, sharedGroupsOnly],
     queryFn: () => searchRecipients(trimmed, inGroup, includeSelf, sharedGroupsOnly),
-    enabled: trimmed.length > 0,
+    enabled: trimmed.length > 0 || browse,
     staleTime: 60 * 1000,
     retry: retrySearch,
   });
-  const current = typed === trimmed && trimmed.length > 0;
+  const current = typed === trimmed && (trimmed.length > 0 || browse);
   const answered = current && data !== undefined;
   // Asked again (the term typed anew), it is searching, not failed, until the
   // answer; offline, the question cannot go out at all.

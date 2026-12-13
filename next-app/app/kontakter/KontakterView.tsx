@@ -1,0 +1,387 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useId, useState, type ReactNode } from "react";
+import { isThetaError } from "@theta/api-client";
+import { personNameIn } from "@/app/beskeder/participants";
+import { ShareButton } from "@/components/ShareButton";
+import { Notice, useNotice } from "@/components/Notice";
+import { ActionMenu, ActionMenuItem } from "@/components/ui/ActionMenu";
+import { Avatar } from "@/components/ui/Avatar";
+import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Input } from "@/components/ui/Input";
+import { Loader, useLoadGate } from "@/components/ui/Loading";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { cn } from "@/components/ui/cn";
+import type { UserSummary } from "@/lib/api/messages";
+import {
+  useAcceptContactRequest,
+  useContactLink,
+  useDeclineContactRequest,
+  useMyContacts,
+  useRemoveContact,
+  useReplaceContactLink,
+  useWithdrawContactRequest,
+} from "@/lib/hooks/useContacts";
+import { useMe } from "@/lib/hooks/useCurrentUser";
+import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
+import { useTitle } from "@/lib/hooks/useTitle";
+import { useLocale, useT } from "@/lib/i18n/client";
+import m from "@/lib/i18n/messages/contacts";
+import share from "@/lib/i18n/messages/groupShare";
+import qr from "@/lib/i18n/messages/cQr";
+import inviter from "@/lib/i18n/messages/inviter";
+
+// Loaded on the first press: the QR encoder is not worth carrying on every visit (OSO-1543).
+const QrDialog = dynamic(() => import("@/components/QrDialog").then((mod) => mod.QrDialog), { ssr: false });
+
+/** A refusal the person needs no sentence for: gone already (the list is read again), or the verification sheet says it. */
+const quiet = (error: unknown) => isThetaError(error, "notFound") || isThetaError(error, "identityVerificationRequired");
+
+const SECTION_TITLE = "text-sm font-semibold text-muted-foreground pb-3 border-b border-border";
+
+/**
+ * KONTAKTER (OSO-2340, spec D11), under the profile menu. Top to bottom: your
+ * personal link, the requests waiting on you, your contacts A-Å with a search,
+ * and "Sendt", the requests of yours not yet answered. Only you see any of it.
+ *
+ * The app shows this page in a WebView until its own screen (OSO-2341).
+ */
+export function KontakterView() {
+  const t = useT(m);
+  const ts = useT(share);
+  useTitle(t.title);
+  const router = useRouter();
+  const locale = useLocale();
+  const name = personNameIn(locale);
+  const { data: me } = useMe();
+  const contacts = useMyContacts();
+  const accept = useAcceptContactRequest();
+  const decline = useDeclineContactRequest();
+  const withdraw = useWithdrawContactRequest();
+  const remove = useRemoveContact();
+  const [removing, setRemoving] = useState<UserSummary | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [notice, setNotice] = useNotice();
+  const [term, setTerm] = useState("");
+  const searchId = useId();
+  const page = useLoadGate(!contacts.isPending, { once: true });
+
+  /** One handler for every row's answer: said out loud, as a row that just vanishes is nothing to a screen reader. */
+  const handlers = (done: string) => {
+    setFailed(false);
+    return {
+      onSuccess: () => setNotice(done),
+      onError: (error: unknown) => setFailed(!quiet(error)),
+    };
+  };
+
+  const data = contacts.data;
+  const needle = term.trim().toLocaleLowerCase(locale);
+  const shown = data?.contacts.filter((c) => !needle || name(c.user).toLocaleLowerCase(locale).includes(needle)) ?? [];
+  const nothingYet = !!data && data.contacts.length === 0;
+
+  return (
+    <div className="max-w-[548px] mx-auto px-6 py-10 sm:py-16">
+      <PageHeader title={t.title} />
+      <div className="flex flex-col gap-10">
+        {me?.can.invite && <YourLink />}
+
+        {!page.show ? (
+          <Loader />
+        ) : !data ? (
+          <div className="flex items-center justify-between gap-3">
+            <p role="alert" className="text-sm text-destructive">
+              {t.loadFailed}
+            </p>
+            <Button type="button" variant="outline" size="sm" onClick={() => void contacts.refetch()}>
+              {ts.retry}
+            </Button>
+          </div>
+        ) : (
+          <div className={cn("flex flex-col gap-10", page.fade && "animate-arrive")}>
+            {failed && (
+              <p role="alert" className="text-sm text-destructive">
+                {t.actionFailed}
+              </p>
+            )}
+
+            {data.incoming.length > 0 && (
+              <section aria-labelledby="kontakter-anmodninger">
+                <h2 id="kontakter-anmodninger" className={SECTION_TITLE}>
+                  {t.requests}
+                </h2>
+                <ul>
+                  {data.incoming.map((r) => {
+                    const busy = (accept.isPending && accept.variables === r.id) || (decline.isPending && decline.variables === r.id);
+                    return (
+                      <PersonRow key={r.id} user={r.user} line={t.wantsToBeContact(name(r.user))}>
+                        <Button
+                          size="sm"
+                          disabled={busy}
+                          aria-label={t.acceptFrom(name(r.user))}
+                          onClick={() => accept.mutate(r.id, handlers(t.accepted(name(r.user))))}
+                        >
+                          {t.accept}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          aria-label={t.declineFrom(name(r.user))}
+                          onClick={() => decline.mutate(r.id, handlers(t.declined))}
+                        >
+                          {t.decline}
+                        </Button>
+                      </PersonRow>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+
+            <section aria-labelledby="kontakter-mine">
+              <h2 id="kontakter-mine" className={SECTION_TITLE}>
+                {t.yourContacts}
+              </h2>
+              {nothingYet ? (
+                <div className="pt-4 flex flex-col gap-1">
+                  <p className="text-sm font-semibold text-foreground">{t.emptyTitle}</p>
+                  <p className="text-sm text-muted-foreground">{t.intro}</p>
+                </div>
+              ) : (
+                <>
+                  <p className="pt-3 text-xs text-muted-foreground">{t.intro}</p>
+                  <Input
+                    id={searchId}
+                    type="search"
+                    value={term}
+                    onChange={(e) => setTerm(e.target.value)}
+                    aria-label={t.search}
+                    placeholder={t.search}
+                    className="mt-3 h-10 w-full"
+                  />
+                  {shown.length === 0 ? (
+                    <p role="status" className="pt-4 text-sm text-muted-foreground">
+                      {t.noMatch}
+                    </p>
+                  ) : (
+                    <ul>
+                      {shown.map((c) => (
+                        <PersonRow key={c.user.id} user={c.user}>
+                          <ActionMenu
+                            label={t.contactActions(name(c.user))}
+                            triggerTitle={t.contactActions(name(c.user))}
+                            triggerClassName="flex h-9 w-9 items-center justify-center rounded-control border border-border text-foreground hover:bg-muted transition-colors"
+                            triggerContent={<EllipsisGlyph />}
+                            panelClassName="top-full mt-1 w-56"
+                          >
+                            <ActionMenuItem onSelect={() => router.push(`/beskeder/ny?til-id=${c.user.id}`)}>
+                              {t.sendMessage}
+                            </ActionMenuItem>
+                            <ActionMenuItem destructive onSelect={() => setRemoving(c.user)}>
+                              {t.removeContact}
+                            </ActionMenuItem>
+                          </ActionMenu>
+                        </PersonRow>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              )}
+            </section>
+
+            {data.outgoing.length > 0 && (
+              <section aria-labelledby="kontakter-sendt">
+                <h2 id="kontakter-sendt" className={SECTION_TITLE}>
+                  {t.sent}
+                </h2>
+                <ul>
+                  {data.outgoing.map((r) => (
+                    <PersonRow key={r.id} user={r.user}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={withdraw.isPending && withdraw.variables === r.id}
+                        aria-label={t.withdrawTo(name(r.user))}
+                        onClick={() => withdraw.mutate(r.id, handlers(t.withdrawn))}
+                      >
+                        {t.withdraw}
+                      </Button>
+                    </PersonRow>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        )}
+      </div>
+
+      <ConfirmDialog
+        open={removing !== null}
+        title={removing ? t.removeTitle(name(removing)) : ""}
+        description={removing ? t.removeBody(name(removing)) : undefined}
+        confirmLabel={t.remove}
+        pending={remove.isPending}
+        pendingLabel={t.removing}
+        onConfirm={() => {
+          if (!removing) return;
+          const who = removing;
+          remove.mutate(who.id, { ...handlers(t.removed(name(who))), onSettled: () => setRemoving(null) });
+        }}
+        onCancel={() => setRemoving(null)}
+      />
+      <Notice notice={notice} />
+    </div>
+  );
+}
+
+/** A person: their face and name to their profile, a line under it, and what may be done on the right. */
+function PersonRow({ user, line, children }: { user: UserSummary; line?: string; children: ReactNode }) {
+  const locale = useLocale();
+  const name = personNameIn(locale)(user);
+  return (
+    <li className="flex items-center gap-3 py-3 border-b border-border">
+      <Link href={`/profil/${user.id}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg hover:underline">
+        <Avatar url={user.avatar.small} name={name} alt="" size="md" />
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-semibold text-foreground">{name}</span>
+          {line && <span className="block text-xs text-muted-foreground">{line}</span>}
+        </span>
+      </Link>
+      <div className="flex shrink-0 items-center gap-2">{children}</div>
+    </li>
+  );
+}
+
+/**
+ * YOUR LINK (D3): the newest live personal link, made on the spot for
+ * somebody without one. Kopiér, Del and the QR code; "Udskift linket" quiet
+ * under them, behind a question. Several links with names, messages and
+ * groups are "Inviter en ven"'s.
+ */
+function YourLink() {
+  const t = useT(m);
+  const ts = useT(share);
+  const tq = useT(qr);
+  const ti = useT(inviter);
+  const shown = useContactLink(true);
+  const replace = useReplaceContactLink();
+  const { status, copy } = useCopyToClipboard();
+  const [replacing, setReplacing] = useState(false);
+  const [showingQr, setShowingQr] = useState(false);
+  const ids = useId();
+  // Being replaced, the old URL is on its way out: nothing is shown until the new one is here.
+  const url = replace.isPending ? null : (shown.data?.url ?? null);
+  const failed = !shown.isFetching && !replace.isPending && !url && (shown.isError || replace.isError);
+
+  return (
+    <section aria-labelledby={`${ids}-title`} className="flex flex-col gap-3">
+      <h2 id={`${ids}-title`} className="text-base font-semibold text-foreground">
+        {t.yourLink}
+      </h2>
+      <p className="text-sm text-muted-foreground">{t.linkIntro}</p>
+
+      {failed ? (
+        <div className="flex items-center justify-between gap-3">
+          <p role="alert" className="text-sm text-destructive">
+            {ts.linkFailed}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="shrink-0"
+            onClick={() => {
+              replace.reset();
+              void shown.refetch();
+            }}
+          >
+            {ts.retry}
+          </Button>
+        </div>
+      ) : (
+        <>
+          <div className="flex gap-2">
+            <Input
+              readOnly
+              aria-label={t.linkLabel}
+              value={url ?? ""}
+              placeholder={ts.fetchingLink}
+              onFocus={(e) => e.currentTarget.select()}
+              className="h-11 min-w-0 flex-1 font-mono text-sm"
+            />
+            <Button type="button" variant="outline" className="min-h-11 shrink-0" disabled={!url} onClick={() => url && void copy(url)}>
+              <span aria-live="polite">{status === "copied" ? ts.copied : ts.copy}</span>
+            </Button>
+          </div>
+          {status === "failed" && (
+            <p role="alert" className="text-sm text-destructive">
+              {ts.copyFailed}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {url ? (
+              <ShareButton label={t.share} title={t.yourLink} url={url} variant="primary" size="md" />
+            ) : (
+              <Button type="button" disabled>
+                {t.share}
+              </Button>
+            )}
+            <Button type="button" variant="outline" disabled={!url} onClick={() => setShowingQr(true)}>
+              {tq.open}
+            </Button>
+            {/* Out of the way and quiet: rarely needed. */}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={!url}
+              className="ml-auto text-muted-foreground underline underline-offset-2"
+              onClick={() => setReplacing(true)}
+            >
+              {t.replaceLink}
+            </Button>
+          </div>
+        </>
+      )}
+
+      <p role="status" className="text-sm text-muted-foreground empty:hidden">
+        {replace.isSuccess ? t.replaced : null}
+      </p>
+      <p className="text-sm text-muted-foreground">
+        {t.moreLinks}{" "}
+        <Link href="/inviter" className="text-primary underline underline-offset-2">
+          {ti.title}
+        </Link>
+      </p>
+
+      {url && showingQr && <QrDialog url={url} name={t.yourLink} onClose={() => setShowingQr(false)} />}
+      <ConfirmDialog
+        open={replacing}
+        title={t.replaceTitle}
+        description={t.replaceBody}
+        confirmLabel={t.replaceLink}
+        onConfirm={() => {
+          setReplacing(false);
+          replace.mutate();
+        }}
+        onCancel={() => setReplacing(false)}
+      />
+    </section>
+  );
+}
+
+/* Lucide's ellipsis, at the buttons' 16px. */
+function EllipsisGlyph() {
+  return (
+    <svg aria-hidden width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="1" />
+      <circle cx="19" cy="12" r="1" />
+      <circle cx="5" cy="12" r="1" />
+    </svg>
+  );
+}

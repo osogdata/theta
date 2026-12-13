@@ -70,13 +70,13 @@ describe("ParticipantPicker", () => {
     // Invitations, adding people, "Send som besked": no `self`, no flag.
     render(<ParticipantPicker value={[]} onChange={() => {}} />);
     type("bo");
-    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("bo", undefined, false, false);
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("bo", undefined, false, false, false);
   });
 
   it("keeps the search to shared groups when told to (a group invitation, OSO-1576)", () => {
     render(<ParticipantPicker value={[]} onChange={() => {}} sharedGroupsOnly />);
     type("bo");
-    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("bo", undefined, false, true);
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("bo", undefined, false, true, false);
   });
 
   it("draws somebody with no shared group as a name alone", () => {
@@ -606,5 +606,58 @@ describe("ParticipantPicker — tastaturnavigation", () => {
       expect.objectContaining({ id: 7 }),
       expect.objectContaining({ id: 8 }),
     ]);
+  });
+});
+
+/**
+ * WITH NOTHING TYPED (Kontakter, OSO-2340, spec D9): a browsing picker lists
+ * what the server offers for an empty term, contacts first, and marks them.
+ */
+describe("ParticipantPicker — your contacts as the field opens", () => {
+  const contact = (id: number, name: string) => ({ ...person(id, name), isContact: true, sharedGroups: null });
+  const groupmate = (id: number, name: string) => ({
+    ...person(id, name),
+    isContact: false,
+    sharedGroups: { groups: [{ id: 1, slug: "haven", name: "Haven" }], total: 1 },
+  });
+
+  it("asks with an empty term and lists them on a click, marked Kontakt", () => {
+    useRecipientSearchMock.mockReturnValue({ results: [contact(6, "Anna Andersen"), groupmate(7, "Bo Berg")], truncated: false });
+    render(<ParticipantPicker value={[]} onChange={() => {}} browse="everyone" />);
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, false, false, true);
+    expect(screen.queryByRole("listbox")).toBeNull();
+    fireEvent.click(screen.getByRole("combobox"));
+    const rows = screen.getAllByRole("option").map((o) => o.textContent);
+    expect(rows).toEqual(["Anna Andersen, Kontakt", "Bo Berg, 1 fælles gruppe · Haven"]);
+  });
+
+  it("does not open over the page on its own focus on arrival", () => {
+    useRecipientSearchMock.mockReturnValue({ results: [contact(6, "Anna Andersen")], truncated: false });
+    render(<ParticipantPicker value={[]} onChange={() => {}} browse="everyone" autoFocus />);
+    expect(document.activeElement).toBe(screen.getByRole("combobox"));
+    expect(screen.queryByRole("listbox")).toBeNull();
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+  });
+
+  it("lists only contacts for a contacts picker, until something is typed", () => {
+    useRecipientSearchMock.mockReturnValue({ results: [contact(6, "Anna Andersen"), groupmate(7, "Bo Berg")], truncated: true });
+    render(<ParticipantPicker value={[]} onChange={() => {}} browse="contacts" sharedGroupsOnly />);
+    fireEvent.click(screen.getByRole("combobox"));
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Anna Andersen, Kontakt"]);
+    type("b");
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+  });
+
+  it("shows nothing under an empty field with nobody to offer", () => {
+    render(<ParticipantPicker value={[]} onChange={() => {}} browse="everyone" />);
+    fireEvent.click(screen.getByRole("combobox"));
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.queryByText("Ingen personer fundet")).toBeNull();
+  });
+
+  it("does not ask with an empty term where the caller has its own list", () => {
+    render(<ParticipantPicker value={[]} onChange={() => {}} />);
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, false, false, false);
   });
 });

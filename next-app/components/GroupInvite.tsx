@@ -266,8 +266,10 @@ export function InvitePerson({
             if (person) send({ userId: person.id });
           }}
           placeholder={t.namePlaceholder}
-          // Invited by name only from a shared group: the route refuses anybody else.
+          // Invited by name only from a shared group or your contacts: the route refuses anybody else.
           sharedGroupsOnly
+          // Your contacts as the field opens (OSO-2340); the group's own members would be noise.
+          browse="contacts"
           emailOption={{
             label: (email) => t.sendInvitationTo(email),
             onSelect: (email) => send({ email }),

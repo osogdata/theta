@@ -12,6 +12,7 @@ import { personNameIn, yourselfLabel } from "./participants";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/dmsCompose";
 import searchMessages from "@/lib/i18n/messages/cSearch";
+import contactsMessages from "@/lib/i18n/messages/contacts";
 import { OverlayScrollArea, PANEL_INSET } from "@/components/ui/OverlayScrollArea";
 
 /** The server's cap on one conversation, counting the sender (`MAX_PARTICIPANTS` in backend/src/data/dms.ts). */
@@ -55,6 +56,7 @@ export function ParticipantPicker({
   inGroup,
   self,
   sharedGroupsOnly = false,
+  browse,
   onTerm,
   onAdd,
 }: {
@@ -83,6 +85,15 @@ export function ParticipantPicker({
    * a group invitation by name does not, and asks for this.
    */
   sharedGroupsOnly?: boolean;
+  /**
+   * WITH NOTHING TYPED, A LIST TO PICK FROM (Kontakter, OSO-2340, spec D9):
+   * the field opens on your contacts, first by the server's ranking, and
+   * `"everyone"` goes on with whoever else the search offers (the people you
+   * share a group with). `"contacts"` is for a picker where those would be
+   * noise: a group's invitation, whose shared groups include the group
+   * itself. Omit it for a caller with its own list for an empty field.
+   */
+  browse?: "everyone" | "contacts";
   /** What is typed, as it is typed: a caller with its own list hides it meanwhile. */
   onTerm?: (term: string) => void;
   /** A "+" after the picked people, which brings the caller's list back to add more (Native's Til field). */
@@ -90,6 +101,7 @@ export function ParticipantPicker({
 }) {
   const t = useT(m);
   const tSearch = useT(searchMessages);
+  const tContacts = useT(contactsMessages);
   const locale = useLocale();
   const personName = personNameIn(locale);
   /** A chip or a row: you are "<name> (dig)", everybody else their name. */
@@ -106,19 +118,21 @@ export function ParticipantPicker({
   useEffect(() => onTerm?.(term), [term, onTerm]);
   const [limitHit, setLimitHit] = useState(false);
   const [open, setOpen] = useState(false);
-  /** Whether the listbox is on screen — the input's ARIA state depends on it. Drawn only once something is typed. */
-  const listOpen = open && term.trim().length > 0;
-  // Escape closes the suggestions, and only while they are on screen — an
-  // Escape with nothing showing is the dialog's. The caret stays in the field.
-  const containerRef = useDismissable<HTMLDivElement>(listOpen, () => setOpen(false));
-  const { results, truncated, answered, failed } = useRecipientSearch(term, inGroup, self != null, sharedGroupsOnly);
+  /** The `autoFocus` focus, still to come: see the field's `onFocus`. */
+  const arrivalFocus = useRef(autoFocus);
+  const blank = term.trim().length === 0;
+  const { results, truncated, answered, failed } = useRecipientSearch(term, inGroup, self != null, sharedGroupsOnly, !!browse);
 
   // BY ID, not by handle: `username` is off the wire (O-21), and ten accounts
   // carried a numeric username equal to a different user's id (O-21a), so a
   // case-folded string compare was never an identity test.
   const excluded = new Set([...excludeIds, ...value.map((v) => v.id)]);
   const visible = results.filter(
-    (u) => !excluded.has(u.id) && (u.id !== self?.id || value.length === 0),
+    (u) =>
+      !excluded.has(u.id) &&
+      (u.id !== self?.id || value.length === 0) &&
+      // Nothing typed, a "contacts" picker lists only them.
+      !(blank && browse === "contacts" && !u.isContact),
   );
 
   // The address arm, when the caller wants one and the term looks like one.
@@ -176,6 +190,17 @@ export function ParticipantPicker({
    * against the list on screen, and it is what "the row changed" means.
    */
   const shownKey = activeOption ? keyOf(activeOption) : null;
+
+  /**
+   * Whether the listbox is on screen — the input's ARIA state depends on it.
+   * Drawn once something is typed, or with nothing typed for a picker that
+   * browses and has somebody to offer: an empty list under an empty field
+   * says nothing worth saying.
+   */
+  const listOpen = open && (!blank || (!!browse && options.length > 0));
+  // Escape closes the suggestions, and only while they are on screen — an
+  // Escape with nothing showing is the dialog's. The caret stays in the field.
+  const containerRef = useDismissable<HTMLDivElement>(listOpen, () => setOpen(false));
 
   const listboxId = useId();
   const optionId = (index: number) => `${listboxId}-${index}`;
@@ -351,7 +376,18 @@ export function ParticipantPicker({
             // it rather than following a person out of the old one.
             setActiveKey(null);
           }}
-          onFocus={() => setOpen(true)}
+          onFocus={() => {
+            // The page's own focus on arrival does not open the contacts over it
+            // (Ny besked's "Giv samtalen et navn" is under the field); a typed
+            // letter, a click or ↓ does.
+            if (arrivalFocus.current) {
+              arrivalFocus.current = false;
+              if (blank) return;
+            }
+            setOpen(true);
+          }}
+          // A click in the field it already has the caret in brings a dismissed or picked-from list back.
+          onClick={() => setOpen(true)}
           onKeyDown={(e) => {
             if (e.key === "Backspace" && term === "" && value.length > 0) {
               remove(value[value.length - 1].id);
@@ -374,7 +410,7 @@ export function ParticipantPicker({
                * with no rows in it yet, because the term survived the
                * dismissal — so that case reads the term, not the rows.
                */
-              const canReopen = !listOpen && term.trim().length > 0;
+              const canReopen = !listOpen && (!blank || (!!browse && options.length > 0));
               const canMove = listOpen && options.length > 0;
               if (!canReopen && !canMove) return;
 
@@ -488,18 +524,27 @@ export function ParticipantPicker({
                       {...nameAndMarker(option.user)}
                       mark={<NameBadgeMark nameVerified={option.user.nameVerified} className="ml-1" />}
                     />
-                    {option.user.sharedGroups && (
+                    {option.user.sharedGroups ? (
                       <TruncatedWithTail
                         className="text-xs text-muted-foreground"
                         lead={
                           <span className="shrink-0 whitespace-pre">
                             <span className="sr-only">, </span>
+                            {option.user.isContact && `${tContacts.contactMark} · `}
                             {`${tSearch.sharedGroups(option.user.sharedGroups.total)} · `}
                           </span>
                         }
                         text={option.user.sharedGroups.groups.map((g) => g.name).join(", ")}
                         tail=""
                       />
+                    ) : (
+                      // One of your contacts (OSO-2340): said where the shared groups would be.
+                      option.user.isContact && (
+                        <span className="block text-xs text-muted-foreground">
+                          <span className="sr-only">, </span>
+                          {tContacts.contactMark}
+                        </span>
+                      )
                     )}
                   </span>
                 </button>
@@ -582,7 +627,7 @@ export function ParticipantPicker({
               further. Saying so is the difference between "they are not in
               here" and "keep typing" — without it the person simply is not on
               the list and there is no way to reach them. */}
-          {truncated && (
+          {truncated && !(blank && browse === "contacts") && (
             <p className="px-4 py-2 text-xs text-subtle-foreground text-center border-t border-border">
               {t.typeMore}
             </p>
