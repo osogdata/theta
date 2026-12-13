@@ -305,9 +305,10 @@ function Info({ id, c }: { id: number; c: NonNullable<ReturnType<typeof useConve
           </Section>
         )}
 
-        {c.can.addParticipants && !c.isGroup && (
+        {/* A 1:1 never grows: its card starts a new group with the other person (`can.startGroup`). */}
+        {c.can.startGroup && (
           <Section t={t} title="">
-            <AddRow t={t} onPress={onAddParticipants} />
+            <AddRow t={t} onPress={onAddParticipants} startGroup />
           </Section>
         )}
 
@@ -418,15 +419,15 @@ function Action({ t, icon, label, a11yLabel, active, onPress }: { t: Theme; icon
   );
 }
 
-/** "Tilføj deltagere": first in the people list (Messenger's place), or a card of its own in a 1:1. */
-function AddRow({ t, onPress }: { t: Theme; onPress: () => void }) {
+/** "Tilføj deltagere": first in the people list (Messenger's place), or, as "Start en gruppe", a card of its own in a 1:1. */
+function AddRow({ t, onPress, startGroup = false }: { t: Theme; onPress: () => void; startGroup?: boolean }) {
   const tm = useT(m);
   return (
     <Row t={t} onPress={onPress}>
       <View style={[styles.groupIcon, { backgroundColor: t.primaryMuted }]}>
         <Ionicons name="person-add" size={18} color={t.primary} />
       </View>
-      <Text style={[styles.rowText, { color: t.primary }]}>{tm.addParticipants}</Text>
+      <Text style={[styles.rowText, { color: t.primary }]}>{startGroup ? tm.startGroup : tm.addParticipants}</Text>
     </Row>
   );
 }

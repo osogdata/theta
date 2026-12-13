@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useRemoveParticipant, useRevokeConversationInviteLink } from "@/lib/hooks/useConversationInvite";
 import type { UserSummary } from "@/lib/api/messages";
-import { AddParticipantsDialog, canAddAnyone } from "./AddParticipantsDialog";
+import { AddParticipantsDialog, addAnyoneLabel, canAddAnyone } from "./AddParticipantsDialog";
 import menu from "@/lib/i18n/messages/dmsMenu";
 
 /**
@@ -275,7 +275,7 @@ export function ConversationDetailsContent({ conversationId }: { conversationId:
         {/* People and the link, in the ⋮ menu's own dialog (OSO-1713). */}
         {canAddAnyone(conversation) && (
           <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => setInviting(true)}>
-            {tm.addParticipants}
+            {addAnyoneLabel(conversation, tm)}
           </Button>
         )}
         {/* No new link can be made (the conversation is full), but the old one can be closed. */}

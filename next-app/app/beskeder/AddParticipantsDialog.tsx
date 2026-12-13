@@ -33,9 +33,18 @@ export function arrivedForLink() {
   arriving = null;
 }
 
-/** May the viewer bring anybody in at all: by picking them, or by the link (OSO-1713). */
+/**
+ * May the viewer bring anybody in at all: by picking them, or by the link
+ * (OSO-1713), or, in a 1:1, into a new group with the other person
+ * (`can.startGroup`: a 1:1 never grows).
+ */
 export function canAddAnyone(conversation: Conversation): boolean {
-  return conversation.can.addParticipants || conversation.can.inviteLink;
+  return conversation.can.addParticipants || conversation.can.inviteLink || conversation.can.startGroup;
+}
+
+/** The menu's and "Om samtalen"'s words for this dialog: a 1:1 starts a group, a group adds people. */
+export function addAnyoneLabel(conversation: Conversation, t: { addParticipants: string; startGroup: string }): string {
+  return conversation.can.startGroup ? t.startGroup : t.addParticipants;
 }
 
 /**
@@ -43,8 +52,12 @@ export function canAddAnyone(conversation: Conversation): boolean {
  * its QR code on top, where the viewer `can.inviteLink` (a group
  * conversation), then the search for people on Theta, where they
  * `can.addParticipants`. A full conversation has the link part alone (there
- * to see and replace, never to make), a 1:1 the search, and a link part that starts
- * a NEW group conversation with the two of them (`StartGroupWithLink`).
+ * to see and replace, never to make).
+ *
+ * A 1:1 NEVER GROWS (`can.startGroup`): its dialog is "Start en gruppe". The
+ * same search, but what it makes is a NEW group conversation with the other
+ * person and whoever is picked, through Ny besked (`startNewGroupChat`), and a
+ * link part that starts one with the two of them (`StartGroupWithLink`).
  * Opened from the ⋮ menu, from "Om samtalen", and by Ny besked for a chat
  * just made with a name alone (`linkAtOnce`). Mount it to open it.
  *
@@ -97,12 +110,11 @@ export function AddParticipantsDialog({
     ? picked.filter((_, i) => pickedMessaging[i]?.data?.firstMessageIsRequest === true).map(personName)
     : [];
   const others = otherParticipants(conversation.participants);
-  const { addParticipants: canPick, inviteLink: canLink } = conversation.can;
+  const { addParticipants: canAdd, inviteLink: canLink, startGroup } = conversation.can;
+  /** People are picked to add them here, or (a 1:1) for a new group with the other person. */
+  const canPick = canAdd || startGroup;
   /** The one other of a 1:1, where a link means a new group conversation with them. */
-  const linkWith =
-    !conversation.isGroup && !conversation.isSelfConversation && canPick && !canLink && others.length === 1
-      ? others[0]!
-      : null;
+  const linkWith = startGroup && others.length === 1 ? others[0]! : null;
   const hasLinkPart = canLink || linkWith != null;
   /** Opened on a link just asked for: that link and the way on, nothing else. */
   const linkOnly = linkAtOnce && canLink;
@@ -164,7 +176,8 @@ export function AddParticipantsDialog({
   return (
     <Dialog open onClose={onClose} align="top">
       <DialogHeader onClose={onClose}>
-        <DialogTitle>{t.addParticipants}</DialogTitle>
+        <DialogTitle>{addAnyoneLabel(conversation, t)}</DialogTitle>
+        {linkWith && <p className="text-sm text-muted-foreground">{t.startGroupIntro(personName(linkWith))}</p>}
       </DialogHeader>
       {/* The search alone does not scroll: its suggestions hang below the field,
           over the footer. With the link and its QR code over it the body is
@@ -242,13 +255,15 @@ export function AddParticipantsDialog({
             <button
               type="button"
               onClick={() => {
+                // A 1:1 asks nothing: the new group has no history to show anybody.
+                if (startGroup) return startNewGroupChat();
                 setAddError(null);
                 setConfirmingAdd(true);
               }}
               disabled={picked.length === 0}
               className={`px-4 py-2 text-sm font-medium text-primary-solid-foreground bg-primary-solid ${BUTTON_EDGE} rounded-xl hover:bg-primary-solid-hover transition-colors disabled:opacity-50`}
             >
-              {tc.add}
+              {startGroup ? t.startGroup : tc.add}
             </button>
           )}
         </DialogFooter>
