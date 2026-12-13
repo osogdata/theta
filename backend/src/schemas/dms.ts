@@ -243,6 +243,25 @@ export const ConversationLastMessageSchema = z
   .meta({ id: "ConversationLastMessage" });
 
 /**
+ * THE INBOX LINE'S REACTION (drizzle/0214): set while a reaction is the
+ * newest thing in the conversation, newer than `lastMessage`, and the line
+ * reads "Mette: ❤️ → Eye of Sauron" instead. `null` otherwise. A custom
+ * emoji is its shortcode here; the thread's pills carry its image.
+ */
+export const ConversationLastReactionSchema = z
+  .object({
+    emoji: z.string(),
+    createdAt: timestamp(),
+    author: UserSummarySchema,
+    isMine: z.boolean(),
+    messageId: entityId("message"),
+    /** The reacted message, as `lastMessage.excerpt` would give it. */
+    excerpt: z.string(),
+    attachmentKind: z.enum(ATTACHMENT_KINDS).nullable(),
+  })
+  .meta({ id: "ConversationLastReaction" });
+
+/**
  * THE VIEWER'S OWN SEAT, at a fixed address (D10b) — the same shape
  * `/membership` and `/rsvp` have.
  *
@@ -391,6 +410,8 @@ export const ConversationSchema = z
     deletedParticipantCount: z.number().int().nonnegative(),
     lastMessageAt: timestamp(),
     lastMessage: ConversationLastMessageSchema.nullable(),
+    /** Optional so clients and fixtures built before it still match. */
+    lastReaction: ConversationLastReactionSchema.nullable().optional(),
     sharedGroups: z.array(TenuredGroupSchema),
     /**
      * WHO THE STRANGER IS (OSO-1341). Set only on the viewer's own pending
