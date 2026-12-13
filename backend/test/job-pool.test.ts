@@ -404,7 +404,14 @@ describe("the push pool", () => {
     // The flush pool's options on a plain queue: the flush queue itself keeps
     // one waiting job per member, so three for one member is a retry and a
     // come-back racing, the case `serializeBy` is for.
-    for (const n of [1, 2, 3]) await boss.send(queue, { userId: 7, n }, { retryLimit: 0 });
+    // A few ms apart: the pool orders a member's jobs by `createdOn`, which a
+    // JS Date holds to the millisecond, and breaks a tie on the job's random
+    // UUID. Sent back to back on a fast runner, two could share a millisecond
+    // and run 2 before 1 (still one at a time, but not the order checked below).
+    for (const n of [1, 2, 3]) {
+      await boss.send(queue, { userId: 7, n }, { retryLimit: 0 });
+      await new Promise((r) => setTimeout(r, 5));
+    }
     await boss.send(queue, { userId: 8, n: 4 }, { retryLimit: 0 });
     await boss.send(queue, { userId: 9, n: 5 }, { retryLimit: 0 });
 
