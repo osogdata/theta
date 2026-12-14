@@ -130,7 +130,9 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       "those you share a group with, then the rest; a name prefix above a " +
       "substring inside each. `sharedGroupsOnly=true` keeps it to shared " +
       "groups and contacts: a group invitation by name accepts nobody else. " +
-      "`isContact` is the viewer's own relation to each row, in every scope.",
+      "`isContact` is the viewer's own relation to each row, in every scope. " +
+      "`notInGroup` leaves out that group's active members (OSO-2343), by " +
+      "`inGroup`'s rule: a 404 for a group the viewer may not read.",
     schema: {
       querystring: z.strictObject({
         q: z.string().optional(),
@@ -158,6 +160,14 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           .enum(["true", "false"])
           .transform((v) => v === "true")
           .optional(),
+        /**
+         * Leave out this group's active members (OSO-2343): the group
+         * invitation pickers, which must not offer people already in it.
+         * Resolved by `inGroup`'s own rule, a 404 for a group the viewer may
+         * not read, and it removes exactly the rows `?inGroup=` would list,
+         * so it tells nobody anything `?inGroup=` does not.
+         */
+        notInGroup: z.string().min(1).optional(),
         ...paginationFields,
       }),
     },
@@ -187,6 +197,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
          * status changed.
          */
         const groupId = await resolveScopeGroup(ctx, query.inGroup);
+        const notInGroupId = await resolveScopeGroup(ctx, query.notInGroup);
 
         /**
          * The fingerprint is built from the RESOLVED id, not the raw ref, so a
@@ -204,6 +215,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           // them, so a cursor from before cannot page it.
           // OSO-2339 ranked contacts first and added them to both sets.
           ...(query.messageableBy === "me" ? [query.sharedGroupsOnly ? "shared" : "reachable", "contacts"] : []),
+          ...(notInGroupId != null ? [`not:${notInGroupId}`] : []),
         );
         const after: CursorPosition | null = query.cursor
           ? decodeCursor(query.cursor, fingerprint)
@@ -212,6 +224,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         const page = await usersRepo.searchUsersPage(ctx, {
           q: term === "" ? undefined : term,
           groupId: groupId ?? undefined,
+          notInGroupId: notInGroupId ?? undefined,
           messageableByViewer: query.messageableBy === "me",
           includeSelf: query.includeSelf === true,
           sharedGroupsOnly: query.sharedGroupsOnly === true,
