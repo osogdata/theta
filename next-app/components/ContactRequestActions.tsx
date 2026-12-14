@@ -20,6 +20,14 @@ import m from "@/lib/i18n/messages/contacts";
 const answers = new Map<number, string>();
 
 /**
+ * Edged in the link colour: on an unread row's violet ground (`UNREAD_ROW_GROUND`)
+ * Accepter's fill is the ground itself in Lys, and the outline's grey edge
+ * vanished in both themes. `--primary` holds 3:1 (WCAG 1.4.11) on it, and on a
+ * read row, in every theme.
+ */
+const BUTTON = "min-h-11 border border-primary aria-disabled:opacity-50";
+
+/**
  * ACCEPTER / AFVIS ON A CONTACT REQUEST'S NOTIFICATION (OSO-2340, spec D6),
  * under the row's link, on /notifikationer and in the bell's dropdown alike.
  * Nothing for any other notification.
@@ -80,7 +88,7 @@ function Answer({ n, requestId, className }: { n: Notification; requestId: numbe
           <Button
             size="sm"
             aria-disabled={busy || undefined}
-            className="min-h-11 aria-disabled:opacity-50"
+            className={BUTTON}
             aria-label={t.acceptFrom(who)}
             onClick={() => {
               // Accepting is a write: read-only, the verification sheet instead.
@@ -101,7 +109,7 @@ function Answer({ n, requestId, className }: { n: Notification; requestId: numbe
             size="sm"
             variant="outline"
             aria-disabled={busy || undefined}
-            className="min-h-11 aria-disabled:opacity-50"
+            className={BUTTON}
             aria-label={t.declineFrom(who)}
             onClick={() => {
               if (busy) return;

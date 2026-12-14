@@ -629,8 +629,9 @@ describe("ParticipantPicker — your contacts as the field opens", () => {
     expect(screen.queryByRole("listbox")).toBeNull();
     fireEvent.click(screen.getByRole("combobox"));
     expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, false, false, true, undefined);
+    // Anna under the "Kontakter" group, which says it for her row.
     const rows = screen.getAllByRole("option").map((o) => o.textContent);
-    expect(rows).toEqual(["Anna Andersen, Kontakt", "Bo Berg, 1 fælles gruppe · Haven"]);
+    expect(rows).toEqual(["Anna Andersen", "Bo Berg, 1 fælles gruppe · Haven"]);
   });
 
   it("does not open over the page on its own focus on arrival", () => {
@@ -670,7 +671,7 @@ describe("ParticipantPicker — your contacts as the field opens", () => {
     useRecipientSearchMock.mockReturnValue({ results: [contact(6, "Anna Andersen"), groupmate(7, "Bo Berg")], truncated: true });
     render(<ParticipantPicker value={[]} onChange={() => {}} browse="contacts" sharedGroupsOnly />);
     fireEvent.click(screen.getByRole("combobox"));
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Anna Andersen, Kontakt"]);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Anna Andersen"]);
     type("b");
     expect(screen.getAllByRole("option")).toHaveLength(2);
   });
@@ -717,9 +718,11 @@ describe("ParticipantPicker — your contacts as the field opens", () => {
     fireEvent.click(screen.getByRole("combobox"));
     const group = screen.getByRole("group", { name: "Kontakter" });
     expect(group.closest('[role="listbox"]')).toBeTruthy();
-    expect(Array.from(group.querySelectorAll('[role="option"]')).map((o) => o.textContent)).toEqual(["Anna Andersen, Kontakt"]);
-    // Typed, the list is one list again.
+    // The group says "Kontakter": its rows do not each say "Kontakt" again.
+    expect(Array.from(group.querySelectorAll('[role="option"]')).map((o) => o.textContent)).toEqual(["Anna Andersen"]);
+    // Typed, the list is one list again, and a contact's row says so itself.
     type("a");
     expect(screen.queryByRole("group")).toBeNull();
+    expect(screen.getAllByRole("option")[0].textContent).toBe("Anna Andersen, Kontakt");
   });
 });

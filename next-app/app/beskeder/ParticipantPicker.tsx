@@ -305,6 +305,15 @@ export function ParticipantPicker({
     onChange(value.filter((v) => v.id !== userId));
   }
 
+  /**
+   * WITH NOTHING TYPED, YOUR CONTACTS ARE A GROUP named "Kontakter", seen and
+   * read out (OSO-2340): the server ranks them first, and whoever else the
+   * field offers follows outside it.
+   * Inside the group a row says no "Kontakt" of its own: the group says it.
+   */
+  const firstOther = options.findIndex((o) => o.kind !== "user" || !o.user.isContact);
+  const contactRows = blank && browse ? (firstOther < 0 ? options.length : firstOther) : 0;
+
   /** One row of the list: a person, or the typed address under them. */
   const optionRow = (option: (typeof options)[number], index: number) =>
     option.kind === "user" ? (
@@ -371,7 +380,7 @@ export function ParticipantPicker({
               lead={
                 <span className="shrink-0 whitespace-pre">
                   <span className="sr-only">, </span>
-                  {option.user.isContact && `${tContacts.contactMark} · `}
+                  {option.user.isContact && index >= contactRows && `${tContacts.contactMark} · `}
                   {`${tSearch.sharedGroups(option.user.sharedGroups.total)} · `}
                 </span>
               }
@@ -380,7 +389,7 @@ export function ParticipantPicker({
             />
           ) : (
             // One of your contacts (OSO-2340): said where the shared groups would be.
-            option.user.isContact && (
+            option.user.isContact && index >= contactRows && (
               <span className="block text-xs text-muted-foreground">
                 <span className="sr-only">, </span>
                 {tContacts.contactMark}
@@ -442,14 +451,6 @@ export function ParticipantPicker({
         </span>
       </button>
     );
-
-  /**
-   * WITH NOTHING TYPED, YOUR CONTACTS ARE A GROUP named "Kontakter", seen and
-   * read out (OSO-2340): the server ranks them first, and whoever else the
-   * field offers follows outside it.
-   */
-  const firstOther = options.findIndex((o) => o.kind !== "user" || !o.user.isContact);
-  const contactRows = blank && browse ? (firstOther < 0 ? options.length : firstOther) : 0;
 
   return (
     <div ref={containerRef} className="group/picker">

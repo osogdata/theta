@@ -350,7 +350,8 @@ describe("Kontakter", () => {
     onlineManager.setOnline(false);
     fireEvent.click(screen.getByRole("button", { name: "Udskift linket" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Udskift linket" }));
-    expect(await screen.findByRole("alert")).toBeTruthy();
+    // What it was asked to do, not "could not be fetched".
+    expect((await screen.findByRole("alert")).textContent).toBe("Linket kunne ikke udskiftes. Prøv igen.");
     expect(screen.getByDisplayValue("https://theta.dk/invitationer/personlig/tok3")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Kopiér" }) as HTMLButtonElement).disabled).toBe(false);
   });
@@ -439,30 +440,12 @@ describe("Kontakter", () => {
     expect(asked).toBe(0);
   });
 
-  it("answering a request here marks its notification in the bell read (the server does not)", async () => {
+  it("answering a request here reads the bell again (the server marks its row read)", async () => {
     mine = FULL();
-    const read: unknown[] = [];
-    server.use(
-      http.post("*/api/v1/notifications/read", async ({ request }) => {
-        read.push(await request.json());
-        return HttpResponse.json({ data: { results: [{ id: 70, status: "marked" }], okCount: 1, failedCount: 0 }, meta });
-      }),
-      http.get("*/api/v1/me", () => HttpResponse.json({ data: null, meta })),
-    );
     const { qc } = renderPage();
-    const row = {
-      id: 70,
-      notificationType: "contact_request",
-      isRead: false,
-      unreadCount: 1,
-      notificationCount: 1,
-      groupedIds: [70],
-      template: { key: "contact_request", params: { contactRequestId: 21 } },
-      can: { markRead: true, delete: true },
-    };
-    qc.setQueryData(["v1", "notifications"], { pages: [{ items: [row], nextCursor: null, prevCursor: null, hasMore: false }], pageParams: [null] });
+    qc.setQueryData(["v1", "notifications"], { pages: [], pageParams: [] });
     fireEvent.click(await screen.findByRole("button", { name: "Afvis: Carla Krog" }));
-    await waitFor(() => expect(read).toEqual([{ ids: [70] }]));
+    await waitFor(() => expect(qc.getQueryState(["v1", "notifications"])?.isInvalidated).toBe(true));
   });
 
   it("Sendt rows put their button under the name on a narrow phone (S9)", async () => {

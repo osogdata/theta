@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
 import { act, render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
@@ -7,16 +7,11 @@ import type { Notification } from "@/lib/hooks/useNotifications";
 
 /**
  * Accepter / Afvis on a contact request's notification (OSO-2340, spec D6).
- * The contacts hooks and the client are real; only the network is stubbed,
- * and marking the row read is watched. Each test answers its own request id:
+ * The contacts hooks and the client are real; only the network is stubbed.
+ * Each test answers its own request id:
  * the answers given this visit are remembered across mounts.
  */
 
-const markRead = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/hooks/useNotifications", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/hooks/useNotifications")>()),
-  useMarkNotificationRead: () => markRead,
-}));
 
 import { ContactRequestActions } from "../ContactRequestActions";
 
@@ -66,7 +61,6 @@ afterEach(() => {
   gone = false;
   acceptedAs = "contact";
   waiting = [];
-  markRead.mockReset();
 });
 afterAll(() => server.close());
 
@@ -97,7 +91,7 @@ function notification(requestId: number, overrides: Partial<Notification> = {}):
 
 function renderRow(n: Notification) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  // The row as the bell's list holds it: the answer finds it there to mark it read.
+  // The row as the bell's list holds it: the answer has it read again (the server marked it read).
   qc.setQueryData(["v1", "notifications"], { pages: [{ items: [n], nextCursor: null, prevCursor: null, hasMore: false }], pageParams: [null] });
   return {
     qc,
@@ -110,9 +104,9 @@ function renderRow(n: Notification) {
 }
 
 describe("ContactRequestActions", () => {
-  it("accepts from the notification, says so and gives it focus, and marks the row read", async () => {
+  it("accepts from the notification, says so and gives it focus, and reads the bell again", async () => {
     waiting = [21];
-    renderRow(notification(21));
+    const { qc } = renderRow(notification(21));
     const accept = await screen.findByRole("button", { name: "Accepter: Carla Krog" });
     accept.focus();
     // In one act: nothing is drawn between the two, as with a real double click.
@@ -126,7 +120,7 @@ describe("ContactRequestActions", () => {
     expect(calls).toEqual(["accept 21"]);
     expect(screen.queryByRole("button", { name: "Accepter: Carla Krog" })).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(said));
-    expect(markRead).toHaveBeenCalledWith(70, [70]);
+    expect(qc.getQueryState(["v1", "notifications"])?.isInvalidated).toBe(true);
   });
 
   it("declines from the notification", async () => {
@@ -176,8 +170,6 @@ describe("ContactRequestActions", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Accepter: Carla Krog" }));
     expect(await screen.findByText("Anmodningen findes ikke længere.")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
-    // Already read: nothing to mark.
-    expect(markRead).not.toHaveBeenCalled();
   });
 
   it("does not say you are contacts when the answer made nothing (a block's \"none\")", async () => {
@@ -187,6 +179,14 @@ describe("ContactRequestActions", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Accepter: Carla Krog" }));
     expect(await screen.findByText("Anmodningen findes ikke længere.")).toBeTruthy();
     expect(screen.queryByText("I er nu kontakter")).toBeNull();
+  });
+
+  it("edges both buttons in the link colour, which holds 3:1 on an unread row's violet ground", async () => {
+    waiting = [29];
+    renderRow(notification(29));
+    for (const name of ["Accepter: Carla Krog", "Afvis: Carla Krog"]) {
+      expect((await screen.findByRole("button", { name })).className).toContain("border-primary");
+    }
   });
 
   it("is nothing on any other notification", () => {

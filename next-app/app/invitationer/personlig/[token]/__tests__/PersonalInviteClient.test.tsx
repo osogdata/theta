@@ -165,6 +165,9 @@ describe("a personal invitation link's contact offer", () => {
     renderPage();
 
     expect(await screen.findByRole("heading", { name: "Mette Hansen vil gerne være din kontakt" })).toBeTruthy();
+    // A finger's 44px, both.
+    expect(screen.getByRole("button", { name: "Accepter" }).className).toContain("min-h-11");
+    expect(screen.getByRole("button", { name: "Afvis" }).className).toContain("min-h-11");
     fireEvent.click(screen.getByRole("button", { name: "Accepter" }));
     const now = await screen.findByText("I er nu kontakter");
     expect(accepted).toEqual(["tok"]);

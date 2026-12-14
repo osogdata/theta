@@ -26,6 +26,7 @@ export default defineMessages({
     replaceTitle: "Vil du udskifte linket?",
     replaceBody: "Det gamle link og dets QR-kode holder op med at virke. Dem, der allerede er dine kontakter, forbliver det.",
     replaced: "Der er lavet et nyt link. Det gamle virker ikke længere.",
+    replaceFailed: "Linket kunne ikke udskiftes. Prøv igen.",
     moreLinks: "Vil du lave flere links med en hilsen eller grupper?",
 
     // Requests waiting on you
@@ -94,6 +95,7 @@ export default defineMessages({
     replaceTitle: "Replace the link?",
     replaceBody: "The old link and its QR code stop working. People who are already your contacts stay your contacts.",
     replaced: "A new link has been made. The old one no longer works.",
+    replaceFailed: "The link could not be replaced. Try again.",
     moreLinks: "Want to make more links with a greeting or groups?",
 
     requests: "Requests",
@@ -153,6 +155,7 @@ export default defineMessages({
     replaceTitle: "Linki taarserniarpiuk?",
     replaceBody: "Linki pisoqaq QR-kodialu atorsinnaajunnaassapput. Attavigisatit attavigisariinnassavatit.",
     replaced: "Linki nutaaq pilersinneqarpoq. Pisoqaq atorsinnaajunnaarpoq.",
+    replaceFailed: "Linki taarserneqarsinnaanngilaq. Misileeqqigit.",
     moreLinks: "Linkinik amerlanerusunik inuulluaqqusissutilinnik eqimattalinnilluunniit pilersitserusuppit?",
 
     requests: "Qinnuteqaatit",
@@ -198,7 +201,7 @@ export default defineMessages({
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646). Kontakter (OSO-2340).
   klPending: [
     "title", "intro", "loadFailed", "signInToSeeWhat", "actionFailed",
-    "yourLink", "linkIntro", "linkLabel", "share", "qrName", "replaceLink", "replaceTitle", "replaceBody", "replaced", "moreLinks",
+    "yourLink", "linkIntro", "linkLabel", "share", "qrName", "replaceLink", "replaceTitle", "replaceBody", "replaced", "replaceFailed", "moreLinks",
     "requests", "wantsToBeContact", "accept", "decline", "acceptFrom", "declineFrom", "accepted", "declined", "requestGone",
     "yourContacts", "search", "noMatch", "contactActions", "sendMessage", "removeContact", "removeTitle", "removeBody",
     "remove", "removing", "removed",

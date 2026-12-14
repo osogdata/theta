@@ -1,10 +1,11 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { isThetaError, type components, type EntityId, type Page } from "@theta/api-client";
+import type { components, EntityId } from "@theta/api-client";
 import { dataOf, thetaApi } from "@/lib/api/theta";
 import { retryUnlessRefused } from "./queryRetry";
-import { notificationsKey, notificationsOf, useMarkNotificationRead, type Notification } from "./useNotifications";
+import { notificationsKey } from "./useNotifications";
+import { meKey } from "./useConversations";
 
 /**
  * KONTAKTER (OSO-2338/OSO-2340): a private, mutual contact list. Only you see
@@ -59,30 +60,18 @@ export function useMyContacts(enabled = true) {
 }
 
 /**
- * ANSWERED ANYWHERE, ITS NOTIFICATION IS READ. A request answered on
- * Kontakter or a profile left "{navn} vil gerne være din kontakt" unread in
- * the bell: the server does not mark it. The row is found in the lists
- * already loaded (an unloaded one was never seen, and stays as it is) and
- * marked read the usual way, which also reads the badge again.
+ * ANSWERED ANYWHERE, ITS NOTIFICATION IS READ: the server marks the
+ * request's bell rows read as it is accepted or declined (OSO-2339), from
+ * Kontakter, a profile or the notification itself. The lists and the badge
+ * (on `GET /me`) are read again to show it.
  */
-function useReadRequestNotification() {
+function useReadNotificationsAgain() {
   const queryClient = useQueryClient();
-  const markRead = useMarkNotificationRead();
-  return (requestId: number, error: unknown) => {
-    // Gone already is answered too; any other refusal left it waiting.
-    if (error && !isThetaError(error, "notFound")) return;
-    const row = queryClient
-      .getQueriesData<{ pages: Page<Notification>[] }>({ queryKey: notificationsKey })
-      .flatMap(([, data]) => notificationsOf(data))
-      .find(
-        (n) =>
-          n.notificationType === "contact_request" &&
-          n.template.params.contactRequestId === requestId &&
-          !n.isRead &&
-          n.can.markRead,
-      );
-    if (row) void markRead(row.id, row.groupedIds);
-  };
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: notificationsKey }),
+      queryClient.invalidateQueries({ queryKey: meKey }),
+    ]);
 }
 
 /**
@@ -123,25 +112,31 @@ export function useReplaceContactLink() {
 /** "Tilføj som kontakt": a request, or accepting theirs if they asked first. Verified senders only (`403 identityVerificationRequired`). */
 export function useSendContactRequest() {
   const queryClient = useQueryClient();
+  const readNotifications = useReadNotificationsAgain();
   return useMutation({
     networkMode,
     mutationFn: async (userId: number) =>
       dataOf<ContactRelation>(await thetaApi.http.POST("/me/contact-requests", { body: { userId: userId as EntityId<"user"> } })),
-    onSettled: () => invalidateRelations(queryClient),
+    // Adding somebody who asked first accepts their request: its bell row is read too.
+    onSettled: () => {
+      void readNotifications();
+      return invalidateRelations(queryClient);
+    },
   });
 }
 
 export function useAcceptContactRequest() {
   const queryClient = useQueryClient();
-  const readNotification = useReadRequestNotification();
+  const readNotifications = useReadNotificationsAgain();
   return useMutation({
     networkMode,
     mutationFn: async (requestId: number) =>
       dataOf<ContactRelation>(
         await thetaApi.http.POST("/me/contact-requests/{id}/accept", { params: { path: { id: requestId } } }),
       ),
-    onSettled: (_data, error, requestId) => {
-      readNotification(requestId, error);
+    onSettled: () => {
+      // Not waited for: the bell catches up on its own time.
+      void readNotifications();
       return invalidateRelations(queryClient);
     },
   });
@@ -150,15 +145,16 @@ export function useAcceptContactRequest() {
 /** Silent: the sender is not told. */
 export function useDeclineContactRequest() {
   const queryClient = useQueryClient();
-  const readNotification = useReadRequestNotification();
+  const readNotifications = useReadNotificationsAgain();
   return useMutation({
     networkMode,
     mutationFn: async (requestId: number) =>
       dataOf<null>(
         await thetaApi.http.POST("/me/contact-requests/{id}/decline", { params: { path: { id: requestId } } }),
       ),
-    onSettled: (_data, error, requestId) => {
-      readNotification(requestId, error);
+    onSettled: () => {
+      // Not waited for: the bell catches up on its own time.
+      void readNotifications();
       return invalidateRelations(queryClient);
     },
   });

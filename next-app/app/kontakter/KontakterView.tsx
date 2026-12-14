@@ -396,6 +396,8 @@ function YourLink() {
   const error = replace.isError ? replace.error : shown.error;
   /** A 403 (may not invite, not verified) stays true however often it is asked: no "Prøv igen" for it. */
   const refused = isThetaError(error) && error.status === 403;
+  /** What a failure says when the server said nothing (offline, say): a failed Udskift is not a failed read. */
+  const fallback = replace.isError ? t.replaceFailed : ts.linkFailed;
   // Keyed by the URL: "Kopieret!" was about the old link, and goes with it.
   const status = statusOf(url);
 
@@ -409,7 +411,7 @@ function YourLink() {
       {failed ? (
         <div className="flex items-center justify-between gap-3">
           <p role="alert" className="text-sm text-destructive">
-            {refused ? errorText(error, ts.linkFailed) : ts.linkFailed}
+            {refused ? errorText(error, fallback) : fallback}
           </p>
           {!refused && (
             <Button
@@ -477,7 +479,7 @@ function YourLink() {
       {/* A failed replace says so even with the old link still shown (it may be dead now). */}
       {replace.isError && url && (
         <p role="alert" className="text-sm text-destructive">
-          {errorText(replace.error, ts.linkFailed)}
+          {errorText(replace.error, t.replaceFailed)}
         </p>
       )}
       <p role="status" className="text-sm text-muted-foreground empty:hidden">
