@@ -52,7 +52,7 @@ export function ConversationRow({
   const excerpt = isRequest
     ? t.requestExcerpt
     : lastMessage
-      ? <LastMessagePreview last={lastMessage} isGroup={isGroup} />
+      ? <LastMessagePreview last={lastMessage} isGroup={isGroup} reaction={conversation.lastReaction} />
       : t.noMessages;
 
   /* A LINK WITH THE ⋯ BESIDE IT, as on /notifikationer: the ⋯ (OSO-1640)

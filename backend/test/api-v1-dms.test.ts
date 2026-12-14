@@ -258,6 +258,7 @@ type Conv = {
   createdBy: { id: number } | null;
   addedBy: { id: number } | null;
   lastMessage: { id: number; excerpt: string; author: { id: number } | null; isMine: boolean; attachmentKind: string | null } | null;
+  lastReaction?: { emoji: string; author: { id: number }; isMine: boolean; messageId: number; excerpt: string } | null;
   sharedGroups: { group: { id: number; slug: string }; members: { user: { id: number } }[] }[];
   senderContext: {
     mitIdVerified: boolean;
@@ -3148,6 +3149,41 @@ describe("PUT / DELETE / GET /messages/{id}/reactions", () => {
     send("PUT", `/api/v1/messages/${messageId}/reactions/${encodeURIComponent(emoji)}`, user);
   const unreact = (user: SeededUser, messageId: number, emoji: string) =>
     send("DELETE", `/api/v1/messages/${messageId}/reactions/${encodeURIComponent(emoji)}`, user);
+
+  /**
+   * THE INBOX LINE (drizzle/0214): a row a reaction moved up says why —
+   * "Mette: ❤️ → Eye of Sauron" — until a message comes after it or the
+   * reaction is taken back.
+   */
+  it("the inbox row carries the newest reaction until a message or an undo replaces it", async () => {
+    const t = await reactable();
+    const row = async (user: SeededUser) =>
+      (await get(`/api/v1/conversations/${t.conversationId}`, user)).json<Envelope<Conv>>().data;
+
+    expect((await row(t.a)).lastReaction).toBeNull();
+
+    expect((await react(t.b, t.messageId, "❤️")).statusCode).toBe(200);
+    expect((await row(t.a)).lastReaction).toMatchObject({
+      emoji: "❤️",
+      author: { id: t.b.id },
+      isMine: false,
+      messageId: t.messageId,
+      excerpt: "Reagér på mig",
+    });
+    expect((await row(t.b)).lastReaction).toMatchObject({ emoji: "❤️", isMine: true });
+
+    // Taken back: the line is the message again.
+    await unreact(t.b, t.messageId, "❤️");
+    expect((await row(t.a)).lastReaction).toBeNull();
+
+    // A message after it is the newer thing.
+    await react(t.b, t.messageId, "😂");
+    expect((await row(t.a)).lastReaction).toMatchObject({ emoji: "😂" });
+    expect((await sendMessage(t.a, t.conversationId, "Og en til")).statusCode).toBe(201);
+    const after = await row(t.a);
+    expect(after.lastReaction).toBeNull();
+    expect(after.lastMessage?.excerpt).toBe("Og en til");
+  });
 
   /**
    * THE REGRESSION `setMessageReaction` EXISTS FOR

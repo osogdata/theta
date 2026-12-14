@@ -143,7 +143,7 @@ export const chatSenderId = (conversationId: number): number => -(10 ** 15 + con
 /**
  * A GROUP CHAT'S REACTION, AS AN IPHONE GETS IT — OSO-1177. iOS heads a group
  * message with the sender's name over the chat's; Niels wanted the chat alone
- * on top and "Mette reagerede med 😂 på «…»" under it. So an iPhone gets a
+ * on top and "Mette: 😂 → …" under it. So an iPhone gets a
  * 1:1 "from" the chat (`chatSenderId`) wearing the reactor's face, in the
  * chat's own stack. iPhones only (the push job): Android's messenger drawing
  * keeps the group conversation, on the Beskeder channel, where the chat's
@@ -224,13 +224,18 @@ export function dmPushPayload(
 
   const kind: PushComm["kind"] =
     data.added === true ? "added" : typeof data.reaction === "string" ? "reaction" : "message";
+  const emoji = String(data.reaction);
   // Under a face the sender is already drawn, so the "added" line drops the name;
-  // the plain banner (`body`) keeps it.
+  // the plain banner (`body`) keeps it. A reaction reads like a message:
+  // "❤️ → Vi ses på lørdag", the same in every language; a sentence only
+  // when there is no quote to point at.
   const text =
     kind === "added"
       ? m.dmPushAddedYou
       : kind === "reaction"
-        ? m.dmPushReaction(String(data.reaction), quote)
+        ? quote
+          ? `${emoji} → ${quote}`
+          : m.dmPushReaction(emoji)
         : (quote ?? m.dmPushNoText);
 
   const title = clip(conversationTitle(conversation), TITLE_LIMIT);
@@ -252,9 +257,9 @@ export function dmPushPayload(
         ? m.dmPushAdded(first)
         : !conversation.isGroup
           ? text
-          : kind === "reaction"
-            ? m.dmPushReactionBy(facts.sender.name ? first : senderName, String(data.reaction), quote)
-            : `${first}: ${text}`),
+          : kind === "reaction" && !quote
+            ? m.dmPushReactionBy(facts.sender.name ? first : senderName, emoji)
+            : `${kind === "reaction" && !facts.sender.name ? senderName : first}: ${text}`),
     // The web push's icon: the face, as the app's will be.
     icon: avatar,
     threadId: dmThread(conversation.id),
