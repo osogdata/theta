@@ -19,6 +19,7 @@ import { useCompleteHeld, useMyVerification, useVerificationGate, useWithdrawHel
 import gate from "@/lib/i18n/messages/verificationGate";
 import dmInvite from "@/lib/i18n/messages/dmInvite";
 import explained from "@/lib/i18n/messages/verificationExplained";
+import vouchMessages from "@/lib/i18n/messages/organisationVouches";
 import { VerifiedNameSection } from "./VerifiedNameSection";
 
 export default function VerificeringPage() {
@@ -58,6 +59,8 @@ export default function VerificeringPage() {
    */
   const thetaVerifiedAt = profile?.thetaVerifiedAt ?? null;
   const tg = useT(gate);
+  const tv = useT(vouchMessages);
+  const vouchedNames = (me?.vouchedBy ?? []).map((o) => o.name).join(", ");
   const te = useT(explained);
   const { verification: rule } = useVerificationGate();
   /**
@@ -123,7 +126,9 @@ export default function VerificeringPage() {
             </p>
             <h2 className="text-xl font-semibold text-foreground">{t.notVerifiedTitle}</h2>
             {/* OSO-1577: once verification has a date, what it means for them. */}
-            {(rule?.enforced || rule?.requiredFrom) && (
+            {/* Vouched for by an organisation (drizzle/0211): verified in its groups, not elsewhere. */}
+            {vouchedNames && <p className="text-sm text-foreground">{tv.settingsLine(vouchedNames)}</p>}
+            {!vouchedNames && (rule?.enforced || rule?.requiredFrom) && (
               <p className="text-sm text-warning-muted-foreground">
                 {rule.enforced ? tg.enforcedBody : tg.announcedBody(formatRuleDate(rule.requiredFrom!, locale))}
               </p>

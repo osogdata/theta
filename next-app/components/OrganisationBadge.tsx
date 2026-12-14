@@ -4,6 +4,8 @@ import type { components } from "@theta/api-client";
 import { Tooltip } from "./ui/Tooltip";
 import { cn } from "./ui/cn";
 import { useT } from "@/lib/i18n/client";
+import vm from "@/lib/i18n/messages/organisationVouches";
+import type { VouchedBy } from "@/lib/api/organisationVouches";
 import m from "@/lib/i18n/messages/organisations";
 
 type OrganisationFacts = components["schemas"]["OrganisationFacts"];
@@ -90,6 +92,30 @@ export function OrganisationFactsBlock({ facts, className }: { facts: Organisati
           {facts.cvr && ` · ${t.cvr(facts.cvr)}`}
         </span>
       </span>
+    </div>
+  );
+}
+
+/**
+ * "VERIFICERET AF <ORGANISATION>" (backend drizzle/0211, OSO-2344): the
+ * organisations that vouch for a person. A plain chip per organisation, under
+ * the name on the profile and the hover card. It says nothing about MitID:
+ * the person's own badge does that.
+ */
+export function VouchedByBadges({ vouchedBy, className }: { vouchedBy: readonly VouchedBy[] | undefined; className?: string }) {
+  const t = useT(vm);
+  if (!vouchedBy || vouchedBy.length === 0) return null;
+  return (
+    <div className={cn("flex flex-wrap gap-1.5", className)}>
+      {vouchedBy.map((o) => (
+        <span
+          key={o.id}
+          className="inline-flex w-fit max-w-full items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground"
+        >
+          <SealCheck size={12} className="shrink-0" />
+          <span className="wrap-anywhere">{t.vouchedBy(o.name)}</span>
+        </span>
+      ))}
     </div>
   );
 }

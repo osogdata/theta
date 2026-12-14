@@ -14,6 +14,8 @@ import { useMe } from "@/lib/hooks/useCurrentUser";
 import { useTitle } from "@/lib/hooks/useTitle";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/organisations";
+import vm from "@/lib/i18n/messages/organisationVouches";
+import { acceptVoucher, removeVoucher, vouchingPath } from "@/lib/api/organisationVouches";
 import {
   ERHVERV_PURPOSE,
   MY_ORGANISATIONS_KEY,
@@ -78,6 +80,7 @@ function Owner({ me }: { me: Me }) {
 
   return (
     <div className="space-y-4">
+      <Vouching me={me} />
       <p className="text-sm text-muted-foreground">{t.intro}</p>
       {login && <AfterErhverv login={login} onDone={() => setLogin(null)} />}
       {offers.map((o) => (
@@ -213,6 +216,7 @@ function profileIdOf(text: string): EntityId<"user"> | null {
 
 function OrganisationCard({ organisation: org }: { organisation: OwnedOrganisation }) {
   const t = useT(m);
+  const tv = useT(vm);
   const queryClient = useQueryClient();
   const [confirmReset, setConfirmReset] = useState(false);
   const [handOver, setHandOver] = useState("");
@@ -286,6 +290,11 @@ function OrganisationCard({ organisation: org }: { organisation: OwnedOrganisati
           )}
         </div>
       )}
+      {!org.closedAt && (
+        <ButtonLink href={vouchingPath(org.id)} variant="secondary">
+          {tv.manageVouchers}
+        </ButtonLink>
+      )}
       {!org.closedAt &&
         (org.pendingOwner ? (
           <div className="space-y-2">
@@ -317,6 +326,52 @@ function OrganisationCard({ organisation: org }: { organisation: OwnedOrganisati
         onCancel={() => setConfirmReset(false)}
       />
     </div>
+  );
+}
+
+/**
+ * "KAN VERIFICERE" (backend drizzle/0211): the organisations this person
+ * verifies for (each a link to its page), and the ones asking them to.
+ */
+function Vouching({ me }: { me: Me }) {
+  const t = useT(vm);
+  const queryClient = useQueryClient();
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["v1", "me"] });
+  const accept = useMutation({ mutationFn: acceptVoucher, onSuccess: refresh });
+  const decline = useMutation({ mutationFn: (id: EntityId<"organisation">) => removeVoucher(id, me.id), onSuccess: refresh });
+  const vouching = me.vouching ?? [];
+  const offers = me.vouchingOffers ?? [];
+  if (vouching.length === 0 && offers.length === 0) return null;
+  const failure = accept.error ?? decline.error;
+  return (
+    <section className={CARD} aria-labelledby="vouching-title">
+      <h3 id="vouching-title" className="text-base font-semibold text-foreground">{t.sectionTitle}</h3>
+      <p className="text-sm text-muted-foreground">{t.sectionIntro}</p>
+      {failure && <Notice tone="destructive" role="alert">{reasonOf(failure, t.failed)}</Notice>}
+      <ul className="space-y-3">
+        {offers.map((o) => (
+          <li key={`offer-${o.organisationId}`} className="space-y-2">
+            <p className="text-sm text-foreground">{t.offerToYou(o.name)}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="primary" disabled={accept.isPending} onClick={() => accept.mutate(o.organisationId)}>
+                {t.acceptOffer}
+              </Button>
+              <Button variant="secondary" disabled={decline.isPending} onClick={() => decline.mutate(o.organisationId)}>
+                {t.declineOffer}
+              </Button>
+            </div>
+          </li>
+        ))}
+        {vouching.map((o) => (
+          <li key={o.organisationId} className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-medium text-foreground">{o.name}</span>
+            <ButtonLink href={vouchingPath(o.organisationId)} variant="secondary">
+              {t.open}
+            </ButtonLink>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

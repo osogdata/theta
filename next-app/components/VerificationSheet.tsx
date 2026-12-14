@@ -11,6 +11,7 @@ import { INTL_TAG, type Locale } from "@/lib/i18n/core";
 import m from "@/lib/i18n/messages/verificationGate";
 import settingsVerification from "@/lib/i18n/messages/settingsVerification";
 import orgMessages from "@/lib/i18n/messages/organisations";
+import vouchMessages from "@/lib/i18n/messages/organisationVouches";
 import { useMe } from "@/lib/hooks/useCurrentUser";
 import {
   closeVerificationSheet,
@@ -186,7 +187,7 @@ export function VerificationSheetHost() {
   // An organisation's account is verified by two-step and its owner, never MitID (drizzle/0210).
   if (me?.organisation) return <OrganisationSheet ownerActive={me.organisation.ownerActive} />;
   // A component of its own, so the "Har du ikke MitID?" step starts over each time the sheet opens.
-  return <Sheet held={view === "held"} />;
+  return <Sheet held={view === "held"} vouchedBy={view === "scope" ? (me?.vouchedBy ?? []) : null} />;
 }
 
 /** Why Theta verifies, at the foot of the settings page. */
@@ -222,8 +223,15 @@ function OrganisationSheet({ ownerActive }: { ownerActive: boolean }) {
 /** Where two-step is turned on (the two-step stack's settings page). */
 export const TWO_STEP_SETTINGS = "/indstillinger/konto/totrinsbekraeftelse";
 
-function Sheet({ held }: { held: boolean }) {
+/**
+ * `vouchedBy` (not null): refused outside the groups of the organisations
+ * that vouch for the reader (`organisationScopeOnly`, drizzle/0211). The
+ * same sheet, with MitID as the way on, and the reason named.
+ */
+function Sheet({ held, vouchedBy }: { held: boolean; vouchedBy: readonly { name: string }[] | null }) {
   const t = useT(m);
+  const tv = useT(vouchMessages);
+  const scopeNames = vouchedBy?.map((o) => o.name).join(", ") ?? "";
   const [asking, setAsking] = useState(false);
   /**
    * A step swapped under the reader: focus goes to the new step's heading, or
@@ -261,7 +269,7 @@ function Sheet({ held }: { held: boolean }) {
       <DialogBody className="space-y-4">
         {!asking && (
           <DialogTitle id={titleId} tabIndex={-1} className="mb-2 text-xl leading-7 text-foreground outline-none">
-            {held ? t.heldTitle : t.sheetTitle}
+            {vouchedBy ? tv.scopeTitle : held ? t.heldTitle : t.sheetTitle}
           </DialogTitle>
         )}
         {asking ? (
@@ -271,6 +279,7 @@ function Sheet({ held }: { held: boolean }) {
             {/* The settings page's words (Figma "Arket · desktop", PR #203). */}
             <DialogDescription as="div" className="space-y-2 text-muted-foreground">
               {held && <p>{t.heldBody}</p>}
+              {vouchedBy && <p>{scopeNames ? tv.scopeBody(scopeNames) : tv.scopeBodyNoName}</p>}
               {/* Opened from the nudge before the date: nothing is blocked yet, so it says from when. */}
               {rule?.requiredFrom && !rule.enforced && <p>{t.sheetWhyAnnounced(formatRuleDate(rule.requiredFrom, locale))}</p>}
               <p>
