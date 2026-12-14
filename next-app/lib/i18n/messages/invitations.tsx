@@ -55,6 +55,8 @@ export default defineMessages({
     alreadyMember: (group: string) => `Du er allerede medlem af ${group}`,
     nothingMore: "Du behøver ikke gøre mere.",
     goToGroup: "Gå til gruppen",
+    /** An open link to a public group (2026-12-12): look around before joining. */
+    visitGroupFirst: "Besøg gruppen først",
     joinGroup: (group: string) => `Bliv medlem af ${group}`,
     signedInAs: (name: ReactNode): ReactNode => <>Du er logget ind som {name}.</>,
     noAccess: "Du har ikke adgang til denne gruppe.",
@@ -126,6 +128,7 @@ export default defineMessages({
     alreadyMember: (group) => `You're already a member of ${group}`,
     nothingMore: "There's nothing more you need to do.",
     goToGroup: "Go to the group",
+    visitGroupFirst: "Visit the group first",
     joinGroup: (group) => `Join ${group}`,
     signedInAs: (name) => <>You&apos;re signed in as {name}.</>,
     noAccess: "You don't have access to this group.",
@@ -197,6 +200,7 @@ export default defineMessages({
     alreadyMember: (group) => `Uani ilaasortaareerputit: ${group}`,
     nothingMore: "Allatut iliortariaqanngilatit.",
     goToGroup: "Eqimattamukarit",
+    visitGroupFirst: "Siullermik eqimattamut takunniaagit",
     joinGroup: (group) => `${klCase(group, "-mut", "-imut")} ilaasortanngorit`,
     signedInAs: (name) => <>Isersimavutit: {name}.</>,
     noAccess: "Eqimattamut uunga isersinnaatitaanngilatit.",
@@ -225,5 +229,6 @@ export default defineMessages({
   klPending: [
     "invitingYou", "youAreInvitedTo", "invitedBy", "signInToTheta", "newToTheta",
     "acceptInvitation", "noThanks", "mitidRequiredTitle", "mitidRequiredBody",
+    "visitGroupFirst",
   ],
 });

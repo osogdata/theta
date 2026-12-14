@@ -179,6 +179,7 @@ function viewerMembership(
     role: membership.role,
     ...(membership.isInherited ? { isInherited: true } : {}),
     isFavourite: row.isFavourite,
+    hiddenFromFeed: row.hiddenFromFeed,
     /**
      * STRAIGHT OFF THE ROW. The predicate is `showWelcomeExpr` in
      * `src/data/groups.ts` and it is evaluated in SQL, against columns

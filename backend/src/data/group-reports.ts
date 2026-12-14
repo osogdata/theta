@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { groupReports, groups, GROUP_REPORT_REASONS } from "../db/schema/index.ts";
 
 export { GROUP_REPORT_REASONS };
@@ -80,6 +80,15 @@ export async function createReport(
     .onConflictDoNothing()
     .returning({ id: groupReports.id });
   return rows[0]?.id ?? null;
+}
+
+/** How many reports one person has filed since `since`, for the daily cap (OSO-2216). */
+export async function countCreatedSince(ctx: DataContext, userId: number, since: Date): Promise<number> {
+  const rows = await ctx.tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(groupReports)
+    .where(and(eq(groupReports.reportedById, userId), gte(groupReports.createdAt, since)));
+  return rows[0]?.n ?? 0;
 }
 
 export async function findReport(ctx: DataContext, reportId: number): Promise<GroupReportRow | null> {

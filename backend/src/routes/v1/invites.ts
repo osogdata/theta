@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { hashToken } from "../../auth/tokens.ts";
 import { isKnownKeyId } from "../../crypto/keys.ts";
-import { authRepo, groupsRepo, identityVerificationRepo, usersRepo } from "../../data/index.ts";
+import { authRepo, dmsRepo, groupsRepo, identityVerificationRepo, usersRepo } from "../../data/index.ts";
 import { joinParentChain, missingParents } from "../../modules/groups/parent-chain.ts";
 import type { DataContext } from "../../data/context.ts";
 import {
@@ -33,6 +33,7 @@ import {
   signupInviteUrl,
 } from "../../modules/auth/links.ts";
 import {
+  copiedInviteToken,
   expandInviteToken,
   inviteTokenFor,
   shortInviteToken,
@@ -363,7 +364,9 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
                 token,
                 noEmail: byAddress,
               });
-              if (byAddress) {
+              // Not mailed to somebody who blocked the inviter (OSO-2231), as
+              // the notification is not; the row and the answer stay the same.
+              if (byAddress && !(await blockedAnyOf(ctx, existingUser.id, [user.id]))) {
                 // The account's own language, else the inviter's — as on the
                 // launch page. The account's stored address, not the typed
                 // spelling `findUserByEmail` matched case-insensitively.
@@ -433,13 +436,16 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
       "a key-ring HMAC of the id (A9), so it is derived rather than stored " +
       "and can be re-derived; there is no audit table in this schema to " +
       "write an access record to. What it buys is that the credential is no " +
-      "longer riding on every read of the invitation list.",
+      "longer riding on every read of the invitation list. The link is NOT " +
+      "the one in the mail (OSO-2228): it opens the same invitation, but a " +
+      "signup through it confirms the address by mail first, because the " +
+      "admin who copied it could type any address into the form.",
     schema: { params: InviteParams },
     response: { data: InviteLinkSchema },
     handler: async (request) => {
       const link = await request.data(async (ctx) => {
         const invite = await requireAdministrableInvite(ctx, request.params.id);
-        const token = await liveInviteToken(ctx, invite);
+        const token = copiedInviteToken(invite.id, await liveInviteToken(ctx, invite));
         // Which link depends on whether the address has an account: one goes
         // to the signup form pre-filled by the token, the other to
         // accept/decline.
@@ -512,19 +518,26 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
           const invitee = await usersRepo.findUserById(ctx, invite.userId);
           // An inactive account gets no "log in as usual" mail (see the
           // create route); with an inviter to name, the notification alone.
-          const mails = invitee?.active === true;
+          const active = invitee?.active === true;
+          // Nor to somebody who blocked the inviter or whoever resends it
+          // (OSO-2231). The 202 is the same, so neither learns it.
+          const blocked = await blockedAnyOf(ctx, invite.userId, [invite.invitedById, ctx.viewer.id]);
+          const mails = active && !blocked;
           // The bell and the push, and the mail below is the one mail (see
-          // the create route).
+          // the create route). `noEmail` follows the account, not the block:
+          // blocked, there is no mail at all, not the notification's instead.
+          // The chokepoint drops the row itself when the inviter is blocked.
           if (invite.invitedById != null) {
             await notifyInviteReceived(ctx, {
               groupId: invite.groupId,
               inviterId: invite.invitedById,
               inviteeId: invite.userId,
               token,
-              noEmail: mails,
+              noEmail: active,
             });
             if (!mails) return null;
           }
+          if (blocked) return null;
           return withLocale(invitee?.locale ?? currentLocale(), () =>
             buildExistingUserInviteEmail({
               to: invite.email,
@@ -1015,4 +1028,19 @@ async function refuseSpentOrUnknown(
     });
   }
   throw new Problem("notFound");
+}
+
+/**
+ * Has `inviteeId` blocked any of `actorIds`? Then no invitation MAIL reaches
+ * them, as no notification does (`withoutBlocked`, OSO-2231).
+ */
+async function blockedAnyOf(
+  ctx: DataContext,
+  inviteeId: number,
+  actorIds: (number | null | undefined)[],
+): Promise<boolean> {
+  for (const actorId of new Set(actorIds)) {
+    if (actorId != null && (await dmsRepo.blockedByIds(ctx, actorId, [inviteeId])).length > 0) return true;
+  }
+  return false;
 }

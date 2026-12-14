@@ -52,3 +52,19 @@ export function checkViolationConstraint(error: unknown): string | null | undefi
   }
   return undefined;
 }
+
+/**
+ * THE SQLSTATE of a Postgres error, from wherever it surfaces — the cause
+ * chain walked as `isUniqueViolation` walks it. `undefined` for anything that
+ * carries none. For a route that maps a function's own `RAISE ... USING
+ * ERRCODE` to its answer (`app_join_group_chat`: 42501, P0002).
+ */
+export function sqlStateOf(error: unknown): string | undefined {
+  for (let cursor = error, depth = 0; cursor != null && depth < 5; depth += 1) {
+    if (typeof cursor !== "object") return undefined;
+    const pg = cursor as { code?: unknown; cause?: unknown };
+    if (typeof pg.code === "string" && /^[0-9A-Z]{5}$/.test(pg.code)) return pg.code;
+    cursor = pg.cause;
+  }
+  return undefined;
+}

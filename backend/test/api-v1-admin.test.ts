@@ -685,7 +685,13 @@ describe("GET /api/v1/admin/stats", () => {
   it("counts the direct messages people have sent", async () => {
     const dmCount = async () =>
       (await get("/api/v1/admin/stats", siteAdmin)).json().data.totals.dmMessageCount as number;
+    // The chart's last day (today) counts the same messages (drizzle/0195).
+    const dmToday = async () => {
+      const activity = (await get("/api/v1/admin/stats", siteAdmin)).json().data.activity;
+      return activity.at(-1).dmMessageCount as number;
+    };
     const before = await dmCount();
+    const beforeToday = await dmToday();
 
     const alice = await createUser({ name: "DM Alice" });
     const bot = await createUser({ name: "DM Bot", isBot: true });
@@ -718,6 +724,7 @@ describe("GET /api/v1/admin/stats", () => {
     await admin`UPDATE messages SET import_id = ${Number(imp!.id)} WHERE id = ${imported!}`;
 
     expect((await dmCount()) - before).toBe(2);
+    expect((await dmToday()) - beforeToday).toBe(2);
   });
 
   it("answers a platform admin with the dashboard", async () => {
@@ -734,6 +741,20 @@ describe("GET /api/v1/admin/stats", () => {
     expect(body.data.activityDays).toBe(30);
     expect(body.data.topDays).toBe(7);
     expect(body.data.activity.length).toBeGreaterThan(0);
+
+    // drizzle/0195: each day carries the running total at its end. The last
+    // day's is the figure on the card, and each day's total is the one before
+    // it plus what that day added.
+    const kinds = ["userCount", "groupCount", "postCount", "commentCount", "eventCount", "dmMessageCount"] as const;
+    type Day = { date: string; totals: Record<string, number> } & Record<string, unknown>;
+    const days = body.data.activity as Day[];
+    const last = days.at(-1)!;
+    for (const kind of kinds) {
+      expect(last.totals[kind]).toBe(body.data.totals[kind]);
+      for (let i = 1; i < days.length; i++) {
+        expect(days[i]!.totals[kind]! - days[i - 1]!.totals[kind]!).toBe(days[i]![kind]);
+      }
+    }
 
     // D2: no Discourse in the vocabulary.
     expect(JSON.stringify(body.data)).not.toContain("category_id");
@@ -1357,11 +1378,22 @@ const LINEAR_ISSUE: LinearIssue = {
 };
 
 function stubLinear(overrides: Partial<LinearClient> = {}): void {
+  const issueState: LinearClient["issueState"] = overrides.issueState ?? (async () => null);
   setLinearClient({
     configured: true,
     createIssue: async () => LINEAR_ISSUE,
     uploadFile: async () => null,
-    issueState: async () => null,
+    issueState,
+    // The batched read, answered from the same per-issue stub: an issue the
+    // stub cannot read is left out, as Linear's own answer would leave it.
+    issueStates: async (identifiers) => {
+      const states = new Map<string, string | null>();
+      for (const identifier of identifiers) {
+        const issue = await issueState(identifier);
+        if (issue) states.set(identifier, issue.stateType);
+      }
+      return states;
+    },
     findIssue: async () => null,
     createComment: async () => "comment-1",
     ...overrides,
@@ -3665,9 +3697,20 @@ describe("admin — per-user experiment grants", () => {
       invitedCount: 0,
       reviewAccount: false,
       dmStrangersRevoked: false,
-      verification: { mitIdVerifiedAt: null, theta: null, request: null },
+      verification: {
+        mitIdVerifiedAt: null,
+        theta: null,
+        request: null,
+        verifiedName: null,
+        nameChangesLeft: 1,
+        mitidBanned: false,
+        mitidReleasable: false,
+        supportLog: [],
+      },
       siteAdmin: false,
       suspension: null,
+      // OSO-2224: whether the account has two-step, for the admin reset.
+      twoStep: false,
     });
 
     const byId = await get(`/api/v1/admin/users/lookup?q=${member.id}`, siteAdmin);
@@ -4004,7 +4047,7 @@ describe("feedback replies, Linear comments and the fixed queue", () => {
     expect(undone.json().data.awaitingFixReply).toBe(true);
   });
 
-  it("the 15-minute job applies a completed issue to every row that shares it", async () => {
+  it("the hourly job applies a completed issue to every row that shares it", async () => {
     const identifier = issueNo();
     issues.set(identifier, { stateType: "started" });
     const a = await submitFeedback({ message: "Job A" });

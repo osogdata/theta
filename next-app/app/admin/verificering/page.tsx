@@ -6,6 +6,7 @@ import { AdminCard, AdminVerificationLoading } from "@/components/AdminSection";
 import { PHONE_HIDDEN_TITLE } from "@/components/SectionPageTitle";
 import { formatRuleDate } from "@/components/VerificationSheet";
 import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
@@ -19,7 +20,10 @@ import {
   useAdminVerificationRequests,
   useAdminVerificationStatus,
   useDismissVerificationRequest,
+  useConfirmVerifiedName,
   useGrantThetaVerification,
+  useGrantNameChange,
+  useReleaseMitid,
   useRevokeThetaVerification,
   useSendVerificationAnnouncement,
   type AdminUserVerification,
@@ -294,7 +298,13 @@ function Person({
         </p>
       )}
       {!mitIdVerifiedAt && !theta && <p>{t.statusNone}</p>}
+      {verification.verifiedName && (
+        <p>{t.verifiedName(verification.verifiedName.legalName, verification.verifiedName.source)}</p>
+      )}
       {verification.request && <p className="text-muted-foreground">{t.openRequest}</p>}
+      <Support user={user} verification={verification} />
+      {/* "Bekræft navn": only Theta's own grant. A MitID-verified person turns it on themself. */}
+      {theta && !verification.verifiedName && <ConfirmNameForm user={user} />}
       {theta ? (
         <Button type="button" variant="destructive" disabled={revoke.isPending} onClick={() => setConfirming(true)}>
           {revoke.isPending ? t.revoking : t.revoke}
@@ -319,6 +329,48 @@ function Person({
 }
 
 /**
+ * "BEKRÆFT NAVN" (tier 2) for somebody Theta verified: the full legal name,
+ * typed as it stands on the ID shown in the meeting. The server shows the
+ * first and the last word at once; the person picks others in their settings.
+ */
+function ConfirmNameForm({ user }: { user: { id: number; name: string } }) {
+  const t = useT(m);
+  const confirm = useConfirmVerifiedName();
+  const [legalName, setLegalName] = useState("");
+  const [tooShort, setTooShort] = useState(false);
+  const [done, setDone] = useState(false);
+  if (done) return <Notice tone="success" role="status">{t.nameConfirmed(user.name)}</Notice>;
+  return (
+    <form
+      autoComplete="off"
+      className="space-y-3 rounded-lg bg-muted p-3"
+      aria-label={t.nameHeading(user.name)}
+      onSubmit={(e) => {
+        e.preventDefault();
+        const name = legalName.trim().replace(/\s+/g, " ");
+        if (name.split(" ").length < 2) return setTooShort(true);
+        setTooShort(false);
+        confirm.mutate({ userId: user.id, legalName: name }, { onSuccess: () => setDone(true) });
+      }}
+    >
+      <p className="text-sm font-semibold text-foreground">{t.nameHeading(user.name)}</p>
+      <Field label={t.nameLabel} error={tooShort ? t.nameNeedsTwo : undefined}>
+        {(input) => (
+          <>
+            <Input {...input} type="text" autoComplete="off" maxLength={200} value={legalName} onChange={(e) => setLegalName(e.target.value)} />
+            <p className="mt-1 text-xs text-muted-foreground">{t.nameHelp}</p>
+          </>
+        )}
+      </Field>
+      {confirm.isError && <Notice tone="destructive" role="alert">{errorText(confirm.error, t.actionFailed)}</Notice>}
+      <Button type="submit" disabled={confirm.isPending}>
+        {confirm.isPending ? t.nameConfirming : t.nameConfirm}
+      </Button>
+    </form>
+  );
+}
+
+/**
  * A CPR number read off the person's ID in the meeting, or a note saying why
  * an account without one is verified. The number lives in this component's
  * state for as long as the form is open and is cleared the moment it is sent:
@@ -338,6 +390,7 @@ function GrantForm({
   const grant = useGrantThetaVerification();
   const [cpr, setCpr] = useState("");
   const [note, setNote] = useState("");
+  const [adult, setAdult] = useState(false);
   const [missing, setMissing] = useState(false);
   const [done, setDone] = useState(false);
 
@@ -354,7 +407,7 @@ function GrantForm({
         if (!cpr.trim() && !note.trim()) return setMissing(true);
         setMissing(false);
         grant.mutate(
-          { userId: user.id, cpr: cpr.trim() || undefined, note: note.trim() || undefined },
+          { userId: user.id, cpr: cpr.trim() || undefined, note: note.trim() || undefined, confirmedAdult: adult },
           { onSuccess: () => setDone(true), onSettled: () => setCpr("") },
         );
       }}
@@ -386,6 +439,8 @@ function GrantForm({
           </>
         )}
       </Field>
+      {/* The server reads the age off a CPR number; without one, this is what it goes on. */}
+      <Checkbox checked={adult} onChange={(e) => setAdult(e.target.checked)} label={t.adultLabel} description={t.adultHelp} />
       {/* `cprAlreadyBound` names the other account in the server's own sentence. */}
       {grant.isError && <Notice tone="destructive" role="alert">{errorText(grant.error, t.actionFailed)}</Notice>}
       <div className="flex flex-wrap gap-2">
@@ -399,5 +454,110 @@ function GrantForm({
         )}
       </div>
     </form>
+  );
+}
+
+/**
+ * WHAT SUPPORT MAY DO (drizzle/0201): give one more free name change, and
+ * free a MitID so it can verify another account (it never moves by itself).
+ * Each is kept with who did it, and an optional why.
+ */
+function Support({ user, verification }: { user: { id: number; name: string }; verification: AdminUserVerification }) {
+  const t = useT(m);
+  const locale = useLocale();
+  const grant = useGrantNameChange();
+  const release = useReleaseMitid();
+  const [granting, setGranting] = useState(false);
+  const [confirmingRelease, setConfirmingRelease] = useState(false);
+  const [note, setNote] = useState("");
+  const failed = grant.isError ? grant.error : release.isError ? release.error : null;
+  return (
+    <div className="space-y-2">
+      <p className="font-semibold">{t.supportTitle}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <span>{t.nameChangesLeft(verification.nameChangesLeft)}</span>
+        {!granting && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              grant.reset();
+              setGranting(true);
+            }}
+          >
+            {t.grantNameChange}
+          </Button>
+        )}
+      </div>
+      {granting && (
+        <form
+          className="space-y-2 rounded-lg bg-muted p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            grant.mutate(
+              { userId: user.id, note: note.trim() || undefined },
+              {
+                onSuccess: () => {
+                  setGranting(false);
+                  setNote("");
+                },
+              },
+            );
+          }}
+        >
+          <Field label={t.supportNoteLabel}>
+            {(input) => <Input {...input} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />}
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={grant.isPending}>
+              {grant.isPending ? t.grantingNameChange : t.grantNameChange}
+            </Button>
+            <Button type="button" variant="ghost" disabled={grant.isPending} onClick={() => setGranting(false)}>
+              {t.cancel}
+            </Button>
+          </div>
+        </form>
+      )}
+      {verification.mitidBanned ? (
+        <p className="text-muted-foreground">{t.releaseMitidBanned}</p>
+      ) : (
+        verification.mitidReleasable && (
+          <Button
+            type="button"
+            size="sm"
+            variant="destructive"
+            disabled={release.isPending}
+            onClick={() => {
+              release.reset();
+              setConfirmingRelease(true);
+            }}
+          >
+            {release.isPending ? t.releasingMitid : t.releaseMitid}
+          </Button>
+        )
+      )}
+      {failed && <p role="alert" className="text-destructive">{errorText(failed, t.actionFailed)}</p>}
+      {verification.supportLog.length > 0 && (
+        <ul className="text-xs text-muted-foreground">
+          {verification.supportLog.map((r) => (
+            <li key={`${r.kind}-${r.createdAt}`}>
+              {t.supportLogEntry(r.kind, r.by?.name ?? null, dateTime(r.createdAt, locale), r.note)}
+            </li>
+          ))}
+        </ul>
+      )}
+      <ConfirmDialog
+        open={confirmingRelease}
+        title={t.releaseMitidTitle}
+        description={t.releaseMitidBody}
+        confirmLabel={t.releaseMitid}
+        onConfirm={() => {
+          setConfirmingRelease(false);
+          release.mutate({ userId: user.id });
+        }}
+        onCancel={() => setConfirmingRelease(false)}
+      />
+    </div>
   );
 }

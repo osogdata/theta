@@ -12,11 +12,14 @@ const markRead = vi.fn();
 const markUnread = vi.fn();
 const mute = vi.fn();
 const leave = vi.fn();
+const leaveAsync = vi.fn(() => Promise.resolve());
+const leaveChat = vi.fn(() => Promise.resolve(true));
 vi.mock("@/lib/hooks/useConversation", () => ({
   useMarkConversationRead: () => ({ mutate: markRead }),
   useMarkConversationUnread: () => ({ mutate: markUnread }),
   useMuteConversation: () => ({ mutate: mute }),
-  useLeaveConversation: () => ({ mutate: leave, isPending: false }),
+  useLeaveConversation: () => ({ mutate: leave, mutateAsync: leaveAsync, isPending: false }),
+  useLeaveGroupChat: () => ({ leave: leaveChat, isPending: false }),
 }));
 vi.mock("@/components/TimeAgo", () => ({ TimeAgo: () => null }));
 vi.mock("@/components/AvatarStack", () => ({ AvatarStack: () => null }));
@@ -60,6 +63,8 @@ describe("ConversationRow read state and its ⋯ (OSO-1640)", () => {
     markUnread.mockClear();
     mute.mockClear();
     leave.mockClear();
+    leaveAsync.mockClear();
+    leaveChat.mockClear();
   });
 
   it("unread: the dot, a bold preview, and Markér som læst in the ⋯ beside the link", () => {
@@ -196,6 +201,28 @@ describe("ConversationRow read state and its ⋯ (OSO-1640)", () => {
     const dialog = screen.getByRole("dialog", { name: "Forlad samtalen?" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Forlad" }));
     expect(leave).toHaveBeenCalled();
+  });
+
+  it("Forlad chatten leaves a group's own chat without asking, closes the menu, and focus goes on to the next row's ⋯", () => {
+    const groupChat = conversation({
+      isGroup: true,
+      name: "Niels",
+      group: { id: 5, slug: "5", name: "Alfa" } as Conversation["group"],
+    });
+    render(
+      <div data-conversation-list tabIndex={-1}>
+        <ConversationRow conversation={groupChat} />
+        <ConversationRow conversation={conversation({ id: 2 as Conversation["id"], name: "Bente", isGroup: true })} />
+      </div>,
+    );
+    openMenu();
+    expect(screen.queryByRole("menuitem", { name: "Forlad samtalen" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Forlad chatten" }));
+    expect(leaveChat).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // Closed at once, not left open over the next row while the leave is on its way.
+    expect(screen.queryByRole("menuitem", { name: "Forlad chatten" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Handlinger for samtalen: Bente" }));
   });
 });
 

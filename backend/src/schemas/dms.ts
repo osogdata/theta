@@ -5,6 +5,8 @@ import { GroupSummarySchema } from "./groups.ts";
 import { AttachmentSchema, ATTACHMENT_KINDS, attachmentAltText, PostCardSchema } from "./posts.ts";
 import { AvatarSchema, UserSummarySchema } from "./user.ts";
 import { IllegalContentCategorySchema } from "./content-reports.ts";
+import { t } from "../lib/i18n.ts";
+import conversationMessages from "../messages/conversations.ts";
 
 /**
  * Direct messages on the wire — spec §2.10.
@@ -73,10 +75,21 @@ export const ConversationCapabilitiesSchema = z
      * ANY ACCEPTED SEAT, not the creator alone (OSO-1630). Safe because each
      * newcomer is decided by THE ADDER's own prior contact: one without it
      * gets a request from the adder (`addedBy`), so the vouch is never
-     * transitive. False on a group's own chat, a note to yourself, and once
-     * the roster is at `MAX_PARTICIPANTS`, the other ways the route refuses.
+     * transitive. A GROUP CONVERSATION ONLY: false in a 1:1, which never
+     * grows (see `startGroup`). False on a group's own chat, a note to
+     * yourself, and once the roster is at `MAX_PARTICIPANTS`, the other ways
+     * the route refuses.
      */
     addParticipants: z.boolean(),
+    /**
+     * May I start a NEW group conversation with the other person in this
+     * 1:1 ("Start en gruppe")? An accepted seat in a 1:1 whose other seat is
+     * live (not left, not a deleted account). Nothing is added to
+     * the 1:1: the client starts a conversation with the other person and
+     * whoever is picked through `POST /conversations`, which decides each of
+     * them as it always does.
+     */
+    startGroup: z.boolean(),
     /**
      * OSO-1713. May I show, copy, share, make and revoke this conversation's
      * INVITE LINK (and its QR code)? Whoever may add people, in a GROUP
@@ -117,6 +130,13 @@ export const ConversationCapabilitiesSchema = z
      * experiment. The call routes refuse on the same predicate.
      */
     call: z.boolean(),
+    /**
+     * May I take a seat here? `POST /conversations/{id}/join`. True only on a
+     * PREVIEW (`Conversation.preview`): a group's chat read by an active
+     * member of the group who has not joined it — and then every other
+     * capability is false. False on every seat, which is already in.
+     */
+    join: z.boolean(),
   })
   .meta({ id: "ConversationCapabilities" });
 
@@ -335,10 +355,10 @@ export const ConversationSchema = z
      */
     isSelfConversation: z.boolean(),
     /**
-     * Set when this is a GROUP'S OWN CHAT (OSO-1016): every active member of
-     * the group is seated, and the seats follow membership. `name` and
-     * `avatar` are then the group's. A client says "the group's chat" here
-     * rather than listing who is in it.
+     * Set when this is a GROUP'S OWN CHAT (OSO-1016): its seats are the active
+     * members of the group who joined it (opt-in), and losing the membership
+     * takes the seat. `name` and `avatar` are then the group's. A client says
+     * "the group's chat" here rather than listing who is in it.
      */
     group: GroupSummarySchema.nullable(),
     createdBy: UserSummarySchema.nullable(),
@@ -432,6 +452,16 @@ export const ConversationSchema = z
      * it starts, when somebody joins or leaves, and when it ends.
      */
     activeCall: ActiveCallSchema.nullable(),
+    /**
+     * A PREVIEW: the viewer has NO SEAT and reads this group's chat as an
+     * active member of the group. Read-only — `can.join` is the one capability,
+     * it is not in the inbox, and nothing here notifies or counts as unread.
+     * The seat fields above are then fixed: `state: "left"`, `isRequest` and
+     * `muted` false, `postCardPush` null, `unreadCount` 0 — so a client from
+     * before this field draws it as a conversation it cannot write in. False
+     * on every seat.
+     */
+    preview: z.boolean(),
 
     can: ConversationCapabilitiesSchema,
   })
@@ -642,6 +672,15 @@ export const MessageReactionsSchema = z
 
 export const MAX_CONVERSATION_NAME_LENGTH = 80;
 
+/**
+ * The longest message, in characters (OSO-2331): every one is rendered and
+ * sealed when it is sent. A fifth of a post's `MAX_POST_BODY`, and still far
+ * beyond any message written by hand.
+ */
+export const MAX_MESSAGE_BODY = 20_000;
+const messageBody = () =>
+  z.string().max(MAX_MESSAGE_BODY, { error: () => t(conversationMessages).bodyTooLong(MAX_MESSAGE_BODY) });
+
 export const CreateConversationBodySchema = z
   .strictObject({
     /**
@@ -655,7 +694,7 @@ export const CreateConversationBodySchema = z
      * and nobody else (both below); then nothing is written and nobody is
      * pushed.
      */
-    bodyMarkdown: z.string().optional(),
+    bodyMarkdown: messageBody().optional(),
     /**
      * OSO-1713: START A GROUP CONVERSATION, called this. It is a group from
      * the start (`isGroup`), whoever is in it, and it is the one shape that
@@ -680,7 +719,7 @@ export const CreateConversationBodySchema = z
 
 export const CreateMessageBodySchema = z
   .strictObject({
-    bodyMarkdown: z.string(),
+    bodyMarkdown: messageBody(),
     /**
      * AN UNRESOLVABLE TARGET IS DROPPED, NOT REJECTED. The message is still a
      * message, and the client already renders a missing parent from
@@ -740,7 +779,7 @@ export const CreateMessageBodySchema = z
  */
 export const UpdateMessageBodySchema = z
   .strictObject({
-    bodyMarkdown: z.string(),
+    bodyMarkdown: messageBody(),
   })
   .meta({ id: "UpdateMessage" });
 

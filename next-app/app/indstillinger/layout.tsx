@@ -7,6 +7,7 @@ import { PendingTabProvider, usePendingTab } from "@/components/PendingTab";
 import { PendingOutlet } from "@/components/NavigationPending";
 import { useSignedIn } from "@/lib/hooks/useSignedIn";
 import { useScrollFloor } from "@/lib/hooks/useScrollFloor";
+import { SETUP_PATH } from "@/lib/twoStep";
 
 export default function IndstillingerLayout({
   children,
@@ -28,6 +29,8 @@ export default function IndstillingerLayout({
       router.replace(`/login?redirect=${encodeURIComponent(pathname)}`);
   }, [signedIn, pathname, router]);
   if (signedIn === false) return null;
+  // Turning two-step on is the sign-in steps' frame, alone on the page.
+  if (pathname.startsWith(SETUP_PATH)) return children;
 
   return (
     <PendingTabProvider>

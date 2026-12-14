@@ -6,6 +6,7 @@ export default defineMessages({
     eventCardReadOnly: "Kortet viser en begivenhed. Skriv i begivenhedens egen diskussion.",
     onlyAuthorEdits: "Kun forfatteren kan redigere dette opslag.",
     postEmpty: "Opslaget er tomt.",
+    bodyTooLong: (n: number) => `Teksten kan højst være ${n.toLocaleString("da-DK")} tegn.`,
     /** A post or comment holds at most 100 different emojis (a `conflict`). */
     reactionLimit: "Der er ikke plads til flere forskellige reaktioner. Du kan stadig trykke på dem, der er.",
     pollHasVotes: "Afstemningen kan ikke ændres, når nogen allerede har stemt.",
@@ -66,6 +67,7 @@ export default defineMessages({
     eventCardReadOnly: "This card shows an event. Write in the event's own discussion.",
     onlyAuthorEdits: "Only the author can edit this post.",
     postEmpty: "The post is empty.",
+    bodyTooLong: (n) => `The text can be at most ${n.toLocaleString("en-GB")} characters.`,
     reactionLimit: "There is no room for more different reactions. You can still tap the ones already there.",
     pollHasVotes: "The poll can't be changed once someone has voted.",
     cannotDeletePost: "You can't delete this post.",
@@ -125,6 +127,8 @@ export default defineMessages({
     eventCardReadOnly: "Asseq pisussamik takutitsivoq. Pisussap oqallittarfiatigut allagit.",
     onlyAuthorEdits: "Allattup kisimi allagarsiussaq una aaqqissorsinnaavaa.",
     postEmpty: "Allagarsiussaq imaqanngilaq.",
+    // Unreviewed draft, after groups' `descriptionTooLong`; klPending.
+    bodyTooLong: (n) => `Allagaq naqinnernik ${n} sinnerlugit imaqarsinnaanngilaq.`,
     reactionLimit: "Qisuariarnernut assigiinngitsunut allanut inissaqanngilaq. Qisuariarnerit pioreersut suli toorsinnaavatit.",
     pollHasVotes: "Taasineq taasisoqareeraangat allanngortinneqarsinnaanngilaq.",
     cannotDeletePost: "Ilanngussaq una peersinnaanngilat.",
@@ -181,5 +185,5 @@ export default defineMessages({
     ruleNotInGroup: "Malittarisassaq eqimattami uani nassaassaanngilaq.",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: ["illegalOtherNeedsText"],
+  klPending: ["illegalOtherNeedsText", "bodyTooLong"],
 });

@@ -104,6 +104,7 @@ import {
 } from "../../modules/events/post-container.ts";
 import { t } from "../../lib/i18n.ts";
 import postMessages from "../../messages/posts.ts";
+import thetaNewsMessages from "../../messages/theta-news.ts";
 import conversationMessages from "../../messages/conversations.ts";
 import sharedMessages from "../../messages/shared.ts";
 import { requireParticipation, suspendedProblem } from "../../modules/groups/suspension.ts";
@@ -345,6 +346,55 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
       },
     });
   }
+
+  /* saved for later ("Gemte opslag") */
+
+  defineRoute(app, {
+    method: "PUT",
+    url: "/posts/:id/bookmark",
+    unverified: "allowed",
+    visibility: AUTHENTICATED,
+    summary: "Gem opslaget.",
+    description:
+      "Saves a post to the caller's \"Gemte opslag\" (`GET /me/bookmarks`) " +
+      "and sets `isBookmarked` on it. Private: nobody is notified and " +
+      "nothing counts it. Exactly where the card says `can.bookmark`: a " +
+      "root post the caller can see in a group. 404 otherwise: a comment's " +
+      "id, an event's card (not saveable yet), a post inside an event's " +
+      "discussion, a held post (its author and moderators included), and a " +
+      "post its author made public (`isPublic`) in a group the caller is " +
+      "not in. 204, idempotent.",
+    schema: { params: PostIdParams },
+    response: { noContent: true },
+    handler: async (request) => {
+      if (!request.optionalUser()) throw new Problem("unauthenticated");
+      const postId = request.params.id;
+      await request.data(async (ctx) => {
+        // `bookmarkableSql`, the predicate `can.bookmark` is read from.
+        if (!(await contentRepo.isBookmarkable(ctx, postId))) throw new Problem("notFound");
+        await contentRepo.setBookmarked(ctx, postId, true);
+      });
+    },
+  });
+
+  defineRoute(app, {
+    method: "DELETE",
+    url: "/posts/:id/bookmark",
+    unverified: "allowed",
+    visibility: AUTHENTICATED,
+    summary: "Fjern opslaget fra dine gemte.",
+    description:
+      "Takes the caller's own save away. Always 204, whatever the id names " +
+      "and whether or not it was saved: it touches only the caller's row, so " +
+      "a save on a post since held, or out of sight, can still be undone.",
+    schema: { params: PostIdParams },
+    response: { noContent: true },
+    handler: async (request) => {
+      if (!request.optionalUser()) throw new Problem("unauthenticated");
+      const postId = request.params.id;
+      await request.data((ctx) => contentRepo.setBookmarked(ctx, postId, false));
+    },
+  });
 
   /* who to write to about it (OSO-1047) */
 
@@ -779,6 +829,7 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
             name: row.name,
             avatarUploadId: row.avatarUploadId,
             isBot: false,
+            nameVerified: row.nameVerified,
           }),
           emoji: row.emoji,
           url: relocateEmojiUrl(row.customEmojiUrl, page.publicUploads),
@@ -903,6 +954,15 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
           await requireReadableThread(ctx, subject, viewer);
           // OSO-1209: an event's card follows the event, never a post verb.
           refuseEventCard(subject);
+          /**
+           * OSO-2326 (D4): a Nyt post's body is any site admin's to edit, not
+           * only its author's; its headline, time and closed comments are
+           * `PATCH /theta-news/{id}`'s.
+           */
+          const editsThetaNews = subject.inThetaNews && subject.parentId == null;
+          if (editsThetaNews && viewer.thetaNews?.siteAdmin !== true) {
+            throw new Problem("forbidden", { message: t(postMessages).onlyAuthorEdits });
+          }
 
           /**
            * A WRITE IS REFUSED WITH A 403, NOT A 404 (§1.5). The viewer can
@@ -910,7 +970,7 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
            * rule — so the post's existence is not a secret from them and a
            * 404 here would only be confusing.
            */
-          if (subject.authorId !== user.id) {
+          if (subject.authorId !== user.id && !editsThetaNews) {
             throw new Problem("forbidden", {
               message: t(postMessages).onlyAuthorEdits,
             });
@@ -953,13 +1013,28 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
             groupId: subject.groupId,
             // §1.11: owned, unconsumed AND scope-compatible. See findUploads.
             // OSO-1643: a groupless event's discussion takes files under `event`.
-            attachmentScope: viewer.groupless
+            attachmentScope: subject.inThetaNews
+              ? { scope: "theta_news", target: null }
+              : viewer.groupless
               ? { scope: "event", target: subject.containerId }
               : { scope: "group", target: subject.groupId },
             // §1.12: rows, never bbcode. See the `polls` block below.
             pollSource: "rows",
             ...(body.polls !== undefined ? { polls: body.polls } : {}),
+            // OSO-2326 (D4): another site admin's pictures stay on the post.
+            ...(editsThetaNews ? { keepAttachmentsOf: postId } : {}),
           });
+          // A Nyt post is edited by people who did not upload all of its
+          // files, so a file dropped for not being theirs is said, not lost.
+          if (
+            editsThetaNews &&
+            body.attachments !== undefined &&
+            composed.attachments.length < body.attachments.length
+          ) {
+            throw new Problem("attachmentNotOwned", {
+              fields: [{ path: "attachments", code: "notOwned", message: t(sharedMessages).fileNotFoundOrNotOwned }],
+            });
+          }
 
           /**
            * ONLY THE BODY THE CALLER SENT IS JUDGED.
@@ -1179,6 +1254,8 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
         await requireReadableThread(ctx, subject, viewer);
         // OSO-1209: an event's card follows the event, never a post verb.
         refuseEventCard(subject);
+        // OSO-2326: a Nyt post is deleted at `DELETE /theta-news/{id}`.
+        refuseThetaNewsRoot(subject);
 
         if (subject.authorId !== user.id && !viewer.canModerate) {
           throw new Problem("forbidden", {
@@ -1752,6 +1829,17 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
  * before the write, so nothing is written and rolled back. Edit and hide take
  * an event's posts and comments too: `readPostDetail` serves both.
  */
+/**
+ * OSO-2326 (D4): a "Nyheder fra Theta" post is deleted at
+ * `DELETE /theta-news/{id}`, by any site admin; `can.delete` is false on it.
+ * Its comments are ordinary comments.
+ */
+function refuseThetaNewsRoot(subject: { inThetaNews: boolean; parentId: number | null }): void {
+  if (subject.inThetaNews && subject.parentId == null) {
+    throw new Problem("forbidden", { message: t(thetaNewsMessages).managedOnNews });
+  }
+}
+
 function requireAddressableAsPost(subject: {
   containerType: "group" | "event";
 }): void {
@@ -1770,29 +1858,32 @@ function requireAddressableAsPost(subject: {
  * `replacePolls` has had a chance to cascade anything.
  */
 function requireEditableSubject(
-  subject: { containerType: "group" | "event"; parentId: number | null },
+  subject: { containerType: "group" | "event"; parentId: number | null; inThetaNews?: boolean },
   body: { title?: string | null | undefined; polls?: unknown },
 ): void {
-  if (subject.parentId == null) return;
+  // OSO-2326: a Nyt post has a headline (`PATCH /theta-news/{id}`) and no
+  // title, and no poll (`POST /theta-news` takes none).
+  const news = subject.parentId == null && subject.inThetaNews === true;
+  if (subject.parentId == null && !news) return;
 
   const fields: ProblemField[] = [];
   if ("title" in body && body.title !== undefined) {
     fields.push({
       path: "title",
       code: "validationFailed",
-      message: t(postMessages).commentHasNoTitle,
+      message: news ? t(thetaNewsMessages).noTitle : t(postMessages).commentHasNoTitle,
     });
   }
   if (body.polls !== undefined) {
     fields.push({
       path: "polls",
       code: "validationFailed",
-      message: t(postMessages).pollOnComment,
+      message: news ? t(thetaNewsMessages).noPoll : t(postMessages).pollOnComment,
     });
   }
   if (fields.length > 0) {
     throw new Problem("validationFailed", {
-      message: t(postMessages).fieldNotOnComment,
+      message: news ? t(thetaNewsMessages).fieldNotOnNews : t(postMessages).fieldNotOnComment,
       fields,
     });
   }
@@ -1866,9 +1957,14 @@ async function readPostDetail(
    */
   if (subject.containerType === "event") return readEventPostDetail(ctx, subject, viewerId);
 
-  const access = await groupsRepo.loadGroupAccess(ctx, subject.groupId);
-  if (!access) throw new Problem("notFound");
-  const viewer = viewerForGroup(access, viewerId);
+  /**
+   * OSO-2326: a "Nyheder fra Theta" post has no group to ask — its system
+   * group is hidden from every reader — and is the whole world's to read once
+   * published, so the members-only `bumpedAt` below does not apply to it.
+   */
+  const access = subject.inThetaNews ? null : await groupsRepo.loadGroupAccess(ctx, subject.groupId);
+  if (!access && !subject.inThetaNews) throw new Problem("notFound");
+  const viewer = access ? viewerForGroup(access, viewerId) : await viewerForPost(ctx, subject, viewerId);
 
   /**
    * A HELD ROW — OR A ROW IN A HELD THREAD — IS A 404 FOR EVERYONE BUT THE
@@ -1932,10 +2028,12 @@ async function readPostDetail(
    * content rule, reading a PUBLIC post, would learn to the poll interval
    * when members comment on it. They get the moment it was published.
    */
-  const bumpedAt = contentRuleAllows(access)
+  const bumpedAt = !access || contentRuleAllows(access)
     ? rest.bumpedAt
     : (rest.publishedAt ?? rest.createdAt);
-  return { ...rest, bumpedAt, bodyMarkdown: isAuthor ? subject.bodyRaw : null };
+  // OSO-2326 (D4): any site admin edits a Nyt post, so any of them gets its source.
+  const editsBody = isAuthor || (subject.parentId == null && viewer.thetaNews?.siteAdmin === true);
+  return { ...rest, bumpedAt, bodyMarkdown: editsBody ? subject.bodyRaw : null };
 }
 
 /**
@@ -2047,6 +2145,12 @@ export async function requireMembership(
    */
   participate = true,
 ): Promise<void> {
+  // OSO-2326 (v2): an article from Theta takes no reactions (nor votes: it has
+  // no poll). Taking one's own reaction back, and the read-only callers, pass.
+  if (post.inThetaNews) {
+    if (participate) throw new Problem("forbidden", { message: t(thetaNewsMessages).noReactions });
+    return;
+  }
   // An event post is the event's: a member of any group it is shared in.
   if (post.containerType === "event") {
     const viewer = await eventPostViewer(ctx, post.containerId);

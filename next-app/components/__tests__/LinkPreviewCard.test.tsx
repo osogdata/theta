@@ -237,6 +237,7 @@ describe("ThetaShareCard — a post", () => {
       name: "Karen Blixen",
       avatar: { small: "/api/v1/media/5/avatar-48", medium: "/m.png", large: "/l.png" },
       isBot: false,
+      nameVerified: false,
     },
     authorName: "Karen Blixen",
     isAnonymous: false,
@@ -299,6 +300,7 @@ describe("ThetaShareCard — a profile", () => {
       name: "Karen Blixen",
       avatar: { small: "/s.png", medium: "/api/v1/media/9/avatar-96", large: "/l.png" },
       isBot: false,
+      nameVerified: false,
     },
     bio: "Forfatter",
   };

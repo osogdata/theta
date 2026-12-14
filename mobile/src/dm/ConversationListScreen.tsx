@@ -9,7 +9,7 @@ import Animated, { ReduceMotion, interpolate, makeMutable, runOnJS, useAnimatedR
 import { ConversationAvatar } from "../ui/Avatar";
 import { conversationTitle, firstName, isMuted, systemLine, timeAgo, unmuteLabel } from "./format";
 import { useMuteConversation } from "./mute";
-import { isSignedOut, useApi, useConversations, useMessageSearch, usePatchConversation } from "./hooks";
+import { isSignedOut, useApi, useConversations, useLeaveGroupChat, useMessageSearch, usePatchConversation } from "./hooks";
 import { useTheme, type Theme } from "../ui/theme";
 import type { Conversation, MessageSearchHit } from "./types";
 import { markExcerpt, rememberFoundWords, searchWords } from "../../../next-app/lib/messageSearch";
@@ -386,13 +386,26 @@ const ConversationRow = memo(function ConversationRow({ conversation: c, now, on
   const canToggle = unread ? c.can.markRead : c.can.markUnread;
   const full = useFullSwipe(() => void toggleRead(true), canToggle);
   // The thread's "Forlad samtalen", from the list (OSO-823).
-  const leave = () =>
+  const leaveGroupChat = useLeaveGroupChat();
+  const leavingChat = useRef(false);
+  const leave = () => {
+    // A group's own chat is left as Om samtalen leaves it: one press, no question, through the
+    // hook that also refreshes the group's Chat tab (group chat opt-in). Back to its preview, the
+    // row is gone from the list; joining again is one press on the group's Chat tab.
+    if (c.group) {
+      if (leavingChat.current) return;
+      leavingChat.current = true;
+      return void leaveGroupChat(c.id)
+        .catch(() => sayFailed(tm.leaveFailed))
+        .finally(() => (leavingChat.current = false));
+    }
     confirm(tm.leaveTitle, c.isGroup ? tm.leaveBody : tm.leaveBodyDirect, tm.leave, async () => {
       // Gone from the list only once the server agrees: still a member otherwise.
       const left = await api.leave(c.id).then(() => true, () => false);
       if (left) patch(c.id, null);
       else sayFailed(tm.leaveFailed);
     });
+  };
 
   // The long-press menu: what the swipes do, and leaving (OSO-823).
   const actions: ContextAction[] = [
@@ -400,7 +413,7 @@ const ConversationRow = memo(function ConversationRow({ conversation: c, now, on
       ? [{ key: "read", label: unread ? tc.markRead : tc.markUnread, icon: unread ? "mail-open-outline" : "mail-unread-outline" } as const]
       : []),
     ...(c.can.mute ? [{ key: "mute", label: muted ? unmuteLabel(c, locale, new Date(now)) : tc.mute, icon: muted ? "notifications-outline" : "notifications-off-outline" } as const] : []),
-    ...(c.can.leave ? [{ key: "leave", label: tm.leaveConversation, icon: "exit-outline", destructive: true } as const] : []),
+    ...(c.can.leave ? [{ key: "leave", label: c.group ? tm.leaveGroupChat : tm.leaveConversation, icon: "exit-outline", destructive: true } as const] : []),
   ];
   const onAction = (key: string) => {
     setMenu(null);

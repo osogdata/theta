@@ -19,4 +19,17 @@ describe("renderMarkdownPreview", () => {
     expect(renderMarkdownPreview("[skriv](mailto:a@b.dk)")).toBe('<p><a href="mailto:a@b.dk">skriv</a></p>\n');
     expect(renderMarkdownPreview("[ring](tel:12345678)")).not.toContain("href");
   });
+
+  it("draws a mention the editor had a chip for as the server does, and leaves any other as typed", () => {
+    const labels = new Map([["42", "Lotte Hansen"], ["alle", "alle"]]);
+    expect(renderMarkdownPreview("Hej @[42] og @[42|Lotte]", labels)).toBe(
+      '<p>Hej <a href="/profil/42" class="mention" data-user-id="42">@Lotte Hansen</a> og ' +
+        '<a href="/profil/42" class="mention" data-user-id="42">@Lotte</a></p>\n',
+    );
+    expect(renderMarkdownPreview("@[alle] kom", labels)).toBe(
+      '<p><span class="mention mention-all" data-mention-all="true">@alle</span> kom</p>\n',
+    );
+    expect(renderMarkdownPreview("@[7] og mail@[42]", labels)).toBe("<p>@[7] og mail@[42]</p>\n");
+    expect(renderMarkdownPreview("@[42]")).toBe("<p>@[42]</p>\n");
+  });
 });

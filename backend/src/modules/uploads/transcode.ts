@@ -321,6 +321,11 @@ export function ffprobeArgs(input: string): string[] {
  *   -pix_fmt yuv420p         forces 10-bit HDR down to what browsers decode.
  *   -movflags +faststart     the whole point of the remux branch, and free
  *                            here.
+ *   -map_metadata:g -1       drops the source's file-level tags, where a phone
+ *                            writes where the clip was filmed (iPhone's
+ *                            ISO6709 key, Android's ©xyz). ffmpeg copies them by
+ *                            default, on both branches. Only the global ones:
+ *                            the stream tags and the rotation stay.
  *   -max_muxing_queue_size   raised because a stream with an unusual
  *                            audio/video interleave otherwise dies at the mux.
  */
@@ -333,8 +338,9 @@ export function ffmpegArgs(
   probe?: VideoProbe,
 ): string[] {
   const common = ["-nostdin", "-y", "-i", input];
+  const noLocation = ["-map_metadata:g", "-1"];
   if (plan === "remux") {
-    return [...common, "-c", "copy", "-movflags", "+faststart", output];
+    return [...common, ...noLocation, "-c", "copy", "-movflags", "+faststart", output];
   }
   const scale = `scale='trunc(min(${MAX_WIDTH},iw)/2)*2':-2:flags=lanczos`;
   return [
@@ -355,6 +361,7 @@ export function ffmpegArgs(
     "0:v:0",
     "-map",
     "0:a:0?",
+    ...noLocation,
     "-vf",
     plan === "tonemap"
       ? `${scale},${tonemapFilter(probe)}`

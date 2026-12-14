@@ -212,7 +212,7 @@ export function exportSize(bytes: number | null, intlTag = "da-DK"): string { //
  * sentence (src/i18n/messages/mitid.ts) each refusal gets — the web's
  * VERIFY_MESSAGES (next-app/app/verificer/page.tsx), and the app's own.
  */
-export type MitidMessage = Exclude<keyof (typeof mitidMessages)["da"], "takeoverBody">;
+export type MitidMessage = keyof (typeof mitidMessages)["da"];
 const MITID_MESSAGES: Record<string, MitidMessage> = {
   cprAlreadyBound: "cprAlreadyBound",
   validationFailed: "notConfirmed",

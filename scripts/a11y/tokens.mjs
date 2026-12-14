@@ -109,6 +109,7 @@ export const NATIVE_PAIRS = [
     ["warn", "warnBg"],
     ["anon", "anonBg"],
     ["danger", "dangerBg"],
+    ["blue", "blueBg"],
     ["primary", "primaryMuted"],
   ].map(([fg, bg]) => ({ fg, bg, kind: "text", why: "a chip or notice's text on its own ground" })),
   ...["Pdf", "Text", "Sheet", "Slides"].map((k) => ({ fg: `file${k}Ink`, bg: `file${k}`, kind: "text", why: `the ${k.toLowerCase()} file badge's letters` })),

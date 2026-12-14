@@ -92,6 +92,8 @@ export const DOCKLESS_SCREENS = new Set([
   "grupper/[slug]/admin/indstillinger-maalgruppe", "grupper/[slug]/admin/indstillinger-flyt", "grupper/[slug]/admin/indstillinger-selvstaendig", "grupper/[slug]/admin/indstillinger-slet",
   "grupper/[slug]/admin/massepost",
   "indstillinger/adgangskode", "indstillinger/email", "indstillinger/slet-konto",
+  // Slå totrinsbekræftelse til (OSO-2226): its steps' buttons at the foot.
+  "indstillinger/totrinsbekraeftelse/opsaet",
 ]);
 
 export function hidesDock(path: string): boolean {

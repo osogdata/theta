@@ -66,7 +66,7 @@ export function allowedUrl(url: string, schemes: readonly string[]): boolean {
 }
 
 /** markdown-it's `renderInlineAsText`: what an image's `alt` renders as. */
-function altText(children: readonly Token[] | null): string {
+export function altText(children: readonly Token[] | null): string {
   return (children ?? [])
     .map((c) =>
       c.type === "text"

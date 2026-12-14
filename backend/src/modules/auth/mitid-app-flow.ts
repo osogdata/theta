@@ -1,5 +1,12 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
+import type { FastifyRequest } from "fastify";
 import { appPlatform, type AppPlatform } from "../../http/app-platform.ts";
+import { Problem } from "../../http/problems.ts";
+import { t } from "../../lib/i18n.ts";
+import authMessages from "../../messages/auth.ts";
+import { reportError } from "../../sentry.ts";
+import { appUrl } from "../mail/templates.ts";
+import type { requireMitidConfig } from "./env.ts";
 
 /**
  * MITID FOR THE APP — OSO-846
@@ -57,16 +64,39 @@ export function checkAppState(
   return age <= STATE_TTL_S ? "fresh" : "expired";
 }
 
+/**
+ * `purpose` `two-step-reset` (OSO-2224) derives a different verifier and
+ * nonce for the same state, so a code from a verification flow cannot finish
+ * a two-step reset, nor the other way round: Idura refuses the exchange.
+ * Verification keeps the formula above unchanged.
+ */
+export type AppFlowPurpose = "verify" | "two-step-reset";
+
 export function deriveAppSecret(
   secret: string,
   kind: "verifier" | "nonce",
   userId: number,
   state: string,
+  purpose: AppFlowPurpose = "verify",
 ): string {
   const key = createHmac("sha256", secret).update(LABEL).digest();
+  const label = purpose === "verify" ? LABEL : `${LABEL}|${purpose}`;
   return createHmac("sha256", key)
-    .update(`${LABEL}|${kind}|${userId}|${state}`)
+    .update(`${label}|${kind}|${userId}|${state}`)
     .digest("base64url");
+}
+
+/**
+ * THE WEBSITE'S TWO-STEP RESET NONCE (OSO-2224). The website runs MitID in
+ * the page (the Criipto SDK), and `POST /two-step/mitid-reset` gets only the
+ * id token. So that the token was issued for THIS session's reset and no other
+ * flow, the page asks `POST /two-step/mitid-reset/start` for a nonce, passes
+ * it to the SDK, and the reset checks the token's `nonce` claim against it.
+ * Derived, not stored, like the app flow's: the same subkey and purpose label,
+ * over the session id instead of a state ("web." never parses as an app state).
+ */
+export function webResetNonce(secret: string, userId: number, sessionId: number): string {
+  return deriveAppSecret(secret, "nonce", userId, `web.${sessionId}`, "two-step-reset");
 }
 
 /**
@@ -174,4 +204,84 @@ export async function exchangeAppCode(opts: {
     throw new Error("Idura token response carried no id_token");
   }
   return body.id_token;
+}
+
+type MitidConfig = ReturnType<typeof requireMitidConfig>;
+
+/**
+ * THE TWO ENDS OF AN APP FLOW, for each route that runs one: identity
+ * verification (`/me/identity-verification/app-flow`) and the two-step reset
+ * (`/two-step/mitid-reset/app-flow`, OSO-2224). The redirect URI is the
+ * website's `/verificer` for both: it hands any `app.` state to the app.
+ */
+export function startAppFlow(
+  cfg: MitidConfig,
+  userId: number,
+  userAgent: string | undefined,
+  purpose: AppFlowPurpose,
+): { authorizeUrl: string; state: string } {
+  const state = newAppState();
+  const platform = appSwitchPlatform(userAgent);
+  const derive = (kind: "verifier" | "nonce") => deriveAppSecret(cfg.cprHmacSecret, kind, userId, state, purpose);
+  const authorizeUrl = appAuthorizeUrl({
+    domain: cfg.domain,
+    clientId: cfg.clientId,
+    redirectUri: appUrl("/verificer"),
+    state,
+    nonce: derive("nonce"),
+    verifier: derive("verifier"),
+    // iOS only: on Android the resume link brings Theta to the front, and
+    // expo-web-browser then closes the Custom Tab before Idura has sent the
+    // code back (see `appSwitchPlatform`). The resume path is an app link the
+    // app already owns (mobile/app.json); older apps just show that screen.
+    appSwitch: platform === "ios" ? { platform, resumeUrl: appUrl(MITID_RESUME_PATH) } : null,
+  });
+  return { authorizeUrl, state };
+}
+
+/**
+ * The id token for the code the app brought back, and the nonce it must
+ * carry. A malformed, expired or future state and a refused exchange are
+ * each a `422 validationFailed` with the member's sentence.
+ */
+export async function appFlowIdToken(
+  request: FastifyRequest,
+  cfg: MitidConfig,
+  userId: number,
+  body: { code: string; state: string },
+  purpose: AppFlowPurpose,
+): Promise<{ idToken: string; nonce: string }> {
+  const { code, state } = body;
+  const freshness = checkAppState(state);
+  if (freshness === "expired") {
+    throw new Problem("validationFailed", { message: t(authMessages).mitidFlowExpired });
+  }
+  if (freshness === "unrecognised") {
+    // We never mint a state like this: an app or contract bug.
+    reportError(new Error("MitID app flow: unrecognised state"), {
+      requestId: request.id,
+      where: "mitid-app-state",
+    });
+    throw new Problem("validationFailed", { message: t(authMessages).mitidFlowUnrecognised });
+  }
+
+  const derive = (kind: "verifier" | "nonce") => deriveAppSecret(cfg.cprHmacSecret, kind, userId, state, purpose);
+  let idToken: string | null = null;
+  try {
+    idToken = await exchangeAppCode({
+      domain: cfg.domain,
+      clientId: cfg.clientId,
+      redirectUri: appUrl("/verificer"),
+      code,
+      verifier: derive("verifier"),
+    });
+  } catch (error) {
+    // Idura unreachable or broken, not the member's doing: reported, and
+    // still the member's "try again" rather than a 500.
+    reportError(error, { requestId: request.id, where: "mitid-token-exchange" });
+  }
+  if (!idToken) {
+    throw new Problem("validationFailed", { message: t(authMessages).mitidUnverifiable });
+  }
+  return { idToken, nonce: derive("nonce") };
 }

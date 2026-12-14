@@ -298,7 +298,7 @@ export async function eventAttendanceRoutes(app: FastifyInstance): Promise<void>
           const mine = shared.get(r.userId);
           return {
             // A bot never asks to attend.
-            user: userSummary({ id: r.userId, name: r.name, avatarUploadId: r.avatarUploadId, isBot: false }),
+            user: userSummary({ id: r.userId, name: r.name, avatarUploadId: r.avatarUploadId, isBot: false, nameVerified: r.nameVerified }),
             status: r.status,
             note: r.note,
             responseMessage: r.responseMessage,

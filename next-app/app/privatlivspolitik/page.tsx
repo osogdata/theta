@@ -24,7 +24,9 @@ import { PAGE_TITLE } from "@/components/ui/PageHeader";
  * A login keeps its IP truncated to the /24 (/48) and its user agent cut to
  * "Browser / OS" (src/auth/ip.ts, user-agent.ts); closed feedback is purged
  * 180 days after it was closed (FEEDBACK_RETENTION_DAYS, drizzle/0065) — in
- * Theta only; the Linear issue built from it is not purged by this code.
+ * Theta only; the Linear issue built from it is not purged by this code. A
+ * deleted account's feedback goes with it, its files the next night
+ * (`app_delete_account`, drizzle/0210, OSO-2334).
  * Backups: CNPG base backup + WAL, uploads and OpenBao — 30 days at Hetzner,
  * encrypted before they leave the cluster (new-cluster infra plan, Tasks 10/15).
  * Change the behaviour and this page is wrong
@@ -34,11 +36,19 @@ import { PAGE_TITLE } from "@/components/ui/PageHeader";
  *
  * The processor list is also our sub-processor register. Video has been
  * self-hosted on our own storage since 2026-11-10 (OSO-1450), so Bunny is
- * no longer a processor.
+ * no longer a processor. Calls run on our own LiveKit, so it is none either.
+ * syv.ai gets a feedback voice memo's audio, and only that
+ * (modules/feedback/transcription.ts); there is no DPA with it, which the
+ * list's opening sentence says. Bifrost is not a processor: our server sends
+ * it the typed address text and nothing about the member
+ * (modules/places/search.ts), so it sits under "Indhold fra andre".
+ * The cookies listed are every one the code sets: `_t` (auth/session.ts),
+ * `theta_locale` (lib/i18n), and oidc-provider's three for "Log ind med
+ * Theta" (modules/interop/oidc/provider.ts, its default names and `ttl`).
  */
-const UPDATED = "7. december 2026";
+const UPDATED = "13. december 2026";
 /** The same day, in the English text. */
-const UPDATED_EN = "7 December 2026";
+const UPDATED_EN = "13 December 2026";
 
 export async function generateMetadata(): Promise<Metadata> {
   return (await getLocale()) === "en"
@@ -98,7 +108,10 @@ export default async function PrivatlivspolitikPage() {
             >
               Navn, e-mail, adgangskode (gemt som et hash, vi ikke kan læse),
               profil- og coverbillede, beskrivelse, og det område du bor i, hvis
-              du selv udfylder det. Så du kan logge ind og være med.
+              du selv udfylder det. Så du kan logge ind og være med. Vi gemmer
+              også, om du har brugt dit ene gratis navneskift. Når du skifter
+              navn, gemmer vi dit tidligere navn i 30 dage, så du kan fortryde
+              skiftet fra den mail, vi sender.
             </Item>
             <Item basisLabel="Grundlag" title="Det du deler" basis="aftale">
               Opslag, kommentarer, beskeder, reaktioner, afstemninger,
@@ -116,8 +129,26 @@ export default async function PrivatlivspolitikPage() {
               sende beskeder. Du kan altid læse med uden. Vi får ikke dit
               CPR-nummer. Vi gemmer det id, MitID-tjenesten giver dig, en
               envejs-kode (hash) af det, så samme person ikke kan verificere
-              flere konti, og hvornår du blev verificeret. Du kan selv fjerne
-              det under Indstillinger → Verificering.
+              flere konti, og hvornår du blev verificeret. Vi læser din
+              fødselsdato fra MitID for at se, at du er fyldt 18 år, men vi
+              gemmer den ikke. Et MitID hører til den konto, det verificerede,
+              så vi gemmer også, hvilken konto koden hører til. Skal dit MitID
+              flyttes til en anden konto, så skriv til support@theta.dk.
+            </Item>
+            <Item
+              basisLabel="Grundlag"
+              title="Bekræftet navn"
+              basis="samtykke (litra a)"
+            >
+              Du vælger selv, om du vil slå Bekræftet navn til. Gør du, gemmer
+              vi dit fulde navn, som MitID giver os det, eller som en
+              medarbejder hos Theta skriver det af fra dit pas eller kørekort i
+              verificeringsmødet. Dit viste navn er et af dine fornavne og et
+              senere navn. Alle, der er logget ind, ser et blåt mærke ved dit
+              navn. Dit fulde navn ser kun du og Thetas support. Vi gemmer navnet, så længe
+              Bekræftet navn er slået til. Slår du det fra, flytter support dit
+              MitID til en anden konto, eller trækkes en verificering fra Theta
+              tilbage, sletter vi det med det samme.
             </Item>
             <Item
               basisLabel="Grundlag"
@@ -130,7 +161,8 @@ export default async function PrivatlivspolitikPage() {
               optager ikke mødet og gemmer ikke et billede af dit ID. Vi gemmer
               ikke dit CPR-nummer, kun en envejs-kode (hash) af det, så samme
               CPR-nummer ikke kan verificere flere konti, og hvem der
-              verificerede dig og hvornår. Du giver samtykket, når du sender
+              verificerede dig og hvornår. Vi bruger fødselsdatoen i dit
+              CPR-nummer til at se, at du er fyldt 18 år. Du giver samtykket, når du sender
               anmodningen, og kan trække det tilbage ved at skrive til <Mail />.
               Så fjerner vi verificeringen.
             </Item>
@@ -180,7 +212,9 @@ export default async function PrivatlivspolitikPage() {
               basis="legitim interesse"
             >
               Det du sender via feedback-knappen, også lydbeskeder og billeder.
-              Lydbeskeder kan blive skrevet ud til tekst på vores egne servere.
+              Lydbeskeder kan blive skrevet ud til tekst. Så sender vi lyden til
+              syv.ai, som laver den om til tekst. Det er kun lydbeskeder i
+              feedback, der bliver sendt til syv.ai.
             </Item>
             <Item
               basisLabel="Grundlag"
@@ -204,15 +238,27 @@ export default async function PrivatlivspolitikPage() {
               og kan findes af søgemaskiner.
             </li>
             <li>
-              <strong>Private grupper:</strong> kun medlemmer ser indholdet.
-              Navn og beskrivelse er synlige.
+              <strong>Private grupper:</strong> kun medlemmer ser opslag og
+              medlemslisten. Et opslag, som forfatteren selv har gjort
+              offentligt, kan dog læses af alle med linket til opslaget. Det,
+              der beskriver gruppen, kan alle se, også uden login: navn,
+              billede, placering, antal medlemmer, hvilken gruppe den hører
+              under, det, der står under Om, spørgsmålene til at blive medlem
+              og nogle af gruppens indstillinger.
             </li>
             <li>
-              <strong>Skjulte grupper:</strong> kun medlemmer ved, at de findes.
+              <strong>Skjulte grupper:</strong> vises ikke i søgning, lister
+              eller forslag. For alle, der har gruppens link, er den ellers som
+              en privat gruppe.
             </li>
             <li>
               <strong>Din profil og medlemslister:</strong> kun for personer,
-              der er logget ind på Theta.
+              der er logget ind på Theta. Er man ikke medlem af en gruppe, ser
+              man kun de første 20 på listen og kan søge efter et navn. Hvornår
+              du meldte dig ind, ser kun gruppens administratorer og
+              moderatorer. For at ingen kan hente medlemslister i stort omfang,
+              tæller vi, hvor mange medlemmer hver konto får vist i dag, og
+              sletter tallet igen dagen efter.
             </li>
             <li>
               <strong>Beskeder:</strong> kun deltagerne i samtalen. Beskeder,
@@ -252,7 +298,7 @@ export default async function PrivatlivspolitikPage() {
         </Section>
 
         <Section title="Hvem hjælper os (databehandlere)">
-          <p>Alle er bundet af en databehandleraftale med os.</p>
+          <p>Alle undtagen syv.ai er bundet af en databehandleraftale med os.</p>
           <ul className="list-disc pl-5 space-y-1.5">
             <li>
               <strong>Servere og database:</strong> DTU Computerome, i Danmark.
@@ -277,6 +323,10 @@ export default async function PrivatlivspolitikPage() {
             </li>
             <li>
               <strong>Push-notifikationer i Theta-appen:</strong> Expo (USA).
+            </li>
+            <li>
+              <strong>Lydbeskeder i feedback, som skal skrives ud til tekst:</strong>{" "}
+              syv.ai, i Danmark. De får kun lyden fra lydbeskeden.
             </li>
             <li>
               <strong>
@@ -313,6 +363,12 @@ export default async function PrivatlivspolitikPage() {
           <p>
             <strong>Gruppekortet</strong> henter stadig korttegningerne direkte
             fra OpenStreetMap (Storbritannien). De får din IP-adresse.
+          </p>
+          <p>
+            <strong>Adressesøgningen på kortet:</strong> søger du en adresse
+            frem, når du sætter en nål på kortet, slår vores server den op hos
+            Klimadatastyrelsen (en dansk myndighed). De får kun den tekst, du
+            har skrevet, ikke din IP-adresse eller hvem du er.
           </p>
         </Section>
 
@@ -354,15 +410,50 @@ export default async function PrivatlivspolitikPage() {
               med lydbeskeder og billeder. Feedback, vi ikke har behandlet
               endnu, gemmes, til den er behandlet. Har vi sendt den videre til
               Linear, ligger den dér, til vi lukker sagen og sletter den.
+              Sletter du din konto, sletter vi din feedback på Theta med det samme,
+              og lydbeskeder og billeder er væk inden for et døgn.
             </li>
             <li>
-              <strong>MitID-oplysninger:</strong> indtil du fjerner
-              verificeringen.
+              <strong>Bekræftet navn:</strong> så længe det er slået til.
+            </li>
+            <li>
+              <strong>MitID-oplysninger:</strong> så længe din konto findes. Vi
+              gemmer koden af hvert MitID, din konto har haft, også hvis support
+              har flyttet det til en anden konto, eller du har verificeret dig
+              med et andet MitID. Så gælder en suspendering eller sletning fra
+              Theta også dem. Sletter du din konto, gemmer vi koden i 30 dage
+              uden forbindelse til nogen konto, så den ikke kan bruges på en ny
+              konto med det samme, og derefter sletter vi den.
+            </li>
+            <li>
+              <strong>Suspendering og sletning fra Theta:</strong> suspenderer
+              Theta din konto, sætter vi koden af hvert MitID, kontoen har haft,
+              og af dit CPR-nummer, hvis Theta har verificeret dig, på en
+              spærreliste uden forbindelse til nogen konto. Så kan de ikke
+              bruges til at verificere en anden konto, mens suspenderingen
+              varer: 7 dage, 30 dage eller til vi ophæver den. Ophæver vi den,
+              eller slutter den, sletter vi koderne fra listen inden for et
+              døgn. Sletter Theta din konto, bliver koderne på listen for altid,
+              så du ikke kan verificere en ny konto med samme MitID eller
+              CPR-nummer. Koden af et MitID er lavet ud fra det id,
+              MitID-tjenesten giver os, ikke ud fra dit CPR-nummer, så vi kan
+              ikke se ud fra koden, hvem du er. Vi kan kun genkende det samme
+              MitID, hvis det bliver brugt igen. Af et CPR-nummer står der også
+              kun en kode på listen, ikke selve nummeret, og den bruges kun til
+              at genkende det samme CPR-nummer, hvis det bliver brugt igen.
             </li>
             <li>
               <strong>Verificering uden MitID:</strong> anmodningen, til den er
               behandlet. Koden af dit CPR-nummer, og hvem der verificerede dig,
               indtil verificeringen fjernes, eller du sletter din konto.
+            </li>
+            <li>
+              <strong>Udelukkelser og blokeringer:</strong> er du udelukket fra
+              en gruppe, eller har nogen blokeret dig, når du sletter din konto,
+              gemmer vi koden af dit MitID (eller af dit CPR-nummer, hvis Theta
+              har verificeret dig) sammen med udelukkelsen eller blokeringen, så
+              længe den varer. Kommer du tilbage med samme MitID, gælder den
+              igen.
             </li>
             <li>
               <strong>Login-sessioner (IP og browser):</strong> 30 dage efter du
@@ -384,10 +475,32 @@ export default async function PrivatlivspolitikPage() {
 
         <Section title="Cookies">
           <p>
-            Theta bruger én cookie: login-cookien <code>_t</code>, som er
-            nødvendig, for at du kan være logget ind. Ingen statistik, reklame
-            eller sporing. Nogle ting gemmes kun i din egen browser, fx
-            lyst/mørkt tema og kladder, du ikke har sendt.
+            Theta bruger kun cookies, der er nødvendige, for at Theta virker,
+            eller som husker et valg, du selv har truffet. Ingen statistik,
+            reklame eller sporing.
+          </p>
+          <ul className="list-disc pl-5 space-y-1.5">
+            <li>
+              <code>_t</code>: holder dig logget ind. Den udløber efter et år,
+              eller når du logger ud.
+            </li>
+            <li>
+              <code>theta_locale</code>: husker det sprog, du har valgt. Den
+              gemmes i et år.
+            </li>
+            <li>
+              <code>_session</code>, <code>_interaction</code> og{" "}
+              <code>_interaction_resume</code>: bruges kun, når du logger ind i
+              en forbundet app med Theta. <code>_session</code> husker, at du
+              er logget ind, i 14 dage. De to andre holder styr på selve
+              login-forløbet i højst en time. Hver af dem har en{" "}
+              <code>.sig</code>-cookie ved siden af, som viser, at den ikke er
+              ændret.
+            </li>
+          </ul>
+          <p>
+            Nogle ting gemmes kun i din egen browser, fx lyst/mørkt tema og
+            kladder, du ikke har sendt.
           </p>
         </Section>
 

@@ -649,18 +649,18 @@ export async function listReleasedWithHeldRowsForJob(ctx: DataContext): Promise<
   const released = verificationPolicy().enforced
     ? sql`${verificationMethodOf(sql`h.user_id`)} IS NOT NULL`
     : sql`true`;
-  // A kept conversation join counts for an ACTIVE account only: a link's
-  // signup keeps its row from the moment the form is sent, before the address
-  // is proven, and with the rule off that account would otherwise be run here.
+  // ACTIVE accounts only: a conversation link's signup (OSO-1713) and an
+  // invitation's signup through a copied link (OSO-2228) keep their row from
+  // the moment the form is sent, before the address is proven, and with the
+  // rule off that account would otherwise be run here.
   const rows = (await ctx.tx.execute(sql`
     SELECT h.user_id
       FROM (SELECT user_id FROM held_joins WHERE attempts < ${HELD_MAX_ATTEMPTS}
             UNION
             SELECT user_id FROM held_group_creations WHERE attempts < ${HELD_MAX_ATTEMPTS}
             UNION
-            SELECT hc.user_id FROM held_conversation_joins hc
-              JOIN users hu ON hu.id = hc.user_id AND hu.active
-             WHERE hc.attempts < ${HELD_MAX_ATTEMPTS}) h
+            SELECT user_id FROM held_conversation_joins WHERE attempts < ${HELD_MAX_ATTEMPTS}) h
+      JOIN users hu ON hu.id = h.user_id AND hu.active
      WHERE ${released}
      ORDER BY h.user_id`)) as unknown as { user_id: string | number }[];
   return [...rows].map((r) => Number(r.user_id));

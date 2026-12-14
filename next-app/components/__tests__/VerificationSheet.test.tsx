@@ -187,11 +187,19 @@ describe("VerificationSheetHost", () => {
     GET.mockResolvedValue(status());
     wrap(<VerificationSheetHost />);
     act(() => openVerificationSheet());
-    const dialog = await screen.findByRole("dialog", { name: "Bekræft med MitID, at du er et rigtigt menneske" });
-    expect(dialog).toHaveTextContent("Du kan stadig læse med.");
-    expect(screen.getByRole("link", { name: /Verificér/ })).toHaveAttribute(
+    const dialog = await screen.findByRole("dialog", { name: "Bekræft, at du er dig" });
+    expect(dialog).toHaveTextContent("Dit navn fra MitID bruger vi kun, hvis du selv vælger det.");
+    expect(screen.getByRole("link", { name: "MitID Verificér med navn" })).toHaveAttribute(
       "href",
-      `/verificer?return=${encodeURIComponent("/grupper/haven")}`,
+      `/verificer?return=${encodeURIComponent("/grupper/haven")}&navn=ja`,
+    );
+    // Each choice is described by what it does; the one button follows the choice.
+    const without = screen.getByRole("radio", { name: "Bekræftet uden navn" });
+    expect(without).toHaveAccessibleDescription(/Vi bruger ikke dit navn fra MitID/);
+    fireEvent.click(without);
+    expect(screen.getByRole("link", { name: "MitID Bekræft uden navn" })).toHaveAttribute(
+      "href",
+      `/verificer?return=${encodeURIComponent("/grupper/haven")}&navn=nej`,
     );
   });
 
@@ -252,9 +260,9 @@ describe("VerificationSheetHost", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send anmodning" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Anmodningen blev ikke sendt. Prøv igen.");
     fireEvent.click(screen.getByRole("button", { name: "Tilbage til MitID" }));
-    expect(screen.getByRole("dialog", { name: "Bekræft med MitID, at du er et rigtigt menneske" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Bekræft, at du er dig" })).toBeInTheDocument();
     // The step changed under the reader: focus is on its heading, not on a button that is gone.
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Bekræft med MitID, at du er et rigtigt menneske" })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Bekræft, at du er dig" })).toHaveFocus());
   });
 });
 

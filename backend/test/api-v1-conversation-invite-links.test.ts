@@ -523,61 +523,72 @@ describe("a group conversation is a stored fact", () => {
     await block(second.bo, second.anna);
     expect(await silent(second.anna, second.bo)).toEqual([201, "declined"]);
 
-    // No block at all: they share one group conversation, Bo wrote in it
-    // and then declined it. Still contact, in the profile's answer too.
+    // No block at all: Bo answered Anna's 1:1 and then declined it. Still
+    // contact, in the profile's answer too.
     const [anna, bo, cy] = await Promise.all([person("Anna A"), person("Bo B"), person("Cy C")]);
-    const shared = data<Conv>(
-      await req("POST", "/conversations", anna!, { recipientUserIds: [bo!.id, cy!.id], bodyMarkdown: "Hej begge" }),
+    const one = data<Conv>(
+      await req("POST", "/conversations", anna!, { recipientUserIds: [bo!.id], bodyMarkdown: "Hej Bo" }),
     );
-    expect((await req("POST", `/conversations/${shared.id}/accept`, bo!)).statusCode).toBe(200);
     expect(
-      (await req("POST", `/conversations/${shared.id}/messages`, bo!, { bodyMarkdown: "Hej" })).statusCode,
+      (await req("POST", `/conversations/${one.id}/messages`, bo!, { bodyMarkdown: "Hej" })).statusCode,
     ).toBeLessThan(300);
-    const asks = async () =>
-      data<{ firstMessageIsRequest: boolean }>(await req("GET", `/users/${bo!.id}/messaging`, anna!))
+    const asks = async (who: SeededUser) =>
+      data<{ firstMessageIsRequest: boolean }>(await req("GET", `/users/${who.id}/messaging`, anna!))
         .firstMessageIsRequest;
-    expect(await asks()).toBe(false);
-    expect((await req("POST", `/conversations/${shared.id}/decline`, bo!)).statusCode).toBeLessThan(300);
-    expect((await seat(shared.id, bo!.id))!.state).toBe("declined");
-    expect(await asks()).toBe(false);
+    expect((await req("POST", `/conversations/${one.id}/decline`, bo!)).statusCode).toBeLessThan(300);
+    expect((await seat(one.id, bo!.id))!.state).toBe("declined");
     expect(await silent(anna!, bo!)).toEqual([201, "accepted"]);
 
     // Declining without ever having written is no contact: Cy was only asked.
-    expect((await req("POST", `/conversations/${shared.id}/decline`, cy!)).statusCode).toBeLessThan(300);
+    const toCy = data<Conv>(
+      await req("POST", "/conversations", anna!, { recipientUserIds: [cy!.id], bodyMarkdown: "Hej Cy" }),
+    );
+    expect((await req("POST", `/conversations/${toCy.id}/decline`, cy!)).statusCode).toBeLessThan(300);
     const refusedCy = await req("POST", "/conversations", anna!, { recipientUserIds: [cy!.id], startAsGroup: true });
     expect(refusedCy.statusCode).toBe(403);
     expect(refusedCy.json<{ error: { message: string } }>().error.message).toContain("Cy C");
     expect(refusedCy.json<{ error: { message: string } }>().error.message).toMatch(/ikke skrevet med/);
 
-    // WRITTEN IN AN EARLIER SEATING is no contact. Bo wrote in a group (their
-    // only contact), is removed and added back: a request if he has not
-    // blocked Anna, a silent `declined` seat if he has. Both answer alike.
-    const readded = async (blocks: boolean, declines = false) => {
-      const [a, b, c] = await Promise.all([person("Anna A"), person("Bo B"), person("Cy C")]);
-      const g = data<Conv>(
-        await req("POST", "/conversations", a!, { recipientUserIds: [b!.id, c!.id], bodyMarkdown: "Hej begge" }),
-      );
-      expect((await req("POST", `/conversations/${g.id}/accept`, b!)).statusCode).toBe(200);
-      expect((await req("POST", `/conversations/${g.id}/messages`, b!, { bodyMarkdown: "Hej" })).statusCode).toBeLessThan(300);
-      expect((await req("DELETE", `/conversations/${g.id}/participants/${b!.id}`, a!)).statusCode).toBe(200);
-      if (blocks) await block(b!, a!);
-      const back = await req("POST", `/conversations/${g.id}/participants`, a!, { userIds: [b!.id] });
+    // A GROUP CONVERSATION IS NO CONTACT, accepted and written in or not:
+    // only a 1:1 is. Dan and Eva share one with Anna and both answered it;
+    // Anna's first message to either is still a request.
+    const [dan, eva] = await Promise.all([person("Dan D"), person("Eva E")]);
+    const room = data<Conv>(
+      await req("POST", "/conversations", anna!, { recipientUserIds: [dan!.id, eva!.id], bodyMarkdown: "Hej begge" }),
+    );
+    for (const who of [dan!, eva!]) {
+      expect(
+        (await req("POST", `/conversations/${room.id}/messages`, who, { bodyMarkdown: "Hej" })).statusCode,
+      ).toBeLessThan(300);
+      expect((await seat(room.id, who.id))!.state).toBe("accepted");
+      expect(await asks(who)).toBe(true);
+    }
+    const toDan = data<Conv>(
+      await req("POST", "/conversations", anna!, { recipientUserIds: [dan!.id], bodyMarkdown: "Hej Dan" }),
+    );
+    expect((await seat(toDan.id, dan!.id))!.state).toBe("pending");
+    // And between the two of them, in either direction.
+    const evaToDan = data<Conv>(
+      await req("POST", "/conversations", eva!, { recipientUserIds: [dan!.id], bodyMarkdown: "Hej Dan" }),
+    );
+    expect((await seat(evaToDan.id, dan!.id))!.state).toBe("pending");
+
+    // WRITTEN IN AN EARLIER SEATING is no contact, in a 1:1 too. Bo wrote in
+    // Anna's 1:1, left it, and Anna added him back: a request if he has not
+    // blocked her, a silent `declined` seat if he has. Both answer alike.
+    const readded = async (blocks: boolean) => {
+      const pair = await wrote();
+      expect((await req("POST", `/conversations/${pair.one.id}/leave`, pair.bo)).statusCode).toBe(200);
+      if (blocks) await block(pair.bo, pair.anna);
+      const back = await req("POST", `/conversations/${pair.one.id}/participants`, pair.anna, { userIds: [pair.bo.id] });
       expect(back.statusCode, back.body).toBe(200);
-      expect((await seat(g.id, b!.id))!.state).toBe(blocks ? "declined" : "pending");
-      if (declines) {
-        expect((await req("POST", `/conversations/${g.id}/decline`, b!)).statusCode).toBeLessThan(300);
-        expect((await seat(g.id, b!.id))!.state).toBe("declined");
-      }
-      const request = data<{ firstMessageIsRequest: boolean }>(await req("GET", `/users/${b!.id}/messaging`, a!))
-        .firstMessageIsRequest;
-      const res = await req("POST", "/conversations", a!, { recipientUserIds: [b!.id], startAsGroup: true });
-      return [request, res.statusCode, strip(res.body)] as const;
+      expect((await seat(pair.one.id, pair.bo.id))!.state).toBe(blocks ? "declined" : "pending");
+      const res = await req("POST", "/conversations", pair.anna, { recipientUserIds: [pair.bo.id], startAsGroup: true });
+      return [res.statusCode, strip(res.body).replace(/Bo B\w*/g, "X")] as const;
     };
     const notBlocked = await readded(false);
-    expect(notBlocked.slice(0, 2)).toEqual([true, 403]);
+    expect(notBlocked[0]).toBe(403);
     expect(await readded(true)).toEqual(notBlocked);
-    // And declining the re-add does not make him somebody she writes with.
-    expect(await readded(false, true)).toEqual(notBlocked);
   });
 
   it("still needs somebody or a name, and a first message for the people it names", async () => {
@@ -619,14 +630,29 @@ describe("a group conversation is a stored fact", () => {
     expect(after.can.inviteLink).toBe(true);
   });
 
-  it("becomes one the moment a 1:1 gets a third seat, and a 1:1 is none", async () => {
+  it("never grows a 1:1 into one: a third person is refused, and it starts a group instead", async () => {
     const [anna, bo, cy] = await Promise.all([person("Anna A"), person("Bo B"), person("Cy C")]);
     const one = data<Conv>(
       await req("POST", "/conversations", anna!, { recipientUserIds: [bo!.id], bodyMarkdown: "Hej" }),
     );
     expect(one.isGroup).toBe(false);
+    expect(one.can).toMatchObject({ addParticipants: false, startGroup: true, inviteLink: false });
     const grown = await req("POST", `/conversations/${one.id}/participants`, anna!, { userIds: [cy!.id] });
-    expect(data<Conv>(grown).isGroup).toBe(true);
+    expect(grown.statusCode).toBe(403);
+    expect(data<Conv>(await req("GET", `/conversations/${one.id}`, anna!))).toMatchObject({
+      isGroup: false,
+      participantCount: 2,
+    });
+    // Bo has not answered yet: a request does not start groups either.
+    expect(data<Conv>(await req("GET", `/conversations/${one.id}`, bo!)).can.startGroup).toBe(false);
+    // And once Bo has left there is nobody to start one with.
+    expect((await req("POST", `/conversations/${one.id}/leave`, bo!)).statusCode).toBe(200);
+    expect(data<Conv>(await req("GET", `/conversations/${one.id}`, anna!)).can.startGroup).toBe(false);
+    // A group conversation is never `startGroup`: it adds people itself.
+    const group = data<Conv>(
+      await req("POST", "/conversations", anna!, { recipientUserIds: [bo!.id, cy!.id], bodyMarkdown: "Hej" }),
+    );
+    expect(group.can).toMatchObject({ addParticipants: true, startGroup: false });
   });
 
   it("backfills every conversation that ever held more than two seats, or holds a name", async () => {

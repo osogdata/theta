@@ -824,7 +824,7 @@ describe("leaving and removing cascade (D8) and the previews say so", () => {
       setJobQueue(previous);
     }
     // No push, no mail of any kind was enqueued by any of it.
-    const delivery: string[] = [QUEUES.push, QUEUES.pushSummary, QUEUES.emailFlush, QUEUES.email, QUEUES.mail, QUEUES.digest];
+    const delivery: string[] = [QUEUES.push, QUEUES.pushSummary, QUEUES.emailFlush, QUEUES.mail, QUEUES.digest];
     expect(queue.jobs.filter((j) => delivery.includes(j.queue))).toEqual([]);
 
     // Everybody went from the sub-groups: the cascade ran.

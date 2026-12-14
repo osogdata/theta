@@ -39,7 +39,10 @@ async function groupWithChat(): Promise<{ group: SeededGroup; chatId: number }> 
   await createMembership(member.id, group.id);
   const res = await send("PUT", `/api/v1/groups/${group.id}/chat`, boss);
   expect(res.statusCode).toBe(200);
-  return { group, chatId: res.json().data.conversationId as number };
+  const chatId = res.json().data.conversationId as number;
+  // Seats are opt-in (drizzle/0193): the member joins to write.
+  expect((await send("POST", `/api/v1/conversations/${chatId}/join`, member)).statusCode).toBe(200);
+  return { group, chatId };
 }
 
 async function say(chatId: number, user: SeededUser, text: string): Promise<number> {
@@ -84,7 +87,7 @@ describe("DELETE /groups/{ref}/chat", () => {
 
     const res = await send("DELETE", `/api/v1/groups/${group.id}/chat`, boss);
     expect(res.statusCode).toBe(200);
-    expect(res.json().data).toEqual({ conversationId: null, messageCount: null, can: { create: true } });
+    expect(res.json().data).toEqual({ conversationId: null, joined: false, messageCount: null, can: { create: true } });
     expect(await chatExists(chatId)).toBe(false);
     expect(await admin`SELECT 1 FROM messages WHERE conversation_id = ${chatId}`).toHaveLength(0);
     // The post stays: only its card in the chat went.
@@ -99,6 +102,48 @@ describe("DELETE /groups/{ref}/chat", () => {
     expect(again.json().data.conversationId).not.toBe(chatId);
     const fresh = await send("GET", `/api/v1/groups/${group.id}/chat?count=true`, boss);
     expect(fresh.json().data.messageCount).toBe(0);
+    // The new chat seats only the admin who turned it on (drizzle/0193): the
+    // member who had joined the old one previews the new one until they join.
+    const newId = again.json().data.conversationId as number;
+    const seats = await admin<{ user_id: string }[]>`
+      SELECT user_id FROM conversation_participants WHERE conversation_id = ${newId}`;
+    expect(seats.map((r) => Number(r.user_id))).toEqual([boss.id]);
+    expect((await send("GET", `/api/v1/groups/${group.id}/chat`, member)).json().data).toMatchObject({
+      conversationId: newId,
+      joined: false,
+    });
+  });
+
+  it("leaves nothing to preview, join or leave once deleted (drizzle/0193)", async () => {
+    const { group, chatId } = await groupWithChat();
+    const outsider = await createUser({ name: uniq("Olga") });
+    await createMembership(outsider.id, group.id);
+    cookies[outsider.id] = await signIn(outsider.id);
+    // A member who never joined previews it, until it is gone.
+    expect((await send("GET", `/api/v1/conversations/${chatId}`, outsider)).json().data.preview).toBe(true);
+
+    expect((await send("DELETE", `/api/v1/groups/${group.id}/chat`, boss)).statusCode).toBe(200);
+
+    expect((await send("GET", `/api/v1/conversations/${chatId}`, outsider)).statusCode).toBe(404);
+    expect((await send("GET", `/api/v1/conversations/${chatId}/messages`, outsider)).statusCode).toBe(404);
+    expect((await send("POST", `/api/v1/conversations/${chatId}/join`, outsider)).statusCode).toBe(404);
+    // The member who had joined has no seat to leave.
+    expect((await send("POST", `/api/v1/conversations/${chatId}/leave`, member)).statusCode).toBe(404);
+  });
+
+  it("keeps a deleted chat kept for its report out of every preview (drizzle/0193)", async () => {
+    const { group, chatId } = await groupWithChat();
+    await say(chatId, member, "Køb billige solbriller");
+    await admin`
+      INSERT INTO dm_reports (conversation_id, reported_user_id, reported_by_id, group_id, reason, messages_snapshot, status)
+      VALUES (${chatId}, ${member.id}, ${boss.id}, ${group.id}, 'spam', '[]'::jsonb, 'pending')`;
+    expect((await send("DELETE", `/api/v1/groups/${group.id}/chat`, boss)).statusCode).toBe(200);
+    // The row stays, detached from the group: no member may look in, or join.
+    expect(await chatExists(chatId)).toBe(true);
+    for (const user of [boss, member]) {
+      expect((await send("GET", `/api/v1/conversations/${chatId}`, user)).statusCode).toBe(404);
+      expect((await send("POST", `/api/v1/conversations/${chatId}/join`, user)).statusCode).toBe(404);
+    }
   });
 
   it("is refused to a member who is not an admin", async () => {

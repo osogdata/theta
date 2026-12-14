@@ -35,6 +35,7 @@ import { conversationsKey } from "../../dm/hooks";
 import { useAdminGroup, useAdminPush } from "../hooks";
 import { MAX_CARDS, MAX_QUESTIONS, MAX_RULES, PRIVACY_LEVELS, TOGGLEABLE_TABS, withTabVisible, type PrivacyLevel } from "./logic";
 import { Waiting } from "./parts";
+import { GroupChatExplainer } from "./GroupChatExplainer";
 import { WhoSection, useWhoSwitch } from "./TreeScreens";
 import { directParent, isSubGroup, mayHaveSubGroups } from "../../group/subgroups";
 import { whoOf } from "../../../../next-app/lib/subGroupWho";
@@ -367,6 +368,8 @@ export function GroupChatScreen({ slug }: { slug: string }) {
           ) : null}
         </Section>
       )}
+      {/* What it is, while there is a choice to make (off). */}
+      {chat && !hasChat && <GroupChatExplainer />}
       {hasChat && asking && (
         <Section footer={asking.messages != null ? tw.groupChatDeleteFull(asking.messages) : tw.groupChatDeleteEmpty}>
           <FieldRow
