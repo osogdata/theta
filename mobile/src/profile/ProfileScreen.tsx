@@ -233,7 +233,7 @@ export function ProfileScreen({ id }: { id: number }) {
             icon="ban-outline"
             label={tm.block}
             onPress={run(() =>
-              confirm(tm.blockTitle(name), tm.blockBody(name), tm.block, () =>
+              confirm(tm.blockTitle(name), p.contactState === "contact" ? `${tm.blockBody(name)} ${tm.blockEndsContact}` : tm.blockBody(name), tm.block, () =>
                 void blockWrite(() => api.block(p.id), tm.blockFailed, tm.blocked(name)),
               ),
             )}

@@ -29,6 +29,7 @@ const da = {
   replaceTitle: "Udskift linket?",
   replaceBody: "Det gamle link holder op med at virke, også for dem, der allerede har fået det.",
   replaceFailed: "Linket kunne ikke udskiftes. Prøv igen.",
+  replaced: "Der er lavet et nyt link",
   // Requests to you.
   requests: "Anmodninger",
   wantsYou: (name: string) => `${name} vil gerne være din kontakt`,
@@ -37,6 +38,9 @@ const da = {
   decline: "Afvis",
   declineFor: (name: string) => `Afvis anmodningen fra ${name}`,
   nowContact: (name: string) => `${name} er nu din kontakt`,
+  declined: "Afvist",
+  // The answer in a "vil gerne være din kontakt" notification's row.
+  nowContacts: "I er nu kontakter",
   // Your contacts.
   yourContacts: "Dine kontakter",
   search: "Søg i dine kontakter",
@@ -51,6 +55,7 @@ const da = {
   sent: "Sendt",
   withdraw: "Træk tilbage",
   withdrawFor: (name: string) => `Træk anmodningen til ${name} tilbage`,
+  withdrawn: "Anmodningen er trukket tilbage",
   failed: "Det lykkedes ikke. Prøv igen.",
   // The profile's button.
   add: "Tilføj som kontakt",
@@ -84,6 +89,7 @@ const en: typeof da = {
   replaceTitle: "Replace the link?",
   replaceBody: "The old link stops working, also for those who already have it.",
   replaceFailed: "The link could not be replaced. Try again.",
+  replaced: "A new link has been made",
   requests: "Requests",
   wantsYou: (name) => `${name} would like to be your contact`,
   accept: "Accept",
@@ -91,6 +97,8 @@ const en: typeof da = {
   decline: "Decline",
   declineFor: (name) => `Decline the request from ${name}`,
   nowContact: (name) => `${name} is now your contact`,
+  declined: "Declined",
+  nowContacts: "You are now contacts",
   yourContacts: "Your contacts",
   search: "Search your contacts",
   noMatch: (q) => `None of your contacts is called “${q}”`,
@@ -103,6 +111,7 @@ const en: typeof da = {
   sent: "Sent",
   withdraw: "Withdraw",
   withdrawFor: (name) => `Withdraw the request to ${name}`,
+  withdrawn: "The request has been withdrawn",
   failed: "That did not work. Try again.",
   add: "Add as contact",
   requestSent: "Request sent",

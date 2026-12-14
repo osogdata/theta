@@ -305,6 +305,8 @@ export function ButtonRow({ label, onPress, destructive, disabled, busy, icon, a
       onPress={onPress}
       disabled={disabled || busy}
       accessibilityRole="button"
+      // Its words, not its children: the icon's glyph read first (", Del"), and Android's stale "busy" after the spinner (Button's).
+      accessibilityLabel={label}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: disabled || busy, busy, expanded }}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: t.surface2 }, (disabled || busy) && { opacity: 0.5 }]}

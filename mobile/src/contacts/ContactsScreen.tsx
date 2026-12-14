@@ -105,21 +105,21 @@ export function ContactsScreen() {
                 <PersonLine key={r.id} user={r.user} text={tm.wantsYou(nameOf(r.user))} onOpen={() => openProfile(r.user)}>
                   <View style={styles.buttons}>
                     <Button
-                      size="small"
                       label={tm.accept}
                       accessibilityLabel={tm.acceptFor(nameOf(r.user))}
                       busy={busy === `accept:${r.id}`}
                       disabled={busy !== null && busy !== `accept:${r.id}`}
                       onPress={() => void run(`accept:${r.id}`, r.user.id, () => api.acceptContactRequest(r.id), (a) => (a.data.state === "contact" ? tm.nowContact(nameOf(r.user)) : null))}
+                      style={styles.tap}
                     />
                     <Button
-                      size="small"
                       variant="secondary"
                       label={tm.decline}
                       accessibilityLabel={tm.declineFor(nameOf(r.user))}
                       busy={busy === `decline:${r.id}`}
                       disabled={busy !== null && busy !== `decline:${r.id}`}
-                      onPress={() => void run(`decline:${r.id}`, r.user.id, () => api.declineContactRequest(r.id))}
+                      onPress={() => void run(`decline:${r.id}`, r.user.id, () => api.declineContactRequest(r.id), () => tm.declined)}
+                      style={styles.tap}
                     />
                   </View>
                 </PersonLine>
@@ -145,13 +145,13 @@ export function ContactsScreen() {
                 <PersonLine key={r.id} user={r.user} onOpen={() => openProfile(r.user)}>
                   <View style={styles.buttons}>
                     <Button
-                      size="small"
                       variant="secondary"
                       label={tm.withdraw}
                       accessibilityLabel={tm.withdrawFor(nameOf(r.user))}
                       busy={busy === `withdraw:${r.id}`}
                       disabled={busy !== null && busy !== `withdraw:${r.id}`}
-                      onPress={() => void run(`withdraw:${r.id}`, r.user.id, () => api.withdrawContactRequest(r.id))}
+                      onPress={() => void run(`withdraw:${r.id}`, r.user.id, () => api.withdrawContactRequest(r.id), () => tm.withdrawn)}
+                      style={styles.tap}
                     />
                   </View>
                 </PersonLine>
@@ -243,6 +243,7 @@ function LinkSection() {
     setReplacing(true);
     try {
       qc.setQueryData(contactLinkKey, (await api.replaceContactLink()).data);
+      toast(tm.replaced);
     } catch (e) {
       toast(serverMessage(e, tm.replaceFailed));
     }
@@ -284,7 +285,6 @@ function LinkSection() {
       <Pressable
         onPress={() => confirm(tm.replaceTitle, tm.replaceBody, tm.replace, () => void replace())}
         disabled={replacing}
-        hitSlop={10}
         accessibilityRole="button"
         accessibilityState={{ disabled: replacing, busy: replacing }}
         style={({ pressed }) => [styles.replace, (pressed || replacing) && { opacity: 0.5 }]}
@@ -298,12 +298,16 @@ function LinkSection() {
 
 const styles = StyleSheet.create({
   url: { paddingHorizontal: 16, paddingVertical: 12, fontSize: 14 },
-  replace: { alignSelf: "center", minHeight: 32, justifyContent: "center", marginTop: -12, marginBottom: 20 },
+  // A finger's 48 tall in its own box (no hitSlop to fall outside it), in the place the 32 one had.
+  replace: { alignSelf: "center", minHeight: 48, justifyContent: "center", marginTop: -20, marginBottom: 12 },
   replaceText: { fontSize: 13, textDecorationLine: "underline" },
   search: { marginHorizontal: EDGE, marginBottom: 8 },
   person: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingHorizontal: 16, paddingVertical: 8 },
   words: { flex: 1, flexDirection: "row", alignItems: "center", gap: 4 },
   name: { fontSize: 16, flexShrink: 1 },
   // Under the words, lined up with them (16 + the 40pt face + 12).
-  buttons: { flexDirection: "row", gap: 8, paddingLeft: 68, paddingRight: 16, paddingBottom: 8 },
+  // Wrapping, so large text puts Afvis under Accepter instead of past the edge.
+  buttons: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingLeft: 68, paddingRight: 16, paddingBottom: 8 },
+  // A finger's 48 (Android's touch target), the regular Button's 44 and a little.
+  tap: { minHeight: 48 },
 });
