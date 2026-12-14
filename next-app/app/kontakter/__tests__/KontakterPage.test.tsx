@@ -420,18 +420,49 @@ describe("Kontakter", () => {
     expect(screen.getByRole("button", { name: "Kopiér" })).toBeTruthy();
   });
 
-  it("signed out, offers a way in instead of Prøv igen (S6)", async () => {
+  it("signed out, offers a way in instead of Prøv igen, and asks for nothing (S6)", async () => {
     me.signedIn = false;
+    let asked = 0;
     server.use(
-      http.get("*/api/v1/me/contacts", () =>
-        refusal({ status: 401, code: "unauthorized", message: "Du skal være logget ind." }),
-      ),
+      http.get("*/api/v1/me/contacts", () => {
+        asked++;
+        return refusal({ status: 401, code: "unauthorized", message: "Du skal være logget ind." });
+      }),
     );
     renderPage();
-    const signIn = await screen.findByRole("link", { name: "Log ind" });
+    // At once: no loader, and no error alert on its way to it.
+    const signIn = screen.getByRole("link", { name: "Log ind" });
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(signIn.getAttribute("href")).toBe("/login/log-ind?redirect=%2Fkontakter");
     expect(screen.getByText(/for at se dine kontakter/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Prøv igen" })).toBeNull();
+    expect(asked).toBe(0);
+  });
+
+  it("answering a request here marks its notification in the bell read (the server does not)", async () => {
+    mine = FULL();
+    const read: unknown[] = [];
+    server.use(
+      http.post("*/api/v1/notifications/read", async ({ request }) => {
+        read.push(await request.json());
+        return HttpResponse.json({ data: { results: [{ id: 70, status: "marked" }], okCount: 1, failedCount: 0 }, meta });
+      }),
+      http.get("*/api/v1/me", () => HttpResponse.json({ data: null, meta })),
+    );
+    const { qc } = renderPage();
+    const row = {
+      id: 70,
+      notificationType: "contact_request",
+      isRead: false,
+      unreadCount: 1,
+      notificationCount: 1,
+      groupedIds: [70],
+      template: { key: "contact_request", params: { contactRequestId: 21 } },
+      can: { markRead: true, delete: true },
+    };
+    qc.setQueryData(["v1", "notifications"], { pages: [{ items: [row], nextCursor: null, prevCursor: null, hasMore: false }], pageParams: [null] });
+    fireEvent.click(await screen.findByRole("button", { name: "Afvis: Carla Krog" }));
+    await waitFor(() => expect(read).toEqual([{ ids: [70] }]));
   });
 
   it("Sendt rows put their button under the name on a narrow phone (S9)", async () => {

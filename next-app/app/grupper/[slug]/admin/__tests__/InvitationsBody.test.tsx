@@ -265,4 +265,42 @@ describe("inviting a contact from the empty field", () => {
     expect(searches.map((q) => q.get("notInGroup"))).toEqual(searches.map(() => "13"));
     expect(searches.every((q) => q.get("sharedGroupsOnly") === "true")).toBe(true);
   });
+
+  it("sends both when a second person is picked while the first is on its way, and says both", async () => {
+    const bo = { ...anna, id: 7, name: "Bo Berg" };
+    const posts: unknown[] = [];
+    const answer: Array<() => void> = [];
+    server.use(
+      http.get("*/api/v1/users", () =>
+        HttpResponse.json({ data: [anna, bo], page: { nextCursor: null, prevCursor: null, hasMore: false }, meta }),
+      ),
+      http.post("*/api/v1/groups/alfa/invites", async ({ request }) => {
+        const body = (await request.json()) as { userId: number };
+        posts.push(body);
+        // Held until the test lets it go, so both are on their way at once.
+        await new Promise<void>((go) => answer.push(go));
+        const user = body.userId === 6 ? anna : bo;
+        return HttpResponse.json(
+          {
+            data: { id: body.userId, groupId: 13, email: null, user, invitedBy: null, createdAt: "2026-12-14T10:00:00Z", lastSentAt: "2026-12-14T10:00:00Z", alsoJoins: [] },
+            meta,
+          },
+          { status: 201 },
+        );
+      }),
+      ...routes([]),
+    );
+    renderBody();
+    const box = await screen.findByPlaceholderText("Navn eller e-mailadresse…");
+    fireEvent.click(box);
+    fireEvent.click(await screen.findByRole("option", { name: /Anna Andersen/ }));
+    // Anna is out of the list at once, so she cannot be picked twice; Bo still can.
+    fireEvent.click(box);
+    expect(screen.queryByRole("option", { name: /Anna Andersen/ })).toBeNull();
+    fireEvent.click(await screen.findByRole("option", { name: /Bo Berg/ }));
+    await waitFor(() => expect(posts).toEqual([{ userId: 6 }, { userId: 7 }]));
+    act(() => answer.splice(0).forEach((go) => go()));
+    expect(await screen.findByText(/^Invitation sendt til Anna Andersen\./)).toBeTruthy();
+    expect(await screen.findByText(/^Invitation sendt til Bo Berg\./)).toBeTruthy();
+  });
 });

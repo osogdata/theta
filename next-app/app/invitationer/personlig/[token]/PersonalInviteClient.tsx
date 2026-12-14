@@ -225,15 +225,12 @@ function LinkContactOffer({
           )}
         </section>
       )}
-      {/* Mounted before it has words, so they are read out when they come. */}
-      <p
-        ref={status}
-        role="status"
-        tabIndex={-1}
-        className="text-sm font-semibold text-center text-foreground empty:hidden"
-      >
-        {nowContacts ? t.nowContacts : ""}
-      </p>
+      {/* Not a live region: focus lands on it as it comes (above), which reads it, once. */}
+      {nowContacts && (
+        <p ref={status} tabIndex={-1} className="text-sm font-semibold text-center text-foreground">
+          {t.nowContacts}
+        </p>
+      )}
     </>
   );
 }

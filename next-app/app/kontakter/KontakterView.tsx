@@ -80,7 +80,8 @@ export function KontakterView() {
   const name = personNameIn(locale);
   const { data: me } = useMe();
   const signedIn = useSignedIn();
-  const contacts = useMyContacts();
+  // Not asked signed out (nor before that is known): the 401 is no news.
+  const contacts = useMyContacts(signedIn === true);
   const queryClient = useQueryClient();
   const accept = useAcceptContactRequest();
   const decline = useDeclineContactRequest();
@@ -154,11 +155,11 @@ export function KontakterView() {
       <div className="flex flex-col gap-10">
         {me?.can.invite && verification && !readOnly && <YourLink />}
 
-        {!page.show ? (
-          <Loader />
-        ) : !data && contacts.isError && signedIn === false ? (
-          // Signed out (an expired session's 401): a way in, not "Prøv igen".
+        {signedIn === false ? (
+          // Signed out: a way in, not "Prøv igen".
           <SignInToSee what={t.signInToSeeWhat} className="py-0 text-left" />
+        ) : !page.show ? (
+          <Loader />
         ) : !data ? (
           <div className="flex items-center justify-between gap-3">
             <p role="alert" className="text-sm text-destructive">

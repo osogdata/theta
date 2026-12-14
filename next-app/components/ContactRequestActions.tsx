@@ -6,23 +6,33 @@ import { personNameIn } from "@/app/beskeder/participants";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
 import { errorText } from "@/lib/errors";
-import { useAcceptContactRequest, useDeclineContactRequest } from "@/lib/hooks/useContacts";
-import { useMarkNotificationRead, type Notification } from "@/lib/hooks/useNotifications";
+import { useAcceptContactRequest, useDeclineContactRequest, useMyContacts } from "@/lib/hooks/useContacts";
+import type { Notification } from "@/lib/hooks/useNotifications";
 import { useSubmitLock } from "@/lib/hooks/useSubmitLock";
 import { useVerificationGate } from "@/lib/hooks/useVerification";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/contacts";
 
 /**
+ * Answers given this visit, by request: the bell's dropdown mounts its rows
+ * anew each time it opens, and a row answered a moment ago says what was done.
+ */
+const answers = new Map<number, string>();
+
+/**
  * ACCEPTER / AFVIS ON A CONTACT REQUEST'S NOTIFICATION (OSO-2340, spec D6),
  * under the row's link, on /notifikationer and in the bell's dropdown alike.
  * Nothing for any other notification.
  *
- * Answered, the buttons give way to what happened ("I er nu kontakter",
- * "Anmodningen er afvist."), read out and given focus, as the buttons that had
- * it are gone. A request already gone (withdrawn, or answered on Kontakter)
- * says so quietly; the notification itself does not know. Answering is
- * reading it, so an unread row is marked read.
+ * ONLY WHILE THE REQUEST WAITS: the buttons show while `GET /me/contacts`
+ * lists it among the requests to you, and not before that has answered. A
+ * request answered on Kontakter, on a profile or earlier here, or withdrawn,
+ * shows nothing (every contact write reads that list again).
+ *
+ * Answered here, the buttons give way to what happened ("I er nu kontakter",
+ * "Anmodningen er afvist."), which takes focus, as the buttons that had it are
+ * gone: read once, as focus lands. One gone meanwhile says so quietly. The
+ * notification is marked read by the answer itself (`useContacts`).
  */
 export function ContactRequestActions({ n, className }: { n: Notification; className?: string }) {
   if (n.notificationType !== "contact_request") return null;
@@ -35,42 +45,37 @@ function Answer({ n, requestId, className }: { n: Notification; requestId: numbe
   const t = useT(m);
   const locale = useLocale();
   const who = n.actor ? personNameIn(locale)(n.actor) : String(n.template.params.actorName ?? "");
+  const waiting = useMyContacts().data?.incoming.some((r) => r.id === requestId) ?? false;
   const accept = useAcceptContactRequest();
   const decline = useDeclineContactRequest();
-  const markRead = useMarkNotificationRead();
   const { intercept } = useVerificationGate();
   /** One press, from the first click: `isPending` is drawn a tick late. */
   const lock = useSubmitLock();
-  const [outcome, setOutcome] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<string | null>(() => answers.get(requestId) ?? null);
   const [failed, setFailed] = useState<string | null>(null);
   const busy = accept.isPending || decline.isPending;
 
-  const status = useRef<HTMLParagraphElement>(null);
+  const said = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (!outcome) return;
     const active = document.activeElement;
-    if (!active || active === document.body) status.current?.focus();
+    if (!active || active === document.body) said.current?.focus();
   }, [outcome]);
 
-  const settle = (said: string) => {
-    setOutcome(said);
-    if (!n.isRead && n.can.markRead) void markRead(n.id, n.groupedIds);
+  const settle = (text: string) => {
+    answers.set(requestId, text);
+    setOutcome(text);
   };
-  const handlers = (done: string) => {
-    setFailed(null);
-    return {
-      onSuccess: () => settle(done),
-      onError: (error: unknown) => {
-        if (isThetaError(error, "notFound")) settle(t.requestGone);
-        // The verification sheet says its own.
-        else if (!isThetaError(error, "identityVerificationRequired")) setFailed(errorText(error, t.actionFailed));
-      },
-    };
+  const onError = (error: unknown) => {
+    if (isThetaError(error, "notFound")) settle(t.requestGone);
+    // The verification sheet says its own.
+    else if (!isThetaError(error, "identityVerificationRequired")) setFailed(errorText(error, t.actionFailed));
   };
 
+  if (!outcome && !waiting && !failed) return null;
   return (
     <div className={cn("flex flex-col gap-2", className)}>
-      {!outcome && (
+      {!outcome && waiting && (
         <div className="flex gap-2">
           <Button
             size="sm"
@@ -80,7 +85,14 @@ function Answer({ n, requestId, className }: { n: Notification; requestId: numbe
             onClick={() => {
               // Accepting is a write: read-only, the verification sheet instead.
               if (busy || intercept()) return;
-              lock(() => accept.mutateAsync(requestId, handlers(t.nowContacts)));
+              setFailed(null);
+              lock(() =>
+                accept.mutateAsync(requestId, {
+                  // "Contact" is the only answer that made you contacts (a block answers "none"): anything else, gone.
+                  onSuccess: (rel) => settle(rel.state === "contact" ? t.nowContacts : t.requestGone),
+                  onError,
+                }),
+              );
             }}
           >
             {t.accept}
@@ -91,21 +103,27 @@ function Answer({ n, requestId, className }: { n: Notification; requestId: numbe
             aria-disabled={busy || undefined}
             className="min-h-11 aria-disabled:opacity-50"
             aria-label={t.declineFrom(who)}
-            onClick={() => !busy && lock(() => decline.mutateAsync(requestId, handlers(t.declined)))}
+            onClick={() => {
+              if (busy) return;
+              setFailed(null);
+              lock(() => decline.mutateAsync(requestId, { onSuccess: () => settle(t.declined), onError }));
+            }}
           >
             {t.decline}
           </Button>
         </div>
       )}
-      {failed && (
+      {failed && !outcome && (
         <p role="alert" className="text-xs text-destructive">
           {failed}
         </p>
       )}
-      {/* Mounted before it has words, so they are read out when they come. */}
-      <p ref={status} role="status" tabIndex={-1} className="text-sm text-muted-foreground empty:hidden">
-        {outcome ?? ""}
-      </p>
+      {/* Not a live region: it is read as focus lands on it, and only once. */}
+      {outcome && (
+        <p ref={said} tabIndex={-1} className="text-sm text-muted-foreground">
+          {outcome}
+        </p>
+      )}
     </div>
   );
 }
