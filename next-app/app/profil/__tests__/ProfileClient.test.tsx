@@ -946,7 +946,7 @@ describe("ProfileClient — Kontakter (OSO-2340, D12)", () => {
     ["none", "Tilføj som kontakt"],
     ["outgoing", "Anmodning sendt"],
     ["incoming", "Accepter anmodning"],
-    ["contact", "Kontakt"],
+    ["contact", "Kontakt, I er kontakter"],
   ] as const)("shows the %s state on somebody else's profile", async (state, label) => {
     user.mockResolvedValue(makeProfile({ contactState: state, contactRequestId: state === "outgoing" || state === "incoming" ? 5 : null } as Partial<UserProfile>));
     renderProfile(181);

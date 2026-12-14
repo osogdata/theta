@@ -32,6 +32,7 @@ import { useShownPathname } from "./NavigationPendingContext";
 import { NOT_READY_CLASS, READY_IN_CLASS, READY_TRANSITION_CLASS } from "./ui/notReady";
 import { NotificationFace } from "./NotificationFace";
 import { NotificationRowMenu } from "./NotificationRowMenu";
+import { ContactRequestActions } from "./ContactRequestActions";
 import { NotificationMuteDialog } from "./NotificationMuteDialog";
 import { Input } from "./ui/Input";
 import { SearchResultRow } from "./SearchResultRow";
@@ -832,7 +833,7 @@ export function SiteHeader() {
                            its Escape is spent before this one's. */
                         <div
                           key={n.id}
-                          className={`flex items-center gap-1 pr-3 hover:bg-muted transition-colors ${!n.isRead ? UNREAD_ROW_BG : ""}`}
+                          className={`flex flex-wrap items-center gap-x-1 pr-3 hover:bg-muted transition-colors ${!n.isRead ? UNREAD_ROW_BG : ""}`}
                         >
                         <Link
                           href={n.href}
@@ -871,6 +872,9 @@ export function SiteHeader() {
                             setShowLessFor(n.id);
                           }}
                         />
+                        {/* A contact request's Accepter / Afvis (OSO-2340), a line of their own
+                            under the text: the link's padding, the face's 40px and the gap. */}
+                        <ContactRequestActions n={n} className="w-full -mt-1 pb-3 pl-[68px]" />
                         </div>
                       ))
                     )}

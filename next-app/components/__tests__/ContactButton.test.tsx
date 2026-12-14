@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
 import { act, render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { ContactButton, type ContactState } from "../ContactButton";
@@ -48,6 +48,8 @@ const server = setupServer(
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   cleanup();
+  server.resetHandlers();
+  onlineManager.setOnline(true);
   calls.length = 0;
   tooMany = false;
   setVerificationRule(null);
@@ -108,7 +110,7 @@ describe("ContactButton", () => {
 
   it("Kontakt has Fjern som kontakt in its menu, asking first", async () => {
     renderButton("contact");
-    fireEvent.click(screen.getByRole("button", { name: "Kontakt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Kontakt, I er kontakter" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Fjern som kontakt" }));
     expect(await screen.findByText("Vil du fjerne Bo Berg som kontakt?")).toBeTruthy();
     expect(calls).toEqual([]);
@@ -159,5 +161,67 @@ describe("ContactButton", () => {
       </QueryClientProvider>,
     );
     expect(document.activeElement).toBe(document.body);
+  });
+  it("sends one request for a double click (S1)", async () => {
+    setVerificationRule(VERIFIED);
+    renderButton("none");
+    const add = screen.getByRole("button", { name: "Tilføj som kontakt" });
+    // In one act: nothing is drawn between the two, as with a real double click.
+    act(() => {
+      add.click();
+      add.click();
+    });
+    await waitFor(() => expect(calls).toEqual(['send {"userId":9}']));
+    await waitFor(() => expect(add.getAttribute("aria-disabled")).toBeNull());
+    expect(calls).toHaveLength(1);
+  });
+
+  it("offline, Tilføj fails at once and says so, rather than waiting to go off later (B2)", async () => {
+    setVerificationRule(VERIFIED);
+    server.use(http.post("*/api/v1/me/contact-requests", () => HttpResponse.error()));
+    onlineManager.setOnline(false);
+    renderButton("none");
+    fireEvent.click(screen.getByRole("button", { name: "Tilføj som kontakt" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Det lykkedes ikke. Prøv igen.");
+    expect(screen.getByRole("button", { name: "Tilføj som kontakt" }).getAttribute("aria-disabled")).toBeNull();
+  });
+
+  it("says what accepting, declining and removing did (N5)", async () => {
+    setVerificationRule(VERIFIED);
+    renderButton("incoming", 6);
+    fireEvent.click(screen.getByRole("button", { name: "Accepter anmodning" }));
+    expect(await screen.findByText("Bo Berg er nu din kontakt.")).toBeTruthy();
+    cleanup();
+    renderButton("incoming", 6);
+    fireEvent.click(screen.getByRole("button", { name: "Afvis" }));
+    expect(await screen.findByText("Anmodningen er afvist.")).toBeTruthy();
+    cleanup();
+    renderButton("contact");
+    fireEvent.click(screen.getByRole("button", { name: "Kontakt, I er kontakter" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Fjern som kontakt" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Fjern" }));
+    expect(await screen.findByText("Bo Berg er ikke længere din kontakt.")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Bo Berg er ikke længere din kontakt.");
+  });
+
+  it("after Fjern, focus goes to Tilføj som kontakt once the dialog is gone", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(["v1", "user", 9], { contactState: "none" });
+    const view = (state: ContactState) => (
+      <QueryClientProvider client={qc}>
+        <ContactButton userId={9} name="Bo Berg" state={state} requestId={null} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(view("contact"));
+    const trigger = screen.getByRole("button", { name: "Kontakt, I er kontakter" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Fjern som kontakt" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Fjern" }));
+    await waitFor(() => expect(calls).toEqual(["remove 9"]));
+    // The profile draws its new state while the dialog is still closing.
+    rerender(view("none"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Tilføj som kontakt" })));
   });
 });

@@ -17,6 +17,7 @@ import auth from "@/lib/i18n/messages/auth";
 import contacts from "@/lib/i18n/messages/contacts";
 import { useAcceptLinkContact } from "@/lib/hooks/useContacts";
 import { useVerificationGate } from "@/lib/hooks/useVerification";
+import { useSubmitLock } from "@/lib/hooks/useSubmitLock";
 import { isThetaError } from "@theta/api-client";
 import { errorText } from "@/lib/errors";
 
@@ -168,6 +169,8 @@ function LinkContactOffer({
   const accept = useAcceptLinkContact(token);
   const { intercept } = useVerificationGate();
   const [declined, setDeclined] = useState(false);
+  /** One press, from the first click: `disabled` is drawn a tick late, and a double click sent two. */
+  const lock = useSubmitLock();
   const status = useRef<HTMLParagraphElement>(null);
   const nowContacts = accept.isSuccess && state === "contact";
 
@@ -206,7 +209,7 @@ function LinkContactOffer({
               onClick={() => {
                 // Accepting is a write: read-only, the verification sheet instead.
                 if (intercept() || accept.isPending) return;
-                accept.mutate();
+                lock(() => accept.mutateAsync());
               }}
             >
               {t.accept}

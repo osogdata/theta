@@ -84,7 +84,7 @@ export default defineMessages({
     namePlaceholder: "Navn eller e-mailadresse…",
     sendInvitationTo: (email: string) => `Send invitation til ${email}`,
     inviteHelp:
-      "Søg efter en person, du deler en gruppe med — eller skriv en e-mailadresse for at invitere nogen udefra.",
+      "Søg efter en af dine kontakter eller en, du deler en gruppe med. Eller skriv en e-mailadresse for at invitere nogen udefra.",
     openLink: "Åbent invitationslink",
     openLinkHelp:
       "Alle med et invitationslink kan blive medlem. Del det, hvor folk er — og slet det, når det har gjort sit.",
@@ -266,7 +266,7 @@ export default defineMessages({
     namePlaceholder: "Name or email address…",
     sendInvitationTo: (email) => `Send an invitation to ${email}`,
     inviteHelp:
-      "Search for someone you share a group with, or type an email address to invite someone from outside.",
+      "Search for one of your contacts or someone you share a group with, or type an email address to invite someone from outside.",
     openLink: "Open invitation link",
     openLinkHelp:
       "Anyone with an invitation link can join. Share it where people are, and delete it once it has done its job.",
@@ -448,7 +448,7 @@ export default defineMessages({
     namePlaceholder: "Ateq imaluunniit e-mail…",
     sendInvitationTo: (email) => `${toName(email)} qaaqqusissut nassiuguk`,
     inviteHelp:
-      "Eqimattami peqatigisat ujaruk - imaluunniit avataaniittoq qaaqquniarlugu e-mailia allaguk",
+      "Attavigisatit eqimattamiluunniit peqatigisat ujaruk. Imaluunniit avataaniittoq qaaqquniarlugu e-mailia allaguk.",
     openLink: "Qaaqqusissummut linki ammavoq",
     openLinkHelp:
       "Linki kikkut tamarmik kontomik pilersitsinissamut ilaasortanngornissamullu atorsinnaasaat, Inui sumiiffiinut siammaruk - suliassani naammassereerpagu peeruk.",
@@ -570,5 +570,7 @@ export default defineMessages({
     "couldNotSaveInvitePolicy", "inviteByAdmins", "inviteByAdminsHelp",
     "inviteByMembers", "inviteByMembersHelp", "inviteByModerators", "inviteByModeratorsHelp",
     "inviteToGroup", "recommended", "whoCanInvite", "whoCanInviteHelp",
+    // Kontakter (OSO-2340): reworded to name contacts.
+    "inviteHelp",
   ],
 });

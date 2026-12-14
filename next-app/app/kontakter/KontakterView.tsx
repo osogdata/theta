@@ -30,6 +30,9 @@ import {
   useWithdrawContactRequest,
 } from "@/lib/hooks/useContacts";
 import { useMe } from "@/lib/hooks/useCurrentUser";
+import { useSignedIn } from "@/lib/hooks/useSignedIn";
+import { useSubmitLock } from "@/lib/hooks/useSubmitLock";
+import { SignInToSee } from "@/components/SignInToSee";
 import { useVerificationGate } from "@/lib/hooks/useVerification";
 import { errorText } from "@/lib/errors";
 import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
@@ -52,6 +55,14 @@ const MINE = "kontakter-mine";
 const SENT = "kontakter-sendt";
 /** Busy, a button keeps its focus (`aria-disabled`, not `disabled`) and only looks it. */
 const BUSY = "aria-disabled:opacity-50";
+/** A finger's 44px on every button here (as on /inviter). */
+const TAP = "min-h-11";
+
+/** The row after this one, or the one before when it was the last: where focus goes once it is gone. */
+function neighbour(keys: string[], key: string): string | null {
+  const at = keys.indexOf(key);
+  return keys[at + 1] ?? keys[at - 1] ?? null;
+}
 
 /**
  * KONTAKTER (OSO-2340, spec D11), under the profile menu. Top to bottom: your
@@ -68,6 +79,7 @@ export function KontakterView() {
   const locale = useLocale();
   const name = personNameIn(locale);
   const { data: me } = useMe();
+  const signedIn = useSignedIn();
   const contacts = useMyContacts();
   const queryClient = useQueryClient();
   const accept = useAcceptContactRequest();
@@ -75,6 +87,8 @@ export function KontakterView() {
   const withdraw = useWithdrawContactRequest();
   const remove = useRemoveContact();
   const [removing, setRemoving] = useState<UserSummary | null>(null);
+  /** One press at a time, from the first click: `isPending` is drawn a tick late, and a double click sent two. */
+  const lock = useSubmitLock();
   /** The last press's refusal, in the server's words (the 50-request cap's, say). */
   const [failed, setFailed] = useState<string | null>(null);
   const [notice, setNotice] = useNotice();
@@ -85,26 +99,30 @@ export function KontakterView() {
   /**
    * WHERE FOCUS GOES WHEN ITS ROW LEAVES. A row answered (accepted, declined,
    * withdrawn, removed) is gone once the list is read again, and the button
-   * that had focus with it: focus would fall to the page. So the section's
-   * heading takes it, or "Dine kontakter" when the section went too.
+   * that had focus with it: focus would fall to the page. So the next row's
+   * first button takes it (the one before, on the last row), the section's
+   * heading when the section is empty, or "Dine kontakter" when it went too.
+   * Not while the remove dialog is open: it hands focus back as it closes,
+   * to a ⋯ that is gone, and this follows.
    *
    * Only for the press that changed the list: one that changed nothing (a
    * refusal, a read that came back the same) drops its claim when it settles,
    * or a later, unrelated read would take focus to a heading.
    */
-  const refocus = useRef<string | null>(null);
+  const refocus = useRef<{ section: string; row: string | null } | null>(null);
   useEffect(() => {
     const target = refocus.current;
-    if (!target) return;
+    if (!target || removing) return;
     refocus.current = null;
     const active = document.activeElement;
     if (active && active !== document.body) return;
-    (document.getElementById(target) ?? document.getElementById(MINE))?.focus();
-  }, [contacts.data]);
+    const row = target.row && document.querySelector<HTMLElement>(`[data-row="${target.row}"] button`);
+    (row || document.getElementById(target.section) || document.getElementById(MINE))?.focus();
+  }, [contacts.data, removing]);
 
   /** One handler for every row's answer: said out loud, as a row that just vanishes is nothing to a screen reader. */
-  const handlers = (done: string, section: string) => {
-    refocus.current = section;
+  const handlers = (done: string, section: string, row: string | null) => {
+    refocus.current = { section, row };
     const before = contacts.data;
     setFailed(null);
     return {
@@ -116,7 +134,7 @@ export function KontakterView() {
       },
     };
   };
-  /** One press at a time: a second while the first is on its way sends nothing. */
+  /** Drawn busy while a press is on its way (`lock` is what stops a second). */
   const busy = accept.isPending || decline.isPending || withdraw.isPending || remove.isPending;
   // Read-only (mandatory verification, not verified): the link is a write the server refuses, so it is not asked for.
   // Not known yet (`/me` not here): not asked either, or a refusal would open the verification sheet unasked.
@@ -126,6 +144,9 @@ export function KontakterView() {
   const needle = term.trim().toLocaleLowerCase(locale);
   const shown = data?.contacts.filter((c) => !needle || name(c.user).toLocaleLowerCase(locale).includes(needle)) ?? [];
   const nothingYet = !!data && data.contacts.length === 0;
+  const incomingKeys = data?.incoming.map((r) => `r${r.id}`) ?? [];
+  const outgoingKeys = data?.outgoing.map((r) => `s${r.id}`) ?? [];
+  const contactKeys = shown.map((c) => `c${c.user.id}`);
 
   return (
     <div className="max-w-[548px] mx-auto px-6 py-10 sm:py-16">
@@ -135,12 +156,15 @@ export function KontakterView() {
 
         {!page.show ? (
           <Loader />
+        ) : !data && contacts.isError && signedIn === false ? (
+          // Signed out (an expired session's 401): a way in, not "Prøv igen".
+          <SignInToSee what={t.signInToSeeWhat} className="py-0 text-left" />
         ) : !data ? (
           <div className="flex items-center justify-between gap-3">
             <p role="alert" className="text-sm text-destructive">
               {t.loadFailed}
             </p>
-            <Button type="button" variant="outline" size="sm" onClick={() => void contacts.refetch()}>
+            <Button type="button" variant="outline" size="sm" className={TAP} onClick={() => void contacts.refetch()}>
               {ts.retry}
             </Button>
           </div>
@@ -160,17 +184,17 @@ export function KontakterView() {
                 <ul>
                   {data.incoming.map((r) => {
                     return (
-                      <PersonRow key={r.id} user={r.user} line={t.wantsToBeContact(name(r.user))} stacked>
+                      <PersonRow key={r.id} rowKey={`r${r.id}`} user={r.user} line={t.wantsToBeContact(name(r.user))} stacked>
                         <Button
                           size="sm"
                           aria-disabled={busy || undefined}
-                          className={BUSY}
+                          className={cn(BUSY, TAP)}
                           aria-label={t.acceptFrom(name(r.user))}
                           onClick={() => {
                             if (busy) return;
-                            const { onSuccess, ...rest } = handlers(t.accepted(name(r.user)), REQUESTS);
+                            const { onSuccess, ...rest } = handlers(t.accepted(name(r.user)), REQUESTS, neighbour(incomingKeys, `r${r.id}`));
                             // Said only when the answer is "contact": anything else is no news.
-                            accept.mutate(r.id, { ...rest, onSuccess: (rel) => rel.state === "contact" && onSuccess() });
+                            lock(() => accept.mutateAsync(r.id, { ...rest, onSuccess: (rel) => rel.state === "contact" && onSuccess() }));
                           }}
                         >
                           {t.accept}
@@ -179,9 +203,12 @@ export function KontakterView() {
                           size="sm"
                           variant="outline"
                           aria-disabled={busy || undefined}
-                          className={BUSY}
+                          className={cn(BUSY, TAP)}
                           aria-label={t.declineFrom(name(r.user))}
-                          onClick={() => !busy && decline.mutate(r.id, handlers(t.declined, REQUESTS))}
+                          onClick={() =>
+                            !busy &&
+                            lock(() => decline.mutateAsync(r.id, handlers(t.declined, REQUESTS, neighbour(incomingKeys, `r${r.id}`))))
+                          }
                         >
                           {t.decline}
                         </Button>
@@ -220,11 +247,11 @@ export function KontakterView() {
                   {shown.length > 0 && (
                     <ul>
                       {shown.map((c) => (
-                        <PersonRow key={c.user.id} user={c.user}>
+                        <PersonRow key={c.user.id} rowKey={`c${c.user.id}`} user={c.user}>
                           <ActionMenu
                             label={t.contactActions(name(c.user))}
                             triggerTitle={t.contactActions(name(c.user))}
-                            triggerClassName="flex h-9 w-9 items-center justify-center rounded-control border border-border text-foreground hover:bg-muted transition-colors"
+                            triggerClassName="flex h-11 w-11 items-center justify-center rounded-control border border-border text-foreground hover:bg-muted transition-colors"
                             triggerContent={<EllipsisGlyph />}
                             panelClassName="top-full mt-1 w-56"
                           >
@@ -250,14 +277,16 @@ export function KontakterView() {
                 </h2>
                 <ul>
                   {data.outgoing.map((r) => (
-                    <PersonRow key={r.id} user={r.user}>
+                    <PersonRow key={r.id} rowKey={`s${r.id}`} user={r.user} stacked>
                       <Button
                         size="sm"
                         variant="outline"
                         aria-disabled={busy || undefined}
-                        className={BUSY}
+                        className={cn(BUSY, TAP)}
                         aria-label={t.withdrawTo(name(r.user))}
-                        onClick={() => !busy && withdraw.mutate(r.id, handlers(t.withdrawn, SENT))}
+                        onClick={() =>
+                          !busy && lock(() => withdraw.mutateAsync(r.id, handlers(t.withdrawn, SENT, neighbour(outgoingKeys, `s${r.id}`))))
+                        }
                       >
                         {t.withdraw}
                       </Button>
@@ -278,16 +307,18 @@ export function KontakterView() {
         pending={remove.isPending}
         pendingLabel={t.removing}
         onConfirm={() => {
-          if (!removing || remove.isPending) return;
+          if (!removing) return;
           const who = removing;
-          const { onSettled, ...rest } = handlers(t.removed(name(who)), MINE);
-          remove.mutate(who.id, {
-            ...rest,
-            onSettled: () => {
-              onSettled();
-              setRemoving(null);
-            },
-          });
+          const { onSettled, ...rest } = handlers(t.removed(name(who)), MINE, neighbour(contactKeys, `c${who.id}`));
+          lock(() =>
+            remove.mutateAsync(who.id, {
+              ...rest,
+              onSettled: () => {
+                onSettled();
+                setRemoving(null);
+              },
+            }),
+          );
         }}
         onCancel={() => setRemoving(null)}
       />
@@ -299,11 +330,14 @@ export function KontakterView() {
 /** A person: their face and name to their profile, a line under it, and what may be done on the right. */
 function PersonRow({
   user,
+  rowKey,
   line,
   stacked = false,
   children,
 }: {
   user: UserSummary;
+  /** Its buttons' address, for focus when a row beside it goes. */
+  rowKey: string;
   line?: string;
   /** Two buttons beside a sentence: under it on a narrow phone, in line from `sm`. */
   stacked?: boolean;
@@ -322,11 +356,18 @@ function PersonRow({
         <Avatar url={user.avatar.small} name={name} alt="" size="md" />
         <span className="min-w-0">
           <span className="block truncate text-sm font-semibold text-foreground">{name}</span>
-          {line && <span className="block text-xs text-muted-foreground">{line}</span>}
+          {/* Seen, not read: it says the name again, which the link is already called. */}
+          {line && (
+            <span aria-hidden className="block text-xs text-muted-foreground">
+              {line}
+            </span>
+          )}
         </span>
       </Link>
       {/* Stacked, the buttons start under the name: the face's 40px and the gap. */}
-      <div className={cn("flex shrink-0 items-center gap-2", stacked && "pl-[52px] sm:pl-0")}>{children}</div>
+      <div data-row={rowKey} className={cn("flex shrink-0 items-center gap-2", stacked && "pl-[52px] sm:pl-0")}>
+        {children}
+      </div>
     </li>
   );
 }
@@ -344,7 +385,7 @@ function YourLink() {
   const ti = useT(inviter);
   const shown = useContactLink(true);
   const replace = useReplaceContactLink();
-  const { status, copy } = useCopyToClipboard();
+  const { statusOf, copy } = useCopyToClipboard();
   const [replacing, setReplacing] = useState(false);
   const [showingQr, setShowingQr] = useState(false);
   const ids = useId();
@@ -354,6 +395,8 @@ function YourLink() {
   const error = replace.isError ? replace.error : shown.error;
   /** A 403 (may not invite, not verified) stays true however often it is asked: no "Prøv igen" for it. */
   const refused = isThetaError(error) && error.status === 403;
+  // Keyed by the URL: "Kopieret!" was about the old link, and goes with it.
+  const status = statusOf(url);
 
   return (
     <section aria-labelledby={`${ids}-title`} className="flex flex-col gap-3">
@@ -372,7 +415,7 @@ function YourLink() {
               type="button"
               variant="outline"
               size="sm"
-              className="shrink-0"
+              className={cn("shrink-0", TAP)}
               onClick={() => {
                 replace.reset();
                 void shown.refetch();
@@ -393,7 +436,7 @@ function YourLink() {
               onFocus={(e) => e.currentTarget.select()}
               className="h-11 min-w-0 flex-1 font-mono text-sm"
             />
-            <Button type="button" variant="outline" className="min-h-11 shrink-0" disabled={!url} onClick={() => url && void copy(url)}>
+            <Button type="button" variant="outline" className="min-h-11 shrink-0" disabled={!url} onClick={() => url && void copy(url, url)}>
               <span aria-live="polite">{status === "copied" ? ts.copied : ts.copy}</span>
             </Button>
           </div>
@@ -404,23 +447,25 @@ function YourLink() {
           )}
           <div className="flex flex-wrap items-center gap-2">
             {url ? (
-              <ShareButton label={t.share} title={t.yourLink} url={url} variant="primary" size="md" />
+              <ShareButton label={t.share} title={t.yourLink} url={url} variant="primary" size="md" className={cn("flex", TAP)} />
             ) : (
-              <Button type="button" disabled>
+              <Button type="button" className={TAP} disabled>
                 {t.share}
               </Button>
             )}
-            <Button type="button" variant="outline" disabled={!url} onClick={() => setShowingQr(true)}>
+            <Button type="button" variant="outline" className={TAP} disabled={!url} onClick={() => setShowingQr(true)}>
               {tq.open}
             </Button>
-            {/* Out of the way and quiet: rarely needed. */}
+            {/* Out of the way and quiet: rarely needed. Waiting for the new
+                link it keeps its focus (`aria-disabled`): the question's
+                dialog hands focus back to it as it closes. */}
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              disabled={!url}
-              className="ml-auto text-muted-foreground underline underline-offset-2"
-              onClick={() => setReplacing(true)}
+              aria-disabled={!url || undefined}
+              className={cn("ml-auto text-muted-foreground underline underline-offset-2", BUSY, TAP)}
+              onClick={() => url && setReplacing(true)}
             >
               {t.replaceLink}
             </Button>

@@ -56,6 +56,7 @@ export function ParticipantPicker({
   inGroup,
   self,
   sharedGroupsOnly = false,
+  notInGroup,
   browse,
   onTerm,
   onAdd,
@@ -85,6 +86,8 @@ export function ParticipantPicker({
    * a group invitation by name does not, and asks for this.
    */
   sharedGroupsOnly?: boolean;
+  /** A group's id: its members are not offered (OSO-2343), in its own invitation picker. */
+  notInGroup?: string;
   /**
    * WITH NOTHING TYPED, A LIST TO PICK FROM (Kontakter, OSO-2340, spec D9):
    * the field opens on your contacts, first by the server's ranking, and
@@ -127,7 +130,14 @@ export function ParticipantPicker({
    * never sends the empty search (a page of 100 and their shared groups).
    */
   const [wanted, setWanted] = useState(false);
-  const { results, truncated, answered, failed } = useRecipientSearch(term, inGroup, self != null, sharedGroupsOnly, !!browse && wanted);
+  const { results, truncated, answered, failed } = useRecipientSearch(
+    term,
+    inGroup,
+    self != null,
+    sharedGroupsOnly,
+    !!browse && wanted,
+    notInGroup,
+  );
 
   // BY ID, not by handle: `username` is off the wire (O-21), and ten accounts
   // carried a numeric username equal to a different user's id (O-21a), so a
@@ -261,8 +271,9 @@ export function ParticipantPicker({
   function choose() {
     // Resolved from the key against the list as it is in THIS render, so Enter
     // takes the row the highlight is drawn on and not the one that index held
-    // when the key was pressed.
-    if (!activeOption) return;
+    // when the key was pressed. Not from a list that is shut: a second Enter
+    // after a pick took whoever was on top of it, unseen.
+    if (!listOpen || !activeOption) return;
     if (activeOption.kind === "user") add(activeOption.user);
     else pickEmail(activeOption.email);
   }
@@ -284,15 +295,161 @@ export function ParticipantPicker({
     // makes it their conversation (you are seated in every one you start).
     onChange([...value.filter((v) => v.id !== self?.id), user]);
     setTerm("");
-    // The group invitation shows its contacts again for the next one, with nothing to type
-    // (OSO-2340). Ny besked and Tilføj deltagere stay shut: what is under the field comes next.
-    setOpen(browse === "contacts");
+    // Shut after a pick, everywhere: what is under the field comes next (Ny besked's name,
+    // the group invitation's answer). A click in the field brings the list back.
+    setOpen(false);
   }
 
   function remove(userId: number) {
     setLimitHit(false);
     onChange(value.filter((v) => v.id !== userId));
   }
+
+  /** One row of the list: a person, or the typed address under them. */
+  const optionRow = (option: (typeof options)[number], index: number) =>
+    option.kind === "user" ? (
+      <button
+        key={`u${option.user.id}`}
+        type="button"
+        role="option"
+        id={optionId(index)}
+        aria-selected={index === active}
+        /**
+         * NOT A TAB STOP. `aria-activedescendant` is a promise that
+         * focus STAYS in the field — it has to, or the next letter
+         * lands somewhere else — and a real `<button>` in the tab
+         * order breaks it from the other side: Tab out of the field
+         * walked every suggestion, each announced as an option
+         * belonging to a listbox nothing was focused inside.
+         * `ActionMenuItem` makes the same move for the same reason.
+         */
+        tabIndex={-1}
+        /**
+         * ON A REAL MOVEMENT, never on `mouseenter`. The list opens
+         * directly under the input, so a pointer left where somebody
+         * clicked the field — the ordinary case — is over the list
+         * the instant it appears, and `mouseenter` would hand the
+         * highlight to whatever row happened to be under it. Someone
+         * who typed a full name and pressed Enter would then add a
+         * different person. `mousemove` only fires once the pointer
+         * actually moves, which is the moment the reader is steering
+         * with it.
+         */
+        onMouseMove={() => {
+          byKeyboard.current = false;
+          setActiveKey(keyOf(option));
+        }}
+        onClick={() => add(option.user)}
+        className={cn(
+          "flex items-center gap-3 w-full px-3 py-2 text-left transition-colors",
+          index === active && "bg-surface-2",
+        )}
+      >
+        {/* `alt=""`: the name is beside it, and the face would
+            say it twice in the option's name. */}
+        <Avatar
+          url={option.user.avatar.small}
+          name={personName(option.user)}
+          alt=""
+          size="sm"
+        />
+        {/* The second line is inside the option, so it is part
+            of its name: "Arne Kristensen, 2 fælles grupper · Os &
+            Data", as the search's people say it (OSO-1427, OSO-1310).
+            On both lines only the long part truncates: what goes
+            before or after it ("2 fælles grupper", "(dig)") does
+            not shrink, so a narrow screen still shows it. */}
+        <span className="min-w-0">
+          <TruncatedWithTail
+            className="text-sm text-foreground"
+            {...nameAndMarker(option.user)}
+            mark={<NameBadgeMark nameVerified={option.user.nameVerified} className="ml-1" />}
+          />
+          {option.user.sharedGroups ? (
+            <TruncatedWithTail
+              className="text-xs text-muted-foreground"
+              lead={
+                <span className="shrink-0 whitespace-pre">
+                  <span className="sr-only">, </span>
+                  {option.user.isContact && `${tContacts.contactMark} · `}
+                  {`${tSearch.sharedGroups(option.user.sharedGroups.total)} · `}
+                </span>
+              }
+              text={option.user.sharedGroups.groups.map((g) => g.name).join(", ")}
+              tail=""
+            />
+          ) : (
+            // One of your contacts (OSO-2340): said where the shared groups would be.
+            option.user.isContact && (
+              <span className="block text-xs text-muted-foreground">
+                <span className="sr-only">, </span>
+                {tContacts.contactMark}
+              </span>
+            )
+          )}
+        </span>
+      </button>
+    ) : (
+      /* UNDER the people, never above them: the search is scoped to
+         the groups you share, so a name match is the better answer
+         whenever there is one, and the address is what you fall back
+         to for somebody the platform does not know yet. */
+      <button
+        key="email"
+        type="button"
+        role="option"
+        id={optionId(index)}
+        aria-selected={index === active}
+        /**
+         * NOT A TAB STOP. `aria-activedescendant` is a promise that
+         * focus STAYS in the field — it has to, or the next letter
+         * lands somewhere else — and a real `<button>` in the tab
+         * order breaks it from the other side: Tab out of the field
+         * walked every suggestion, each announced as an option
+         * belonging to a listbox nothing was focused inside.
+         * `ActionMenuItem` makes the same move for the same reason.
+         */
+        tabIndex={-1}
+        onMouseMove={() => {
+          byKeyboard.current = false;
+          setActiveKey(keyOf(option));
+        }}
+        onClick={() => pickEmail(option.email)}
+        className={cn(
+          "flex items-center gap-3 w-full px-3 py-2 text-left transition-colors",
+          index > 0 && "border-t border-border",
+          index === active && "bg-surface-2",
+        )}
+      >
+        <span className="w-7 h-7 rounded-full bg-muted flex items-center justify-center text-subtle-foreground shrink-0">
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="2" y="4" width="20" height="16" rx="2" />
+            <path d="m22 7-10 6L2 7" />
+          </svg>
+        </span>
+        <span className="min-w-0 text-sm text-foreground truncate">
+          {option.label}
+        </span>
+      </button>
+    );
+
+  /**
+   * WITH NOTHING TYPED, YOUR CONTACTS ARE A GROUP named "Kontakter", seen and
+   * read out (OSO-2340): the server ranks them first, and whoever else the
+   * field offers follows outside it.
+   */
+  const firstOther = options.findIndex((o) => o.kind !== "user" || !o.user.isContact);
+  const contactRows = blank && browse ? (firstOther < 0 ? options.length : firstOther) : 0;
 
   return (
     <div ref={containerRef} className="group/picker">
@@ -479,143 +636,15 @@ export function ParticipantPicker({
               whose children are not all `option`s is one a screen reader
               reads wrong. */}
           <div role="listbox" id={listboxId} aria-label={t.suggestions}>
-            {options.map((option, index) =>
-              option.kind === "user" ? (
-                <button
-                  key={`u${option.user.id}`}
-                  type="button"
-                  role="option"
-                  id={optionId(index)}
-                  aria-selected={index === active}
-                  /**
-                   * NOT A TAB STOP. `aria-activedescendant` is a promise that
-                   * focus STAYS in the field — it has to, or the next letter
-                   * lands somewhere else — and a real `<button>` in the tab
-                   * order breaks it from the other side: Tab out of the field
-                   * walked every suggestion, each announced as an option
-                   * belonging to a listbox nothing was focused inside.
-                   * `ActionMenuItem` makes the same move for the same reason.
-                   */
-                  tabIndex={-1}
-                  /**
-                   * ON A REAL MOVEMENT, never on `mouseenter`. The list opens
-                   * directly under the input, so a pointer left where somebody
-                   * clicked the field — the ordinary case — is over the list
-                   * the instant it appears, and `mouseenter` would hand the
-                   * highlight to whatever row happened to be under it. Someone
-                   * who typed a full name and pressed Enter would then add a
-                   * different person. `mousemove` only fires once the pointer
-                   * actually moves, which is the moment the reader is steering
-                   * with it.
-                   */
-                  onMouseMove={() => {
-                    byKeyboard.current = false;
-                    setActiveKey(keyOf(option));
-                  }}
-                  onClick={() => add(option.user)}
-                  className={cn(
-                    "flex items-center gap-3 w-full px-3 py-2 text-left transition-colors",
-                    index === active && "bg-surface-2",
-                  )}
-                >
-                  {/* `alt=""`: the name is beside it, and the face would
-                      say it twice in the option's name. */}
-                  <Avatar
-                    url={option.user.avatar.small}
-                    name={personName(option.user)}
-                    alt=""
-                    size="sm"
-                  />
-                  {/* The second line is inside the option, so it is part
-                      of its name: "Arne Kristensen, 2 fælles grupper · Os &
-                      Data", as the search's people say it (OSO-1427, OSO-1310).
-                      On both lines only the long part truncates: what goes
-                      before or after it ("2 fælles grupper", "(dig)") does
-                      not shrink, so a narrow screen still shows it. */}
-                  <span className="min-w-0">
-                    <TruncatedWithTail
-                      className="text-sm text-foreground"
-                      {...nameAndMarker(option.user)}
-                      mark={<NameBadgeMark nameVerified={option.user.nameVerified} className="ml-1" />}
-                    />
-                    {option.user.sharedGroups ? (
-                      <TruncatedWithTail
-                        className="text-xs text-muted-foreground"
-                        lead={
-                          <span className="shrink-0 whitespace-pre">
-                            <span className="sr-only">, </span>
-                            {option.user.isContact && `${tContacts.contactMark} · `}
-                            {`${tSearch.sharedGroups(option.user.sharedGroups.total)} · `}
-                          </span>
-                        }
-                        text={option.user.sharedGroups.groups.map((g) => g.name).join(", ")}
-                        tail=""
-                      />
-                    ) : (
-                      // One of your contacts (OSO-2340): said where the shared groups would be.
-                      option.user.isContact && (
-                        <span className="block text-xs text-muted-foreground">
-                          <span className="sr-only">, </span>
-                          {tContacts.contactMark}
-                        </span>
-                      )
-                    )}
-                  </span>
-                </button>
-              ) : (
-                /* UNDER the people, never above them: the search is scoped to
-                   the groups you share, so a name match is the better answer
-                   whenever there is one, and the address is what you fall back
-                   to for somebody the platform does not know yet. */
-                <button
-                  key="email"
-                  type="button"
-                  role="option"
-                  id={optionId(index)}
-                  aria-selected={index === active}
-                  /**
-                   * NOT A TAB STOP. `aria-activedescendant` is a promise that
-                   * focus STAYS in the field — it has to, or the next letter
-                   * lands somewhere else — and a real `<button>` in the tab
-                   * order breaks it from the other side: Tab out of the field
-                   * walked every suggestion, each announced as an option
-                   * belonging to a listbox nothing was focused inside.
-                   * `ActionMenuItem` makes the same move for the same reason.
-                   */
-                  tabIndex={-1}
-                  onMouseMove={() => {
-                    byKeyboard.current = false;
-                    setActiveKey(keyOf(option));
-                  }}
-                  onClick={() => pickEmail(option.email)}
-                  className={cn(
-                    "flex items-center gap-3 w-full px-3 py-2 text-left transition-colors",
-                    index > 0 && "border-t border-border",
-                    index === active && "bg-surface-2",
-                  )}
-                >
-                  <span className="w-7 h-7 rounded-full bg-muted flex items-center justify-center text-subtle-foreground shrink-0">
-                    <svg
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <rect x="2" y="4" width="20" height="16" rx="2" />
-                      <path d="m22 7-10 6L2 7" />
-                    </svg>
-                  </span>
-                  <span className="min-w-0 text-sm text-foreground truncate">
-                    {option.label}
-                  </span>
-                </button>
-              ),
+            {contactRows > 0 && (
+              <div role="group" aria-labelledby={`${listboxId}-contacts`}>
+                <div id={`${listboxId}-contacts`} role="presentation" className="px-3 pt-2 pb-1 text-xs font-semibold text-muted-foreground">
+                  {tContacts.title}
+                </div>
+                {options.slice(0, contactRows).map(optionRow)}
+              </div>
             )}
+            {options.slice(contactRows).map((option, i) => optionRow(option, i + contactRows))}
           </div>
 
           {/* "Nobody" only once the server has answered what is in the field
