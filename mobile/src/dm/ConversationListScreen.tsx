@@ -348,10 +348,17 @@ const ConversationRow = memo(function ConversationRow({ conversation: c, now, on
   // Someone left or came back: the thread's own sentence, nobody's name in front (the web's LastMessagePreview).
   // A missed call reads "📞 Mistet opkald" with the calls experiment on (the caller's own: "Ubesvaret").
   const line = last?.actionCode ? systemLine({ actionCode: last.actionCode, actionText: null, author: last.author }, locale, { calls: callsOn(me), mine: last.isMine }) : null;
-  const who = last && !line ? (last.isMine ? tm.previewMine : c.isGroup && last.author ? `${firstName(last.author, locale)}: ` : "") : "";
+  // A reaction newer than the last message is the line (drizzle/0214): "Mette: ❤️ → Eye of Sauron",
+  // named in a 1:1 too, as the web's row. Never before a request is accepted.
+  const rx = c.isRequest ? null : (c.lastReaction ?? null);
+  const who = rx
+    ? rx.isMine ? tm.previewMine : `${firstName(rx.author, locale)}: `
+    : last && !line ? (last.isMine ? tm.previewMine : c.isGroup && last.author ? `${firstName(last.author, locale)}: ` : "") : "";
+  const rxLead = rx ? `${rx.emoji}${rx.excerpt || rx.attachmentKind ? " → " : ""}` : "";
+  const shown = rx ?? last;
   // An attachment: its icon, and the caption or the kind's name (OSO-708).
   // A kind this build does not know (a newer server) reads as a file.
-  const kind = last?.attachmentKind ? (last.attachmentKind in ATTACHMENT_ICONS ? last.attachmentKind : "file") : null;
+  const kind = shown?.attachmentKind ? (shown.attachmentKind in ATTACHMENT_ICONS ? shown.attachmentKind : "file") : null;
   const kindName = kind ? tm.attachmentKind(kind) : "";
 
   // `fullSwipe`: the row is closing already (from the UI thread), and it ticked on crossing its line, not on letting go.
@@ -479,18 +486,19 @@ const ConversationRow = memo(function ConversationRow({ conversation: c, now, on
                 // Unread is 500, so the sender's 700 (SemiBold since OSO-969, as 600 is) still stands out.
                 style={[styles.preview, { color: unread && last ? t.text : t.muted, fontWeight: unread && last ? "500" : "400" }]}
                 // The icon says nothing to a screen reader; the kind's name does.
-                accessibilityLabel={kind ? `${c.isRequest ? tm.wantsToMessage : ""}${who}${kindName}${last?.excerpt ? `: ${last.excerpt}` : ""}` : undefined}
+                accessibilityLabel={kind ? `${c.isRequest ? tm.wantsToMessage : ""}${who}${rxLead}${kindName}${shown?.excerpt ? `: ${shown.excerpt}` : ""}` : undefined}
               >
                 {c.isRequest ? tm.wantsToMessage : ""}
                 {who ? <Text style={{ color: t.text, fontWeight: "700" }}>{who}</Text> : null}
+                {rxLead}
                 {kind && <Ionicons name={ATTACHMENT_ICONS[kind]} size={14} />}
-                {line ?? (kind ? ` ${last?.excerpt || kindName}` : last?.excerpt)}
+                {rx ? (kind ? ` ${rx.excerpt || kindName}` : rx.excerpt) : line ?? (kind ? ` ${last?.excerpt || kindName}` : last?.excerpt)}
                 {/* Nothing written yet (a new group's chat): said, as the web's row, not a blank line (OSO-1467). */}
                 {!last && !c.isRequest ? tm.noMessages : null}
               </Text>
               {c.lastMessage && (
                 <Text style={[styles.time, { color: unread ? (t.contrast ? t.text : t.primary) : t.muted, fontWeight: unread ? "600" : "400" }]}>
-                  {timeAgo(c.lastMessage.createdAt, locale, now)}
+                  {timeAgo(rx?.createdAt ?? c.lastMessage.createdAt, locale, now)}
                 </Text>
               )}
             </View>
