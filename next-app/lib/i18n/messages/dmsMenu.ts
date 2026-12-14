@@ -39,6 +39,10 @@ export default defineMessages({
     rename: "Ret samtalens navn",
     giveName: "Giv samtalen et navn",
     addParticipants: "Tilføj deltagere",
+    /** A 1:1's "Tilføj deltagere": a 1:1 never grows, so it starts a new group conversation. */
+    startGroup: "Start en gruppe",
+    /** Under the title of a 1:1's "Start en gruppe": what the people picked are for. */
+    startGroupIntro: (name: string) => `Vælg, hvem der skal med i en ny gruppesamtale med dig og ${name}.`,
     unblock: "Fjern blokering",
     blockUser: "Bloker bruger",
     reportParticipant: "Anmeld en deltager",
@@ -99,6 +103,8 @@ export default defineMessages({
     rename: "Rename the conversation",
     giveName: "Name the conversation",
     addParticipants: "Add participants",
+    startGroup: "Start a group",
+    startGroupIntro: (name) => `Pick who joins you and ${name} in a new group conversation.`,
     unblock: "Unblock",
     blockUser: "Block user",
     reportParticipant: "Report a participant",
@@ -159,6 +165,9 @@ export default defineMessages({
     rename: "Oqaloqatigiinnerup aqqa allanngortiguk",
     giveName: "Oqaloqatigiinneq atseruk",
     addParticipants: "Peqataasunik ilanngussigit",
+    // Unreviewed drafts (Start en gruppe); klPending.
+    startGroup: "Eqimattamik aallartitsigit",
+    startGroupIntro: (name) => `Kikkut ${name} peqatigalugu eqimattami oqaloqatigiinnermi nutaami peqataassanersut toqqakkit.`,
     unblock: "Assersimajunnaarsiguk",
     blockUser: "Atuisoq assersoruk",
     reportParticipant: "Peqataasoq nalunaarutigiuk",
@@ -192,5 +201,5 @@ export default defineMessages({
     leaving: "Qimanneqarpoq…",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: ["leaveGroupChat", "chatNotifications", "chatMutedUntil", "postCardPush", "postCardPushNotInEffect"],
+  klPending: ["leaveGroupChat", "chatNotifications", "chatMutedUntil", "postCardPush", "postCardPushNotInEffect", "startGroup", "startGroupIntro"],
 });

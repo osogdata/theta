@@ -150,6 +150,15 @@ export const conversationParticipants = pgTable(
 
     state: conversationState().notNull().default("pending"),
     stateChangedAt: ts(),
+    /**
+     * THIS SEAT HAS BEEN ACCEPTED AT SOME POINT IN THIS SEATING (drizzle/0213).
+     * Set by a trigger whenever `state` becomes `accepted`, never unset by a
+     * decline or a block, cleared when somebody is seated again. It is what
+     * prior contact reads (`usersWithPriorContact`): a 1:1 the person once
+     * said yes to stays contact when they later decline or block, so neither
+     * is ever told to the sender.
+     */
+    everAccepted: boolean().notNull().default(false),
 
     lastReadMessageId: fk().references((): AnyPgColumn => messages.id, {
       onDelete: "set null",

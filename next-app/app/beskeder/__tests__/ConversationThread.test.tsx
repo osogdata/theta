@@ -284,6 +284,7 @@ function makeConversation(overrides: Partial<Conversation> = {}): Conversation {
       markRead: true,
       markUnread: true,
       addParticipants: false,
+      startGroup: false,
       inviteLink: false,
       removeParticipants: false,
       call: false,
@@ -831,7 +832,7 @@ describe("ConversationThread — a group chat's preview", () => {
       preview: true,
       can: {
         reply: false, accept: false, decline: false, leave: false, mute: false, markRead: false,
-        markUnread: false, addParticipants: false, inviteLink: false, removeParticipants: false, rename: false, report: false,
+        markUnread: false, addParticipants: false, startGroup: false, inviteLink: false, removeParticipants: false, rename: false, report: false,
         call: false, join: true,
       },
     });
