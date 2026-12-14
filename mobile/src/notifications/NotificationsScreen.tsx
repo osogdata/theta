@@ -334,7 +334,7 @@ const NotificationRow = memo(function NotificationRow({ n, t, now, onOpen, onMar
             <RequestAnswer
               requestId={requestId}
               userId={n.actor.id}
-              name={n.actor.name ?? ""}
+              name={n.actor.name ?? tc.unknown}
               style={[styles.answer, { backgroundColor: unread ? t.unreadRow : t.card }, t.contrast && { borderLeftWidth: 4, borderLeftColor: unread ? t.primary : "transparent" }]}
             />
           )}

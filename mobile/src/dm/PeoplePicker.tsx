@@ -65,7 +65,7 @@ export function useRecipientSearch(query: string, inGroup?: string, includeSelf 
     query.trim() === debounced && !results && ((isError && !isFetching) || isPaused)
       ? isPaused
         ? "offline"
-        : failureOf(error, inGroup)
+        : failureOf(error, inGroup ?? notInGroup)
       : null;
   return { debounced, results, isFetching, failed };
 }

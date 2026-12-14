@@ -71,6 +71,7 @@ import { profileKey, useProfile, useUpdateMe } from "./hooks";
 import { GroupTile } from "../groups/GroupTile";
 import { useMessagePerson } from "./useMessagePerson";
 import { ContactButton } from "../contacts/ContactButton";
+import { useContactsChanged } from "../contacts/hooks";
 import contactMessages from "../i18n/messages/contacts";
 import { serverMessage } from "../comments/hooks";
 import { VerifiedBadge } from "./MitidBadge";
@@ -119,6 +120,7 @@ export function ProfileScreen({ id }: { id: number }) {
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
+  const contactsChanged = useContactsChanged();
   const navigation = useNavigation();
   const { me, openPath, dockSpace } = useShell();
   const query = useProfile(id);
@@ -259,7 +261,8 @@ export function ProfileScreen({ id }: { id: number }) {
     try {
       await write();
       toast(done);
-      await Promise.all([query.refetch(), qc.invalidateQueries({ queryKey: conversationsKey })]);
+      // A block ends a contact and its requests (D7): Kontakter and the pickers read again too.
+      await Promise.all([query.refetch(), qc.invalidateQueries({ queryKey: conversationsKey }), contactsChanged()]);
     } catch {
       toast(failed);
     }
