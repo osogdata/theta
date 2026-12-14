@@ -783,6 +783,8 @@ export interface UserSearchOptions {
   q?: string | undefined;
   /** Restrict to one group's ACTIVE members. The caller has already applied the content rule. */
   groupId?: number | undefined;
+  /** Leave out one group's ACTIVE members (OSO-2343). The caller has already applied the content rule. */
+  notInGroupId?: number | undefined;
   /**
    * Restrict to people the viewer may DM, not the viewer — `messagingVerdict`'s
    * rule (OSO-1576): those the viewer shares an active group with, and, once
@@ -935,6 +937,15 @@ export async function searchUsersPage(
       SELECT 1 FROM memberships m
       WHERE m.user_id = ${users.id}
         AND m.group_id = ${opts.groupId}
+        AND m.status = 'active'
+    )`);
+  }
+
+  if (opts.notInGroupId !== undefined) {
+    conditions.push(sql`NOT EXISTS (
+      SELECT 1 FROM memberships m
+      WHERE m.user_id = ${users.id}
+        AND m.group_id = ${opts.notInGroupId}
         AND m.status = 'active'
     )`);
   }
