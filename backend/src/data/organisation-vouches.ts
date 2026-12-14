@@ -1,4 +1,5 @@
 import { and, desc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { dmRefusedSql } from "../db/verified.ts";
 import { forgetSessionsOf } from "../auth/session-cache.ts";
 import { organisations, organisationVouchers, organisationVouches, users } from "../db/schema/index.ts";
 import type { DataContext } from "./context.ts";
@@ -17,8 +18,11 @@ import type { DataContext } from "./context.ts";
  * WHAT THE SESSION CACHE HOLDS. A live accepted vouch makes the account's
  * verification `'organisation'` (src/db/verified.ts), so accepting or removing
  * one, and closing or reopening its organisation, forgets the person's cached
- * sessions. What the vouch then allows (the groups the organisation runs) is
- * read from the database on every write, never cached.
+ * sessions. The organisation losing its OWN verification (its owner's MitID,
+ * a suspension, its two-step) is not seen by them until the cache's TTL runs
+ * out (5 s by default), as drizzle/0210 says of the organisation itself. What
+ * the vouch then allows (the groups the organisation runs) is read from the
+ * database on every write, never cached.
  */
 
 /* --- the scope: what a vouched-only account may write ----------------------- */
@@ -56,6 +60,26 @@ export async function scopeHas(ctx: DataContext, userId: number, groupId: number
   const rows = await ctx.tx.execute<{ v: boolean }>(
     sql`SELECT app_vouched_scope_has(${userId}::bigint, ${groupId}::bigint) AS v`,
   );
+  return [...rows][0]?.v === true;
+}
+
+/**
+ * A direct (non-group) conversation where `userId` and another seat may not
+ * write to each other (drizzle/0211): a vouch made after the conversation
+ * began does not open it again, either way.
+ */
+export async function dmApart(ctx: DataContext, conversationId: number, userId: number): Promise<boolean> {
+  const uid = sql`${userId}::bigint`;
+  const rows = await ctx.tx.execute<{ v: boolean }>(sql`
+    SELECT EXISTS (
+      SELECT 1
+        FROM conversations c
+        JOIN conversation_participants cp
+          ON cp.conversation_id = c.id AND cp.user_id IS NOT NULL AND cp.user_id <> ${uid}
+       WHERE c.id = ${conversationId}::bigint
+         AND c.group_id IS NULL
+         AND ${dmRefusedSql(uid, sql`cp.user_id`)}
+    ) AS v`);
   return [...rows][0]?.v === true;
 }
 
@@ -233,6 +257,15 @@ export async function insertVouch(
   return rows[0]!;
 }
 
+/**
+ * One role holder's invitations one at a time, until the transaction ends:
+ * the daily cap is a count and then an insert, and two at once would both
+ * count 49.
+ */
+export async function lockVoucherCap(ctx: DataContext, vouchedById: number): Promise<void> {
+  await ctx.tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('organisation_vouch_cap:' || ${vouchedById}::text, 0))`);
+}
+
 /** How many vouches `vouchedById` made since `since`: the daily cap. */
 export async function countVouchesSince(ctx: DataContext, vouchedById: number, since: Date): Promise<number> {
   const rows = await ctx.tx
@@ -350,15 +383,25 @@ export async function acceptVouch(ctx: DataContext, vouchId: number, userId: num
   return true;
 }
 
-/** Remove a vouch: an invitation no longer works, an accepted one stops counting. False when already removed. */
-export async function revokeVouch(ctx: DataContext, vouchId: number, revokedById: number): Promise<boolean> {
+/**
+ * Remove a vouch: an invitation no longer works, an accepted one stops
+ * counting. Null when already removed; else the person it was accepted by AS
+ * THE UPDATE FOUND IT (null for an invitation nobody took up). The caller
+ * acts on that, not on a row it read before: an acceptance that commits in
+ * between is what the update sees, after waiting for its lock.
+ */
+export async function revokeVouch(
+  ctx: DataContext,
+  vouchId: number,
+  revokedById: number,
+): Promise<{ userId: number | null } | null> {
   const rows = await ctx.tx
     .update(organisationVouches)
     .set({ revokedAt: new Date(), revokedById })
     .where(and(eq(organisationVouches.id, vouchId), isNull(organisationVouches.revokedAt)))
     .returning({ userId: organisationVouches.userId });
   for (const r of rows) if (r.userId != null) forgetSessionsOf(ctx.tx, r.userId);
-  return rows.length > 0;
+  return rows[0] ? { userId: rows[0].userId } : null;
 }
 
 /**
@@ -394,6 +437,8 @@ export async function vouchedByForUsers(
         isNull(organisationVouches.revokedAt),
         isNull(organisations.closedAt),
         isNull(users.deletedAt),
+        // As `app_organisation_vouched`: only an organisation that may write itself vouches.
+        sql`app_organisation_verified(${organisations.userId})`,
       ),
     )
     .orderBy(organisations.officialName);

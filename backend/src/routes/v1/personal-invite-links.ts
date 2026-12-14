@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { refuseVouchedOnly } from "../../modules/organisations/vouch-scope.ts";
 import { z } from "zod";
 import { hashToken } from "../../auth/tokens.ts";
 import { isKnownKeyId } from "../../crypto/keys.ts";
@@ -170,6 +171,8 @@ export async function personalInviteLinkRoutes(app: FastifyInstance): Promise<vo
     method: "PATCH",
     url: "/me/invite-links/:id",
     visibility: AUTHENTICATED,
+    // On an organisation's vouch: only turning notifications off or on, below (drizzle/0211).
+    vouched: "handler",
     summary: "Ret et link.",
     description:
       "Changes the fields it is given and leaves the rest: `label`, `message` " +
@@ -196,6 +199,8 @@ export async function personalInviteLinkRoutes(app: FastifyInstance): Promise<vo
       if (Object.keys(changes).length === 0) {
         throw new Problem("validationFailed", { message: t(documentMessages).nothingToChange });
       }
+      // A link from before a vouch may be quietened, not widened or reworded (drizzle/0211).
+      if (Object.keys(changes).some((k) => k !== "notifySignups")) refuseVouchedOnly(request);
       const link = await request.data(async (ctx) => {
         // The 404 before the 403 and the 422: a link that is not yours says nothing more.
         if (!(await personalInvitesRepo.findOwnLiveLink(ctx, viewer.id, request.params.id))) {
@@ -221,6 +226,8 @@ export async function personalInviteLinkRoutes(app: FastifyInstance): Promise<vo
     method: "DELETE",
     url: "/me/invite-links/:id",
     visibility: AUTHENTICATED,
+    // Taking a link back, whatever the account's verification (drizzle/0211).
+    vouched: "anywhere",
     summary: "Deaktivér linket.",
     description:
       "204. A STAMP, NOT A DELETE: the row is what the accounts it brought in " +

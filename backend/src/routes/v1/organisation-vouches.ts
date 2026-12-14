@@ -26,6 +26,7 @@ import { groupSummary } from "../../modules/groups/serialize.ts";
 import { buildOrganisationVouchEmail, sendEmailInTx } from "../../modules/mail/index.ts";
 import { appUrl } from "../../modules/mail/templates.ts";
 import { refuseReviewAccount } from "../../modules/users/review-account.ts";
+import { activateOrHoldLinkJoins } from "../../modules/verification/held.ts";
 import { userSummary } from "../../modules/users/serialize.ts";
 import { RegistrationSchema } from "../../schemas/auth.ts";
 import {
@@ -278,8 +279,13 @@ export async function organisationVouchRoutes(app: FastifyInstance): Promise<voi
     handler: async (request) =>
       ok(
         await request.data(async (ctx) => {
-          const organisation = await openOrganisation(ctx, request.params.id);
-          const { canVouch } = await requireManager(request, ctx, organisation);
+          // Staff read a closed organisation's page too (the audit); nobody acts on it.
+          const found = await organisationsRepo.findById(ctx, request.params.id);
+          const staff = canAdministerSite(requireUser(request));
+          if (!found || (found.closedAt && !staff)) throw new Problem("notFound");
+          const organisation = found;
+          const closed = organisation.closedAt != null;
+          const { canVouch } = closed ? { canVouch: false } : await requireManager(request, ctx, organisation);
           const groups = await organisationVouchesRepo.runGroups(ctx, organisation.id);
           const rows = await organisationVouchesRepo.listVouches(ctx, organisation.id, LIST_LIMIT);
           return {
@@ -287,7 +293,7 @@ export async function organisationVouchRoutes(app: FastifyInstance): Promise<voi
             groups: groups.map(groupSummary),
             vouchers: await serializeVouchers(ctx, organisation.id),
             vouches: await serializeVouches(ctx, organisation.id, rows),
-            can: { vouch: canVouch, manageVouchers: true },
+            can: { vouch: canVouch, manageVouchers: !closed },
           };
         }),
       ),
@@ -403,6 +409,7 @@ export async function organisationVouchRoutes(app: FastifyInstance): Promise<voi
           if (groupIds.some((id) => !run.has(id))) {
             throw new Problem("validationFailed", { message: t(messages).vouchGroupNotRun });
           }
+          await organisationVouchesRepo.lockVoucherCap(ctx, voucher.id);
           const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
           if ((await organisationVouchesRepo.countVouchesSince(ctx, voucher.id, since)) >= DAILY_CAP) {
             throw new Problem("rateLimited", { message: t(messages).vouchDailyCap(DAILY_CAP) });
@@ -497,8 +504,10 @@ export async function organisationVouchRoutes(app: FastifyInstance): Promise<voi
         if (!organisation) throw new Problem("notFound");
         const actor = await requireVoucher(request, ctx, organisation.id, { staffToo: true });
         const row = await organisationVouchesRepo.findVouch(ctx, organisation.id, request.params.vouchId);
-        if (!row || !(await organisationVouchesRepo.revokeVouch(ctx, row.id, actor.id))) throw new Problem("notFound");
-        if (row.userId != null) await organisationVouchesRepo.leaveOrganisationGroups(ctx, row.id);
+        const revoked = row ? await organisationVouchesRepo.revokeVouch(ctx, row.id, actor.id) : null;
+        if (!row || !revoked) throw new Problem("notFound");
+        // Who the UPDATE found, not the read above: an acceptance may have committed in between.
+        if (revoked.userId != null) await organisationVouchesRepo.leaveOrganisationGroups(ctx, row.id);
       });
     },
   });
@@ -600,23 +609,46 @@ export async function organisationVouchRoutes(app: FastifyInstance): Promise<voi
 
       const created = await request.data(async (ctx) => {
         const vouch = await liveVouch(ctx, request.params.token);
-        if (await authRepo.findUserByEmail(ctx, vouch.email)) {
+        const existing = await authRepo.findUserByEmail(ctx, vouch.email);
+        if (existing && (existing.active || (await organisationsRepo.isOrganisationAccount(ctx, existing.id)))) {
           throw new Problem("conflict", { message: t(authMessages).emailTaken });
         }
-        const user = await authRepo.createUser(ctx, {
-          firstName,
-          lastName,
-          email: vouch.email,
-          passwordHash: hash,
-          active: true,
-        });
-        await authRepo.ensureProfile(ctx, user.id);
+        let user: { id: number };
+        if (existing) {
+          /**
+           * A NEVER-ACTIVATED ACCOUNT on the address (an open link's or an
+           * event sign-up's, whose mail was never answered) is this signup,
+           * half finished: the invitation's mail proved the address, as an
+           * activation link does, so it is activated here as
+           * `POST /registrations/activate` would. The password only when it
+           * has none; the name only when it has none. Before the vouch, so
+           * what its own signup left waiting is kept or joined by the
+           * ordinary rule, not by the vouch.
+           */
+          user = { id: existing.id };
+          if (!(await authRepo.hasPassword(ctx, existing.id))) await authRepo.setPassword(ctx, existing.id, hash);
+          await authRepo.activateUser(ctx, existing.id);
+          await authRepo.ensureProfile(ctx, existing.id);
+          await authRepo.claimEmailInvites(ctx, existing.id);
+          await activateOrHoldLinkJoins(ctx, existing.id, { parents: true });
+          await authRepo.setUserNameIfUnnamed(ctx, existing.id, { firstName, lastName });
+        } else {
+          user = await authRepo.createUser(ctx, {
+            firstName,
+            lastName,
+            email: vouch.email,
+            passwordHash: hash,
+            active: true,
+          });
+          await authRepo.ensureProfile(ctx, user.id);
+        }
         if (!(await acceptAndJoin(ctx, vouch, user.id))) throw new Problem("gone", { message: t(messages).vouchSpent });
         const started = await startSession(ctx, reply, request, user.id);
+        const named = await usersRepo.findUserById(ctx, user.id);
         return {
           user: userSummary({
             id: user.id,
-            name: `${firstName} ${lastName}`,
+            name: named?.name ?? `${firstName} ${lastName}`,
             avatarUploadId: null,
             isBot: false,
             nameVerified: false,

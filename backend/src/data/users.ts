@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
-import { thetaVerifiedAtOf, USERS_ID, verificationMethodOf as verificationMethodOfSql, type VerificationMethod } from "../db/verified.ts";
+import { dmRefusedSql, thetaVerifiedAtOf, USERS_ID, verificationMethodOf as verificationMethodOfSql, vouchedOnlySql, type VerificationMethod } from "../db/verified.ts";
 import { forgetSessionsOf } from "../auth/session-cache.ts";
 import { ancestorIds } from "../db/tree.ts";
 import type { PgColumn } from "drizzle-orm/pg-core";
@@ -570,7 +570,7 @@ export async function messagingFactsFor(
       reviewAccount: users.reviewAccount,
       dmStrangersRevoked: users.dmStrangersRevoked,
       dmSharedGroupsOnly: userProfiles.dmSharedGroupsOnly,
-      vouchedApart: sql<boolean>`app_vouched_dm_refused(${viewerId}::bigint, ${users.id})`,
+      vouchedApart: dmRefusedSql(sql`${viewerId}::bigint`, sql`${users.id}`),
     })
     .from(users)
     .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
@@ -829,8 +829,8 @@ export function writableStranger(ctx: DataContext, userIdColumn: PgColumn | SQL)
     NOT ${users.isBot}
     AND NOT ${users.isOrganisation}
     AND NOT ${users.reviewAccount}
-    AND NOT app_vouched_only(${userIdColumn})
-    AND NOT app_vouched_only(${viewer}::bigint)
+    AND NOT ${vouchedOnlySql(sql`${userIdColumn}`)}
+    AND NOT (SELECT app_vouched_only(${viewer}::bigint))
     AND NOT EXISTS (
       SELECT 1 FROM users msg_viewer
        WHERE msg_viewer.id = ${viewer}
@@ -931,7 +931,7 @@ export async function searchUsersPage(
     // Organisations take part in no direct conversation, either side (drizzle/0210).
     conditions.push(sql`NOT ${users.isOrganisation}`);
     // An organisation's vouch: only people in a group it runs, either side (drizzle/0211).
-    conditions.push(sql`NOT app_vouched_dm_refused(${viewer}::bigint, ${users.id})`);
+    conditions.push(sql`NOT ${dmRefusedSql(sql`${viewer}::bigint`, sql`${users.id}`)}`);
     conditions.push(
       opts.includeSelf
         // Yourself whether or not you are in any group: the rule protects a

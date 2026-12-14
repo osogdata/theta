@@ -97,6 +97,9 @@ AS $$
        AND v.accepted_at IS NOT NULL
        AND v.revoked_at IS NULL
        AND o.closed_at IS NULL
+       -- The organisation itself may write (drizzle/0210): owner verified, two-step on.
+       -- Otherwise the vouch reaches no group, and must not read as verified either.
+       AND app_organisation_verified(o.user_id)
   )
 $$;--> statement-breakpoint
 
@@ -245,6 +248,7 @@ DECLARE
   v organisation_vouches%ROWTYPE;
   org_user bigint;
   n integer;
+  d integer;
 BEGIN
   SELECT * INTO v FROM organisation_vouches WHERE id = p_vouch_id;
   IF NOT FOUND OR v.revoked_at IS NULL OR v.user_id IS NULL THEN
@@ -263,6 +267,19 @@ BEGIN
      OR EXISTS (SELECT 1 FROM theta_verifications tv WHERE tv.user_id = v.user_id AND tv.revoked_at IS NULL) THEN
     RETURN 0;
   END IF;
+  -- As `leaveGroup` (src/modules/groups/leave.ts): a SUSPENDED member's row
+  -- becomes a ban until the suspension would have ended, so a new vouch is
+  -- no way round it; every other row goes.
+  UPDATE memberships m
+     SET status = 'banned', banned_until = m.suspended_until, ban_reason = m.suspension_reason
+   WHERE m.user_id = v.user_id
+     AND m.status = 'active'
+     AND m.suspended_until IS NOT NULL
+     AND EXISTS (SELECT 1 FROM memberships om
+                  WHERE om.group_id = m.group_id AND om.user_id = org_user
+                    AND om.status = 'active' AND om.role = 'admin')
+     AND NOT app_vouched_scope_has(v.user_id, m.group_id);
+  GET DIAGNOSTICS n = ROW_COUNT;
   DELETE FROM memberships m
    WHERE m.user_id = v.user_id
      AND m.status IN ('active', 'pending', 'invited')
@@ -270,8 +287,8 @@ BEGIN
                   WHERE om.group_id = m.group_id AND om.user_id = org_user
                     AND om.status = 'active' AND om.role = 'admin')
      AND NOT app_vouched_scope_has(v.user_id, m.group_id);
-  GET DIAGNOSTICS n = ROW_COUNT;
-  RETURN n;
+  GET DIAGNOSTICS d = ROW_COUNT;
+  RETURN n + d;
 END
 $$;--> statement-breakpoint
 
@@ -375,6 +392,15 @@ AS $$
 BEGIN
   IF NEW.user_id IS NULL
      OR NOT EXISTS (SELECT 1 FROM conversations c WHERE c.id = NEW.conversation_id AND c.group_id IS NULL) THEN
+    RETURN NEW;
+  END IF;
+  -- Nobody in it, the new seat included, has a live vouch (nearly always):
+  -- one indexed look, not a scope question per seat for every seat added.
+  IF NOT EXISTS (SELECT 1 FROM organisation_vouches ov
+                  WHERE ov.accepted_at IS NOT NULL AND ov.revoked_at IS NULL
+                    AND (ov.user_id = NEW.user_id
+                         OR ov.user_id IN (SELECT cp.user_id FROM conversation_participants cp
+                                            WHERE cp.conversation_id = NEW.conversation_id))) THEN
     RETURN NEW;
   END IF;
   IF EXISTS (SELECT 1 FROM conversation_participants cp

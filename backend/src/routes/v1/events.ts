@@ -596,6 +596,8 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
               throw new Problem("forbidden", { message: t(eventMessages).cannotChangeGroups });
             }
             groupIds = await assertGroupsWritable(ctx, asked);
+            // Vouched for by an organisation: only into the groups it runs (drizzle/0211).
+            await refuseOutsideVouchScope(request, ctx, "group", groupIds);
           }
         }
 

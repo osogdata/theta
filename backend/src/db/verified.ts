@@ -45,7 +45,8 @@ export function thetaVerifiedAtOf(userId: SQL): SQL<Date | null> {
  * `isOrganisation` and the profile's `organisation`, not a method.
  *
  * VOUCHED FOR BY AN ORGANISATION (drizzle/0211, OSO-2344): a live accepted
- * vouch from an organisation that is not closed is `"organisation"`, last, so
+ * vouch from an organisation that is open and verified itself
+ * (`app_organisation_verified`) is `"organisation"`, last, so
  * MitID and Theta win when present. It counts ONLY inside the groups a
  * vouching organisation runs: the write gate (`vouched` on `defineRoute`) and
  * drizzle/0211's triggers keep it there. The wire shows it as verified with no
@@ -61,4 +62,28 @@ export function verificationMethodOf(userId: SQL): SQL<VerificationMethod | null
     WHEN app_organisation_verified(${userId}) THEN 'bot'
     WHEN app_organisation_vouched(${userId}) THEN 'organisation'
     ELSE NULL END)`;
+}
+
+/**
+ * CHEAP SQL FOR THE PER-ROW QUESTIONS (OSO-2344 review). The scope functions
+ * set a search path, so Postgres never inlines them: called once per
+ * candidate row of a people search they cost a function call each. Nearly
+ * nobody has a vouch, so each row first asks the indexed table whether the
+ * person has a live accepted one, and only then calls the function. `CASE`
+ * because it fixes the order (a plain `AND` may be reordered).
+ */
+export function hasLiveVouchSql(userId: SQL): SQL<boolean> {
+  return sql<boolean>`EXISTS (SELECT 1 FROM organisation_vouches ov
+                               WHERE ov.user_id = ${userId} AND ov.accepted_at IS NOT NULL AND ov.revoked_at IS NULL)`;
+}
+
+/** `app_vouched_only(user)`, asked only of somebody with a vouch. */
+export function vouchedOnlySql(userId: SQL): SQL<boolean> {
+  return sql<boolean>`(CASE WHEN ${hasLiveVouchSql(userId)} THEN app_vouched_only(${userId}) ELSE false END)`;
+}
+
+/** `app_vouched_dm_refused(a, b)`, asked only when one of the two has a vouch. */
+export function dmRefusedSql(a: SQL, b: SQL): SQL<boolean> {
+  return sql<boolean>`(CASE WHEN ${hasLiveVouchSql(a)} OR ${hasLiveVouchSql(b)}
+                            THEN app_vouched_dm_refused(${a}, ${b}) ELSE false END)`;
 }

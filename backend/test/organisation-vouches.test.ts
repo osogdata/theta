@@ -4,6 +4,8 @@ import { resetAuthRateLimits } from "../src/auth/rate-limit.ts";
 import { clearSessionCache } from "../src/auth/session-cache.ts";
 import { resetConfig } from "../src/config.ts";
 import { buildServer } from "../src/server.ts";
+import { hashToken, mintToken } from "../src/auth/tokens.ts";
+import { createInvite } from "./auth-helpers.ts";
 import { admin, closeFactories, createGroup, createMembership, createPost, createUser, uniq } from "./factories.ts";
 import { api, signIn } from "./groups-factories.ts";
 import { installMailOutbox, restoreMailOutbox, type MailOutbox } from "./mail-helpers.ts";
@@ -459,6 +461,209 @@ describe("removal and closing", () => {
   });
 });
 
+describe("review round 1 (OSO-2344)", () => {
+  /** Signed up through the invitation, then made admin of the organisation's first group. */
+  async function vouchedAdmin(org: Awaited<ReturnType<typeof organisation>>) {
+    const { token } = await invite(org, `${uniq("bo")}@example.test`);
+    const bo = await signUp(token);
+    await admin`UPDATE memberships SET role = 'admin' WHERE user_id = ${bo.id} AND group_id = ${org.groups[0]!.id}`;
+    return bo;
+  }
+
+  /**
+   * An account that had a life before its vouch: unverified, already a member
+   * (admin) of a group the organisation does not run, then vouched for.
+   */
+  async function vouchedWithHistory(org: Awaited<ReturnType<typeof organisation>>) {
+    const email = `${uniq("bo")}@example.test`;
+    const bo = await person({ email });
+    const elsewhere = await createGroup({ privacyLevel: "public_group" });
+    await createMembership(bo.id, elsewhere.id, { role: "admin" });
+    const { token } = await invite(org, email);
+    const accepted = await call("POST", `/organisation-vouches/token/${token}/accept`, bo.cookie);
+    expect(accepted.statusCode, accepted.body).toBe(200);
+    clearSessionCache();
+    return { bo, elsewhere };
+  }
+
+  const refusedOutOfScope = (res: Res) => {
+    expect(res.statusCode, res.body).toBe(403);
+    expect(code(res)).toBe("organisationScopeOnly");
+  };
+
+  it("1. an event is not moved into a group the organisation does not run", async () => {
+    const org = await organisation();
+    const { bo, elsewhere } = await vouchedWithHistory(org);
+    const made = await call("POST", "/events", bo.cookie, {
+      title: "Loppemarked",
+      startsAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      groupIds: [org.groups[0]!.id],
+    });
+    expect(made.statusCode, made.body).toBe(201);
+    const id = dataOf<{ id: number }>(made).id;
+    refusedOutOfScope(await call("PATCH", `/events/${id}`, bo.cookie, { groupIds: [org.groups[0]!.id, elsewhere.id] }));
+  });
+
+  it("2. a broadcast reaches only sub-groups the organisation runs", async () => {
+    const org = await organisation();
+    const bo = await vouchedAdmin(org);
+    const run = await createGroup({ privacyLevel: "public_group", parentId: org.groups[0]!.id });
+    await createMembership(org.accountId, run.id, { role: "admin" });
+    const notRun = await createGroup({ privacyLevel: "public_group", parentId: org.groups[0]!.id });
+    const broadcast = (targetGroupIds: number[]) =>
+      call("POST", `/groups/${org.groups[0]!.id}/broadcasts`, bo.cookie, { bodyMarkdown: "Til alle", targetGroupIds });
+    refusedOutOfScope(await broadcast([run.id, notRun.id]));
+    expect((await broadcast([run.id])).statusCode).toBe(202);
+  });
+
+  it("3. a removal racing an acceptance still takes the person out of the groups", async () => {
+    const org = await organisation();
+    const email = `${uniq("bo")}@example.test`;
+    const bo = await person({ email });
+    const { vouch } = await invite(org, email);
+    let removal: Promise<Res> | undefined;
+    // The acceptance holds the row while the removal reads it as still an invitation.
+    await admin.begin(async (tx) => {
+      await tx`UPDATE organisation_vouches SET user_id = ${bo.id}, accepted_at = now() WHERE id = ${vouch.id}`;
+      await tx`INSERT INTO memberships (user_id, group_id, status, role) VALUES (${bo.id}, ${org.groups[0]!.id}, 'active', 'member')`;
+      removal = call("DELETE", `/organisations/${org.id}/vouches/${vouch.id}`, org.voucher.cookie);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    });
+    expect((await removal!).statusCode).toBe(204);
+    expect(await isMember(bo.id, org.groups[0]!.id)).toBe(false);
+  });
+
+  it("4. an address with a never-activated account signs up through the invitation", async () => {
+    const org = await organisation();
+    const email = `${uniq("halv")}@example.test`;
+    const half = await createUser({ email, active: false, name: null });
+    const { token } = await invite(org, email);
+    expect(dataOf<{ isExistingUser: boolean }>(await call("GET", `/organisation-vouches/token/${token}`)).isExistingUser).toBe(false);
+    const bo = await signUp(token);
+    expect(bo.id).toBe(half.id);
+    const [row] = await admin<{ active: boolean; has_password: boolean }[]>`
+      SELECT active, password_hash IS NOT NULL AS has_password FROM users WHERE id = ${half.id}`;
+    expect(row).toEqual({ active: true, has_password: true });
+    expect(await isMember(bo.id, org.groups[0]!.id)).toBe(true);
+  });
+
+  it("5. a vouch counts only while the organisation itself is verified", async () => {
+    const org = await organisation();
+    const { token } = await invite(org, `${uniq("bo")}@example.test`);
+    const bo = await signUp(token);
+    await admin`DELETE FROM two_step_factors WHERE user_id = ${org.accountId}`;
+    clearSessionCache();
+    const me = dataOf<{ verification: { isVerified: boolean }; vouchedBy: unknown[] }>(await call("GET", "/me", bo.cookie));
+    expect(me.verification.isVerified).toBe(false);
+    expect(me.vouchedBy).toEqual([]);
+    const res = await call("POST", `/groups/${org.groups[0]!.id}/posts`, bo.cookie, { bodyMarkdown: "hej" });
+    expect(code(res)).toBe("identityVerificationRequired");
+  });
+
+  it("6. a direct conversation from before the vouch is closed both ways", async () => {
+    const org = await organisation();
+    const email = `${uniq("bo")}@example.test`;
+    const bo = await person({ email });
+    const stranger = await person({ verified: true });
+    const [conv] = await admin<{ id: string }[]>`INSERT INTO conversations (created_by_id) VALUES (${stranger.id}) RETURNING id`;
+    await admin`
+      INSERT INTO conversation_participants (conversation_id, user_id, state)
+      VALUES (${conv!.id}, ${stranger.id}, 'accepted'), (${conv!.id}, ${bo.id}, 'accepted')`;
+    const { token } = await invite(org, email);
+    expect((await call("POST", `/organisation-vouches/token/${token}/accept`, bo.cookie)).statusCode).toBe(200);
+    clearSessionCache();
+    const hi = { bodyMarkdown: "hej" };
+    expect((await call("POST", `/conversations/${conv!.id}/messages`, stranger.cookie, hi)).statusCode).toBe(403);
+    expect((await call("POST", `/conversations/${conv!.id}/messages`, bo.cookie, hi)).statusCode).toBe(403);
+  });
+
+  it("7. a personal invite link from before the vouch is quietened or taken back, not changed", async () => {
+    const org = await organisation();
+    const { token } = await invite(org, `${uniq("bo")}@example.test`);
+    const bo = await signUp(token);
+    const [link] = await admin<{ id: string }[]>`
+      INSERT INTO personal_invite_links (created_by_id, token_hash) VALUES (${bo.id}, ${uniq("plink")}) RETURNING id`;
+    expect((await call("PATCH", `/me/invite-links/${link!.id}`, bo.cookie, { label: "til mor" })).statusCode).toBe(403);
+    const quiet = await call("PATCH", `/me/invite-links/${link!.id}`, bo.cookie, { notifySignups: false });
+    expect(quiet.statusCode, quiet.body).toBe(200);
+    const gone = await call("DELETE", `/me/invite-links/${link!.id}`, bo.cookie);
+    expect(gone.statusCode, gone.body).toBe(204);
+  });
+
+  it("9a. a suspended member's row becomes a ban when the vouch is removed", async () => {
+    const org = await organisation();
+    const { vouch, token } = await invite(org, `${uniq("bo")}@example.test`);
+    const bo = await signUp(token);
+    await admin`
+      UPDATE memberships SET suspended_until = now() + interval '7 days', suspension_reason = 'spam'
+       WHERE user_id = ${bo.id} AND group_id = ${org.groups[0]!.id}`;
+    expect((await call("DELETE", `/organisations/${org.id}/vouches/${vouch.id}`, org.voucher.cookie)).statusCode).toBe(204);
+    const [row] = await admin<{ status: string; ban_reason: string | null; banned: boolean }[]>`
+      SELECT status, ban_reason, banned_until IS NOT NULL AS banned FROM memberships
+       WHERE user_id = ${bo.id} AND group_id = ${org.groups[0]!.id}`;
+    expect(row).toEqual({ status: "banned", ban_reason: "spam", banned: true });
+  });
+
+  it("9b. the daily cap holds for two invitations at once", async () => {
+    const org = await organisation();
+    await admin`
+      INSERT INTO organisation_vouches (organisation_id, email, vouched_name, adult_confirmed_at, vouched_by_id, group_ids, token_hash, expires_at)
+      SELECT ${org.id}, 'y' || n || '@example.test', 'Y', now(), ${org.voucher.id}, ARRAY[${org.groups[0]!.id}]::bigint[], ${uniq("h")} || n, now() + interval '30 days'
+        FROM generate_series(1, 46) n`;
+    const send = () =>
+      call("POST", `/organisations/${org.id}/vouches`, org.voucher.cookie, {
+        name: "Bo Borger",
+        email: `${uniq("bo")}@example.test`,
+        groupIds: [org.groups[0]!.id],
+        adult: true,
+      });
+    // Eight at once with room for four: each counts after the one before it has written.
+    const statuses = (await Promise.all(Array.from({ length: 8 }, send))).map((r) => r.statusCode).sort();
+    expect(statuses).toEqual([201, 201, 201, 201, 429, 429, 429, 429]);
+  });
+
+  it("9c. staff read a closed organisation's page; its holders do not", async () => {
+    const org = await organisation();
+    const staff = await person({ admin: true, verified: true });
+    expect((await call("PATCH", `/admin/organisations/${org.id}`, staff.cookie, { closed: true })).statusCode).toBe(200);
+    const page = await call("GET", `/organisations/${org.id}/vouching`, staff.cookie);
+    expect(page.statusCode, page.body).toBe(200);
+    expect(dataOf<{ can: { vouch: boolean; manageVouchers: boolean } }>(page).can).toEqual({ vouch: false, manageVouchers: false });
+    expect((await call("GET", `/organisations/${org.id}/vouching`, org.voucher.cookie)).statusCode).toBe(404);
+  });
+
+  it("the token joins refuse a group the organisation does not run", async () => {
+    const org = await organisation();
+    const bo = await vouchedAdmin(org);
+    const owner = await person({ verified: true });
+    const elsewhere = await createGroup({ privacyLevel: "public_group" });
+    await createMembership(owner.id, elsewhere.id, { role: "admin" });
+
+    const linkToken = mintToken();
+    await admin`INSERT INTO group_invite_links (group_id, token_hash, created_by_id) VALUES (${elsewhere.id}, ${hashToken(linkToken)}, ${owner.id})`;
+    refusedOutOfScope(await call("POST", `/invite-links/token/${linkToken}/join`, bo.cookie));
+
+    const [row] = await admin<{ email: string }[]>`SELECT email FROM users WHERE id = ${bo.id}`;
+    const emailed = await createInvite({ groupId: elsewhere.id, invitedById: owner.id, email: row!.email, userId: bo.id });
+    refusedOutOfScope(await call("POST", `/invites/token/${emailed.token}/accept`, bo.cookie));
+    expect(await isMember(bo.id, elsewhere.id)).toBe(false);
+  });
+
+  it("a moderator's delete reaches only the organisation's groups", async () => {
+    const org = await organisation();
+    const { bo, elsewhere } = await vouchedWithHistory(org);
+    const other = await person({ verified: true });
+    await createMembership(other.id, elsewhere.id);
+    const theirs = await createPost({ groupId: elsewhere.id, authorId: other.id, bodyRaw: "hej" });
+    refusedOutOfScope(await call("DELETE", `/posts/${theirs}`, bo.cookie));
+
+    await admin`UPDATE memberships SET role = 'admin' WHERE user_id = ${bo.id} AND group_id = ${org.groups[0]!.id}`;
+    await createMembership(other.id, org.groups[0]!.id);
+    const inside = await createPost({ groupId: org.groups[0]!.id, authorId: other.id, bodyRaw: "hej" });
+    expect((await call("DELETE", `/posts/${inside}`, bo.cookie)).statusCode).toBeLessThan(300);
+  });
+});
+
 describe("every write route has a rule for a vouched-only account", () => {
   /** Confined by the handler: the group is in a token or the body. */
   const HANDLER = [
@@ -466,6 +671,7 @@ describe("every write route has a rule for a vouched-only account", () => {
     "POST /api/v1/events",
     "POST /api/v1/invite-links/token/:token/join",
     "POST /api/v1/invites/token/:token/accept",
+    "PATCH /api/v1/me/invite-links/:id",
   ];
   /** Never on a vouch alone. */
   const REFUSED = [
@@ -477,6 +683,7 @@ describe("every write route has a rule for a vouched-only account", () => {
   ];
   /** Gated writes open to a vouched-only account wherever (their own state). */
   const GATED_ANYWHERE = [
+    "DELETE /api/v1/me/invite-links/:id",
     "POST /api/v1/me/two-step/offer/dismiss",
     "POST /api/v1/me/verification/complete-held",
     "POST /api/v1/uploads/video",
