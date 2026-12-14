@@ -272,6 +272,29 @@ describe("ConversationRow preview sender (OSO-1059)", () => {
     expect(screen.getByText("Du: Hej alle")).toBeDefined();
   });
 
+  /** drizzle/0214: a reaction newer than the last message is the line, named in a 1:1 too. */
+  it("a reaction reads Mette: ❤️ → the message it is on", () => {
+    const reaction = (over: Partial<NonNullable<Conversation["lastReaction"]>>) =>
+      ({
+        emoji: "❤️",
+        isMine: false,
+        author: { id: 9, name: "Mette Roer" },
+        excerpt: "Eye of Sauron",
+        attachmentKind: null,
+        ...over,
+      }) as NonNullable<Conversation["lastReaction"]>;
+    const { unmount } = render(
+      <ConversationRow conversation={conversation({ lastMessage: last({ isMine: true }), lastReaction: reaction({}) })} />,
+    );
+    expect(screen.getByText("Mette: ❤️ → Eye of Sauron")).toBeDefined();
+    unmount();
+    const mine = render(<ConversationRow conversation={conversation({ lastMessage: last({}), lastReaction: reaction({ isMine: true }) })} />);
+    expect(screen.getByText("Du: ❤️ → Eye of Sauron")).toBeDefined();
+    mine.unmount();
+    render(<ConversationRow conversation={conversation({ lastMessage: last({}), lastReaction: reaction({ excerpt: "" }) })} />);
+    expect(screen.getByText("Mette: ❤️")).toBeDefined();
+  });
+
   it("a 1:1 shows only the text", () => {
     render(<ConversationRow conversation={conversation({ lastMessage: last({}) })} />);
     expect(screen.getByText("Hej alle")).toBeDefined();

@@ -215,11 +215,13 @@ export default defineMessages({
     dmPushOnlyYou: "Kun dig",
     dmPushUnknown: "Ukendt",
     dmPushNoText: "Sendte en besked",
-    dmPushReaction: (emoji: string, quote: string | null) =>
-      quote ? `Reagerede med ${emoji} på «${quote}»` : `Reagerede med ${emoji} på din besked`,
+    /**
+     * A reaction whose message cannot be quoted (an old row, no key). With a
+     * quote the line is "❤️ → Vi ses…", in every language (`dm-push.ts`).
+     */
+    dmPushReaction: (emoji: string) => `Reagerede med ${emoji} på din besked`,
     /** A group chat's reaction, headed by the chat alone (OSO-1177): who reacted goes in the line. */
-    dmPushReactionBy: (actor: string, emoji: string, quote: string | null) =>
-      quote ? `${actor} reagerede med ${emoji} på «${quote}»` : `${actor} reagerede med ${emoji} på din besked`,
+    dmPushReactionBy: (actor: string, emoji: string) => `${actor} reagerede med ${emoji} på din besked`,
     dmPushAdded: (actor: string) => `${actor} tilføjede dig til samtalen`,
     /** The same, under a face that already names them (the push's `comm.text`). */
     dmPushAddedYou: "Tilføjede dig til samtalen",
@@ -386,10 +388,8 @@ export default defineMessages({
     dmPushOnlyYou: "Only you",
     dmPushUnknown: "Unknown",
     dmPushNoText: "Sent a message",
-    dmPushReaction: (emoji, quote) =>
-      quote ? `Reacted ${emoji} to “${quote}”` : `Reacted ${emoji} to your message`,
-    dmPushReactionBy: (actor, emoji, quote) =>
-      quote ? `${actor} reacted ${emoji} to “${quote}”` : `${actor} reacted ${emoji} to your message`,
+    dmPushReaction: (emoji) => `Reacted ${emoji} to your message`,
+    dmPushReactionBy: (actor, emoji) => `${actor} reacted ${emoji} to your message`,
     dmPushAdded: (actor) => `${actor} added you to the conversation`,
     dmPushAddedYou: "Added you to the conversation",
     dmPushRequest: "Wants to message you",
@@ -590,14 +590,8 @@ export default defineMessages({
     dmPushOnlyYou: "Illit kisivit",
     dmPushUnknown: "Ilisimaneqanngitsoq",
     dmPushNoText: "Oqariartuummik nassiussivoq",
-    dmPushReaction: (emoji, quote) =>
-      quote
-        ? `${klTitle(quote, "-mi", "-imi")} ${emoji}-mik atuilluni qisuariarpoq`
-        : `Oqariartuutit ${emoji} atorlugu qisuariarfigaa`,
-    dmPushReactionBy: (actor, emoji, quote) =>
-      quote
-        ? `${klTitle(quote, "-mi", "-imi")} ${emoji} atorlugu ${actor} qisuariarpoq`
-        : `${actor} oqariartuutinnut ${emoji} atorlugu qisuariarpoq`,
+    dmPushReaction: (emoji) => `Oqariartuutit ${emoji} atorlugu qisuariarfigaa`,
+    dmPushReactionBy: (actor, emoji) => `${actor} oqariartuutinnut ${emoji} atorlugu qisuariarpoq`,
     dmPushAdded: (actor) => `${actor} ilinnik oqaloqatigiinnermut ilanngussivoq`,
     dmPushAddedYou: "Oqaloqatigiinnermut ilannguppaatit.",
     dmPushRequest: "Allaffigerusuppaatit",

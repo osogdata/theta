@@ -4113,6 +4113,18 @@ export interface LastMessageV1Row {
   } | null;
 }
 
+/** The inbox line's reaction: who, with what, on which message (drizzle/0214). */
+export interface LastReactionV1Row {
+  /** A custom emoji's shortcode as is: the line is text, not the pill's image. */
+  emoji: string;
+  createdAt: Date;
+  reactor: UserRef;
+  messageId: number;
+  /** The reacted message's body, opened. */
+  bodyHtml: string | null;
+  attachmentKind: MessageAttachmentRow["kind"] | null;
+}
+
 /**
  * OSO-1105: when this is a group's own chat and the viewer is suspended in
  * that group, until when; otherwise null. The send route's gate — one probe,
@@ -4161,6 +4173,8 @@ export interface ConversationV1View {
   viewer: ViewerSeat;
   unreadCount: number;
   lastMessage: LastMessageV1Row | null;
+  /** The newest reaction, when it is newer than `lastMessage` (drizzle/0214). */
+  lastReaction: LastReactionV1Row | null;
   sharedGroups: TenuredGroup[];
   /** Who the stranger is, on a 1:1 REQUEST with no shared group (OSO-1341); `null` otherwise. */
   senderContext: SenderContext | null;
@@ -4485,6 +4499,43 @@ export async function conversationViewsV1(
       ),
     );
 
+  /**
+   * THE NEWEST REACTION, for the inbox line (drizzle/0214). Read by the
+   * conversation's own pointer, so it costs one row per conversation however
+   * long the thread. A reaction on a deleted message says nothing.
+   */
+  const reactionRows = await ctx.tx
+    .select({
+      conversationId: conversations.id,
+      emoji: messageReactions.emoji,
+      createdAt: messageReactions.createdAt,
+      reactorId: users.id,
+      name: users.name,
+      avatarUploadId: users.avatarUploadId,
+      isBot: users.isBot,
+      nameVerified: users.nameVerified,
+      messageId: messages.id,
+      bodyHtml: messages.bodyHtml,
+      attachmentKind: sql<MessageAttachmentRow["kind"] | null>`(
+        SELECT ma.kind FROM message_attachments ma
+        JOIN uploads u ON u.id = ma.upload_id
+        WHERE ma.message_id = ${messages.id}
+          AND (u.status = 'ready' OR ${messages.authorId} = ${viewer})
+        ORDER BY ma.position LIMIT 1
+      )`,
+    })
+    .from(conversations)
+    .innerJoin(messageReactions, eq(messageReactions.id, conversations.lastReactionId))
+    .innerJoin(messages, eq(messages.id, messageReactions.messageId))
+    .innerJoin(users, eq(users.id, messageReactions.userId))
+    .where(
+      and(
+        inArray(conversations.id, visibleIds),
+        isNull(messages.deletedAt),
+        visible(messages.conversationId),
+      ),
+    );
+
   // Left seats are read in the same query and split off here, so `seats` —
   // and everything derived from it — still means "still seated".
   const seatsByConversation = new Map<number, SeatView[]>();
@@ -4547,6 +4598,7 @@ export async function conversationViewsV1(
   const senderContexts = await senderContextsFor(ctx, [...new Set(strangerSenders.values())]);
 
   const lastByConversation = new Map(lastRows.map((r) => [r.conversationId, r]));
+  const reactionByConversation = new Map(reactionRows.map((r) => [r.conversationId, r]));
   const lastCards = await lastPostCards(
     ctx,
     lastRows.flatMap((r) => (r.postId != null ? [r.postId] : [])),
@@ -4558,6 +4610,10 @@ export async function conversationViewsV1(
   for (const shell of shells) {
     const seats = seatsByConversation.get(shell.id) ?? [];
     const last = lastByConversation.get(shell.id) ?? null;
+    // Only while it is the newest thing here: a message after it is the line.
+    const reaction = reactionByConversation.get(shell.id);
+    const newestReaction =
+      reaction && (!last || reaction.createdAt > last.createdAt) ? reaction : null;
     byId.set(shell.id, {
       id: shell.id,
       name: openName(keys.get(shell.id), shell.id, shell.name),
@@ -4642,6 +4698,26 @@ export async function conversationViewsV1(
                       last.sharedById == null ? null : displayName({ id: last.sharedById, name: last.sharerName }),
                   }
                 : null,
+          }
+        : null,
+      lastReaction: newestReaction
+        ? {
+            emoji: newestReaction.emoji,
+            createdAt: newestReaction.createdAt,
+            reactor: {
+              id: newestReaction.reactorId,
+              name: newestReaction.name,
+              avatarUploadId: newestReaction.avatarUploadId,
+              isBot: newestReaction.isBot ?? false,
+              nameVerified: newestReaction.nameVerified ?? false,
+            },
+            messageId: newestReaction.messageId,
+            bodyHtml: openNullable(
+              keys.get(shell.id),
+              messageRef(newestReaction.messageId, shell.id, "body_html"),
+              newestReaction.bodyHtml,
+            ),
+            attachmentKind: newestReaction.attachmentKind,
           }
         : null,
       sharedGroups: sharedGroups.get(shell.id) ?? [],
@@ -5048,6 +5124,17 @@ export async function setMessageReaction(
 
   if (inserted.length === 0) return { added: false };
 
+  // The inbox line (drizzle/0214): "Mette: ❤️ → …" until something newer.
+  await ctx.tx
+    .update(conversations)
+    .set({ lastReactionId: inserted[0]!.id })
+    .where(
+      eq(
+        conversations.id,
+        sql`(SELECT ${messages.conversationId} FROM ${messages} WHERE ${messages.id} = ${messageId})`,
+      ),
+    );
+
   await ctx.tx
     .insert(userEmojiFrequencies)
     .values({ userId, emoji, customEmojiUrl, count: 1, lastUsedAt: new Date() })
@@ -5070,15 +5157,24 @@ export async function deleteMessageReaction(
   userId: number,
   emoji: string,
 ): Promise<void> {
+  const mine = and(
+    eq(messageReactions.messageId, messageId),
+    eq(messageReactions.userId, userId),
+    eq(messageReactions.emoji, emoji),
+  );
+  // Cleared HERE rather than left to `ON DELETE SET NULL`: this write moves
+  // `conversations.updated_at`, which is what tells the inbox fingerprint the
+  // line changed back (drizzle/0214). The cascade moves nothing.
   await ctx.tx
-    .delete(messageReactions)
+    .update(conversations)
+    .set({ lastReactionId: null })
     .where(
-      and(
-        eq(messageReactions.messageId, messageId),
-        eq(messageReactions.userId, userId),
-        eq(messageReactions.emoji, emoji),
+      inArray(
+        conversations.lastReactionId,
+        ctx.tx.select({ id: messageReactions.id }).from(messageReactions).where(mine),
       ),
     );
+  await ctx.tx.delete(messageReactions).where(mine);
 }
 
 /**
