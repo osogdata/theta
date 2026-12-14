@@ -144,6 +144,41 @@ describe("2. accepting", () => {
     expect(dataOf(await add(bo, ada)).state).toBe("contact");
     expect(await told(ada.id, ACCEPTED)).toBe(1);
   });
+
+  it("reads the request's bell row once it is answered, any way (OSO-2340)", async () => {
+    const unread = async (userId: number, actorId: number) => {
+      const rows = await admin<{ n: string }[]>`
+        SELECT count(*) AS n FROM notifications
+         WHERE user_id = ${userId} AND actor_id = ${actorId}
+           AND notification_type = ${REQUEST} AND NOT read`;
+      return Number(rows[0]!.n);
+    };
+    const tag = uniq("Laest").replace(/[^A-Za-z]/g, "");
+    const [ada, bo, cy, dan] = [
+      await person(`Ada ${tag}`), await person(`Bo ${tag}`), await person(`Cy ${tag}`), await person(`Dan ${tag}`),
+    ];
+
+    // Accepted by id.
+    await add(bo, ada);
+    expect(await unread(ada.id, bo.id)).toBe(1);
+    const { requestId } = await stateOf(ada, bo);
+    expect((await req("POST", `/me/contact-requests/${requestId}/accept`, ada)).statusCode).toBe(200);
+    expect(await unread(ada.id, bo.id)).toBe(0);
+
+    // Declined by id.
+    await add(cy, ada);
+    const declined = await stateOf(ada, cy);
+    expect((await req("POST", `/me/contact-requests/${declined.requestId}/decline`, ada)).statusCode).toBe(204);
+    expect(await unread(ada.id, cy.id)).toBe(0);
+
+    // Answered by adding them back.
+    await add(dan, ada);
+    expect(await unread(ada.id, dan.id)).toBe(1);
+    await add(ada, dan);
+    expect(await unread(ada.id, dan.id)).toBe(0);
+    // Nobody else's rows move: Dan's own bell is untouched by Ada's reading.
+    expect(await told(dan.id, ACCEPTED)).toBe(1);
+  });
 });
 
 describe("3. a decline is silent", () => {
@@ -366,6 +401,27 @@ describe("6. the DM gate and the pickers", () => {
     expect(offered).not.toContain(member.id);
     expect(offered).not.toContain(ada.id);
     expect(await ids(`${base}&notInGroup=${group.id}&q=${tag}`)).not.toContain(member.id);
+
+    // Who the invitation would refuse is left out too, for somebody who may
+    // invite there: its 422 would tell them anyway. Not for anybody else.
+    const [invitee, asker, banned] = [await person(`Iv ${tag}`), await person(`As ${tag}`), await person(`Ba ${tag}`)];
+    for (const c of [invitee, asker, banned]) {
+      await add(ada, c);
+      await add(c, ada);
+    }
+    await createMembership(invitee.id, group.id, { status: "invited" });
+    await createMembership(asker.id, group.id, { status: "pending" });
+    await createMembership(banned.id, group.id, { status: "banned" });
+    const forAdmin = await ids(`${base}&notInGroup=${group.id}`);
+    for (const c of [invitee, asker, banned]) expect(forAdmin).not.toContain(c.id);
+    expect(forAdmin).toContain(outsider.id);
+    // Mo is a plain member, and a private group lets only its admins invite.
+    for (const c of [invitee, asker, banned]) {
+      await add(member, c);
+      await add(c, member);
+    }
+    const forMember = dataOf(await req("GET", `${base}&notInGroup=${group.id}`, member)).map((u: { id: number }) => u.id);
+    for (const c of [invitee, asker, banned]) expect(forMember).toContain(c.id);
 
     // A group the viewer may not read is a 404, as for `inGroup`: no probing
     // a secret group's members by who drops out.

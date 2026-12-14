@@ -210,7 +210,7 @@ export async function putRequest(
 }
 
 /** The recipient says no. Silent. False when it is not a pending request to them. */
-export async function declineRequest(ctx: DataContext, toId: number, id: number): Promise<boolean> {
+export async function declineRequest(ctx: DataContext, toId: number, id: number): Promise<number | null> {
   const rows = await ctx.tx
     .update(contactRequests)
     .set({ declinedAt: new Date() })
@@ -222,8 +222,8 @@ export async function declineRequest(ctx: DataContext, toId: number, id: number)
         isNull(contactRequests.withdrawnAt),
       ),
     )
-    .returning({ id: contactRequests.id });
-  return rows.length > 0;
+    .returning({ fromUserId: contactRequests.fromUserId });
+  return rows[0]?.fromUserId ?? null;
 }
 
 /**
