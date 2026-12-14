@@ -1,9 +1,10 @@
-import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { useApi } from "../dm/hooks";
 import { useT } from "../i18n";
 import m from "../i18n/messages/contacts";
 import type { UserProfile } from "../profile/api";
+import { useLook } from "../settings/appearance";
 import { useActionSheet } from "../ui/ActionSheet";
 import { Button } from "../ui/Button";
 import { useConfirm } from "../ui/confirm";
@@ -27,12 +28,15 @@ export function ContactButton({ profile, style }: { profile: UserProfile; style?
   const sheet = useActionSheet();
   const { confirm } = useConfirm();
   const { busy, run } = useContactWrite();
+  // Large text (the phone's × Udseende's past 1.3, as List's LabelValue): Accepter anmodning and Afvis stacked, not broken mid-word.
+  const enlarged = useWindowDimensions().fontScale * useLook().scale > 1.3;
   const state = profile.contactState;
   const requestId = profile.contactRequestId ?? null;
   const name = profile.name ?? "";
   // Nothing from a server that does not say; and nothing to offer somebody you have blocked (D7).
   if (!state || (state === "none" && profile.can.unblock)) return null;
-  const said = (a: { data: ContactRelation }) => (a.data.state === "contact" ? tm.nowContact(name) : null);
+  // Said and shown on every answer (a toast is read out): a request sent, or theirs accepted by it.
+  const said = (a: { data: ContactRelation }) => (a.data.state === "contact" ? tm.nowContact(name) : a.data.state === "outgoing" ? tm.requestSent : null);
   const add = () => void run("add", profile.id, () => api.requestContact(profile.id), said);
 
   if (state === "none") return <Button variant="secondary" icon="person-add-outline" label={tm.add} busy={busy === "add"} onPress={add} style={style} />;
@@ -44,14 +48,14 @@ export function ContactButton({ profile, style }: { profile: UserProfile; style?
         label={tm.requestSent}
         accessibilityHint={tm.requestSentHint}
         busy={busy !== null}
-        onPress={() => requestId != null && sheet(undefined, [{ text: tm.withdraw, icon: "close-circle-outline", onPress: () => void run("other", profile.id, () => api.withdrawContactRequest(requestId)) }])}
+        onPress={() => requestId != null && sheet(undefined, [{ text: tm.withdraw, icon: "close-circle-outline", onPress: () => void run("other", profile.id, () => api.withdrawContactRequest(requestId), () => tm.withdrawn) }])}
         style={style}
       />
     );
   }
   if (state === "incoming") {
     return (
-      <View style={[styles.pair, style]}>
+      <View style={[styles.pair, enlarged && styles.stacked, style]}>
         {/* Their request, answered; without its id, "Tilføj som kontakt" from this side accepts it too (D6). */}
         <Button
           icon="person-add-outline"
@@ -59,10 +63,17 @@ export function ContactButton({ profile, style }: { profile: UserProfile; style?
           busy={busy === "add"}
           disabled={busy === "decline"}
           onPress={() => void run("add", profile.id, () => (requestId != null ? api.acceptContactRequest(requestId) : api.requestContact(profile.id)), said)}
-          style={styles.grow}
+          style={enlarged ? undefined : styles.grow}
         />
         {requestId != null && (
-          <Button variant="secondary" label={tm.decline} accessibilityLabel={tm.declineFor(name)} busy={busy === "decline"} disabled={busy === "add"} onPress={() => void run("decline", profile.id, () => api.declineContactRequest(requestId))} />
+          <Button
+            variant="secondary"
+            label={tm.decline}
+            accessibilityLabel={tm.declineFor(name)}
+            busy={busy === "decline"}
+            disabled={busy === "add"}
+            onPress={() => void run("decline", profile.id, () => api.declineContactRequest(requestId), () => tm.declined)}
+          />
         )}
       </View>
     );
@@ -91,5 +102,6 @@ export function ContactButton({ profile, style }: { profile: UserProfile; style?
 
 const styles = StyleSheet.create({
   pair: { flexDirection: "row", gap: 8 },
+  stacked: { flexDirection: "column" },
   grow: { flex: 1 },
 });

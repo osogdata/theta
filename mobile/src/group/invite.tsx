@@ -60,8 +60,8 @@ export function InvitePersonSection({ slug, onSent }: { slug: string; onSent?: (
   const ts = useT(subgroups);
   const tp = useT(peopleSearch);
   const [query, setQuery] = useState("");
-  // Invited by name only from a shared group: the route refuses anybody else (OSO-1576).
-  const { debounced, results, isFetching, failed } = useRecipientSearch(query, undefined, false, true);
+  // Invited by name only from a shared group: the route refuses anybody else (OSO-1576). Nobody already in it (OSO-2343).
+  const { debounced, results, isFetching, failed } = useRecipientSearch(query, undefined, false, true, slug);
   const email = typedEmail(query);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState<{ ok: boolean; text: string } | null>(null);
@@ -103,7 +103,7 @@ export function InvitePersonSection({ slug, onSent }: { slug: string; onSent?: (
   };
 
   // Nothing typed: your contacts (OSO-2341, D9), each marked "Kontakt"; the same pick sends.
-  const contacts = useContactSuggestions(true, true);
+  const contacts = useContactSuggestions(true, true, slug);
   // The field cleared (after a send): the last term's answers go with it, not 220 ms later.
   const people = query.trim() ? (debounced ? (results ?? []) : []) : contacts;
   return (

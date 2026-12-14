@@ -47,14 +47,15 @@ function failureOf(error: unknown, inGroup: string | undefined): SearchFailure {
 /**
  * `query` as typed; the search runs on it debounced. `inGroup` (a slug) narrows it to that group's members.
  * A typed name finds anybody the reader may write to, shared groups first (OSO-1576); `sharedGroupsOnly`
- * keeps it to shared groups — a group invitation by name, which refuses anybody else.
+ * keeps it to shared groups — a group invitation by name, which refuses anybody else. `notInGroup` (a slug)
+ * leaves that group's members out: its own invitation offers nobody already in it (OSO-2343).
  */
-export function useRecipientSearch(query: string, inGroup?: string, includeSelf = false, sharedGroupsOnly = false) {
+export function useRecipientSearch(query: string, inGroup?: string, includeSelf = false, sharedGroupsOnly = false, notInGroup?: string) {
   const api = useApi();
   const debounced = useDebounced(query.trim(), 220);
   const { data: results, error, isFetching, isError, isPaused } = useQuery({
-    queryKey: ["dm", "recipients", debounced, inGroup ?? "", includeSelf, sharedGroupsOnly],
-    queryFn: async () => (await api.searchRecipients(debounced, inGroup, includeSelf, sharedGroupsOnly)).data,
+    queryKey: ["dm", "recipients", debounced, inGroup ?? "", includeSelf, sharedGroupsOnly, notInGroup ?? ""],
+    queryFn: async () => (await api.searchRecipients(debounced, inGroup, includeSelf, sharedGroupsOnly, notInGroup)).data,
     enabled: debounced.length > 0,
     // As the web's search: a refusal says the same again, and the person is waiting.
     retry: (n, e) => !(e instanceof ApiError && e.status >= 400 && e.status < 500) && n < 2,
@@ -64,7 +65,7 @@ export function useRecipientSearch(query: string, inGroup?: string, includeSelf 
     query.trim() === debounced && !results && ((isError && !isFetching) || isPaused)
       ? isPaused
         ? "offline"
-        : failureOf(error, inGroup)
+        : failureOf(error, inGroup ?? notInGroup)
       : null;
   return { debounced, results, isFetching, failed };
 }
@@ -73,15 +74,15 @@ export function useRecipientSearch(query: string, inGroup?: string, includeSelf 
  * KONTAKTER FOR AN EMPTY FIELD (OSO-2341, D9): the reader's contacts, from
  * the search with no term (`GET /users?messageableBy=me` lists them first,
  * `isContact` on each), the rest of that answer (shared-group people) left
- * out. `sharedGroupsOnly`: a group invitation's scope, as `useRecipientSearch`.
+ * out. `sharedGroupsOnly` and `notInGroup`: a group invitation's scope, as `useRecipientSearch`.
  * Read under the search's own key, so a contact write that invalidates
  * `["dm", "recipients"]` reads it again.
  */
-export function useContactSuggestions(enabled: boolean, sharedGroupsOnly = false): UserSearchResult[] {
+export function useContactSuggestions(enabled: boolean, sharedGroupsOnly = false, notInGroup?: string): UserSearchResult[] {
   const api = useApi();
   const { data } = useQuery({
-    queryKey: ["dm", "recipients", "", "", false, sharedGroupsOnly],
-    queryFn: async () => (await api.searchRecipients("", undefined, false, sharedGroupsOnly)).data,
+    queryKey: ["dm", "recipients", "", "", false, sharedGroupsOnly, notInGroup ?? ""],
+    queryFn: async () => (await api.searchRecipients("", undefined, false, sharedGroupsOnly, notInGroup)).data,
     enabled,
   });
   return useMemo(() => (data ?? []).filter((u) => u.isContact), [data]);
