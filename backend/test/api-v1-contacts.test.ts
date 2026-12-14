@@ -402,6 +402,27 @@ describe("6. the DM gate and the pickers", () => {
     expect(offered).not.toContain(ada.id);
     expect(await ids(`${base}&notInGroup=${group.id}&q=${tag}`)).not.toContain(member.id);
 
+    // Who the invitation would refuse is left out too, for somebody who may
+    // invite there: its 422 would tell them anyway. Not for anybody else.
+    const [invitee, asker, banned] = [await person(`Iv ${tag}`), await person(`As ${tag}`), await person(`Ba ${tag}`)];
+    for (const c of [invitee, asker, banned]) {
+      await add(ada, c);
+      await add(c, ada);
+    }
+    await createMembership(invitee.id, group.id, { status: "invited" });
+    await createMembership(asker.id, group.id, { status: "pending" });
+    await createMembership(banned.id, group.id, { status: "banned" });
+    const forAdmin = await ids(`${base}&notInGroup=${group.id}`);
+    for (const c of [invitee, asker, banned]) expect(forAdmin).not.toContain(c.id);
+    expect(forAdmin).toContain(outsider.id);
+    // Mo is a plain member, and a private group lets only its admins invite.
+    for (const c of [invitee, asker, banned]) {
+      await add(member, c);
+      await add(c, member);
+    }
+    const forMember = dataOf(await req("GET", `${base}&notInGroup=${group.id}`, member)).map((u: { id: number }) => u.id);
+    for (const c of [invitee, asker, banned]) expect(forMember).toContain(c.id);
+
     // A group the viewer may not read is a 404, as for `inGroup`: no probing
     // a secret group's members by who drops out.
     const secret = await createGroup({ privacyLevel: "secret_group", name: uniq("Hemmelig") });

@@ -21,7 +21,7 @@ import {
 } from "../../http/cursor.ts";
 import { ok, okPage } from "../../http/envelope.ts";
 import { Problem, type ProblemField } from "../../http/problems.ts";
-import { contentRuleAllows } from "../../modules/groups/access.ts";
+import { canInvite, contentRuleAllows } from "../../modules/groups/access.ts";
 import { buildAccountDeletedEmail, sendEmail } from "../../modules/mail/index.ts";
 import { parseGroupRef } from "../../modules/groups/ref.ts";
 import { groupSummary } from "../../modules/groups/serialize.ts";
@@ -132,7 +132,9 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       "groups and contacts: a group invitation by name accepts nobody else. " +
       "`isContact` is the viewer's own relation to each row, in every scope. " +
       "`notInGroup` leaves out that group's active members (OSO-2343), by " +
-      "`inGroup`'s rule: a 404 for a group the viewer may not read.",
+      "`inGroup`'s rule: a 404 for a group the viewer may not read. For " +
+      "somebody who may invite there it also leaves out whoever an " +
+      "invitation would refuse: invited, asked to join, banned.",
     schema: {
       querystring: z.strictObject({
         q: z.string().optional(),
@@ -197,7 +199,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
          * status changed.
          */
         const groupId = await resolveScopeGroup(ctx, query.inGroup);
-        const notInGroupId = await resolveScopeGroup(ctx, query.notInGroup);
+        const notInGroup = await resolveNotInGroup(ctx, query.notInGroup);
 
         /**
          * The fingerprint is built from the RESOLVED id, not the raw ref, so a
@@ -215,7 +217,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           // them, so a cursor from before cannot page it.
           // OSO-2339 ranked contacts first and added them to both sets.
           ...(query.messageableBy === "me" ? [query.sharedGroupsOnly ? "shared" : "reachable", "contacts"] : []),
-          ...(notInGroupId != null ? [`not:${notInGroupId}`] : []),
+          ...(notInGroup != null ? [`not:${notInGroup.groupId}:${notInGroup.statuses.length}`] : []),
         );
         const after: CursorPosition | null = query.cursor
           ? decodeCursor(query.cursor, fingerprint)
@@ -224,7 +226,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         const page = await usersRepo.searchUsersPage(ctx, {
           q: term === "" ? undefined : term,
           groupId: groupId ?? undefined,
-          notInGroupId: notInGroupId ?? undefined,
+          notInGroup: notInGroup ?? undefined,
           messageableByViewer: query.messageableBy === "me",
           includeSelf: query.includeSelf === true,
           sharedGroupsOnly: query.sharedGroupsOnly === true,
@@ -922,6 +924,29 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
  * does not either — see the note on `contentRuleAllows` in
  * src/modules/groups/access.ts.
  */
+/**
+ * `notInGroup`'s group, by `inGroup`'s rule (a 404 for a group the viewer may
+ * not read), and WHICH memberships it leaves out (OSO-2343). Everybody: the
+ * active members, which `?inGroup=` lists anyway. Somebody who may invite
+ * there: also whoever the invitation would refuse (invited, asked to join,
+ * banned; `modules/groups/invite.ts`), which its 422 tells them already, so
+ * the picker stops offering a person only to refuse them.
+ */
+async function resolveNotInGroup(
+  ctx: DataContext,
+  raw: string | undefined,
+): Promise<{ groupId: number; statuses: ("active" | "pending" | "invited" | "banned")[] } | null> {
+  if (raw === undefined) return null;
+  const ref = parseGroupRef(raw);
+  if (!ref) throw new Problem("notFound");
+  const access = await groupsRepo.loadGroupAccessByRef(ctx, ref);
+  if (!access || !contentRuleAllows(access)) throw new Problem("notFound");
+  return {
+    groupId: access.groupId,
+    statuses: canInvite(access) ? ["active", "pending", "invited", "banned"] : ["active"],
+  };
+}
+
 async function resolveScopeGroup(
   ctx: DataContext,
   raw: string | undefined,
