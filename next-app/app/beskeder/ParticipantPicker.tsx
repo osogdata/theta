@@ -56,6 +56,7 @@ export function ParticipantPicker({
   inGroup,
   self,
   sharedGroupsOnly = false,
+  notInGroup,
   browse,
   onTerm,
   onAdd,
@@ -85,6 +86,8 @@ export function ParticipantPicker({
    * a group invitation by name does not, and asks for this.
    */
   sharedGroupsOnly?: boolean;
+  /** A group's id: its members are not offered (OSO-2343), in its own invitation picker. */
+  notInGroup?: string;
   /**
    * WITH NOTHING TYPED, A LIST TO PICK FROM (Kontakter, OSO-2340, spec D9):
    * the field opens on your contacts, first by the server's ranking, and
@@ -127,7 +130,14 @@ export function ParticipantPicker({
    * never sends the empty search (a page of 100 and their shared groups).
    */
   const [wanted, setWanted] = useState(false);
-  const { results, truncated, answered, failed } = useRecipientSearch(term, inGroup, self != null, sharedGroupsOnly, !!browse && wanted);
+  const { results, truncated, answered, failed } = useRecipientSearch(
+    term,
+    inGroup,
+    self != null,
+    sharedGroupsOnly,
+    !!browse && wanted,
+    notInGroup,
+  );
 
   // BY ID, not by handle: `username` is off the wire (O-21), and ten accounts
   // carried a numeric username equal to a different user's id (O-21a), so a

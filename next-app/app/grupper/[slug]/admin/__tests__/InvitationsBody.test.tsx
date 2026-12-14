@@ -205,12 +205,17 @@ describe("inviting a contact from the empty field", () => {
     sharedGroups: null,
   };
 
-  function contactRoutes(posts: unknown[]) {
+  function contactRoutes(posts: unknown[], searches: URLSearchParams[] = []) {
     // Ahead of `routes`' own invitation answer: the first that matches answers.
     return [
-      http.get("*/api/v1/users", () =>
-        HttpResponse.json({ data: [anna], page: { nextCursor: null, prevCursor: null, hasMore: false }, meta }),
-      ),
+      http.get("*/api/v1/users", ({ request }) => {
+        const query = new URL(request.url).searchParams;
+        searches.push(query);
+        // As the server does with `notInGroup` (OSO-2343): the group's own members left out.
+        const bo = { ...anna, id: 7, name: "Bo Berg" };
+        const rows = query.get("notInGroup") === "13" ? [anna] : [anna, bo];
+        return HttpResponse.json({ data: rows, page: { nextCursor: null, prevCursor: null, hasMore: false }, meta });
+      }),
       http.post("*/api/v1/groups/alfa/invites", async ({ request }) => {
         posts.push(await request.json());
         if (posts.length > 1) {
@@ -245,5 +250,19 @@ describe("inviting a contact from the empty field", () => {
     // Shut, so the answer under the field is not covered by the list.
     expect(screen.queryByRole("listbox")).toBeNull();
     expect(screen.queryByText("Der opstod en serverfejl.")).toBeNull();
+  });
+
+  it("leaves the group's own members out, with nothing typed and by name (OSO-2343)", async () => {
+    const searches: URLSearchParams[] = [];
+    server.use(...contactRoutes([], searches));
+    renderBody();
+    const box = await screen.findByPlaceholderText("Navn eller e-mailadresse…");
+    fireEvent.click(box);
+    expect(await screen.findByRole("option", { name: /Anna Andersen/ })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: /Bo Berg/ })).toBeNull();
+    fireEvent.change(box, { target: { value: "b" } });
+    await waitFor(() => expect(searches.some((q) => q.get("q") === "b")).toBe(true));
+    expect(searches.map((q) => q.get("notInGroup"))).toEqual(searches.map(() => "13"));
+    expect(searches.every((q) => q.get("sharedGroupsOnly") === "true")).toBe(true);
   });
 });

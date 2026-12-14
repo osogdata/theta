@@ -42,6 +42,8 @@ export function useRecipientSearch(
    * your contacts first, so a picker shows them as it opens.
    */
   browse = false,
+  /** A group's id: leave its members out (OSO-2343), for its invitation picker. */
+  notInGroup?: string,
 ): {
   results: UserSearchResult[];
   truncated: boolean;
@@ -53,8 +55,9 @@ export function useRecipientSearch(
   const typed = term.trim();
   const trimmed = useDebounced(typed, 200);
   const { data, error, isError, isFetching, isPaused } = useQuery({
-    queryKey: ["v1", "recipients", trimmed, inGroup ?? "", includeSelf, sharedGroupsOnly],
-    queryFn: () => searchRecipients(trimmed, inGroup, includeSelf, sharedGroupsOnly),
+    // The group goes in the key: one group's invite list is not another's, nor Ny besked's.
+    queryKey: ["v1", "recipients", trimmed, inGroup ?? "", includeSelf, sharedGroupsOnly, notInGroup ?? ""],
+    queryFn: () => searchRecipients(trimmed, inGroup, includeSelf, sharedGroupsOnly, notInGroup),
     enabled: trimmed.length > 0 || browse,
     staleTime: 60 * 1000,
     retry: retrySearch,

@@ -280,6 +280,8 @@ export function InvitePerson({
           placeholder={t.namePlaceholder}
           // Invited by name only from a shared group or your contacts: the route refuses anybody else.
           sharedGroupsOnly
+          // Nobody already in the group, with nothing typed or by name (OSO-2343).
+          notInGroup={String(group.id)}
           // Your contacts as the field opens (OSO-2340); the group's own members would be noise.
           browse="contacts"
           emailOption={{
