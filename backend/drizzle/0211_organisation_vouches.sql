@@ -3,7 +3,8 @@
 -- ===========================================================================
 --
 -- A person with the role "Kan verificere" for an organisation
--- (`organisation_vouchers`, granted by staff) vouches for an adult by name
+-- (`organisation_vouchers`: offered by its owner, a holder or staff, live once
+-- accepted) vouches for an adult by name
 -- and address (`organisation_vouches`). Once the person accepts, and while
 -- the vouch is live and the organisation open, an account with no MitID or
 -- Theta verification counts as verified (`'organisation'`, src/db/verified.ts)
@@ -35,6 +36,7 @@ CREATE TABLE "organisation_vouchers" (
 	"user_id" bigint NOT NULL,
 	"granted_by_id" bigint,
 	"granted_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"accepted_at" timestamp with time zone,
 	"revoked_by_id" bigint,
 	"revoked_at" timestamp with time zone
 );
@@ -252,6 +254,7 @@ BEGIN
           OR EXISTS (SELECT 1 FROM organisation_vouchers r
                       WHERE r.organisation_id = v.organisation_id
                         AND r.user_id = app_current_user_id()
+                        AND r.accepted_at IS NOT NULL
                         AND r.revoked_at IS NULL)) THEN
     RAISE EXCEPTION 'app_organisation_vouch_leave: not a role holder of the organisation' USING ERRCODE = '42501';
   END IF;
@@ -273,7 +276,8 @@ END
 $$;--> statement-breakpoint
 
 -- The groups an organisation runs (its account an active admin), for the
--- invitation form and its check: to a live role holder of it or staff, who
+-- invitation form and its check: to a live role holder of it, its owner or
+-- staff, who
 -- need not be members of every one. Live groups only.
 CREATE OR REPLACE FUNCTION app_organisation_run_groups(p_organisation_id bigint)
   RETURNS TABLE (group_id bigint, name text)
@@ -286,9 +290,11 @@ AS $$
     JOIN groups g ON g.id = m.group_id AND g.deleted_at IS NULL
    WHERE o.id = p_organisation_id
      AND (app_is_staff()
+          OR o.owner_id = app_current_user_id()
           OR EXISTS (SELECT 1 FROM organisation_vouchers r
                       WHERE r.organisation_id = o.id
                         AND r.user_id = app_current_user_id()
+                        AND r.accepted_at IS NOT NULL
                         AND r.revoked_at IS NULL))
    ORDER BY g.name
 $$;--> statement-breakpoint

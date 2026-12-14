@@ -12060,6 +12060,12 @@
           "notNull": true,
           "default": "now()"
         },
+        "accepted_at": {
+          "name": "accepted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "revoked_by_id": {
           "name": "revoked_by_id",
           "type": "bigint",

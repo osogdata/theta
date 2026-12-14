@@ -81,7 +81,7 @@ async function organisation(groupCount = 1) {
     groups.push(group);
   }
   const voucher = await person({ verified: true, name: "Vera Voucher" });
-  await admin`INSERT INTO organisation_vouchers (organisation_id, user_id) VALUES (${id}, ${voucher.id})`;
+  await admin`INSERT INTO organisation_vouchers (organisation_id, user_id, accepted_at) VALUES (${id}, ${voucher.id}, now())`;
   return { id, accountId: account.id, groups, voucher, owner };
 }
 
@@ -140,26 +140,75 @@ afterAll(async () => {
 });
 
 describe("Kan verificere", () => {
-  it("staff give it to a verified person only, and take it back", async () => {
+  const offer = (org: { id: number }, cookie: string, userId: number) =>
+    call("POST", `/organisations/${org.id}/vouchers`, cookie, { userId });
+  const vouchFor = (org: { id: number; groups: { id: number }[] }, cookie: string) =>
+    call("POST", `/organisations/${org.id}/vouches`, cookie, {
+      name: "Bo Borger",
+      email: `${uniq("bo")}@example.test`,
+      groupIds: [org.groups[0]!.id],
+      adult: true,
+    });
+
+  it("the owner offers it, the colleague accepts, and can then vouch", async () => {
     const org = await organisation();
+    const colleague = await person({ verified: true });
+    const owner = org.owner;
+
+    const offered = await offer(org, owner.cookie, colleague.id);
+    expect(offered.statusCode, offered.body).toBe(204);
+    // Offered is not live.
+    expect((await vouchFor(org, colleague.cookie)).statusCode).toBe(404);
+    const me = dataOf<{ vouchingOffers: { organisationId: number }[]; vouching: unknown[] }>(
+      await call("GET", "/me", colleague.cookie),
+    );
+    expect(me.vouchingOffers.map((o) => o.organisationId)).toEqual([org.id]);
+    expect(me.vouching).toEqual([]);
+
+    expect((await call("POST", `/organisations/${org.id}/vouchers/accept`, colleague.cookie)).statusCode).toBe(204);
+    expect((await vouchFor(org, colleague.cookie)).statusCode).toBe(201);
+
+    // The rows are the log: who offered it, and when it was taken.
+    const page = dataOf<{ vouchers: { user: { id: number }; status: string; grantedBy: { id: number } | null }[]; can: { vouch: boolean } }>(
+      await call("GET", `/organisations/${org.id}/vouching`, owner.cookie),
+    );
+    expect(page.vouchers.find((v) => v.user.id === colleague.id)).toMatchObject({
+      status: "active",
+      grantedBy: { id: org.owner.id },
+    });
+    // The owner manages the role but vouches only if they hold it.
+    expect(page.can.vouch).toBe(false);
+  });
+
+  it("a holder offers it to a colleague; staff can too", async () => {
+    const org = await organisation();
+    const colleague = await person({ verified: true });
+    expect((await offer(org, org.voucher.cookie, colleague.id)).statusCode).toBe(204);
+    expect((await call("POST", `/organisations/${org.id}/vouchers/accept`, colleague.cookie)).statusCode).toBe(204);
+    expect((await vouchFor(org, colleague.cookie)).statusCode).toBe(201);
+
     const staff = await person({ admin: true, verified: true });
+    const third = await person({ verified: true });
+    expect((await offer(org, staff.cookie, third.id)).statusCode).toBe(204);
+    expect((await call("GET", `/organisations/${org.id}/vouching`, staff.cookie)).statusCode).toBe(200);
+  });
+
+  it("is never offered to an unverified or organisation-vouched person, nor by anybody else", async () => {
+    const org = await organisation();
     const unverified = await person();
-    const holder = await person({ verified: true });
+    expect((await offer(org, org.voucher.cookie, unverified.id)).statusCode).toBe(422);
 
-    const refused = await call("POST", `/admin/organisations/${org.id}/vouchers`, staff.cookie, { userId: unverified.id });
-    expect(refused.statusCode).toBe(422);
-    const notStaff = await call("POST", `/admin/organisations/${org.id}/vouchers`, holder.cookie, { userId: holder.id });
-    expect([401, 403, 404]).toContain(notStaff.statusCode);
+    const { token } = await invite(org, `${uniq("bo")}@example.test`);
+    const vouched = await signUp(token);
+    expect((await offer(org, org.voucher.cookie, vouched.id)).statusCode).toBe(422);
+    // Nor can a vouched-only account accept or manage anything.
+    expect((await call("POST", `/organisations/${org.id}/vouchers/accept`, vouched.cookie)).statusCode).toBe(403);
 
-    const granted = await call("POST", `/admin/organisations/${org.id}/vouchers`, staff.cookie, { userId: holder.id });
-    expect(granted.statusCode, granted.body).toBe(204);
-    const list = dataOf<{ user: { id: number } }[]>(await call("GET", `/admin/organisations/${org.id}/vouchers`, staff.cookie));
-    expect(list.map((v) => v.user.id)).toContain(holder.id);
-    const me = dataOf<{ vouching: { organisationId: number }[] }>(await call("GET", "/me", holder.cookie));
-    expect(me.vouching.map((v) => v.organisationId)).toContain(org.id);
-
-    expect((await call("DELETE", `/admin/organisations/${org.id}/vouchers/${holder.id}`, staff.cookie)).statusCode).toBe(204);
-    expect((await call("GET", `/organisations/${org.id}/vouching`, holder.cookie)).statusCode).toBe(404);
+    const outsider = await person({ verified: true });
+    const colleague = await person({ verified: true });
+    expect((await offer(org, outsider.cookie, colleague.id)).statusCode).toBe(404);
+    expect((await call("GET", `/organisations/${org.id}/vouching`, outsider.cookie)).statusCode).toBe(404);
+    expect((await call("DELETE", `/organisations/${org.id}/vouchers/${org.voucher.id}`, outsider.cookie)).statusCode).toBe(404);
   });
 
   it("is used only while its holder is verified", async () => {
@@ -167,13 +216,34 @@ describe("Kan verificere", () => {
     expect((await call("GET", `/organisations/${org.id}/vouching`, org.voucher.cookie)).statusCode).toBe(200);
     await admin`UPDATE user_profiles SET verified_at = NULL WHERE user_id = ${org.voucher.id}`;
     clearSessionCache();
-    const res = await call("POST", `/organisations/${org.id}/vouches`, org.voucher.cookie, {
-      name: "Bo Borger",
-      email: `${uniq("bo")}@example.test`,
-      groupIds: [org.groups[0]!.id],
-      adult: true,
-    });
-    expect(res.statusCode).toBe(403);
+    expect((await vouchFor(org, org.voucher.cookie)).statusCode).toBe(403);
+  });
+
+  it("removing a holder leaves their vouches live, and another holder manages them", async () => {
+    const org = await organisation();
+    const colleague = await person({ verified: true });
+    await admin`INSERT INTO organisation_vouchers (organisation_id, user_id, accepted_at) VALUES (${org.id}, ${colleague.id}, now())`;
+    const { vouch, token } = await invite(org, `${uniq("bo")}@example.test`);
+    const bo = await signUp(token);
+
+    const removed = await call("DELETE", `/organisations/${org.id}/vouchers/${org.voucher.id}`, colleague.cookie);
+    expect(removed.statusCode, removed.body).toBe(204);
+    expect((await vouchFor(org, org.voucher.cookie)).statusCode).toBe(404);
+    // Bo still counts.
+    expect((await call("POST", `/groups/${org.groups[0]!.id}/posts`, bo.cookie, { bodyMarkdown: "hej" })).statusCode).toBe(201);
+
+    // The colleague sees every vouch, with who made it, and manages it.
+    const page = dataOf<{ vouches: { id: number; status: string; vouchedBy: { id: number } | null }[] }>(
+      await call("GET", `/organisations/${org.id}/vouching`, colleague.cookie),
+    );
+    expect(page.vouches.find((v) => v.id === vouch.id)).toMatchObject({ status: "accepted", vouchedBy: { id: org.voucher.id } });
+    expect((await call("DELETE", `/organisations/${org.id}/vouches/${vouch.id}`, colleague.cookie)).statusCode).toBe(204);
+
+    // A holder steps down; the last one may go too.
+    expect((await call("DELETE", `/organisations/${org.id}/vouchers/${colleague.id}`, colleague.cookie)).statusCode).toBe(204);
+    const [n] = await admin<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM organisation_vouchers WHERE organisation_id = ${org.id} AND revoked_at IS NULL`;
+    expect(n!.n).toBe(0);
   });
 });
 

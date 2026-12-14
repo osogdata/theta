@@ -37916,7 +37916,7 @@ export interface paths {
         };
         trace?: never;
     };
-    "/admin/organisations/{id}/vouchers": {
+    "/organisations/{id}/vouching": {
         parameters: {
             query?: never;
             header?: never;
@@ -37924,8 +37924,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Hvem kan verificere for organisationen.
-         * @description Site admins only: the live holders of "Kan verificere", oldest first.
+         * Organisationens side for verificering.
+         * @description For the organisation's owner, a live holder of "Kan verificere" (both verified with MitID or by Theta now) and site admins: who holds the role or has been offered it, the groups the organisation runs (the invitation form's choices), and ALL its vouches, newest first, whoever made them. `can.vouch` is true for a live holder only. Anybody else gets 404.
          */
         get: {
             parameters: {
@@ -37945,7 +37945,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data: components["schemas"]["OrganisationVoucher"][];
+                            data: components["schemas"]["OrganisationVouching"];
                             meta: components["schemas"]["ResponseMeta"];
                         };
                     };
@@ -38052,9 +38052,25 @@ export interface paths {
             };
         };
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organisations/{id}/vouchers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
         /**
-         * Giv en person "Kan verificere" for organisationen.
-         * @description Site admins only. The person must be verified with MitID or by Theta, and is checked again every time they use the role. Giving it twice changes nothing.
+         * Tilbyd en kollega "Kan verificere".
+         * @description By the organisation's owner, a live holder of the role, or a site admin. The colleague must be verified with MitID or by Theta (an organisation's vouch is not enough), and the role is live once they accept it (`POST /organisations/{id}/vouchers/accept`). Offering it again changes nothing. The row records who offered it and when.
          */
         post: {
             parameters: {
@@ -38187,7 +38203,147 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/organisations/{id}/vouchers/{userId}": {
+    "/organisations/{id}/vouchers/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tag imod "Kan verificere".
+         * @description The offered person, verified with MitID or by Theta now. 404 when there is no open offer to them.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: EntityId<"organisation">;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": unknown;
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organisations/{id}/vouchers/{userId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -38198,8 +38354,8 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Tag "Kan verificere" fra en person.
-         * @description Site admins only. The vouches the person already made stay: each is removed on its own, from the organisation's page.
+         * Fjern "Kan verificere" fra en person.
+         * @description By the organisation's owner, a live holder of the role, or a site admin; and by the person themself (stepping down, or saying no to an offer). The last holder may go too: the owner or staff offer it again. Only the role goes: the vouches the person made are the organisation's and stay as they are. 404 when there is nothing to remove.
          */
         delete: {
             parameters: {
@@ -38323,149 +38479,6 @@ export interface paths {
                 };
             };
         };
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/organisations/{id}/vouching": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Organisationens invitationer af verificerede personer.
-         * @description For a live holder of "Kan verificere" who is verified with MitID or by Theta now, and for site admins: the groups the organisation runs (the form's choices) and its vouches, newest first, with their status. Anybody else gets 404.
-         */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: EntityId<"organisation">;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Default Response */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            data: components["schemas"]["OrganisationVouching"];
-                            meta: components["schemas"]["ResponseMeta"];
-                        };
-                    };
-                };
-                /** @description Default Response */
-                400: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                403: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                413: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                415: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                422: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                429: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                502: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-                /** @description Default Response */
-                503: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["Error"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -60592,6 +60605,10 @@ export interface components {
                 organisationId: EntityId<"organisation">;
                 name: string;
             }[];
+            vouchingOffers?: {
+                organisationId: EntityId<"organisation">;
+                name: string;
+            }[];
         };
         ProfileGroup: {
             id: EntityId<"group">;
@@ -63058,8 +63075,12 @@ export interface components {
         };
         OrganisationVoucher: {
             user: components["schemas"]["UserSummary"];
+            /** @enum {string} */
+            status: "offered" | "active";
+            grantedBy: components["schemas"]["UserSummary"] | null;
             /** Format: date-time */
             grantedAt: string;
+            acceptedAt: string | null;
         };
         /** @enum {string} */
         VouchStatus: "invited" | "accepted" | "expired" | "removed";
@@ -63086,7 +63107,12 @@ export interface components {
                 name: string;
             };
             groups: components["schemas"]["GroupSummary"][];
+            vouchers: components["schemas"]["OrganisationVoucher"][];
             vouches: components["schemas"]["OrganisationVouch"][];
+            can: {
+                vouch: boolean;
+                manageVouchers: boolean;
+            };
         };
         PublicVouch: {
             organisation: {

@@ -106,12 +106,15 @@ export const organisationGroupInvites = pgTable(
 
 /**
  * "KAN VERIFICERE" (drizzle/0211, OSO-2344): a named, verified PERSON may
- * vouch for adults on behalf of one organisation. Theta's staff grant and
- * revoke it on /admin/organisationer; being a group's admin gives nothing.
- * The holder must be verified (MitID or Theta) at the grant and at every use.
- * Revoking the role leaves the vouches the person made standing.
+ * vouch for adults on behalf of one organisation. The organisation's owner,
+ * anybody already holding the role, and Theta's staff offer it; the person
+ * ACCEPTS it (`accepted_at`) before it is live. Being a group's admin gives
+ * nothing. The holder must be verified (MitID or Theta) at the offer, the
+ * acceptance and every use. Removing the role (or a holder stepping down)
+ * leaves the vouches standing: they are the organisation's.
  *
- * One live row per (organisation, person); a revoked one is kept as history.
+ * One open row per (organisation, person), offered or live; a revoked one is
+ * kept as history, so the rows are the log of who gave and took it, and when.
  *
  * NO RLS, as `organisations`: `src/data/organisation-vouches.ts` only.
  */
@@ -127,6 +130,8 @@ export const organisationVouchers = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     grantedById: fk().references(() => users.id, { onDelete: "set null" }),
     grantedAt: ts().notNull().default(nowDefault),
+    /** Null while it is only offered. */
+    acceptedAt: ts(),
     revokedById: fk().references(() => users.id, { onDelete: "set null" }),
     revokedAt: ts(),
   },

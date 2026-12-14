@@ -131,7 +131,11 @@ export const OrganisationSearchQuery = z.strictObject({ q: z.string().trim().min
 export const OrganisationVoucherSchema = z
   .object({
     user: UserSummarySchema,
+    /** `offered` until the person accepts it. */
+    status: z.enum(["offered", "active"]),
+    grantedBy: UserSummarySchema.nullable(),
     grantedAt: timestamp(),
+    acceptedAt: timestamp().nullable(),
   })
   .meta({ id: "OrganisationVoucher" });
 
@@ -166,12 +170,19 @@ export const OrganisationVouchSchema = z
   })
   .meta({ id: "OrganisationVouch" });
 
-/** The role holder's page: the organisation, the groups it runs, and its vouches newest first. */
+/** The organisation's page: who may verify for it, the groups it runs, and ALL its vouches newest first. */
 export const OrganisationVouchingSchema = z
   .object({
     organisation: z.object({ id: entityId("organisation"), name: z.string() }),
     groups: z.array(GroupSummarySchema),
+    vouchers: z.array(OrganisationVoucherSchema),
     vouches: z.array(OrganisationVouchSchema),
+    can: z.object({
+      /** A live holder of the role: invite, send again. */
+      vouch: z.boolean(),
+      /** Offer and remove the role (owner, holder, staff). */
+      manageVouchers: z.boolean(),
+    }),
   })
   .meta({ id: "OrganisationVouching" });
 

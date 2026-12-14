@@ -430,6 +430,10 @@ export const MeSchema = z
     vouching: z
       .array(z.object({ organisationId: entityId("organisation"), name: z.string() }))
       .optional(),
+    /** Organisations that offered this person "Kan verificere", waiting for their answer. */
+    vouchingOffers: z
+      .array(z.object({ organisationId: entityId("organisation"), name: z.string() }))
+      .optional(),
   })
   .meta({ id: "Me" });
 

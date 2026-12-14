@@ -1,5 +1,4 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { z } from "zod";
 import { hashPassword } from "../../auth/password.ts";
 import { admitPasswordWork } from "../../auth/password-work.ts";
 import { chargeAuthAttempt } from "../../auth/rate-limit.ts";
@@ -15,10 +14,9 @@ import {
   type DataContext,
 } from "../../data/index.ts";
 import type { VouchRow } from "../../data/organisation-vouches.ts";
-import { AUTHENTICATED, defineRoute, PUBLIC, STAFF } from "../../http/define-route.ts";
+import { AUTHENTICATED, defineRoute, PUBLIC } from "../../http/define-route.ts";
 import { ok } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
-import { requireSiteAdmin } from "../../http/site-admin.ts";
 import { currentLocale, t, withLocale } from "../../lib/i18n.ts";
 import authMessages from "../../messages/auth.ts";
 import messages from "../../messages/organisations.ts";
@@ -34,7 +32,6 @@ import {
   CreateVouchBodySchema,
   GrantVoucherBodySchema,
   OrganisationIdParams,
-  OrganisationVoucherSchema,
   OrganisationVouchingSchema,
   OrganisationVouchSchema,
   PublicVouchSchema,
@@ -95,8 +92,9 @@ async function openOrganisation(ctx: DataContext, id: number) {
 
 /**
  * A live role holder of the organisation, verified NOW (not only when the
- * role was given). Staff pass where `staffToo` says so: they see the list and
- * remove a vouch, but do not vouch themselves without the role.
+ * role was given): who vouches, and sends an invitation again. Staff pass
+ * where `staffToo` says so (removing a vouch), but do not vouch themselves
+ * without the role.
  */
 async function requireVoucher(
   request: FastifyRequest,
@@ -111,6 +109,48 @@ async function requireVoucher(
     throw new Problem("forbidden", { message: t(messages).voucherMustBeVerified });
   }
   return user;
+}
+
+/**
+ * WHO MANAGES THE ROLE and sees the organisation's page: its owner, a live
+ * role holder (both verified now), or staff. Anybody else gets 404.
+ */
+async function requireManager(
+  request: FastifyRequest,
+  ctx: DataContext,
+  organisation: { id: number; ownerId: number | null },
+): Promise<{ user: AuthUser; canVouch: boolean }> {
+  const user = requireUser(request);
+  const holder = await organisationVouchesRepo.isVoucher(ctx, organisation.id, user.id);
+  const verified = !user.isOrganisation && isVerifiedPersonMethod(request.authVerification);
+  if (holder || organisation.ownerId === user.id) {
+    if (!verified) throw new Problem("forbidden", { message: t(messages).voucherMustBeVerified });
+    return { user, canVouch: holder };
+  }
+  if (canAdministerSite(user)) return { user, canVouch: false };
+  throw new Problem("notFound");
+}
+
+/** The role's holders and open offers, with who offered it. */
+async function serializeVouchers(ctx: DataContext, organisationId: number) {
+  const rows = await organisationVouchesRepo.listVouchers(ctx, organisationId);
+  const people = await usersRepo.userSummariesByIds(
+    ctx,
+    rows.flatMap((r) => [r.userId, r.grantedById]).filter((id): id is number => id != null),
+  );
+  return rows.flatMap((r) => {
+    const user = people.get(r.userId);
+    if (!user) return [];
+    return [
+      {
+        user,
+        status: r.acceptedAt ? ("active" as const) : ("offered" as const),
+        grantedBy: r.grantedById == null ? null : (people.get(r.grantedById) ?? null),
+        grantedAt: r.grantedAt.toISOString(),
+        acceptedAt: r.acceptedAt?.toISOString() ?? null,
+      },
+    ];
+  });
 }
 
 function statusOf(row: VouchRow, now = Date.now()): "invited" | "accepted" | "expired" | "removed" {
@@ -219,95 +259,19 @@ async function acceptAndJoin(
 }
 
 export async function organisationVouchRoutes(app: FastifyInstance): Promise<void> {
-  /* ---------------------------------------------------------------- staff */
-
-  defineRoute(app, {
-    method: "GET",
-    url: "/admin/organisations/:id/vouchers",
-    visibility: STAFF,
-    tier: "internal",
-    summary: "Hvem kan verificere for organisationen.",
-    description: "Site admins only: the live holders of \"Kan verificere\", oldest first.",
-    schema: { params: OrganisationIdParams },
-    response: { data: z.array(OrganisationVoucherSchema) },
-    handler: async (request) => {
-      requireSiteAdmin(request);
-      return ok(
-        await request.data(async (ctx) => {
-          const rows = await organisationVouchesRepo.listVouchers(ctx, request.params.id);
-          const people = await usersRepo.userSummariesByIds(ctx, rows.map((r) => r.userId));
-          return rows.flatMap((r) => {
-            const user = people.get(r.userId);
-            return user ? [{ user, grantedAt: r.grantedAt.toISOString() }] : [];
-          });
-        }),
-      );
-    },
-  });
-
-  defineRoute(app, {
-    method: "POST",
-    url: "/admin/organisations/:id/vouchers",
-    visibility: STAFF,
-    tier: "internal",
-    status: 204,
-    summary: "Giv en person \"Kan verificere\" for organisationen.",
-    description:
-      "Site admins only. The person must be verified with MitID or by Theta, " +
-      "and is checked again every time they use the role. Giving it twice " +
-      "changes nothing.",
-    schema: { params: OrganisationIdParams, body: GrantVoucherBodySchema },
-    response: { noContent: true },
-    handler: async (request) => {
-      requireSiteAdmin(request);
-      const staff = requireUser(request);
-      await request.data(async (ctx) => {
-        const organisation = await openOrganisation(ctx, request.params.id);
-        const userId = request.body.userId;
-        if (
-          !isVerifiedPersonMethod(await usersRepo.verificationMethodOf(ctx, userId)) ||
-          (await organisationsRepo.isOrganisationAccount(ctx, userId))
-        ) {
-          throw new Problem("validationFailed", { message: t(messages).voucherMustBeVerified });
-        }
-        await organisationVouchesRepo.grantVoucher(ctx, { organisationId: organisation.id, userId, grantedById: staff.id });
-      });
-    },
-  });
-
-  defineRoute(app, {
-    method: "DELETE",
-    url: "/admin/organisations/:id/vouchers/:userId",
-    visibility: STAFF,
-    tier: "internal",
-    status: 204,
-    summary: "Tag \"Kan verificere\" fra en person.",
-    description:
-      "Site admins only. The vouches the person already made stay: each is " +
-      "removed on its own, from the organisation's page.",
-    schema: { params: VoucherParams },
-    response: { noContent: true },
-    handler: async (request) => {
-      requireSiteAdmin(request);
-      const staff = requireUser(request);
-      const removed = await request.data((ctx) =>
-        organisationVouchesRepo.revokeVoucher(ctx, request.params.id, request.params.userId, staff.id),
-      );
-      if (!removed) throw new Problem("notFound");
-    },
-  });
-
-  /* ------------------------------------------------------ the role holder */
+  /* ------------------------------------------------- "Kan verificere" */
 
   defineRoute(app, {
     method: "GET",
     url: "/organisations/:id/vouching",
     visibility: AUTHENTICATED,
-    summary: "Organisationens invitationer af verificerede personer.",
+    summary: "Organisationens side for verificering.",
     description:
-      "For a live holder of \"Kan verificere\" who is verified with MitID or " +
-      "by Theta now, and for site admins: the groups the organisation runs " +
-      "(the form's choices) and its vouches, newest first, with their status. " +
+      "For the organisation's owner, a live holder of \"Kan verificere\" " +
+      "(both verified with MitID or by Theta now) and site admins: who holds " +
+      "the role or has been offered it, the groups the organisation runs " +
+      "(the invitation form's choices), and ALL its vouches, newest first, " +
+      "whoever made them. `can.vouch` is true for a live holder only. " +
       "Anybody else gets 404.",
     schema: { params: OrganisationIdParams },
     response: { data: OrganisationVouchingSchema },
@@ -315,17 +279,101 @@ export async function organisationVouchRoutes(app: FastifyInstance): Promise<voi
       ok(
         await request.data(async (ctx) => {
           const organisation = await openOrganisation(ctx, request.params.id);
-          await requireVoucher(request, ctx, organisation.id, { staffToo: true });
+          const { canVouch } = await requireManager(request, ctx, organisation);
           const groups = await organisationVouchesRepo.runGroups(ctx, organisation.id);
           const rows = await organisationVouchesRepo.listVouches(ctx, organisation.id, LIST_LIMIT);
           return {
             organisation: { id: organisation.id, name: organisation.name ?? organisation.officialName },
             groups: groups.map(groupSummary),
+            vouchers: await serializeVouchers(ctx, organisation.id),
             vouches: await serializeVouches(ctx, organisation.id, rows),
+            can: { vouch: canVouch, manageVouchers: true },
           };
         }),
       ),
   });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/organisations/:id/vouchers",
+    visibility: AUTHENTICATED,
+    status: 204,
+    summary: "Tilbyd en kollega \"Kan verificere\".",
+    description:
+      "By the organisation's owner, a live holder of the role, or a site " +
+      "admin. The colleague must be verified with MitID or by Theta (an " +
+      "organisation's vouch is not enough), and the role is live once they " +
+      "accept it (`POST /organisations/{id}/vouchers/accept`). Offering it " +
+      "again changes nothing. The row records who offered it and when.",
+    schema: { params: OrganisationIdParams, body: GrantVoucherBodySchema },
+    response: { noContent: true },
+    handler: async (request) => {
+      await request.data(async (ctx) => {
+        const organisation = await openOrganisation(ctx, request.params.id);
+        const { user } = await requireManager(request, ctx, organisation);
+        const userId = request.body.userId;
+        if (
+          !isVerifiedPersonMethod(await usersRepo.verificationMethodOf(ctx, userId)) ||
+          (await organisationsRepo.isOrganisationAccount(ctx, userId))
+        ) {
+          throw new Problem("validationFailed", { message: t(messages).voucherMustBeVerified });
+        }
+        await organisationVouchesRepo.offerVoucher(ctx, { organisationId: organisation.id, userId, grantedById: user.id });
+      });
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/organisations/:id/vouchers/accept",
+    visibility: AUTHENTICATED,
+    status: 204,
+    summary: "Tag imod \"Kan verificere\".",
+    description:
+      "The offered person, verified with MitID or by Theta now. 404 when " +
+      "there is no open offer to them.",
+    schema: { params: OrganisationIdParams },
+    response: { noContent: true },
+    handler: async (request) => {
+      const user = requireUser(request);
+      if (user.isOrganisation || !isVerifiedPersonMethod(request.authVerification)) {
+        throw new Problem("forbidden", { message: t(messages).voucherMustBeVerified });
+      }
+      const taken = await request.data(async (ctx) => {
+        const organisation = await openOrganisation(ctx, request.params.id);
+        return organisationVouchesRepo.acceptVoucher(ctx, organisation.id, user.id);
+      });
+      if (!taken) throw new Problem("notFound");
+    },
+  });
+
+  defineRoute(app, {
+    method: "DELETE",
+    url: "/organisations/:id/vouchers/:userId",
+    visibility: AUTHENTICATED,
+    status: 204,
+    summary: "Fjern \"Kan verificere\" fra en person.",
+    description:
+      "By the organisation's owner, a live holder of the role, or a site " +
+      "admin; and by the person themself (stepping down, or saying no to " +
+      "an offer). The last holder may go too: the owner or staff offer it " +
+      "again. Only the role goes: the vouches the person made are the " +
+      "organisation's and stay as they are. 404 when there is nothing to remove.",
+    schema: { params: VoucherParams },
+    response: { noContent: true },
+    handler: async (request) => {
+      const user = requireUser(request);
+      const removed = await request.data(async (ctx) => {
+        const organisation = await organisationsRepo.findById(ctx, request.params.id);
+        if (!organisation) throw new Problem("notFound");
+        if (request.params.userId !== user.id) await requireManager(request, ctx, organisation);
+        return organisationVouchesRepo.revokeVoucher(ctx, organisation.id, request.params.userId, user.id);
+      });
+      if (!removed) throw new Problem("notFound");
+    },
+  });
+
+  /* ------------------------------------------------------- the vouches */
 
   defineRoute(app, {
     method: "POST",

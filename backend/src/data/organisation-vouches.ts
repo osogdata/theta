@@ -65,14 +65,18 @@ export interface VoucherRow {
   userId: number;
   grantedById: number | null;
   grantedAt: Date;
+  /** Null while the role is only offered. */
+  acceptedAt: Date | null;
 }
 
+/** The organisation's open rows, offered and live, oldest first. */
 export async function listVouchers(ctx: DataContext, organisationId: number): Promise<VoucherRow[]> {
   return ctx.tx
     .select({
       userId: organisationVouchers.userId,
       grantedById: organisationVouchers.grantedById,
       grantedAt: organisationVouchers.grantedAt,
+      acceptedAt: organisationVouchers.acceptedAt,
     })
     .from(organisationVouchers)
     .innerJoin(users, eq(users.id, organisationVouchers.userId))
@@ -86,15 +90,32 @@ export async function listVouchers(ctx: DataContext, organisationId: number): Pr
     .orderBy(organisationVouchers.grantedAt);
 }
 
-/** Idempotent: granting a live role again changes nothing. */
-export async function grantVoucher(
+/** Offer the role. Idempotent: an open offer or a live role stays as it is. */
+export async function offerVoucher(
   ctx: DataContext,
   input: { organisationId: number; userId: number; grantedById: number },
 ): Promise<void> {
   await ctx.tx.insert(organisationVouchers).values(input).onConflictDoNothing();
 }
 
-/** False when the person held no live role. Their vouches stay. */
+/** The offered person takes the role. False when there is no open offer. */
+export async function acceptVoucher(ctx: DataContext, organisationId: number, userId: number): Promise<boolean> {
+  const rows = await ctx.tx
+    .update(organisationVouchers)
+    .set({ acceptedAt: new Date() })
+    .where(
+      and(
+        eq(organisationVouchers.organisationId, organisationId),
+        eq(organisationVouchers.userId, userId),
+        isNull(organisationVouchers.acceptedAt),
+        isNull(organisationVouchers.revokedAt),
+      ),
+    )
+    .returning({ id: organisationVouchers.id });
+  return rows.length > 0;
+}
+
+/** Take the role or the offer back (or step down). False when there was none. The vouches stay. */
 export async function revokeVoucher(
   ctx: DataContext,
   organisationId: number,
@@ -115,10 +136,15 @@ export async function revokeVoucher(
   return rows.length > 0;
 }
 
-/** The open organisations `userId` holds a live "Kan verificere" for: `Me.vouching`. */
+/**
+ * The open organisations `userId` holds "Kan verificere" for (`Me.vouching`),
+ * or, with `offered`, those that offered it and wait for an answer
+ * (`Me.vouchingOffers`).
+ */
 export async function vouchingFor(
   ctx: DataContext,
   userId: number,
+  opts: { offered?: boolean } = {},
 ): Promise<{ organisationId: number; name: string }[]> {
   const rows = await ctx.tx
     .select({ organisationId: organisations.id, name: users.name, officialName: organisations.officialName })
@@ -128,6 +154,7 @@ export async function vouchingFor(
     .where(
       and(
         eq(organisationVouchers.userId, userId),
+        opts.offered ? isNull(organisationVouchers.acceptedAt) : isNotNull(organisationVouchers.acceptedAt),
         isNull(organisationVouchers.revokedAt),
         isNull(organisations.closedAt),
         isNull(users.deletedAt),
@@ -137,7 +164,7 @@ export async function vouchingFor(
   return rows.map((r) => ({ organisationId: r.organisationId, name: r.name ?? r.officialName }));
 }
 
-/** Does `userId` hold a live role for this (open) organisation? */
+/** Does `userId` hold the live role for this (open) organisation? */
 export async function isVoucher(ctx: DataContext, organisationId: number, userId: number): Promise<boolean> {
   return (await vouchingFor(ctx, userId)).some((o) => o.organisationId === organisationId);
 }

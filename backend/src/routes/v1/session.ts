@@ -196,7 +196,7 @@ export async function buildMe(
    */
   verification?: VerificationMethod | null,
 ): Promise<Me> {
-  const [unreadNotifications, dm, grants, invitation, groupActivity, hasPassword, dmSharedGroupsOnly, verified, nameChangesLeft, verifiedName, offer, vouchedBy, vouching] =
+  const [unreadNotifications, dm, grants, invitation, groupActivity, hasPassword, dmSharedGroupsOnly, verified, nameChangesLeft, verifiedName, offer, vouchedBy, vouching, vouchingOffers] =
     await Promise.all([
       notificationsRepo.unreadNotificationCount(ctx, user.id),
       dmsRepo.unreadSummary(ctx),
@@ -212,6 +212,7 @@ export async function buildMe(
       // OSO-2344 (drizzle/0211): who vouches for them, and for whom they may vouch.
       organisationVouchesRepo.vouchedByForUsers(ctx, [user.id]),
       organisationVouchesRepo.vouchingFor(ctx, user.id),
+      organisationVouchesRepo.vouchingFor(ctx, user.id, { offered: true }),
     ]);
 
   return {
@@ -279,6 +280,7 @@ export async function buildMe(
     organisation: user.isOrganisation ? await meOrganisation(ctx, user.id) : null,
     vouchedBy: vouchedBy.get(user.id) ?? [],
     vouching,
+    vouchingOffers,
   };
 }
 
