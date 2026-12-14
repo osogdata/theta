@@ -8,15 +8,8 @@ import m from "../i18n/messages/contacts";
 import { Button } from "../ui/Button";
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
+import { answers, type Answer } from "./answers";
 import { useContactWrite, useMyContacts } from "./hooks";
-
-/**
- * The requests answered here while the app runs, by id: a row the list
- * recycles comes back with its answer, and one gone (404) without its buttons.
- * Not kept past a restart: by then Kontakter no longer lists the request, so
- * the row has no buttons, only its sentence.
- */
-const answers = new Map<number, "contact" | "declined" | "gone">();
 
 /** A request answered meanwhile (here, on Kontakter, from the other side): nothing to answer, nothing to say. */
 const goneQuietly = <T,>(write: Promise<T>) => write.catch((e: unknown) => (e instanceof ApiError && e.status === 404 ? null : Promise.reject(e)));
@@ -36,16 +29,25 @@ export function RequestAnswer({ requestId, userId, name, style }: { requestId: n
   const api = useApi();
   const contacts = useMyContacts();
   const { busy, run } = useContactWrite();
-  const [answer, setAnswer] = useState(() => answers.get(requestId) ?? null);
+  // Kept across a recycled row (./answers), cleared at sign-out.
+  const [stored, setStored] = useState<Answer | null>(() => answers.get(requestId) ?? null);
   const said = useRef<View>(null);
   // Only for an answer given in this row now, not one a recycled row comes back with.
   const focusAnswer = useRef(false);
-  const answered = (a: "contact" | "declined" | "gone") => {
+  const answered = (kind: Answer["kind"]) => {
+    const a = { kind, at: Date.now() };
     answers.set(requestId, a);
-    focusAnswer.current = a !== "gone";
-    setAnswer(a);
+    focusAnswer.current = kind !== "gone";
+    setStored(a);
     return null;
   };
+  // A stored answer holds only until Kontakter, read after it, says otherwise: "I er nu kontakter" goes once they
+  // are no longer a contact, and any answer goes once the request waits again (a resend reuses the pair's id).
+  const read = stored != null && contacts.data != null && contacts.dataUpdatedAt > stored.at ? contacts.data : null;
+  const overtaken =
+    read != null &&
+    (read.incoming.some((r) => r.id === requestId) || (stored?.kind === "contact" && !read.contacts.some((c) => c.user.id === userId)));
+  const answer = overtaken ? null : (stored?.kind ?? null);
   useEffect(() => {
     if (!answer || !focusAnswer.current) return;
     focusAnswer.current = false;
@@ -70,7 +72,7 @@ export function RequestAnswer({ requestId, userId, name, style }: { requestId: n
         busy={busy === "accept"}
         disabled={busy === "decline"}
         onPress={() => void run("accept", userId, () => goneQuietly(api.acceptContactRequest(requestId)), (a) => answered(a?.data.state === "contact" ? "contact" : "gone"))}
-        style={styles.tap}
+        style={[styles.tap, { borderColor: t.primary }]}
       />
       <Button
         variant="secondary"
@@ -79,7 +81,7 @@ export function RequestAnswer({ requestId, userId, name, style }: { requestId: n
         busy={busy === "decline"}
         disabled={busy === "accept"}
         onPress={() => void run("decline", userId, () => goneQuietly(api.declineContactRequest(requestId)), (a) => answered(a ? "declined" : "gone"))}
-        style={styles.tap}
+        style={[styles.tap, { borderColor: t.primary }]}
       />
     </View>
   );
@@ -88,7 +90,8 @@ export function RequestAnswer({ requestId, userId, name, style }: { requestId: n
 const styles = StyleSheet.create({
   // Wrapping, so large text puts Afvis under Accepter instead of past the edge.
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  // A finger's 48 (Android's touch target).
+  // A finger's 48 (Android's touch target). The brand edge (the web's `border-primary`): Accepter's light
+  // fill is the unread row's own lavender, so the edge is what holds 3:1 on either row, in every theme.
   tap: { minHeight: 48 },
   answer: { fontSize: 14, fontWeight: "600" },
 });
