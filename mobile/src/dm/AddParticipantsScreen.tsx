@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { ConversationInviteLink } from "./ConversationInviteLink";
-import { firstName, otherUsers } from "./format";
+import { firstName, otherUsers, startGroupWith } from "./format";
 import { conversationsKey, useApi, useConversation, usePatchConversation } from "./hooks";
 import { MAX_PARTICIPANTS, PersonRow, RecipientField, useGroupRecipients, useRecipientSearch, useRequestedOf } from "./PeoplePicker";
 import { useTheme } from "../ui/theme";
@@ -44,6 +44,10 @@ import { usePageColor } from "../shell/sides";
  * A 1:1 HAS NO LINK OF ITS OWN (D14): a forwarded link must never open a
  * private chat's history. Its "Del et link" starts a NEW group conversation
  * with the two of you and shares that one's link (`DirectLink`).
+ *
+ * A 1:1 NEVER GROWS (`can.startGroup`): the page is "Start en gruppe", the
+ * same search, and "Næste" goes on to Ny besked with the other person and
+ * whoever was picked. Nothing is added to the 1:1.
  */
 export function AddParticipantsScreen({ id, createLink = false }: { id: number; createLink?: boolean }) {
   const router = useRouter();
@@ -53,16 +57,20 @@ export function AddParticipantsScreen({ id, createLink = false }: { id: number; 
   // from the sheet, the inbox from a link — rather than a picker whose every
   // submit the server refuses, or a spinner with no end.
   // A failed read backs out too: `c` may be the inbox's row (useConversation), not the server's answer.
-  const refused = isError || (!!c && !c.can.addParticipants && !c.can.inviteLink);
+  const refused = isError || (!!c && !c.can.addParticipants && !c.can.inviteLink && !startGroupWith(c));
   useEffect(() => {
     if (refused) router.canGoBack() ? router.back() : router.replace(`/beskeder/${id}`);
   }, [refused, router, id]);
   if (!c || refused) return <LoadingScreen />;
-  const other = !c.isGroup && !c.isSelfConversation && c.can.addParticipants ? otherUsers(c)[0] : undefined;
+  const other = startGroupWith(c);
   const link = c.can.inviteLink ? <ConversationInviteLink id={id} name={c.name} create={createLink} /> : other ? <DirectLink other={other} /> : null;
   // Opened over a conversation just started to be filled by its link (`createLink`): the link is
   // the page, and the way on is into the conversation under it. Searching for people is Om samtalen's.
-  return c.can.addParticipants && !createLink ? <AddForm c={c} link={link} /> : <LinkOnly into={createLink}>{link}</LinkOnly>;
+  return (c.can.addParticipants || !!other) && !createLink ? (
+    <AddForm c={c} link={link} />
+  ) : (
+    <LinkOnly into={createLink}>{link}</LinkOnly>
+  );
 }
 
 /**
@@ -148,6 +156,10 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
 
   const others = otherUsers(c);
+  const startGroup = !!startGroupWith(c);
+  /** Ny besked with everyone here but the bots and the people picked: a new conversation, the history stays here. */
+  const toNewConversation = () =>
+    router.replace(`/beskeder/ny?toUserIds=${[...others.filter((u) => !u.isBot), ...picked].map((u) => u.id).join(",")}`);
   const excluded = new Set([...c.participants.map((p) => p.user.id), ...picked.map((u) => u.id)]);
   const room = MAX_PARTICIPANTS - c.participantCount - picked.length;
   const list = debounced ? (results ?? []).filter((u) => !excluded.has(u.id)) : [];
@@ -198,19 +210,29 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
       .join(" ");
     confirm.choose(tm.addParticipants, message, [
       { text: tm.addAnyway, onPress: () => void add() },
-      { text: tm.newGroupChatInstead, onPress: () => router.replace(`/beskeder/ny?toUserIds=${[...others.filter((u) => !u.isBot), ...picked].map((u) => u.id).join(",")}`) },
+      { text: tm.newGroupChatInstead, onPress: toNewConversation },
     ]);
   };
 
   useLayoutEffect(() => {
     navigation.setOptions({
+      ...(startGroup ? { title: tm.startGroup } : {}),
       headerRight: () => (
         <HeaderEnd>
           {adding ? (
             <ActivityIndicator color={t.primary} accessibilityLabel={tm.adding} />
           ) : (
-            <Pressable onPress={confirmAdd} disabled={!picked.length} hitSlop={10} accessibilityRole="button" accessibilityState={{ disabled: !picked.length }}>
-              <Text style={{ color: picked.length ? t.primary : t.subtle, fontSize: 17, fontWeight: "600" }}>{tc.add}</Text>
+            <Pressable
+              // A 1:1 asks nothing: the new group has no history to show anybody.
+              onPress={startGroup ? () => picked.length && toNewConversation() : confirmAdd}
+              disabled={!picked.length}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !picked.length }}
+            >
+              <Text style={{ color: picked.length ? t.primary : t.subtle, fontSize: 17, fontWeight: "600" }}>
+                {startGroup ? tm.startGroupNext : tc.add}
+              </Text>
             </Pressable>
           )}
         </HeaderEnd>
@@ -221,7 +243,7 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
     // it as a request (by id: the array is new each render); nothing else it
     // closes over changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navigation, adding, picked, c, requestedKey, t, tm, tc]);
+  }, [navigation, adding, picked, c, requestedKey, startGroup, t, tm, tc]);
 
   // The link is on top until somebody is searched for or picked: then the page is the search's,
   // and its answers are not under the keyboard.
@@ -237,6 +259,9 @@ function AddForm({ c, link }: { c: Conversation; link: React.ReactNode }) {
           // for a tap on the field when the link is there: the page opens on both.
           <>
             <View style={searching ? styles.away : styles.link}>{link}</View>
+            {startGroup && others[0] && (
+              <Text style={[styles.intro, { color: t.muted }]}>{tm.startGroupIntro(others[0].name ?? tc.unknown)}</Text>
+            )}
             <RecipientField picked={picked} onUnpick={unpick} query={query} onQuery={setQuery} inputRef={input} autoFocus={!link} />
             {error && <Text style={[styles.error, { color: t.danger }]} accessibilityRole="alert">{error}</Text>}
             {debounced ? (
@@ -303,4 +328,5 @@ const styles = StyleSheet.create({
   section: { fontSize: 13, fontWeight: "600", paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 },
   empty: { textAlign: "center", padding: 24, lineHeight: 20 },
   error: { textAlign: "center", paddingTop: 10 },
+  intro: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8, fontSize: 15 },
 });

@@ -705,7 +705,8 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       "else is sent: no name needed, any number of recipients from none, " +
       "and no first message needed (then nothing is written and nobody is " +
       "pushed). WITHOUT a first message every recipient must be somebody " +
-      "the caller already has contact with: `403` otherwise, naming them, " +
+      "the caller already has contact with (an accepted 1:1; a shared group " +
+      "conversation is not contact): `403` otherwise, naming them, " +
       "because a request carries a message. With one, a recipient without " +
       "prior contact gets a request as always. " +
       "With one recipient it is a NEW group beside the pair's 1:1, which is " +
@@ -1176,7 +1177,8 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
     summary: "Tilføj deltagere. Alle, der har accepteret samtalen.",
     description:
       "ANY PARTICIPANT WHOSE SEAT IS ACCEPTED (OSO-1630), not only the " +
-      "creator. Request-ness FOLLOWS THE ADDER, and that is what makes this " +
+      "creator, IN A GROUP CONVERSATION. A 1:1 never grows: adding to one is " +
+      "a 403, and `can.startGroup` is there instead. Request-ness FOLLOWS THE ADDER, and that is what makes this " +
       "safe: each newcomer is decided as `POST /conversations` decides a " +
       "recipient of the adder (OSO-1576, which dropped OSO-361's " +
       "one-shared-group rule). One the adder may not write to is a 403 naming " +
@@ -1220,6 +1222,10 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
             // A group's own chat follows membership, and a note to yourself
             // stays yours: nobody adds to either.
             if (viewer.isGroupChat || viewer.isSelfConversation) throw new Problem("forbidden");
+            // A 1:1 never grows: "Start en gruppe" makes a new conversation.
+            if (!viewer.isGroup) {
+              throw new Problem("forbidden", { message: t(conversationMessages).oneToOneStartsGroup });
+            }
             throw new Problem("validationFailed", {
               message: t(conversationMessages).tooManyParticipants(dmsRepo.MAX_PARTICIPANTS),
             });

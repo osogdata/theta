@@ -336,7 +336,7 @@ export async function ownInviteLinkNotifies(ctx: DataContext, userId: number): P
  * OSO-2339 (D5): whether the personal link the CALLER came in through is still
  * live. A link revoked between signup and activation makes no contact. Through
  * a definer function for the same reason as `ownInviteLinkNotifies`
- * (drizzle/0213); null when they came in by none.
+ * (drizzle/0214); null when they came in by none.
  */
 export async function ownInviteLinkLive(ctx: DataContext, userId: number): Promise<boolean | null> {
   const rows = (await ctx.tx.execute(sql`

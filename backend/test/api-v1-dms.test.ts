@@ -309,6 +309,21 @@ async function startConversation(
   return res.json<Envelope<Conv>>().data;
 }
 
+/** A GROUP conversation from the start (`startAsGroup`): the only kind people are added to. */
+async function startGroupConversation(from: SeededUser, to: SeededUser[], text = "Hej"): Promise<Conv> {
+  const res = await send(
+    "POST",
+    "/api/v1/conversations",
+    from,
+    { recipientUserIds: to.map((u) => u.id), bodyMarkdown: text, startAsGroup: true },
+    { "idempotency-key": newKey() },
+  );
+  if (res.statusCode !== 201) {
+    throw new Error(`startGroupConversation ${res.statusCode}: ${res.body}`);
+  }
+  return res.json<Envelope<Conv>>().data;
+}
+
 async function sendMessage(
   from: SeededUser,
   conversationId: number,
@@ -715,7 +730,7 @@ describe("GET /conversations — ?ifChanged= completeness", () => {
       cookies[u.id] = await signIn(u.id);
     }
 
-    const conversation = await startConversation(poller, [partner], "Start");
+    const conversation = await startGroupConversation(poller, [partner], "Start");
 
     const token = async (): Promise<string> => {
       const res = await get("/api/v1/conversations", poller);
@@ -932,7 +947,9 @@ describe("GET /conversations/{id}", () => {
     expect(data.id).toBe(conversation.id);
     expect(data.createdBy?.id).toBe(me.id);
     expect(data.can.reply).toBe(true);
-    expect(data.can.addParticipants).toBe(true);
+    // A 1:1 never grows: it starts a group instead.
+    expect(data.can.addParticipants).toBe(false);
+    expect(data.can.startGroup).toBe(true);
     // /details folded in: every shared group carries its members' tenure.
     const shared = data.sharedGroups.find((g) => g.group.id === sharedG.id);
     expect(shared).toBeDefined();
@@ -1488,11 +1505,11 @@ describe("POST /conversations to a stranger (OSO-1341)", () => {
     expect(seat[0]!.state).toBe("declined");
   });
 
-  it("turns a stranger's 1:1 into a group by adding another stranger, who gets a request", async () => {
+  it("adds another stranger to a group conversation with a stranger, as a request", async () => {
     const { sender, recipient } = await strangers();
     const other = await createUser({ name: uniq("Anden fremmed") });
     cookies[other.id] = await signIn(other.id);
-    const created = await startConversation(sender, [recipient], "Hej");
+    const created = await startGroupConversation(sender, [recipient], "Hej");
     expect(created.can.addParticipants).toBe(true);
     const res = await send(
       "POST",
@@ -1513,7 +1530,7 @@ describe("POST /conversations to a stranger (OSO-1341)", () => {
     await admin`
       INSERT INTO user_profiles (user_id, dm_shared_groups_only) VALUES (${choosy.id}, true)
       ON CONFLICT (user_id) DO UPDATE SET dm_shared_groups_only = true`;
-    const created = await startConversation(sender, [recipient], "Hej");
+    const created = await startGroupConversation(sender, [recipient], "Hej");
     const res = await send(
       "POST",
       `/api/v1/conversations/${created.id}/participants`,
@@ -2050,6 +2067,7 @@ describe("a conversation with yourself", () => {
       // Nobody to leave behind — and the route refuses it as `can` says.
       leave: false,
       addParticipants: false,
+      startGroup: false,
       rename: false,
       report: false,
     });
@@ -2885,7 +2903,7 @@ describe("DELETE /messages/{id}", () => {
   });
 
   it("404s a system line, a stranger, a missing id and a replay", async () => {
-    const conversation = await startConversation(me, [peer], "Hej");
+    const conversation = await startGroupConversation(me, [peer], "Hej");
     await send("POST", `/api/v1/conversations/${conversation.id}/participants`, me, {
       userIds: [third.id],
     });
@@ -3051,7 +3069,7 @@ describe("PATCH /messages/{id}", () => {
   });
 
   it("404s a system line, a stranger, a missing id and a deleted message", async () => {
-    const conversation = await startConversation(me, [peer], "Hej");
+    const conversation = await startGroupConversation(me, [peer], "Hej");
     await send("POST", `/api/v1/conversations/${conversation.id}/participants`, me, {
       userIds: [third.id],
     });
@@ -3115,7 +3133,7 @@ describe("PUT / DELETE / GET /messages/{id}/reactions", () => {
       await createMembership(u.id, sharedG.id);
       cookies[u.id] = await signIn(u.id);
     }
-    const conversation = await startConversation(a, [b], "Reagér på mig");
+    const conversation = await startGroupConversation(a, [b], "Reagér på mig");
     const first = await messageIds(a, conversation.id, "?limit=100");
     // Adding `c` writes a SYSTEM line, which is not a reactable message.
     await send("POST", `/api/v1/conversations/${conversation.id}/participants`, a, {
@@ -3998,7 +4016,7 @@ describe("PATCH /conversations/{id}/participation", () => {
 describe("PATCH /conversations/{id} — naming a group conversation", () => {
   /** A three-seat thread, which is the smallest thing that may be named. */
   async function group(): Promise<Conv> {
-    const conversation = await startConversation(me, [peer], "Hej alle");
+    const conversation = await startGroupConversation(me, [peer], "Hej alle");
     const grown = await send(
       "POST",
       `/api/v1/conversations/${conversation.id}/participants`,
@@ -4275,7 +4293,7 @@ describe("PATCH /conversations/{id} — naming a group conversation", () => {
  */
 describe("the DM inbox signal — a rename and a reaction (OSO-549/550)", () => {
   async function group(): Promise<Conv> {
-    const conversation = await startConversation(me, [peer], "Hej alle");
+    const conversation = await startGroupConversation(me, [peer], "Hej alle");
     const grown = await send(
       "POST",
       `/api/v1/conversations/${conversation.id}/participants`,
@@ -4743,7 +4761,7 @@ describe("the DM inbox signal — a rename and a reaction (OSO-549/550)", () => 
    * Someone added is still not counted.
    */
   it("counts a leave as an unread message, and no other system line", async () => {
-    const conversation = await startConversation(me, [peer], "Kun os to");
+    const conversation = await startGroupConversation(me, [peer], "Kun os to");
     await settle(conversation.id, [me, peer]);
 
     expect(
@@ -4763,7 +4781,7 @@ describe("the DM inbox signal — a rename and a reaction (OSO-549/550)", () => 
 
 describe("POST /conversations/{id}/participants", () => {
   it("lets the CREATOR add, and writes one system line authored by the NEWCOMER", async () => {
-    const conversation = await startConversation(me, [peer], "Start");
+    const conversation = await startGroupConversation(me, [peer], "Start");
     const before = await messageIds(me, conversation.id, "?limit=100");
 
     const res = await send(
@@ -4803,7 +4821,7 @@ describe("POST /conversations/{id}/participants", () => {
 
   it("D11 in both directions: any ACCEPTED seat may add, a pending one may not (OSO-1630)", async () => {
     const [host, guest, newcomer] = await freshPeople("Vaert", "Gaest", "Ny");
-    const conversation = await startConversation(host!, [guest!], "Start");
+    const conversation = await startGroupConversation(host!, [guest!], "Start");
     const url = `/api/v1/conversations/${conversation.id}/participants`;
 
     // The guest has never written with the host: their seat is a request,
@@ -4843,7 +4861,7 @@ describe("POST /conversations/{id}/participants", () => {
     const withGuest = await startConversation(guest!, [knowsGuest!], "Hej");
     await send("POST", `/api/v1/conversations/${withGuest.id}/accept`, knowsGuest!);
 
-    const conversation = await startConversation(host!, [guest!], "Start");
+    const conversation = await startGroupConversation(host!, [guest!], "Start");
     await send("POST", `/api/v1/conversations/${conversation.id}/accept`, guest!);
     const res = await send("POST", `/api/v1/conversations/${conversation.id}/participants`, guest!, {
       userIds: [knowsHost!.id, knowsGuest!.id],
@@ -4874,7 +4892,7 @@ describe("POST /conversations/{id}/participants", () => {
 
   it("names NOBODY once the adder's account is gone, never the creator in their place", async () => {
     const [host, guest, newcomer] = await freshPeople("Vaert", "Gaest", "Ny");
-    const conversation = await startConversation(host!, [guest!], "Start");
+    const conversation = await startGroupConversation(host!, [guest!], "Start");
     await send("POST", `/api/v1/conversations/${conversation.id}/accept`, guest!);
     expect(
       (await send("POST", `/api/v1/conversations/${conversation.id}/participants`, guest!, {
@@ -4895,7 +4913,7 @@ describe("POST /conversations/{id}/participants", () => {
 
   it("serializes two adds of the same person: one seat, one line", async () => {
     const [host, guest, newcomer] = await freshPeople("Vaert", "Gaest", "Ny");
-    const conversation = await startConversation(host!, [guest!], "Start");
+    const conversation = await startGroupConversation(host!, [guest!], "Start");
     await send("POST", `/api/v1/conversations/${conversation.id}/accept`, guest!);
     const url = `/api/v1/conversations/${conversation.id}/participants`;
     const both = await Promise.all([
@@ -4931,7 +4949,7 @@ describe("POST /conversations/{id}/participants", () => {
   });
 
   it("adds a newcomer who shares no group with the roster, as a request (OSO-1576)", async () => {
-    const conversation = await startConversation(me, [peer], "Start");
+    const conversation = await startGroupConversation(me, [peer], "Start");
     const outsider = await createUser({ name: uniq("Udefra") });
     cookies[outsider.id] = await signIn(outsider.id);
     const res = await send(
@@ -5005,7 +5023,7 @@ describe("POST /conversations/{id}/participants", () => {
         INSERT INTO dm_blocks (user_id, blocked_user_id)
         VALUES (${other.id}, ${adder.id})`;
     }
-    const conversation = await startConversation(adder, [other], "Hej");
+    const conversation = await startGroupConversation(adder, [other], "Hej");
     return { group, adder, other, newcomer, conversation };
   }
 
@@ -5136,7 +5154,7 @@ describe("POST /conversations/{id}/participants", () => {
       await createMembership(u.id, sharedG.id);
       cookies[u.id] = await signIn(u.id);
     }
-    const conversation = await startConversation(creator, [stays, goes], "Gruppe");
+    const conversation = await startGroupConversation(creator, [stays, goes], "Gruppe");
     const goesFirst = (await get(`/api/v1/conversations/${conversation.id}`, goes)).json<Envelope<Conv>>().data;
     expect(goesFirst.addedBy?.id).toBe(creator.id);
 
@@ -5177,7 +5195,7 @@ describe("POST /conversations/{id}/participants", () => {
   });
 
   it("404s a non-participant and 404s an id that names nobody", async () => {
-    const conversation = await startConversation(me, [peer], "Start");
+    const conversation = await startGroupConversation(me, [peer], "Start");
     const missing = await send(
       "POST",
       `/api/v1/conversations/${MISSING_ID}/participants`,
@@ -6088,13 +6106,16 @@ describe("capabilities and the refusal matrix", () => {
       mute: true,
       markRead: true,
       markUnread: true,
-      addParticipants: true,
+      // A 1:1 never grows: nobody is added to it, and "Start en gruppe"
+      // starts a new conversation instead. Refused below.
+      addParticipants: false,
+      startGroup: true,
       // A 1:1 has no invite link and nobody to remove (OSO-1713); both are
       // a group conversation's. test/api-v1-conversation-invite-links.test.ts.
       inviteLink: false,
       removeParticipants: false,
       // FALSE, and the route below refuses in the same breath: this is a 1:1,
-      // where the label IS the other person. It flips once `third` is seated.
+      // where the label IS the other person.
       rename: false,
       report: true,
       // Neither has the `calls` experiment (OSO-1655): no call button, and
@@ -6129,21 +6150,18 @@ describe("capabilities and the refusal matrix", () => {
         muted: true,
       })).statusCode,
     ).toBe(200);
+    // `addParticipants` false => the route refuses, saying what to do instead.
     const grown = await send(
       "POST",
       `/api/v1/conversations/${conversation.id}/participants`,
       a,
       { userIds: [third.id] },
     );
-    expect(grown.statusCode).toBe(200);
-    // THE OTHER DIRECTION OF THE SAME CORRESPONDENCE: a third seat makes it a
-    // group, `can.rename` says so, and the route now succeeds.
-    expect(grown.json<Envelope<Conv>>().data.can.rename).toBe(true);
-    expect(
-      (await send("PATCH", `/api/v1/conversations/${conversation.id}`, a, {
-        name: "Vores gruppe",
-      })).statusCode,
-    ).toBe(200);
+    expect(grown.statusCode).toBe(403);
+    expect(grown.json<{ error: { message: string } }>().error.message).toBe(
+      "Der kan ikke tilføjes flere til en samtale mellem to. Start en gruppe i stedet.",
+    );
+    expect((await get(`/api/v1/conversations/${conversation.id}`, a)).json<Envelope<Conv>>().data.participantCount).toBe(2);
     expect(
       (await send("POST", `/api/v1/conversations/${conversation.id}/accept`, a)).statusCode,
     ).toBe(200);
@@ -6168,7 +6186,7 @@ describe("capabilities and the refusal matrix", () => {
       guests.push(guest);
     }
 
-    const conversation = await startConversation(host, guests.slice(0, MAX_PARTICIPANTS - 1), "Fuldt hus");
+    const conversation = await startGroupConversation(host, guests.slice(0, MAX_PARTICIPANTS - 1), "Fuldt hus");
     const full = await get(`/api/v1/conversations/${conversation.id}`, host);
     expect(full.json<Envelope<Conv>>().data.participantCount).toBe(MAX_PARTICIPANTS);
     expect(full.json<Envelope<Conv>>().data.can.addParticipants).toBe(false);

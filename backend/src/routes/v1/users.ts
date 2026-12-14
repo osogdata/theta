@@ -397,9 +397,9 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           /**
            * Would a NEW conversation seat them `pending`? The same query
            * `createConversation` seats them with (`usersWithPriorContact`):
-           * an accepted seat in ANY conversation with the viewer (a group chat
-           * too), a declined one they wrote in, or being contacts (OSO-2339)
-           * means no.
+           * an accepted seat in a 1:1 with the viewer, a declined one they
+           * wrote in, or being contacts (OSO-2339) means no. A group
+           * conversation or a group's chat they share does not.
            *
            * A block declines the blocker's seat in every 1:1 with the viewer,
            * so this is `false` whenever there is a 1:1 to open or rejoin (no
