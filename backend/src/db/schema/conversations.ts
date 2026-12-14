@@ -103,10 +103,20 @@ export const conversations = pgTable(
      * src/data/dm-keys.ts. NULL: no key yet, or crypto-shredded.
      */
     dekWrapped: text(),
+    /**
+     * THE NEWEST REACTION HERE, for the inbox line (drizzle/0214): "Mette: ❤️
+     * → Eye of Sauron" while it is newer than the last message. Written by
+     * the reaction route, cleared by its withdrawal (so `updated_at` moves for
+     * the inbox fingerprint); NULL by a cascade otherwise.
+     */
+    lastReactionId: fk().references((): AnyPgColumn => messageReactions.id, { onDelete: "set null" }),
     ...timestamps,
   },
   (t) => [
     index("conversations_last_message_at_idx").on(t.lastMessageAt.desc()),
+    index("conversations_last_reaction_id_idx")
+      .on(t.lastReactionId)
+      .where(sql`${t.lastReactionId} IS NOT NULL`),
     uniqueIndex("conversations_group_id_key")
       .on(t.groupId)
       .where(sql`${t.groupId} IS NOT NULL`),

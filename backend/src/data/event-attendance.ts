@@ -341,7 +341,7 @@ export async function replaceInvitees(
  *                     strangers (`writableStranger`). No block is asked here:
  *                     a block must not change who lands on the list.
  *   removed           taken off this (groupless) event by its organizers
- *   a closed group    `app_event_invitable` (drizzle/0215): never past one,
+ *   a closed group    `app_event_invitable` (drizzle/0216): never past one,
  *                     nor past a members-only event
  *
  * Already on the list is a no-op (the unique key), which is what keeps a

@@ -1,6 +1,6 @@
 {
-  "id": "7adbad9b-18b8-4764-899b-1bc7627f43a1",
-  "prevId": "23b7416c-1338-4848-825f-422140b56531",
+  "id": "c4e419d2-eb2c-4f4f-a4a1-232eb8e4c160",
+  "prevId": "40c867ed-d858-46b3-a9d2-04a299dc9539",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2617,6 +2617,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "last_reaction_id": {
+          "name": "last_reaction_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2644,6 +2650,22 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "conversations_last_reaction_id_idx": {
+          "name": "conversations_last_reaction_id_idx",
+          "columns": [
+            {
+              "expression": "last_reaction_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"conversations\".\"last_reaction_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -2690,6 +2712,19 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "conversations_last_reaction_id_message_reactions_id_fk": {
+          "name": "conversations_last_reaction_id_message_reactions_id_fk",
+          "tableFrom": "conversations",
+          "tableTo": "message_reactions",
+          "columnsFrom": [
+            "last_reaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -4564,26 +4599,7 @@
           "name": "email",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "invited_by_id": {
-          "name": "invited_by_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "stranger": {
-          "name": "stranger",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
+          "notNull": true
         },
         "created_at": {
           "name": "created_at",
@@ -4629,63 +4645,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "event_invitees_event_id_user_id_key": {
-          "name": "event_invitees_event_id_user_id_key",
-          "columns": [
-            {
-              "expression": "event_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "event_invitees_user_id_idx": {
-          "name": "event_invitees_user_id_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "event_invitees_invited_by_id_created_at_idx": {
-          "name": "event_invitees_invited_by_id_created_at_idx",
-          "columns": [
-            {
-              "expression": "invited_by_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -4701,43 +4660,12 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "event_invitees_user_id_users_id_fk": {
-          "name": "event_invitees_user_id_users_id_fk",
-          "tableFrom": "event_invitees",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "event_invitees_invited_by_id_users_id_fk": {
-          "name": "event_invitees_invited_by_id_users_id_fk",
-          "tableFrom": "event_invitees",
-          "tableTo": "users",
-          "columnsFrom": [
-            "invited_by_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "event_invitees_email_or_user": {
-          "name": "event_invitees_email_or_user",
-          "value": "num_nonnulls(\"event_invitees\".\"email\", \"event_invitees\".\"user_id\") = 1"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.event_mutes": {

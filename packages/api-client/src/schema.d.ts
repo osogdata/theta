@@ -58901,6 +58901,16 @@ export interface components {
             attachmentKind: ("image" | "video" | "audio" | "file") | null;
             actionCode: ("user_left" | "user_rejoined" | "call_missed") | null;
         };
+        ConversationLastReaction: {
+            emoji: string;
+            /** Format: date-time */
+            createdAt: string;
+            author: components["schemas"]["UserSummary"];
+            isMine: boolean;
+            messageId: EntityId<"message">;
+            excerpt: string;
+            attachmentKind: ("image" | "video" | "audio" | "file") | null;
+        };
         Participation: {
             conversationId: EntityId<"conversation">;
             /** @enum {string} */
@@ -58944,6 +58954,7 @@ export interface components {
             /** Format: date-time */
             lastMessageAt: string;
             lastMessage: components["schemas"]["ConversationLastMessage"] | null;
+            lastReaction?: components["schemas"]["ConversationLastReaction"] | null;
             sharedGroups: components["schemas"]["TenuredGroup"][];
             senderContext: components["schemas"]["ConversationSenderContext"] | null;
             /** @enum {string} */
