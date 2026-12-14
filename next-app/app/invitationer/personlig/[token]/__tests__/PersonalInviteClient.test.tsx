@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -173,6 +173,20 @@ describe("a personal invitation link's contact offer", () => {
     expect(screen.queryByRole("button", { name: "Accepter" })).toBeNull();
   });
 
+  it("accepts once for a double click (S1)", async () => {
+    const { routes, accepted } = contactLink("none");
+    server.use(...routes, meRoute(true));
+    renderPage();
+    const accept = await screen.findByRole("button", { name: "Accepter" });
+    // In one act: nothing is drawn between the two, as with a real double click.
+    act(() => {
+      accept.click();
+      accept.click();
+    });
+    expect(await screen.findByText("I er nu kontakter")).toBeTruthy();
+    expect(accepted).toEqual(["tok"]);
+  });
+
   it("Afvis only hides the offer, and tells the server nothing", async () => {
     const { routes, accepted } = contactLink("none");
     server.use(...routes, meRoute(true));
@@ -186,10 +200,10 @@ describe("a personal invitation link's contact offer", () => {
     expect(screen.getByText("Mette Hansen har inviteret dig til Theta")).toBeTruthy();
   });
 
-  it("says so when you already are contacts", async () => {
+  it("says so when you are contacts (neutral: a brand-new account through the link is one too)", async () => {
     server.use(...contactLink("contact").routes, meRoute(true));
     renderPage();
-    expect(await screen.findByText("I er allerede kontakter")).toBeTruthy();
+    expect(await screen.findByText("I er kontakter")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Accepter" })).toBeNull();
   });
 

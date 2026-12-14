@@ -11,6 +11,8 @@ export default defineMessages({
     title: "Kontakter",
     intro: "Dine kontakter kan kun ses af dig. De er de første forslag, når du skriver en ny besked eller inviterer nogen.",
     loadFailed: "Dine kontakter kunne ikke hentes.",
+    /** "Log ind for at se dine kontakter." */
+    signInToSeeWhat: "dine kontakter",
     actionFailed: "Det lykkedes ikke. Prøv igen.",
 
     // Your link
@@ -36,6 +38,8 @@ export default defineMessages({
     declineFrom: (name: string) => `Afvis: ${name}`,
     accepted: (name: string) => `${name} er nu din kontakt.`,
     declined: "Anmodningen er afvist.",
+    /** Answered from a notification, the request already gone (withdrawn, answered elsewhere). */
+    requestGone: "Anmodningen findes ikke længere.",
 
     // Your contacts
     yourContacts: "Dine kontakter",
@@ -64,9 +68,11 @@ export default defineMessages({
     requestSent: "Anmodning sendt",
     acceptRequest: "Accepter anmodning",
     isContact: "Kontakt",
+    /** "Kontakt ✓" read out: the visible word first (WCAG 2.5.3). */
+    isContactLabel: "Kontakt, I er kontakter",
 
-    // A personal link's page
-    alreadyContacts: "I er allerede kontakter",
+    // A personal link's page. Not "allerede": a brand-new account made through the link is one too.
+    alreadyContacts: "I er kontakter",
     nowContacts: "I er nu kontakter",
 
     // A picker's row
@@ -76,6 +82,7 @@ export default defineMessages({
     title: "Contacts",
     intro: "Only you can see your contacts. They are the first suggestions when you write a new message or invite someone.",
     loadFailed: "Your contacts could not be loaded.",
+    signInToSeeWhat: "your contacts",
     actionFailed: "That didn't work. Try again.",
 
     yourLink: "Your personal link",
@@ -97,6 +104,7 @@ export default defineMessages({
     declineFrom: (name) => `Decline: ${name}`,
     accepted: (name) => `${name} is now your contact.`,
     declined: "The request has been declined.",
+    requestGone: "The request no longer exists.",
 
     yourContacts: "Your contacts",
     search: "Search your contacts",
@@ -121,8 +129,9 @@ export default defineMessages({
     requestSent: "Request sent",
     acceptRequest: "Accept request",
     isContact: "Contact",
+    isContactLabel: "Contact, you are contacts",
 
-    alreadyContacts: "You are already contacts",
+    alreadyContacts: "You are contacts",
     nowContacts: "You are now contacts",
 
     contactMark: "Contact",
@@ -132,6 +141,7 @@ export default defineMessages({
     title: "Attavigisat",
     intro: "Attavigisatit illit kisimi takusinnaavatit. Nalunaarummik nutaamik allannginnerni imaluunniit qaaqqusinerni siullerpaat siunnersuutaasarput.",
     loadFailed: "Attavigisatit aallerneqarsinnaanngillat.",
+    signInToSeeWhat: "attavigisatit",
     actionFailed: "Iluatsinngilaq. Misileeqqigit.",
 
     yourLink: "Linkit nammineq atugassat",
@@ -153,6 +163,7 @@ export default defineMessages({
     declineFrom: (name) => `Itigartiguk: ${name}`,
     accepted: (name) => `${name} maanna attavigisarivat.`,
     declined: "Qinnuteqaat itigartinneqarpoq.",
+    requestGone: "Qinnuteqaat atuutinngilaq.",
 
     yourContacts: "Attavigisatit",
     search: "Attavigisatinni ujarlerit",
@@ -177,22 +188,23 @@ export default defineMessages({
     requestSent: "Qinnuteqaat nassiunneqarpoq",
     acceptRequest: "Qinnuteqaat akueriuk",
     isContact: "Attavigisaq",
+    isContactLabel: "Attavigisaq, attavigisariipusi",
 
-    alreadyContacts: "Attavigisariireerpusi",
+    alreadyContacts: "Attavigisariipusi",
     nowContacts: "Maanna attavigisariipusi",
 
     contactMark: "Attavigisaq",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646). Kontakter (OSO-2340).
   klPending: [
-    "title", "intro", "loadFailed", "actionFailed",
+    "title", "intro", "loadFailed", "signInToSeeWhat", "actionFailed",
     "yourLink", "linkIntro", "linkLabel", "share", "qrName", "replaceLink", "replaceTitle", "replaceBody", "replaced", "moreLinks",
-    "requests", "wantsToBeContact", "accept", "decline", "acceptFrom", "declineFrom", "accepted", "declined",
+    "requests", "wantsToBeContact", "accept", "decline", "acceptFrom", "declineFrom", "accepted", "declined", "requestGone",
     "yourContacts", "search", "noMatch", "contactActions", "sendMessage", "removeContact", "removeTitle", "removeBody",
     "remove", "removing", "removed",
     "sent", "withdraw", "withdrawTo", "withdrawn",
     "emptyTitle",
-    "addContact", "requestSent", "acceptRequest", "isContact",
+    "addContact", "requestSent", "acceptRequest", "isContact", "isContactLabel",
     "alreadyContacts", "nowContacts",
     "contactMark",
   ],

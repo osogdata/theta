@@ -819,7 +819,7 @@ export default function ProfileClient({
                 <button
                   onClick={handleSendMessage}
                   disabled={dmBusy}
-                  className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-muted rounded-xl hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
+                  className="flex min-h-11 items-center gap-1.5 px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-muted rounded-xl hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
                 >
                   <MessagesIcon size={14} />
                   {dmIsRequest ? t.replyToRequest : t.sendMessage}

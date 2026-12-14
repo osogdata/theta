@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within, cleanup } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import KontakterPage from "../page";
@@ -19,10 +19,11 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
   usePathname: () => "/kontakter",
 }));
-const me = vi.hoisted(() => ({ canInvite: true }));
+const me = vi.hoisted(() => ({ canInvite: true, signedIn: true }));
 vi.mock("@/lib/hooks/useCurrentUser", () => ({
-  useMe: () => ({ data: { id: 1, name: "Ida", can: { invite: me.canInvite } } }),
+  useMe: () => ({ data: me.signedIn ? { id: 1, name: "Ida", can: { invite: me.canInvite } } : null }),
 }));
+vi.mock("@/lib/hooks/useSignedIn", () => ({ useSignedIn: () => me.signedIn }));
 
 const meta = { requestId: "req_test" };
 const avatar = { small: "", medium: "", large: "" };
@@ -84,11 +85,14 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 beforeEach(() => setVerificationRule({ isVerified: true, method: "mitid", requiredFrom: null, enforced: false }));
 afterEach(() => {
   cleanup();
+  server.resetHandlers();
   calls.length = 0;
   refuse = null;
   linkRefused = false;
   me.canInvite = true;
+  me.signedIn = true;
   push.mockReset();
+  onlineManager.setOnline(true);
 });
 afterAll(() => server.close());
 
@@ -290,5 +294,157 @@ describe("Kontakter", () => {
     await act(() => qc.invalidateQueries({ queryKey: ["v1", "me", "contacts"] }));
     expect(await screen.findByText("Erik Eng")).toBeTruthy();
     expect(document.activeElement).toBe(document.body);
+  });
+  it("sends one request for a double click, and still says it (S1)", async () => {
+    mine = FULL();
+    renderPage();
+    const accept = await screen.findByRole("button", { name: "Accepter: Carla Krog" });
+    // In one act: React draws nothing between the two, as a real double click lands before `isPending` is drawn.
+    act(() => {
+      accept.click();
+      accept.click();
+    });
+    expect(await screen.findByText("Carla Krog er nu din kontakt.")).toBeTruthy();
+    expect(calls.filter((c) => c.startsWith("accept"))).toEqual(["accept 21"]);
+  });
+
+  it("sends one withdraw and one remove for a double click (S1)", async () => {
+    mine = FULL();
+    renderPage();
+    const withdraw = await screen.findByRole("button", { name: "Træk tilbage: anmodningen til Dina Dahl" });
+    act(() => {
+      withdraw.click();
+      withdraw.click();
+    });
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Sendt" })).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Flere valg for Bo Berg" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Fjern som kontakt" }));
+    const remove = within(await screen.findByRole("dialog")).getByRole("button", { name: "Fjern" });
+    act(() => {
+      remove.click();
+      remove.click();
+    });
+    await waitFor(() => expect(screen.queryByText("Bo Berg")).toBeNull());
+    expect(calls.filter((c) => !c.startsWith("link"))).toEqual(["withdraw 31", "remove 7"]);
+  });
+
+  it("offline, Fjern fails at once: said, and the dialog closes (B2)", async () => {
+    mine = FULL();
+    server.use(http.delete("*/api/v1/me/contacts/:userId", () => HttpResponse.error()));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Flere valg for Bo Berg" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Fjern som kontakt" }));
+    await screen.findByRole("dialog");
+    onlineManager.setOnline(false);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Fjern" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Det lykkedes ikke. Prøv igen.");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("Bo Berg")).toBeTruthy();
+  });
+
+  it("offline, Udskift linket fails at once and keeps the old link usable (B2)", async () => {
+    mine = { contacts: [], incoming: [], outgoing: [] };
+    server.use(http.post("*/api/v1/me/contact-link/replace", () => HttpResponse.error()));
+    renderPage();
+    await screen.findByDisplayValue("https://theta.dk/invitationer/personlig/tok3");
+    onlineManager.setOnline(false);
+    fireEvent.click(screen.getByRole("button", { name: "Udskift linket" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Udskift linket" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByDisplayValue("https://theta.dk/invitationer/personlig/tok3")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Kopiér" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("gives focus to the next row's button, or the one before on the last row (S7)", async () => {
+    const dina = { id: 31, user: person(9, "Dina Dahl"), createdAt: "2026-12-11T10:00:00Z" };
+    const erik = { id: 32, user: person(10, "Erik Eng"), createdAt: "2026-12-11T11:00:00Z" };
+    const finn = { id: 33, user: person(11, "Finn Fisk"), createdAt: "2026-12-11T12:00:00Z" };
+    mine = { ...FULL(), outgoing: [dina, erik, finn] };
+    server.use(
+      http.delete("*/api/v1/me/contact-requests/:id", ({ params }) => {
+        mine = { ...mine, outgoing: mine.outgoing.filter((r) => (r as { id: number }).id !== Number(params.id)) };
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderPage();
+    const first = await screen.findByRole("button", { name: "Træk tilbage: anmodningen til Dina Dahl" });
+    first.focus();
+    fireEvent.click(first);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Træk tilbage: anmodningen til Erik Eng" })),
+    );
+    const last = screen.getByRole("button", { name: "Træk tilbage: anmodningen til Finn Fisk" });
+    last.focus();
+    fireEvent.click(last);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Træk tilbage: anmodningen til Erik Eng" })),
+    );
+  });
+
+  it("after Fjern, focus goes to the next contact's ⋯, not the page (S7)", async () => {
+    mine = FULL();
+    renderPage();
+    const menu = await screen.findByRole("button", { name: "Flere valg for Anna Andersen" });
+    menu.focus();
+    fireEvent.click(menu);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Fjern som kontakt" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Fjern" }));
+    await waitFor(() => expect(screen.queryByText("Anna Andersen")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Flere valg for Bo Berg" })));
+  });
+
+  it("keeps Udskift linket focusable while the new link comes, for the dialog to hand focus back (S3)", async () => {
+    mine = { contacts: [], incoming: [], outgoing: [] };
+    renderPage();
+    await screen.findByDisplayValue("https://theta.dk/invitationer/personlig/tok3");
+    const replace = screen.getByRole("button", { name: "Udskift linket" });
+    replace.focus();
+    fireEvent.click(replace);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Udskift linket" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(replace);
+    await screen.findByDisplayValue("https://theta.dk/invitationer/personlig/tok4");
+    expect(document.activeElement).toBe(replace);
+  });
+
+  it("forgets Kopieret! once the link is replaced (N4)", async () => {
+    Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
+    mine = { contacts: [], incoming: [], outgoing: [] };
+    renderPage();
+    await screen.findByDisplayValue("https://theta.dk/invitationer/personlig/tok3");
+    fireEvent.click(screen.getByRole("button", { name: "Kopiér" }));
+    expect(await screen.findByRole("button", { name: "Kopieret!" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Udskift linket" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Udskift linket" }));
+    await screen.findByDisplayValue("https://theta.dk/invitationer/personlig/tok4");
+    expect(screen.getByRole("button", { name: "Kopiér" })).toBeTruthy();
+  });
+
+  it("signed out, offers a way in instead of Prøv igen (S6)", async () => {
+    me.signedIn = false;
+    server.use(
+      http.get("*/api/v1/me/contacts", () =>
+        refusal({ status: 401, code: "unauthorized", message: "Du skal være logget ind." }),
+      ),
+    );
+    renderPage();
+    const signIn = await screen.findByRole("link", { name: "Log ind" });
+    expect(signIn.getAttribute("href")).toBe("/login/log-ind?redirect=%2Fkontakter");
+    expect(screen.getByText(/for at se dine kontakter/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Prøv igen" })).toBeNull();
+  });
+
+  it("Sendt rows put their button under the name on a narrow phone (S9)", async () => {
+    mine = FULL();
+    renderPage();
+    const sent = await screen.findByRole("region", { name: "Sendt" });
+    expect(within(sent).getByRole("listitem").className).toContain("flex-col");
+  });
+
+  it("names a request's link by the person alone (N1)", async () => {
+    mine = FULL();
+    renderPage();
+    const requests = await screen.findByRole("region", { name: "Anmodninger" });
+    expect(within(requests).getByRole("link", { name: "Carla Krog" })).toBeTruthy();
   });
 });

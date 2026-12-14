@@ -15,6 +15,7 @@ import {
   type InviteTarget,
 } from "@/lib/hooks/useInvites";
 import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
+import { useSubmitLock } from "@/lib/hooks/useSubmitLock";
 import { ParticipantPicker } from "@/app/beskeder/ParticipantPicker";
 import { personNameIn } from "@/app/beskeder/participants";
 import { Button } from "@/components/ui/Button";
@@ -229,11 +230,17 @@ export function InvitePerson({
   const [parents, setParents] = useState<string | null>(null);
   /** Invited by name here, this visit: left out of the picker from then on. */
   const [invitedIds, setInvitedIds] = useState<number[]>([]);
+  /**
+   * ONE INVITATION PER PICK. A double Enter or click picked the same person
+   * twice before `invitedIds` left them out: two POSTs, and the second one's
+   * refusal said "serverfejl" over an invitation that had worked.
+   */
+  const lock = useSubmitLock();
 
   function send(target: InviteTarget) {
     // The last answer stays until the next one replaces it: clearing it first
     // would shrink the dialog only to grow it again a moment later.
-    inviteMutation.mutate(target, {
+    lock(() => inviteMutation.mutateAsync(target, {
       onSuccess: (invite) => {
         // Not offered again at the top of the empty field's contacts (OSO-2340).
         if ("userId" in target) setInvitedIds((ids) => [...ids, target.userId]);
@@ -251,7 +258,7 @@ export function InvitePerson({
         setParents(null);
         setResult({ type: "error", message: errorText(error, t.somethingWentWrong) });
       },
-    });
+    }));
   }
 
   return (

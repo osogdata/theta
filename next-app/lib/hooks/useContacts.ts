@@ -22,6 +22,13 @@ export type ContactRelation = Schemas["ContactRelation"];
 export type ContactLink = Schemas["ContactLink"];
 
 export const myContactsKey = ["v1", "me", "contacts"] as const;
+/**
+ * OFFLINE, A WRITE FAILS AT ONCE. TanStack's default (`"online"`) pauses a
+ * mutation until the browser is back: the remove dialog sat on "Fjerner…"
+ * with no way out, and Tilføj went off by itself on reconnect. Sent anyway,
+ * the request fails, and the press says so as any other failure does.
+ */
+const networkMode = "always" as const;
 // Not under `["v1", "me"]`: every `/me` invalidation would POST it again.
 export const contactLinkKey = ["v1", "contact-link"] as const;
 
@@ -71,6 +78,7 @@ export function useContactLink(enabled: boolean) {
 export function useReplaceContactLink() {
   const queryClient = useQueryClient();
   return useMutation({
+    networkMode,
     mutationFn: async () => dataOf<ContactLink>(await thetaApi.http.POST("/me/contact-link/replace")),
     // A read still in flight would answer with the link this revokes.
     onMutate: () => queryClient.cancelQueries({ queryKey: contactLinkKey }),
@@ -87,6 +95,7 @@ export function useReplaceContactLink() {
 export function useSendContactRequest() {
   const queryClient = useQueryClient();
   return useMutation({
+    networkMode,
     mutationFn: async (userId: number) =>
       dataOf<ContactRelation>(await thetaApi.http.POST("/me/contact-requests", { body: { userId: userId as EntityId<"user"> } })),
     onSettled: () => invalidateRelations(queryClient),
@@ -96,6 +105,7 @@ export function useSendContactRequest() {
 export function useAcceptContactRequest() {
   const queryClient = useQueryClient();
   return useMutation({
+    networkMode,
     mutationFn: async (requestId: number) =>
       dataOf<ContactRelation>(
         await thetaApi.http.POST("/me/contact-requests/{id}/accept", { params: { path: { id: requestId } } }),
@@ -108,6 +118,7 @@ export function useAcceptContactRequest() {
 export function useDeclineContactRequest() {
   const queryClient = useQueryClient();
   return useMutation({
+    networkMode,
     mutationFn: async (requestId: number) =>
       dataOf<null>(
         await thetaApi.http.POST("/me/contact-requests/{id}/decline", { params: { path: { id: requestId } } }),
@@ -120,6 +131,7 @@ export function useDeclineContactRequest() {
 export function useWithdrawContactRequest() {
   const queryClient = useQueryClient();
   return useMutation({
+    networkMode,
     mutationFn: async (requestId: number) =>
       dataOf<null>(await thetaApi.http.DELETE("/me/contact-requests/{id}", { params: { path: { id: requestId } } })),
     onSettled: () => invalidateRelations(queryClient),
@@ -130,6 +142,7 @@ export function useWithdrawContactRequest() {
 export function useRemoveContact() {
   const queryClient = useQueryClient();
   return useMutation({
+    networkMode,
     mutationFn: async (userId: number) =>
       dataOf<null>(await thetaApi.http.DELETE("/me/contacts/{userId}", { params: { path: { userId } } })),
     onSettled: () => invalidateRelations(queryClient),
@@ -140,6 +153,7 @@ export function useRemoveContact() {
 export function useAcceptLinkContact(token: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    networkMode,
     mutationFn: async () =>
       dataOf<null>(
         await thetaApi.http.POST("/personal-invite-links/token/{token}/contact", { params: { path: { token } } }),

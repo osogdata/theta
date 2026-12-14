@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { cn } from "@/components/ui/cn";
 import { Glyph } from "@/components/ui/Glyph";
+import { Notice, useNotice } from "@/components/Notice";
 import { errorText } from "@/lib/errors";
 import {
   useAcceptContactRequest,
@@ -16,6 +17,7 @@ import {
   useSendContactRequest,
   useWithdrawContactRequest,
 } from "@/lib/hooks/useContacts";
+import { useSubmitLock } from "@/lib/hooks/useSubmitLock";
 import { useVerificationGate } from "@/lib/hooks/useVerification";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/contacts";
@@ -26,9 +28,12 @@ export type ContactState = "none" | "outgoing" | "incoming" | "contact";
 /** Busy, a button keeps its focus (`aria-disabled`, not `disabled`) and only looks it. */
 const BUSY = "aria-disabled:opacity-50";
 
+/** A finger's 44px, as on /inviter. */
+const TAP = "min-h-11";
+
 /** The outline button's look, for the two states whose button opens a menu. */
 const MENU_TRIGGER =
-  "inline-flex min-h-9 items-center justify-center gap-2 rounded-control border border-border px-4 py-1.5 text-sm font-medium text-foreground hover:bg-muted transition-colors";
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-control border border-border px-4 py-1.5 text-sm font-medium text-foreground hover:bg-muted transition-colors";
 
 /**
  * THE PROFILE'S CONTACT BUTTON (OSO-2340, spec D12), on somebody else's
@@ -66,29 +71,37 @@ export function ContactButton({
   const remove = useRemoveContact();
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** What a press did, said out loud: the new button taking focus says the state, not what happened. */
+  const [notice, setNotice] = useNotice();
+  /** One press at a time, from the first click: `busy` is drawn a tick late, and a double click sent two. */
+  const lock = useSubmitLock();
   const busy = send.isPending || accept.isPending || decline.isPending || withdraw.isPending || remove.isPending;
 
   /**
    * FOCUS FOLLOWS THE PRESS. A new state swaps the control that had focus for
    * another one (Tilføj → Anmodning sendt), and focus would fall to the page:
    * so once a press has been answered, the new state's first control takes it.
+   * Not while the remove dialog is open: it hands focus back as it closes, to
+   * a "Kontakt" that is gone, and this follows.
    */
   const box = useRef<HTMLDivElement>(null);
-  const pressed = useRef(false);
+  /** The state a press was made in, until the new one has taken focus. */
+  const pressed = useRef<ContactState | null>(null);
   useEffect(() => {
-    if (!pressed.current) return;
-    pressed.current = false;
+    if (pressed.current === null || pressed.current === state || removing) return;
+    pressed.current = null;
     const active = document.activeElement;
     if (active && active !== document.body && !box.current?.contains(active)) return;
     box.current?.querySelector<HTMLElement>("button")?.focus();
-  }, [state]);
+  }, [state, removing]);
 
-  /** A press's answer: the last one's error goes as it is sent. */
-  const handlers = () => {
-    pressed.current = true;
+  /** A press's answer: the last one's error goes as it is sent; `done` is said when it worked. */
+  const handlers = (done: string | null) => {
+    pressed.current = state;
     const before = state;
     setError(null);
     return {
+      onSuccess: () => done && setNotice(done),
       /**
        * After the profile's read again (`useContacts`). The same state, or no
        * profile read at all, is no change to follow: the claim on focus goes,
@@ -96,7 +109,7 @@ export function ContactButton({
        */
       onSettled: () => {
         const now = queryClient.getQueryData<UserProfile>(["v1", "user", userId])?.contactState;
-        if (now === undefined || now === before) pressed.current = false;
+        if (now === undefined || now === before) pressed.current = null;
       },
       onError: (e: unknown) => {
         // Gone already (the profile is read again), or the verification sheet says it.
@@ -123,9 +136,12 @@ export function ContactButton({
         <Button
           variant="outline"
           aria-disabled={busy || undefined}
-          className={BUSY}
+          className={cn(BUSY, TAP)}
           onClick={() => {
-            if (!busy && !verifyFirst()) send.mutate(userId, handlers());
+            if (busy || verifyFirst()) return;
+            const { onSuccess, ...rest } = handlers(t.accepted(name));
+            // Said only when it made you contacts (they had asked first): "Anmodning sendt" taking focus says the rest.
+            lock(() => send.mutateAsync(userId, { ...rest, onSuccess: (rel) => rel.state === "contact" && onSuccess() }));
           }}
         >
           <PersonPlusGlyph />
@@ -137,9 +153,9 @@ export function ContactButton({
         <>
           <Button
             aria-disabled={busy || undefined}
-            className={BUSY}
+            className={cn(BUSY, TAP)}
             onClick={() => {
-              if (!busy && !intercept()) accept.mutate(requestId, handlers());
+              if (!busy && !intercept()) lock(() => accept.mutateAsync(requestId, handlers(t.accepted(name))));
             }}
           >
             {t.acceptRequest}
@@ -147,8 +163,8 @@ export function ContactButton({
           <Button
             variant="outline"
             aria-disabled={busy || undefined}
-            className={BUSY}
-            onClick={() => !busy && decline.mutate(requestId, handlers())}
+            className={cn(BUSY, TAP)}
+            onClick={() => !busy && lock(() => decline.mutateAsync(requestId, handlers(t.declined)))}
           >
             {t.decline}
           </Button>
@@ -169,7 +185,7 @@ export function ContactButton({
           panelClassName="top-full mt-1 w-56"
           align="left"
         >
-          <ActionMenuItem disabled={busy} onSelect={() => !busy && withdraw.mutate(requestId, handlers())}>
+          <ActionMenuItem disabled={busy} onSelect={() => !busy && lock(() => withdraw.mutateAsync(requestId, handlers(t.withdrawn)))}>
             {t.withdraw}
           </ActionMenuItem>
         </ActionMenu>
@@ -177,7 +193,8 @@ export function ContactButton({
 
       {state === "contact" && (
         <ActionMenu
-          label={t.isContact}
+          // "Kontakt ✓" read out: the tick is a picture.
+          label={t.isContactLabel}
           triggerClassName={cn(MENU_TRIGGER, busy && "opacity-50")}
           triggerContent={
             <>
@@ -211,17 +228,20 @@ export function ContactButton({
         pendingLabel={t.removing}
         onConfirm={() => {
           if (busy) return;
-          const { onSettled, ...rest } = handlers();
-          remove.mutate(userId, {
-            ...rest,
-            onSettled: () => {
-              onSettled();
-              setRemoving(false);
-            },
-          });
+          const { onSettled, ...rest } = handlers(t.removed(name));
+          lock(() =>
+            remove.mutateAsync(userId, {
+              ...rest,
+              onSettled: () => {
+                onSettled();
+                setRemoving(false);
+              },
+            }),
+          );
         }}
         onCancel={() => setRemoving(false)}
       />
+      <Notice notice={notice} />
     </>
   );
 }

@@ -687,13 +687,39 @@ describe("ParticipantPicker — your contacts as the field opens", () => {
     expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, false, false, false);
   });
 
-  it("shows the list again after a pick, with nothing typed (the group invitation)", () => {
+  it("stays shut after a pick in the group invitation too, so the answer under it shows (B1)", () => {
     useRecipientSearchMock.mockReturnValue({ results: [contact(6, "Anna Andersen"), contact(8, "Carla Krog")], truncated: false });
     const picked: number[] = [];
     render(<ParticipantPicker value={[]} onChange={(next) => picked.push(...next.map((u) => u.id))} browse="contacts" sharedGroupsOnly />);
     fireEvent.click(screen.getByRole("combobox"));
     fireEvent.click(screen.getAllByRole("option")[0]);
     expect(picked).toEqual([6]);
+    expect(screen.queryByRole("listbox")).toBeNull();
+    // A click in the field brings it back for the next one.
+    fireEvent.click(screen.getByRole("combobox"));
     expect(screen.getAllByRole("option")).toHaveLength(2);
+  });
+
+  it("a second Enter after a pick takes nobody from the shut list", () => {
+    useRecipientSearchMock.mockReturnValue({ results: [contact(6, "Anna Andersen"), contact(8, "Carla Krog")], truncated: false });
+    const picked: number[] = [];
+    render(<ParticipantPicker value={[]} onChange={(next) => picked.push(...next.map((u) => u.id))} browse="contacts" sharedGroupsOnly />);
+    const box = screen.getByRole("combobox");
+    fireEvent.click(box);
+    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(picked).toEqual([6]);
+  });
+
+  it("groups the contacts under a Kontakter label, the others after them (N6)", () => {
+    useRecipientSearchMock.mockReturnValue({ results: [contact(6, "Anna Andersen"), groupmate(7, "Bo Berg")], truncated: false });
+    render(<ParticipantPicker value={[]} onChange={() => {}} browse="everyone" />);
+    fireEvent.click(screen.getByRole("combobox"));
+    const group = screen.getByRole("group", { name: "Kontakter" });
+    expect(group.closest('[role="listbox"]')).toBeTruthy();
+    expect(Array.from(group.querySelectorAll('[role="option"]')).map((o) => o.textContent)).toEqual(["Anna Andersen, Kontakt"]);
+    // Typed, the list is one list again.
+    type("a");
+    expect(screen.queryByRole("group")).toBeNull();
   });
 });

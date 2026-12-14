@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -187,5 +187,63 @@ describe("Opret link (2026-12-03)", () => {
     expect(await screen.findByRole("button", { name: "Kopieret!" })).toBeTruthy();
     expect(screen.getAllByRole("status").some((el) => el.textContent === "Kopieret!")).toBe(true);
     expect(await screen.findByDisplayValue("https://theta.test/invitationer/link/x")).toBeTruthy();
+  });
+});
+
+/**
+ * PICKING A CONTACT SENDS ONE INVITATION (OSO-2340, B1). A double Enter sent
+ * two, and the second one's refusal said "serverfejl" over an invitation that
+ * had worked; the list opened again over the answer, too.
+ */
+describe("inviting a contact from the empty field", () => {
+  const anna = {
+    id: 6,
+    name: "Anna Andersen",
+    avatar: { small: null, medium: null, large: null },
+    nameVerified: false,
+    isContact: true,
+    sharedGroups: null,
+  };
+
+  function contactRoutes(posts: unknown[]) {
+    // Ahead of `routes`' own invitation answer: the first that matches answers.
+    return [
+      http.get("*/api/v1/users", () =>
+        HttpResponse.json({ data: [anna], page: { nextCursor: null, prevCursor: null, hasMore: false }, meta }),
+      ),
+      http.post("*/api/v1/groups/alfa/invites", async ({ request }) => {
+        posts.push(await request.json());
+        if (posts.length > 1) {
+          return HttpResponse.json({ error: { code: "internalError", message: "Der opstod en serverfejl.", fields: null, retryAfter: null }, meta }, { status: 500 });
+        }
+        return HttpResponse.json(
+          {
+            data: { id: 2, groupId: 13, email: null, user: anna, invitedBy: null, createdAt: "2026-12-14T10:00:00Z", lastSentAt: "2026-12-14T10:00:00Z", alsoJoins: [] },
+            meta,
+          },
+          { status: 201 },
+        );
+      }),
+      ...routes([]),
+    ];
+  }
+
+  it("sends one invitation for a double Enter, and the answer stays in view", async () => {
+    const posts: unknown[] = [];
+    server.use(...contactRoutes(posts));
+    renderBody();
+    const box = await screen.findByPlaceholderText("Navn eller e-mailadresse…");
+    fireEvent.click(box);
+    await screen.findByRole("option", { name: /Anna Andersen/ });
+    // In one act: nothing is drawn between the two, as with a real double press.
+    act(() => {
+      fireEvent.keyDown(box, { key: "Enter" });
+      fireEvent.keyDown(box, { key: "Enter" });
+    });
+    expect(await screen.findByText(/^Invitation sendt til Anna Andersen\./)).toBeTruthy();
+    expect(posts).toEqual([{ userId: 6 }]);
+    // Shut, so the answer under the field is not covered by the list.
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.queryByText("Der opstod en serverfejl.")).toBeNull();
   });
 });
