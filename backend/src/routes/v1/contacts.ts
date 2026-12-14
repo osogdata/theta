@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { contactsRepo, usersRepo, type DataContext } from "../../data/index.ts";
+import { contactsRepo, notificationsRepo, usersRepo, type DataContext } from "../../data/index.ts";
 import { AUTHENTICATED, defineRoute } from "../../http/define-route.ts";
 import { ok } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
@@ -150,7 +150,9 @@ export async function contactRoutes(app: FastifyInstance): Promise<void> {
     handler: async (request) => {
       const viewer = viewerOf(request);
       await request.data(async (ctx) => {
-        if (!(await contactsRepo.declineRequest(ctx, viewer, request.params.id))) throw new Problem("notFound");
+        const fromUserId = await contactsRepo.declineRequest(ctx, viewer, request.params.id);
+        if (fromUserId == null) throw new Problem("notFound");
+        await notificationsRepo.markContactRequestNotificationsRead(ctx, fromUserId);
       });
     },
   });
@@ -205,6 +207,8 @@ function viewerOf(request: FastifyRequest): number {
 async function accept(ctx: DataContext, viewerId: number, requesterId: number) {
   if (await contactsRepo.makeContact(ctx, viewerId, requesterId, "request")) {
     await notifyContactAccepted(ctx, { requesterId, accepterId: viewerId });
+    // Answered, so read (OSO-2340): the bell stops counting it.
+    await notificationsRepo.markContactRequestNotificationsRead(ctx, requesterId);
     return { state: "contact" as const, requestId: null };
   }
   return { state: "none" as const, requestId: null };
