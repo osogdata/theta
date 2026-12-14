@@ -19,7 +19,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
   usePathname: () => "/kontakter",
 }));
-const me = vi.hoisted(() => ({ canInvite: true, signedIn: true }));
+const me = vi.hoisted(() => ({ canInvite: true, signedIn: true as boolean | undefined }));
 vi.mock("@/lib/hooks/useCurrentUser", () => ({
   useMe: () => ({ data: me.signedIn ? { id: 1, name: "Ida", can: { invite: me.canInvite } } : null }),
 }));
@@ -430,22 +430,48 @@ describe("Kontakter", () => {
         return refusal({ status: 401, code: "unauthorized", message: "Du skal være logget ind." });
       }),
     );
-    renderPage();
+    const { qc } = renderPage();
     // At once: no loader, and no error alert on its way to it.
     const signIn = screen.getByRole("link", { name: "Log ind" });
     expect(screen.queryByRole("alert")).toBeNull();
     expect(signIn.getAttribute("href")).toBe("/login/log-ind?redirect=%2Fkontakter");
     expect(screen.getByText(/for at se dine kontakter/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Prøv igen" })).toBeNull();
+    // Past anything already on its way: nothing was asked, and nothing is being asked.
+    await act(() => new Promise((settle) => setTimeout(settle, 50)));
     expect(asked).toBe(0);
+    expect(qc.getQueryState(["v1", "me", "contacts"])?.fetchStatus ?? "idle").toBe("idle");
+    expect(screen.queryByRole("button", { name: "Prøv igen" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("answering a request here reads the bell again (the server marks its row read)", async () => {
+  it("answering a request here marks its bell row read where it is loaded, as the server does", async () => {
     mine = FULL();
     const { qc } = renderPage();
-    qc.setQueryData(["v1", "notifications"], { pages: [], pageParams: [] });
+    const row = (id: number, contactRequestId: number) => ({
+      id,
+      notificationType: "contact_request",
+      isRead: false,
+      unreadCount: 1,
+      template: { key: "contact_request", params: { contactRequestId } },
+      can: { markRead: true, delete: true },
+    });
+    qc.setQueryData(["v1", "notifications"], { pages: [{ items: [row(70, 21), row(71, 99)] }], pageParams: [null] });
     fireEvent.click(await screen.findByRole("button", { name: "Afvis: Carla Krog" }));
-    await waitFor(() => expect(qc.getQueryState(["v1", "notifications"])?.isInvalidated).toBe(true));
+    await waitFor(() => expect(calls).toContain("decline 21"));
+    const items = () => (qc.getQueryData(["v1", "notifications"]) as { pages: { items: { id: number; isRead: boolean }[] }[] }).pages[0].items;
+    await waitFor(() => expect(items().find((n) => n.id === 70)?.isRead).toBe(true));
+    // Another request's row is not this answer's.
+    expect(items().find((n) => n.id === 71)?.isRead).toBe(false);
+    expect(qc.getQueryState(["v1", "notifications"])?.isInvalidated).toBe(false);
+  });
+
+  it("a /me that failed still shows the load error with Prøv igen, not an endless loader", async () => {
+    // `useSignedIn`'s "not known": `/me` failed.
+    me.signedIn = undefined;
+    server.use(http.get("*/api/v1/me/contacts", () => refusal({ status: 403, code: "forbidden", message: "Nej." })));
+    renderPage();
+    expect(await screen.findByText("Dine kontakter kunne ikke hentes.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Prøv igen" })).toBeTruthy();
   });
 
   it("Sendt rows put their button under the name on a narrow phone (S9)", async () => {

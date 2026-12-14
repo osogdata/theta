@@ -89,22 +89,27 @@ function notification(requestId: number, overrides: Partial<Notification> = {}):
   } as Notification;
 }
 
-function renderRow(n: Notification) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  // The row as the bell's list holds it: the answer has it read again (the server marked it read).
-  qc.setQueryData(["v1", "notifications"], { pages: [{ items: [n], nextCursor: null, prevCursor: null, hasMore: false }], pageParams: [null] });
-  return {
-    qc,
-    ...render(
-      <QueryClientProvider client={qc}>
-        <ContactRequestActions n={n} />
-      </QueryClientProvider>,
-    ),
-  };
+const LIST = ["v1", "notifications"];
+/** The open bell's unread list: a snapshot nothing may read again while it is open. */
+const BELL = ["v1", "notifications", "unread", "bell"];
+const pagesOf = (n: Notification) => ({ pages: [{ items: [n], nextCursor: null, prevCursor: null, hasMore: false }], pageParams: [null] });
+const rowIn = (qc: QueryClient, key: string[]) =>
+  (qc.getQueryData(key) as { pages: { items: Notification[] }[] }).pages[0].items[0];
+
+function renderRow(n: Notification, qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+  // The row as the bell's two lists hold it.
+  qc.setQueryData(LIST, pagesOf(n));
+  qc.setQueryData(BELL, pagesOf(n));
+  const view = (row: Notification) => (
+    <QueryClientProvider client={qc}>
+      <ContactRequestActions n={row} />
+    </QueryClientProvider>
+  );
+  return { qc, view, ...render(view(n)) };
 }
 
 describe("ContactRequestActions", () => {
-  it("accepts from the notification, says so and gives it focus, and reads the bell again", async () => {
+  it("accepts from the notification, says so and gives it focus, and marks its row read where it is", async () => {
     waiting = [21];
     const { qc } = renderRow(notification(21));
     const accept = await screen.findByRole("button", { name: "Accepter: Carla Krog" });
@@ -120,7 +125,11 @@ describe("ContactRequestActions", () => {
     expect(calls).toEqual(["accept 21"]);
     expect(screen.queryByRole("button", { name: "Accepter: Carla Krog" })).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(said));
-    expect(qc.getQueryState(["v1", "notifications"])?.isInvalidated).toBe(true);
+    // Marked read in place, in both lists: the open bell's snapshot is not read again under the pointer.
+    expect(rowIn(qc, LIST).isRead).toBe(true);
+    expect(rowIn(qc, BELL).isRead).toBe(true);
+    expect(qc.getQueryState(BELL)?.isInvalidated).toBe(false);
+    expect(qc.getQueryState(LIST)?.isInvalidated).toBe(false);
   });
 
   it("declines from the notification", async () => {
@@ -147,20 +156,36 @@ describe("ContactRequestActions", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("a row mounted again after its answer says the answer, not the buttons (the bell reopened)", async () => {
+  it("a row mounted again after its answer shows nothing, and takes no focus (the bell reopened)", async () => {
     waiting = [25];
-    const { unmount } = renderRow(notification(25));
+    const { unmount, qc, view } = renderRow(notification(25));
     fireEvent.click(await screen.findByRole("button", { name: "Afvis: Carla Krog" }));
     await screen.findByText("Anmodningen er afvist.");
     unmount();
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={qc}>
-        <ContactRequestActions n={notification(25)} />
-      </QueryClientProvider>,
-    );
-    expect(screen.getByText("Anmodningen er afvist.")).toBeTruthy();
+    const { container } = render(view(notification(25)));
+    await waitFor(() => expect(qc.getQueryState(["v1", "me", "contacts"])?.fetchStatus).toBe("idle"));
+    expect(container.innerHTML).toBe("");
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("gets its buttons for a new request though the contacts read is a minute old", async () => {
+    // The app's own `staleTime` (`lib/query-client.ts`): a read a moment old is fresh to it.
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
+    // Read before the request came: fresh enough by the cache's own clock.
+    qc.setQueryData(["v1", "me", "contacts"], { contacts: [], incoming: [], outgoing: [] });
+    waiting = [30];
+    renderRow(notification(30), qc);
+    expect(await screen.findByRole("button", { name: "Accepter: Carla Krog" })).toBeTruthy();
+  });
+
+  it("reads the contacts again when a row it already shows turns out newer than them", async () => {
+    const { qc, view, rerender } = renderRow(notification(31));
+    await waitFor(() => expect(qc.getQueryState(["v1", "me", "contacts"])?.status).toBe("success"));
     expect(screen.queryByRole("button")).toBeNull();
+    // The same row, brought up to date by the bell's poll with a request made since.
+    waiting = [31];
+    rerender(view(notification(31, { createdAt: new Date(Date.now() + 60_000).toISOString() })));
+    expect(await screen.findByRole("button", { name: "Accepter: Carla Krog" })).toBeTruthy();
   });
 
   it("says quietly that a request already gone is gone (a 404)", async () => {

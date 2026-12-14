@@ -14,12 +14,6 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/contacts";
 
 /**
- * Answers given this visit, by request: the bell's dropdown mounts its rows
- * anew each time it opens, and a row answered a moment ago says what was done.
- */
-const answers = new Map<number, string>();
-
-/**
  * Edged in the link colour: on an unread row's violet ground (`UNREAD_ROW_GROUND`)
  * Accepter's fill is the ground itself in Lys, and the outline's grey edge
  * vanished in both themes. `--primary` holds 3:1 (WCAG 1.4.11) on it, and on a
@@ -33,14 +27,17 @@ const BUTTON = "min-h-11 border border-primary aria-disabled:opacity-50";
  * Nothing for any other notification.
  *
  * ONLY WHILE THE REQUEST WAITS: the buttons show while `GET /me/contacts`
- * lists it among the requests to you, and not before that has answered. A
- * request answered on Kontakter, on a profile or earlier here, or withdrawn,
- * shows nothing (every contact write reads that list again).
+ * lists it among the requests to you, and not before that has answered. It
+ * is read again as the row mounts, and when the notification is newer than
+ * the last read: a request that came with the bell's poll is not in it yet.
+ * A request answered on Kontakter, on a profile or earlier, or withdrawn,
+ * shows nothing; Kontakter is the record.
  *
  * Answered here, the buttons give way to what happened ("I er nu kontakter",
  * "Anmodningen er afvist."), which takes focus, as the buttons that had it are
- * gone: read once, as focus lands. One gone meanwhile says so quietly. The
- * notification is marked read by the answer itself (`useContacts`).
+ * gone: read once, as focus lands. Only in the row it was given in: mounted
+ * again (the bell reopened), the row shows nothing. One gone meanwhile says
+ * so quietly. The answer marks the notification read (`useContacts`).
  */
 export function ContactRequestActions({ n, className }: { n: Notification; className?: string }) {
   if (n.notificationType !== "contact_request") return null;
@@ -53,13 +50,23 @@ function Answer({ n, requestId, className }: { n: Notification; requestId: numbe
   const t = useT(m);
   const locale = useLocale();
   const who = n.actor ? personNameIn(locale)(n.actor) : String(n.template.params.actorName ?? "");
-  const waiting = useMyContacts().data?.incoming.some((r) => r.id === requestId) ?? false;
+  const contacts = useMyContacts({ refetchOnMount: "always" });
+  const waiting = contacts.data?.incoming.some((r) => r.id === requestId) ?? false;
+  // A notification newer than the list it is checked against: read once more, once.
+  const askedFor = useRef<string | null>(null);
+  const { dataUpdatedAt, isFetching, refetch } = contacts;
+  useEffect(() => {
+    if (!dataUpdatedAt || isFetching || askedFor.current === n.createdAt) return;
+    if (Date.parse(n.createdAt) <= dataUpdatedAt) return;
+    askedFor.current = n.createdAt;
+    void refetch();
+  }, [n.createdAt, dataUpdatedAt, isFetching, refetch]);
   const accept = useAcceptContactRequest();
   const decline = useDeclineContactRequest();
   const { intercept } = useVerificationGate();
   /** One press, from the first click: `isPending` is drawn a tick late. */
   const lock = useSubmitLock();
-  const [outcome, setOutcome] = useState<string | null>(() => answers.get(requestId) ?? null);
+  const [outcome, setOutcome] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const busy = accept.isPending || decline.isPending;
 
@@ -70,10 +77,7 @@ function Answer({ n, requestId, className }: { n: Notification; requestId: numbe
     if (!active || active === document.body) said.current?.focus();
   }, [outcome]);
 
-  const settle = (text: string) => {
-    answers.set(requestId, text);
-    setOutcome(text);
-  };
+  const settle = setOutcome;
   const onError = (error: unknown) => {
     if (isThetaError(error, "notFound")) settle(t.requestGone);
     // The verification sheet says its own.

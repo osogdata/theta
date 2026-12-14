@@ -80,8 +80,9 @@ export function KontakterView() {
   const name = personNameIn(locale);
   const { data: me } = useMe();
   const signedIn = useSignedIn();
-  // Not asked signed out (nor before that is known): the 401 is no news.
-  const contacts = useMyContacts(signedIn === true);
+  // Not asked signed out: the 401 is no news. Asked while that is not known
+  // (`/me` failed, or still on its way), so a failure still says "Prøv igen".
+  const contacts = useMyContacts({ enabled: signedIn !== false });
   const queryClient = useQueryClient();
   const accept = useAcceptContactRequest();
   const decline = useDeclineContactRequest();
