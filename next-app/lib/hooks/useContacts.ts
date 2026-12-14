@@ -1,9 +1,11 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type { components, EntityId } from "@theta/api-client";
+import type { components, EntityId, Page } from "@theta/api-client";
 import { dataOf, thetaApi } from "@/lib/api/theta";
 import { retryUnlessRefused } from "./queryRetry";
+import { notificationsKey, type Notification } from "./useNotifications";
+import { meKey } from "./useConversations";
 
 /**
  * KONTAKTER (OSO-2338/OSO-2340): a private, mutual contact list. Only you see
@@ -47,14 +49,49 @@ function invalidateRelations(queryClient: QueryClient) {
   ]);
 }
 
-/** `GET /me/contacts`: contacts A-Å, the requests waiting on you, and "Sendt". */
-export function useMyContacts() {
+/**
+ * `GET /me/contacts`: contacts A-Å, the requests waiting on you, and "Sendt".
+ * Signed in only (`enabled`); a notification's buttons read it on every mount
+ * (`refetchOnMount: "always"`), as a request newer than the last read is not in it.
+ */
+export function useMyContacts({
+  enabled = true,
+  refetchOnMount,
+}: { enabled?: boolean; refetchOnMount?: boolean | "always" } = {}) {
   return useQuery({
     queryKey: myContactsKey,
     queryFn: async () => dataOf<MyContacts>(await thetaApi.http.GET("/me/contacts")),
+    enabled,
+    refetchOnMount,
     retry: retryUnlessRefused,
   });
 }
+
+/**
+ * ANSWERED ANYWHERE, ITS NOTIFICATION IS READ. The server marks the request's
+ * bell rows read as it is answered (OSO-2339), from Kontakter, a profile or
+ * the notification itself; the loaded lists are marked here to match, as
+ * `useMarkNotificationRead` does, and the badge (`GET /me`) is read again.
+ * Not by reading the lists again: the open bell's unread list is a snapshot
+ * that must not change under the pointer (`useBellNotifications`).
+ */
+function readRequestRows(queryClient: QueryClient, match: (n: Notification) => boolean) {
+  queryClient.setQueriesData<{ pages: Page<Notification>[] }>({ queryKey: notificationsKey }, (old) =>
+    old && {
+      ...old,
+      pages: old.pages.map((page) => ({
+        ...page,
+        items: page.items.map((n) =>
+          n.notificationType === "contact_request" && !n.isRead && match(n)
+            ? { ...n, isRead: true, unreadCount: 0, can: { ...n.can, markRead: false } }
+            : n,
+        ),
+      })),
+    },
+  );
+  void queryClient.invalidateQueries({ queryKey: meKey, exact: true });
+}
+const byRequest = (requestId: number) => (n: Notification) => n.template.params.contactRequestId === requestId;
 
 /**
  * THE LINK KONTAKTER SHOWS (D3): the newest live personal link, made on the
@@ -98,6 +135,10 @@ export function useSendContactRequest() {
     networkMode,
     mutationFn: async (userId: number) =>
       dataOf<ContactRelation>(await thetaApi.http.POST("/me/contact-requests", { body: { userId: userId as EntityId<"user"> } })),
+    // Adding somebody who asked first accepts their request: its bell rows are read too.
+    onSuccess: (rel, userId) => {
+      if (rel.state === "contact") readRequestRows(queryClient, (n) => n.actor?.id === userId);
+    },
     onSettled: () => invalidateRelations(queryClient),
   });
 }
@@ -110,6 +151,7 @@ export function useAcceptContactRequest() {
       dataOf<ContactRelation>(
         await thetaApi.http.POST("/me/contact-requests/{id}/accept", { params: { path: { id: requestId } } }),
       ),
+    onSuccess: (_answer, requestId) => readRequestRows(queryClient, byRequest(requestId)),
     onSettled: () => invalidateRelations(queryClient),
   });
 }
@@ -123,6 +165,7 @@ export function useDeclineContactRequest() {
       dataOf<null>(
         await thetaApi.http.POST("/me/contact-requests/{id}/decline", { params: { path: { id: requestId } } }),
       ),
+    onSuccess: (_answer, requestId) => readRequestRows(queryClient, byRequest(requestId)),
     onSettled: () => invalidateRelations(queryClient),
   });
 }

@@ -204,7 +204,7 @@ function LinkContactOffer({
           </h2>
           <div className="flex gap-2">
             <Button
-              className="flex-1"
+              className="min-h-11 flex-1"
               disabled={accept.isPending}
               onClick={() => {
                 // Accepting is a write: read-only, the verification sheet instead.
@@ -214,7 +214,7 @@ function LinkContactOffer({
             >
               {t.accept}
             </Button>
-            <Button variant="outline" className="flex-1" disabled={accept.isPending} onClick={() => setDeclined(true)}>
+            <Button variant="outline" className="min-h-11 flex-1" disabled={accept.isPending} onClick={() => setDeclined(true)}>
               {t.decline}
             </Button>
           </div>
@@ -225,15 +225,12 @@ function LinkContactOffer({
           )}
         </section>
       )}
-      {/* Mounted before it has words, so they are read out when they come. */}
-      <p
-        ref={status}
-        role="status"
-        tabIndex={-1}
-        className="text-sm font-semibold text-center text-foreground empty:hidden"
-      >
-        {nowContacts ? t.nowContacts : ""}
-      </p>
+      {/* Not a live region: focus lands on it as it comes (above), which reads it, once. */}
+      {nowContacts && (
+        <p ref={status} tabIndex={-1} className="text-sm font-semibold text-center text-foreground">
+          {t.nowContacts}
+        </p>
+      )}
     </>
   );
 }
