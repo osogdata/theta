@@ -6,7 +6,7 @@ import { ActivityIndicator, Keyboard, ScrollView, StyleSheet, View } from "react
 
 import { serverMessage } from "../comments/hooks";
 import { useApi } from "../dm/hooks";
-import { PersonRow, useRecipientSearch } from "../dm/PeoplePicker";
+import { PersonRow, useContactSuggestions, useRecipientSearch } from "../dm/PeoplePicker";
 import { ApiError } from "../dm/transport";
 import { useTheme } from "../ui/theme";
 import { useConfirm } from "../ui/confirm";
@@ -93,6 +93,8 @@ export function InvitePersonSection({ slug, onSent }: { slug: string; onSent?: (
       });
       // Cleared only if it still holds what was sent: a next name typed meanwhile stays.
       setQuery((now) => (now === term ? "" : now));
+      // Picked from the contacts an empty field lists (OSO-2341): they stay up for the next one.
+      if (!term.trim()) setPicked(false);
       onSent?.();
     } catch (e) {
       setSent({ ok: false, text: serverMessage(e, tm.somethingWentWrong) });
@@ -100,8 +102,10 @@ export function InvitePersonSection({ slug, onSent }: { slug: string; onSent?: (
     setSending(false);
   };
 
+  // Nothing typed: your contacts (OSO-2341, D9), each marked "Kontakt"; the same pick sends.
+  const contacts = useContactSuggestions(true, true);
   // The field cleared (after a send): the last term's answers go with it, not 220 ms later.
-  const people = debounced && query.trim() ? (results ?? []) : [];
+  const people = query.trim() ? (debounced ? (results ?? []) : []) : contacts;
   return (
     <Section
       title={tm.invitePerson}
