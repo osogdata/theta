@@ -41,9 +41,13 @@ export function RequestAnswer({ requestId, userId, name, style }: { requestId: n
     setStored(a);
     return null;
   };
-  // "I er nu kontakter" only while it holds: once Kontakter, read after the answer, no longer lists them, it goes.
-  const stale = stored?.kind === "contact" && !!contacts.data && contacts.dataUpdatedAt > stored.at && !contacts.data.contacts.some((c) => c.user.id === userId);
-  const answer = stale ? null : (stored?.kind ?? null);
+  // A stored answer holds only until Kontakter, read after it, says otherwise: "I er nu kontakter" goes once they
+  // are no longer a contact, and any answer goes once the request waits again (a resend reuses the pair's id).
+  const read = stored != null && contacts.data != null && contacts.dataUpdatedAt > stored.at ? contacts.data : null;
+  const overtaken =
+    read != null &&
+    (read.incoming.some((r) => r.id === requestId) || (stored?.kind === "contact" && !read.contacts.some((c) => c.user.id === userId)));
+  const answer = overtaken ? null : (stored?.kind ?? null);
   useEffect(() => {
     if (!answer || !focusAnswer.current) return;
     focusAnswer.current = false;
