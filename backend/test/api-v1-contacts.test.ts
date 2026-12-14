@@ -342,6 +342,38 @@ describe("6. the DM gate and the pickers", () => {
     });
     expect(invited.statusCode).toBe(201);
   });
+
+  it("leaves a group's members out of its invite picker, by inGroup's rule (OSO-2343)", async () => {
+    const tag = uniq("Ikke").replace(/[^A-Za-z]/g, "");
+    const ada = await person(`Ada ${tag}`);
+    const [member, outsider, peer] = [await person(`Mo ${tag}`), await person(`Ole ${tag}`), await person(`Pia ${tag}`)];
+    const group = await createGroup({ privacyLevel: "private_group", name: uniq("Haven") });
+    const other = await createGroup({ privacyLevel: "public_group", name: uniq("Klub") });
+    await createMembership(ada.id, group.id, { role: "admin" });
+    await createMembership(member.id, group.id);
+    await createMembership(ada.id, other.id);
+    await createMembership(peer.id, other.id);
+    for (const c of [member, outsider]) {
+      await add(ada, c);
+      await add(c, ada);
+    }
+
+    const ids = async (url: string) => dataOf(await req("GET", url, ada)).map((u: { id: number }) => u.id);
+    const base = "/users?messageableBy=me&sharedGroupsOnly=true";
+    expect(await ids(base)).toEqual(expect.arrayContaining([member.id, outsider.id, peer.id]));
+    const offered = await ids(`${base}&notInGroup=${group.id}`);
+    expect(offered).toEqual(expect.arrayContaining([outsider.id, peer.id]));
+    expect(offered).not.toContain(member.id);
+    expect(offered).not.toContain(ada.id);
+    expect(await ids(`${base}&notInGroup=${group.id}&q=${tag}`)).not.toContain(member.id);
+
+    // A group the viewer may not read is a 404, as for `inGroup`: no probing
+    // a secret group's members by who drops out.
+    const secret = await createGroup({ privacyLevel: "secret_group", name: uniq("Hemmelig") });
+    await createMembership(outsider.id, secret.id);
+    expect((await req("GET", `${base}&notInGroup=${secret.id}`, ada)).statusCode).toBe(404);
+    expect((await req("GET", `${base}&inGroup=${secret.id}`, ada)).statusCode).toBe(404);
+  });
 });
 
 describe("7. personal links", () => {
