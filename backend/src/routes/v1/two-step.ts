@@ -501,6 +501,7 @@ export async function twoStepRoutes(app: FastifyInstance): Promise<void> {
     method: "POST",
     url: "/me/two-step/offer/dismiss",
     visibility: AUTHENTICATED,
+    vouched: "anywhere",
     summary: "Ikke nu til totrinsbekræftelse.",
     description:
       "\"Ikke nu\" (\"Spring over\" in the welcome) on the offer after sign-in " +

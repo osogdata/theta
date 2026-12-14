@@ -691,6 +691,8 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
     method: "POST",
     url: "/conversations",
     visibility: AUTHENTICATED,
+    // The recipients decide: `messagingVerdict` and drizzle/0211's participant check.
+    vouched: "handler",
     status: 201,
     summary: "Start en samtale med en eller flere personer.",
     description:

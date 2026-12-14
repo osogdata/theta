@@ -1,6 +1,6 @@
 import type { DataContext } from "../../data/context.ts";
 import { profileBadgesFor } from "../interop/verification/badges.ts";
-import { authRepo, dmsRepo, organisationsRepo, usersRepo } from "../../data/index.ts";
+import { authRepo, dmsRepo, organisationsRepo, organisationVouchesRepo, usersRepo } from "../../data/index.ts";
 import { Problem } from "../../http/problems.ts";
 import { avatarObject } from "../../http/serialize.ts";
 import { mediaUrlV1VariantOrNull } from "../media/sign-url.ts";
@@ -95,6 +95,10 @@ export async function serializeUserProfile(
   const organisation = profile.isOrganisation
     ? ((await organisationsRepo.factsByUserIds(ctx, [profile.id])).get(profile.id) ?? null)
     : null;
+  // "Verificeret af <organisation>" (drizzle/0211, OSO-2344).
+  const vouchedBy = profile.isOrganisation
+    ? []
+    : ((await organisationVouchesRepo.vouchedByForUsers(ctx, [profile.id])).get(profile.id) ?? []);
 
   const hasMoreGroups = groups.length > PROFILE_GROUP_LIMIT;
   const shown = hasMoreGroups ? groups.slice(0, PROFILE_GROUP_LIMIT) : groups;
@@ -175,6 +179,7 @@ export async function serializeUserProfile(
           verified: organisation.verified,
         }
       : null,
+    vouchedBy,
   };
 }
 

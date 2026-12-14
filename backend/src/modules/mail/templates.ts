@@ -762,6 +762,45 @@ export function buildExistingUserInviteEmail(args: {
 }
 
 /**
+ * AN ORGANISATION VOUCHES FOR SOMEBODY (drizzle/0211, OSO-2344): who vouches,
+ * the groups they join, and what the confirmation covers. One mail whether or
+ * not the address has an account: the page it opens says which.
+ */
+export function buildOrganisationVouchEmail(args: {
+  to: string;
+  organisationName: string;
+  voucherName: string | null;
+  groupNames: readonly string[];
+  url: string;
+  days: number;
+}): ComposedEmail {
+  const m = t(mailMessages);
+  return {
+    kind: "invite",
+    to: args.to,
+    subject: m.vouchSubject(args.organisationName),
+    text: [
+      m.vouchHeading,
+      m.vouchBody(args.organisationName, args.voucherName),
+      ...(args.groupNames.length > 0 ? [m.vouchGroups(args.groupNames)] : []),
+      m.vouchScope,
+      args.url,
+      m.vouchFine(args.days),
+    ].join("\n\n"),
+    html: layout(
+      heading(m.vouchHeading) +
+        paragraphHtml(m.vouchBody(strong(args.organisationName), args.voucherName ? strong(args.voucherName) : null)) +
+        (args.groupNames.length > 0 ? paragraphHtml(m.vouchGroups(args.groupNames.map(strong))) : "") +
+        paragraphHtml(m.vouchScope) +
+        cta(args.url, m.vouchCta) +
+        fallbackLink(args.url) +
+        paragraphHtml(m.vouchFine(args.days)),
+      { settingsFooter: false },
+    ),
+  };
+}
+
+/**
  * Whose link the mail is about: a group's, a member's (OSO-454), or — for a
  * resend to an account a link signup left unfinished — neither, because the
  * resend records nothing and must promise nothing beyond the password.

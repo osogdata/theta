@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { refuseOutsideVouchScope } from "../../modules/organisations/vouch-scope.ts";
 import { isHeldBack } from "../../modules/verification/policy.ts";
 import { z } from "zod";
 import type { DataContext } from "../../data/context.ts";
@@ -1221,6 +1222,8 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
         if (subject.authorId !== user.id && (await isHeldBack(ctx, user.id))) {
           throw new Problem("identityVerificationRequired");
         }
+        // Moderating on an organisation's vouch: in its groups only (drizzle/0211).
+        if (subject.authorId !== user.id) await refuseOutsideVouchScope(request, ctx, "post", [subject.id]);
 
         /**
          * A MODERATOR DELETING SOMEBODY ELSE'S CONTENT TELLS THE AUTHOR —

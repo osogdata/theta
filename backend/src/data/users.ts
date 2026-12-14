@@ -544,6 +544,12 @@ export interface MessagingFacts {
   viewerStrangersRevoked: boolean;
   /** The viewer or the subject is an organisation's account (drizzle/0210). */
   eitherIsOrganisation: boolean;
+  /**
+   * Either side's only verification is an organisation's vouch and the two
+   * share no group a vouching organisation runs (`app_vouched_dm_refused`,
+   * drizzle/0211): no direct message, either way.
+   */
+  vouchedApart: boolean;
 }
 
 /**
@@ -564,6 +570,7 @@ export async function messagingFactsFor(
       reviewAccount: users.reviewAccount,
       dmStrangersRevoked: users.dmStrangersRevoked,
       dmSharedGroupsOnly: userProfiles.dmSharedGroupsOnly,
+      vouchedApart: sql<boolean>`app_vouched_dm_refused(${viewerId}::bigint, ${users.id})`,
     })
     .from(users)
     .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
@@ -583,6 +590,7 @@ export async function messagingFactsFor(
           viewerStrangersRevoked: viewer?.dmStrangersRevoked === true,
           // Organisations take part in no direct conversation (drizzle/0210).
           eitherIsOrganisation: viewer?.isOrganisation === true || subject?.isOrganisation === true,
+          vouchedApart: subject?.vouchedApart === true,
         },
       ];
     }),
@@ -821,6 +829,8 @@ export function writableStranger(ctx: DataContext, userIdColumn: PgColumn | SQL)
     NOT ${users.isBot}
     AND NOT ${users.isOrganisation}
     AND NOT ${users.reviewAccount}
+    AND NOT app_vouched_only(${userIdColumn})
+    AND NOT app_vouched_only(${viewer}::bigint)
     AND NOT EXISTS (
       SELECT 1 FROM users msg_viewer
        WHERE msg_viewer.id = ${viewer}
@@ -920,6 +930,8 @@ export async function searchUsersPage(
     const reachable = strangers ? or(sharesGroup, writableStranger(ctx, users.id))! : sharesGroup;
     // Organisations take part in no direct conversation, either side (drizzle/0210).
     conditions.push(sql`NOT ${users.isOrganisation}`);
+    // An organisation's vouch: only people in a group it runs, either side (drizzle/0211).
+    conditions.push(sql`NOT app_vouched_dm_refused(${viewer}::bigint, ${users.id})`);
     conditions.push(
       opts.includeSelf
         // Yourself whether or not you are in any group: the rule protects a

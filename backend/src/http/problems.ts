@@ -120,6 +120,15 @@ const CATALOGUE = {
   joinHeld: 403,
   /** OSO-1577: the same for a group asked for on the launch page: created once verified. */
   groupCreationHeld: 403,
+  /**
+   * OSO-2344 (drizzle/0211): the caller's only verification is an
+   * organisation's vouch, which counts in the groups a vouching organisation
+   * runs and nowhere else. Everywhere else the account is read-only, as an
+   * unverified one is; the way out is MitID. Answered by `defineRoute`'s
+   * scope gate (`vouched`), by the handlers that confine a write themselves,
+   * and for the database's `organisation_scope_only` backstop.
+   */
+  organisationScopeOnly: 403,
   userNotEligible: 403,
   invalidCredentials: 401,
   /**
@@ -708,6 +717,8 @@ export function fromCheckViolation(constraint: string | null): Problem {
       });
     case "memberships_parent_required":
       return new Problem("parentMembershipRequired");
+    case "organisation_scope_only":
+      return new Problem("organisationScopeOnly");
     case "groups_parent_live":
       return new Problem("validationFailed", {
         fields: [{ path: "parentGroupId", code: "notFound", message: defaultMessage("notFound") }],

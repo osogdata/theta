@@ -1,0 +1,588 @@
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { z } from "zod";
+import { hashPassword } from "../../auth/password.ts";
+import { admitPasswordWork } from "../../auth/password-work.ts";
+import { chargeAuthAttempt } from "../../auth/rate-limit.ts";
+import type { AuthUser } from "../../auth/session.ts";
+import { bodyToken, startSession } from "../../auth/session.ts";
+import { hashToken, mintToken } from "../../auth/tokens.ts";
+import {
+  authRepo,
+  groupsRepo,
+  organisationsRepo,
+  organisationVouchesRepo,
+  usersRepo,
+  type DataContext,
+} from "../../data/index.ts";
+import type { VouchRow } from "../../data/organisation-vouches.ts";
+import { AUTHENTICATED, defineRoute, PUBLIC, STAFF } from "../../http/define-route.ts";
+import { ok } from "../../http/envelope.ts";
+import { Problem } from "../../http/problems.ts";
+import { requireSiteAdmin } from "../../http/site-admin.ts";
+import { currentLocale, t, withLocale } from "../../lib/i18n.ts";
+import authMessages from "../../messages/auth.ts";
+import messages from "../../messages/organisations.ts";
+import { canAdministerSite } from "../../modules/discovery/capabilities.ts";
+import { joinParentChain } from "../../modules/groups/parent-chain.ts";
+import { groupSummary } from "../../modules/groups/serialize.ts";
+import { buildOrganisationVouchEmail, sendEmailInTx } from "../../modules/mail/index.ts";
+import { appUrl } from "../../modules/mail/templates.ts";
+import { refuseReviewAccount } from "../../modules/users/review-account.ts";
+import { userSummary } from "../../modules/users/serialize.ts";
+import { RegistrationSchema } from "../../schemas/auth.ts";
+import {
+  CreateVouchBodySchema,
+  GrantVoucherBodySchema,
+  OrganisationIdParams,
+  OrganisationVoucherSchema,
+  OrganisationVouchingSchema,
+  OrganisationVouchSchema,
+  PublicVouchSchema,
+  VouchAcceptedSchema,
+  VoucherParams,
+  VouchParams,
+  VouchRegistrationBodySchema,
+  VouchTokenParams,
+} from "../../schemas/organisations.ts";
+import type { UserSummary } from "../../schemas/user.ts";
+import { completeHeld } from "./verification-completion.ts";
+
+/**
+ * ============================================================================
+ * ORGANISATION VOUCHES, phase 1 (drizzle/0211, OSO-2344)
+ * ============================================================================
+ *
+ * Staff give a verified person "Kan verificere" for an organisation. That
+ * person invites an adult by name and address into one or more of the groups
+ * the organisation runs, ticking "Personen er fyldt 18 år". The invitee takes
+ * it up (signing up first when new) and counts as verified in the groups the
+ * organisation runs, and only there (src/db/verified.ts, `vouched` on
+ * `defineRoute`, drizzle/0211's triggers).
+ *
+ *   staff            grant and revoke the role
+ *   the role holder  the page: invite, send again, remove
+ *   the invitee      the invitation's page, accept, or sign up
+ */
+
+const VOUCH_TTL_DAYS = 30;
+const VOUCH_TTL_MS = VOUCH_TTL_DAYS * 24 * 60 * 60 * 1000;
+const DAILY_CAP = 50;
+const RESEND_COOLDOWN_MS = 10 * 60 * 1000;
+const LIST_LIMIT = 500;
+
+/** The invitation's page on the web. Not under `/invitationer`: the shipped app claims that path and has no screen for it. */
+export function vouchUrl(token: string): string {
+  return appUrl(`/organisationsinvitation/${token}`);
+}
+
+function requireUser(request: FastifyRequest): AuthUser {
+  const user = request.optionalUser();
+  if (!user) throw new Problem("unauthenticated");
+  return user;
+}
+
+/** Verified with MitID or by Theta, a person: the role's rule, at grant and at use. */
+function isVerifiedPersonMethod(method: string | null): boolean {
+  return method === "mitid" || method === "theta";
+}
+
+/** The organisation, open, or 404. */
+async function openOrganisation(ctx: DataContext, id: number) {
+  const row = await organisationsRepo.findById(ctx, id);
+  if (!row || row.closedAt) throw new Problem("notFound");
+  return row;
+}
+
+/**
+ * A live role holder of the organisation, verified NOW (not only when the
+ * role was given). Staff pass where `staffToo` says so: they see the list and
+ * remove a vouch, but do not vouch themselves without the role.
+ */
+async function requireVoucher(
+  request: FastifyRequest,
+  ctx: DataContext,
+  organisationId: number,
+  opts: { staffToo: boolean },
+): Promise<AuthUser> {
+  const user = requireUser(request);
+  if (opts.staffToo && canAdministerSite(user)) return user;
+  if (!(await organisationVouchesRepo.isVoucher(ctx, organisationId, user.id))) throw new Problem("notFound");
+  if (user.isOrganisation || !isVerifiedPersonMethod(request.authVerification)) {
+    throw new Problem("forbidden", { message: t(messages).voucherMustBeVerified });
+  }
+  return user;
+}
+
+function statusOf(row: VouchRow, now = Date.now()): "invited" | "accepted" | "expired" | "removed" {
+  if (row.revokedAt) return "removed";
+  if (row.acceptedAt) return "accepted";
+  if (row.expiresAt.getTime() <= now) return "expired";
+  return "invited";
+}
+
+async function serializeVouches(ctx: DataContext, organisationId: number, rows: VouchRow[]) {
+  const people = await usersRepo.userSummariesByIds(
+    ctx,
+    rows.flatMap((r) => [r.userId, r.vouchedById]).filter((id): id is number => id != null),
+  );
+  const names = new Map((await organisationVouchesRepo.runGroups(ctx, organisationId)).map((g) => [g.id, g.name]));
+  const person = (id: number | null): UserSummary | null => (id == null ? null : (people.get(id) ?? null));
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.vouchedName,
+    email: r.email,
+    // A group the organisation no longer runs is left out: the vouch no longer reaches it.
+    groups: r.groupIds.flatMap((id) => {
+      const name = names.get(id);
+      return name == null ? [] : [groupSummary({ id, name })];
+    }),
+    status: statusOf(r),
+    user: person(r.userId),
+    vouchedBy: person(r.vouchedById),
+    adultConfirmedAt: r.adultConfirmedAt.toISOString(),
+    createdAt: r.createdAt.toISOString(),
+    expiresAt: r.expiresAt.toISOString(),
+    acceptedAt: r.acceptedAt?.toISOString() ?? null,
+    revokedAt: r.revokedAt?.toISOString() ?? null,
+  }));
+}
+
+/** Mail the invitation, in the role holder's language (they wrote it; the invitee has none on Theta yet). */
+async function mailVouch(
+  ctx: DataContext,
+  request: FastifyRequest,
+  input: { to: string; organisationName: string; voucherName: string | null; groupNames: string[]; token: string },
+): Promise<void> {
+  await sendEmailInTx(
+    ctx,
+    withLocale(currentLocale(), () =>
+      buildOrganisationVouchEmail({
+        to: input.to,
+        organisationName: input.organisationName,
+        voucherName: input.voucherName,
+        groupNames: input.groupNames,
+        url: vouchUrl(input.token),
+        days: VOUCH_TTL_DAYS,
+      }),
+    ),
+    request.log,
+  );
+}
+
+/** An invitation that may still be taken up, by its token; anything else is one 410. */
+async function liveVouch(ctx: DataContext, token: string) {
+  const vouch = await organisationVouchesRepo.findVouchByTokenHash(ctx, hashToken(token));
+  if (!vouch) throw new Problem("notFound");
+  if (vouch.acceptedAt || vouch.revokedAt || vouch.organisationClosed || vouch.expiresAt.getTime() <= Date.now()) {
+    throw new Problem("gone", { message: t(messages).vouchSpent });
+  }
+  return vouch;
+}
+
+/**
+ * Take the invitation up and join its groups, in ONE transaction: the vouch
+ * first, so every membership below is written by somebody who already counts
+ * as verified there (`refuseHeldBack`, drizzle/0211's membership check). A
+ * group the organisation no longer runs is skipped, as is one the person was
+ * banned or expelled from. False when the invitation was taken in between.
+ */
+async function acceptAndJoin(
+  ctx: DataContext,
+  /** `groups` as `findVouchByTokenHash` read them: the names, whatever the reader may see yet. */
+  vouch: { id: number; groups: { id: number; name: string }[]; vouchedById: number | null },
+  userId: number,
+): Promise<{ id: number; name: string }[] | null> {
+  if (!(await organisationVouchesRepo.acceptVouch(ctx, vouch.id, userId))) return null;
+  const joined: { id: number; name: string }[] = [];
+  for (const group of vouch.groups) {
+    const groupId = group.id;
+    if (!(await organisationVouchesRepo.scopeHas(ctx, userId, groupId))) continue;
+    await groupsRepo.lockMembershipJoin(ctx, groupId, userId);
+    const existing = await authRepo.findMembership(ctx, userId, groupId);
+    if (existing?.status === "banned" || existing?.status === "expelled") continue;
+    if (existing?.status !== "active") {
+      await joinParentChain(ctx, { groupId, subGroupName: group.name, userId, invitedById: vouch.vouchedById, announce: false });
+      if (existing) await authRepo.activateMembership(ctx, userId, groupId);
+      else {
+        await authRepo.createMembership(ctx, {
+          userId,
+          groupId,
+          status: "active",
+          role: "member",
+          joinedAt: new Date(),
+        });
+      }
+    }
+    joined.push({ id: groupId, name: group.name });
+  }
+  return joined;
+}
+
+export async function organisationVouchRoutes(app: FastifyInstance): Promise<void> {
+  /* ---------------------------------------------------------------- staff */
+
+  defineRoute(app, {
+    method: "GET",
+    url: "/admin/organisations/:id/vouchers",
+    visibility: STAFF,
+    tier: "internal",
+    summary: "Hvem kan verificere for organisationen.",
+    description: "Site admins only: the live holders of \"Kan verificere\", oldest first.",
+    schema: { params: OrganisationIdParams },
+    response: { data: z.array(OrganisationVoucherSchema) },
+    handler: async (request) => {
+      requireSiteAdmin(request);
+      return ok(
+        await request.data(async (ctx) => {
+          const rows = await organisationVouchesRepo.listVouchers(ctx, request.params.id);
+          const people = await usersRepo.userSummariesByIds(ctx, rows.map((r) => r.userId));
+          return rows.flatMap((r) => {
+            const user = people.get(r.userId);
+            return user ? [{ user, grantedAt: r.grantedAt.toISOString() }] : [];
+          });
+        }),
+      );
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/admin/organisations/:id/vouchers",
+    visibility: STAFF,
+    tier: "internal",
+    status: 204,
+    summary: "Giv en person \"Kan verificere\" for organisationen.",
+    description:
+      "Site admins only. The person must be verified with MitID or by Theta, " +
+      "and is checked again every time they use the role. Giving it twice " +
+      "changes nothing.",
+    schema: { params: OrganisationIdParams, body: GrantVoucherBodySchema },
+    response: { noContent: true },
+    handler: async (request) => {
+      requireSiteAdmin(request);
+      const staff = requireUser(request);
+      await request.data(async (ctx) => {
+        const organisation = await openOrganisation(ctx, request.params.id);
+        const userId = request.body.userId;
+        if (
+          !isVerifiedPersonMethod(await usersRepo.verificationMethodOf(ctx, userId)) ||
+          (await organisationsRepo.isOrganisationAccount(ctx, userId))
+        ) {
+          throw new Problem("validationFailed", { message: t(messages).voucherMustBeVerified });
+        }
+        await organisationVouchesRepo.grantVoucher(ctx, { organisationId: organisation.id, userId, grantedById: staff.id });
+      });
+    },
+  });
+
+  defineRoute(app, {
+    method: "DELETE",
+    url: "/admin/organisations/:id/vouchers/:userId",
+    visibility: STAFF,
+    tier: "internal",
+    status: 204,
+    summary: "Tag \"Kan verificere\" fra en person.",
+    description:
+      "Site admins only. The vouches the person already made stay: each is " +
+      "removed on its own, from the organisation's page.",
+    schema: { params: VoucherParams },
+    response: { noContent: true },
+    handler: async (request) => {
+      requireSiteAdmin(request);
+      const staff = requireUser(request);
+      const removed = await request.data((ctx) =>
+        organisationVouchesRepo.revokeVoucher(ctx, request.params.id, request.params.userId, staff.id),
+      );
+      if (!removed) throw new Problem("notFound");
+    },
+  });
+
+  /* ------------------------------------------------------ the role holder */
+
+  defineRoute(app, {
+    method: "GET",
+    url: "/organisations/:id/vouching",
+    visibility: AUTHENTICATED,
+    summary: "Organisationens invitationer af verificerede personer.",
+    description:
+      "For a live holder of \"Kan verificere\" who is verified with MitID or " +
+      "by Theta now, and for site admins: the groups the organisation runs " +
+      "(the form's choices) and its vouches, newest first, with their status. " +
+      "Anybody else gets 404.",
+    schema: { params: OrganisationIdParams },
+    response: { data: OrganisationVouchingSchema },
+    handler: async (request) =>
+      ok(
+        await request.data(async (ctx) => {
+          const organisation = await openOrganisation(ctx, request.params.id);
+          await requireVoucher(request, ctx, organisation.id, { staffToo: true });
+          const groups = await organisationVouchesRepo.runGroups(ctx, organisation.id);
+          const rows = await organisationVouchesRepo.listVouches(ctx, organisation.id, LIST_LIMIT);
+          return {
+            organisation: { id: organisation.id, name: organisation.name ?? organisation.officialName },
+            groups: groups.map(groupSummary),
+            vouches: await serializeVouches(ctx, organisation.id, rows),
+          };
+        }),
+      ),
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/organisations/:id/vouches",
+    visibility: AUTHENTICATED,
+    status: 201,
+    summary: "Invitér en voksen, som organisationen bekræfter.",
+    description:
+      "The role holder's form: a name, an address, groups the organisation " +
+      "runs, and `adult` (\"Personen er fyldt 18 år\"), which must be true. " +
+      `Mails a single-use link that works for ${VOUCH_TTL_DAYS} days. At most ` +
+      `${DAILY_CAP} a day per role holder (429).`,
+    schema: { params: OrganisationIdParams, body: CreateVouchBodySchema },
+    response: { data: OrganisationVouchSchema },
+    handler: async (request) => {
+      const body = request.body;
+      if (!body.adult) throw new Problem("validationFailed", { message: t(messages).adultRequired });
+      return ok(
+        await request.data(async (ctx) => {
+          const organisation = await openOrganisation(ctx, request.params.id);
+          const voucher = await requireVoucher(request, ctx, organisation.id, { staffToo: false });
+          if (body.email === voucher.email.trim().toLowerCase()) {
+            throw new Problem("validationFailed", { message: t(messages).vouchSelf });
+          }
+          const run = new Map((await organisationVouchesRepo.runGroups(ctx, organisation.id)).map((g) => [g.id, g.name]));
+          const groupIds = [...new Set(body.groupIds)];
+          if (groupIds.some((id) => !run.has(id))) {
+            throw new Problem("validationFailed", { message: t(messages).vouchGroupNotRun });
+          }
+          const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+          if ((await organisationVouchesRepo.countVouchesSince(ctx, voucher.id, since)) >= DAILY_CAP) {
+            throw new Problem("rateLimited", { message: t(messages).vouchDailyCap(DAILY_CAP) });
+          }
+          const token = mintToken();
+          const row = await organisationVouchesRepo.insertVouch(ctx, {
+            organisationId: organisation.id,
+            email: body.email,
+            vouchedName: body.name,
+            vouchedById: voucher.id,
+            groupIds,
+            tokenHash: hashToken(token),
+            expiresAt: new Date(Date.now() + VOUCH_TTL_MS),
+          });
+          await mailVouch(ctx, request, {
+            to: body.email,
+            organisationName: organisation.name ?? organisation.officialName,
+            voucherName: voucher.name,
+            groupNames: groupIds.map((id) => run.get(id)!),
+            token,
+          });
+          return (await serializeVouches(ctx, organisation.id, [row]))[0]!;
+        }),
+      );
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/organisations/:id/vouches/:vouchId/resend",
+    visibility: AUTHENTICATED,
+    summary: "Send invitationen igen.",
+    description:
+      "A new link, and the days counted from now; the old link stops working. " +
+      "Only for one that has not been taken up or removed (an expired one " +
+      "may be sent again). Not twice within ten minutes (429).",
+    schema: { params: VouchParams },
+    response: { data: OrganisationVouchSchema },
+    handler: async (request) =>
+      ok(
+        await request.data(async (ctx) => {
+          const organisation = await openOrganisation(ctx, request.params.id);
+          const voucher = await requireVoucher(request, ctx, organisation.id, { staffToo: false });
+          const row = await organisationVouchesRepo.findVouch(ctx, organisation.id, request.params.vouchId);
+          if (!row) throw new Problem("notFound");
+          if (row.acceptedAt || row.revokedAt) throw new Problem("conflict", { message: t(messages).vouchSpent });
+          const elapsed = Date.now() - row.sentAt.getTime();
+          if (elapsed < RESEND_COOLDOWN_MS) {
+            throw new Problem("rateLimited", {
+              message: t(messages).vouchResendTooSoon,
+              retryAfter: Math.ceil((RESEND_COOLDOWN_MS - elapsed) / 1000),
+            });
+          }
+          const token = mintToken();
+          const expiresAt = new Date(Date.now() + VOUCH_TTL_MS);
+          if (!(await organisationVouchesRepo.renewVouch(ctx, row.id, { tokenHash: hashToken(token), expiresAt }))) {
+            throw new Problem("conflict", { message: t(messages).vouchSpent });
+          }
+          const run = new Map((await organisationVouchesRepo.runGroups(ctx, organisation.id)).map((g) => [g.id, g.name]));
+          await mailVouch(ctx, request, {
+            to: row.email,
+            organisationName: organisation.name ?? organisation.officialName,
+            voucherName: voucher.name,
+            groupNames: row.groupIds.flatMap((id) => (run.has(id) ? [run.get(id)!] : [])),
+            token,
+          });
+          const fresh = await organisationVouchesRepo.findVouch(ctx, organisation.id, row.id);
+          return (await serializeVouches(ctx, organisation.id, [fresh!]))[0]!;
+        }),
+      ),
+  });
+
+  defineRoute(app, {
+    method: "DELETE",
+    url: "/organisations/:id/vouches/:vouchId",
+    visibility: AUTHENTICATED,
+    status: 204,
+    summary: "Fjern en invitation eller en bekræftelse.",
+    description:
+      "By a role holder of the organisation or a site admin. An invitation " +
+      "stops working; a vouch that was taken up stops counting, and the " +
+      "person leaves the groups the organisation runs unless they count " +
+      "there otherwise (verified with MitID or by Theta, or vouched for by " +
+      "another organisation that runs the group). They keep their account, " +
+      "read-only where the vouch was what let them write. Removing one " +
+      "already removed is a 404.",
+    schema: { params: VouchParams },
+    response: { noContent: true },
+    handler: async (request) => {
+      await request.data(async (ctx) => {
+        const organisation = await organisationsRepo.findById(ctx, request.params.id);
+        if (!organisation) throw new Problem("notFound");
+        const actor = await requireVoucher(request, ctx, organisation.id, { staffToo: true });
+        const row = await organisationVouchesRepo.findVouch(ctx, organisation.id, request.params.vouchId);
+        if (!row || !(await organisationVouchesRepo.revokeVouch(ctx, row.id, actor.id))) throw new Problem("notFound");
+        if (row.userId != null) await organisationVouchesRepo.leaveOrganisationGroups(ctx, row.id);
+      });
+    },
+  });
+
+  /* --------------------------------------------------------- the invitee */
+
+  defineRoute(app, {
+    method: "GET",
+    url: "/organisation-vouches/token/:token",
+    visibility: PUBLIC,
+    summary: "Invitationen bag et link fra en organisation.",
+    description:
+      "What the invitation's page shows before anybody signs in: the " +
+      "organisation, the name it gave, the address, its groups, and whether " +
+      "the address already has an account (then: sign in and accept; " +
+      "otherwise: sign up). The token is the proof, as for a group " +
+      "invitation. Unknown is 404; taken up, removed, expired or the " +
+      "organisation closed is 410.",
+    schema: { params: VouchTokenParams },
+    response: { data: PublicVouchSchema },
+    handler: async (request) =>
+      ok(
+        await request.data(async (ctx) => {
+          const vouch = await liveVouch(ctx, request.params.token);
+          const existing = await authRepo.findUserByEmail(ctx, vouch.email);
+          const voucher =
+            vouch.vouchedById == null ? null : (await usersRepo.userSummariesByIds(ctx, [vouch.vouchedById])).get(vouch.vouchedById);
+          return {
+            organisation: { name: vouch.organisationName },
+            name: vouch.vouchedName,
+            email: vouch.email,
+            groups: vouch.groups.map(groupSummary),
+            invitedBy: voucher?.name ? { name: voucher.name } : null,
+            isExistingUser: existing != null && existing.active,
+            expiresAt: vouch.expiresAt.toISOString(),
+          };
+        }),
+      ),
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/organisation-vouches/token/:token/accept",
+    unverified: "allowed",
+    // Their own: the vouch is what makes them count, in its groups only.
+    vouched: "anywhere",
+    visibility: AUTHENTICATED,
+    summary: "Tag imod organisationens invitation.",
+    description:
+      "For the account with the invitation's address (403 for any other). " +
+      "The vouch becomes theirs, they join its groups, and what they had " +
+      "waiting for verification in those groups is carried out. Somebody " +
+      "already verified with MitID or by Theta takes it up too, for the " +
+      "badge. Not for an organisation's account.",
+    schema: { params: VouchTokenParams },
+    response: { data: VouchAcceptedSchema },
+    handler: async (request) => {
+      const viewer = requireUser(request);
+      if (viewer.isOrganisation) throw new Problem("forbidden", { message: t(messages).personOnly });
+      const joined = await request.data(async (ctx) => {
+        const vouch = await liveVouch(ctx, request.params.token);
+        if (viewer.email.trim().toLowerCase() !== vouch.email.trim().toLowerCase()) {
+          throw new Problem("forbidden", { message: t(messages).vouchOtherEmail });
+        }
+        await refuseReviewAccount(ctx, viewer.id);
+        const groups = await acceptAndJoin(ctx, vouch, viewer.id);
+        if (!groups) throw new Problem("gone", { message: t(messages).vouchSpent });
+        return groups;
+      });
+      // Kept joins into the organisation's groups, now that the vouch counts there.
+      await completeHeld(viewer.id, request.log);
+      return ok({ groups: joined.map(groupSummary) });
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/organisation-vouches/token/:token/registrations",
+    unverified: "allowed",
+    visibility: PUBLIC,
+    status: 201,
+    summary: "Opret en konto med organisationens invitation.",
+    description:
+      "For an address with no account. The mail went to that address, so " +
+      "the account is ACTIVE and signed in at once, as a signup from a group " +
+      "invitation's mail is. The vouch is taken up and its groups joined in " +
+      "the same transaction. An address that already has an account is 409: " +
+      "sign in and accept instead.",
+    schema: { params: VouchTokenParams, body: VouchRegistrationBodySchema },
+    response: { data: RegistrationSchema },
+    handler: async (request, reply) => {
+      const body = request.body;
+      const firstName = body.firstName.trim();
+      const lastName = body.lastName.trim();
+      const work = admitPasswordWork(request);
+      chargeAuthAttempt(request, "registration", request.params.token);
+      // Hashed before anything is looked up, as `POST /registrations` does.
+      const hash = await hashPassword(body.password, work);
+
+      const created = await request.data(async (ctx) => {
+        const vouch = await liveVouch(ctx, request.params.token);
+        if (await authRepo.findUserByEmail(ctx, vouch.email)) {
+          throw new Problem("conflict", { message: t(authMessages).emailTaken });
+        }
+        const user = await authRepo.createUser(ctx, {
+          firstName,
+          lastName,
+          email: vouch.email,
+          passwordHash: hash,
+          active: true,
+        });
+        await authRepo.ensureProfile(ctx, user.id);
+        if (!(await acceptAndJoin(ctx, vouch, user.id))) throw new Problem("gone", { message: t(messages).vouchSpent });
+        const started = await startSession(ctx, reply, request, user.id);
+        return {
+          user: userSummary({
+            id: user.id,
+            name: `${firstName} ${lastName}`,
+            avatarUploadId: null,
+            isBot: false,
+            nameVerified: false,
+          }),
+          session: {
+            sessionId: started.sessionId,
+            ...bodyToken(request, started),
+            expiresAt: started.expiresAt.toISOString(),
+          },
+          requiresActivation: false,
+        };
+      });
+      void reply.header("Location", `/api/v1/users/${created.user.id}`);
+      return ok(created);
+    },
+  });
+}

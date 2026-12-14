@@ -71,6 +71,8 @@ export interface UserRelationship {
   viewerStrangersRevoked: boolean;
   /** The viewer or the subject is an organisation's account (drizzle/0210). */
   eitherIsOrganisation: boolean;
+  /** Vouched for by an organisation and in no group it runs together (drizzle/0211). */
+  vouchedApart: boolean;
 }
 
 export type MessagingRefusal = "no_shared_group" | "recipient_setting";
@@ -129,6 +131,10 @@ export function messagingVerdict(rel: UserRelationship): MessagingVerdict {
   // group or not (drizzle/0210): its login is shared, and nobody could tell
   // who answered. Groups and their chats are where it speaks.
   if (rel.eitherIsOrganisation) return { canMessage: false, reason: "no_shared_group" };
+  // An account an organisation vouches for writes, and is written to, only
+  // inside the groups it runs (drizzle/0211, OSO-2344): a shared group outside
+  // them, or none, is not enough.
+  if (rel.vouchedApart) return { canMessage: false, reason: "no_shared_group" };
   // A shared group: always, as before OSO-1341.
   if (rel.sharesGroup) return { canMessage: true, reason: null };
   // No shared group from here on. Staff revoked this sender's stranger DMs

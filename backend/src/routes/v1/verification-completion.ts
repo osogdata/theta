@@ -1,6 +1,6 @@
 import type { FastifyBaseLogger } from "fastify";
 import { withData, type DataContext } from "../../data/context.ts";
-import { authRepo, dmsRepo, groupsRepo, identityVerificationRepo, usersRepo } from "../../data/index.ts";
+import { authRepo, dmsRepo, groupsRepo, identityVerificationRepo, organisationVouchesRepo, usersRepo } from "../../data/index.ts";
 import { HELD_MAX_ATTEMPTS, type HeldJoin } from "../../data/identity-verification.ts";
 import { Problem } from "../../http/problems.ts";
 import { announceAfterSignup } from "../../modules/groups/parent-chain.ts";
@@ -58,14 +58,31 @@ export async function completeHeld(
   const viewer = { id: userId, isStaff: false };
   const repo = identityVerificationRepo;
   try {
-    const { user, joins, names, creations } = await withData(viewer, async (ctx) => ({
-      user: await usersRepo.findUserById(ctx, userId),
-      joins: await repo.listHeldJoins(ctx, userId, opts),
-      // Read while the rows exist: a Skjult group's name is not the person's
-      // to read by any other door until they are in it.
-      names: new Map((await repo.listOwnHeldJoins(ctx)).map((h) => [h.groupId, h.groupName])),
-      creations: await repo.listHeldGroupCreations(ctx, userId, opts),
-    }));
+    const { user, joins, names, creations, vouchedOnly } = await withData(viewer, async (ctx) => {
+      /**
+       * VERIFIED ONLY BY AN ORGANISATION'S VOUCH (drizzle/0211): what was kept
+       * for one of the groups it runs is run now; the rest stays kept until
+       * MitID or Theta. An open-link signup's activation turns on every link
+       * at once, so it waits too, as does a launch-page group.
+       */
+      const vouchedOnly = await organisationVouchesRepo.isVouchedOnly(ctx, userId);
+      const held = await repo.listHeldJoins(ctx, userId, opts);
+      const inScope = [];
+      for (const h of held) {
+        if (!vouchedOnly || (h.kind !== "link_signup" && (await organisationVouchesRepo.scopeHas(ctx, userId, h.groupId)))) {
+          inScope.push(h);
+        }
+      }
+      return {
+        user: await usersRepo.findUserById(ctx, userId),
+        joins: inScope,
+        // Read while the rows exist: a Skjult group's name is not the person's
+        // to read by any other door until they are in it.
+        names: new Map((await repo.listOwnHeldJoins(ctx)).map((h) => [h.groupId, h.groupName])),
+        creations: vouchedOnly ? [] : await repo.listHeldGroupCreations(ctx, userId, opts),
+        vouchedOnly,
+      };
+    });
     // Not before the address is proven (OSO-2228): the activation, or the
     // verification after it, runs this then.
     if (!user?.active) return done;
@@ -144,7 +161,8 @@ export async function completeHeld(
       }
     }
 
-    done.conversationJoins = await completeHeldConversationJoins(userId, log, opts);
+    // A conversation's link seats them in no group: not on a vouch.
+    if (!vouchedOnly) done.conversationJoins = await completeHeldConversationJoins(userId, log, opts);
 
     /**
      * And the groups an external verification's rules admit them to

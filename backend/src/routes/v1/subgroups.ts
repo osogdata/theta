@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { refuseOutsideVouchScope } from "../../modules/organisations/vouch-scope.ts";
 import { z } from "zod";
 import { eventsRepo, groupsRepo, usersRepo } from "../../data/index.ts";
 import type { DataContext } from "../../data/context.ts";
@@ -275,6 +276,8 @@ export async function subgroupRoutes(app: FastifyInstance): Promise<void> {
       const privacy = request.body.privacyLevel ?? null;
 
       const moved = await request.data(async (ctx) => {
+        // On an organisation's vouch, the new parent is one of its groups too (drizzle/0211).
+        if (parentGroupId != null) await refuseOutsideVouchScope(request, ctx, "group", [parentGroupId]);
         const target = await checkMove(ctx, access, parentGroupId, privacy);
         if (target !== "unchanged") {
           await groupsRepo.moveGroup(ctx, access.groupId, parentGroupId, privacy);

@@ -67,6 +67,8 @@ export async function eventSignupRoutes(app: FastifyInstance): Promise<void> {
     method: "POST",
     url: "/events/:id/signups",
     unverified: "allowed",
+    // Signed in on an organisation's vouch: only its groups' events (drizzle/0211).
+    vouched: "subject",
     visibility: PUBLIC,
     status: 202,
     summary: "Tilmeld dig en offentlig begivenhed uden konto.",

@@ -1478,6 +1478,13 @@
       "when": 1797086280000,
       "tag": "0210_organisations",
       "breakpoints": true
+    },
+    {
+      "idx": 211,
+      "version": "7",
+      "when": 1797266199137,
+      "tag": "0211_organisation_vouches",
+      "breakpoints": true
     }
   ]
 }

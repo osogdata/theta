@@ -103,3 +103,92 @@ export const organisationGroupInvites = pgTable(
     index("organisation_group_invites_org_idx").on(t.organisationUserId),
   ],
 );
+
+/**
+ * "KAN VERIFICERE" (drizzle/0211, OSO-2344): a named, verified PERSON may
+ * vouch for adults on behalf of one organisation. Theta's staff grant and
+ * revoke it on /admin/organisationer; being a group's admin gives nothing.
+ * The holder must be verified (MitID or Theta) at the grant and at every use.
+ * Revoking the role leaves the vouches the person made standing.
+ *
+ * One live row per (organisation, person); a revoked one is kept as history.
+ *
+ * NO RLS, as `organisations`: `src/data/organisation-vouches.ts` only.
+ */
+export const organisationVouchers = pgTable(
+  "organisation_vouchers",
+  {
+    id: pk(),
+    organisationId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => organisations.id, { onDelete: "cascade" }),
+    userId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    grantedById: fk().references(() => users.id, { onDelete: "set null" }),
+    grantedAt: ts().notNull().default(nowDefault),
+    revokedById: fk().references(() => users.id, { onDelete: "set null" }),
+    revokedAt: ts(),
+  },
+  (t) => [
+    uniqueIndex("organisation_vouchers_live_key")
+      .on(t.organisationId, t.userId)
+      .where(sql`${t.revokedAt} IS NULL`),
+    index("organisation_vouchers_user_id_idx").on(t.userId),
+  ],
+);
+
+/**
+ * AN ORGANISATION VOUCHES FOR AN ADULT (drizzle/0211, OSO-2344).
+ *
+ * A role holder names the person, their address and the groups the
+ * organisation runs that they join, and confirms "Personen er fyldt 18 år"
+ * (`adult_confirmed_at`). The mail carries a single-use token (only its hash
+ * is kept) that lives 30 days and can be sent again. Accepting it fills
+ * `user_id` and `accepted_at` and makes the person a member of the groups.
+ *
+ * From then on, while the vouch is live (accepted, not revoked) and the
+ * organisation is not closed, an account with no MitID or Theta verification
+ * counts as verified (`'organisation'`, src/db/verified.ts) ONLY in the groups
+ * a vouching organisation runs (`app_vouched_scope_has`). Every row is kept:
+ * it is the audit of who vouched for whom, and when.
+ *
+ * One live accepted vouch per (organisation, person).
+ *
+ * NO RLS, as `organisations`: `src/data/organisation-vouches.ts` only.
+ */
+export const organisationVouches = pgTable(
+  "organisation_vouches",
+  {
+    id: publicPk("organisation_vouches"),
+    organisationId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => organisations.id, { onDelete: "cascade" }),
+    /** The person, once they accepted. */
+    userId: fk().references(() => users.id, { onDelete: "cascade" }),
+    email: text().notNull(),
+    vouchedName: text().notNull(),
+    adultConfirmedAt: ts().notNull(),
+    vouchedById: fk().references(() => users.id, { onDelete: "set null" }),
+    /** The groups the organisation runs that accepting joins. */
+    groupIds: bigint({ mode: "number" }).array().notNull(),
+    tokenHash: text().notNull(),
+    expiresAt: ts().notNull(),
+    /** The last time the mail went out: the resend's cooldown. */
+    sentAt: ts().notNull().default(nowDefault),
+    acceptedAt: ts(),
+    revokedAt: ts(),
+    revokedById: fk().references(() => users.id, { onDelete: "set null" }),
+    ...createdAtOnly,
+  },
+  (t) => [
+    uniqueIndex("organisation_vouches_token_hash_key").on(t.tokenHash),
+    uniqueIndex("organisation_vouches_live_person_key")
+      .on(t.organisationId, t.userId)
+      .where(sql`${t.acceptedAt} IS NOT NULL AND ${t.revokedAt} IS NULL`),
+    index("organisation_vouches_user_id_idx").on(t.userId),
+    index("organisation_vouches_organisation_id_idx").on(t.organisationId, t.createdAt.desc()),
+    index("organisation_vouches_vouched_by_idx").on(t.vouchedById, t.createdAt),
+    check("organisation_vouches_accepted_check", sql`(${t.acceptedAt} IS NULL) = (${t.userId} IS NULL)`),
+  ],
+);

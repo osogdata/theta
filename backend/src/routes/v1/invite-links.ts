@@ -27,6 +27,7 @@ import {
   shortInviteToken,
 } from "../../modules/auth/tokens.ts";
 import { canAdminister, canInvite } from "../../modules/groups/access.ts";
+import { refuseOutsideVouchScope } from "../../modules/organisations/vouch-scope.ts";
 import { refuseReviewAccount } from "../../modules/users/review-account.ts";
 import { isHeldBack } from "../../modules/verification/policy.ts";
 import { groupMentions, groupSummary, renderDescription } from "../../modules/groups/serialize.ts";
@@ -342,6 +343,8 @@ export async function inviteLinkRoutes(app: FastifyInstance): Promise<void> {
     method: "POST",
     url: "/invite-links/token/:token/join",
     unverified: "allowed",
+    // The link's group decides, below (drizzle/0211).
+    vouched: "handler",
     visibility: AUTHENTICATED,
     summary: "Bliv medlem via invitationslinket.",
     description:
@@ -366,6 +369,11 @@ export async function inviteLinkRoutes(app: FastifyInstance): Promise<void> {
        * path, which answers them as it does.
        */
       const held = await request.data(async (ctx) => {
+        // An account an organisation vouches for joins only the groups it runs (drizzle/0211).
+        if (request.authVerification === "organisation") {
+          const target = await authRepo.findGroupInviteLinkByTokenHash(ctx, tokenHash);
+          if (target) await refuseOutsideVouchScope(request, ctx, "group", [target.groupId]);
+        }
         if (!(await isHeldBack(ctx, viewer.id))) return false;
         const target = await authRepo.findGroupInviteLinkByTokenHash(ctx, tokenHash);
         if (!target) return false;

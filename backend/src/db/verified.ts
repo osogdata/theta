@@ -14,7 +14,7 @@ import { sql, type SQL } from "drizzle-orm";
  * one by `test/find-session-user.test.ts`.
  */
 
-export type VerificationMethod = "mitid" | "theta" | "bot";
+export type VerificationMethod = "mitid" | "theta" | "bot" | "organisation";
 
 /**
  * `"users"."id"`, QUALIFIED. The two expressions below put the user id inside
@@ -43,6 +43,13 @@ export function thetaVerifiedAtOf(userId: SQL): SQL<Date | null> {
  * while `app_organisation_verified` holds: open, its owner a verified person
  * who is not deleted or suspended, and two-step set up. Its own badge is
  * `isOrganisation` and the profile's `organisation`, not a method.
+ *
+ * VOUCHED FOR BY AN ORGANISATION (drizzle/0211, OSO-2344): a live accepted
+ * vouch from an organisation that is not closed is `"organisation"`, last, so
+ * MitID and Theta win when present. It counts ONLY inside the groups a
+ * vouching organisation runs: the write gate (`vouched` on `defineRoute`) and
+ * drizzle/0211's triggers keep it there. The wire shows it as verified with no
+ * method, as a bot, so an app that predates it treats the account as verified.
  */
 export function verificationMethodOf(userId: SQL): SQL<VerificationMethod | null> {
   return sql<VerificationMethod | null>`(CASE
@@ -52,5 +59,6 @@ export function verificationMethodOf(userId: SQL): SQL<VerificationMethod | null
                   WHERE tv.user_id = ${userId} AND tv.revoked_at IS NULL) THEN 'theta'
     WHEN (SELECT vu.is_bot OR vu.review_account FROM users vu WHERE vu.id = ${userId}) THEN 'bot'
     WHEN app_organisation_verified(${userId}) THEN 'bot'
+    WHEN app_organisation_vouched(${userId}) THEN 'organisation'
     ELSE NULL END)`;
 }

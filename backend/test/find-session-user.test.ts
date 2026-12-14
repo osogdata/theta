@@ -197,5 +197,23 @@ describe("findSessionUser, raw, against the drizzle query it replaced", () => {
     const reviewer = await createUser();
     await admin`UPDATE users SET review_account = true WHERE id = ${reviewer.id}`;
     await expectMethod(reviewer.id, "bot");
+
+    // Vouched for by an open organisation (drizzle/0211): `'organisation'`,
+    // under MitID; closed, nothing.
+    const orgAccount = await createUser();
+    await admin`UPDATE users SET is_organisation = true WHERE id = ${orgAccount.id}`;
+    const [org] = await admin<{ id: string }[]>`
+      INSERT INTO organisations (user_id, official_name, method, owner_id, verified_by_id, verified_at)
+      VALUES (${orgAccount.id}, 'Klubben', 'theta', ${granter.id}, ${granter.id}, now()) RETURNING id`;
+    const vouched = await createUser();
+    await admin`
+      INSERT INTO organisation_vouches (organisation_id, user_id, email, vouched_name, adult_confirmed_at, group_ids, token_hash, expires_at, accepted_at)
+      VALUES (${org!.id}, ${vouched.id}, 'v@example.test', 'V', now(), '{}', ${"vouch-" + vouched.id}, now() + interval '30 days', now())`;
+    await expectMethod(vouched.id, "organisation");
+    await admin`INSERT INTO user_profiles (user_id, verified_at) VALUES (${vouched.id}, now())`;
+    await expectMethod(vouched.id, "mitid");
+    await admin`UPDATE user_profiles SET verified_at = NULL WHERE user_id = ${vouched.id}`;
+    await admin`UPDATE organisations SET closed_at = now() WHERE id = ${org!.id}`;
+    await expectMethod(vouched.id, null);
   });
 });

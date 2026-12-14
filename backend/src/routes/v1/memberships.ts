@@ -481,6 +481,8 @@ export async function membershipRoutes(app: FastifyInstance): Promise<void> {
     method: "PUT",
     url: "/groups/:ref/membership",
     unverified: "allowed",
+    // An organisation's vouch joins only the groups it runs (drizzle/0211).
+    vouched: "subject",
     /**
      * THE PAGE RULE: applying to a private or Skjult group from its shell is
      * the product (§1.9, OSO-932).

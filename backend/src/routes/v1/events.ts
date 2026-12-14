@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import { refuseOutsideVouchScope, refuseVouchedOnly } from "../../modules/organisations/vouch-scope.ts";
 import { z } from "zod";
 import { contentRepo, eventsRepo, groupsRepo } from "../../data/index.ts";
 import type { DataContext } from "../../data/context.ts";
@@ -354,6 +355,8 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
     method: "POST",
     url: "/events",
     visibility: AUTHENTICATED,
+    // Its groups are in the body: checked below (drizzle/0211).
+    vouched: "handler",
     status: 201,
     summary: "Opret en begivenhed i én eller flere grupper.",
     description:
@@ -384,6 +387,8 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
             else if (!body.groupIds?.length) throw fieldProblem("groupIds", t(eventMessages).groupsRequired);
             else if (body.listed === true) throw fieldProblem("listed", t(eventMessages).listedNeedsGroupless);
             const groupIds = groupless ? [] : await assertGroupsWritable(ctx, body.groupIds ?? []);
+            // Vouched for by an organisation: only in the groups it runs (drizzle/0211).
+            await refuseOutsideVouchScope(request, ctx, "group", groupIds);
             await refuseSuspendedHosts(ctx, groupIds);
             // Strangers sign up for a public event, and join its group.
             if (groupless || body.isPublic === true || body.openSignup === true) {
@@ -1939,6 +1944,8 @@ function fieldProblem(path: string, message: string): Problem {
  */
 function requireVerifiedAccount(request: FastifyRequest): void {
   if (request.authVerification === null) throw new Problem("identityVerificationRequired");
+  // An organisation's vouch counts in its groups only (drizzle/0211), and this is in none.
+  refuseVouchedOnly(request);
 }
 
 /**

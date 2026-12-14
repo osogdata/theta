@@ -266,6 +266,8 @@ export async function conversationInviteLinkRoutes(app: FastifyInstance): Promis
     method: "POST",
     url: "/conversation-invite-links/token/:token/join",
     unverified: "allowed",
+    // Not on an organisation's vouch (drizzle/0211): a link's conversation is in no group.
+    vouched: "refused",
     visibility: AUTHENTICATED,
     summary: "Gå med i samtalen via invitationslinket.",
     description:
