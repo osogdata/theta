@@ -157,3 +157,6 @@ GET /notifications added the new `contact_request` enum value to the `data/anyOf
 GET /notifications/{id} added the new `contact_request` enum value to the `data/notificationType` response property for the response status `200`
 GET /notifications added the new `contact_accepted` enum value to the `data/anyOf[subschema #1]/items/notificationType` response property for the response status `200`
 GET /notifications/{id} added the new `contact_accepted` enum value to the `data/notificationType` response property for the response status `200`
+# Event invites by name (OSO-2342): `event_invitation`, the same way.
+GET /notifications added the new `event_invitation` enum value to the `data/anyOf[subschema #1]/items/notificationType` response property for the response status `200`
+GET /notifications/{id} added the new `event_invitation` enum value to the `data/notificationType` response property for the response status `200`

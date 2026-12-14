@@ -351,6 +351,8 @@ describe("covers", () => {
       // OSO-2339: about a person, no group, no cover.
       contactRequest: null,
       contactAccepted: null,
+      // OSO-2342: an invitation to an event, with its cover.
+      eventInvitation: "event",
     });
   });
 

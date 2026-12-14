@@ -49416,6 +49416,280 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/events/{id}/people-invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * De personer, der er inviteret ved navn.
+         * @description The event's organizers only (`can.edit`; `403` otherwise, `404` for an event the caller may not see), on any event. A-Å, not paginated. `status` as on `GET /events/{id}/invitees`: `attending` = going or interested, `declined` = declined by the organizers, anything else `not_responded`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["NamedInviteeList"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Inviter personer på Theta til en begivenhed.
+         * @description "Inviter personer": the event's organizers only (`can.edit`), on any event. At most 50 `userIds` per call (`422` above). Adds them to the event's invite list, which on an invite-only event lets them in exactly as an invited e-mail address does, and approves a pending request of theirs while seats last (`autoApproved`). Each person new on the list is told once (`event_invitation`, bell and push): never again on a re-invite, never across a block either way, and not if they already said yes or were declined. Left out WITHOUT A WORD: the caller, an account that is gone, anybody the caller could not find in the people picker (`GET /users?messageableBy=me`), somebody the organizers removed, and — unless the event is groupless, or a stranger could open it through its groups (members-only counts as open only when it is invite-only) — anybody who is not an active member of one of its groups that the caller is also in. A block never changes who is added, so neither `added` nor the list says who blocked whom. Two caps per caller per rolling day: 30 people who share no group with them and are not their contacts, and 200 named invites in all. A send that takes the caller past one is refused whole: `429` with `Retry-After` when it would fit later, `422` when it never could (send fewer). Answers the list as `GET` does.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["InvitePeopleBodyInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["InvitePeopleResult"];
+                            meta: components["schemas"]["ResponseMeta"];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/events/{id}/attendance-requests": {
         parameters: {
             query?: never;
@@ -57021,6 +57295,9 @@ export interface components {
         ReplaceInviteesBodyInput: {
             emails: string[];
         };
+        InvitePeopleBodyInput: {
+            userIds: EntityId<"user">[];
+        };
         AttendanceDecisionBodyInput: {
             userIds: EntityId<"user">[];
             /** @enum {string} */
@@ -58884,7 +59161,7 @@ export interface components {
             documentCount: number;
         };
         /** @enum {string} */
-        NotificationType: "unknown" | "reaction" | "membership_approved" | "membership_request" | "group_mention" | "reply" | "invite_accepted" | "event_created" | "event_reminder" | "event_updated" | "event_cancelled" | "event_rsvp" | "event_full" | "content_flagged" | "post_rejected" | "co_comment" | "direct_message" | "dm_report" | "post_created" | "group_comment" | "invite_received" | "media_failed" | "pending_approval" | "event_mention" | "invitee_joined" | "membership_suspended" | "membership_suspension_ended" | "app_notification" | "event_editor_added" | "event_attendance_requested" | "event_attendance_approved" | "event_attendance_declined" | "joined_via_sub_group" | "group_report_resolved" | "event_post" | "content_removed_by_theta" | "group_content_removed_by_theta" | "content_report_resolved" | "theta_message" | "group_chat_opt_in" | "theta_news" | "contact_request" | "contact_accepted";
+        NotificationType: "unknown" | "reaction" | "membership_approved" | "membership_request" | "group_mention" | "reply" | "invite_accepted" | "event_created" | "event_reminder" | "event_updated" | "event_cancelled" | "event_rsvp" | "event_full" | "content_flagged" | "post_rejected" | "co_comment" | "direct_message" | "dm_report" | "post_created" | "group_comment" | "invite_received" | "media_failed" | "pending_approval" | "event_mention" | "invitee_joined" | "membership_suspended" | "membership_suspension_ended" | "app_notification" | "event_editor_added" | "event_attendance_requested" | "event_attendance_approved" | "event_attendance_declined" | "joined_via_sub_group" | "group_report_resolved" | "event_post" | "content_removed_by_theta" | "group_content_removed_by_theta" | "content_report_resolved" | "theta_message" | "group_chat_opt_in" | "theta_news" | "contact_request" | "contact_accepted" | "event_invitation";
         NotificationTemplate: {
             key: string;
             params: {
@@ -59219,6 +59496,21 @@ export interface components {
             counts: components["schemas"]["InviteeCounts"];
             added: number;
             removed: number;
+            autoApproved: number;
+        };
+        NamedInvitee: {
+            user: components["schemas"]["UserSummary"];
+            /** @enum {string} */
+            status: "attending" | "declined" | "not_responded";
+            /** Format: date-time */
+            invitedAt: string;
+        };
+        NamedInviteeList: {
+            people: components["schemas"]["NamedInvitee"][];
+        };
+        InvitePeopleResult: {
+            people: components["schemas"]["NamedInvitee"][];
+            added: number;
             autoApproved: number;
         };
         AttendanceRequestCapabilities: {

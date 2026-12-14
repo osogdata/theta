@@ -698,6 +698,11 @@ export function renderNotification(input: RenderInput): RenderedNotification {
       set("eventTitle", eventTitle);
       text = m.eventEditorAdded(actorName, eventTitle ?? "");
       break;
+    case "eventInvitation":
+      set("actorName", actorName);
+      set("eventTitle", eventTitle);
+      text = m.eventInvitation(actorName, eventTitle ?? "");
+      break;
     /**
      * INVITE-ONLY EVENTS. A request names the requester (collapsed by event,
      * as `eventRsvp`); the answer names nobody — it is the organisers', and the

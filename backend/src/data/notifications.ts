@@ -4069,8 +4069,10 @@ export async function deleteExpiredEventInviteesForJob(
       SELECT ei.ctid
         FROM event_invitees ei
         JOIN events e ON e.id = ei.event_id
-       WHERE e.deleted_at IS NOT NULL
-          OR coalesce(e.ends_at, e.starts_at) < ${cutoff.toISOString()}::timestamptz
+       WHERE (e.deleted_at IS NOT NULL
+              OR coalesce(e.ends_at, e.starts_at) < ${cutoff.toISOString()}::timestamptz)
+         -- A day's invites by name stay for the 30-a-day cap that counts them (OSO-2342).
+         AND (ei.user_id IS NULL OR ei.created_at < now() - interval '1 day')
        LIMIT ${limit}
     )
     RETURNING 1

@@ -1,8 +1,9 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { thetaVerifiedAtOf } from "../db/verified.ts";
-import { eventInvitees, eventRsvps } from "../db/schema/index.ts";
+import { eventInvitees, eventRsvps, users } from "../db/schema/index.ts";
 import type { DataContext } from "./context.ts";
 import type { DbRsvpStatus, EventCursorPosition } from "./events.ts";
+import { sharesActiveGroupWith, writableStranger } from "./users.ts";
 
 /**
  * INVITE-ONLY EVENTS — the requests and the invite list (drizzle/0124,
@@ -285,6 +286,7 @@ export async function listInvitees(ctx: DataContext, eventId: number): Promise<I
       LEFT JOIN users u ON lower(u.email) = ei.email AND ${LISTED_ACCOUNT("u")}
       LEFT JOIN event_rsvps r ON r.event_id = ei.event_id AND r.user_id = u.id
      WHERE ei.event_id = ${eventId}
+       AND ei.email IS NOT NULL
      GROUP BY ei.email
      ORDER BY ei.email`);
   return [...rows].map((r) => ({ email: r.email, status: r.status }));
@@ -300,11 +302,12 @@ export async function replaceInvitees(
   eventId: number,
   emails: string[],
 ): Promise<{ added: string[]; removed: number }> {
+  // The e-mail rows only: the people invited by name are not on this list (OSO-2342).
   const removed = await ctx.tx
     .delete(eventInvitees)
     .where(
       emails.length === 0
-        ? eq(eventInvitees.eventId, eventId)
+        ? and(eq(eventInvitees.eventId, eventId), isNotNull(eventInvitees.email))
         : and(
             eq(eventInvitees.eventId, eventId),
             sql`${eventInvitees.email} NOT IN ${emails}`,
@@ -321,7 +324,125 @@ export async function replaceInvitees(
       .values(emails.slice(i, i + 1000).map((email) => ({ eventId, email })))
       .onConflictDoNothing()
       .returning({ email: eventInvitees.email });
-    added.push(...inserted.map((r) => r.email));
+    added.push(...inserted.map((r) => r.email!)); // an e-mail row, by the insert above
   }
   return { added, removed: removed.length };
+}
+
+/**
+ * INVITE BY NAME (OSO-2342, Kontakter D10): put these people on the event's
+ * list, and answer who is NEW on it — the only people a caller may tell. The
+ * caller is an organizer (`can.edit`). Somebody it may not invite is left out
+ * without a word, so nothing here says why:
+ *
+ *   not a person      the organizer, a deleted, deactivated or staged account
+ *   not findable      the people picker's own rule (`GET /users?messageableBy=me`):
+ *                     a shared group, or somebody who takes messages from
+ *                     strangers (`writableStranger`). No block is asked here:
+ *                     a block must not change who lands on the list.
+ *   removed           taken off this (groupless) event by its organizers
+ *   a closed group    `app_event_invitable` (drizzle/0215): never past one,
+ *                     nor past a members-only event
+ *
+ * Already on the list is a no-op (the unique key), which is what keeps a
+ * re-invite from telling anybody twice. A row is marked `stranger` when the
+ * two share no group and are not contacts: the 30-a-day cap counts those
+ * (`namedInvitesSince`).
+ */
+export async function addNamedInvitees(
+  ctx: DataContext,
+  eventId: number,
+  userIds: number[],
+): Promise<{ userId: number; stranger: boolean }[]> {
+  const viewer = ctx.viewer.id;
+  if (viewer == null || userIds.length === 0) return [];
+  const sharesGroup = sharesActiveGroupWith(ctx, users.id);
+  const rows = await ctx.tx.execute<{ user_id: string | number; stranger: boolean }>(sql`
+    INSERT INTO event_invitees (event_id, user_id, invited_by_id, stranger)
+    SELECT ${eventId}, ${users.id}, ${viewer},
+           NOT ${sharesGroup} AND NOT EXISTS (
+             SELECT 1 FROM contacts c
+              WHERE c.user_a_id = least(${viewer}::bigint, ${users.id})
+                AND c.user_b_id = greatest(${viewer}::bigint, ${users.id}))
+      FROM ${users}
+     WHERE ${users.id} IN ${[...new Set(userIds)]}
+       AND ${users.id} <> ${viewer}
+       AND ${users.active} AND NOT ${users.staged} AND ${users.deletedAt} IS NULL
+       AND (${sharesGroup} OR ${writableStranger(ctx, users.id)})
+       AND NOT app_event_removed(${eventId}, ${users.id})
+       AND app_event_invitable(${eventId}, ${users.id})
+    ON CONFLICT (event_id, user_id) DO NOTHING
+    RETURNING user_id, stranger`);
+  return [...rows].map((r) => ({ userId: Number(r.user_id), stranger: r.stranger === true }));
+}
+
+export interface NamedInviteeRow {
+  user: { id: number; name: string | null; avatarUploadId: number | null; isBot: boolean; nameVerified: boolean };
+  status: InviteeRow["status"];
+  invitedAt: Date;
+}
+
+/**
+ * The people invited by name, A-Å, with what became of each: the e-mail
+ * list's three states (`listInvitees`), read off their own RSVP row.
+ */
+export async function listNamedInvitees(ctx: DataContext, eventId: number): Promise<NamedInviteeRow[]> {
+  const rows = await ctx.tx
+    .select({
+      id: users.id,
+      name: users.name,
+      avatarUploadId: users.avatarUploadId,
+      isBot: users.isBot,
+      nameVerified: users.nameVerified,
+      rsvp: eventRsvps.status,
+      invitedAt: eventInvitees.createdAt,
+    })
+    .from(eventInvitees)
+    .innerJoin(
+      users,
+      and(eq(users.id, eventInvitees.userId), isNull(users.deletedAt), eq(users.active, true), eq(users.staged, false)),
+    )
+    .leftJoin(eventRsvps, and(eq(eventRsvps.eventId, eventInvitees.eventId), eq(eventRsvps.userId, users.id)))
+    .where(eq(eventInvitees.eventId, eventId))
+    .orderBy(sql`lower(coalesce(${users.name}, ''))`, asc(users.id));
+  return rows.map(({ rsvp, invitedAt, ...user }) => ({
+    user,
+    status:
+      rsvp === "going" || rsvp === "interested" ? "attending" : rsvp === "declined" ? "declined" : "not_responded",
+    invitedAt,
+  }));
+}
+
+/**
+ * The organizer's invites by name since `since`, all of them and those to
+ * STRANGERS, each with its oldest: the two daily caps' counts and their
+ * Retry-After.
+ */
+export async function namedInvitesSince(
+  ctx: DataContext,
+  organizerId: number,
+  since: Date,
+): Promise<{ total: number; strangers: number; oldest: Date | null; oldestStranger: Date | null }> {
+  const rows = await ctx.tx
+    .select({
+      total: sql<number>`count(*)::int`,
+      strangers: sql<number>`(count(*) FILTER (WHERE ${eventInvitees.stranger}))::int`,
+      oldest: sql<string | null>`min(${eventInvitees.createdAt})::text`,
+      oldestStranger: sql<string | null>`(min(${eventInvitees.createdAt}) FILTER (WHERE ${eventInvitees.stranger}))::text`,
+    })
+    .from(eventInvitees)
+    .where(
+      and(
+        eq(eventInvitees.invitedById, organizerId),
+        sql`${eventInvitees.createdAt} > ${since.toISOString()}::timestamptz`,
+      ),
+    );
+  const row = rows[0];
+  const date = (v: string | null | undefined) => (v ? new Date(v) : null);
+  return {
+    total: row?.total ?? 0,
+    strangers: row?.strangers ?? 0,
+    oldest: date(row?.oldest),
+    oldestStranger: date(row?.oldestStranger),
+  };
 }

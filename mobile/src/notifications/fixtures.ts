@@ -106,6 +106,8 @@ const all: Notification[] = [
   row({ type: "event_cancelled", text: "«Cykeltur til Amager» er blevet aflyst", href: "/begivenheder/502", min: 60 * 32 }),
   row({ type: "event_rsvp", text: "Peter Vang deltager i «Arbejdsdag i haven»", href: "/begivenheder/501", min: 60 * 34, actor: PETER }),
   row({ type: "event_editor_added", text: "Maja Lund har gjort dig til redaktør af «Arbejdsdag i haven»", href: "/begivenheder/501", min: 60 * 35, actor: MAJA }),
+  // OSO-2342: an organizer invited you by name; opens the event.
+  row({ type: "event_invitation", text: "Maja Lund har inviteret dig til «Arbejdsdag i haven»", href: "/begivenheder/501", min: 60 * 35 + 5, actor: MAJA, unread: true }),
   // Invite-only events (spec 2026-10-30). A request opens the event: deciding is the web's (the requests tab).
   row({ type: "event_attendance_requested", text: "Karen Dahl og Jonas Friis anmoder om at deltage i «Arbejdsdag i haven»", href: "/begivenheder/501", min: 60 * 35 + 10, actor: KAREN, others: [JONAS], count: 2 }),
   // From "the organisers", never an editor by name: no actor.

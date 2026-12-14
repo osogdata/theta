@@ -243,6 +243,8 @@ export default defineMessages({
     eventRsvp: (actor: string, title: string) => `${actor} deltager i «${title}»`,
     eventFull: (title: string) => `«${title}» er nu fuldt booket`,
     eventEditorAdded: (actor: string, title: string) => `${actor} har gjort dig til redaktør af «${title}»`,
+    /** OSO-2342: an organizer invited you by name. */
+    eventInvitation: (actor: string, title: string) => `${actor} har inviteret dig til «${title}»`,
     /** Invite-only events. `actors` is one name or a collapsed list, as for `eventRsvp`. */
     eventAttendanceRequested: (actors: string, title: string) => `${actors} anmoder om at deltage i «${title}»`,
     /** From the organisers, never a named editor. */
@@ -409,6 +411,7 @@ export default defineMessages({
     eventRsvp: (actors, title) => `${actors} signed up for “${title}”`,
     eventFull: (title) => `“${title}” is now fully booked`,
     eventEditorAdded: (actor, title) => `${actor} made you an editor of “${title}”`,
+    eventInvitation: (actor, title) => `${actor} invited you to “${title}”`,
     // Past tense: right for one name and for a list, as `eventRsvp`.
     eventAttendanceRequested: (actors, title) => `${actors} requested to attend “${title}”`,
     eventAttendanceApproved: (title) => `Your request to attend “${title}” was approved`,
@@ -636,6 +639,8 @@ export default defineMessages({
     eventRsvp: (actors, title) => `${actors} ${klVerb(actors, "peqataassaaq", "peqataassapput")} ${klTitle(title, "-mi", "-imi")}`,
     eventFull: (title) => `${klTitle(title, "-mi", "-imi")} inissat tamakkerput`,
     eventEditorAdded: (actor, title) => `${klOf(actor)} ${klTitle(title, "-mi", "-imi")} aaqqissuisunngortippaatit`,
+    // OSO-2342: unreviewed draft, shown in Danish (klPending).
+    eventInvitation: (actor, title) => `${klOf(actor)} ${klTitle(title, "-mut", "-imut")} qaaqquaatit`,
     // Unreviewed Greenlandic (2026-10-30): glossary *peqataasoq* (deltager),
     // *qinnuteqaat* (anmodning), *akuerineqarpoq* / *itigartinneqarpoq*
     // (godkendt / afvist).
@@ -671,5 +676,6 @@ export default defineMessages({
     "contentRemovedByTheta", "contentReportDismissed", "contentReportRemoved", "groupContentRemovedByTheta", "illegalCategory",
     "groupChatOptIn",
     "inviteeJoinedContact", "inviteeJoinedContactGrouped", "contactRequest", "contactAccepted",
+    "eventInvitation",
   ],
 });
