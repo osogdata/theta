@@ -162,6 +162,18 @@ AS $$
           OR (app_vouched_only(p_b) AND NOT app_vouched_shares_scope(p_b, p_a)))
 $$;--> statement-breakpoint
 
+-- An event shown in ANY group the organisation does not run is outside the
+-- scope: a vouch reaches the event only when every one of its groups is in it.
+-- A groupless event is in nobody's scope.
+CREATE OR REPLACE FUNCTION app_vouched_event_in_scope(p_user_id bigint, p_event_id bigint) RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER PARALLEL SAFE
+  SET search_path = public, pg_temp
+AS $$
+  SELECT EXISTS (SELECT 1 FROM event_groups eg WHERE eg.event_id = p_event_id)
+     AND NOT EXISTS (SELECT 1 FROM event_groups eg
+                      WHERE eg.event_id = p_event_id AND NOT app_vouched_scope_has(p_user_id, eg.group_id))
+$$;--> statement-breakpoint
+
 -- The viewer's own question only (`app_current_user_id()`), so it is no probe
 -- of somebody else's scope. False for anything it cannot find.
 CREATE OR REPLACE FUNCTION app_vouched_may_write(p_kind text, p_id bigint) RETURNS boolean
@@ -179,16 +191,15 @@ BEGIN
   IF p_kind = 'group' THEN
     RETURN app_vouched_scope_has(uid, p_id);
   ELSIF p_kind = 'post' THEN
-    -- An event's post may carry no group: the event's groups decide.
+    -- A group's post: that group. An event's post may carry no group: the
+    -- event's groups decide, as below.
     RETURN EXISTS (
       SELECT 1 FROM posts p
        WHERE p.id = p_id
-         AND (app_vouched_scope_has(uid, p.group_id)
-              OR EXISTS (SELECT 1 FROM event_groups eg
-                          WHERE eg.event_id = p.event_id AND app_vouched_scope_has(uid, eg.group_id))));
+         AND CASE WHEN p.group_id IS NOT NULL THEN app_vouched_scope_has(uid, p.group_id)
+                  ELSE app_vouched_event_in_scope(uid, p.event_id) END);
   ELSIF p_kind = 'event' THEN
-    RETURN EXISTS (SELECT 1 FROM event_groups eg
-                    WHERE eg.event_id = p_id AND app_vouched_scope_has(uid, eg.group_id));
+    RETURN app_vouched_event_in_scope(uid, p_id);
   ELSIF p_kind = 'document' THEN
     SELECT d.group_id INTO gid FROM documents d WHERE d.id = p_id;
     RETURN app_vouched_scope_has(uid, gid);
@@ -214,8 +225,8 @@ BEGIN
     RETURN false;
   END IF;
 
-  -- A conversation: its group's, or a direct one where every other
-  -- participant shares a group in the viewer's scope.
+  -- A conversation: its group's, or a direct one where every other LIVE
+  -- participant (not left or declined) shares a group in the viewer's scope.
   IF cid IS NULL THEN
     RETURN false;
   END IF;
@@ -231,6 +242,7 @@ BEGIN
      WHERE cp.conversation_id = cid
        AND cp.user_id IS NOT NULL
        AND cp.user_id <> uid
+       AND cp.state IN ('pending', 'accepted')
        AND NOT app_vouched_shares_scope(uid, cp.user_id));
 END
 $$;--> statement-breakpoint
@@ -306,6 +318,12 @@ AS $$
     JOIN memberships m ON m.user_id = o.user_id AND m.status = 'active' AND m.role = 'admin'
     JOIN groups g ON g.id = m.group_id AND g.deleted_at IS NULL
    WHERE o.id = p_organisation_id
+     -- A members-only sub-group whose required parents (drizzle/0146) the
+     -- organisation does not all run: a vouch could never join them.
+     AND NOT EXISTS (SELECT 1 FROM app_invite_parent_chain(g.id) pc
+                      WHERE NOT EXISTS (SELECT 1 FROM memberships pm
+                                         WHERE pm.group_id = pc.group_id AND pm.user_id = o.user_id
+                                           AND pm.status = 'active' AND pm.role = 'admin'))
      AND (app_is_staff()
           OR o.owner_id = app_current_user_id()
           OR EXISTS (SELECT 1 FROM organisation_vouchers r
@@ -334,6 +352,7 @@ $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION app_vouched_scope_has(bigint, bigint) FROM PUBLIC;--> statement-breakpoint
 REVOKE ALL ON FUNCTION app_vouched_shares_scope(bigint, bigint) FROM PUBLIC;--> statement-breakpoint
 REVOKE ALL ON FUNCTION app_vouched_dm_refused(bigint, bigint) FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION app_vouched_event_in_scope(bigint, bigint) FROM PUBLIC;--> statement-breakpoint
 REVOKE ALL ON FUNCTION app_vouched_may_write(text, bigint) FROM PUBLIC;--> statement-breakpoint
 REVOKE ALL ON FUNCTION app_organisation_vouch_leave(bigint) FROM PUBLIC;--> statement-breakpoint
 REVOKE ALL ON FUNCTION app_organisation_run_groups(bigint) FROM PUBLIC;--> statement-breakpoint
@@ -345,6 +364,7 @@ BEGIN
     EXECUTE 'GRANT EXECUTE ON FUNCTION app_vouched_scope_has(bigint, bigint) TO theta_app';
     EXECUTE 'GRANT EXECUTE ON FUNCTION app_vouched_shares_scope(bigint, bigint) TO theta_app';
     EXECUTE 'GRANT EXECUTE ON FUNCTION app_vouched_dm_refused(bigint, bigint) TO theta_app';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION app_vouched_event_in_scope(bigint, bigint) TO theta_app';
     EXECUTE 'GRANT EXECUTE ON FUNCTION app_vouched_may_write(text, bigint) TO theta_app';
     EXECUTE 'GRANT EXECUTE ON FUNCTION app_organisation_vouch_leave(bigint) TO theta_app';
     EXECUTE 'GRANT EXECUTE ON FUNCTION app_organisation_run_groups(bigint) TO theta_app';

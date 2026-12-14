@@ -1,5 +1,5 @@
 import { and, desc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import { dmRefusedSql } from "../db/verified.ts";
+import { dmRefusedSql, vouchedOnlySql } from "../db/verified.ts";
 import { forgetSessionsOf } from "../auth/session-cache.ts";
 import { organisations, organisationVouchers, organisationVouches, users } from "../db/schema/index.ts";
 import type { DataContext } from "./context.ts";
@@ -64,22 +64,34 @@ export async function scopeHas(ctx: DataContext, userId: number, groupId: number
 }
 
 /**
- * A direct (non-group) conversation where `userId` and another seat may not
- * write to each other (drizzle/0211): a vouch made after the conversation
- * began does not open it again, either way.
+ * A direct (non-group) conversation that `userId` may not write in
+ * (drizzle/0211), however it began: a vouch made after it does not open it.
+ *
+ *  - The sender is the vouched-only one, and a LIVE seat (not left or
+ *    declined) shares no group in their scope.
+ *  - Or it is a one-to-one, and the other (live) seat is the vouched-only one,
+ *    apart from the sender.
+ *
+ * A vouched person's state never closes a conversation between two others:
+ * in a named chat it is only the vouched person who cannot write.
  */
 export async function dmApart(ctx: DataContext, conversationId: number, userId: number): Promise<boolean> {
   const uid = sql`${userId}::bigint`;
+  const cid = sql`${conversationId}::bigint`;
   const rows = await ctx.tx.execute<{ v: boolean }>(sql`
-    SELECT EXISTS (
-      SELECT 1
+    WITH others AS (
+      SELECT cp.user_id, cp.state IN ('pending', 'accepted') AS live
         FROM conversations c
         JOIN conversation_participants cp
           ON cp.conversation_id = c.id AND cp.user_id IS NOT NULL AND cp.user_id <> ${uid}
-       WHERE c.id = ${conversationId}::bigint
-         AND c.group_id IS NULL
-         AND ${dmRefusedSql(uid, sql`cp.user_id`)}
-    ) AS v`);
+       WHERE c.id = ${cid} AND c.group_id IS NULL
+    )
+    SELECT CASE
+             WHEN ${vouchedOnlySql(uid)}
+               THEN EXISTS (SELECT 1 FROM others o WHERE o.live AND NOT app_vouched_shares_scope(${uid}, o.user_id))
+             ELSE (SELECT count(*) FROM others) = 1
+                  AND EXISTS (SELECT 1 FROM others o WHERE o.live AND ${dmRefusedSql(uid, sql`o.user_id`)})
+           END AS v`);
   return [...rows][0]?.v === true;
 }
 

@@ -942,8 +942,9 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
             /**
              * A DIRECT CONVERSATION FROM BEFORE A VOUCH (drizzle/0211): somebody
              * whose only verification is an organisation's vouch writes, and is
-             * written to, only by people in a group it runs. Their own send is
-             * refused by the write gate; this is the other direction.
+             * written to one-to-one, only with people in a group it runs. Their
+             * own send is refused by the write gate first; this is mainly the
+             * other direction. Never two other people's chat (see `dmApart`).
              */
             if (await organisationVouchesRepo.dmApart(ctx, conversationId, user.id)) {
               throw new Problem("forbidden", { message: t(conversationMessages).noSharedGroup });

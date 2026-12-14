@@ -537,6 +537,7 @@ describe("review round 1 (OSO-2344)", () => {
     const org = await organisation();
     const email = `${uniq("halv")}@example.test`;
     const half = await createUser({ email, active: false, name: null });
+    await admin`UPDATE users SET password_hash = NULL WHERE id = ${half.id}`;
     const { token } = await invite(org, email);
     expect(dataOf<{ isExistingUser: boolean }>(await call("GET", `/organisation-vouches/token/${token}`)).isExistingUser).toBe(false);
     const bo = await signUp(token);
@@ -545,6 +546,9 @@ describe("review round 1 (OSO-2344)", () => {
       SELECT active, password_hash IS NOT NULL AS has_password FROM users WHERE id = ${half.id}`;
     expect(row).toEqual({ active: true, has_password: true });
     expect(await isMember(bo.id, org.groups[0]!.id)).toBe(true);
+    // The password typed on the invitation is the one that signs in.
+    const login = await call("POST", "/sessions", undefined, { login: email, password: "en-lang-adgangskode" });
+    expect(login.statusCode, login.body).toBe(201);
   });
 
   it("5. a vouch counts only while the organisation itself is verified", async () => {
@@ -573,8 +577,10 @@ describe("review round 1 (OSO-2344)", () => {
     expect((await call("POST", `/organisation-vouches/token/${token}/accept`, bo.cookie)).statusCode).toBe(200);
     clearSessionCache();
     const hi = { bodyMarkdown: "hej" };
-    expect((await call("POST", `/conversations/${conv!.id}/messages`, stranger.cookie, hi)).statusCode).toBe(403);
-    expect((await call("POST", `/conversations/${conv!.id}/messages`, bo.cookie, hi)).statusCode).toBe(403);
+    const theirs = await call("POST", `/conversations/${conv!.id}/messages`, stranger.cookie, hi);
+    expect(theirs.statusCode).toBe(403);
+    expect(code(theirs)).toBe("forbidden");
+    refusedOutOfScope(await call("POST", `/conversations/${conv!.id}/messages`, bo.cookie, hi));
   });
 
   it("7. a personal invite link from before the vouch is quietened or taken back, not changed", async () => {
@@ -661,6 +667,150 @@ describe("review round 1 (OSO-2344)", () => {
     await createMembership(other.id, org.groups[0]!.id);
     const inside = await createPost({ groupId: org.groups[0]!.id, authorId: other.id, bodyRaw: "hej" });
     expect((await call("DELETE", `/posts/${inside}`, bo.cookie)).statusCode).toBeLessThan(300);
+  });
+});
+
+describe("review round 2 (OSO-2344)", () => {
+  const hi = { bodyMarkdown: "hej" };
+
+  it("1. a vouched person who left a named chat does not close it for the other two", async () => {
+    const org = await organisation();
+    const { token } = await invite(org, `${uniq("bo")}@example.test`);
+    const bo = await signUp(token);
+    const alice = await person({ verified: true, name: "Alice" });
+    const bob = await person({ verified: true, name: "Bob" });
+    await createMembership(alice.id, org.groups[0]!.id);
+    await createMembership(bob.id, org.groups[0]!.id);
+    const started = await call("POST", "/conversations", alice.cookie, { ...hi, recipientUserIds: [bob.id, bo.id] });
+    expect(started.statusCode, started.body).toBe(201);
+    const id = dataOf<{ id: number }>(started).id;
+
+    await admin`UPDATE conversation_participants SET state = 'left' WHERE conversation_id = ${id} AND user_id = ${bo.id}`;
+    await admin`DELETE FROM memberships WHERE user_id = ${bo.id} AND group_id = ${org.groups[0]!.id}`;
+    for (const who of [alice, bob]) {
+      const res = await call("POST", `/conversations/${id}/messages`, who.cookie, hi);
+      expect(res.statusCode, res.body).toBe(201);
+    }
+  });
+
+  it("1. a seat that has left does not count against the vouched person's own send", async () => {
+    const org = await organisation();
+    const email = `${uniq("bo")}@example.test`;
+    const bo = await person({ email });
+    const neighbour = await person({ verified: true });
+    await createMembership(neighbour.id, org.groups[0]!.id);
+    const gone = await person({ verified: true });
+    const [conv] = await admin<{ id: string }[]>`INSERT INTO conversations (created_by_id) VALUES (${neighbour.id}) RETURNING id`;
+    await admin`
+      INSERT INTO conversation_participants (conversation_id, user_id, state)
+      VALUES (${conv!.id}, ${neighbour.id}, 'accepted'), (${conv!.id}, ${bo.id}, 'accepted'), (${conv!.id}, ${gone.id}, 'left')`;
+    const { token } = await invite(org, email);
+    expect((await call("POST", `/organisation-vouches/token/${token}/accept`, bo.cookie)).statusCode).toBe(200);
+    clearSessionCache();
+    const res = await call("POST", `/conversations/${conv!.id}/messages`, bo.cookie, hi);
+    expect(res.statusCode, res.body).toBe(201);
+  });
+
+  /**
+   * A members-only sub-group the organisation runs, under a members-only
+   * parent it runs, or does not: then it runs the top group, and is the
+   * parent's member only as an ancestor's admin (D6), which a vouch is not.
+   */
+  async function membersOnlySub(org: Awaited<ReturnType<typeof organisation>>, runsParent: boolean) {
+    const top = await createGroup({ privacyLevel: "public_group" });
+    await createMembership(org.accountId, top.id, { role: "admin" });
+    const parent = await createGroup({ privacyLevel: "public_group", parentId: top.id, audience: "members_only" });
+    if (runsParent) await createMembership(org.accountId, parent.id, { role: "admin" });
+    const sub = await createGroup({ privacyLevel: "public_group", parentId: parent.id, audience: "members_only" });
+    await createMembership(org.accountId, sub.id, { role: "admin" });
+    return { parent, sub };
+  }
+
+  it("2. a sub-group whose parent the organisation does not run is not offered, and never sinks an invitation", async () => {
+    const org = await organisation();
+    const { sub } = await membersOnlySub(org, false);
+    const page = dataOf<{ groups: { id: number }[] }>(await call("GET", `/organisations/${org.id}/vouching`, org.voucher.cookie));
+    expect(page.groups.map((g) => g.id)).not.toContain(sub.id);
+    const asked = await call("POST", `/organisations/${org.id}/vouches`, org.voucher.cookie, {
+      name: "Bo Borger",
+      email: `${uniq("bo")}@example.test`,
+      groupIds: [sub.id],
+      adult: true,
+    });
+    expect(asked.statusCode).toBe(422);
+
+    // One made before the parent changed hands: the rest of it still works.
+    const { vouch, token } = await invite(org, `${uniq("bo")}@example.test`);
+    await admin`UPDATE organisation_vouches SET group_ids = ARRAY[${org.groups[0]!.id}, ${sub.id}]::bigint[] WHERE id = ${vouch.id}`;
+    const bo = await signUp(token);
+    expect(await isMember(bo.id, org.groups[0]!.id)).toBe(true);
+    expect(await isMember(bo.id, sub.id)).toBe(false);
+  });
+
+  it("2. a ban in a required parent skips that sub-group, not the invitation", async () => {
+    const org = await organisation();
+    const { parent, sub } = await membersOnlySub(org, true);
+    const email = `${uniq("bo")}@example.test`;
+    const bo = await person({ email });
+    await admin`INSERT INTO memberships (user_id, group_id, status, role) VALUES (${bo.id}, ${parent.id}, 'banned', 'member')`;
+    const { token } = await invite(org, email, [org.groups[0]!.id, sub.id]);
+    const accepted = await call("POST", `/organisation-vouches/token/${token}/accept`, bo.cookie);
+    expect(accepted.statusCode, accepted.body).toBe(200);
+    expect(await isMember(bo.id, org.groups[0]!.id)).toBe(true);
+    expect(await isMember(bo.id, sub.id)).toBe(false);
+  });
+
+  it("3. a never-activated account that already has a password is not taken over", async () => {
+    const org = await organisation();
+    const email = `${uniq("halv")}@example.test`;
+    await createUser({ email, active: false });
+    await admin`UPDATE users SET password_hash = 'x' WHERE email = ${email}`;
+    const { token } = await invite(org, email);
+    const res = await call("POST", `/organisation-vouches/token/${token}/registrations`, undefined, {
+      firstName: "Bo",
+      lastName: "Borger",
+      password: "en-lang-adgangskode",
+    });
+    expect(res.statusCode).toBe(409);
+    expect(code(res)).toBe("conflict");
+  });
+
+  it("4. an event also shown in a group the organisation does not run is outside the vouch", async () => {
+    const org = await organisation();
+    const { token } = await invite(org, `${uniq("bo")}@example.test`);
+    const bo = await signUp(token);
+    const made = await call("POST", "/events", bo.cookie, {
+      title: "Loppemarked",
+      startsAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      groupIds: [org.groups[0]!.id],
+    });
+    expect(made.statusCode, made.body).toBe(201);
+    const id = dataOf<{ id: number }>(made).id;
+    expect((await call("PATCH", `/events/${id}`, bo.cookie, { title: "Loppemarked i hallen" })).statusCode).toBe(200);
+    const elsewhere = await createGroup({ privacyLevel: "public_group" });
+    await admin`INSERT INTO event_groups (event_id, group_id) VALUES (${id}, ${elsewhere.id})`;
+    const res = await call("PATCH", `/events/${id}`, bo.cookie, { title: "Loppemarked i skolen" });
+    expect(res.statusCode, res.body).toBe(403);
+    expect(code(res)).toBe("organisationScopeOnly");
+  });
+
+  it("5. the open sign-up form of a groupless event takes a vouched-only account as it takes an unverified one", async () => {
+    const org = await organisation();
+    const { token } = await invite(org, `${uniq("bo")}@example.test`);
+    const bo = await signUp(token);
+    const host = await person({ verified: true });
+    const made = await call("POST", "/events", host.cookie, {
+      title: "Fællesspisning",
+      startsAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      groupless: true,
+    });
+    expect(made.statusCode, made.body).toBe(201);
+    const id = dataOf<{ id: number }>(made).id;
+    const unverified = await person();
+    const form = { email: `${uniq("gaest")}@example.test`, firstName: "Gæst", lastName: "Gæstesen" };
+    expect((await call("POST", `/events/${id}/signups`, unverified.cookie, form)).statusCode).toBe(202);
+    const res = await call("POST", `/events/${id}/signups`, bo.cookie, { ...form, email: `${uniq("gaest")}@example.test` });
+    expect(res.statusCode, res.body).toBe(202);
   });
 });
 

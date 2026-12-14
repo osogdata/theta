@@ -39213,7 +39213,7 @@ export interface paths {
         put?: never;
         /**
          * Opret en konto med organisationens invitation.
-         * @description For an address with no account. The mail went to that address, so the account is ACTIVE and signed in at once, as a signup from a group invitation's mail is. The vouch is taken up and its groups joined in the same transaction. An address that already has an account is 409: sign in and accept instead.
+         * @description For an address with no account. The mail went to that address, so the account is ACTIVE and signed in at once, as a signup from a group invitation's mail is. The vouch is taken up and its groups joined in the same transaction. A never-activated account with no password on the address is this signup, half finished: it is activated with the password typed here. Any other account on the address is 409: sign in and accept instead.
          */
         post: {
             parameters: {

@@ -21,7 +21,9 @@ import { currentLocale, t, withLocale } from "../../lib/i18n.ts";
 import authMessages from "../../messages/auth.ts";
 import messages from "../../messages/organisations.ts";
 import { canAdministerSite } from "../../modules/discovery/capabilities.ts";
-import { joinParentChain } from "../../modules/groups/parent-chain.ts";
+import { announceAfterSignup, joinParentChain, missingParents, type ParentJoin } from "../../modules/groups/parent-chain.ts";
+import { reportError } from "../../sentry.ts";
+import { tellInviterOfActivation } from "./registrations.ts";
 import { groupSummary } from "../../modules/groups/serialize.ts";
 import { buildOrganisationVouchEmail, sendEmailInTx } from "../../modules/mail/index.ts";
 import { appUrl } from "../../modules/mail/templates.ts";
@@ -227,6 +229,16 @@ async function liveVouch(ctx: DataContext, token: string) {
  * group the organisation no longer runs is skipped, as is one the person was
  * banned or expelled from. False when the invitation was taken in between.
  */
+/** Every parent `groupId` requires (drizzle/0146) and `userId` still lacks is one the vouch reaches, with no ban there. */
+async function parentsOpen(ctx: DataContext, groupId: number, userId: number): Promise<boolean> {
+  for (const parent of await missingParents(ctx, groupId, userId)) {
+    if (!(await organisationVouchesRepo.scopeHas(ctx, userId, parent.id))) return false;
+    const row = await authRepo.findMembership(ctx, userId, parent.id);
+    if (row?.status === "banned" || row?.status === "expelled") return false;
+  }
+  return true;
+}
+
 async function acceptAndJoin(
   ctx: DataContext,
   /** `groups` as `findVouchByTokenHash` read them: the names, whatever the reader may see yet. */
@@ -241,6 +253,9 @@ async function acceptAndJoin(
     await groupsRepo.lockMembershipJoin(ctx, groupId, userId);
     const existing = await authRepo.findMembership(ctx, userId, groupId);
     if (existing?.status === "banned" || existing?.status === "expelled") continue;
+    // The parents a members-only sub-group requires: all inside the vouch and
+    // none barring them, or this group is skipped and the rest still joined.
+    if (existing?.status !== "active" && !(await parentsOpen(ctx, groupId, userId))) continue;
     if (existing?.status !== "active") {
       await joinParentChain(ctx, { groupId, subGroupName: group.name, userId, invitedById: vouch.vouchedById, announce: false });
       if (existing) await authRepo.activateMembership(ctx, userId, groupId);
@@ -594,8 +609,10 @@ export async function organisationVouchRoutes(app: FastifyInstance): Promise<voi
       "For an address with no account. The mail went to that address, so " +
       "the account is ACTIVE and signed in at once, as a signup from a group " +
       "invitation's mail is. The vouch is taken up and its groups joined in " +
-      "the same transaction. An address that already has an account is 409: " +
-      "sign in and accept instead.",
+      "the same transaction. A never-activated account with no password on " +
+      "the address is this signup, half finished: it is activated with the " +
+      "password typed here. Any other account on the address is 409: sign " +
+      "in and accept instead.",
     schema: { params: VouchTokenParams, body: VouchRegistrationBodySchema },
     response: { data: RegistrationSchema },
     handler: async (request, reply) => {
@@ -610,10 +627,20 @@ export async function organisationVouchRoutes(app: FastifyInstance): Promise<voi
       const created = await request.data(async (ctx) => {
         const vouch = await liveVouch(ctx, request.params.token);
         const existing = await authRepo.findUserByEmail(ctx, vouch.email);
-        if (existing && (existing.active || (await organisationsRepo.isOrganisationAccount(ctx, existing.id)))) {
+        // An inactive account that already has a password is not taken over:
+        // the password typed here would be ignored, so it is "sign in" instead.
+        if (
+          existing &&
+          (existing.active ||
+            (await organisationsRepo.isOrganisationAccount(ctx, existing.id)) ||
+            (await authRepo.hasPassword(ctx, existing.id)))
+        ) {
           throw new Problem("conflict", { message: t(authMessages).emailTaken });
         }
         let user: { id: number };
+        let tookOver = false;
+        let firstActivation = false;
+        let parentJoins: ParentJoin[] = [];
         if (existing) {
           /**
            * A NEVER-ACTIVATED ACCOUNT on the address (an open link's or an
@@ -626,11 +653,13 @@ export async function organisationVouchRoutes(app: FastifyInstance): Promise<voi
            * ordinary rule, not by the vouch.
            */
           user = { id: existing.id };
-          if (!(await authRepo.hasPassword(ctx, existing.id))) await authRepo.setPassword(ctx, existing.id, hash);
-          await authRepo.activateUser(ctx, existing.id);
+          tookOver = true;
+          await authRepo.setPassword(ctx, existing.id, hash);
+          firstActivation = await authRepo.activateUser(ctx, existing.id);
           await authRepo.ensureProfile(ctx, existing.id);
           await authRepo.claimEmailInvites(ctx, existing.id);
-          await activateOrHoldLinkJoins(ctx, existing.id, { parents: true });
+          const joins = await activateOrHoldLinkJoins(ctx, existing.id, { parents: true });
+          parentJoins = joins.map((j) => ({ ...j, userId: existing.id }));
           await authRepo.setUserNameIfUnnamed(ctx, existing.id, { firstName, lastName });
         } else {
           user = await authRepo.createUser(ctx, {
@@ -646,6 +675,7 @@ export async function organisationVouchRoutes(app: FastifyInstance): Promise<voi
         const started = await startSession(ctx, reply, request, user.id);
         const named = await usersRepo.findUserById(ctx, user.id);
         return {
+          followUps: { tookOver, firstActivation, parentJoins },
           user: userSummary({
             id: user.id,
             name: named?.name ?? `${firstName} ${lastName}`,
@@ -661,8 +691,24 @@ export async function organisationVouchRoutes(app: FastifyInstance): Promise<voi
           requiresActivation: false,
         };
       });
-      void reply.header("Location", `/api/v1/users/${created.user.id}`);
-      return ok(created);
+      /**
+       * A taken-over account's follow-ups, as `POST /registrations/activate`
+       * does them after its commit: the inviter told, the parents' admins
+       * told, and what its own signup kept waiting carried out. None of them
+       * fails the signup, which has committed.
+       */
+      const { followUps, ...registered } = created;
+      if (followUps.tookOver) {
+        if (followUps.firstActivation) await tellInviterOfActivation(request, registered.user.id);
+        await announceAfterSignup(request.log, followUps.parentJoins);
+        try {
+          await completeHeld(registered.user.id, request.log);
+        } catch (err) {
+          reportError(err, { requestId: request.id, where: "organisation-vouch-held-joins" });
+        }
+      }
+      void reply.header("Location", `/api/v1/users/${registered.user.id}`);
+      return ok(registered);
     },
   });
 }
