@@ -23,6 +23,7 @@ export default defineMessages({
     noRecipient: "Vælg mindst én modtager",
     noPostParticipants: "Der er ingen andre i opslaget, du kan skrive til",
     acceptBeforeAdding: "Accepter samtalen, før du tilføjer deltagere",
+    oneToOneStartsGroup: "Der kan ikke tilføjes flere til en samtale mellem to. Start en gruppe i stedet.",
     onlyGroupsNamed: "Kun samtaler med flere deltagere kan få et navn",
     notAGroupChat: "Du kan kun deltage i en gruppes chat.",
     selfCannotBeLeft: "Dine noter til dig selv kan ikke forlades.",
@@ -85,6 +86,7 @@ export default defineMessages({
     noRecipient: "Choose at least one recipient",
     noPostParticipants: "There's nobody else on this post you can write to",
     acceptBeforeAdding: "Accept the conversation before you add participants",
+    oneToOneStartsGroup: "Nobody else can be added to a conversation between two. Start a group instead.",
     onlyGroupsNamed: "Only conversations with several participants can have a name",
     notAGroupChat: "Only a group's chat can be joined.",
     selfCannotBeLeft: "Your notes to yourself can't be left.",
@@ -142,6 +144,8 @@ export default defineMessages({
     noPostParticipants: "Allagarsiussami peqataasunik allanik allaffigisinnaasaqanngilatit",
     // English until translated: no guessed Greenlandic (OSO-1630).
     acceptBeforeAdding: "Peqataasunik ilanngussitinnak oqaloqatigiinneq akueriuk",
+    // Unreviewed Greenlandic draft (Start en gruppe); klPending.
+    oneToOneStartsGroup: "Marluinnaat oqaloqatigiinnerannut allanik ilanngussisoqarsinnaanngilaq. Taarsiullugu eqimattamik aallartitsigit.",
     onlyGroupsNamed: "Oqaloqatigiinnerit arlalinnit peqataaffigineqartut kisimik atserneqarsinnaapput",
     // Unreviewed Greenlandic (opt-in group chats, 2026-12-08); in klPending.
     notAGroupChat: "Eqimattap oqaloqatigiiffia kisimi ilanngutiffigineqarsinnaavoq.",
@@ -198,6 +202,6 @@ export default defineMessages({
   klPending: [
     "searchTooShort", "cannotRemoveHere", "cannotRemoveSelf", "inviteLinkNotAllowed",
     "inviteLinkOnlyGroups", "silentGroupNeedsMessage", "unnamedGroupConversation", "notAGroupChat",
-    "bodyTooLong",
+    "bodyTooLong", "oneToOneStartsGroup",
   ],
 });

@@ -1192,7 +1192,8 @@ describe("GET /api/v1/users/{id}/messaging", () => {
     const blocker = await createUser({ name: "Blokerer Gruppechat" });
     const starter = await createUser({ name: "Gruppechat Starter" });
     cookies[blocker.id] = await signIn(blocker.id);
-    // Somebody else started it; the blocker wrote in it. No 1:1 with the viewer.
+    // Somebody else started it; the blocker wrote in it. No 1:1 with the
+    // viewer, and a group conversation is no contact: a request before and after.
     const rows = await admin<{ id: number }[]>`
       INSERT INTO conversations (created_by_id) VALUES (${starter.id}) RETURNING id`;
     const id = Number(rows[0]!.id);
@@ -1205,7 +1206,7 @@ describe("GET /api/v1/users/{id}/messaging", () => {
     const ask = async () => (await get(`/api/v1/users/${blocker.id}/messaging`, me)).json().data;
 
     const before = await ask();
-    expect(before).toMatchObject({ conversationId: null, firstMessageIsRequest: false });
+    expect(before).toMatchObject({ conversationId: null, firstMessageIsRequest: true });
     // "Rapportér" with block ticked: a block, and the reporter's seat here declined.
     await send("PUT", `/api/v1/me/blocks/${me.id}`, blocker);
     await admin`
@@ -1266,8 +1267,8 @@ describe("GET /api/v1/users/{id}/messaging", () => {
     expect(res.json().data.isRequest).toBe(false);
   });
 
-  it("says a first message is a request only to someone with no accepted seat beside you", async () => {
-    // A group chat both sit in, accepted: the server seats a new 1:1 accepted.
+  it("says a first message is a request to anyone without a 1:1, a group conversation shared or not", async () => {
+    // A group conversation both sit in, accepted, is no contact: still a request.
     const chatFriend = await createUser({ name: "Gruppechat Ven" });
     const third = await createUser({ name: "Gruppechat Tredje" });
     const rows = await admin<{ id: number }[]>`
@@ -1278,7 +1279,7 @@ describe("GET /api/v1/users/{id}/messaging", () => {
         VALUES (${Number(rows[0]!.id)}, ${userId}, 'accepted')`;
     }
     const friend = (await get(`/api/v1/users/${chatFriend.id}/messaging`, me)).json().data;
-    expect(friend).toMatchObject({ conversationId: null, firstMessageIsRequest: false });
+    expect(friend).toMatchObject({ conversationId: null, firstMessageIsRequest: true });
 
     const loner = await createUser({ name: "Helt Fremmed" });
     const strangerAnswer = (await get(`/api/v1/users/${loner.id}/messaging`, me)).json().data;
