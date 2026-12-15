@@ -54,6 +54,8 @@ export async function eventOrganizerRoutes(app: FastifyInstance): Promise<void> 
   defineRoute(app, {
     method: "PUT",
     url: "/events/:id/removals/:userId",
+    // An organisers' write: every group of the event in the vouch (drizzle/0211).
+    vouched: "organiser",
     visibility: AUTHENTICATED,
     summary: "Fjern en person fra begivenheden.",
     description:
@@ -86,6 +88,8 @@ export async function eventOrganizerRoutes(app: FastifyInstance): Promise<void> 
   defineRoute(app, {
     method: "DELETE",
     url: "/events/:id/removals/:userId",
+    // An organisers' write: every group of the event in the vouch (drizzle/0211).
+    vouched: "organiser",
     visibility: AUTHENTICATED,
     summary: "Fortryd at en person blev fjernet fra begivenheden.",
     description:
@@ -158,6 +162,8 @@ export async function eventOrganizerRoutes(app: FastifyInstance): Promise<void> 
   defineRoute(app, {
     method: "PUT",
     url: "/events/:id/editors/:userId",
+    // An organisers' write: every group of the event in the vouch (drizzle/0211).
+    vouched: "organiser",
     visibility: AUTHENTICATED,
     summary: "Gør et medlem til redaktør af begivenheden.",
     description:
@@ -211,6 +217,8 @@ export async function eventOrganizerRoutes(app: FastifyInstance): Promise<void> 
   defineRoute(app, {
     method: "DELETE",
     url: "/events/:id/editors/:userId",
+    // An organisers' write: every group of the event in the vouch (drizzle/0211).
+    vouched: "organiser",
     visibility: AUTHENTICATED,
     summary: "Fjern en redaktør fra begivenheden.",
     description: "OSO-1228. `can.manageEditors`, as the `PUT`. 204 also when they were not one.",

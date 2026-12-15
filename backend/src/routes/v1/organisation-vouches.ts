@@ -3,7 +3,7 @@ import { hashPassword } from "../../auth/password.ts";
 import { admitPasswordWork } from "../../auth/password-work.ts";
 import { chargeAuthAttempt } from "../../auth/rate-limit.ts";
 import type { AuthUser } from "../../auth/session.ts";
-import { bodyToken, startSession } from "../../auth/session.ts";
+import { adoptSession, bodyToken, startSession } from "../../auth/session.ts";
 import { hashToken, mintToken } from "../../auth/tokens.ts";
 import {
   authRepo,
@@ -244,9 +244,10 @@ async function acceptAndJoin(
   /** `groups` as `findVouchByTokenHash` read them: the names, whatever the reader may see yet. */
   vouch: { id: number; groups: { id: number; name: string }[]; vouchedById: number | null },
   userId: number,
-): Promise<{ id: number; name: string }[] | null> {
+): Promise<{ joined: { id: number; name: string }[]; parentJoins: ParentJoin[] } | null> {
   if (!(await organisationVouchesRepo.acceptVouch(ctx, vouch.id, userId))) return null;
   const joined: { id: number; name: string }[] = [];
+  const parentJoins: ParentJoin[] = [];
   for (const group of vouch.groups) {
     const groupId = group.id;
     if (!(await organisationVouchesRepo.scopeHas(ctx, userId, groupId))) continue;
@@ -257,7 +258,18 @@ async function acceptAndJoin(
     // none barring them, or this group is skipped and the rest still joined.
     if (existing?.status !== "active" && !(await parentsOpen(ctx, groupId, userId))) continue;
     if (existing?.status !== "active") {
-      await joinParentChain(ctx, { groupId, subGroupName: group.name, userId, invitedById: vouch.vouchedById, announce: false });
+      // Announced by the route after the commit (`announceAfterSignup`): a
+      // registration's transaction has no viewer for the bell rows.
+      const parents = await joinParentChain(ctx, {
+        groupId,
+        subGroupName: group.name,
+        userId,
+        invitedById: vouch.vouchedById,
+        announce: false,
+      });
+      for (const parent of parents) {
+        parentJoins.push({ parentGroupId: parent.id, subGroupId: groupId, subGroupName: group.name, userId });
+      }
       if (existing) await authRepo.activateMembership(ctx, userId, groupId);
       else {
         await authRepo.createMembership(ctx, {
@@ -271,7 +283,7 @@ async function acceptAndJoin(
     }
     joined.push({ id: groupId, name: group.name });
   }
-  return joined;
+  return { joined, parentJoins };
 }
 
 export async function organisationVouchRoutes(app: FastifyInstance): Promise<void> {
@@ -588,13 +600,14 @@ export async function organisationVouchRoutes(app: FastifyInstance): Promise<voi
           throw new Problem("forbidden", { message: t(messages).vouchOtherEmail });
         }
         await refuseReviewAccount(ctx, viewer.id);
-        const groups = await acceptAndJoin(ctx, vouch, viewer.id);
-        if (!groups) throw new Problem("gone", { message: t(messages).vouchSpent });
-        return groups;
+        const accepted = await acceptAndJoin(ctx, vouch, viewer.id);
+        if (!accepted) throw new Problem("gone", { message: t(messages).vouchSpent });
+        return accepted;
       });
+      await announceAfterSignup(request.log, joined.parentJoins);
       // Kept joins into the organisation's groups, now that the vouch counts there.
       await completeHeld(viewer.id, request.log);
-      return ok({ groups: joined.map(groupSummary) });
+      return ok({ groups: joined.joined.map(groupSummary) });
     },
   });
 
@@ -671,11 +684,13 @@ export async function organisationVouchRoutes(app: FastifyInstance): Promise<voi
           });
           await authRepo.ensureProfile(ctx, user.id);
         }
-        if (!(await acceptAndJoin(ctx, vouch, user.id))) throw new Problem("gone", { message: t(messages).vouchSpent });
+        const accepted = await acceptAndJoin(ctx, vouch, user.id);
+        if (!accepted) throw new Problem("gone", { message: t(messages).vouchSpent });
+        parentJoins = [...parentJoins, ...accepted.parentJoins];
         const started = await startSession(ctx, reply, request, user.id);
         const named = await usersRepo.findUserById(ctx, user.id);
         return {
-          followUps: { tookOver, firstActivation, parentJoins },
+          followUps: { tookOver, firstActivation, parentJoins, started, record: named },
           user: userSummary({
             id: user.id,
             name: named?.name ?? `${firstName} ${lastName}`,
@@ -698,9 +713,17 @@ export async function organisationVouchRoutes(app: FastifyInstance): Promise<voi
        * fails the signup, which has committed.
        */
       const { followUps, ...registered } = created;
+      await announceAfterSignup(request.log, followUps.parentJoins);
       if (followUps.tookOver) {
-        if (followUps.firstActivation) await tellInviterOfActivation(request, registered.user.id);
-        await announceAfterSignup(request.log, followUps.parentJoins);
+        /**
+         * UNDER THE NEWCOMER'S SESSION, as the activation route does through
+         * `authenticatedSession`: the request arrived anonymous, and the
+         * inviter's bell row is inserted as the person who joined.
+         */
+        if (followUps.firstActivation && followUps.record) {
+          adoptSession(request, followUps.started, followUps.record);
+          await tellInviterOfActivation(request, registered.user.id);
+        }
         try {
           await completeHeld(registered.user.id, request.log);
         } catch (err) {

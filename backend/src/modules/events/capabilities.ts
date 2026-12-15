@@ -119,6 +119,8 @@ export function eventCapabilities(
   const canRsvp =
     signedIn &&
     !facts.isRemoved &&
+    // On a vouch alone: an event of a group it reaches (drizzle/0211).
+    facts.vouchReaches &&
     (canEdit ||
       (subject.viewerRequest !== "declined" &&
         (subject.inviteOnly ? facts.isInvited || attending : facts.isMember || subject.openSignup)));
@@ -147,6 +149,7 @@ export function eventCapabilities(
      */
     comment:
       signedIn &&
+      facts.vouchReaches &&
       // OSO-1643 (D6): a groupless event's organizers write too; its
       // attendees are `isAttendee`, which a removal ends.
       (facts.isMember || facts.isAttendee || facts.isOrganizer) &&

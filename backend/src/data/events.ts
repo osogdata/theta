@@ -15,6 +15,7 @@ import {
   users,
 } from "../db/schema/index.ts";
 import { discussionEventSql } from "../db/discussion-event.ts";
+import { vouchedOnlySql } from "../db/verified.ts";
 import {
   eventAttendee,
   eventFindable,
@@ -1860,6 +1861,13 @@ export interface EventViewerFacts {
   isOrganizer: boolean;
   /** OSO-1643 (D8): the organizers took the viewer off this event. */
   isRemoved: boolean;
+  /**
+   * On an organisation's vouch alone (drizzle/0211): may the viewer answer it
+   * and write in its discussion (any of its groups in the vouch)? True for
+   * everybody else. Organising it needs every group, and is folded into
+   * `canEdit`, `canDelete`, `canManageEditors` and `isOrganizer`.
+   */
+  vouchReaches: boolean;
 }
 
 /**
@@ -1885,6 +1893,8 @@ export const NO_EVENT_VIEWER_FACTS: EventViewerFacts = Object.freeze({
   isDiscussionMember: false,
   discussionSuspendedUntil: null,
   discussionGroupWiderThanEvent: false,
+  // Nothing is refused for a vouch where nothing is granted anyway.
+  vouchReaches: true,
   isAttendee: false,
   isListed: false,
   isInvited: false,
@@ -2000,6 +2010,9 @@ export async function eventViewerFactsFor(
                 AND dsu.user_id = ${viewer}
                 AND ${suspensionInForce(sql`dsu.status`, sql`dsu.suspended_until`)})`;
 
+  // The viewer's own vouch, once (drizzle/0211): nearly always false, and then nothing more is asked.
+  const vouchOnly = viewer == null ? sql`false` : sql`(SELECT ${vouchedOnlySql(sql`${viewer}::bigint`)})`;
+
   const rows = await ctx.tx.execute<{
     id: string | number;
     is_author: boolean;
@@ -2020,6 +2033,8 @@ export async function eventViewerFactsFor(
     groupless: boolean;
     is_organizer: boolean;
     is_removed: boolean;
+    vouch_any: boolean;
+    vouch_every: boolean;
   }>(sql`
     SELECT evt.id AS id,
            ${viewer == null ? sql`false` : sql`(evt.author_id = ${viewer})`}
@@ -2046,7 +2061,9 @@ export async function eventViewerFactsFor(
            ${eventInvited(sql`evt.id`, viewer, eventRowSql("evt"))} AS is_invited,
            evt.groupless AS groupless,
            ${grouplessOrganizer(sql`evt.id`, viewer, eventRowSql("evt"))} AS is_organizer,
-           ${viewer == null ? sql`false` : removedFromEvent(sql`evt.id`, viewer)} AS is_removed
+           ${viewer == null ? sql`false` : removedFromEvent(sql`evt.id`, viewer)} AS is_removed,
+           CASE WHEN ${vouchOnly} THEN NOT app_vouched_may_write('event', evt.id) ELSE false END AS vouch_any,
+           CASE WHEN ${vouchOnly} THEN NOT app_vouched_may_write('event_organiser', evt.id) ELSE false END AS vouch_every
       FROM events evt
       LEFT JOIN LATERAL ${discussionGroupSelect(sql`evt.id`)} AS dgr ON true
      WHERE evt.id IN (${idList})
@@ -2059,17 +2076,20 @@ export async function eventViewerFactsFor(
     // A group's event is its admins' alone; an admin of a group the event is
     // merely shared in is an editor of it, or could take it over by adding a
     // group of their own.
-    const organizes = row.is_hosted
-      ? Boolean(row.is_host_admin)
-      : Boolean(row.is_author) || Boolean(row.is_admin);
+    // NAMED FOR WHAT THEY REFUSE: true is "outside the vouch" (drizzle/0211).
+    const outsideVouch = Boolean(row.vouch_any);
+    const notOrganising = Boolean(row.vouch_every);
+    const organizes =
+      !notOrganising && (row.is_hosted ? Boolean(row.is_host_admin) : Boolean(row.is_author) || Boolean(row.is_admin));
     facts.set(Number(row.id), {
       // The creator of a GROUP's event is one of its editors, and holds the
       // pen as they do: while a member of one of its groups. Their own event
       // stays theirs whatever their memberships.
       canEdit:
-        (Boolean(row.is_author) && (!row.is_hosted || Boolean(row.is_live_member))) ||
-        Boolean(row.is_admin) ||
-        Boolean(row.is_editor),
+        !notOrganising &&
+        ((Boolean(row.is_author) && (!row.is_hosted || Boolean(row.is_live_member))) ||
+          Boolean(row.is_admin) ||
+          Boolean(row.is_editor)),
       canDelete: organizes,
       canManageEditors: organizes,
       muted: Boolean(row.is_muted),
@@ -2084,8 +2104,9 @@ export async function eventViewerFactsFor(
       isListed: Boolean(row.is_listed),
       isInvited: Boolean(row.is_invited),
       groupless: Boolean(row.groupless),
-      isOrganizer: Boolean(row.is_organizer),
+      isOrganizer: !notOrganising && Boolean(row.is_organizer),
       isRemoved: Boolean(row.is_removed),
+      vouchReaches: !outsideVouch,
     });
   }
   return facts;

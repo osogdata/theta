@@ -499,6 +499,8 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
   defineRoute(app, {
     method: "PATCH",
     url: "/events/:id",
+    // An organisers' write: every group of the event in the vouch (drizzle/0211).
+    vouched: "organiser",
     visibility: AUTHENTICATED,
     summary: "Ret en begivenhed.",
     description:
@@ -825,6 +827,8 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
   defineRoute(app, {
     method: "DELETE",
     url: "/events/:id",
+    // An organisers' write: every group of the event in the vouch (drizzle/0211).
+    vouched: "organiser",
     visibility: AUTHENTICATED,
     summary: "Aflys begivenheden.",
     description:

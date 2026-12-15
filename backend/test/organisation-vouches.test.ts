@@ -5,6 +5,7 @@ import { clearSessionCache } from "../src/auth/session-cache.ts";
 import { resetConfig } from "../src/config.ts";
 import { buildServer } from "../src/server.ts";
 import { hashToken, mintToken } from "../src/auth/tokens.ts";
+import { NOTIFICATION_TYPES } from "../src/modules/notifications/types.ts";
 import { createInvite } from "./auth-helpers.ts";
 import { admin, closeFactories, createGroup, createMembership, createPost, createUser, uniq } from "./factories.ts";
 import { api, signIn } from "./groups-factories.ts";
@@ -814,6 +815,143 @@ describe("review round 2 (OSO-2344)", () => {
   });
 });
 
+describe("review round 3 (OSO-2344)", () => {
+  const hi = { bodyMarkdown: "hej" };
+  const countNotifications = async (userId: number, type: number) =>
+    (await admin<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM notifications WHERE user_id = ${userId} AND notification_type = ${type}`)[0]!.n;
+
+  it("1. the inviter of a never-activated account is told when it signs up through the invitation", async () => {
+    const org = await organisation();
+    const inviter = await person({ verified: true, name: "Ines Inviter" });
+    const group = await createGroup({ privacyLevel: "public_group" });
+    await createMembership(inviter.id, group.id);
+    const link = await call("POST", "/me/invite-links", inviter.cookie, { groupIds: [group.id] });
+    expect(link.statusCode, link.body).toBe(201);
+    const minted = await call("POST", `/me/invite-links/${dataOf<{ id: number }>(link).id}/link`, inviter.cookie);
+    const linkToken = dataOf<{ url: string }>(minted).url.split("/").pop()!;
+    const email = `${uniq("halv")}@example.test`;
+    const half = await call("POST", `/personal-invite-links/token/${linkToken}/registrations`, undefined, {
+      email,
+      firstName: "Ny",
+      lastName: "Tilflytter",
+    });
+    expect(half.statusCode, half.body).toBeLessThan(300);
+
+    const { token } = await invite(org, email);
+    await signUp(token);
+    expect(await countNotifications(inviter.id, NOTIFICATION_TYPES.inviteeJoined)).toBe(1);
+  });
+
+  /** Bo's own event in the organisation's group, also listed in a group it does not run. */
+  async function sharedEvent() {
+    const org = await organisation();
+    const { token } = await invite(org, `${uniq("bo")}@example.test`);
+    const bo = await signUp(token);
+    const made = await call("POST", "/events", bo.cookie, {
+      title: "Loppemarked",
+      startsAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      groupIds: [org.groups[0]!.id],
+    });
+    expect(made.statusCode, made.body).toBe(201);
+    const id = dataOf<{ id: number }>(made).id;
+    const elsewhere = await createGroup({ privacyLevel: "public_group" });
+    const host = await person({ verified: true });
+    await createMembership(host.id, elsewhere.id);
+    await createMembership(host.id, org.groups[0]!.id);
+    await admin`INSERT INTO event_groups (event_id, group_id) VALUES (${id}, ${elsewhere.id})`;
+    return { org, bo, id, elsewhere, host };
+  }
+
+  it("2. an event of their own group, also in an outside one: answered and discussed, not organised", async () => {
+    const { bo, id, host } = await sharedEvent();
+    expect((await call("PUT", `/events/${id}/rsvp`, bo.cookie, { status: "going" })).statusCode).toBe(200);
+    const own = await call("POST", `/events/${id}/posts`, bo.cookie, hi);
+    expect(own.statusCode, own.body).toBe(201);
+    const theirs = await call("POST", `/events/${id}/posts`, host.cookie, hi);
+    expect(theirs.statusCode, theirs.body).toBe(201);
+    const postId = dataOf<{ id: number }>(theirs).id;
+    expect((await call("POST", `/posts/${postId}/comments`, bo.cookie, { bodyMarkdown: "svar" })).statusCode).toBe(201);
+    expect((await call("PUT", `/posts/${postId}/reaction`, bo.cookie, { emoji: "👍" })).statusCode).toBeLessThan(300);
+
+    for (const res of [
+      await call("PATCH", `/events/${id}`, bo.cookie, { title: "Loppemarked i hallen" }),
+      await call("DELETE", `/events/${id}`, bo.cookie),
+    ]) {
+      expect(res.statusCode, res.body).toBe(403);
+      expect(code(res)).toBe("organisationScopeOnly");
+    }
+    const can = dataOf<{ can: { rsvp: boolean; comment: boolean; edit: boolean; delete: boolean } }>(
+      await call("GET", `/events/${id}`, bo.cookie),
+    ).can;
+    expect(can).toMatchObject({ rsvp: true, comment: true, edit: false, delete: false });
+  });
+
+  it("2. an event's post follows the event's rule, whatever group it is filed under", async () => {
+    const { bo, id, host, elsewhere } = await sharedEvent();
+    const theirs = await call("POST", `/events/${id}/posts`, host.cookie, hi);
+    const postId = dataOf<{ id: number }>(theirs).id;
+    await admin`UPDATE posts SET group_id = ${elsewhere.id} WHERE id = ${postId}`;
+    const res = await call("POST", `/posts/${postId}/comments`, bo.cookie, { bodyMarkdown: "svar" });
+    expect(res.statusCode, res.body).toBe(201);
+  });
+
+  it("3. staff write to a vouched-only person one-to-one, and are answered", async () => {
+    const org = await organisation();
+    const { token } = await invite(org, `${uniq("bo")}@example.test`);
+    const bo = await signUp(token);
+    const staff = await person({ admin: true, verified: true });
+    expect(dataOf<{ canMessage: boolean }>(await call("GET", `/users/${bo.id}/messaging`, staff.cookie)).canMessage).toBe(true);
+    expect(dataOf<{ canMessage: boolean }>(await call("GET", `/users/${staff.id}/messaging`, bo.cookie)).canMessage).toBe(true);
+    const started = await call("POST", "/conversations", staff.cookie, { ...hi, recipientUserIds: [bo.id] });
+    expect(started.statusCode, started.body).toBe(201);
+    const id = dataOf<{ id: number }>(started).id;
+    const reply = await call("POST", `/conversations/${id}/messages`, bo.cookie, hi);
+    expect(reply.statusCode, reply.body).toBe(201);
+    expect((await call("POST", `/conversations/${id}/messages`, staff.cookie, hi)).statusCode).toBe(201);
+
+    // The "Ny besked" picker finds them, both ways.
+    const last = uniq("Borgersen").replace(/[^A-Za-z]/g, "");
+    await admin`UPDATE users SET last_name = ${last} WHERE id = ${bo.id}`;
+    await admin`UPDATE users SET last_name = ${last + "staff"} WHERE id = ${staff.id}`;
+    const found = (who: string) =>
+      call("GET", `/users?q=${last}&messageableBy=me`, who).then((r) => dataOf<{ id: number }[]>(r).map((u) => u.id));
+    expect(await found(staff.cookie)).toContain(bo.id);
+    expect(await found(bo.cookie)).toContain(staff.id);
+  });
+
+  it("3. a bot writes to a vouched-only person, and is answered; a stranger still is not", async () => {
+    const org = await organisation();
+    const { token } = await invite(org, `${uniq("bo")}@example.test`);
+    const bo = await signUp(token);
+    const bot = await createUser({ name: "Theta", isBot: true });
+    const [conv] = await admin<{ id: string }[]>`INSERT INTO conversations (created_by_id) VALUES (${bot.id}) RETURNING id`;
+    await admin`
+      INSERT INTO conversation_participants (conversation_id, user_id, state)
+      VALUES (${conv!.id}, ${bot.id}, 'accepted'), (${conv!.id}, ${bo.id}, 'accepted')`;
+    const reply = await call("POST", `/conversations/${conv!.id}/messages`, bo.cookie, hi);
+    expect(reply.statusCode, reply.body).toBe(201);
+
+    const stranger = await person({ verified: true });
+    expect(dataOf<{ canMessage: boolean }>(await call("GET", `/users/${bo.id}/messaging`, stranger.cookie)).canMessage).toBe(false);
+  });
+
+  it("4. a parent joined through the invitation is announced to its admins", async () => {
+    const org = await organisation();
+    const top = await createGroup({ privacyLevel: "public_group" });
+    await createMembership(org.accountId, top.id, { role: "admin" });
+    const tove = await person({ verified: true, name: "Tove Topadmin" });
+    await createMembership(tove.id, top.id, { role: "admin" });
+    const sub = await createGroup({ privacyLevel: "public_group", parentId: top.id, audience: "members_only" });
+    await createMembership(org.accountId, sub.id, { role: "admin" });
+    const { token } = await invite(org, `${uniq("bo")}@example.test`, [sub.id]);
+    const bo = await signUp(token);
+    expect(await isMember(bo.id, top.id)).toBe(true);
+    expect(await isMember(bo.id, sub.id)).toBe(true);
+    expect(await countNotifications(tove.id, NOTIFICATION_TYPES.joinedViaSubGroup)).toBe(1);
+  });
+});
+
 describe("every write route has a rule for a vouched-only account", () => {
   /** Confined by the handler: the group is in a token or the body. */
   const HANDLER = [
@@ -831,6 +969,17 @@ describe("every write route has a rule for a vouched-only account", () => {
     "POST /api/v1/group-creation-requests/redeem",
     "POST /api/v1/group-creation-requests/redeem-code",
   ];
+  /** An event's organisers' writes: every group of the event in scope. */
+  const ORGANISER = [
+    "DELETE /api/v1/events/:id",
+    "DELETE /api/v1/events/:id/editors/:userId",
+    "DELETE /api/v1/events/:id/removals/:userId",
+    "PATCH /api/v1/events/:id",
+    "POST /api/v1/events/:id/attendance-requests/decisions",
+    "PUT /api/v1/events/:id/editors/:userId",
+    "PUT /api/v1/events/:id/invitees",
+    "PUT /api/v1/events/:id/removals/:userId",
+  ];
   /** Gated writes open to a vouched-only account wherever (their own state). */
   const GATED_ANYWHERE = [
     "DELETE /api/v1/me/invite-links/:id",
@@ -847,6 +996,7 @@ describe("every write route has a rule for a vouched-only account", () => {
     expect(writes.filter((r) => !r.config.thetaVouched).map(key)).toEqual([]);
     expect(writes.filter((r) => r.config.thetaVouched === "handler").map(key).sort()).toEqual([...HANDLER].sort());
     expect(writes.filter((r) => r.config.thetaVouched === "refused").map(key).sort()).toEqual([...REFUSED].sort());
+    expect(writes.filter((r) => r.config.thetaVouched === "organiser").map(key).sort()).toEqual([...ORGANISER].sort());
     expect(
       writes
         .filter((r) => r.config.thetaVouched === "anywhere" && r.config.thetaWriteGate === "gated")

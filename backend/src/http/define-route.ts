@@ -243,6 +243,10 @@ interface CommonDefinition<
    *               be a direct conversation with people who share one
    *               (`app_vouched_may_write`). A URL naming none of these is
    *               REFUSED: creating a group, a personal invitation link, …
+   *   "organiser" an event's organisers' write (editing it, calling it off,
+   *               its editors, its list): EVERY group of the event in scope,
+   *               where "subject" asks for any one (answering it, its
+   *               discussion).
    *   "anywhere"  (the default for `unverified: "allowed"`) the person's own
    *               state, stepping back, reporting: as for anybody signed in.
    *   "handler"   the handler confines it itself (a token's group, a body's).
@@ -574,9 +578,15 @@ export function defineRoute<
   if (definition.vouched && !isWrite) {
     throw new Error(`${String(definition.method)} ${definition.url} declares \`vouched\`, which only a write can`);
   }
+  const subject = vouched === "subject" || vouched === "organiser" ? vouchedSubjectOf(definition.url) : null;
+  if (vouched === "organiser" && subject?.kind !== "event") {
+    throw new Error(`${String(definition.method)} ${definition.url}: \`vouched: "organiser"\` is for /events/:id writes`);
+  }
   const scopeGate =
-    vouched === "subject" || vouched === "refused"
-      ? organisationScopeGate(vouched === "subject" ? vouchedSubjectOf(definition.url) : null)
+    vouched === "subject" || vouched === "organiser" || vouched === "refused"
+      ? organisationScopeGate(
+          subject && vouched === "organiser" ? { kind: "event_organiser", param: subject.param } : subject,
+        )
       : null;
   const preHandler = [guard, gate, scopeGate].filter((h) => h !== null);
 
@@ -881,7 +891,7 @@ async function verificationGate(request: FastifyRequest): Promise<void> {
 }
 
 /** See `vouched` on the route definition. */
-export type VouchedRule = "subject" | "anywhere" | "handler" | "refused";
+export type VouchedRule = "subject" | "organiser" | "anywhere" | "handler" | "refused";
 
 const VOUCHED_SUBJECTS: Readonly<Record<string, ScopeSubject>> = {
   groups: "group",

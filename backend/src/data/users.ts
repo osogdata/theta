@@ -829,8 +829,9 @@ export function writableStranger(ctx: DataContext, userIdColumn: PgColumn | SQL)
     NOT ${users.isBot}
     AND NOT ${users.isOrganisation}
     AND NOT ${users.reviewAccount}
-    AND NOT ${vouchedOnlySql(sql`${userIdColumn}`)}
-    AND NOT (SELECT app_vouched_only(${viewer}::bigint))
+    -- A vouched-only account is nobody's stranger, but staff's (drizzle/0211).
+    AND (NOT ${vouchedOnlySql(sql`${userIdColumn}`)} OR (SELECT app_vouched_dm_exempt(${viewer}::bigint)))
+    AND (NOT (SELECT app_vouched_only(${viewer}::bigint)) OR ${users.admin})
     AND NOT EXISTS (
       SELECT 1 FROM users msg_viewer
        WHERE msg_viewer.id = ${viewer}

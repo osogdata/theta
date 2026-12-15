@@ -32,6 +32,8 @@ export type ScopeSubject =
   | "group"
   | "post"
   | "event"
+  /** An event's organisers' write: every one of its groups in scope (drizzle/0211). */
+  | "event_organiser"
   | "conversation"
   | "message"
   | "call"
@@ -73,7 +75,8 @@ export async function scopeHas(ctx: DataContext, userId: number, groupId: number
  *    apart from the sender.
  *
  * A vouched person's state never closes a conversation between two others:
- * in a named chat it is only the vouched person who cannot write.
+ * in a named chat it is only the vouched person who cannot write. Staff and
+ * bots are no one's "apart" (`app_vouched_dm_exempt`).
  */
 export async function dmApart(ctx: DataContext, conversationId: number, userId: number): Promise<boolean> {
   const uid = sql`${userId}::bigint`;
@@ -88,7 +91,9 @@ export async function dmApart(ctx: DataContext, conversationId: number, userId: 
     )
     SELECT CASE
              WHEN ${vouchedOnlySql(uid)}
-               THEN EXISTS (SELECT 1 FROM others o WHERE o.live AND NOT app_vouched_shares_scope(${uid}, o.user_id))
+               THEN EXISTS (SELECT 1 FROM others o
+                             WHERE o.live AND NOT app_vouched_shares_scope(${uid}, o.user_id)
+                               AND NOT app_vouched_dm_exempt(o.user_id))
              ELSE (SELECT count(*) FROM others) = 1
                   AND EXISTS (SELECT 1 FROM others o WHERE o.live AND ${dmRefusedSql(uid, sql`o.user_id`)})
            END AS v`);
