@@ -34,6 +34,19 @@ export function mitidLevelAccepted(claims: JwtClaims): boolean {
   return named.length > 0 && named.every((level) => typeof level === "string" && MITID_ACCEPTED_LEVELS.has(level));
 }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/**
+ * An HMAC of MitID's own `uuid`, or null when the token has no usable one.
+ * Unlike `sub`, the uuid is the same at every broker. Lower-cased first, so
+ * two brokers' spellings give one hash; the prefix keeps it apart from the
+ * `sub` hash made with the same key.
+ */
+export function mitidUuidHash(secret: string, claims: JwtClaims): string | null {
+  const uuid = typeof claims.uuid === "string" ? claims.uuid.trim().toLowerCase() : "";
+  return UUID.test(uuid) ? createHmac("sha256", secret).update(`mitid-uuid:${uuid}`).digest("hex") : null;
+}
+
 /**
  * A MITID ID TOKEN, VERIFIED: its claims and the hash that identifies its
  * person, HMAC-SHA256(`IDURA_CPR_HMAC_SECRET`, sub), the value

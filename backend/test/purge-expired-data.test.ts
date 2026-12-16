@@ -152,6 +152,7 @@ describe("expired data purge", () => {
       mitidBindings: 0,
       carriedBans: 0,
       suspensionBans: 0,
+      mitidUuidLinks: 0,
       twoStepChallenges: 0,
     });
     expect(await remaining("sessions")).toEqual([live]);

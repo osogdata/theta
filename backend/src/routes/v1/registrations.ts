@@ -18,7 +18,7 @@ import { AUTHENTICATED, defineRoute, PUBLIC } from "../../http/define-route.ts";
 import { ok } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
 import { requireMitidConfig } from "../../modules/auth/env.ts";
-import { verifiedMitidToken } from "../../modules/auth/mitid-subject.ts";
+import { mitidUuidHash, verifiedMitidToken } from "../../modules/auth/mitid-subject.ts";
 import {
   appAuthorizeUrl,
   appSwitchPlatform,
@@ -1046,8 +1046,21 @@ async function verifyAndBind(
    * undo the verification; the person is verified, with no offer.
    */
   const legalName = opts.withName ? usableLegalName(request, claims) : null;
-  const verifiedAt = await bindMitid(request, viewerId, cprHash);
+  const verifiedAt = await bindMitid(request, viewerId, cprHash, uuidHashFor(request, cfg, claims));
   return { verifiedAt, nameOffer: legalName === null ? null : await nameOfferFor(request, cfg, viewerId, legalName) };
+}
+
+/**
+ * The hash of the token's MitID `uuid` (drizzle/0220). A token without one
+ * still verifies the person; it is reported, because each such account is one
+ * we could not recognise at another broker.
+ */
+function uuidHashFor(request: FastifyRequest, cfg: MitidConfig, claims: Record<string, unknown>): string | null {
+  const hash = mitidUuidHash(cfg.cprHmacSecret, claims);
+  if (hash === null) {
+    reportError(new Error("MitID token without a usable uuid"), { requestId: request.id, where: "mitid-uuid" });
+  }
+  return hash;
 }
 
 /** MitID's `name`, normalised, when it has at least two words; otherwise `null` (a missing one reported). */
@@ -1105,6 +1118,9 @@ async function verifiedNameOffer(
       expected: true,
     });
   }
+  // An account verified before drizzle/0220 gets its link here.
+  const uuidHash = uuidHashFor(request, cfg, claims);
+  if (uuidHash !== null) await request.data((ctx) => authRepo.linkMitidUuid(ctx, cprHash, uuidHash));
   const legalName = typeof claims.name === "string" ? normaliseLegalName(claims.name) : "";
   if (legalName === "") {
     // Which claims came, never their values: how a missing `name` is debugged.
@@ -1210,16 +1226,20 @@ async function verifyMitidToken(
   return { cprHash, claims };
 }
 
-async function bindMitid(request: FastifyRequest, viewerId: number, cprHash: string): Promise<string> {
+async function bindMitid(
+  request: FastifyRequest,
+  viewerId: number,
+  cprHash: string,
+  uuidHash: string | null,
+): Promise<string> {
   // An organisation's account is vouched for by its owner, never by a person's MitID (drizzle/0216).
   if (request.optionalUser()?.isOrganisation) {
     throw new Problem("forbidden", { message: t(organisationMessages).noPersonalMitid });
   }
   /**
-   * ONLY THE HMAC IS KEPT (OSO-1577). A token may also carry `uuid`, the MitID
-   * number in the clear; it was stored beside the hash, read by nothing. The
-   * settings page and the announcement mail now promise that the number is not
-   * kept, so it is not.
+   * ONLY HMACS ARE KEPT (OSO-1577): of `sub`, and of MitID's `uuid`
+   * (drizzle/0220). The settings page and the announcement mail promise that
+   * neither number is kept in the clear, so neither is.
    */
 
   const verifiedAt = await request.data(async (ctx) => {
@@ -1238,9 +1258,9 @@ async function bindMitid(request: FastifyRequest, viewerId: number, cprHash: str
      * idempotent, so this simply re-stamps and succeeds.
      */
     try {
-      return await authRepo.setMitidVerification(ctx, viewerId, {
-        cprHash,
-      });
+      const at = await authRepo.setMitidVerification(ctx, viewerId, { cprHash });
+      if (uuidHash !== null) await authRepo.linkMitidUuid(ctx, cprHash, uuidHash);
+      return at;
     } catch (error) {
       /**
        * THE RACE THE PRE-CHECK ABOVE CANNOT WIN. Two MitID flows finishing

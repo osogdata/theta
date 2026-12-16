@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNotNull, lte, sql } from "drizzle-orm";
-import { bannedIdentities, carriedGroupBans } from "../db/schema/index.ts";
+import { bannedIdentities, carriedGroupBans, mitidUuidLinks } from "../db/schema/index.ts";
 import type { DataContext } from "./context.ts";
 
 /**
@@ -103,4 +103,27 @@ export async function deleteEndedSuspensionBansForJob(
     .where(and(inArray(bannedIdentities.id, batch), ended))
     .returning({ id: bannedIdentities.id });
   return rows.length;
+}
+
+/**
+ * The nightly purge of `mitid_uuid_links` (drizzle/0220): a link is kept only
+ * while some identity table still holds its `sub` hash, so it never outlives
+ * the code it belongs to. Run it after the purges above and the bindings'.
+ * SYSTEM CONTEXT ONLY (`withSystemData`).
+ */
+export async function deleteUnusedMitidUuidLinksForJob(ctx: DataContext, batchSize: number): Promise<number> {
+  const rows = await ctx.tx.execute(sql`
+    DELETE FROM ${mitidUuidLinks}
+     WHERE (sub_hash, uuid_hash) IN (
+       SELECT l.sub_hash, l.uuid_hash
+         FROM ${mitidUuidLinks} l
+        WHERE NOT EXISTS (SELECT 1 FROM user_profiles p WHERE p.mitid_cpr_hash = l.sub_hash)
+          AND NOT EXISTS (SELECT 1 FROM mitid_bindings b WHERE b.cpr_hash = l.sub_hash)
+          AND NOT EXISTS (SELECT 1 FROM mitid_identity_history h WHERE h.mitid_cpr_hash = l.sub_hash)
+          AND NOT EXISTS (SELECT 1 FROM banned_identities i WHERE i.kind = 'mitid' AND i.hash = l.sub_hash)
+          AND NOT EXISTS (SELECT 1 FROM carried_group_bans g WHERE g.mitid_hash = l.sub_hash)
+          AND NOT EXISTS (SELECT 1 FROM carried_dm_blocks d WHERE d.mitid_hash = l.sub_hash)
+        LIMIT ${batchSize})
+    RETURNING sub_hash`);
+  return [...rows].length;
 }

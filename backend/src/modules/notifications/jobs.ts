@@ -2262,6 +2262,7 @@ export async function runPurgeExpiredDataJob(
   mitidBindings: number;
   carriedBans: number;
   suspensionBans: number;
+  mitidUuidLinks: number;
   twoStepChallenges: number;
 }> {
   const inviteeCutoff = new Date(now.getTime() - EVENT_INVITEE_RETENTION_DAYS * 86_400_000);
@@ -2359,6 +2360,10 @@ export async function runPurgeExpiredDataJob(
     // drizzle/0187, 0211: a staff suspension's barred identities, once it has ended by time.
     suspensionBans: await drain((ctx) =>
       bannedIdentitiesRepo.deleteEndedSuspensionBansForJob(ctx, now, batchSize),
+    ),
+    // drizzle/0220: after every purge above that can drop the last use of an identity hash.
+    mitidUuidLinks: await drain((ctx) =>
+      bannedIdentitiesRepo.deleteUnusedMitidUuidLinksForJob(ctx, batchSize),
     ),
     // OSO-2224: WebAuthn challenges nobody answered within their 5 minutes.
     twoStepChallenges: await drain((ctx) =>

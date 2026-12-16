@@ -369,6 +369,30 @@ export const mitidBindings = pgTable("mitid_bindings", {
 });
 
 /**
+ * WHICH MITID UUID EACH IDENTITY HASH BELONGS TO (drizzle/0220).
+ *
+ * `subHash` is the value every other identity table holds (an HMAC of the
+ * broker's own `sub`); `uuidHash` is an HMAC of MitID's `uuid`, which is the
+ * same at every broker, so the identities survive a change of broker. Both
+ * are the key: a person whose `sub` or uuid changes gets a second row.
+ * Recorded only; nothing is decided by it yet. Written by
+ * `app_link_mitid_uuid`, deleted by the nightly purge once no identity table
+ * holds `subHash`. RLS admits platform admins alone.
+ */
+export const mitidUuidLinks = pgTable(
+  "mitid_uuid_links",
+  {
+    subHash: text().notNull(),
+    uuidHash: text().notNull(),
+    ...createdAtOnly,
+  },
+  (t) => [
+    primaryKey({ columns: [t.subHash, t.uuidHash] }),
+    index("mitid_uuid_links_uuid_hash_idx").on(t.uuidHash),
+  ],
+);
+
+/**
  * WHAT SUPPORT DID FOR A PERSON on /admin, and why (drizzle/0196, 0201):
  * `kind` 'name' gave an extra name change (before 0201: lifted the name
  * wait), 'mitid_release' freed their MitID for another account, and

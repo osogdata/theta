@@ -46,9 +46,9 @@ import { PAGE_TITLE } from "@/components/ui/PageHeader";
  * `theta_locale` (lib/i18n), and oidc-provider's three for "Log ind med
  * Theta" (modules/interop/oidc/provider.ts, its default names and `ttl`).
  */
-const UPDATED = "13. december 2026";
+const UPDATED = "16. december 2026";
 /** The same day, in the English text. */
-const UPDATED_EN = "13 December 2026";
+const UPDATED_EN = "16 December 2026";
 
 export async function generateMetadata(): Promise<Metadata> {
   return (await getLocale()) === "en"
@@ -127,9 +127,11 @@ export default async function PrivatlivspolitikPage() {
               krav for at deltage på Theta, skal du være verificeret for at
               skrive opslag, kommentere, reagere, blive medlem af grupper og
               sende beskeder. Du kan altid læse med uden. Vi får ikke dit
-              CPR-nummer. Vi gemmer det id, MitID-tjenesten giver dig, en
-              envejs-kode (hash) af det, så samme person ikke kan verificere
-              flere konti, og hvornår du blev verificeret. Vi læser din
+              CPR-nummer. MitID og vores leverandør Idura giver os hver et id
+              for dig. Vi gemmer ikke id&apos;erne, kun en envejs-kode (hash) af
+              hvert, så samme person ikke kan verificere flere konti, og så vi
+              stadig kan genkende dit MitID, hvis vi skifter leverandør. Vi
+              gemmer også, hvornår du blev verificeret. Vi læser din
               fødselsdato fra MitID for at se, at du er fyldt 18 år, men vi
               gemmer den ikke. Et MitID hører til den konto, det verificerede,
               så vi gemmer også, hvilken konto koden hører til. Skal dit MitID
