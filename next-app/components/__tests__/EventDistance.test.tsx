@@ -27,6 +27,11 @@ describe("EventDistance", () => {
     expect(text(cohosted)).toBe("Byens Kor, ca. 4,2 km");
   });
 
+  it("from a town, an area or the profile's area: about, for the event's own pin too", () => {
+    const e = event({ location: "Musikhuset", distanceKm: 0.74, mapPoint: { lat: 56, lng: 10, source: "event", groupId: null, groupName: null } });
+    expect(render(<EventDistance event={e} approximate />).container.textContent).toBe("Musikhuset, ca. 0,7 km");
+  });
+
   it("without a distance, the place text alone", () => {
     expect(text(event({ location: "Musikhuset" }))).toBe("Musikhuset");
   });

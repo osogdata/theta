@@ -295,7 +295,8 @@ function midnightFromDate(date: string, plusDays = 0): number {
  * 00:00, from now when the weekend has begun; the next 7 and 30 days count
  * from now. Vælg datoer runs from the first date's midnight to the midnight
  * after the last, in whichever order they were typed; an empty Fra is now
- * (open when Til is already over), an empty Til leaves the end open.
+ * (with a Til already over, the past back from it), an empty Til leaves the
+ * end open.
  */
 export function timeWindow(
   state: Pick<BegivenhederState, "time" | "from" | "to">,
@@ -325,12 +326,12 @@ export function timeWindow(
     case "dates": {
       const [first, last] = state.from && state.to && state.from > state.to ? [state.to, state.from] : [state.from, state.to];
       const end = last ? midnightFromDate(last, 1) : null;
-      // No Fra is from now, as Kommende: not every event there ever was. Unless
-      // Til is already over: then the start is open, so "up to 1 May" still
-      // answers (the server refuses a window that ends before it starts).
-      const start = first ? midnightFromDate(first) : end === null || end > now ? now : null;
+      // No Fra and a Til already over: the past, newest first back from Til
+      // (the server refuses a window that ends before it starts).
+      if (!first && end !== null && end <= now) return { to: iso(end), past: true };
+      // No Fra is otherwise from now, as Kommende: not every event there ever was.
       return {
-        ...(start !== null ? { from: iso(start) } : {}),
+        from: iso(first ? midnightFromDate(first) : now),
         ...(end !== null ? { to: iso(end) } : {}),
       };
     }

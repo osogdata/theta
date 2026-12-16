@@ -283,6 +283,15 @@ describe("Begivenheder: the filters", () => {
     expect(screen.queryByText("Tryk Nær mig for at se begivenheder nær dig.")).toBeNull();
   });
 
+  it("a remembered Nær mig the browser was told to refuse says so, not that it was lost", async () => {
+    localStorage.setItem("theta.events.filters", "sted=mig&v=1");
+    Object.defineProperty(navigator, "permissions", { value: { query: async () => ({ state: "denied" }) }, configurable: true });
+    render(<EventsPage />);
+    expect((await screen.findAllByText(/Theta må ikke se din placering/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Vi kunne ikke finde/)).toBeNull();
+    expect(lastList()).toMatchObject({ place: null });
+  });
+
   it("a signed-out visitor is told what they see", () => {
     render(<EventsPage />);
     expect(screen.getByText("Åbne begivenheder fra hele Theta. Find dem nær et sted og i et tidsrum.")).toBeTruthy();

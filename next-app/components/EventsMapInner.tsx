@@ -141,11 +141,14 @@ function Framer({
         : points.length > 0
           ? L.latLngBounds(points)
           : null;
-    // Leaflet fires `movestart` within the call, so this move is not the reader's.
+    // This move is not the reader's, until it ends: an animated zoom starts it
+    // a frame later, not within the call.
     framing.current = true;
+    map.once("moveend", () => {
+      framing.current = false;
+    });
     if (bounds) map.fitBounds(bounds, { padding: [24, 24], maxZoom: 14, animate });
     else map.setView(DENMARK_CENTER, 7, { animate });
-    framing.current = false;
   }, [map, points, origin, withinKm, settled, place]);
   return null;
 }
@@ -166,10 +169,13 @@ export default function EventsMapInner({
   origin,
   withinKm,
   settled = true,
+  approximate = false,
 }: {
   events: ThetaEvent[];
   origin: Point | null;
   withinKm: number | null;
+  /** Distances measured from a town or an area's centre, not a point: "ca." */
+  approximate?: boolean;
   /** The answer is in: `Framer` frames only then. */
   settled?: boolean;
 }) {
@@ -184,11 +190,16 @@ export default function EventsMapInner({
     if (!leaf) return;
     const onKey = (e: KeyboardEvent) => {
       const inCard = (document.activeElement as Element | null)?.closest('[role="dialog"]');
-      if (e.key === "Escape" && inCard && region.current?.contains(inCard) && leaf.isConnected) leaf.focus();
+      if (e.key !== "Escape" || !inCard || !region.current?.contains(inCard)) return;
+      // A leaf rebuilt by a new answer, or gone with its event: the map itself.
+      if (leaf.isConnected) leaf.focus();
+      else map?.getContainer().focus();
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [leaf]);
+    // Capture: before the card's own Escape closes it, which with less motion
+    // unmounts it (and this listener) before a bubbling one would run.
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [leaf, map]);
   const points = useMemo(
     () => events.flatMap((e) => (e.mapPoint ? [L.latLng(e.mapPoint.lat, e.mapPoint.lng)] : [])),
     [events],
@@ -271,10 +282,11 @@ export default function EventsMapInner({
           onClose={close}
           focusFirst={!!selected.leaf}
         >
-          <EventMapCard event={selected.event} />
+          <EventMapCard event={selected.event} approximate={approximate} />
         </MapPopover>
       )}
-      {points.length === 0 && events.length > 0 && (
+      {/* Not under the loader's pill, which sits in the same place. */}
+      {settled && points.length === 0 && events.length > 0 && (
         <div role="status" className="pointer-events-none absolute inset-x-0 top-3 z-[1000] flex justify-center px-4">
           <span className="rounded-md border border-border bg-surface px-3 py-1.5 text-center text-sm text-foreground shadow">{t.mapNothing}</span>
         </div>
@@ -284,7 +296,7 @@ export default function EventsMapInner({
 }
 
 /** What a date leaf opens: when, what, where, and the way to the event. */
-function EventMapCard({ event }: { event: ThetaEvent }) {
+function EventMapCard({ event, approximate }: { event: ThetaEvent; approximate: boolean }) {
   const t = useT(m);
   const locale = useLocale();
   return (
@@ -293,7 +305,7 @@ function EventMapCard({ event }: { event: ThetaEvent }) {
       <p className="mt-1 text-sm font-semibold leading-snug text-foreground">{event.title}</p>
       {(event.location || event.distanceKm != null) && (
         <p className="mt-0.5 text-xs text-muted-foreground">
-          <EventDistance event={event} />
+          <EventDistance event={event} approximate={approximate} />
         </p>
       )}
       <Link

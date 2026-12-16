@@ -25,7 +25,6 @@ export function FilterMenu({
   panelLabel,
   icon,
   active,
-  align = "start",
   className,
   children,
 }: {
@@ -36,8 +35,6 @@ export function FilterMenu({
   panelLabel: string;
   icon?: ReactNode;
   active: boolean;
-  /** Which edge the panel lines up with: `end` for a button at the end of its row. */
-  align?: "start" | "end";
   className?: string;
   children: (close: () => void) => ReactNode;
 }) {
@@ -51,7 +48,9 @@ export function FilterMenu({
   };
   return (
     <div
-      className={cn("relative min-w-0", className)}
+      // Below `sm` not the panel's anchor: it hangs under the whole filter bar
+      // (`EventFilters`, which is), as wide as it, so it never leaves the screen.
+      className={cn("min-w-0 sm:relative", className)}
       // Tabbing on past the panel closes it, so two are never open at once. A
       // click on the panel's own background moves the focus to nothing
       // (`relatedTarget` null): that stays open; a click outside is `useDismissable`'s.
@@ -83,10 +82,7 @@ export function FilterMenu({
           id={`${ids}-panel`}
           role="dialog"
           aria-label={panelLabel}
-          className={cn(
-            "animate-arrive absolute top-full z-30 mt-1.5 w-[min(22rem,calc(100vw-2.5rem))] rounded-card border border-border bg-surface p-3 shadow-lg",
-            align === "end" ? "right-0" : "left-0",
-          )}
+          className="animate-arrive absolute inset-x-0 top-full z-30 mt-1.5 rounded-card border border-border bg-surface p-3 shadow-lg sm:right-auto sm:w-[22rem]"
         >
           <PanelBody render={children} close={close} />
         </div>

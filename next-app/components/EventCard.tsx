@@ -35,10 +35,13 @@ const MAX_GOING_AVATARS = 5;
 export function EventCard({
   event,
   moreDates = false,
+  approximate = false,
   headingLevel = 2,
 }: {
   event: ThetaEvent;
   moreDates?: boolean;
+  /** Distances from a town, an area or the profile's area: "ca." (OSO-2357). */
+  approximate?: boolean;
   headingLevel?: 2 | 3;
 }) {
   const locale = useLocale();
@@ -102,7 +105,7 @@ export function EventCard({
               <circle cx="12" cy="10" r="3" />
             </svg>
             <span>
-              <EventDistance event={event} />
+              <EventDistance event={event} approximate={approximate} />
             </span>
           </p>
         )}
@@ -156,10 +159,11 @@ export function EventCard({
 /**
  * Where an event is, and, from a place search on Begivenheder (OSO-2357), how
  * far: "Musikhuset, 3,2 km". An event placed by its host group's pin is
- * measured to the group, not the event, so it says "ca.", and with no place
+ * measured to the group, not the event, so it says "ca." (as does a distance
+ * from a town, an area or the profile's area: `approximate`), and with no place
  * text of its own it names the group whose pin it is: "Strikkeklubben, ca. 1,8 km".
  */
-export function EventDistance({ event }: { event: ThetaEvent }) {
+export function EventDistance({ event, approximate = false }: { event: ThetaEvent; approximate?: boolean }) {
   const locale = useLocale();
   const t = useT(m);
   const byGroup = event.mapPoint?.source === "group";
@@ -169,5 +173,5 @@ export function EventDistance({ event }: { event: ThetaEvent }) {
       : new Intl.NumberFormat(INTL_TAG[locale], { style: "unit", unit: "kilometer", maximumFractionDigits: 1 }).format(event.distanceKm);
   // The group whose pin placed it (`mapPoint.groupName`), not necessarily the first host.
   const where = event.location || (km && byGroup ? (event.mapPoint?.groupName ?? null) : null);
-  return <>{[where, km && (byGroup ? t.aboutDistance(km) : km)].filter(Boolean).join(", ")}</>;
+  return <>{[where, km && (byGroup || approximate ? t.aboutDistance(km) : km)].filter(Boolean).join(", ")}</>;
 }

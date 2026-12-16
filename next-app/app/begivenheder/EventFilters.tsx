@@ -61,7 +61,8 @@ export function EventFilters({
   const chooseTime = (time: TimeChip) => onChange({ time, ...(time === "dates" ? {} : { from: null, to: null }) });
   const timeText = t.timeChip(state.time);
   return (
-    <div className="mb-5 flex flex-col gap-3">
+    // `relative`: on a phone the Sted and Tid panels hang under this, at its width (`FilterMenu`).
+    <div className="relative mb-5 flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         {signedIn && (
           <Segmented<Whose>
@@ -77,7 +78,6 @@ export function EventFilters({
         {!calendar && (
           <FilterMenu
             className="sm:hidden"
-            align={signedIn ? "end" : "start"}
             text={timeText}
             label={t.timeButton(timeText)}
             panelLabel={t.timeLabel}

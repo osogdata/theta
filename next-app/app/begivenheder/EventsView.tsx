@@ -107,9 +107,11 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
     return () => document.removeEventListener("visibilitychange", onShow);
   }, []);
   // NÆR MIG REMEMBERED, AND NO POSITION: the page is all of Denmark, and says
-  // why once. `ask`: the browser would prompt, which only a press may start;
-  // `lost`: it was refused or could not be found.
-  const [notice, setNotice] = useState<"ask" | "lost" | null>(null);
+  // why once. `ask`: the browser would prompt, which only a press may start
+  // (`asked` once the notice's own button was pressed, so its answer is said
+  // here, and a press in the Sted panel is answered there only); `denied`:
+  // the browser was told never to; `lost`: it could not be found.
+  const [notice, setNotice] = useState<"ask" | "asked" | "denied" | "lost" | null>(null);
 
   // A first visit's "Mit område" is the page's guess, not the reader's choice.
   const [guessedArea, setGuessedArea] = useState(firstVisit);
@@ -143,7 +145,7 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
       if (permission === "granted") locate();
       else {
         setState((s) => ({ ...s, place: null }));
-        setNotice(permission === "prompt" ? "ask" : "lost");
+        setNotice(permission === "prompt" ? "ask" : "denied");
       }
     });
     return () => {
@@ -154,7 +156,7 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
   // ...and if the browser gave it but could not find it, the same.
   if (state.place?.kind === "me" && !fix && (position.status === "failed" || position.status === "denied" || position.status === "unsupported")) {
     setState((s) => ({ ...s, place: null }));
-    setNotice("lost");
+    setNotice(position.status === "denied" ? "denied" : "lost");
   }
 
   // WHAT IS ASKED FOR. A signed-out visitor has no Mine and no area of their own.
@@ -224,6 +226,8 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
           : place?.kind === "me"
             ? t.nearMe
             : null;
+  // Measured from a town, an area or the profile's area, not a point: "ca."
+  const approximate = placed && (place?.kind === "area" || place?.kind === "profile" || !!origin?.approximate);
   const originPoint = origin?.point ?? (placeQuery && !("near" in placeQuery) ? placeQuery : null);
   const unplaced = placed && firstPage && (firstPage.unplacedCount ?? 0) > 0 ? unplacedLabel(firstPage) : null;
 
@@ -248,7 +252,8 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
 
   const nextDistance = DISTANCES.find((d) => d > state.within);
   // Tidligere by Nærmest: the server reaches back a year, and the page says so.
-  const pastYear = placed && state.time === "past" && state.sort === "nearest";
+  // So is Vælg datoer with only a Til that is over: newest first back from it.
+  const pastYear = placed && state.sort === "nearest" && !!timeWindow(state, now).past;
   const emptyHeading = placed
     ? t.noneNearHeading(state.within)
     : mine && state.time === "upcoming"
@@ -272,15 +277,15 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
   const noticeText =
     notice === "lost"
       ? t.nearMeLost
-      : notice === "ask"
-        ? position.status === "denied"
-          ? t.locationDenied
-          : position.status === "failed"
-            ? t.locationFailed
-            : position.status === "unsupported"
-              ? t.locationUnsupported
-              : t.nearMeAsk
-        : null;
+      : notice === "denied" || (notice === "asked" && position.status === "denied")
+        ? t.locationDenied
+        : notice === "asked" && position.status === "failed"
+          ? t.locationFailed
+          : notice === "asked" && position.status === "unsupported"
+            ? t.locationUnsupported
+            : notice
+              ? t.nearMeAsk
+              : null;
   const announcement =
     position.status === "locating"
       ? t.locating
@@ -353,7 +358,14 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
         <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
           <p>{noticeText}</p>
           {notice === "ask" && position.status === "idle" && (
-            <Button variant="outline" size="sm" onClick={() => locate(() => update({ place: { kind: "me" } }))}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setNotice("asked");
+                locate(() => update({ place: { kind: "me" } }));
+              }}
+            >
               {t.nearMe}
             </Button>
           )}
@@ -392,6 +404,7 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
           ) : (
             <div className="h-[min(600px,70vh)] overflow-hidden rounded-card border border-border">
               <EventsMap
+                approximate={approximate}
                 events={mapQuery.data?.events ?? []}
                 origin={placed ? originPoint : null}
                 withinKm={placed ? state.within : null}
@@ -415,7 +428,7 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
             <>
               <div className={`grid gap-4 sm:grid-cols-2${gate.fade ? " animate-arrive" : ""}`}>
                 {events.map((event) => (
-                  <EventCard key={event.id} event={event} />
+                  <EventCard key={event.id} event={event} approximate={approximate} />
                 ))}
               </div>
               {/* Cursor paging (§1.3) — the old list asked for `?page=1` and
