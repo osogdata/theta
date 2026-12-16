@@ -10,7 +10,6 @@ import {
   verificationReplyTemplates,
   verificationRequestReplies,
   verificationRequests,
-  type VerificationRequestTag,
 } from "../db/schema/index.ts";
 import { USERS_ID, verificationMethodOf, type VerificationMethod } from "../db/verified.ts";
 import { forgetSessionsOf } from "../auth/session-cache.ts";
@@ -20,6 +19,7 @@ import { openSealedName } from "../modules/dms/sealed.ts";
 export type { VerificationMethod };
 import type { Locale } from "../lib/i18n.ts";
 import { verificationPolicy } from "../modules/verification/policy.ts";
+import { VERIFICATION_REQUEST_TAGS, type VerificationRequestTag } from "../modules/verification/tags.ts";
 import type { DataContext } from "./context.ts";
 
 /**
@@ -296,21 +296,24 @@ const TEMPLATE_COLUMNS = {
   body: verificationReplyTemplates.body,
 };
 
+/** One per tag, blank where the row is gone (an emptied development database): saving makes it. */
 export async function listReplyTemplates(ctx: DataContext): Promise<ReplyTemplate[]> {
-  return ctx.tx.select(TEMPLATE_COLUMNS).from(verificationReplyTemplates);
+  const rows = await ctx.tx.select(TEMPLATE_COLUMNS).from(verificationReplyTemplates);
+  return VERIFICATION_REQUEST_TAGS.map((tag) => rows.find((r) => r.tag === tag) ?? { tag, subject: "", body: "" });
 }
 
-export async function updateReplyTemplate(
+export async function saveReplyTemplate(
   ctx: DataContext,
   input: ReplyTemplate & { updatedById: number },
-): Promise<ReplyTemplate | null> {
-  const { tag, ...set } = input;
+): Promise<ReplyTemplate> {
+  const { tag, ...text } = input;
+  const set = { ...text, updatedAt: new Date() };
   const rows = await ctx.tx
-    .update(verificationReplyTemplates)
-    .set({ ...set, updatedAt: new Date() })
-    .where(eq(verificationReplyTemplates.tag, tag))
+    .insert(verificationReplyTemplates)
+    .values({ tag, ...set })
+    .onConflictDoUpdate({ target: verificationReplyTemplates.tag, set })
     .returning(TEMPLATE_COLUMNS);
-  return rows[0] ?? null;
+  return rows[0]!;
 }
 
 // Held joins

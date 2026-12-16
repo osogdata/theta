@@ -492,13 +492,12 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
     handler: async (request) => {
       const admin = requireAdmin(request);
       const saved = await request.data((ctx) =>
-        identityVerificationRepo.updateReplyTemplate(ctx, {
+        identityVerificationRepo.saveReplyTemplate(ctx, {
           tag: request.params.tag,
           ...request.body,
           updatedById: admin.id,
         }),
       );
-      if (!saved) throw new Problem("notFound");
       return ok(saved);
     },
   });

@@ -16,6 +16,7 @@ import { privacyLevel } from "./enums.ts";
 import { conversations } from "./conversations.ts";
 import { groups } from "./groups.ts";
 import { users } from "./users.ts";
+import type { VerificationRequestTag } from "../../modules/verification/tags.ts";
 
 /**
  * MANDATORY VERIFICATION (OSO-1577, drizzle/0152).
@@ -77,10 +78,6 @@ export const thetaVerifications = pgTable(
     ),
   ],
 );
-
-/** What stands in the way of MitID for somebody who asked for the meeting. */
-export const VERIFICATION_REQUEST_TAGS = ["unwilling", "technical", "foreign", "faroese", "other"] as const;
-export type VerificationRequestTag = (typeof VERIFICATION_REQUEST_TAGS)[number];
 
 /**
  * SOMEBODY WITHOUT MITID ASKING FOR THE MEETING. `consent_at` is when they

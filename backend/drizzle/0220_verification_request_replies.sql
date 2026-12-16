@@ -3,8 +3,7 @@
 -- `verification_requests.tag`: what stands in the way of MitID for this
 -- person, set by a site admin. NULL until somebody has sorted it.
 -- `verification_reply_templates`: the standard reply to each tag, edited by
--- the admins on /admin/verificering. Seeded here, so every tag has its one row
--- and the routes only ever update.
+-- the admins on /admin/verificering. Seeded here.
 -- `verification_request_replies`: every reply sent, as it was sent.
 --
 -- NO RLS, as on the other verification tables (drizzle/0154): the routes are

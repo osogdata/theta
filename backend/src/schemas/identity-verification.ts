@@ -2,7 +2,7 @@ import { z } from "zod";
 import { entityId, timestamp } from "./common.ts";
 import { GroupSummarySchema } from "./groups.ts";
 import { VerifiedNameSchema } from "./verified-names.ts";
-import { VERIFICATION_REQUEST_TAGS } from "../db/schema/verification.ts";
+import { VERIFICATION_REQUEST_TAGS } from "../modules/verification/tags.ts";
 
 export { MeVerificationSchema, VerificationPolicySchema } from "./verification-policy.ts";
 
