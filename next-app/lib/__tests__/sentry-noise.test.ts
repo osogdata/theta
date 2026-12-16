@@ -51,6 +51,19 @@ describe("dropBrowserNoise", () => {
     expect(dropBrowserNoise(event)).toBeNull();
   });
 
+  it("drops Facebook iOS's login-form logger, posting through dispatchToBridge", () => {
+    // THETA-APP-9V as recorded: our page URL on every frame but the native one.
+    const event = errorEvent("InvalidAccessError", "The object does not support the operation or argument.", [
+      { filename: "app:///grupper/707153674757271", lineno: 1, colno: 13300 },
+      { filename: "app:///grupper/707153674757271", function: "logLoginFormFocused", lineno: 1, colno: 5393 },
+      { filename: "app:///grupper/707153674757271", function: "sendPostMessage", lineno: 1, colno: 4593 },
+      { filename: "app:///grupper/707153674757271", function: "dispatchToBridge", lineno: 1, colno: 4222 },
+      { filename: "[native code]", function: "postMessage", in_app: false },
+    ]);
+
+    expect(dropBrowserNoise(event)).toBeNull();
+  });
+
   it("drops a bridge frame that lost its function name but kept the script", () => {
     const event = errorEvent("Error", "Script error.", [
       { abs_path: "app://navigation_performance_logger_android" },
@@ -145,6 +158,18 @@ describe("dropBrowserNoise", () => {
     const event = errorEvent("TypeError", "Cannot read properties of undefined (reading 'M_ID')", [
       { filename: "app:///executors/200.js", function: "h", in_app: true },
       { filename: "app:///executors/200.js", function: "C", in_app: true },
+    ]);
+
+    expect(dropBrowserNoise(event)).toBeNull();
+  });
+
+  it("drops a Chrome extension's js/content.js reading chrome.runtime.onMessage", () => {
+    // THETA-APP-94 as recorded: every frame is the extension's script.
+    const event = errorEvent("TypeError", "Cannot read properties of undefined (reading 'onMessage')", [
+      { filename: "app:///js/content.js", function: "Object.<anonymous>", in_app: true },
+      { filename: "app:///js/content.js", function: "Tb", in_app: true },
+      { filename: "app:///js/content.js", in_app: true },
+      { filename: "app:///js/content.js", in_app: true },
     ]);
 
     expect(dropBrowserNoise(event)).toBeNull();
