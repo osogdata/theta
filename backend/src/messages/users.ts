@@ -7,7 +7,10 @@ export default defineMessages({
     cannotBlockSelf: "Du kan ikke blokere dig selv.",
     soleGroupAdmin: (names: string) =>
       `Du er den eneste administrator af ${names}. Gør en anden til ` +
-      "administrator, før du sletter din konto.",
+      "administrator, eller bekræft, at grupperne skal slettes sammen med din konto.",
+    soleAdminGroupHasSubGroups: (names: string) =>
+      `Undergrupperne af ${names} bliver ikke slettet med din konto. Slet eller flyt ` +
+      "dem, eller gør en anden til administrator, før du sletter din konto.",
     lastSiteAdmin:
       "Du er den sidste administrator af Theta. Gør en anden til " +
       "administrator, før du sletter din konto.",
@@ -27,13 +30,32 @@ export default defineMessages({
     searchTypesEmpty: "Angiv mindst én type, eller udelad parameteren.",
     searchUnknownType: (type: string) => `Ukendt type: ${type}.`,
     searchPerTypeNoCursor: "perType giver én side og kan ikke bladres med cursor.",
+    nameChangeUsed:
+      "Du har brugt dit gratis navneskift. Skriv til support@theta.dk, hvis du har brug for at skifte navn igen.",
+    nameIsVerified:
+      "Dit navn er bekræftet. Du skifter det ved at vælge andre dele af dit navn under Indstillinger › Verificering, eller ved at slå Bekræftet navn fra.",
+    verifiedNameNotOn: "Bekræftet navn er ikke slået til.",
+    verifiedNameBadPick: "Behold mindst to ord af dit navn, i den rækkefølge de står.",
+    verifiedNameOneWord: "Dit navn har kun ét ord. Der skal være mindst to at vælge imellem.",
+    verifiedNameExpired: "Det tog for lang tid. Bekræft med MitID igen.",
+    verifiedNameOtherMitid: "Brug den MitID, din konto er verificeret med.",
+    verifiedNameNotMitidVerified: "Din konto skal være verificeret med MitID først.",
+    verifiedNameNoName: "MitID sendte ikke dit navn. Prøv igen om lidt.",
+    verifiedNameNotThetaVerified: "Kontoen er ikke verificeret af Theta. Et navn fra MitID slår personen selv til.",
+    verifiedNameLegalNameInvalid: "Skriv det fulde navn, som det står på legitimationen, med mindst to ord.",
+    nameUndoGone: "Linket er brugt eller udløbet.",
+    nameUndoNotConfirmedWords:
+      "Dit gamle navn kan ikke sættes tilbage, mens Bekræftet navn er slået til, for det er ikke en del af dit bekræftede navn. Du kan vælge andre dele af dit navn under Indstillinger › Verificering.",
   },
   en: {
     inGroupOrMessageable: "Provide either inGroup or messageableBy.",
     cannotBlockSelf: "You can't block yourself.",
     soleGroupAdmin: (names) =>
       `You're the only admin of ${names}. Make someone else an ` +
-      "admin before you delete your account.",
+      "admin, or confirm that the groups should be deleted along with your account.",
+    soleAdminGroupHasSubGroups: (names) =>
+      `The subgroups of ${names} aren't deleted with your account. Delete or move ` +
+      "them, or make someone else an admin, before you delete your account.",
     lastSiteAdmin:
       "You're the last admin of Theta. Make someone else an " +
       "admin before you delete your account.",
@@ -53,19 +75,38 @@ export default defineMessages({
     searchTypesEmpty: "Provide at least one type, or leave the parameter out.",
     searchUnknownType: (type) => `Unknown type: ${type}.`,
     searchPerTypeNoCursor: "perType returns a single page and cannot be paged with a cursor.",
+    nameChangeUsed:
+      "You have used your free name change. Write to support@theta.dk if you need to change your name again.",
+    nameIsVerified:
+      "Your name is confirmed. You change it by picking other parts of your name under Settings › Verification, or by turning Confirmed name off.",
+    verifiedNameNotOn: "Confirmed name is not turned on.",
+    verifiedNameBadPick: "Keep at least two words of your name, in their order.",
+    verifiedNameOneWord: "Your name has only one word. There must be at least two to pick from.",
+    verifiedNameExpired: "That took too long. Confirm with MitID again.",
+    verifiedNameOtherMitid: "Use the MitID your account is verified with.",
+    verifiedNameNotMitidVerified: "Your account must be verified with MitID first.",
+    verifiedNameNoName: "MitID did not send your name. Try again in a moment.",
+    verifiedNameNotThetaVerified: "The account is not verified by Theta. A name from MitID is turned on by the person themself.",
+    verifiedNameLegalNameInvalid: "Enter the full name as it is on the ID, with at least two words.",
+    nameUndoGone: "The link has been used or has expired.",
+    nameUndoNotConfirmedWords:
+      "Your old name can't be put back while Confirmed name is on, because it is not part of your confirmed name. You can pick other parts of your name under Settings › Verification.",
   },
   kl: {
     inGroupOrMessageable: "inGroup imaluunniit messageableBy taaguk.",
     cannotBlockSelf: "Imminut assersorsinnaanngilatit.",
     soleGroupAdmin: (names) =>
-      `Uani aqutsisuuvutit kisivit: ${names}. Kontot peertinnagu alla ` +
-      "aqutsisunngortiguk.",
+      `Uani aqutsisuuvutit kisivit: ${names}. Alla aqutsisunngortiguk, ` +
+      "imaluunniit eqimattat kontutit peerneqarneranut ilanngullugit peerneqassasut uppernarsaruk.",
+    soleAdminGroupHasSubGroups: (names) =>
+      `Eqimattat ${names} ataaniittut kontutit peerneqarneranut ilanngullugit ` +
+      "peerneqassanngillat. Kontot peertinnagu piikkit nuutikkilluunniit, imaluunniit alla aqutsisunngortiguk.",
     lastSiteAdmin:
       "Theta-mi aqutsisuuvutit kingulleq. Kontot peertinnagu alla " +
       "aqutsisunngortiguk.",
     invalidLocation: "Inissiiffik atorsinnaanngitsoq.",
-    invalidLink: "Nittartakkap najugaa allaguk, soorlu eksempel.dk.",
-    linkTooLong: (n) => `Najugaq takivallaarpoq (annerpaamik naqinnerit ${n}).`,
+    invalidLink: "Nittartakkap sumiiffia allaguk, assersuutigalugu assersuut.dk.",
+    linkTooLong: (n) => `Sumiiffia takivallaarpoq (naqinnerit ${n} amerlanerpaamik).`,
     tooManyLinks: (n) => `Linkit ${n} sinnerlugit pisinnaanngilatit.`,
 
     exportAlreadyOrdered: "Zip-filimik qinnuteqareerputit. Piareerpat e-mailimik pissaatit.",
@@ -78,11 +119,26 @@ export default defineMessages({
 
     searchTypesEmpty: "Suussuseq minnerpaamik ataaseq taaguk, imaluunniit uuttuut ilanngunnagu.",
     searchUnknownType: (type) => `Suussuseq ilisimaneqanngitsoq: ${type}.`,
-    // Unreviewed Greenlandic
     searchPerTypeNoCursor: "perType quppernermik ataatsimik tunniussivoq, cursor atorlugu qupperneqarsinnaanngilaq.",
+    nameChangeUsed:
+      "Du har brugt dit gratis navneskift. Skriv til support@theta.dk, hvis du har brug for at skifte navn igen.",
+    nameIsVerified:
+      "Dit navn er bekræftet. Du skifter det ved at vælge andre dele af dit navn under Indstillinger › Verificering, eller ved at slå Bekræftet navn fra.",
+    verifiedNameNotOn: "Bekræftet navn er ikke slået til.",
+    verifiedNameBadPick: "Behold mindst to ord af dit navn, i den rækkefølge de står.",
+    verifiedNameOneWord: "Dit navn har kun ét ord. Der skal være mindst to at vælge imellem.",
+    verifiedNameExpired: "Det tog for lang tid. Bekræft med MitID igen.",
+    verifiedNameOtherMitid: "Brug den MitID, din konto er verificeret med.",
+    verifiedNameNotMitidVerified: "Din konto skal være verificeret med MitID først.",
+    verifiedNameNoName: "MitID sendte ikke dit navn. Prøv igen om lidt.",
+    verifiedNameNotThetaVerified: "Kontoen er ikke verificeret af Theta. Et navn fra MitID slår personen selv til.",
+    verifiedNameLegalNameInvalid: "Skriv det fulde navn, som det står på legitimationen, med mindst to ord.",
+    nameUndoGone: "Linket er brugt eller udløbet.",
+    nameUndoNotConfirmedWords:
+      "Dit gamle navn kan ikke sættes tilbage, mens Bekræftet navn er slået til, for det er ikke en del af dit bekræftede navn. Du kan vælge andre dele af dit navn under Indstillinger › Verificering.",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
+  // Greenlandic not yet reviewed: shown in Danish.
   klPending: [
-    "invalidLink", "linkTooLong", "searchPerTypeNoCursor", "tooManyLinks",
-  ],
+    "nameIsVerified", "verifiedNameNotOn", "verifiedNameBadPick", "verifiedNameOneWord", "verifiedNameExpired", "verifiedNameOtherMitid", "verifiedNameNotMitidVerified", "verifiedNameNoName", "verifiedNameNotThetaVerified", "verifiedNameLegalNameInvalid",
+    "nameChangeUsed", "soleGroupAdmin", "soleAdminGroupHasSubGroups", "nameUndoGone", "nameUndoNotConfirmedWords"],
 });

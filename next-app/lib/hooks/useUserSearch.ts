@@ -3,7 +3,8 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Page, UserSummary } from "@theta/api-client";
-import { thetaApi, pageOf } from "@/lib/api/theta";
+import { thetaApi, dataOf, pageOf } from "@/lib/api/theta";
+import { retryUnlessRefused } from "./queryRetry";
 import { useDebounced } from "./useDebounced";
 
 /**
@@ -70,13 +71,29 @@ function searchUsers(inGroup: string, q?: string): Promise<Page<UserSummary>> {
  *   fetching for all of them on mount cost one request per group on a page
  *   nobody had clicked into. `RichTextInput`'s `engaged` is the caller-side
  *   half of this and carries the measurement.
+ * @param eventId a GROUPLESS event (OSO-1643): its discussion names its
+ *   organizers and the people going or interested
+ *   (`GET /events/{id}/mention-candidates`, the whole list in one read) in
+ *   place of a group's members, and `groupRef` is not asked.
  */
 export function useUserSearch(
   term: string,
   groupRef?: string | number,
   active = true,
+  eventId?: number | null,
 ): UserSummary[] {
-  const ref = groupRef === undefined ? "" : String(groupRef);
+  const ref = groupRef === undefined || eventId != null ? "" : String(groupRef);
+
+  const { data: eventPeople } = useQuery({
+    queryKey: ["v1", "event-mention-candidates", eventId ?? 0],
+    queryFn: () =>
+      thetaApi.http
+        .GET("/events/{id}/mention-candidates", { params: { path: { id: eventId! } } })
+        .then(dataOf<UserSummary[]>),
+    enabled: active && eventId != null,
+    staleTime: 60 * 1000,
+    retry: retryUnlessRefused,
+  });
 
   // The group's whole member list, when it fits on one page. `hasMore` is the
   // contract's own answer to "may I filter this locally".
@@ -86,7 +103,7 @@ export function useUserSearch(
     enabled: active && ref.length > 0,
     staleTime: 5 * 60 * 1000,
   });
-  const preloaded = candidates && !candidates.hasMore ? candidates.items : null;
+  const preloaded = eventPeople ?? (candidates && !candidates.hasMore ? candidates.items : null);
 
   const localResults = useMemo(
     () => (preloaded && term.length >= 1 ? filterLocally(preloaded, term) : EMPTY),

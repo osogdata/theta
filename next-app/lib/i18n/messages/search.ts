@@ -47,8 +47,7 @@ export default defineMessages({
     // Native's word for the same state (mobile/src/i18n/messages/search.ts).
     searching: "Utaqqilaarit…",
     // Native's (mobile/src/i18n/messages/search.ts).
-    // Unreviewed Greenlandic (OSO-1117).
-    failed: "Ajutoorpoq, sooq taamaannersoq naluarput. Utoqqatserpugut.",
+    failed: "Ajutoorpoq, naluarput suna pissutaanersoq. Ajuusaarutigaarput.",
     showMoreResults: "Inernerit arlaqarnerusut takutikkit",
     noResults: (query) => `“${query}” ujarlerfigalugu nassaartoqanngilaq`,
     resultCount: (n) => (n === 1 ? "inerneq 1" : `inernerit ${n}`),
@@ -57,13 +56,8 @@ export default defineMessages({
     filterGroups: "Eqimattat",
     filterPosts: "Allagarsiussat",
     filterEvents: "Pisussat",
-    // Unreviewed Greenlandic (OSO-1282).
     scopedTo: (group) => `${klCase(group, "-mi", "-imi")} ujarlerit`,
-    removeScope: (group) => `Killilersuineq peeruk: ${group}`,
-    scopedPlaceholder: "Allagarsiussanik pisussanillu ujarlerit…",
+    removeScope: (group) => `${klCase(group, "-mut", "-imut")} killilersuineq peeruk`,
+    scopedPlaceholder: "Allagarsiussani pisussanilu ujarlerit...",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "failed", "fieldLabel", "removeScope", "scopedPlaceholder", "scopedTo",
-  ],
 });

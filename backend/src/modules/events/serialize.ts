@@ -10,6 +10,7 @@ import type {
   SignupGroupRow,
 } from "../../data/events.ts";
 import { joinNeedsApproval } from "../groups/access.ts";
+import { ownImagesBlocks, ownImagesHtml } from "../../lib/own-images.ts";
 import { mediaUrlV1VariantOrNull } from "../media/sign-url.ts";
 import { COVER_VARIANT, SQUARE_VARIANT, SQUARE_VARIANT_2X } from "../media/variants.ts";
 import { publicTierSet } from "../media/tier.ts";
@@ -129,9 +130,13 @@ export function serializeEvent(
     id: row.id,
     title: row.title,
     description: row.description,
-    descriptionHtml: row.descriptionHtml,
-    descriptionBlocks: row.descriptionBlocks,
-    faq: row.faq,
+    descriptionHtml: ownImagesHtml(row.descriptionHtml),
+    descriptionBlocks: ownImagesBlocks(row.descriptionBlocks),
+    faq: row.faq.map((item) => ({
+      ...item,
+      answerHtml: ownImagesHtml(item.answerHtml),
+      answerBlocks: ownImagesBlocks(item.answerBlocks) ?? [],
+    })),
     location: row.location,
     locationUrl: row.locationUrl,
     point: row.locationLat != null && row.locationLng != null ? { lat: row.locationLat, lng: row.locationLng } : null,
@@ -182,9 +187,13 @@ export function serializeEvent(
             avatarUploadId: row.creatorAvatarUploadId,
             // A bot never creates an event in v1.
             isBot: false,
+            nameVerified: row.creatorNameVerified ?? false,
           }),
-    editors: extras.editors.map((e) =>
-      userSummary({ id: e.userId, name: e.name, avatarUploadId: e.avatarUploadId, isBot: false }),
+    // A group's event names the group alone, so its co-editors are only for
+    // the people who edit it, in the form (OSO-2347). Otherwise they are the
+    // "Arrangeret af" line, the event's byline, shown to whoever reads it.
+    editors: (extras.hostGroup && !can.edit ? [] : extras.editors).map((e) =>
+      userSummary({ id: e.userId, name: e.name, avatarUploadId: e.avatarUploadId, isBot: false, nameVerified: e.nameVerified }),
     ),
     hostGroup: extras.hostGroup
       ? { ...groupSummary(extras.hostGroup), imageUrl: extras.hostGroup.imageUrl }
@@ -213,7 +222,9 @@ export function serializeEvent(
      * answer a member of only the second of two PRIVATE co-hosts gets. Pinned
      * in test/api-v1-events.test.ts.
      */
-    discussionGroupId: extras.facts.discussionGroupId,
+    // OSO-1643: never the host group a groupless discussion is filed under;
+    // a client reaches that discussion through the event.
+    discussionGroupId: row.groupless ? null : extras.facts.discussionGroupId,
     rsvpSummary: {
       goingCount: row.goingCount,
       interestedCount: row.interestedCount,
@@ -227,11 +238,15 @@ export function serializeEvent(
         avatarUploadId: a.avatarUploadId,
         // A bot never RSVPs in v1.
         isBot: false,
+        nameVerified: a.nameVerified,
       }),
     ),
     commentCount: row.commentCount,
     postCount: row.postCount,
     series: row.series && { ...row.series, lastStartsAt: row.series.lastStartsAt.toISOString() },
+    groupless: row.groupless,
+    listed: row.listed,
+    viewerRemoved: row.groupless && extras.facts.isRemoved,
     can,
   };
 }
@@ -327,6 +342,7 @@ export function serializeRsvp(row: RsvpRow): {
       name: row.name,
       avatarUploadId: row.avatarUploadId,
       isBot: false,
+      nameVerified: row.nameVerified,
     }),
     status: row.status,
     createdAt: row.createdAt.toISOString(),

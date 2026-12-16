@@ -2,7 +2,7 @@
   "expo": {
     "name": "Theta",
     "slug": "theta",
-    "version": "1.0.13",
+    "version": "1.0.15",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -188,8 +188,8 @@
         "expo-image-picker",
         {
           "photosPermission": "Theta bruger dine billeder, når du vil sende et billede eller en video i en besked.",
-          "cameraPermission": "Theta bruger kameraet, når du vil tage et billede og sende det i en besked.",
-          "microphonePermission": "Theta bruger mikrofonen, når du indtaler feedback eller optager en video."
+          "cameraPermission": "Theta bruger kameraet til videoopkald, og når du vil tage et billede og sende det i en besked.",
+          "microphonePermission": "Theta bruger mikrofonen til opkald, og når du indtaler feedback eller optager en video."
         }
       ],
       [
@@ -223,7 +223,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Theta bruger mikrofonen, når du indtaler feedback eller optager en video.",
+          "microphonePermission": "Theta bruger mikrofonen til opkald, og når du indtaler feedback eller optager en video.",
           "enableBackgroundPlayback": false
         }
       ],
@@ -273,6 +273,7 @@
       ],
       "@bacons/apple-targets",
       "./modules/theta-notify/app.plugin.js",
+      "./modules/theta-calls/app.plugin.js",
       "./plugins/withNoAutofillHighlight.js",
       "./plugins/withAssetStatements.js"
     ],

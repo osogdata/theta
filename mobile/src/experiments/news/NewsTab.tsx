@@ -370,20 +370,27 @@ function NewsCard({
           )}
           {/* On a white tile in both themes: several icons are dark on transparent. */}
           {icon && (
-            <Image
-              source={{ uri: icon }}
-              recyclingKey={icon}
-              contentFit="contain"
-              accessible={false}
-              onError={() => setFailedIcon(icon)}
-              style={[styles.icon, { borderColor: t.cardBorder }]}
-            />
+            <View style={[styles.icon, { borderColor: t.cardBorder }]}>
+              <Image
+                accessibilityIgnoresInvertColors
+                source={{ uri: icon }}
+                recyclingKey={icon}
+                contentFit="contain"
+                accessible={false}
+                onError={() => setFailedIcon(icon)}
+                style={[StyleSheet.absoluteFill, styles.iconTile]}
+              />
+            </View>
           )}
           <Text maxFontSizeMultiplier={CHROME_SCALE} numberOfLines={1} style={[styles.meta, { color: t.muted }]}>
             {`${name} · ${age}`}
           </Text>
         </View>
-        {!police && item.imageUrl && <Image source={{ uri: mediaUrl(item.imageUrl)! }} style={[styles.image, { backgroundColor: t.fill }]} contentFit="cover" />}
+        {!police && item.imageUrl && (
+          <View style={[styles.image, { backgroundColor: t.fill }]}>
+            <Image accessibilityIgnoresInvertColors source={{ uri: mediaUrl(item.imageUrl)! }} style={StyleSheet.absoluteFill} contentFit="cover" />
+          </View>
+        )}
         <Text style={[police ? styles.policeTitle : styles.title, { color: t.text }]}>{item.title}</Text>
         {!!summary && (
           <Text numberOfLines={3} style={[styles.summary, { color: t.muted }]}>
@@ -435,7 +442,9 @@ const styles = StyleSheet.create({
   close: { position: "absolute", top: 8, right: 8, width: 32, height: 32, alignItems: "center", justifyContent: "center" },
   top: { flexDirection: "row", alignItems: "center", gap: 8 },
   meta: { flex: 1, fontSize: 13 },
-  icon: { width: 16, height: 16, borderRadius: 4, borderWidth: StyleSheet.hairlineWidth, backgroundColor: "#ffffff" },
+  // The border is the theme's; the white tile is part of the kept logo.
+  icon: { width: 16, height: 16, borderRadius: 4, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
+  iconTile: { backgroundColor: "#ffffff" },
   // 36 tall plus hitSlop 4 is the 44pt target; wraps on a narrow phone or with large text.
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
   action: { minHeight: 36, paddingHorizontal: 12, borderRadius: 18, justifyContent: "center" },
@@ -443,7 +452,7 @@ const styles = StyleSheet.create({
   actionText: { fontSize: 14, fontWeight: "500" },
   badge: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },
   badgeText: { fontSize: 12, fontWeight: "600" },
-  image: { width: "100%", aspectRatio: 16 / 9, borderRadius: 8 },
+  image: { width: "100%", aspectRatio: 16 / 9, borderRadius: 8, overflow: "hidden" },
   title: { fontSize: 17, fontWeight: "600", lineHeight: 23 },
   policeTitle: { fontSize: 15, fontWeight: "500", lineHeight: 21 },
   summary: { fontSize: 15, lineHeight: 21 },

@@ -450,11 +450,10 @@ describe("reference forgery", () => {
   });
 
   /**
-   * ATTACK A4 — GROUP COVER and EVENT COVER. Both validate with an
-   * existence-only helper:
-   *
-   *   src/data/groups.ts:1491-1501  `uploadsExist`  — `WHERE id IN (…)`
-   *   src/data/events.ts:393-403    `uploadExists`  — `WHERE id = …`
+   * ATTACK A4 — GROUP COVER and EVENT COVER. Both once validated with an
+   * existence-only helper. They now check ownership AND the upload's declared
+   * scope: `requireGroupCover` in src/routes/v1/groups.ts and `resolveCover`
+   * in src/routes/v1/events.ts.
    *
    * The attacker creates their own public group (anyone may) and points its
    * cover at the victim's upload. `groupExists()` then admits the anonymous
@@ -576,17 +575,17 @@ describe("the v1 media signature", () => {
   });
 
   /**
-   * DOCUMENTED, NOT A BUG — asserted so that a change to it is visible.
-   *
    * A signature is an AUTHORIZATION, not an identity, so one person's URL works
-   * in another person's browser and nothing re-reads the row while honouring
-   * it. What makes it worth a test is that REMOVING THE REFERENCE — the act
-   * that makes an upload protected again, and the one an operator would reach
-   * for after a mistake — does not revoke anything. The bound is
-   * `signatureExpiry()` and nothing else; there is no revocation short of
-   * rotating the signing secret.
+   * in another person's browser until `signatureExpiry()`. That half is
+   * documented, not a bug.
+   *
+   * REMOVING THE REFERENCE ENDS IT. It did not until GHSA-wccx-7mpp-r2gp: this
+   * test pinned a 200 after the delete, and drizzle/0215 changed that on
+   * purpose (test/deleted-file-links.test.ts has the cases). Losing ACCESS
+   * still ends nothing: somebody removed from the group keeps a link they
+   * already hold until it expires.
    */
-  it("is a bearer credential: it works for anybody, and survives revocation", async () => {
+  it("is a bearer credential: it works for anybody, until the file is deleted", async () => {
     const upload = await seedUpload({ userId: victim.id });
     const postId = await createPost({
       groupId: openGroup.id,
@@ -604,10 +603,8 @@ describe("the v1 media signature", () => {
     forgetPublicMedia();
     expect((await get(attackerSession, byteUrl(upload.id))).statusCode).toBe(404);
 
-    // The signature does not care. If this ever becomes 404, the change was
-    // deliberate and this comment should say so.
-    expect((await get(attackerSession, signed)).statusCode).toBe(200);
-    // …and it is bounded, which is the only thing that ever ends it.
+    expect((await get(attackerSession, signed)).statusCode).toBe(404);
+    // …and one whose file stays is bounded by its expiry.
     expect(signatureExpiry()).toBeGreaterThan(Math.floor(Date.now() / 1000));
   });
 });
@@ -908,7 +905,8 @@ describe("membership statuses", () => {
       }
       // Positive control, per upload: without it the loop above proves nothing.
       expect((await get(activeSession, url)).statusCode, `active ${url}`).toBe(SERVED);
-      expect((await get(staffSession, url)).statusCode, `staff ${url}`).toBe(SERVED);
+      // Platform staff are not members: nothing here is reported, so nothing is theirs.
+      expect((await get(staffSession, url)).statusCode, `staff ${url}`).toBe(404);
     }
   });
 
@@ -1028,22 +1026,63 @@ describe("membership statuses", () => {
     expect((await get(partnerSession, byteUrl(upload.id))).statusCode).toBe(404);
   });
 
-  /**
-   * An upload nothing points at belongs to its uploader and to staff — the last
-   * row of the tier table. Feedback-widget images land here: `POST
-   * /theta/feedback` stores bare URL STRINGS with no foreign key
-   * (src/routes/discovery.ts:355-370), so the upload keeps no reference.
-   */
-  it("give an unreferenced upload to its uploader and to staff only", async () => {
+  /** An upload nothing points at belongs to its uploader, and to nobody else. */
+  it("give an unreferenced upload to its uploader only", async () => {
     const orphan = await seedUpload({ userId: victim.id });
     expect((await get(null, byteUrl(orphan.id))).statusCode).toBe(404);
     expect((await get(attackerSession, byteUrl(orphan.id))).statusCode).toBe(404);
     expect((await get(victimSession, byteUrl(orphan.id))).statusCode).toBe(SERVED);
-    expect((await get(staffSession, byteUrl(orphan.id))).statusCode).toBe(SERVED);
+    expect((await get(staffSession, byteUrl(orphan.id))).statusCode).toBe(404);
 
     const nobodys = await seedUpload({ userId: null });
     expect((await get(victimSession, byteUrl(nobodys.id))).statusCode).toBe(404);
-    expect((await get(staffSession, byteUrl(nobodys.id))).statusCode).toBe(SERVED);
+    expect((await get(staffSession, byteUrl(nobodys.id))).statusCode).toBe(404);
+  });
+});
+
+// STAFF — what was sent to them, and nothing else
+
+describe("platform staff", () => {
+  /**
+   * Being Theta staff is not a key to every group. Staff see the files sent to
+   * them as feedback; a photo in a group they are not in is as closed to them
+   * as to anybody.
+   */
+  it("do not see a photo in a group they are not in", async () => {
+    const secret = await secretPhoto();
+    expect((await get(staffSession, byteUrl(secret.id))).statusCode).toBe(404);
+  });
+
+  /**
+   * Not even once it is reported: /admin/reports shows a reported post's
+   * pictures as SIGNED urls (`app_staff_post_attachments`), so the plain route
+   * owes staff nothing for it.
+   */
+  it("do not get a reported post's photo through the plain route", async () => {
+    const upload = await seedUpload({ userId: victim.id });
+    const postId = await createPost({ groupId: secretGroup.id, authorId: victim.id, bodyRaw: "opslag" });
+    await attachToPost(postId, upload.id);
+    await admin`
+      INSERT INTO content_reports (post_id, root_post_id, kind, group_id, group_name, reported_by_id, reported_user_id, category)
+      VALUES (${postId}, ${postId}, 'post', ${secretGroup.id}, 'g', ${victim.id}, ${victim.id}, 'other')`;
+    expect((await get(staffSession, byteUrl(upload.id))).statusCode).toBe(404);
+  });
+
+  it("see the pictures and voice memo sent to them as feedback", async () => {
+    const image = await seedUpload({ userId: victim.id });
+    const voice = await seedUpload({ userId: victim.id });
+    const rows = await admin<{ id: number }[]>`
+      INSERT INTO feedbacks (user_id, message, voice_upload_id) VALUES (${victim.id}, 'hej', ${voice.id}) RETURNING id`;
+    await admin`INSERT INTO feedback_uploads (feedback_id, upload_id) VALUES (${Number(rows[0]!.id)}, ${image.id})`;
+    expect((await get(staffSession, byteUrl(image.id))).statusCode).toBe(SERVED);
+    expect((await get(staffSession, byteUrl(voice.id))).statusCode).toBe(SERVED);
+    expect((await get(attackerSession, byteUrl(image.id))).statusCode).toBe(404);
+  });
+
+  it("see the pictures of feedback written before the files were referenced", async () => {
+    const image = await seedUpload({ userId: victim.id });
+    await admin`INSERT INTO feedbacks (user_id, message, image_urls) VALUES (${victim.id}, 'gammel', ARRAY[${image.storageUrl}])`;
+    expect((await get(staffSession, byteUrl(image.id))).statusCode).toBe(SERVED);
   });
 });
 
@@ -1150,10 +1189,17 @@ describe("what gets in", () => {
     })
       .withExif({
         IFD0: { Software: "theta-test", Copyright: "theta" },
-        // sharp's `Exif` type names the standard IFDs; the GPS block — the one
-        // that says WHERE THE PHOTO WAS TAKEN — goes in as `GPSIFD`.
-        GPSIFD: { GPSLatitudeRef: "N", GPSLongitudeRef: "E" },
-      } as Parameters<ReturnType<typeof sharp>["withExif"]>[0])
+        // The GPS block — the one that says WHERE THE PHOTO WAS TAKEN — is
+        // IFD3 in libvips' numbering. sharp 0.35.6 refuses keys that are not
+        // `IFD<n>`, so the old `GPSIFD` spelling (silently ignored before)
+        // now throws.
+        IFD3: {
+          GPSLatitudeRef: "N",
+          GPSLatitude: "55/1 40/1 0/1",
+          GPSLongitudeRef: "E",
+          GPSLongitude: "12/1 34/1 0/1",
+        },
+      })
       .jpeg()
       .toBuffer();
     expect((await sharp(original).metadata()).exif).toBeDefined();

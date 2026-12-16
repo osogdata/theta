@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { z } from "zod";
 import { config } from "../../config.ts";
+import { attachmentKindFor, contentTypeForExtension } from "../../lib/mime.ts";
 import { videoOutcomes, videoReadySeconds } from "../../lib/metrics.ts";
 import {
   ANONYMOUS,
@@ -320,6 +321,11 @@ export function ffprobeArgs(input: string): string[] {
  *   -pix_fmt yuv420p         forces 10-bit HDR down to what browsers decode.
  *   -movflags +faststart     the whole point of the remux branch, and free
  *                            here.
+ *   -map_metadata:g -1       drops the source's file-level tags, where a phone
+ *                            writes where the clip was filmed (iPhone's
+ *                            ISO6709 key, Android's ©xyz). ffmpeg copies them by
+ *                            default, on both branches. Only the global ones:
+ *                            the stream tags and the rotation stay.
  *   -max_muxing_queue_size   raised because a stream with an unusual
  *                            audio/video interleave otherwise dies at the mux.
  */
@@ -332,8 +338,9 @@ export function ffmpegArgs(
   probe?: VideoProbe,
 ): string[] {
   const common = ["-nostdin", "-y", "-i", input];
+  const noLocation = ["-map_metadata:g", "-1"];
   if (plan === "remux") {
-    return [...common, "-c", "copy", "-movflags", "+faststart", output];
+    return [...common, ...noLocation, "-c", "copy", "-movflags", "+faststart", output];
   }
   const scale = `scale='trunc(min(${MAX_WIDTH},iw)/2)*2':-2:flags=lanczos`;
   return [
@@ -354,6 +361,7 @@ export function ffmpegArgs(
     "0:v:0",
     "-map",
     "0:a:0?",
+    ...noLocation,
     "-vf",
     plan === "tonemap"
       ? `${scale},${tonemapFilter(probe)}`
@@ -1042,6 +1050,9 @@ export function observeVideoSettled(
  * `private, no-store` onto the served key (review of #896). The served file
  * IS the original here, so there is no separate original to keep.
  */
+/** A video container's name for the same file with sound only: what `attachmentKindFor` files as audio. */
+const AUDIO_TWIN: Record<string, string> = { webm: "weba", mp4: "m4a", m4v: "m4a" };
+
 async function passthrough(
   row: {
     id: number;
@@ -1056,15 +1067,21 @@ async function passthrough(
   localPath: string,
 ): Promise<TranscodeJobResult> {
   const store = uploadStore();
-  const key = originalKey(row.sha1, row.extension);
-  await store.putStream(key, createReadStream(localPath), row.contentType, { immutable: true });
+  // A SOUND, NOT A VIDEO (Thea, 2026-12-01: a browser's voice recording sent as
+  // `.webm` showed as a black video). The file has no picture, so it is filed
+  // as the sound it is — `.weba`, `audio/webm` — and drawn as a sound clip, with
+  // its wave measured like any other (`audioWave.ts`).
+  const extension = (row.extension && AUDIO_TWIN[row.extension]) ?? row.extension;
+  const contentType = extension !== row.extension ? (contentTypeForExtension(extension) ?? row.contentType) : row.contentType;
+  const key = originalKey(row.sha1, extension);
+  await store.putStream(key, createReadStream(localPath), contentType, { immutable: true });
 
   const won = await withData(ANONYMOUS, (ctx) =>
     uploadsRepo.finishProcessing(ctx, row.id, "ready", {
       sha1: row.sha1,
       url: urlForKey(key),
-      extension: row.extension,
-      contentType: row.contentType,
+      extension,
+      contentType,
       filesize: row.filesize,
       width: row.width,
       height: row.height,
@@ -1194,6 +1211,11 @@ export async function settleReferrers(uploadId: number): Promise<SettleResult> {
   return withData({ id: upload.userId, isStaff: false }, async (ctx) => {
     let published = 0;
     let notified = 0;
+
+    // The post or message was written while the file was still `processing`,
+    // filed by its extension; a `.webm` that turned out to be sound only is a
+    // sound clip on it now (`passthrough`).
+    if (ready) await uploadsRepo.refileAttachments(ctx, uploadId, attachmentKindFor(upload));
 
     for (const post of await contentRepo.postsReferencingUpload(ctx, uploadId)) {
       if (ready) {

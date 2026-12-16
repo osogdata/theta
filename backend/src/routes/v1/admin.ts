@@ -4,9 +4,11 @@ import { adminUserVerification } from "./identity-verification.ts";
 import { z } from "zod";
 import { withData, type DataContext } from "../../data/context.ts";
 import {
+  bannedIdentitiesRepo,
   discoveryRepo,
   groupFeaturesRepo,
   groupsRepo,
+  sessionsRepo,
   uploadsRepo,
   userFeaturesRepo,
   usersRepo,
@@ -38,11 +40,11 @@ import {
 } from "../../http/idempotency.ts";
 import { Problem, type ProblemField } from "../../http/problems.ts";
 import { requireSiteAdmin } from "../../http/site-admin.ts";
+import { recordStaffAction, requireFreshTwoStep } from "../../modules/two-step/service.ts";
 import { withLocale, t } from "../../lib/i18n.ts";
 import { displayName } from "../../modules/users/display-name.ts";
 import { avatarObject } from "../../http/serialize.ts";
 import { serializeAdminStats } from "../../modules/discovery/serialize.ts";
-import { notifyFeedbackReceived } from "../../modules/feedback/alert.ts";
 import {
   pushRepliesToLinear,
   syncLinearStates,
@@ -87,9 +89,13 @@ import {
 } from "../../modules/feedback/transcription.ts";
 import {
   appUrl,
+  buildAccountDeletedEmail,
   buildFeedbackReplyEmail,
+  sendEmail,
   sendEmailInTx,
 } from "../../modules/mail/index.ts";
+import { groupSummary } from "../../modules/groups/serialize.ts";
+import { reportError } from "../../sentry.ts";
 import { publicTierSet } from "../../modules/media/tier.ts";
 import { mediaUrl } from "../../modules/media/url.ts";
 import { scopeAdmits } from "../../modules/uploads/scope.ts";
@@ -110,8 +116,12 @@ import {
   MAX_FEEDBACK_IMAGE_UPLOADS,
   type FeedbackReceipt,
 } from "../../schemas/feedback.ts";
-import { entityId } from "../../schemas/common.ts";
-import { UserFeatureSchema, UserSummarySchema } from "../../schemas/user.ts";
+import { entityId, timestamp } from "../../schemas/common.ts";
+import {
+  AccountDeletionPreviewSchema,
+  UserFeatureSchema,
+  UserSummarySchema,
+} from "../../schemas/user.ts";
 import adminMessages from "../../messages/admin.ts";
 import sharedMessages from "../../messages/shared.ts";
 
@@ -468,9 +478,9 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       "not refused, and the receipt reports the stored list. NO `Location` " +
       "header: there is deliberately no `GET /feedback/{id}` — reading a " +
       "submission back is triage, and triage is `/admin/feedbacks`. " +
-      "A submission from a NON-STAFF member queues one alert to the " +
-      "operator address (`THETA_FEEDBACK_NOTIFY_TO`, empty to disable); a " +
-      "replay under the same key does not queue a second. The row is still " +
+      "A submission from a NON-STAFF member is listed in the operator's " +
+      "weekday morning mail (08:30, `THETA_FEEDBACK_NOTIFY_TO`, empty to " +
+      "disable), once, however often it is replayed. The row is still " +
       "the record and `GET /admin/feedbacks` is still how it is read. " +
       "EXCEPT for the submitters in `THETA_FEEDBACK_DIRECT_TO_LINEAR_USER_IDS` " +
       "(when Linear is configured): no row is written, the receipt's `id` " +
@@ -707,26 +717,10 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
        * operation §2.13 does not list.
        */
       /**
-       * THE OPERATOR ALERT — AFTER THE COMMIT, AND ONLY FOR A REAL SUBMISSION
-       * DS4's note above used to end "no email is sent"; it is sent now, and
-       * `modules/feedback/alert.ts` holds both halves of what DS4 said had to
-       * be decided first — who receives it, and that a staff submission does
-       * not trigger it.
-       *
-       * ENQUEUED AFTER `request.data()` COMMITS, which is `outbox.ts`'s rule
-       * and applies here in its ordinary direction: the mail is ABOUT the row,
-       * so a rollback after the enqueue would announce a submission that does
-       * not exist. (The admin REPLY route inverts this and says at length why;
-       * that inversion is about `repliedAt`, which has no counterpart here.)
-       *
-       * NOT ON A REPLAY. A retried request under the same `Idempotency-Key`
-       * returns the first request's receipt — there is no second submission,
-       * so there is nothing to announce, and a client retrying through a flaky
-       * connection must not mail the operator once per attempt.
-       *
-       * NOT AWAITED FOR ITS RESULT: `notifyFeedbackReceived` never throws and
-       * decides for itself whether there is anything to send. The submitter's
-       * 201 does not depend on it either way.
+       * NO MAIL HERE. The operator hears about a member's feedback in the
+       * weekday morning mail (`notifications/operator-digest.ts`), which finds the row
+       * by its empty `operator_alerted_at`; a replay writes no second row, so
+       * there is nothing to announce twice.
        */
       if (!created.replay && direct) {
         const { rowInput, source } = direct;
@@ -736,16 +730,6 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
             withData({ id: user.id, isStaff: user.admin || user.moderator }, (ctx) =>
               discoveryRepo.createFeedbackWithUploads(ctx, rowInput),
             ),
-          request.log,
-        );
-      } else if (!created.replay) {
-        await notifyFeedbackReceived(
-          {
-            submitter: user,
-            message,
-            hasVoice: voiceUploadId != null,
-            imageCount: imageUploadIds.length,
-          },
           request.log,
         );
       }
@@ -1697,9 +1681,10 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
    * also why it needs no `Idempotency-Key`: it is idempotent by construction,
    * which is §1.8's own carve-out.
    *
-   * ONE UNREADABLE ISSUE IS SKIPPED, NOT FATAL. `issueState` returns null for
-   * a deleted issue or for Linear having a bad minute, precisely so a bulk
-   * sync is not lost to one row — and `meta.sideEffects.linearIssuesSkipped`
+   * ONE UNREADABLE ISSUE IS SKIPPED, NOT FATAL. `issueStates` and
+   * `issueState` return null for a deleted issue or for Linear having a bad
+   * minute, precisely so a bulk sync is not lost to one row, and
+   * `meta.sideEffects.linearIssuesSkipped`
    * is how a caller that got a 200 finds out it happened. Without that number,
    * "0 rows moved" would mean both "nothing was finished" and "Linear refused
    * every single one", which are not the same news.
@@ -1714,8 +1699,9 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       "Reads the Linear state of every OPEN, Linear-linked submission and " +
       "applies the terminal ones back: `completed` → `solved`, `canceled` → " +
       "`ignored`. Answers the rows it MOVED, cursor-paged over the candidate " +
-      "set (one Linear round trip per candidate, so a backlog is walked in " +
-      "bounded requests rather than in one that times out). ONE UNREADABLE " +
+      "set (Linear is read in batches of up to 100 issues per round trip, " +
+      "and a backlog is walked in bounded pages rather than in one request " +
+      "that times out). ONE UNREADABLE " +
       "ISSUE IS SKIPPED, NOT FATAL — `meta.sideEffects.linearIssuesChecked` " +
       "and `…Skipped` report it, because a partial failure and a clean run " +
       "are otherwise the same 200. Forward-only and re-runnable, so no " +
@@ -1752,8 +1738,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         }),
       );
 
-      // The same pass the 15-minute job runs (modules/feedback/linear-sync.ts):
-      // one Linear read per ISSUE however many rows share it, completed →
+      // The same pass the hourly job runs (modules/feedback/linear-sync.ts):
+      // issues read in batches, each ONCE however many rows share it, completed →
       // solved + `fixed_at`, canceled → ignored, an unreadable issue skipped.
       const { moved, skipped } = await syncLinearStates({
         candidates: candidates.rows,
@@ -1958,19 +1944,38 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       dmStrangersRevoked: z.boolean(),
       /** OSO-1577: MitID, "Verificeret af Theta" (who granted it, and the note), and an open request. */
       verification: AdminUserVerificationSchema,
+      /** A platform admin (`users.admin`): /admin/brugere offers neither suspending nor deleting one. */
+      siteAdmin: z.boolean(),
+      /** Has Totrinsbekræftelse (a passkey or an authenticator app): /admin offers "Nulstil totrinsbekræftelse" (OSO-2224). */
+      twoStep: z.boolean(),
+      /**
+       * Suspended right now by Theta's staff: signed out and refused at sign-in
+       * until `until`, or until lifted when `until` is `null`. `null` when not suspended.
+       */
+      suspension: z
+        .object({ until: timestamp().nullable() })
+        .nullable(),
     })
     .meta({ id: "AdminUserLookup" });
 
+  /** Suspended right now, as `CAN_HOLD_A_SESSION` (src/data/sessions.ts) refuses one. */
+  function suspensionOf(till: Date | null): { until: string | null } | null {
+    if (till == null || till.getTime() < Date.now()) return null;
+    return { until: till.getTime() >= usersRepo.SUSPENDED_UNTIL_LIFTED.getTime() ? null : till.toISOString() };
+  }
+
   async function adminUserLookup(
     ctx: DataContext,
-    user: { id: number; email: string } & Parameters<typeof displayName>[0],
+    user: { id: number; email: string; admin: boolean; suspendedTill: Date | null } &
+      Parameters<typeof displayName>[0],
   ): Promise<z.infer<typeof AdminUserLookupSchema>> {
-    const [invitation, invitedCount, reviewAccount, dmStrangersRevoked, verification] = await Promise.all([
+    const [invitation, invitedCount, reviewAccount, dmStrangersRevoked, verification, twoStep] = await Promise.all([
       personalInvitesRepo.invitationOf(ctx, user.id),
       personalInvitesRepo.invitedCount(ctx, user.id),
       usersRepo.isReviewAccount(ctx, user.id),
       usersRepo.isDmStrangersRevoked(ctx, user.id),
       adminUserVerification(ctx, user.id),
+      sessionsRepo.hasTwoStep(ctx, user.id),
     ]);
     const inviterId = invitation?.invitedById ?? null;
     const inviter =
@@ -1985,6 +1990,9 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       reviewAccount,
       dmStrangersRevoked,
       verification,
+      siteAdmin: user.admin,
+      twoStep,
+      suspension: suspensionOf(user.suspendedTill),
     };
   }
 
@@ -2115,7 +2123,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       "outside them and creating a group are refused (`403`). On also turns " +
       "\"Kan invitere\" off, revoking its personal links, and withdraws its " +
       "pending applications; off leaves both as they are. 404 for an unknown " +
-      "user. Answers with the person as " +
+      "user. Needs a step-up (`403 twoStepStepUpRequired`, OSO-2223): a review " +
+      "account is exempt from verification. Answers with the person as " +
       "`GET /admin/users/lookup` does.",
     schema: {
       params: AdminUserIdParams,
@@ -2124,11 +2133,13 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     response: { data: AdminUserLookupSchema },
     handler: async (request) => {
       requireSiteAdmin(request);
+      requireFreshTwoStep(request);
       const result = await request.data(async (ctx) => {
         const user = await usersRepo.findUserById(ctx, request.params.id);
         if (!user) throw new Problem("notFound");
         await usersRepo.setReviewAccount(ctx, user.id, request.body.enabled);
         if (request.body.enabled) await personalInvitesRepo.setCanInvite(ctx, user.id, false);
+        await recordStaffAction(ctx, request, user.id, "review_account_set", { enabled: request.body.enabled });
         return adminUserLookup(ctx, user);
       });
       return ok(result);
@@ -2164,6 +2175,202 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         return adminUserLookup(ctx, user);
       });
       return ok(result);
+    },
+  });
+
+  /* suspending and deleting an account (/admin/brugere) */
+
+  /**
+   * The two refusals both actions share, before anything is read: yourself,
+   * and (inside the transaction, once the row is read) a platform admin. A
+   * platform admin is taken off by removing the flag first, a deliberate
+   * second step, never by a colleague's click on this page.
+   */
+  function refuseSelf(request: { optionalUser(): { id: number } | null }, id: number, message: string) {
+    if (request.optionalUser()?.id === id) throw new Problem("conflict", { message });
+  }
+
+  const SUSPENSION_DAYS = { "7d": 7, "30d": 30 } as const;
+
+  defineRoute(app, {
+    method: "PUT",
+    url: "/admin/users/:id/suspension",
+    visibility: STAFF,
+    tier: "internal",
+    summary: "Suspender en bruger i 7 dage, 30 dage eller til det ophæves.",
+    description:
+      "Site admins only. Sets `suspended_at` and `suspended_till` and revokes " +
+      "every session of the person, so web and app sign out at once; sign-in " +
+      "refuses them until the suspension ends. Their content stays. Their " +
+      "MitID and CPR hashes are kept as barred for as long (`banned_identities`), " +
+      "so a new account cannot take their place. Suspending again replaces the " +
+      "end. `409 conflict` for a platform admin or yourself; 404 for an " +
+      "unknown user. Answers with the person as `GET /admin/users/lookup` does.",
+    schema: {
+      params: AdminUserIdParams,
+      body: z
+        .object({ length: z.enum(["7d", "30d", "untilLifted"]) })
+        .meta({ id: "SuspendUserBody" }),
+    },
+    response: { data: AdminUserLookupSchema },
+    handler: async (request) => {
+      requireSiteAdmin(request);
+      requireFreshTwoStep(request);
+      const targetId = request.params.id;
+      refuseSelf(request, targetId, t(adminMessages).staffCannotSuspendSelf);
+      const { length } = request.body;
+      const till =
+        length === "untilLifted"
+          ? usersRepo.SUSPENDED_UNTIL_LIFTED
+          : new Date(Date.now() + SUSPENSION_DAYS[length] * 24 * 60 * 60 * 1000);
+      const result = await request.data(async (ctx) => {
+        const user = await usersRepo.findUserById(ctx, targetId);
+        if (!user) throw new Problem("notFound");
+        if (user.admin) throw new Problem("conflict", { message: t(adminMessages).staffCannotSuspendSiteAdmin });
+        await usersRepo.suspendAccount(ctx, user.id, till);
+        await bannedIdentitiesRepo.banIdentitiesOf(
+          ctx,
+          user.id,
+          "suspended",
+          length === "untilLifted" ? null : till,
+        );
+        await recordStaffAction(ctx, request, user.id, "user_suspended", { length });
+        return adminUserLookup(ctx, { ...user, suspendedTill: till });
+      });
+      request.log.info(
+        {
+          staffId: request.optionalUser()?.id,
+          targetId,
+          action: "suspend",
+          until: length === "untilLifted" ? "lifted" : till.toISOString(),
+        },
+        "staff suspended an account",
+      );
+      return ok(result);
+    },
+  });
+
+  defineRoute(app, {
+    method: "DELETE",
+    url: "/admin/users/:id/suspension",
+    visibility: STAFF,
+    tier: "internal",
+    summary: "Ophæv en brugers suspension.",
+    description:
+      "Site admins only. Clears `suspended_at` and `suspended_till` and the " +
+      "suspension's barred identities; the person can sign in again. Sessions " +
+      "the suspension ended stay ended. Lifting an account that is not " +
+      "suspended changes nothing. 404 for an unknown user. Answers with the " +
+      "person as `GET /admin/users/lookup` does.",
+    schema: { params: AdminUserIdParams },
+    response: { data: AdminUserLookupSchema },
+    handler: async (request) => {
+      requireSiteAdmin(request);
+      requireFreshTwoStep(request);
+      const targetId = request.params.id;
+      const result = await request.data(async (ctx) => {
+        const user = await usersRepo.findUserById(ctx, targetId);
+        if (!user) throw new Problem("notFound");
+        await bannedIdentitiesRepo.liftIdentityBansOf(ctx, user.id);
+        await usersRepo.liftSuspension(ctx, user.id);
+        await recordStaffAction(ctx, request, user.id, "user_unsuspended");
+        return adminUserLookup(ctx, { ...user, suspendedTill: null });
+      });
+      request.log.info(
+        { staffId: request.optionalUser()?.id, targetId, action: "liftSuspension" },
+        "staff lifted a suspension",
+      );
+      return ok(result);
+    },
+  });
+
+  defineRoute(app, {
+    method: "GET",
+    url: "/admin/users/:id/deletion-preview",
+    visibility: STAFF,
+    tier: "internal",
+    summary: "Hvad en sletning af brugerens konto vil fjerne.",
+    description:
+      "Site admins only. `GET /me/deletion-preview` for the person: the counts " +
+      "are what THEY can see, read as them, because a platform admin's own " +
+      "view would leave out every group the admin is not in. " +
+      "`soleAdminGroups` non-empty means `DELETE /admin/users/{id}` will " +
+      "answer `409 lastAdmin`. 404 for an unknown user.",
+    schema: { params: AdminUserIdParams },
+    response: { data: AccountDeletionPreviewSchema },
+    handler: async (request) => {
+      requireSiteAdmin(request);
+      const targetId = request.params.id;
+      const exists = await request.data((ctx) => usersRepo.findUserById(ctx, targetId));
+      if (!exists) throw new Problem("notFound");
+      // READ ONLY, AS THE PERSON: their counts, not what staff can see.
+      const preview = await withData({ id: targetId, isStaff: false }, (ctx) =>
+        usersRepo.accountDeletionPreview(ctx, targetId),
+      );
+      return ok({ ...preview, soleAdminGroups: preview.soleAdminGroups.map(groupSummary) });
+    },
+  });
+
+  defineRoute(app, {
+    method: "DELETE",
+    url: "/admin/users/:id",
+    visibility: STAFF,
+    tier: "internal",
+    summary: "Slet en brugers konto.",
+    description:
+      "Site admins only. IMMEDIATE AND FINAL, with exactly the effect of the " +
+      "person's own `DELETE /me`: their events and documents go, every post, " +
+      "comment and message becomes a \"slettet\" placeholder, and the account " +
+      "row goes with every session. Their MitID and CPR hashes are kept as " +
+      "barred for good (`banned_identities`), so they cannot register again. " +
+      "A receipt is mailed to their address. `409 lastAdmin` naming the " +
+      "groups they are the only admin of (see " +
+      "`GET /admin/users/{id}/deletion-preview`); `409 conflict` for a platform " +
+      "admin or yourself; 404 for an unknown user.",
+    schema: { params: AdminUserIdParams },
+    response: { noContent: true },
+    handler: async (request) => {
+      requireSiteAdmin(request);
+      requireFreshTwoStep(request);
+      const targetId = request.params.id;
+      refuseSelf(request, targetId, t(adminMessages).staffCannotDeleteSelf);
+      const deleted = await request.data(async (ctx) => {
+        const user = await usersRepo.findUserById(ctx, targetId);
+        if (!user) throw new Problem("notFound");
+        if (user.admin) throw new Problem("conflict", { message: t(adminMessages).staffCannotDeleteSiteAdmin });
+        await usersRepo.lockAccountDeletions(ctx);
+        // Under the admin's RLS, which sees every membership and group; the
+        // same rule `DELETE /me` asks, about somebody else.
+        const preview = await usersRepo.accountDeletionPreview(ctx, user.id);
+        if (preview.soleAdminGroups.length > 0) {
+          const names = preview.soleAdminGroups.map((g) => g.name).join(", ");
+          throw new Problem("lastAdmin", { message: t(adminMessages).staffSoleGroupAdmin(names) });
+        }
+        // Before the deletion, which takes the profile and the grant with it.
+        await bannedIdentitiesRepo.banIdentitiesOf(ctx, user.id, "deleted", null);
+        // Before it too: the row outlives the account with `user_id` NULL.
+        await recordStaffAction(ctx, request, user.id, "user_deleted");
+        await usersRepo.deleteAccount(ctx, user.id);
+        return user;
+      });
+      request.log.info(
+        { staffId: request.optionalUser()?.id, targetId, action: "delete" },
+        "staff deleted an account",
+      );
+
+      /**
+       * AFTER THE COMMIT, AS `DELETE /me` DOES: the account is gone, so a
+       * failed receipt is logged and reported, never a 500.
+       */
+      try {
+        await sendEmail(
+          withLocale(deleted.locale, () => buildAccountDeletedEmail({ to: deleted.email })),
+          request.log,
+        );
+      } catch (err) {
+        request.log.error({ err, targetId }, "staff account deletion: receipt mail failed");
+        reportError(err, { requestId: request.id, where: "DELETE /admin/users/{id} receipt mail" });
+      }
     },
   });
 }

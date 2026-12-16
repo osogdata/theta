@@ -6,7 +6,9 @@ import { AttachmentTray, AddAttachmentButton } from "./AttachmentTray";
 import { SubmitTooltip } from "./SubmitShortcut";
 import { updatePost } from "@/lib/api/posts";
 import { showNotice } from "@/lib/notice";
+import { errorText } from "@/lib/errors";
 import { useAttachments } from "@/lib/hooks/useAttachments";
+import { useContentUploadScope } from "@/lib/hooks/useGrouplessEvent";
 import type { Attachment, Post } from "@theta/api-client";
 import { useT } from "@/lib/i18n/client";
 import common from "@/lib/i18n/messages/common";
@@ -52,10 +54,7 @@ export function CommentEditor({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const mentionRef = useRef<RichTextInputHandle>(null);
-  const files = useAttachments(
-    groupId ? { type: "group", id: groupId } : { type: "avatar" },
-    initialAttachments
-  );
+  const files = useAttachments(useContentUploadScope(groupId), initialAttachments);
 
   const canSave =
     (body.trim().length > 0 || files.hasContent) && !files.isUploading && !saving;
@@ -73,8 +72,8 @@ export function CommentEditor({
       // The edit brought in one of the group's flagged words and is held (OSO-1535).
       if (updated.isHidden && !hidden) showNotice(t.heldAfterEdit);
       onSaved(updated);
-    } catch {
-      setSaveError(t.commentNotSaved);
+    } catch (err) {
+      setSaveError(errorText(err, t.commentNotSaved));
       setSaving(false);
     }
   };
@@ -116,7 +115,7 @@ export function CommentEditor({
           <button
             onClick={handleSave}
             disabled={!canSave}
-            className={`px-2.5 py-1 text-xs font-medium text-white bg-violet-600 ${BUTTON_EDGE} rounded-lg hover:bg-violet-700 disabled:opacity-50 transition-colors`}
+            className={`px-2.5 py-1 text-xs font-medium text-primary-solid-foreground bg-primary-solid ${BUTTON_EDGE} rounded-lg hover:bg-primary-solid-hover disabled:opacity-50 transition-colors`}
           >
             {saving ? t.savingDots : files.isUploading ? t.uploadingDots : tc.save}
           </button>

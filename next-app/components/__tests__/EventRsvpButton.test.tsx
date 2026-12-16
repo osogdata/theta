@@ -310,7 +310,7 @@ describe("EventRsvpButton", () => {
       { wrapper }
     );
     const button = screen.getByRole("button");
-    expect(button.className).toContain("text-havgroen-600");
+    expect(button.className).toContain("text-havgroen-900");
   });
 
   it("applies the red style when status is not going", () => {
@@ -318,7 +318,7 @@ describe("EventRsvpButton", () => {
       <EventRsvpButton eventId={1} currentStatus="not_going" canRsvpGoing />,
       { wrapper }
     );
-    expect(screen.getByRole("button").className).toContain("text-red-700");
+    expect(screen.getByRole("button").className).toContain("text-red-900");
   });
 
   it("applies interested style (amber) when status is interested", () => {

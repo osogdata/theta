@@ -19,6 +19,8 @@ import type { DataContext } from "./context.ts";
 export interface MyInviteLinkRow {
   id: number;
   label: string | null;
+  /** What the person opening the link reads (drizzle/0176). */
+  message: string | null;
   /** What the link recommends NOW, in order — see `app_personal_invite_link_groups`. */
   groups: { id: number; name: string }[];
   createdAt: Date;
@@ -34,6 +36,7 @@ export async function listMyLinks(ctx: DataContext, creatorId: number): Promise<
     .select({
       id: personalInviteLinks.id,
       label: personalInviteLinks.label,
+      message: personalInviteLinks.message,
       // The outer column spelled out, for the reason `findLiveGroupInviteLink`
       // gives: a bare `"id"` binds to the nearest table that has one.
       groups: sql<{ id: number; name: string }[]>`(
@@ -66,6 +69,7 @@ export async function createLink(
   input: {
     createdById: number;
     label: string | null;
+    message: string | null;
     groupIds: number[];
     notifySignups: boolean;
     placeholderHash: string;
@@ -76,6 +80,7 @@ export async function createLink(
     .values({
       createdById: input.createdById,
       label: input.label,
+      message: input.message,
       groupIds: input.groupIds,
       notifySignups: input.notifySignups,
       tokenHash: input.placeholderHash,
@@ -126,20 +131,28 @@ export async function findOwnLiveLink(
   return rows[0] ?? null;
 }
 
+/** What `PATCH /me/invite-links/{id}` may change; a field left out stays as it is. */
+export interface LinkChanges {
+  label?: string | null;
+  message?: string | null;
+  groupIds?: number[];
+  notifySignups?: boolean;
+}
+
 /**
- * Switch whether signups through one of the creator's LIVE links tell them.
- * Null when it is not their live link (the route's 404). Like `revokeLink`,
- * it names the creator itself rather than trusting the policy alone.
+ * Change one of the creator's LIVE links. Null when it is not their live link
+ * (the route's 404). Like `revokeLink`, it names the creator itself rather
+ * than trusting the policy alone.
  */
-export async function setNotifySignups(
+export async function updateLink(
   ctx: DataContext,
   creatorId: number,
   linkId: number,
-  value: boolean,
+  changes: LinkChanges,
 ): Promise<{ id: number } | null> {
   const rows = await ctx.tx
     .update(personalInviteLinks)
-    .set({ notifySignups: value })
+    .set(changes)
     .where(
       and(
         eq(personalInviteLinks.id, linkId),
@@ -165,6 +178,18 @@ export async function revokeLink(ctx: DataContext, creatorId: number, linkId: nu
     )
     .returning({ id: personalInviteLinks.id });
   return rows.length > 0;
+}
+
+/**
+ * The message of the live link a token names, for its holder — through the
+ * definer function (drizzle/0176), which applies every rule that makes a link
+ * dead. Null for none.
+ */
+export async function messageByTokenHash(ctx: DataContext, hash: string): Promise<string | null> {
+  const rows = (await ctx.tx.execute(sql`
+    SELECT app_personal_invite_link_message_by_token_hash(${hash}) AS message
+  `)) as unknown as Array<{ message: string | null }>;
+  return rows[0]?.message ?? null;
 }
 
 /**

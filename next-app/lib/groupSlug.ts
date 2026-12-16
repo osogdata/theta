@@ -3,7 +3,7 @@
  *
  * The sidebars answered this per row with
  * ``pathname.includes(`/grupper/${slug}`)``, which substring-matches: on
- * `/grupper/caisa-os-data` the row for `caisa` matched too and both lit up as
+ * `/grupper/laesekredsen-vesterbro` the row for `laesekredsen` matched too and both lit up as
  * the current group (OSO-553). The first segment after `/grupper/` is the whole
  * answer, so it is taken once and compared for equality.
  *

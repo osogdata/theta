@@ -11,7 +11,7 @@ export default defineMessages({
     theProfile: "profilen",
     profileCardFor: (name: string) => `Profilkort for ${name}`,
     profileCard: "Profilkort",
-    verifiedWithMitId: "Verificeret med MitID",
+    verifiedWithMitId: "Bekræftet person",
     /** `date` is "september 2026". */
     memberSince: (date: string) => `Medlem siden ${date}`,
     groupMemberSince: (date: string) => `Medlem af gruppen siden ${date}`,
@@ -38,7 +38,7 @@ export default defineMessages({
     theProfile: "the profile",
     profileCardFor: (name) => `Profile card for ${name}`,
     profileCard: "Profile card",
-    verifiedWithMitId: "Verified with MitID",
+    verifiedWithMitId: "Confirmed person",
     memberSince: (date) => `Member since ${date}`,
     groupMemberSince: (date) => `Member of the group since ${date}`,
     replyToRequest: "Reply to request",
@@ -63,14 +63,13 @@ export default defineMessages({
     theProfile: "profili",
     profileCardFor: (name) => `Profilip allagartaa: ${name}`,
     profileCard: "Profilip allagartaa",
-    verifiedWithMitId: "MitID-ikkut uppernarsagaq",
+    verifiedWithMitId: "Bekræftet person",
     memberSince: (date) => `Ilaasortaalerpoq ${date}`,
     groupMemberSince: (date) => `Eqimattani ilaasortaalerpoq ${date}`,
     replyToRequest: "Qinnuteqaat akiguk",
     sendMessage: "Nalunaarummik nassiussigit",
 
     nudgeTitle: "Profilit naammassiuk",
-    // Unreviewed Greenlandic (OSO-1339): glossary *eqqaasitsissut* (reminder), *Isertoruk* (hide).
     hideNudge: "Profili pillugu eqqaasitsissut isertoruk",
     nudgeIntro: "Peqatigiinnermi allat ilisarisinnaanerulissavaatsit.",
     gapName: "Atit naggatillu",
@@ -81,8 +80,5 @@ export default defineMessages({
     gapBioHint: "Illit pillutit titarnerit marlussuit.",
     completeProfile: "Profilit immersoruk",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "hideNudge",
-  ],
+  klPending: ["verifiedWithMitId"],
 });

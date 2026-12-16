@@ -10,6 +10,7 @@ import {
   joinNeedsApproval,
   effectiveRole,
   groupCapabilities,
+  canInvite,
 } from "../src/modules/groups/access.ts";
 import { slugify } from "../src/modules/groups/slug.ts";
 
@@ -30,6 +31,7 @@ function access(overrides: Partial<GroupAccessRow> = {}): GroupAccessRow {
     applicationQuestions: [],
     moderationMode: "flag_mode",
     documentsWhoCanUpload: "moderators_only",
+    whoCanInvite: "admins",
     audience: "open",
     depth: 1,
     viewerInParent: false,
@@ -315,5 +317,49 @@ describe("a suspension (OSO-1105)", () => {
     expect(canSuspend(owner, { ...member, role: "moderator" }, 99)).toBe(false);
     expect(canChangeRole(owner, member)).toBe(true);
     expect(canChangeRole(owner, { ...member, suspendedUntil: until })).toBe(false);
+  });
+});
+
+describe("canInvite (drizzle/0177)", () => {
+  const member = { status: "active" as const, role: "member" as const };
+  const moderator = { status: "active" as const, role: "moderator" as const };
+  const admin = { status: "active" as const, role: "admin" as const };
+  const until = new Date(Date.now() + 60_000);
+
+  it("lets every member of a public group invite, whatever the setting says", () => {
+    expect(canInvite(access({ ...member, whoCanInvite: "admins" }))).toBe(true);
+    expect(canInvite(access({ status: null, role: null }))).toBe(false);
+    expect(canInvite(access({ status: "pending", role: "member" }))).toBe(false);
+    expect(canInvite(access({ ...member, suspendedUntil: until }))).toBe(false);
+  });
+
+  it("follows the setting in a private or hidden group", () => {
+    for (const privacyLevel of ["private_group", "secret_group"] as const) {
+      expect(canInvite(access({ privacyLevel, ...member, whoCanInvite: "admins" }))).toBe(false);
+      expect(canInvite(access({ privacyLevel, ...moderator, whoCanInvite: "admins" }))).toBe(false);
+      expect(canInvite(access({ privacyLevel, ...admin, whoCanInvite: "admins" }))).toBe(true);
+
+      expect(canInvite(access({ privacyLevel, ...member, whoCanInvite: "moderators" }))).toBe(false);
+      expect(canInvite(access({ privacyLevel, ...moderator, whoCanInvite: "moderators" }))).toBe(true);
+
+      expect(canInvite(access({ privacyLevel, ...member, whoCanInvite: "members" }))).toBe(true);
+      expect(canInvite(access({ privacyLevel, ...member, whoCanInvite: "members", suspendedUntil: until }))).toBe(false);
+    }
+  });
+
+  it("keeps a members-only sub-group with its admins: its invitation also joins the parents", () => {
+    const sub = { parentId: 1, audience: "members_only" as const, whoCanInvite: "members" as const };
+    expect(canInvite(access({ ...sub, ...member }))).toBe(false);
+    expect(canInvite(access({ ...sub, ...moderator, whoCanInvite: "moderators" }))).toBe(false);
+    expect(canInvite(access({ ...sub, ...admin }))).toBe(true);
+    // An open sub-group follows its own setting.
+    expect(canInvite(access({ ...sub, audience: "open", ...member }))).toBe(true);
+  });
+
+  it("lets a parent group's admin invite, and says so in can.invite", () => {
+    const inherited = access({ privacyLevel: "private_group", parentAdmin: true });
+    expect(canInvite(inherited)).toBe(true);
+    expect(groupCapabilities(inherited, 7).invite).toBe(true);
+    expect(groupCapabilities(access(member), null).invite).toBe(false);
   });
 });

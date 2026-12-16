@@ -15,14 +15,18 @@ import { Avatar } from "./ui/Avatar";
 import { cn } from "./ui/cn";
 import { AffiliationChip } from "./AffiliationChip";
 import { BotBadge } from "./BotBadge";
+import { OrganisationFactsBlock, VouchedByBadges } from "./OrganisationBadge";
 import { VerifiedBadge } from "./MitidBadge";
+import { NameConfirmedPill } from "./NameBadge";
 import { SignInToSee } from "./SignInToSee";
 import { retryUnlessRefused } from "@/lib/hooks/queryRetry";
+import { useHiddenGroup } from "@/lib/hooks/useGrouplessEvent";
 import { PROFILE_COVER_ASPECT_CLASS } from "@/lib/coverAspect";
 import { formatMonthYear } from "@/lib/dates";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/cProfile";
 import type { Locale } from "@/lib/i18n/core";
+import { fromTouch } from "@/lib/touchInput";
 
 /**
  * Where the card goes, and how tall it may be — the third field is not
@@ -77,7 +81,7 @@ const ROLE_BADGES: Record<string, { label: "roleAdmin" | "roleModerator"; classN
   moderator: {
     label: "roleModerator",
     className:
-      "bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800",
+      "bg-warning-muted text-warning-muted-foreground border-amber-200 dark:border-amber-800",
   },
 };
 
@@ -139,7 +143,7 @@ export function computeHoverCardPosition(el: HTMLElement): HoverCardCoords {
  */
 export function ProfileHoverCardPanel({
   userId,
-  categoryId,
+  categoryId: categoryIdProp,
   coords,
   onMouseEnter,
   onMouseLeave,
@@ -167,6 +171,8 @@ export function ProfileHoverCardPanel({
   onMissing?: (userId: number) => void;
 }) {
   const locale = useLocale();
+  // A groupless event's discussion (OSO-1643) or a Nyt post (OSO-2326): a hidden group is nobody's context.
+  const categoryId = useHiddenGroup() ? undefined : categoryIdProp;
   const t = useT(m);
   // Prefixed `["v1", "user", id]` so the profile PAGE's invalidation of that
   // key also refreshes any card open for the same person.
@@ -401,7 +407,11 @@ export function ProfileHoverCardPanel({
                 <span className="truncate">{profile.name}</span>
                 {profile.isBot && <BotBadge />}
               </h3>
-              {(profile.mitIdVerifiedAt || profile.thetaVerifiedAt || roleBadge) && (
+              {/* An organisation: what was checked, under the name it chose itself. */}
+              {profile.organisation && <OrganisationFactsBlock facts={profile.organisation} className="mt-1.5" />}
+              {/* Vouched for by an organisation (drizzle/0217): "Verificeret af". */}
+              <VouchedByBadges vouchedBy={profile.vouchedBy} className="mt-1.5" />
+              {(profile.mitIdVerifiedAt || profile.thetaVerifiedAt || profile.verifiedName || roleBadge) && (
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   {roleBadge && (
                     <span
@@ -410,7 +420,8 @@ export function ProfileHoverCardPanel({
                       {t[roleBadge.label]}
                     </span>
                   )}
-                  <VerifiedBadge person={profile} mitidLabel={t.verifiedWithMitId} />
+                  <VerifiedBadge person={profile} />
+                  <NameConfirmedPill verifiedName={profile.verifiedName} />
                 </div>
               )}
               {affiliation && (
@@ -565,6 +576,8 @@ export function HoverCard<P extends object>({
     // timer is orphaned rather than replaced.
     if (openTimer.current) clearTimeout(openTimer.current);
     if (open) return;
+    // A tap fires mouseenter and focus too; on touch the card stays shut (`touchInput`).
+    if (fromTouch()) return;
     openTimer.current = setTimeout(() => {
       position();
       setOpen(true);

@@ -77,6 +77,8 @@ export interface VisiblePost {
   eventId: number | null;
   /** `null` on a root post. */
   parentId: number | null;
+  /** OSO-2326: a "Nyheder fra Theta" post or a comment under one. */
+  inThetaNews: boolean;
 }
 
 /**
@@ -100,6 +102,7 @@ function visiblePost(ctx: DataContext, postIdColumn: PgColumn | SQL): SQL {
         sql`p.container_type`,
         sql`p.container_id`,
         ctx.viewer.id,
+        sql`p.id`,
       )}
   )`;
 }
@@ -118,6 +121,7 @@ export async function findVisiblePost(
       authorId: posts.authorId,
       eventId: posts.eventId,
       parentId: posts.parentId,
+      inThetaNews: sql<boolean>`COALESCE(${posts.groupId} = (SELECT app_theta_news_group_id()), false)`,
     })
     .from(posts)
     .where(
@@ -172,6 +176,7 @@ export async function findVisiblePost(
           posts.containerType,
           posts.containerId,
           ctx.viewer.id,
+          posts.id,
         ),
       ),
     )
@@ -188,6 +193,7 @@ export interface ReactionRow {
   name: string | null;
   /** For the v1 `Reactor`'s avatar object; the legacy sheet did not show one. */
   avatarUploadId: number | null;
+  nameVerified: boolean;
   postId: number;
   emoji: string;
   customEmojiUrl: string | null;
@@ -245,6 +251,7 @@ export async function listReactionsPage(
       userId: reactions.userId,
       name: users.name,
       avatarUploadId: users.avatarUploadId,
+      nameVerified: users.nameVerified,
       postId: reactions.postId,
       emoji: reactions.emoji,
       customEmojiUrl: reactions.customEmojiUrl,
@@ -347,14 +354,19 @@ const NOTIFICATION_REACTION_EMOJIS = 3;
  *
  * One statement for a whole page of the bell, which is polled; a post holds at
  * most `MAX_DISTINCT_REACTIONS` emojis, so the cap is applied on the way out.
+ *
+ * THE CALLER HAS CHECKED THE POSTS: `readablePostIds` are those whose
+ * `subjectPost.reactionsReadable` is true (`notificationMemberActorsByIds`),
+ * which is `visiblePost`'s rule. Asking it again here would read `posts` a
+ * second time beside the RLS policy on `reactions`, which still applies.
  */
 export async function reactionEmojisByPost(
   ctx: DataContext,
-  postIds: readonly number[],
+  readablePostIds: readonly number[],
 ): Promise<Map<number, { emoji: string; url: string | null }[]>> {
   const out = new Map<number, { emoji: string; url: string | null }[]>();
   const viewerId = ctx.viewer.id;
-  const unique = [...new Set(postIds)];
+  const unique = [...new Set(readablePostIds)];
   if (viewerId == null || unique.length === 0) return out;
 
   const rows = await ctx.tx
@@ -368,7 +380,6 @@ export async function reactionEmojisByPost(
       and(
         inArray(reactions.postId, unique),
         ne(reactions.userId, viewerId),
-        visiblePost(ctx, reactions.postId),
       ),
     )
     .groupBy(reactions.postId, reactions.emoji)
@@ -490,6 +501,7 @@ export interface CustomEmojiRow {
   createdById: number | null;
   createdByName: string | null;
   createdByAvatarUploadId: number | null;
+  createdByNameVerified: boolean | null;
   createdAt: Date;
 }
 
@@ -500,6 +512,7 @@ const emojiColumns = {
   createdById: customEmojis.createdById,
   createdByName: users.name,
   createdByAvatarUploadId: users.avatarUploadId,
+  createdByNameVerified: users.nameVerified,
   createdAt: customEmojis.createdAt,
 };
 

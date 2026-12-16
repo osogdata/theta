@@ -5,6 +5,7 @@ import { chargeAuthAttempt } from "../../auth/rate-limit.ts";
 import { hashToken } from "../../auth/tokens.ts";
 import { isKnownKeyId } from "../../crypto/keys.ts";
 import { authRepo, groupsRepo, identityVerificationRepo, usersRepo, type DataContext } from "../../data/index.ts";
+import type { GroupAccessRow } from "../../data/groups.ts";
 import {
   AUTHENTICATED,
   defineRoute,
@@ -25,7 +26,8 @@ import {
   placeholderInviteLinkHash,
   shortInviteToken,
 } from "../../modules/auth/tokens.ts";
-import { canAdminister } from "../../modules/groups/access.ts";
+import { canAdminister, canInvite } from "../../modules/groups/access.ts";
+import { refuseOutsideVouchScope } from "../../modules/organisations/vouch-scope.ts";
 import { refuseReviewAccount } from "../../modules/users/review-account.ts";
 import { isHeldBack } from "../../modules/verification/policy.ts";
 import { groupMentions, groupSummary, renderDescription } from "../../modules/groups/serialize.ts";
@@ -54,12 +56,14 @@ import sharedMessages from "../../messages/shared.ts";
  * THE OPEN INVITATION LINK — OSO-409
  *
  * `invites.ts` is one address, one use, sent by us. This is the other shape:
- * ONE URL per group that an admin posts wherever people are — a Facebook
+ * ONE URL per group that an admin posts wherever people are — a social media
  * group, a newsletter, a poster — that anybody holding may follow to create an
  * account and land inside the group.
  *
  * Everything below follows from ONE difference: an emailed invitation PROVES
- * an address (we sent it there), and an open link proves nothing at all.
+ * an address (we sent it there), and an open link proves nothing at all. (Nor
+ * does an email invitation's link copied by its admin, which signs up the way
+ * an open link does: OSO-2228, `POST /registrations`.)
  *
  * 1. Signup through a link cannot sign you in. `POST /registrations` creates
  * the account ACTIVE and starts a session, and says why: "the only way to reach
@@ -129,7 +133,8 @@ export async function inviteLinkRoutes(app: FastifyInstance): Promise<void> {
     response: { data: GroupInviteLinkSchema.nullable() },
     handler: async (request) => {
       const { access } = requireGroupScope(request);
-      if (!canAdminister(access)) throw new Problem("notFound");
+      // Whoever may invite sees the live link (drizzle/0177), to copy it.
+      if (!canInvite(access)) throw new Problem("notFound");
 
       const link = await request.data(async (ctx) => {
         const row = await authRepo.findLiveGroupInviteLink(ctx, access.groupId);
@@ -160,9 +165,9 @@ export async function inviteLinkRoutes(app: FastifyInstance): Promise<void> {
       const user = request.optionalUser();
       if (!user) throw new Problem("unauthenticated");
       const { access } = requireGroupScope(request);
-      if (!canAdminister(access)) {
+      if (!canInvite(access)) {
         throw new Problem("forbidden", {
-          message: t(groupMessages).onlyAdminsInviteLink,
+          message: t(groupMessages).noRightToInvite,
         });
       }
 
@@ -224,7 +229,7 @@ export async function inviteLinkRoutes(app: FastifyInstance): Promise<void> {
     response: { data: InviteLinkSchema },
     handler: async (request) => {
       const url = await request.data(async (ctx) => {
-        const link = await requireAdministrableLink(ctx, request.params.id);
+        const link = await requireLink(ctx, request.params.id, canInvite);
         return { url: groupInviteLinkUrl(await liveLinkToken(ctx, link)) };
       });
       return ok(url);
@@ -250,7 +255,7 @@ export async function inviteLinkRoutes(app: FastifyInstance): Promise<void> {
       if (!user) throw new Problem("unauthenticated");
 
       await request.data(async (ctx) => {
-        const link = await requireAdministrableLink(ctx, request.params.id);
+        const link = await requireLink(ctx, request.params.id, canAdminister);
         const revoked = await authRepo.revokeGroupInviteLink(ctx, link.id, user.id);
         if (!revoked) throw new Problem("notFound");
       });
@@ -338,6 +343,8 @@ export async function inviteLinkRoutes(app: FastifyInstance): Promise<void> {
     method: "POST",
     url: "/invite-links/token/:token/join",
     unverified: "allowed",
+    // The link's group decides, below (drizzle/0217).
+    vouched: "handler",
     visibility: AUTHENTICATED,
     summary: "Bliv medlem via invitationslinket.",
     description:
@@ -362,6 +369,11 @@ export async function inviteLinkRoutes(app: FastifyInstance): Promise<void> {
        * path, which answers them as it does.
        */
       const held = await request.data(async (ctx) => {
+        // An account an organisation vouches for joins only the groups it runs (drizzle/0217).
+        if (request.authVerification === "organisation") {
+          const target = await authRepo.findGroupInviteLinkByTokenHash(ctx, tokenHash);
+          if (target) await refuseOutsideVouchScope(request, ctx, "group", [target.groupId]);
+        }
         if (!(await isHeldBack(ctx, viewer.id))) return false;
         const target = await authRepo.findGroupInviteLinkByTokenHash(ctx, tokenHash);
         if (!target) return false;
@@ -685,18 +697,20 @@ async function serialize(
 }
 
 /**
- * The link, if the viewer administers ITS group — otherwise the `404` that a
- * link they may not administer deserves. A REVOKED link is `404` too: there is
- * nothing left to do to it, and its id is as walkable as a live one's.
+ * The link, if `may` admits the viewer in ITS group — otherwise the `404` that
+ * a link they may not touch deserves. Copying asks `canInvite` (drizzle/0177),
+ * deleting `canAdminister`. A REVOKED link is `404` too: there is nothing left
+ * to do to it, and its id is as walkable as a live one's.
  */
-async function requireAdministrableLink(
+async function requireLink(
   ctx: Parameters<typeof authRepo.findGroupInviteLinkById>[0],
   linkId: number,
+  may: (access: GroupAccessRow) => boolean,
 ): Promise<{ id: number; groupId: number; tokenKeyId: string }> {
   const link = await authRepo.findGroupInviteLinkById(ctx, linkId);
   if (!link || link.revokedAt != null) throw new Problem("notFound");
   const access = await groupsRepo.loadGroupAccess(ctx, link.groupId);
-  if (!access || !canAdminister(access)) throw new Problem("notFound");
+  if (!access || !may(access)) throw new Problem("notFound");
   return { id: link.id, groupId: link.groupId, tokenKeyId: link.tokenKeyId };
 }
 

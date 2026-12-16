@@ -4,6 +4,7 @@
   "windowConfirmMax": 0,
   "rawInputMax": 0,
   "createPortalAllowlist": [
+    "components/BodyPortal.tsx",
     "components/EmojiSuggestionDropdown.tsx",
     "components/HiddenChip.tsx",
     "components/ImageLightbox.tsx",
@@ -12,12 +13,14 @@
     "components/PostEditor.tsx",
     "components/PostHtml.tsx",
     "components/ProfileHoverCard.tsx",
-    "components/ui/Drawer.tsx",
     "components/perler/PerlerDialog.tsx",
-    "components/BodyPortal.tsx"
+    "components/ui/Dialog.tsx",
+    "components/ui/Drawer.tsx",
+    "components/ui/Tooltip.tsx"
   ],
   "rawFetchAllowlist": [
-    "components/AudioPlayer.tsx"
+    "components/AudioPlayer.tsx",
+    "experiments/calls/tones.ts"
   ],
   "legacySurfaceAllowlist": [],
   "i18nIgnoreFiles": [
@@ -25,10 +28,13 @@
     "app/login/backdropGroups.ts",
     "lib/changelogCategories.ts",
     "app/privatlivspolitik/page.tsx",
+    "app/privatlivspolitik/PolicyEn.tsx",
     "app/boernesikkerhed/page.tsx",
+    "app/vilkaar-for-brug/page.tsx",
     "app/tilgaengelighed/page.tsx",
     "app/tilgaengelighed/FeedbackDoor.tsx",
     "app/tilgaengelighed/wcagStatus.ts",
+    "app/tilgaengelighed/wcagStatusEn.ts",
     "experiments/messenger-import/lib/facebook.ts"
   ],
   "i18nLiteralMax": 0

@@ -11,7 +11,7 @@ import { describe } from "../post/LinkPreviewCard";
 import type { Attachment, Block, Inline, UserSummary } from "../post/types";
 import { Text } from "../ui/Text";
 import { Emoji } from "../post/Emoji";
-import { useGroupEmojis, useMentionCandidates } from "./hooks";
+import { useGroupEmojis, useMentionCandidates, type MentionSource } from "./hooks";
 import { mentionAllRank, mentionQuery, pickMention, trimMention, type Mention } from "./mentions";
 import { useLocale, useT } from "../i18n";
 import messages from "../i18n/messages/comments";
@@ -34,7 +34,7 @@ type Named = UserSummary & { name: string };
  * a pick puts `@Name ` in its place. `allowAll` offers `@alle` too, ranked as
  * the web ranks it (`mentionAllRank`) — the comment box never does.
  */
-export function MentionSuggestions({ groupId, text, caret, mentions, allowAll = false, t, onPick }: { groupId: number; text: string; caret: number; mentions: Mention[]; allowAll?: boolean; t: Theme; onPick: (next: { text: string; caret: number; mentions: Mention[] }) => void }) {
+export function MentionSuggestions({ groupId, text, caret, mentions, allowAll = false, t, onPick }: { groupId: MentionSource; text: string; caret: number; mentions: Mention[]; allowAll?: boolean; t: Theme; onPick: (next: { text: string; caret: number; mentions: Mention[] }) => void }) {
   const query = mentionQuery(text, caret);
   return <MentionList groupId={groupId} query={query?.query ?? null} allowAll={allowAll} t={t} onChoose={(m) => onPick(pickMention(text, query!, caret, mentions, m))} />;
 }
@@ -44,7 +44,7 @@ export function MentionSuggestions({ groupId, text, caret, mentions, allowAll = 
  * (src/compose/RichField.tsx) has its own query from the editor, and puts the
  * chosen person in itself.
  */
-export function MentionList({ groupId, query, allowAll = false, t, onChoose }: { groupId: number; query: string | null; allowAll?: boolean; t: Theme; onChoose: (m: Mention) => void }) {
+export function MentionList({ groupId, query, allowAll = false, t, onChoose }: { groupId: MentionSource; query: string | null; allowAll?: boolean; t: Theme; onChoose: (m: Mention) => void }) {
   const tm = useT(messages);
   const people = (useMentionCandidates(groupId, query).data ?? []).filter((u): u is Named => !!u.name).slice(0, 5);
   if (query === null) return null;
@@ -91,7 +91,11 @@ export function ComposerLinkPreview({ url, t, onDismiss }: { url: string; t: The
   const image = live(mediaUrl(d.image));
   return (
     <View style={[styles.preview, { borderColor: t.border }]}>
-      {image && <Image source={{ uri: image }} style={[styles.previewImage, { backgroundColor: t.surface }]} contentFit="cover" onError={() => fail(image)} />}
+      {image && (
+        <View style={[styles.previewImage, { backgroundColor: t.surface }]}>
+          <Image accessibilityIgnoresInvertColors source={{ uri: image }} style={StyleSheet.absoluteFill} contentFit="cover" onError={() => fail(image)} />
+        </View>
+      )}
       {d.user && <Avatar user={d.user} size={44} />}
       <View style={{ flex: 1 }}>
         <Text style={{ color: t.text, fontWeight: "600" }} numberOfLines={1}>
@@ -194,7 +198,7 @@ const styles = StyleSheet.create({
   mention: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, minHeight: 44 },
   everyone: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   preview: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, padding: 6, marginBottom: 8 },
-  previewImage: { width: 44, height: 44, borderRadius: 8 },
+  previewImage: { width: 44, height: 44, borderRadius: 8, overflow: "hidden" },
   emojis: { gap: 12, paddingHorizontal: 6, paddingBottom: 8 },
   emoji: { flexDirection: "row", alignItems: "center", gap: 4 },
   icon: { width: 38, height: 38, alignItems: "center", justifyContent: "center" },

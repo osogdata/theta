@@ -38,7 +38,7 @@ const SETTINGS_PATH = "/indstillinger/notifikationer";
 /**
  * The Notifikationer tab's root (OSO-803): the web's /notifikationer, native.
  * One row per (collapsed) notification — faces, the server's sentence, time
- * and quote, an unread tint and dot — in Facebook's "I dag" / "Tidligere"
+ * and quote, an unread tint and dot — in "I dag" / "Tidligere"
  * sections. A tap marks the row read and opens its `href` through the route
  * table: posts, groups and event discussions natively, the rest as web pages
  * pushed on this tab. Swipe right toggles read/unread, as in the DM inbox.
@@ -295,7 +295,8 @@ const NotificationRow = memo(function NotificationRow({ n, t, now, onOpen, onMar
             <Faces n={n} t={t} />
             <View style={styles.rowText}>
               {/* The name bold, the rest regular, read or not (OSO-968): unread is the ground, the dot and the time. */}
-              <Text numberOfLines={4} style={[styles.sentence, { color: t.text, fontWeight: "400" }]}>
+              {/* A closed report may carry Theta's reply, which is read here and nowhere else: shown whole. */}
+              <Text numberOfLines={n.notificationType === "content_report_resolved" || n.notificationType === "group_report_resolved" ? undefined : 4} style={[styles.sentence, { color: t.text, fontWeight: "400" }]}>
                 {actorRuns(n).map((r, i) =>
                   r.bold ? (
                     <Text key={i} style={{ fontWeight: "600" }}>
@@ -307,7 +308,7 @@ const NotificationRow = memo(function NotificationRow({ n, t, now, onOpen, onMar
                 )}
               </Text>
               <View style={styles.meta}>
-                <Text style={[styles.time, { color: unread ? t.primary : t.muted, fontWeight: unread ? "600" : "400" }]}>{timeAgo(n.createdAt, locale, now)}</Text>
+                <Text style={[styles.time, { color: unread ? (t.contrast ? t.text : t.primary) : t.muted, fontWeight: unread ? "600" : "400" }]}>{timeAgo(n.createdAt, locale, now)}</Text>
                 {!!n.excerpt && (
                   <Text numberOfLines={1} style={[styles.excerpt, { color: t.muted }]}>
                     “{n.excerpt}”

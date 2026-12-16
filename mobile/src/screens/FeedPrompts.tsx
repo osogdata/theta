@@ -1,15 +1,20 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Image } from "expo-image";
+import * as Application from "expo-application";
+import * as Updates from "expo-updates";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 
 import { isLetterAvatarUrl } from "../../../next-app/lib/avatar";
+import { APK_URL, APP_STORE_URL, PLAY_STORE_URL } from "../../../next-app/lib/getTheApp";
 import { welcomedByPosts } from "../../../next-app/lib/welcomePosts";
+import ThetaNotify from "../../modules/theta-notify";
+import { updateDue, updateStores, type UpdateDismissal, type UpdateStore } from "../appUpdate";
 import { readStored, writeStored } from "../cache";
 import { FEED_PROMPTS_KEY as KEY } from "../cachePolicy";
 import { useApi } from "../dm/hooks";
 import type { Theme } from "../ui/theme";
 import { Button } from "../ui/Button";
+import { TextButton } from "../ui/TextButton";
 import type { UserProfile } from "../dm/types";
 import { useShell } from "../shell/Shell";
 import { isVerified, MitidAsk, ProfileCard, staleOnReturn } from "./ProfileCards";
@@ -18,8 +23,6 @@ import { useT } from "../i18n";
 import m from "../i18n/messages/feedPrompts";
 import { CARD_INSET, GUTTER } from "../ui/layout";
 import { Ionicons } from "../ui/icons";
-
-const mitidLogo = require("../../assets/mitid-logo.png");
 
 /**
  * WHAT THE WEB'S FEED ASKS OF A MEMBER, ASKED HERE TOO (OSO-827): "Gør din
@@ -147,38 +150,6 @@ export function useFeedPrompts(focused: boolean, feedEmpty: boolean | undefined)
   };
 }
 
-/**
- * MitID's own button (next-app/components/MitidButton.tsx): #0060e6, white, 4px corners, 48 high.
- * It runs MitID in the system's auth session (src/settings/mitid.ts, OSO-846). `onStart`: just
- * before it does (the verification sheet gets out of the way).
- */
-export function MitidStartButton({ onStart }: { onStart?: () => void }) {
-  const tm = useT(m);
-  const { mitid } = useShell();
-  return (
-    <Pressable
-      onPress={() => {
-        onStart?.();
-        void mitid.start();
-      }}
-      disabled={mitid.busy}
-      style={({ pressed }) => [styles.mitid, { opacity: pressed || mitid.busy ? 0.85 : 1 }]}
-      accessibilityRole="button"
-      accessibilityLabel={tm.mitidA11y}
-      accessibilityState={{ busy: mitid.busy, disabled: mitid.busy }}
-    >
-      {/* Busy: the logo and words stay, unseen, under the spinner, so a wrapped label keeps the button's height. */}
-      <Image source={mitidLogo} style={[styles.mitidLogo, mitid.busy && styles.mitidHidden]} contentFit="contain" tintColor="#ffffff" />
-      <Text style={[styles.mitidLabel, mitid.busy && styles.mitidHidden]}>{tm.mitidButton}</Text>
-      {mitid.busy && (
-        <View style={styles.mitidSpinner}>
-          <ActivityIndicator color="#ffffff" />
-        </View>
-      )}
-    </Pressable>
-  );
-}
-
 export function ProfileNudge({ t, profile, verified, onDismiss }: { t: Theme; profile: UserProfile; verified: boolean; onDismiss: () => void }) {
   const tm = useT(m);
   return (
@@ -243,6 +214,57 @@ export function WelcomeCard({ t, onDismiss }: { t: Theme; onDismiss: () => void 
   );
 }
 
+/** The × on the update card, for every member on this phone (src/appUpdate.ts). */
+const UPDATE_DISMISSED = "app-update-dismissed";
+const STORE_URL: Record<UpdateStore, string> = { appStore: APP_STORE_URL, googlePlay: PLAY_STORE_URL, apk: APK_URL };
+/** Who installed the app: a PackageManager call, so asked once per process, not on every render of the feed. */
+let installer: { name: string | null | undefined } | null = null;
+const installerPackage = () => (installer ??= { name: ThetaNotify?.installerPackage?.() }).name;
+
+/**
+ * "Der er en ny version af Theta" (OSO-1682): the newest version in this
+ * platform's store is `/meta`'s `latestApp`, and this phone runs an older one.
+ * Only in the store builds (the production channel, the APK's too), not in a
+ * dev or preview build. Null when the card is not due.
+ */
+export function useAppUpdate(): { stores: UpdateStore[]; dismiss: () => void } | null {
+  const api = useApi();
+  const os = Platform.OS === "ios" || Platform.OS === "android" ? Platform.OS : null;
+  const asks = !!os && Updates.channel === "production";
+  // Under the prompts' key, so the cold-start snapshot keeps it and the card does not push the cached feed down,
+  // and read again when the feed comes back in front once it is ten minutes old (`useFeedPrompts`), so a
+  // warm process sees a version set after it started. A server from before `latestApp` has none: no card.
+  const latestApp = useQuery({ queryKey: [KEY, "latestApp"], queryFn: () => api.latestApp(), enabled: asks, staleTime: 10 * 60_000 });
+  const [dismissed, setDismissed] = useState(() => readStored<UpdateDismissal>(UPDATE_DISMISSED));
+  const latest = os ? latestApp.data?.[os] : null;
+  if (!os || !asks || !latest || !updateDue(Application.nativeApplicationVersion, latest, dismissed, Date.now())) return null;
+  return {
+    stores: updateStores(os, installerPackage()),
+    dismiss: () => {
+      const next = { version: latest, at: Date.now() };
+      writeStored(UPDATE_DISMISSED, next);
+      setDismissed(next);
+    },
+  };
+}
+
+export function UpdateCard({ t, stores, onDismiss }: { t: Theme; stores: UpdateStore[]; onDismiss: () => void }) {
+  const tm = useT(m);
+  const label: Record<UpdateStore, string> = { appStore: tm.updateAppStore, googlePlay: tm.updateGooglePlay, apk: tm.updateApk };
+  const open = (store: UpdateStore) => void Linking.openURL(STORE_URL[store]).catch(() => {});
+  const [main, other] = stores;
+  return (
+    <View style={[styles.card, { backgroundColor: t.card, borderColor: t.feedEdge }]}>
+      <View style={styles.row}>
+        <Text accessibilityRole="header" style={[styles.grow, styles.cardTitle, { color: t.text }]}>{tm.updateTitle}</Text>
+        <Close color={t.muted} label={tm.hideUpdate} onPress={onDismiss} />
+      </View>
+      <Button label={label[main]} onPress={() => open(main)} variant="outline" size="small" style={styles.button} />
+      {other === "apk" && <TextButton label={tm.updateApkLink} onPress={() => open(other)} style={styles.button} hitSlop={12} role="link" />}
+    </View>
+  );
+}
+
 function Close({ color, label, onPress }: { color: string; label: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} hitSlop={10} style={styles.close} accessibilityRole="button" accessibilityLabel={label}>
@@ -258,13 +280,6 @@ const styles = StyleSheet.create({
   small: { fontSize: 12, marginTop: 2 },
   body: { fontSize: 14, marginTop: 2 },
   close: { width: 32, height: 32, alignItems: "center", justifyContent: "center", marginTop: -6, marginRight: -6 },
-  // At least 48 high, not exactly; when the word and the logo do not fit side by side, the word goes under the logo (OSO-1339).
-  mitid: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", alignContent: "center", justifyContent: "center", columnGap: 10, rowGap: 4, minHeight: 48, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 4, backgroundColor: "#0060e6" },
-  // The logo's own proportions (606×159).
-  mitidLogo: { height: 24, width: (24 * 606) / 159 },
-  mitidLabel: { flexShrink: 1, color: "#ffffff", fontSize: 15, fontWeight: "500", textAlign: "center" },
-  mitidHidden: { opacity: 0 },
-  mitidSpinner: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center" },
   // The post cards' shape (PostCard's `inset`), so the feed's one-card slot sits in line with them.
   boxes: { gap: 4 },
   card: { paddingVertical: 16, paddingHorizontal: GUTTER, marginHorizontal: CARD_INSET, marginTop: 8, gap: 16, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },

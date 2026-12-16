@@ -1,5 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
+import { events } from "./schema/events.ts";
 
 /**
  * THE VISIBILITY RULE — written once, here, and nowhere else.
@@ -13,6 +14,10 @@ import type { PgColumn } from "drizzle-orm/pg-core";
  * with ONE exception, opened by address only: a top-level post its author
  * made public (OSO-931, `publicPost` below) may be read at its own address by
  * anyone — never listed, and never its comments.
+ *
+ * And one group whose content is nobody's by membership: "Nyheder fra Theta"
+ * (OSO-2326, `thetaNewsReadable` below), readable by anyone once published
+ * and by site admins before.
  *
  * A viewer may OPEN A GROUP'S PAGE — its row in `groups`, i.e. its name,
  * description, member count, application questions and "request to join"
@@ -165,9 +170,7 @@ export function groupExists(
            WHERE xem.user_id = ${viewerId}
              AND xem.group_id IN (g.id, g.parent_id)
              AND xem.is_content_visible)
-        OR EXISTS (
-          SELECT 1 FROM users su
-           WHERE su.id = ${viewerId} AND (su.admin OR su.moderator) AND su.deleted_at IS NULL)`;
+        OR (${viewerId}::bigint = app_current_user_id() AND app_is_staff())`;
   return sql`EXISTS (
     SELECT 1 FROM groups g
     WHERE g.id = ${groupIdColumn}
@@ -302,6 +305,35 @@ export function conversationVisible(
 }
 
 /**
+ * TRUE when the viewer may PREVIEW the conversation: it is a group's own chat,
+ * the group is not soft-deleted, and the viewer is an ACTIVE member of it
+ * (drizzle/0193). The TS twin of `app_can_preview_group_chat`, which the
+ * `*_group_chat_preview` SELECT policies use; spelled out here with the
+ * viewer bound, like every predicate in this file, rather than leaning on
+ * `app_current_user_id()`.
+ *
+ * NOT `conversationReadable`'s alternative everywhere. A preview READS — the
+ * conversation, its seats, its thread — and writes nothing; every write path
+ * keeps asking for a seat. Never `can.readContent` either: a public group's
+ * posts are open to outsiders, its chat is not.
+ */
+export function conversationPreviewable(
+  conversationIdColumn: PgColumn | SQL,
+  viewerId: ViewerId,
+): SQL {
+  if (viewerId == null) return sql`false`;
+
+  return sql`EXISTS (
+    SELECT 1 FROM conversations pvc
+      JOIN groups pvg ON pvg.id = pvc.group_id AND pvg.deleted_at IS NULL
+      JOIN memberships pvm ON pvm.group_id = pvc.group_id
+    WHERE pvc.id = ${conversationIdColumn}
+      AND pvm.user_id = ${viewerId}
+      AND pvm.status = 'active'
+  )`;
+}
+
+/**
  * TRUE when the viewer may READ a conversation — `conversationVisible` AND
  * still seated.
  *
@@ -432,30 +464,161 @@ export function eventListed(
   eventIdColumn: PgColumn | SQL,
   isPrivateColumn: PgColumn | SQL,
   viewerId: ViewerId,
+  row?: EventRowColumns,
 ): SQL {
-  const throughAnyGroup = sql`EXISTS (
-    SELECT 1 FROM event_groups eg
-    WHERE eg.event_id = ${eventIdColumn}
-      AND ${groupVisible(sql`eg.group_id`, viewerId)}
-  )`;
+  // BOTH GROUP ARMS ARE DEFINER PROBES of the one event (2026-12-07). Read
+  // inline, `event_groups` runs its RLS policy (`app_can_see_event OR
+  // app_event_is_public`) on every row of the table once the planner hashes
+  // the arm: 450 ms of a 2.2 s list on the launch evening.
+  // `app_user_sees_event_groups` (drizzle/0184) is `groupVisible`, or with
+  // `true` `effectiveMembership`, over the event's groups, for the viewer
+  // PASSED IN: not always the session's (`publiclyVisibleEvents` asks for a
+  // stranger inside a signed-in session; jobs pass a recipient). For a row
+  // it finds, the policy's own group arm admits it, so no answer changes.
+  const throughAnyGroup = sql`app_user_sees_event_groups(${eventIdColumn}, ${viewerId}::bigint, false)`;
 
   if (viewerId == null) {
     return sql`(NOT ${isPrivateColumn} AND ${throughAnyGroup})`;
   }
 
-  const throughMembership = sql`EXISTS (
-    SELECT 1 FROM event_groups eg
-    WHERE eg.event_id = ${eventIdColumn}
-      AND ${effectiveMembership(sql`eg.group_id`, viewerId)}
-  )`;
+  const throughMembership = sql`app_user_sees_event_groups(${eventIdColumn}, ${viewerId}::bigint, true)`;
 
+  // OSO-1643: a GROUPLESS event has no groups, so its group arms are false;
+  // its inside is its organizers' and its attendees' (`eventAttendee`, which
+  // reads the public arm a groupless event always holds). An invitation opens
+  // nothing until the person answers (D6). RLS twin: `app_can_see_event`
+  // (drizzle/0178), which branches the same way.
   return sql`(
     CASE WHEN ${isPrivateColumn}
       THEN ${throughMembership}
-      ELSE (${throughAnyGroup} OR ${eventAttendee(eventIdColumn, viewerId)})
+      ELSE (${throughAnyGroup} OR ${eventAttendee(eventIdColumn, viewerId, row)})
     END
-    OR ${eventInvited(eventIdColumn, viewerId)}
+    OR (${eventInvited(eventIdColumn, viewerId, row)} AND NOT ${grouplessEvent(eventIdColumn, row)})
+    OR ${grouplessOrganizer(eventIdColumn, viewerId, row)}
   )`;
+}
+
+/**
+ * THE EVENT ROW A PREDICATE IS ABOUT, when the caller already has it.
+ *
+ * Without it the event helpers re-read the event by id — `EXISTS (SELECT 1
+ * FROM events evg WHERE evg.id = … AND evg.groupless)` and friends — and every
+ * such read of `events` runs the `events_all` RLS policy again, whose
+ * `app_event_visible` is a SECURITY DEFINER function the planner cannot
+ * inline. OSO-1643 added enough of those self-reads that `eventViewerFactsFor`
+ * and the "Alle" list cost seconds per page (2026-12-07). Reading the
+ * columns off the row in hand is the same answer: the outer row was itself
+ * read under the same policy in the same session, so the re-read finds it.
+ *
+ * Every column MUST belong to the same row as the event id passed beside it.
+ * Leave it out where there is only an id (a post's `container_id`).
+ */
+export interface EventRowColumns {
+  isPublic: PgColumn | SQL;
+  isPrivate: PgColumn | SQL;
+  groupless: PgColumn | SQL;
+  listed: PgColumn | SQL;
+  inviteOnly: PgColumn | SQL;
+  authorId: PgColumn | SQL;
+}
+
+/** The aliases `eventRowSql` accepts — see `SqlAlias` for why a union. */
+export type EventSqlAlias =
+  | "evt" | "e" | "s" | "ema" | "sse" | "gae" | "lre" | "evp" | "sce" | "mve" | "pcv";
+
+/** `EventRowColumns` for the drizzle `events` table, unaliased. */
+export const EVENT_ROW: EventRowColumns = {
+  isPublic: events.isPublic,
+  isPrivate: events.isPrivate,
+  groupless: events.groupless,
+  listed: events.listed,
+  inviteOnly: events.inviteOnly,
+  authorId: events.authorId,
+};
+
+/** `EventRowColumns` for a string-aliased `events` row in a raw `sql` query. */
+export function eventRowSql(alias: EventSqlAlias): EventRowColumns {
+  // nosemgrep: theta-drizzle-sql-raw-dynamic -- `alias` is an EventSqlAlias, a union of string literals, so tsc refuses any other text
+  const t = sql.raw(alias);
+  return {
+    isPublic: sql`${t}.is_public`,
+    isPrivate: sql`${t}.is_private`,
+    groupless: sql`${t}.groupless`,
+    listed: sql`${t}.listed`,
+    inviteOnly: sql`${t}.invite_only`,
+    authorId: sql`${t}.author_id`,
+  };
+}
+
+/**
+ * OSO-1643: TRUE when the event may be HANDED OUT in a listing — "Alle", the
+ * map, search, a group's tab, "Mine begivenheder". `eventListed`, plus the
+ * one arm a listing has that the inside does not: a groupless event its
+ * organizer put on Theta ("Vis på Theta", `events.listed`) is listed to
+ * everybody but a person they removed — while its discussion and attendees
+ * stay `eventListed`'s. `listed` implies `groupless` (a CHECK), so a group
+ * event's listing is exactly `eventListed`.
+ */
+export function eventFindable(
+  eventIdColumn: PgColumn | SQL,
+  isPrivateColumn: PgColumn | SQL,
+  viewerId: ViewerId,
+  row?: EventRowColumns,
+): SQL {
+  const shown = row
+    ? sql`${row.listed}`
+    : sql`EXISTS (SELECT 1 FROM events evf WHERE evf.id = ${eventIdColumn} AND evf.listed)`;
+  const onTheta =
+    viewerId == null ? shown : sql`(${shown} AND NOT ${removedFromEvent(eventIdColumn, viewerId)})`;
+  return sql`(${eventListed(eventIdColumn, isPrivateColumn, viewerId, row)} OR ${onTheta})`;
+}
+
+/** OSO-1643: the event has no groups (`events.groupless`). Self-contained, viewer-free. */
+export function grouplessEvent(eventIdColumn: PgColumn | SQL, row?: EventRowColumns): SQL {
+  if (row) return sql`${row.groupless}`;
+  return sql`EXISTS (SELECT 1 FROM events evg WHERE evg.id = ${eventIdColumn} AND evg.groupless)`;
+}
+
+/**
+ * OSO-1643: the viewer ORGANIZES this groupless event — its author, or a
+ * co-organizer (`event_editors`) the organizers have not removed. They read
+ * and write its discussion and moderate it (D6, D7). False for a group
+ * event, whose organizers are its groups' business. The SQL twins are the
+ * author and editor arms of `app_can_see_event` and `app_event_editor_ids`.
+ */
+export function grouplessOrganizer(
+  eventIdColumn: PgColumn | SQL,
+  viewerId: ViewerId,
+  row?: EventRowColumns,
+): SQL {
+  if (viewerId == null) return sql`false`;
+  if (row) {
+    // COALESCE: a NULL author (deleted account) must read false, as the
+    // EXISTS form does, not NULL.
+    return sql`COALESCE(${row.groupless}
+       AND (${row.authorId} = ${viewerId}
+            OR (EXISTS (SELECT 1 FROM event_editors evoe
+                         WHERE evoe.event_id = ${eventIdColumn} AND evoe.user_id = ${viewerId})
+                AND NOT ${removedFromEvent(eventIdColumn, viewerId)})), false)`;
+  }
+  return sql`EXISTS (
+    SELECT 1 FROM events evo
+     WHERE evo.id = ${eventIdColumn}
+       AND evo.groupless
+       AND (evo.author_id = ${viewerId}
+            OR (EXISTS (SELECT 1 FROM event_editors evoe
+                         WHERE evoe.event_id = evo.id AND evoe.user_id = ${viewerId})
+                AND NOT ${removedFromEvent(sql`evo.id`, viewerId)}))
+  )`;
+}
+
+/**
+ * OSO-1643 (D8): the organizers took this viewer off the event. Read under
+ * the viewer's own RLS, whose `event_removals` policy admits their own row.
+ */
+export function removedFromEvent(eventIdColumn: PgColumn | SQL, viewerId: number): SQL {
+  return sql`EXISTS (SELECT 1 FROM event_removals evr
+                      WHERE evr.event_id = ${eventIdColumn} AND evr.user_id = ${viewerId})`;
 }
 
 /**
@@ -471,23 +634,27 @@ export function eventListed(
  * typed it into a signup form. Turning `invite_only` off withdraws the arm;
  * the list itself is kept until it is purged.
  *
- * `event_invitees` is read under the viewer's RLS, whose policy admits a
- * reader their OWN address's rows (and editors the whole list). RLS twin:
- * `app_viewer_is_invited`, in both `app_event_visible` and `app_can_see_event`.
- * Self-contained, like `eventAttendee`.
+ * IT ASKS `app_user_is_invited` (drizzle/0184), the RLS twin
+ * `app_viewer_is_invited` for the viewer passed in (2026-12-07). It
+ * used to read `event_invitees` inline, under the viewer's RLS — and that
+ * policy is `app_can_manage_event(event_id) OR <own address>`, so the planner
+ * hashed the lookup and ran `app_can_manage_event` on EVERY invitation row
+ * before matching the address: 318 rows, 1.2 s of a 2.2 s event list on the
+ * launch evening. The twin is SECURITY DEFINER and probes
+ * `event_invitees (event_id, email)` for the one event; same rule (an active,
+ * non-staged, undeleted account; `lower(btrim(email))`; invite-only now), and
+ * by construction the same answer `app_event_visible` and `app_can_see_event`
+ * give. With the row in hand the cheap `invite_only` column goes first, so
+ * only an invite-only event pays for the call.
  */
-export function eventInvited(eventIdColumn: PgColumn | SQL, viewerId: ViewerId): SQL {
+export function eventInvited(
+  eventIdColumn: PgColumn | SQL,
+  viewerId: ViewerId,
+  row?: EventRowColumns,
+): SQL {
   if (viewerId == null) return sql`false`;
-  return sql`EXISTS (
-    SELECT 1 FROM event_invitees evi
-      JOIN events evie ON evie.id = evi.event_id AND evie.invite_only
-      JOIN users eviu ON eviu.id = ${viewerId}
-     WHERE evi.event_id = ${eventIdColumn}
-       AND evi.email = lower(btrim(eviu.email))
-       AND eviu.active
-       AND NOT eviu.staged
-       AND eviu.deleted_at IS NULL
-  )`;
+  if (row) return sql`(${row.inviteOnly} AND app_user_is_invited(${eventIdColumn}, ${viewerId}::bigint))`;
+  return sql`app_user_is_invited(${eventIdColumn}, ${viewerId}::bigint)`;
 }
 
 /**
@@ -499,8 +666,21 @@ export function eventInvited(eventIdColumn: PgColumn | SQL, viewerId: ViewerId):
  * whose groups turned public events off or are all gone. Self-contained (it
  * reads the event row), so it is safe on its own in `postReadable`.
  */
-export function eventAttendee(eventIdColumn: PgColumn | SQL, viewerId: ViewerId): SQL {
+export function eventAttendee(
+  eventIdColumn: PgColumn | SQL,
+  viewerId: ViewerId,
+  row?: EventRowColumns,
+): SQL {
   if (viewerId == null) return sql`false`;
+  if (row) {
+    return sql`(EXISTS (
+    SELECT 1 FROM event_rsvps ear
+    WHERE ear.event_id = ${eventIdColumn}
+      AND ear.user_id = ${viewerId}
+      AND ear.status IN ('going', 'interested')
+  ) AND ${eventPublic(eventIdColumn, row.isPublic, row.isPrivate, row)}
+    AND NOT ${removedFromEvent(eventIdColumn, viewerId)})`;
+  }
   return sql`EXISTS (
     SELECT 1 FROM event_rsvps ear
       JOIN events eae ON eae.id = ear.event_id
@@ -508,6 +688,7 @@ export function eventAttendee(eventIdColumn: PgColumn | SQL, viewerId: ViewerId)
       AND ear.user_id = ${viewerId}
       AND ear.status IN ('going', 'interested')
       AND ${eventPublic(sql`eae.id`, sql`eae.is_public`, sql`eae.is_private`)}
+      AND NOT ${removedFromEvent(sql`eae.id`, viewerId)}
   )`;
 }
 
@@ -523,24 +704,25 @@ export function eventAttendee(eventIdColumn: PgColumn | SQL, viewerId: ViewerId)
  *   · a live hosting group with `allow_public_posts` — the group's kill switch
  *     for public posts is the kill switch for public events: turning it off in
  *     every hosting group makes the event members-only again at once.
+ *   · OR the event is GROUPLESS (OSO-1643, D2): anybody with the link opens
+ *     it. The explicit flag, never "no live group": an event whose groups were
+ *     all deleted has none either and must stay invisible.
  */
 export function eventPublic(
   eventIdColumn: PgColumn | SQL,
   isPublicColumn: PgColumn | SQL,
   isPrivateColumn: PgColumn | SQL,
+  row?: EventRowColumns,
 ): SQL {
-  return sql`(
+  // The group test is `app_event_is_public` itself, the RLS twin (definer,
+  // index probes for the one event), behind the two cheap columns. Read
+  // inline, `event_groups`' RLS policy ran on every row of the table once the
+  // planner hashed the EXISTS: 410 ms of a 2.2 s list (2026-12-07).
+  return sql`((
     ${isPublicColumn}
     AND NOT ${isPrivateColumn}
-    AND EXISTS (
-      SELECT 1 FROM event_groups epg
-        JOIN groups epgg ON epgg.id = epg.group_id
-       WHERE epg.event_id = ${eventIdColumn}
-         AND epgg.deleted_at IS NULL
-         AND epgg.allow_public_posts
-         AND (epgg.parent_id IS NULL OR epgg.audience = 'open')
-    )
-  )`;
+    AND app_event_is_public(${eventIdColumn})
+  ) OR ${grouplessEvent(eventIdColumn, row)})`;
 }
 
 /**
@@ -559,9 +741,10 @@ export function eventVisible(
   isPrivateColumn: PgColumn | SQL,
   isPublicColumn: PgColumn | SQL,
   viewerId: ViewerId,
+  row?: EventRowColumns,
 ): SQL {
-  return sql`(${eventListed(eventIdColumn, isPrivateColumn, viewerId)}
-    OR ${eventPublic(eventIdColumn, isPublicColumn, isPrivateColumn)})`;
+  return sql`(${eventListed(eventIdColumn, isPrivateColumn, viewerId, row)}
+    OR ${eventPublic(eventIdColumn, isPublicColumn, isPrivateColumn, row)})`;
 }
 
 /**
@@ -638,7 +821,7 @@ export function postContainerVisible(
       SELECT 1 FROM events pcv
        WHERE pcv.id = ${containerIdColumn}
          AND pcv.deleted_at IS NULL
-         AND ${eventListed(sql`pcv.id`, sql`pcv.is_private`, viewerId)}
+         AND ${eventListed(sql`pcv.id`, sql`pcv.is_private`, viewerId, eventRowSql("pcv"))}
     )
   )`;
 }
@@ -654,7 +837,9 @@ export function postContainerVisible(
  * AN ATTENDEE STANDS IN FOR THE GROUP HALF (OSO-785): somebody going to a
  * PUBLIC event without being a member — "Åben tilmelding" — reads its
  * discussion though its group is private (`eventAttendee` asks the public
- * arm itself). The container half still applies,
+ * arm itself). So does the organizer of a GROUPLESS event (OSO-1643), whose
+ * discussion is filed under a host group nobody is a member of — and which
+ * `postVisible` therefore admits to nobody. The container half still applies,
  * so the arm opens nothing `eventListed` refuses (a private event, a deleted
  * one). RLS agrees: `posts_all` asks `app_can_see_event` for an event post.
  */
@@ -663,17 +848,80 @@ export function postReadable(
   containerTypeColumn: PgColumn | SQL,
   containerIdColumn: PgColumn | SQL,
   viewerId: ViewerId,
+  /**
+   * OSO-2326: the row's own id. Given, a "Nyheder fra Theta" post or comment
+   * is readable on `thetaNewsReadable`'s terms; left out, the reader keeps
+   * them out, which is what a listing that is not about them wants (a
+   * profile's post count, the digest).
+   */
+  postIdColumn?: PgColumn | SQL,
 ): SQL {
   const groupHalf =
     viewerId == null
       ? postVisible(groupIdColumn, viewerId)
       : sql`(${postVisible(groupIdColumn, viewerId)}
-          OR (${containerTypeColumn} = 'event' AND ${eventAttendee(containerIdColumn, viewerId)}))`;
-  return sql`(${groupHalf} AND ${postContainerVisible(
+          OR (${containerTypeColumn} = 'event' AND (${eventAttendee(containerIdColumn, viewerId)}
+              OR ${grouplessOrganizer(containerIdColumn, viewerId)})))`;
+  const readable = sql`(${groupHalf} AND ${postContainerVisible(
     containerTypeColumn,
     containerIdColumn,
     viewerId,
   )})`;
+  if (postIdColumn === undefined) return readable;
+  return sql`(${readable} OR ${thetaNewsReadable(postIdColumn, groupIdColumn, viewerId)})`;
+}
+
+/**
+ * NYHEDER FRA THETA (OSO-2326, D7) — TRUE when the row is a Nyt post, or a
+ * comment under one, that this viewer may read: anybody signed in once its
+ * root's `publish_at` has passed, a site admin (`users.admin`) before then,
+ * and signed out the published root alone, unless it is held.
+ *
+ * Every Nyt post is filed under the one hidden `theta_news` system group
+ * (drizzle/0209), whose members are nobody, so `groupVisible` admits it to
+ * nobody and this is the whole rule for it. The RLS twin is
+ * `app_theta_news_post_open`, which the `posts_theta_news` policy reads.
+ *
+ * THE VIEWER IS PASSED, not read from `app.user_id`, for the reason every
+ * predicate here takes one: a caller asks about somebody other than the
+ * transaction's viewer, and `data/media.ts` asks about the ANONYMOUS viewer
+ * inside a signed-in request to decide a file's public tier. A site admin
+ * opening a scheduled post must not make its pictures public.
+ *
+ * Costs nothing for any other row: the group test is an equality against a
+ * once-per-statement subquery, and the walk is reached only for a row in the
+ * Nyt group. The walk is `rootPostIdSql`'s (src/data/thread.ts).
+ */
+export function thetaNewsReadable(
+  postIdColumn: PgColumn | SQL,
+  groupIdColumn: PgColumn | SQL,
+  viewerId: ViewerId,
+): SQL {
+  if (viewerId == null) {
+    /**
+     * SIGNED OUT: A PUBLISHED ROOT, NOT HELD (review round 2). Comments are
+     * for signed-in readers, as a public group post's are (OSO-695/OSO-931),
+     * and a held root answers nobody signed out (`heldPostVisible`), so its
+     * files must not be public either: the media tier is this, asked for
+     * nobody (`modules/media/tier.ts`).
+     */
+    return sql`(${groupIdColumn} = (SELECT app_theta_news_group_id())
+      AND EXISTS (SELECT 1 FROM posts tnr JOIN theta_news_posts tnp ON tnp.post_id = tnr.id
+                   WHERE tnr.id = ${postIdColumn} AND tnr.parent_id IS NULL
+                     AND tnr.hidden_at IS NULL AND tnp.publish_at <= now()))`;
+  }
+  const admin = sql` OR EXISTS (SELECT 1 FROM users tnu
+                 WHERE tnu.id = ${viewerId} AND tnu.admin AND tnu.deleted_at IS NULL)`;
+  return sql`(${groupIdColumn} = (SELECT app_theta_news_group_id())
+    AND (EXISTS (
+      WITH RECURSIVE tnup AS (
+        SELECT tnr.id, tnr.parent_id FROM posts tnr WHERE tnr.id = ${postIdColumn}
+        UNION ALL
+        SELECT tnr.id, tnr.parent_id FROM posts tnr JOIN tnup ON tnr.id = tnup.parent_id
+      )
+      SELECT 1 FROM tnup JOIN theta_news_posts tnp ON tnp.post_id = tnup.id
+       WHERE tnup.parent_id IS NULL AND tnp.publish_at <= now()
+    )${admin}))`;
 }
 
 /**
@@ -783,6 +1031,12 @@ export function moderatesGroup(
  */
 export function heldPostVisible(
   hiddenAtColumn: PgColumn | SQL,
+  /**
+   * `posts.staff_hidden_at` (OSO-1595): a hide by Theta's staff. The author
+   * still reads it; the group's moderators do not, because the verdict is not
+   * theirs to review or undo.
+   */
+  staffHiddenAtColumn: PgColumn | SQL,
   authorIdColumn: PgColumn | SQL,
   groupIdColumn: PgColumn | SQL,
   viewer: { id: ViewerId },
@@ -802,22 +1056,25 @@ export function heldPostVisible(
     : sql``;
   return sql`(${notHeld}
     OR ${authorIdColumn} = ${viewer.id}
-    OR ${moderatesGroup(groupIdColumn, viewer)}${eventModerator})`;
+    OR (${staffHiddenAtColumn} IS NULL AND (${moderatesGroup(groupIdColumn, viewer)}${eventModerator})))`;
 }
 
-/** A moderator or admin of ANY group the event is shared in. */
+/**
+ * A moderator or admin of ANY group the event is shared in — or, for a
+ * GROUPLESS event, one of its organizers (OSO-1643, D7).
+ */
 export function moderatesEvent(
   eventIdColumn: PgColumn | SQL,
   viewer: { id: ViewerId },
 ): SQL {
   if (viewer.id == null) return sql`false`;
 
-  return sql`EXISTS (
+  return sql`(EXISTS (
     SELECT 1 FROM app_event_group_rules(${eventIdColumn}) eg
       JOIN effective_memberships em ON em.group_id = eg.group_id
      WHERE em.user_id = ${viewer.id}
        AND em.effective_role IN ('admin', 'moderator')
-  )`;
+  ) OR ${grouplessOrganizer(eventIdColumn, viewer.id)})`;
 }
 
 /**
@@ -851,6 +1108,7 @@ export function heldPostVisibleSql(
   const t = sql.raw(alias);
   return heldPostVisible(
     sql`${t}.hidden_at`,
+    sql`${t}.staff_hidden_at`,
     sql`${t}.author_id`,
     sql`${t}.group_id`,
     { id: viewerId },
@@ -915,4 +1173,15 @@ export function flagInGroupQueue(flagGroupId: SQL | PgColumn, flagPostId: SQL | 
        AND qp.container_type = 'event'
        AND qeg.group_id = ${groupId}
   ))`;
+}
+
+/**
+ * The `posts p` predicate that drops the viewer's own posts from the unread
+ * count (OSO-429). Anonymous posts included: `author_id` is still the writer,
+ * and the writer knows what they wrote. Moved here from src/data/groups.ts so
+ * test/hot-statements-raw.test.ts can pin the raw `groupActivityMarker` to it.
+ */
+export function ownPostExcluded(viewerId: number | null): SQL<boolean> {
+  if (viewerId == null) return sql<boolean>`true`;
+  return sql<boolean>`(p.author_id IS NULL OR p.author_id <> ${viewerId})`;
 }

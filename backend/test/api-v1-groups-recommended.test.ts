@@ -57,7 +57,7 @@ async function join(
   await admin`
     INSERT INTO memberships (user_id, group_id, status, role, joined_at)
     SELECT u, ${groupId}, ${status}::membership_status, 'member', now() - make_interval(days => ${daysAgo}::int)
-      FROM unnest(${admin.array(userIds)}::bigint[]) AS u`;
+      FROM unnest(${userIds}::bigint[]) AS u`;
 }
 
 async function post(groupId: number, authorIds: number[], daysAgo = 1): Promise<void> {
@@ -65,7 +65,7 @@ async function post(groupId: number, authorIds: number[], daysAgo = 1): Promise<
   await admin`
     INSERT INTO posts (container_type, container_id, group_id, author_id, body_raw, body_html, published_at, created_at)
     SELECT 'group', ${groupId}, ${groupId}, u, 'hej', '<p>hej</p>', now(), now() - make_interval(days => ${daysAgo}::int)
-      FROM unnest(${admin.array(authorIds)}::bigint[]) AS u`;
+      FROM unnest(${authorIds}::bigint[]) AS u`;
 }
 
 /**

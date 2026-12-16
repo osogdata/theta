@@ -3,11 +3,10 @@ import { StyleSheet } from "react-native";
 
 import { Sheet } from "./Sheet";
 import { useTheme } from "./theme";
-import { SheetRow, SheetRows } from "./SheetRow";
+import { SheetRow, SheetRows, type SheetIcon } from "./SheetRow";
 import { Text } from "./Text";
-import type { Ionicons } from "./icons";
 
-export type SheetAction = { text: string; icon: keyof typeof Ionicons.glyphMap; destructive?: boolean; onPress: () => void };
+export type SheetAction = { text: string; icon: SheetIcon; destructive?: boolean; onPress: () => void };
 
 type Open = { title?: string; actions: SheetAction[]; dropsCaret?: boolean };
 

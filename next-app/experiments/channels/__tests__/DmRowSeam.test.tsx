@@ -27,7 +27,7 @@ afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
 const user = (id: number, name: string): UserSummary =>
-  ({ id: id as UserSummary["id"], name, avatar: { small: "/a/s.png", medium: "/a/m.png", large: "/a/l.png" }, isBot: false });
+  ({ id: id as UserSummary["id"], name, avatar: { small: "/a/s.png", medium: "/a/m.png", large: "/a/l.png" }, isBot: false, nameVerified: false });
 
 function message(overrides: Partial<Message> = {}): Message {
   return {

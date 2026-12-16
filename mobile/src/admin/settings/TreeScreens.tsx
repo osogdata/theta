@@ -182,7 +182,7 @@ export function AudienceFlipScreen({ slug, level: asked }: { slug: string; level
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const title = tt.flipTitle(parent?.name ?? null);
-  // Said once it is on screen: what the switch would do, or, under P16, why it is refused, the screen's only content (AGENTS.md "Accessibility": dialogs are announced).
+  // Said once it is on screen: what the switch would do, or, under P16, why it is refused, the screen's only content (CONVENTIONS.md "Accessibility": dialogs are announced).
   const said = preview.data ? (preview.data.actorRemoved ? tt.notParentMember(parent?.name ?? null) : title) : null;
   useEffect(() => {
     if (said) AccessibilityInfo.announceForAccessibility(said);
@@ -264,7 +264,7 @@ function movePreviewLines(
 }
 
 /**
- * Says the move preview's lines when they change (AGENTS.md "Accessibility":
+ * Says the move preview's lines when they change (CONVENTIONS.md "Accessibility":
  * errors are announced): a refusal (groupTooDeep, the both-admins 403) dims
  * the button, and the D13 outcome is only in a footer otherwise.
  */

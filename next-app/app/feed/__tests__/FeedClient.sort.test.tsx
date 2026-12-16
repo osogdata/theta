@@ -5,6 +5,8 @@ import FeedClient from "../FeedClient";
 /** The home feed's order: chosen from the sort menu, and another one shown only once fresh. */
 
 // The welcome posts are for members who signed up since they came: none here.
+// The "Nyheder fra Theta" card reads its own endpoint; ThetaNewsFeedCard.test.tsx is its test (OSO-2326).
+vi.mock("@/components/thetaNews/ThetaNewsFeedCard", () => ({ ThetaNewsFeedCard: () => null, useThetaNewsCardSettled: () => true }));
 vi.mock("@/lib/hooks/useWelcomePosts", () => ({
   useWelcomePosts: () => ({ profile: undefined, at: null, settled: true }),
 }));
@@ -50,7 +52,7 @@ describe("the home feed's order", () => {
     // The other sort's pages are cached, but not fetched since the switch.
     fetchedAfterMount = false;
     fireEvent.click(screen.getByRole("button", { name: "Sortér opslag: Seneste opslag" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Seneste kommentarer" }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Seneste kommentarer" }));
     expect(sorts.at(-1)).toBe("recent_comments");
     expect(screen.getByRole("button", { name: "Sortér opslag: Seneste kommentarer" })).toBeInTheDocument();
     expect(document.querySelector("[data-loader]")).not.toBeNull();

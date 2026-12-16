@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useId } from "react";
+import { useState, useId } from "react";
 import { useTitle } from "@/lib/hooks/useTitle";
 import {
   useNotificationPreferences,
@@ -31,7 +31,9 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/settingsNotifications";
 import mc from "@/lib/i18n/messages/common";
 import { SettingsPage } from "@/components/SettingsSidebar";
-import { BUTTON_EDGE } from "@/components/ui/forcedColors";
+import { ThetaNewsSwitches } from "@/components/thetaNews/ThetaNewsSwitches";
+import mn from "@/lib/i18n/messages/thetaNews";
+import { BUTTON_EDGE, DOT_FILL } from "@/components/ui/forcedColors";
 
 type T = (typeof m)["da"];
 
@@ -71,8 +73,8 @@ function BareToggle({
   disabled?: boolean;
   /** Not loaded yet (`Switch`). */
   unknown?: boolean;
-  // The preference is on, but it cannot be delivered on this device. Rendered
-  // washed-out so an enabled toggle is never mistaken for working notifications.
+  // The preference cannot be delivered on this device. Drawn grey (`Switch`)
+  // so an enabled toggle is never mistaken for working notifications.
   muted?: boolean;
   ariaLabel?: string;
   ariaDescribedBy?: string;
@@ -86,7 +88,6 @@ function BareToggle({
       muted={muted}
       aria-label={ariaLabel}
       aria-describedby={ariaDescribedBy}
-      className={muted ? "opacity-60" : undefined}
     />
   );
 }
@@ -166,24 +167,30 @@ function GroupOverrideModal({
   const groupSelectId = useId();
   const setOverride = useSetGroupOverride();
   const [selectedGroupId, setSelectedGroupId] = useState<number | null>(null);
-  const [draft, setDraft] = useState<GroupOverrideDraft | null>(null);
   const defaults = accountDefaults(prefs);
   const stored = prefs?.groupOverrides.find((o) => o.groupId === selectedGroupId);
+  const [draft, setDraft] = useState<GroupOverrideDraft | null>(() => draftFrom(stored));
 
   // EVERY group the member is in, not only the ones with no override yet. The
   // dialog edits a row now rather than composing one from nothing, so
   // "Alle dine grupper har allerede en tilpasset indstilling" — a dead end
   // that appeared as soon as you had covered your groups — is gone with the
   // filter that produced it.
-  useEffect(() => {
-    if (!isOpen) return;
-    setSelectedGroupId(groups.length > 0 ? groups[0].id : null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
-
-  useEffect(() => {
+  //
+  // Both resets happen during render (React's pattern for state that follows
+  // a prop), not in an effect: opening picks the first group, and a new
+  // stored row — another group picked, or the saved one coming back —
+  // replaces the draft.
+  const [wasOpen, setWasOpen] = useState(false);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) setSelectedGroupId(groups.length > 0 ? groups[0].id : null);
+  }
+  const [draftFor, setDraftFor] = useState(stored);
+  if (draftFor !== stored) {
+    setDraftFor(stored);
     setDraft(draftFrom(stored));
-  }, [stored]);
+  }
 
   useBodyScrollLock(isOpen);
 
@@ -286,7 +293,7 @@ function GroupOverrideModal({
         <button
           onClick={handleSave}
           disabled={selectedGroupId == null || draft == null || emptyCustom}
-          className={`px-4 py-2 text-sm font-medium text-white bg-violet-600 ${BUTTON_EDGE} hover:bg-violet-700 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed`}
+          className={`px-4 py-2 text-sm font-medium text-primary-solid-foreground bg-primary-solid ${BUTTON_EDGE} hover:bg-primary-solid-hover rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed`}
         >
           {tc.save}
         </button>
@@ -297,7 +304,9 @@ function GroupOverrideModal({
 
 export default function NotifikationerPage() {
   const t = useT(m);
+  const tn = useT(mn);
   const quietId = useId();
+  const newsHintId = useId();
   const locale = useLocale();
   useTitle(t.title);
 
@@ -351,7 +360,7 @@ export default function NotifikationerPage() {
         {!inApp && supported && permission === "granted" && subscribed && (
           <div className="mb-4 flex items-center justify-between gap-4">
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-havgroen-400 shrink-0" />
+              <span className={`w-2 h-2 rounded-full bg-havgroen-400 shrink-0 ${DOT_FILL}`} />
               <p className="text-sm text-foreground">{t.pushOn}</p>
             </div>
             <button
@@ -369,7 +378,7 @@ export default function NotifikationerPage() {
             id="push-inactive-note"
             className="mb-4 flex items-start gap-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 px-4 py-3"
           >
-            <span className="w-2 h-2 mt-1.5 rounded-full bg-amber-500 shrink-0" />
+            <span className={`w-2 h-2 mt-1.5 rounded-full bg-amber-500 shrink-0 ${DOT_FILL}`} />
             <p className="text-sm text-amber-900 dark:text-amber-200">
               {t.pushInactiveNote}{" "}
               {inApp
@@ -392,18 +401,27 @@ export default function NotifikationerPage() {
           </div>
         )}
 
-        <p className="text-xs text-muted-foreground mb-3">{t.inAppNote}</p>
+        {/* What the three columns are (OSO-1686): "push" alone told a reader
+            nothing about where it shows up. */}
+        <div className="text-xs text-muted-foreground mb-3 space-y-1">
+          <dl className="space-y-1">
+            {([
+              [t.columnPush, t.pushMeans],
+              [t.columnEmail, t.emailMeans],
+              [t.columnInApp, t.inAppMeans],
+            ] as const).map(([term, means]) => (
+              <div key={term}>
+                <dt className="inline font-medium text-foreground">{term}:</dt> <dd className="inline">{means}</dd>
+              </div>
+            ))}
+          </dl>
+          <p>{t.allOffNote}</p>
+        </div>
 
         <div className="flex items-end mb-2">
           <div className="flex-1" />
           <div className="flex gap-2 sm:gap-4">
-            <span
-              className={`w-11 text-center text-xs font-medium uppercase ${
-                pushInactiveHere
-                  ? "text-subtle-foreground opacity-50"
-                  : "text-muted-foreground"
-              }`}
-            >
+            <span className="w-11 text-center text-xs font-medium text-muted-foreground uppercase">
               {t.columnPush}
             </span>
             <span className="w-11 text-center text-xs font-medium text-muted-foreground uppercase">
@@ -722,6 +740,36 @@ export default function NotifikationerPage() {
         </div>
       </div>
 
+      {/* OSO-2326 (D12): the blog's two switches, the same stored value as at
+          the top of /om/nyheder. Push here follows this device's like the rows above. */}
+      <div className="bg-surface rounded-2xl border border-border p-6 shadow-sm">
+        <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-2">
+          {tn.title}
+        </h3>
+        <ThetaNewsSwitches />
+      </div>
+
+      <div className="bg-surface rounded-2xl border border-border p-6 shadow-sm">
+        <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-4">
+          {t.newsHeading}
+        </h3>
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-foreground">{t.newsToggle}</p>
+            <p id={newsHintId} className="text-xs text-muted-foreground">
+              {t.newsHint}
+            </p>
+          </div>
+          <BareToggle
+            checked={prefs?.emailNews ?? false}
+            onChange={(v) => updatePrefs.mutate({ emailNews: v })}
+            unknown={prefsLoading}
+            ariaLabel={t.newsToggle}
+            ariaDescribedBy={newsHintId}
+          />
+        </div>
+      </div>
+
       <div className="bg-surface rounded-2xl border border-border p-6 shadow-sm">
         <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-4">
           {t.quietHoursHeading}
@@ -891,7 +939,7 @@ export default function NotifikationerPage() {
 
         <button
           onClick={() => setOverrideModalOpen(true)}
-          className="text-sm font-medium text-primary hover:text-violet-700 dark:hover:text-violet-300 transition-colors"
+          className="text-sm font-medium text-primary hover:text-primary-muted-foreground hover:underline transition-colors"
         >
           {t.editOverride}
         </button>

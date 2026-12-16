@@ -178,7 +178,7 @@ export function AddToDocuments({
             <Link
               ref={doneRef}
               href={`/grupper/${encodeURIComponent(target.groupSlug)}/dokumenter`}
-              className="inline-block py-2 font-medium text-violet-600 dark:text-violet-400 hover:underline"
+              className="inline-block py-2 font-medium text-primary hover:underline"
             >
               {t.goToDocuments}
             </Link>

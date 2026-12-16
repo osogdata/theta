@@ -7,8 +7,13 @@ import { StyleSheet, View } from "react-native";
  * unread or read, at once (Thea, 2026-10-08: no animation). `label`, while
  * unread, goes into a row that reads out its children (Beskeder's).
  */
-export function UnreadDot({ unread, color, label }: { unread: boolean; color: string; label?: string }) {
-  return <View accessibilityLabel={unread ? label : undefined} style={[styles.dot, { backgroundColor: color, opacity: unread ? 1 : 0 }]} />;
+export function UnreadDot({ unread, color, label, size = 12 }: { unread: boolean; color: string; label?: string; size?: number }) {
+  return (
+    <View
+      accessibilityLabel={unread ? label : undefined}
+      style={[styles.dot, size !== 12 && { width: size, height: size, borderRadius: size / 2 }, { backgroundColor: color, opacity: unread ? 1 : 0 }]}
+    />
+  );
 }
 
 const styles = StyleSheet.create({

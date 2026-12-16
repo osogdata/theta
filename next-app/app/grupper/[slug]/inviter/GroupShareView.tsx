@@ -199,7 +199,7 @@ function Tips() {
       <ol className="flex flex-col gap-3">
         {tips.map(([title, body], i) => (
           <li key={title} className="flex gap-3">
-            <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-muted text-sm font-semibold text-primary">
+            <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-muted text-sm font-semibold text-primary [.dark.high-contrast_&]:text-primary-muted-foreground">
               {i + 1}
             </span>
             <span className="flex min-w-0 flex-col">

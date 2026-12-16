@@ -1,4 +1,4 @@
-import { defineMessages } from "../lib/i18n.ts";
+import { defineMessages, klNum } from "../lib/i18n.ts";
 
 /** Events, sign-ups and an event's discussion. */
 export default defineMessages({
@@ -28,6 +28,13 @@ export default defineMessages({
     activeMemberOfAll: "Du skal være aktivt medlem af alle de grupper, begivenheden lægges i.",
     notIsoDate: "skal være en ISO 8601-dato",
     publicAndPrivate: "En begivenhed kan ikke være både offentlig og privat.",
+    groupsRequired: "Vælg mindst én gruppe, eller opret begivenheden uden gruppe.",
+    grouplessShape:
+      "En begivenhed uden gruppe er åben for alle med linket. Den kan ikke være privat, gentages eller have en arrangerende gruppe eller en tilmeldingsgruppe.",
+    listedNeedsGroupless: "Kun en begivenhed uden gruppe kan vises på Theta.",
+    cannotRemoveAttendees: "Du kan ikke fjerne deltagere fra denne begivenhed.",
+    cannotRemoveAuthor: "Den, der oprettede begivenheden, kan ikke fjernes.",
+    removedFromEvent: "Arrangørerne har fjernet dig fra begivenheden.",
     openSignupNeedsPublic:
       "Åben tilmelding kræver en offentlig begivenhed i en gruppe, der tillader offentlige opslag og begivenheder.",
     signupGroupNeedsOpenSignup: "Tilmeldte kan kun blive medlem af en gruppe, når tilmeldingen er åben.",
@@ -41,6 +48,7 @@ export default defineMessages({
     cannotManageEditors: "Du kan ikke tilføje eller fjerne redaktører på denne begivenhed.",
     cannotChangeGroups: "Kun arrangøren kan ændre, hvilke grupper begivenheden er i.",
     editorNotMember: "Redaktøren skal være medlem af en af begivenhedens grupper.",
+    editorNotAttendee: "En medarrangør skal have svaret, at de deltager eller er interesserede.",
     hostGroupNotAdmin: "Kun gruppens administratorer kan ændre, hvem der arrangerer begivenheden.",
     hostGroupLeaving: "Gruppen arrangerer begivenheden. Skift arrangør, før du fjerner gruppen.",
     approvalRequired:
@@ -79,6 +87,13 @@ export default defineMessages({
     activeMemberOfAll: "You need to be an active member of every group the event is posted in.",
     notIsoDate: "must be an ISO 8601 date",
     publicAndPrivate: "An event can't be both public and private.",
+    groupsRequired: "Pick at least one group, or create the event without a group.",
+    grouplessShape:
+      "An event without a group is open to anyone with the link. It can't be private, repeat, or have an organizing group or a sign-up group.",
+    listedNeedsGroupless: "Only an event without a group can be shown on Theta.",
+    cannotRemoveAttendees: "You can't remove people from this event.",
+    cannotRemoveAuthor: "The person who created the event can't be removed.",
+    removedFromEvent: "The organizers have removed you from this event.",
     openSignupNeedsPublic:
       "Open sign-up needs a public event in a group that allows public posts and events.",
     signupGroupNeedsOpenSignup: "People who sign up can only join a group when sign-up is open.",
@@ -92,6 +107,7 @@ export default defineMessages({
     cannotManageEditors: "You can't add or remove editors on this event.",
     cannotChangeGroups: "Only the organizer can change which groups the event is in.",
     editorNotMember: "An editor must be a member of one of the event's groups.",
+    editorNotAttendee: "A co-organizer must have answered that they are going or interested.",
     hostGroupNotAdmin: "Only the group's admins can change who organizes the event.",
     hostGroupLeaving: "The group organizes the event. Change the organizer before you remove the group.",
     approvalRequired:
@@ -108,7 +124,7 @@ export default defineMessages({
   kl: {
     toAfterFrom: "`to` `from`-imit kingusinnerussaaq.",
     // OSO-1283, not yet through a kl review round: Danish until it is.
-    seriesUntil: "Naggataa toqqaruk, ullormit siullermit kingusinnerusoq ukiorlu ataaseq sinnernagu.",
+    seriesUntil: "Ulloq killigititaasoq toqqaruk, ullup siulliup kingorna sivisunerpaamillu ukiumik ataatsimik sivisussusilik.",
     discussionHasFiles:
       "Oqallinneq filinik imaqarpoq. Allannguinerup pisussamit amerlanerusut takussaasunngortissavai - filit siulliullugit piikkit.",
     memberToSignUp: "Peqataasussatut nalunaarniaruit eqimattani pisoqarfiusuni ilaasortaasariaqarputit.",
@@ -130,20 +146,29 @@ export default defineMessages({
     groupsNotFound: "Eqimattaq ataaseq arlallilluunniit nassaassaanngillat.",
     activeMemberOfAll: "Eqimattanitamani ppisussamik ilisiffiusuni ilaasortatut peqataassaatit.",
     notIsoDate: "ulloq ISO 8601 malillugu allanneqassaaq",
-    publicAndPrivate: "Pisussaq tamanut ammasuusinnaanngilaq matoqqasuulluni.",
+    publicAndPrivate: "Pisussaq tamanut ammasuujutigaluni matoqqasuusinnaanngilaq.",
+    // Unreviewed Greenlandic drafts (round 4): shown in Danish (klPending).
+    groupsRequired: "Eqimattamik minnerpaamik ataatsimik toqqaagit, imaluunniit pisussaq eqimattaqanngitsoq pilersiguk.",
+    grouplessShape:
+      "Pisussaq eqimattaqanngitsoq linkeqartunut tamanut ammavoq. Matoqqasuusinnaanngilaq, uteqqiattuusinnaanngilaq, eqimattamillu aaqqissuussisoqarsinnaanani nalunaartunullu eqimattaqarsinnaanani.",
+    listedNeedsGroupless: "Pisussaq eqimattaqanngitsoq kisimi Theta-mi takutinneqarsinnaavoq.",
+    cannotRemoveAttendees: "Pisussami uani peqataasut peersinnaanngilatit.",
+    cannotRemoveAuthor: "Pisussamik pilersitsisoq peerneqarsinnaanngilaq.",
+    removedFromEvent: "Aaqqissuussisut pisussamit peerpaatsit.",
     openSignupNeedsPublic:
       "Ammasumik nalunaarneq pisussamut tamanut ammasumut taamaallaat atorsinnaavoq, eqimattami allagarsiussanik pisussanillu tamanut ammasunik akuersisumi.",
     signupGroupNeedsOpenSignup: "Nalunaartut nalunaarneq ammasuuppat taamaallaat eqimattamut ilaasortanngorsinnaapput.",
     signupGroupNotHost: "Eqimattaq pisussap eqimattaasa ilagisariaqarpaat.",
     pinOutsideDenmark: "Sumiiffik Danmarkimiissaaq.",
-    locationUrlInvalid: "Sumiiffimmut linki nittartakkamut najugaasariaqarpoq, assersuutigalugu albumklubben.dk imaluunniit https://maps.app.goo.gl/…",
+    locationUrlInvalid: "Sumiiffiup linkia nittartakkami allassimasuusariaqarpoq, assersuutigalugu albumklubben.dk iml. https://maps.app.goo.gl/…",
     faqTooMany: (n) => `Pisussaq apeqqutinik ${n} sinnerlugit imaqarsinnaanngilaq.`,
-    faqQuestionRequired: "Apeqqutit tamarmik allagaqartariaqarput.",
-    faqAnswerRequired: "Apeqqutit tamarmik akissuteqartariaqarput.",
+    faqQuestionRequired: "Apeqqutit tamarmik allassimasariaqarput.",
+    faqAnswerRequired: "Apeqqutit tamarmik akineqartariaqarput.",
     cannotDelete: "Pisussaq una taamaatissinnaanngilat.",
-    cannotManageEditors: "Pisussami matumani aaqqissuisunik ilanngussisinnaanngilatit peerisinnaanngilatilluunniit.",
-    cannotChangeGroups: "Pisussap eqimattai aaqqissuussisup kisimi allanngortissinnaavai.",
+    cannotManageEditors: "Pisussami uani aaqqissuisunik ilanngussisinnaanallu peersisinnaanngilatit.",
+    cannotChangeGroups: "Pisussamik aaqqissuisup eqimattat sorliit taamaallaat pisoqarfiussarnersut allanngortisinnaavai.",
     editorNotMember: "Aaqqissuisoq pisussap eqimattaasa ilaannut ilaasortaasariaqarpoq.",
+    editorNotAttendee: "Aaqqissuisoq peqataanerminik soqutiginninnerminilluunniit akisimasariaqarpoq.",
     hostGroupNotAdmin: "Eqimattap aqutsisuisa kisimik pisussap aaqqissuussisua allanngortissinnaavaat.",
     hostGroupLeaving: "Eqimattaq pisussamik aaqqissuussisuuvoq. Eqimattaq peertinnagu aaqqissuussisoq taarseruk.",
     approvalRequired:
@@ -153,18 +178,13 @@ export default defineMessages({
     requestNotOpen: "Pisussami matumani peqataanissamut qinnuteqarsinnaanngilatit.",
     cannotManageAttendance: "Pisussamut matumunnga nalunaarsimasunik aqutsisinnaanngilatit.",
     notInviteOnly: "Pisussaq qaaqqusissummik piumasaqanngilaq.",
-    messageOnlyOnDecline: "Oqariartuut itigartitsinermi kisimi nassiunneqarsinnaavoq.",
-    inviteeEmailInvalid: "E-mailip najugaa atorsinnaanngilaq.",
-    tooManyInvitees: (n) => `Allattorsimaffik e-mailip najugaanik ${n} sinnerlugit imaqarsinnaanngilaq.`,
+    messageOnlyOnDecline: "Taamaallaat itigartitsinermi oqariartuut nassiunneqarsinnaavoq.",
+    inviteeEmailInvalid: "E-mailip allassimanera atorsinnaanngilaq.",
+    tooManyInvitees: (n) => `Allattorsimaffimmi e-mailit allassimaffii annerpaamik ${klNum(n, "-t", "-it")} ilaasinnaapput.`,
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "approvalRequired", "cannotChangeGroups", "cannotDelete", "cannotManageAttendance",
-    "cannotManageEditors", "editorNotMember", "faqAnswerRequired", "faqQuestionRequired",
-    "faqTooMany", "hostGroupLeaving", "hostGroupNotAdmin", "inviteeEmailInvalid",
-    "locationUrlInvalid", "messageOnlyOnDecline", "notInviteOnly", "openSignupNeedsPublic",
-    "pinOutsideDenmark", "publicAndPrivate", "requestDeclined", "requestNotNeeded",
-    "requestNotOpen", "seriesUntil", "signupGroupNeedsOpenSignup", "signupGroupNotHost",
-    "tooManyInvitees",
+    "cannotRemoveAttendees", "cannotRemoveAuthor", "editorNotAttendee", "grouplessShape",
+    "groupsRequired", "listedNeedsGroupless", "removedFromEvent",
   ],
 });

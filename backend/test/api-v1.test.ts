@@ -1,6 +1,6 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
   AUTHENTICATED,
@@ -12,6 +12,7 @@ import {
 } from "../src/http/define-route.ts";
 import { ok } from "../src/http/envelope.ts";
 import { installProblemHandler } from "../src/http/problems.ts";
+import { config, resetConfig } from "../src/config.ts";
 import { platformMeta } from "../src/routes/v1/meta.ts";
 import { buildServer } from "../src/server.ts";
 import { admin, closeFactories, createUser, type SeededUser } from "./factories.ts";
@@ -78,6 +79,22 @@ describe("GET /api/v1/meta", () => {
     expect(data.reservedEmojiShortcodes).toContain("+1");
   });
 
+  it("says the newest store app per platform, from config, and null when unset (OSO-1682)", () => {
+    try {
+      vi.stubEnv("THETA_LATEST_APP_IOS", " 1.0.13 ");
+      vi.stubEnv("THETA_LATEST_APP_ANDROID", "");
+      resetConfig();
+      expect(platformMeta().latestApp).toEqual({ ios: "1.0.13", android: null });
+      // A typo is a boot failure, not a banner that never shows.
+      vi.stubEnv("THETA_LATEST_APP_ANDROID", "1.0.13-beta");
+      resetConfig();
+      expect(() => config()).toThrow(/THETA_LATEST_APP_ANDROID/);
+    } finally {
+      vi.unstubAllEnvs();
+      resetConfig();
+    }
+  });
+
   it("refuses an unknown query parameter instead of ignoring it (§1.4)", async () => {
     const res = await app.inject({ method: "GET", url: "/api/v1/meta?verbose=1" });
     expect(res.statusCode).toBe(400);
@@ -130,7 +147,7 @@ describe("GET /api/v1/me", () => {
       unreadMessageCount: 0,
       hasUnseenDmActivity: false,
     });
-    expect(data.can).toEqual({ createGroup: true, administerSite: false, invite: true });
+    expect(data.can).toEqual({ createGroup: true, administerSite: false, handleReports: false, invite: true });
     expect(meta.pollAfterMs).toBeGreaterThan(0);
   });
 
@@ -159,9 +176,17 @@ describe("GET /api/v1/me", () => {
       "lastName",
       "locale",
       "name",
+      "nameChangesLeft",
+      "organisation",
+      "staffLocked",
       "textSize",
       "theme",
+      "twoStepOffer",
       "verification",
+      "verifiedName",
+      "vouchedBy",
+      "vouching",
+      "vouchingOffers",
       "welcome",
     ]);
   });
@@ -252,6 +277,12 @@ describe("the error shape", () => {
  * it. A load balancer polls it. Mounting the scope must not shadow it.
  */
 describe("the root instance, outside the v1 scope", () => {
+  it("answers /health/live without the database (the kubelet's probe)", async () => {
+    const live = await app.inject({ method: "GET", url: "/health/live" });
+    expect(live.statusCode).toBe(200);
+    expect(live.json<{ status: string }>().status).toBe("ok");
+  });
+
   it("still answers /health next to the mounted /api/v1 scope", async () => {
     const health = await app.inject({ method: "GET", url: "/health" });
     expect(health.statusCode).toBe(200);
@@ -289,7 +320,12 @@ describe("GET /api/v1/openapi.json", () => {
     expect(doc.openapi).toBe("3.1.0");
     // Prefix-stripped paths, because `servers` carries the two base URLs (D1).
     expect(Object.keys(doc.paths).sort()).toEqual([
+      "/admin/calls",
       "/admin/content-reports",
+      "/admin/content-reports/{id}/delete",
+      "/admin/content-reports/{id}/dismiss",
+      "/admin/content-reports/{id}/hide",
+      "/admin/content-reports/{id}/unhide",
       "/admin/dm-reports",
       "/admin/dm-reports/counts",
       "/admin/dm-reports/{id}",
@@ -306,27 +342,53 @@ describe("GET /api/v1/openapi.json", () => {
       "/admin/group-reports/{id}",
       "/admin/groups/{ref}/features",
       "/admin/groups/{ref}/features/{feature}",
+      "/admin/organisations",
+      "/admin/organisations/{id}",
       "/admin/stats",
       "/admin/users/lookup",
+      "/admin/users/{id}",
       "/admin/users/{id}/can-invite",
+      "/admin/users/{id}/deletion-preview",
       "/admin/users/{id}/dm-strangers-revoked",
       "/admin/users/{id}/features",
       "/admin/users/{id}/features/{feature}",
+      "/admin/users/{id}/mitid-release",
+      "/admin/users/{id}/name-changes",
       "/admin/users/{id}/review-account",
+      "/admin/users/{id}/security-events",
+      "/admin/users/{id}/suspension",
       "/admin/users/{id}/theta-verification",
+      "/admin/users/{id}/two-step-reset",
+      "/admin/users/{id}/verified-name",
       "/admin/verification",
       "/admin/verification-requests",
       "/admin/verification-requests/{id}/dismiss",
       "/admin/verification/announcement",
+      "/calls/{id}",
+      "/calls/{id}/answer",
+      "/calls/{id}/cancel",
+      "/calls/{id}/decline",
+      "/calls/{id}/feedback",
+      "/calls/{id}/join",
+      "/calls/{id}/stats",
       "/client-metrics",
+      "/conversation-invite-links/token/{token}",
+      "/conversation-invite-links/token/{token}/join",
+      "/conversation-invite-links/token/{token}/registrations",
       "/conversations",
+      "/conversations/search",
       "/conversations/with",
       "/conversations/{id}",
       "/conversations/{id}/accept",
+      "/conversations/{id}/calls",
       "/conversations/{id}/decline",
+      "/conversations/{id}/invite-link",
+      "/conversations/{id}/invite-link/link",
+      "/conversations/{id}/join",
       "/conversations/{id}/leave",
       "/conversations/{id}/messages",
       "/conversations/{id}/participants",
+      "/conversations/{id}/participants/{userId}",
       "/conversations/{id}/participation",
       "/conversations/{id}/read",
       "/conversations/{id}/rejoin",
@@ -345,14 +407,18 @@ describe("GET /api/v1/openapi.json", () => {
       "/events/{id}/editors/{userId}",
       "/events/{id}/host-groups",
       "/events/{id}/invitees",
+      "/events/{id}/mention-candidates",
       "/events/{id}/mute",
       "/events/{id}/posts",
       "/events/{id}/posts/{postId}",
+      "/events/{id}/removals",
+      "/events/{id}/removals/{userId}",
       "/events/{id}/rsvp",
       "/events/{id}/rsvps",
       "/events/{id}/signups",
       "/feed",
       "/feedback",
+      "/feedback-faq",
       "/flags/{id}/delete-post",
       "/flags/{id}/dismiss",
       "/flags/{id}/hide-post",
@@ -386,6 +452,7 @@ describe("GET /api/v1/openapi.json", () => {
       "/groups/{ref}/emojis/{shortcode}",
       "/groups/{ref}/flags",
       "/groups/{ref}/follow",
+      "/groups/{ref}/hidden-posts",
       "/groups/{ref}/invite-link",
       "/groups/{ref}/invites",
       "/groups/{ref}/members",
@@ -403,6 +470,8 @@ describe("GET /api/v1/openapi.json", () => {
       "/groups/{ref}/move",
       "/groups/{ref}/move-preview",
       "/groups/{ref}/move-targets",
+      "/groups/{ref}/organisation-invites",
+      "/groups/{ref}/organisation-invites/{id}",
       "/groups/{ref}/posts",
       "/groups/{ref}/reports",
       "/groups/{ref}/rules",
@@ -431,6 +500,7 @@ describe("GET /api/v1/openapi.json", () => {
       "/me/account-code",
       "/me/blocks",
       "/me/blocks/{userId}",
+      "/me/bookmarks",
       "/me/data-exports",
       "/me/data-exports/{id}/download",
       "/me/deletion-preview",
@@ -444,19 +514,37 @@ describe("GET /api/v1/openapi.json", () => {
       "/me/identity-verification",
       "/me/identity-verification/app-flow",
       "/me/identity-verification/app-flow/complete",
-      "/me/identity-verification/takeover",
+      "/me/incoming-call",
       "/me/invite-links",
       "/me/invite-links/{id}",
       "/me/invite-links/{id}/link",
       "/me/notification-preferences",
       "/me/notification-preferences/groups/{ref}",
       "/me/notification-preferences/unsubscribe",
+      "/me/organisation-invites",
+      "/me/organisation-invites/{id}",
+      "/me/organisation-invites/{id}/accept",
+      "/me/organisations",
       "/me/password",
       "/me/push-subscriptions",
       "/me/push-subscriptions/{id}",
+      "/me/theta-news",
+      "/me/two-step",
+      "/me/two-step/activate",
+      "/me/two-step/factors/{id}",
+      "/me/two-step/offer/dismiss",
+      "/me/two-step/passkeys",
+      "/me/two-step/passkeys/options",
+      "/me/two-step/recovery-codes",
+      "/me/two-step/totp",
+      "/me/two-step/totp/confirm",
       "/me/verification",
       "/me/verification-request",
       "/me/verification/complete-held",
+      "/me/verification/held-conversation-joins/{conversationId}",
+      "/me/verified-name",
+      "/me/verified-name/app-flow/complete",
+      "/me/verified-name/mitid",
       "/me/welcome",
       "/me/welcome/seen",
       "/media/deleted-person-avatars/{file}",
@@ -481,6 +569,7 @@ describe("GET /api/v1/openapi.json", () => {
       "/messenger-imports/{id}/items",
       "/messenger-imports/{id}/media",
       "/meta",
+      "/name-changes/undo",
       "/news",
       "/news/prefs",
       "/news/sources",
@@ -492,6 +581,23 @@ describe("GET /api/v1/openapi.json", () => {
       "/notifications/unread",
       "/notifications/{id}",
       "/notifications/{id}/mute-options",
+      "/organisation-vouches/token/{token}",
+      "/organisation-vouches/token/{token}/accept",
+      "/organisation-vouches/token/{token}/registrations",
+      "/organisations",
+      "/organisations/erhverv",
+      "/organisations/{id}/activation-mail",
+      "/organisations/{id}/owner-offer",
+      "/organisations/{id}/owner-offer/accept",
+      "/organisations/{id}/takeover",
+      "/organisations/{id}/two-step-reset",
+      "/organisations/{id}/vouchers",
+      "/organisations/{id}/vouchers/accept",
+      "/organisations/{id}/vouchers/{userId}",
+      "/organisations/{id}/vouches",
+      "/organisations/{id}/vouches/{vouchId}",
+      "/organisations/{id}/vouches/{vouchId}/resend",
+      "/organisations/{id}/vouching",
       "/password-resets",
       "/password-resets/redeem",
       "/personal-invite-links/token/{token}",
@@ -500,6 +606,7 @@ describe("GET /api/v1/openapi.json", () => {
       "/places/search",
       "/posts/read",
       "/posts/{id}",
+      "/posts/{id}/bookmark",
       "/posts/{id}/bot/trace",
       "/posts/{id}/comments",
       "/posts/{id}/flags",
@@ -523,9 +630,22 @@ describe("GET /api/v1/openapi.json", () => {
       "/search",
       "/sessions",
       "/sessions/current",
+      "/sessions/passkey",
+      "/sessions/passkey/options",
       "/sessions/{id}",
       "/signup-requests",
       "/signup-requests/redeem-code",
+      "/theta-news",
+      "/theta-news/audience",
+      "/theta-news/seen",
+      "/theta-news/top",
+      "/theta-news/{id}",
+      "/two-step/mitid-reset",
+      "/two-step/mitid-reset/app-flow",
+      "/two-step/mitid-reset/app-flow/complete",
+      "/two-step/mitid-reset/start",
+      "/two-step/passkey-options",
+      "/two-step/verify",
       "/uploads",
       "/uploads/video",
       "/uploads/{id}",
@@ -572,8 +692,9 @@ describe("GET /api/v1/openapi.json", () => {
     // `Me` type at all (§3.2 rule 1).
     expect(doc.components.schemas).toHaveProperty("Me");
     expect(doc.components.schemas).toHaveProperty("PlatformMeta");
-    // Nothing from the legacy surface is documented as if it had a contract.
-    expect(Object.keys(doc.paths).some((p) => p.startsWith("/theta"))).toBe(false);
+    // Nothing from the legacy surface (`/theta/...`) is documented as if it had
+    // a contract. `/theta-news` (OSO-2326) is not that surface.
+    expect(Object.keys(doc.paths).some((p) => p === "/theta" || p.startsWith("/theta/"))).toBe(false);
   });
 });
 
@@ -602,6 +723,8 @@ describe("visibility is required, and enforced", () => {
       textSize: null,
       boldText: null,
       highContrast: null,
+      staffLocked: null,
+      isOrganisation: false,
     };
     local.decorateRequest("optionalUser", function () {
       return this.headers["x-test-user"] ? stubUser : null;

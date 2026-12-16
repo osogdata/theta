@@ -146,6 +146,21 @@ function rateLimitedError(retryAfterSeconds: number): Error {
   return err;
 }
 
+/**
+ * Never counted:
+ *
+ *  - `/health`, `/health/live`: liveness and readiness must answer even while a caller is
+ *    being throttled; a limiter that takes the instance out of rotation has
+ *    turned an abuse control into an outage.
+ *  - `/hooks/livekit` (OSO-1655): every LiveKit event arrives from the one
+ *    LiveKit pod, so it would share one anonymous IP bucket, and a busy minute
+ *    of calls would 429 a `room_finished` or a last `participant_left` and
+ *    leave a call stuck `active`. Each request is a JWT signed with the
+ *    LiveKit API secret (verified first thing in the route), so only LiveKit
+ *    can make them.
+ */
+const UNLIMITED_PATHS = new Set(["/health", "/health/live", "/hooks/livekit"]);
+
 export async function installRateLimit(app: FastifyInstance): Promise<void> {
   const cfg = config();
   if (!cfg.rateLimitEnabled) {
@@ -182,12 +197,8 @@ export async function installRateLimit(app: FastifyInstance): Promise<void> {
         ? cfg.RATE_LIMIT_MAX * MEDIA_BUCKET_FACTOR
         : cfg.RATE_LIMIT_MAX,
 
-    /**
-     * Liveness and readiness must answer even while a caller is being
-     * throttled: a limiter that takes the instance out of rotation has turned
-     * an abuse control into an outage.
-     */
-    allowList: (request: FastifyRequest) => request.url.split("?")[0] === "/health",
+    /** The health probes and the LiveKit webhook: see `UNLIMITED_PATHS`. */
+    allowList: (request: FastifyRequest) => UNLIMITED_PATHS.has(request.url.split("?")[0] ?? ""),
 
     /**
      * `Retry-After` is set by the plugin (it is part of the 429 contract and

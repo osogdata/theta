@@ -5,7 +5,6 @@ import type { Call } from "../post/api";
 type S = components["schemas"];
 export type UserProfile = S["UserProfile"];
 export type UpdateMe = S["UpdateMeBodyInput"];
-export type MyInviteLink = S["PersonalInviteLink"];
 
 /** The profile's calls, spread into `createApi` (src/dm/api.ts). */
 export function profileCalls(call: Call) {
@@ -21,12 +20,5 @@ export function profileCalls(call: Call) {
     unblock: (userId: number) => call<null>({ method: "DELETE", path: `/me/blocks/${userId}` }),
     /** Giv feedback (app/feedback.tsx), whose door is on the profile: images as `feedback`-scoped upload ids. */
     sendFeedback: (body: S["CreateFeedbackInput"]) => call<S["FeedbackReceipt"]>({ method: "POST", path: "/feedback", body }),
-    /** "Inviter til Theta" (OSO-975): my live links, no URL in them (A9) — `myInviteLinkUrl` mints it. */
-    myInviteLinks: () => call<MyInviteLink[]>({ method: "GET", path: "/me/invite-links" }),
-    // `notifySignups` is optional: the generated type loses the schema's default (true).
-    createMyInviteLink: (body: Omit<S["CreatePersonalInviteLinkBodyInput"], "notifySignups"> & { notifySignups?: boolean }) => call<MyInviteLink>({ method: "POST", path: "/me/invite-links", body }),
-    myInviteLinkUrl: (id: number) => call<{ url: string }>({ method: "POST", path: `/me/invite-links/${id}/link` }),
-    setMyInviteLinkNotify: (id: number, notifySignups: boolean) => call<MyInviteLink>({ method: "PATCH", path: `/me/invite-links/${id}`, body: { notifySignups } }),
-    deactivateMyInviteLink: (id: number) => call<null>({ method: "DELETE", path: `/me/invite-links/${id}` }),
   };
 }

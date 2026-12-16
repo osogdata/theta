@@ -1,6 +1,4 @@
-import Link from "next/link";
-
-import { Button } from "@/components/ui/Button";
+import { ButtonLink } from "@/components/ui/ButtonLink";
 import { Card } from "@/components/ui/Card";
 import { getT } from "@/lib/i18n/server";
 import m from "@/lib/i18n/messages/errorPages";
@@ -19,9 +17,7 @@ export default async function NotFound() {
       <Card className="p-8 text-center space-y-4">
         <h1 className="text-lg font-semibold text-foreground">{t.notFoundTitle}</h1>
         <p className="text-sm text-muted-foreground">{t.notFoundBody}</p>
-        <Button asChild>
-          <Link href="/">{t.home}</Link>
-        </Button>
+        <ButtonLink href="/">{t.home}</ButtonLink>
       </Card>
     </div>
   );

@@ -1,3 +1,5 @@
+import * as Linking from "expo-linking";
+
 import {
   holdLink,
   incomingLink,
@@ -20,6 +22,12 @@ import { isShareLink, lookForShare } from "../src/share/incoming";
  * mounted, after a login too (OSO-1011).
  */
 export function redirectSystemPath({ path, initial }: { path: string; initial: boolean }): string | null {
+  // The link is in hand: forget it natively, or an update's reload would be
+  // handed it again as the launch link (src/shell/OtaUpdates.tsx, OSO-1683).
+  // expo-linking calls the native function with `?.`: a binary without it keeps the link.
+  try {
+    Linking.clearInitialURL();
+  } catch {}
   try {
     // expo-sharing saying a share arrived (OSO-1585): the files are the
     // shell's to fetch (src/share/incoming.ts); the router stays put.

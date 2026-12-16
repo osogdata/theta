@@ -255,7 +255,7 @@ function CreateSubGroup({ group }: { group: Group }) {
         type="button"
         autoFocus={returnFocus}
         onClick={() => setOpen(true)}
-        className="inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-medium text-primary hover:text-violet-700 dark:hover:text-violet-300 transition-colors"
+        className="inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-medium text-primary hover:text-primary-muted-foreground hover:underline transition-colors"
       >
         {t.addSubGroup}
       </button>

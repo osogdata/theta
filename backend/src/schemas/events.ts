@@ -3,11 +3,12 @@ import { BodyBlockSchema } from "./body-blocks.ts";
 import { entityId, timestamp } from "./common.ts";
 import { GroupSummarySchema } from "./groups.ts";
 import { PointSchema } from "./places.ts";
-import { PostCardSchema, attachmentAltText } from "./posts.ts";
+import { MAX_POST_BODY, PostCardSchema, attachmentAltText, postBody } from "./posts.ts";
 import { SharedGroupsPreviewSchema, UserSummarySchema } from "./user.ts";
 import { httpUrl } from "../lib/http-url.ts";
 import { t } from "../lib/i18n.ts";
 import eventMessages from "../messages/events.ts";
+import groupMessages from "../messages/groups.ts";
 
 /**
  * Events and RSVPs, on the wire — spec §2.8 #66-#76.
@@ -169,6 +170,12 @@ export const EventCapabilitiesSchema = z
      * and the approve/decline decisions (`/invitees`, `/attendance-requests`).
      */
     manageAttendance: z.boolean(),
+    /**
+     * OSO-1643 (D8): take a person off a GROUPLESS event and undo it
+     * (`PUT`/`DELETE /events/{id}/removals/{userId}`, `GET .../removals`).
+     * The author and the co-organizers; never on a group event.
+     */
+    removeAttendees: z.boolean(),
   })
   .meta({ id: "EventCapabilities" });
 
@@ -360,6 +367,8 @@ export const EventSchema = z
      * a group admin added, who may edit the event while they are active
      * members of one of its groups. Somebody who left is not listed (and is
      * listed again on rejoining). With `createdBy`, "Arrangeret af".
+     * Empty on an event a group organizes (`hostGroup`) unless the caller
+     * may edit it: the group is named in their place (OSO-2347).
      */
     editors: z.array(UserSummarySchema),
     /**
@@ -443,6 +452,27 @@ export const EventSchema = z
     postCount: z.number().int().nonnegative(),
     /** OSO-1283: the series this event is one date of; null for a lone event. */
     series: EventSeriesSchema.nullable(),
+    /**
+     * OSO-1643: in no group. Open to anybody with its link (signed out too),
+     * its discussion read and written by its organizers (author and
+     * `editors`) and the people going or interested. `groups` is empty,
+     * `discussionGroupId`, `hostGroup` and `signupGroup` are `null`, and it is
+     * always `isPublic` with `openSignup`. Fixed at creation.
+     */
+    groupless: z.boolean(),
+    /**
+     * OSO-1643 "Vis på Theta": a groupless event listed wherever public events
+     * are (the lists, the map, search). `false` is link only: listed to its
+     * organizers and the people who answered. Always `false` on a group event.
+     */
+    listed: z.boolean(),
+    /**
+     * OSO-1643 (D8): the signed-in viewer was removed from this groupless
+     * event by an organizer, and may not answer or sign up again. `false` for
+     * a signed-out viewer and on a group event. Read this rather than infer it
+     * from `can.rsvp`, which is also `false` on a full event.
+     */
+    viewerRemoved: z.boolean(),
     can: EventCapabilitiesSchema,
   })
   .meta({ id: "Event" });
@@ -456,6 +486,14 @@ export type Event = z.infer<typeof EventSchema>;
  * avatar_template}` stanza the old `EventAttendee` carried died with §1.11's
  * avatar object and ruling O-21.
  */
+/** OSO-1643 (D8): a person the organizers took off a groupless event. */
+export const EventRemovalSchema = z
+  .object({
+    user: UserSummarySchema,
+    removedAt: timestamp(),
+  })
+  .meta({ id: "EventRemoval" });
+
 export const RsvpSchema = z
   .object({
     user: UserSummarySchema,
@@ -500,6 +538,10 @@ const locationUrlField = z
   })
   .transform((url) => (url === "" ? null : httpUrl(url)));
 
+/** Markdown rendered when written, so capped like a post's body (OSO-2331). */
+const eventDescription = () =>
+  z.string().max(MAX_POST_BODY, { error: () => t(groupMessages).descriptionTooLong(MAX_POST_BODY) });
+
 /**
  * `POST /events` (§2.8 #70). Strict: an unknown field is refused, not dropped.
  *
@@ -510,7 +552,7 @@ const locationUrlField = z
 export const CreateEventBodySchema = z
   .strictObject({
     title: z.string().trim().min(1).max(255),
-    description: z.string().nullish(),
+    description: eventDescription().nullish(),
     faq: EventFaqBodySchema.optional(),
     location: z.string().nullish(),
     locationUrl: locationUrlField.nullish(),
@@ -533,7 +575,18 @@ export const CreateEventBodySchema = z
     inviteOnly: z.boolean().nullish(),
     /** OSO-1340. Blank is none. */
     requestQuestion: requestQuestionField.nullish(),
-    groupIds: z.array(entityId("group")).min(1).max(20),
+    /** At least one, unless `groupless`; none with `groupless` (422). */
+    groupIds: z.array(entityId("group")).max(20).optional(),
+    /**
+     * OSO-1643: an event in no group (D1). Takes a verified account (403
+     * `identityVerificationRequired`). Needs `groupIds` absent or empty,
+     * and refuses `isPrivate: true`, `isPublic: false`, `openSignup: false`,
+     * `hostGroupId`, `signupGroupId` and `repeat` (422). Stored public with
+     * open sign-up.
+     */
+    groupless: z.boolean().optional(),
+    /** OSO-1643 "Vis på Theta". `true` only with `groupless` (422). Default `false`. */
+    listed: z.boolean().optional(),
     /**
      * OSO-1283 "Gentag": one event per date, `every` week / 2nd / 3rd week or
      * month (the same weekday position, e.g. 2nd Tuesday) from `startsAt` up to
@@ -593,12 +646,14 @@ export const READ_ONLY_EVENT_FIELDS = [
   "pendingRequestCount",
   "can",
   "series",
+  "groupless",
+  "viewerRemoved",
 ] as const;
 
 export const UpdateEventBodySchema = z
   .strictObject({
     title: z.string().trim().min(1).max(255).optional(),
-    description: z.string().nullable().optional(),
+    description: eventDescription().nullable().optional(),
     faq: EventFaqBodySchema.optional(),
     location: z.string().nullable().optional(),
     locationUrl: locationUrlField.nullable().optional(),
@@ -644,8 +699,24 @@ export const UpdateEventBodySchema = z
      * OSO-1228: a CHANGED set needs `can.manageEditors` (`403`); the set the
      * caller was shown, sent back unchanged, is no change and is not
      * re-checked.
+     *
+     * On a GROUPLESS event it moves the event into these groups, one way:
+     * `groupless` and `listed` become false (`listed: true` alongside is a
+     * `422`), its discussion is filed under the group and its removals go.
      */
     groupIds: z.array(entityId("group")).min(1).max(20).optional(),
+    /**
+     * OSO-1643 "Vis på Theta", on a GROUPLESS event. Switching it on takes a
+     * verified account (403 `identityVerificationRequired`). On a group event
+     * `true` is refused (422) and `false`, the value it has, is a no-op.
+     *
+     * A groupless event refuses (422) only the values that would break its
+     * shape (unless `groupIds` moves it into a group): a non-null
+     * `hostGroupId` or `signupGroupId`, `isPrivate: true`, `isPublic: false` and `openSignup: false`. The
+     * values it has (`isPublic: true`, `openSignup: true`, `isPrivate: false`,
+     * null ids) may be echoed back.
+     */
+    listed: z.boolean().optional(),
 
     /** Declared so they can be REFUSED by name (§1.7). Never applied. */
     id: z.unknown().optional(),
@@ -675,6 +746,8 @@ export const UpdateEventBodySchema = z
     pendingRequestCount: z.unknown().optional(),
     can: z.unknown().optional(),
     series: z.unknown().optional(),
+    groupless: z.unknown().optional(),
+    viewerRemoved: z.unknown().optional(),
   })
   .meta({ id: "UpdateEventBody" });
 
@@ -858,7 +931,7 @@ export const SetRsvpBodySchema = z
  */
 export const CreateEventPostBodySchema = z
   .strictObject({
-    bodyMarkdown: z.string(),
+    bodyMarkdown: postBody(),
     /**
      * `z.strictObject` ON THE ITEM, not just on the body around it (§0.2 D:
      * request bodies are strict). It was a plain `z.object`, so `uploadld` or

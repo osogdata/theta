@@ -18,10 +18,14 @@ import { cookedToPlainText } from "@/lib/processCooked";
 import { PROFILE_COVER_ASPECT_CLASS } from "@/lib/coverAspect";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/welcomePosts";
+import orgMessages from "@/lib/i18n/messages/organisations";
+import { TWO_STEP_SETTINGS } from "@/components/VerificationSheet";
 import cGroup from "@/lib/i18n/messages/cGroup";
-import profileMessages from "@/lib/i18n/messages/profile";
 import gate from "@/lib/i18n/messages/verificationGate";
 import welcomeScreen from "@/lib/i18n/messages/welcome";
+import { ThetaMark } from "./ThetaMark";
+import { MitidMark } from "./MitidButton";
+import { openVerificationSheet } from "@/lib/verificationSheet";
 
 /**
  * A NEW MEMBER'S TWO WELCOME POSTS (Figma "Post card" 235:7870 and
@@ -43,6 +47,8 @@ import welcomeScreen from "@/lib/i18n/messages/welcome";
  */
 export function WelcomePosts({ profile, at }: { profile: UserProfile; at: string }) {
   useMarkWelcomedOnShow();
+  // An organisation's account (drizzle/0216): no MitID and no groups to join, so its own post only.
+  if (profile.organisation) return <OrganisationWelcomePost profile={profile} at={at} />;
   return (
     <>
       <WelcomePost profile={profile} at={at} />
@@ -55,7 +61,7 @@ export function WelcomePosts({ profile, at }: { profile: UserProfile; at: string
 function TeamAvatar() {
   return (
     <span aria-hidden="true" className="shrink-0 w-8 h-8 rounded-full bg-primary flex items-center justify-center forced-colors:border forced-colors:border-[color:CanvasText]">
-      <img src="/favicon.png" alt="" width={20} height={20} className="w-5 h-5 invert forced-colors:invert-0" />
+      <ThetaMark tone="white" width={20} height={20} className="w-5 h-5" />
     </span>
   );
 }
@@ -92,6 +98,57 @@ function WelcomePost({ profile, at }: { profile: UserProfile; at: string }) {
 }
 
 /**
+ * "Kom godt i gang" for an ORGANISATION's own account: its profile, how it
+ * comes to write (a group admin invites it), and two-step in MitID's place,
+ * which is what makes it able to write. Not "Anbefalede grupper": it cannot
+ * be an ordinary member of one.
+ */
+function OrganisationWelcomePost({ profile, at }: { profile: UserProfile; at: string }) {
+  const t = useT(m);
+  const to = useT(orgMessages);
+  const { verification } = useVerificationGate();
+  return (
+    <article className="bg-surface rounded-card border border-border max-sm:border-feed-edge">
+      <div className="px-gutter pt-4 pb-4">
+        <div className="flex items-center gap-2.5">
+          <TeamAvatar />
+          <div className="flex-1 min-w-0 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="font-semibold text-foreground text-sm truncate py-1">{t.team}</span>
+            <TimeAgo date={at} />
+          </div>
+        </div>
+        <h2 className="text-base font-semibold text-foreground mt-2 [font-family:var(--font-inter)]">{t.welcomeTitle}</h2>
+        <div className="text-muted-foreground text-content mt-2 leading-relaxed space-y-[1lh]">
+          <p>{to.welcomeHello(profile.name ?? "")}</p>
+          <p>{to.welcomeHow}</p>
+        </div>
+        <div className="mt-4 flex flex-col gap-1">
+          <ProfileCard profile={profile} />
+          {!verification?.isVerified && <TwoStepAsk />}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+/**
+ * "Slå totrinsbekræftelse til": an organisation's account's MitID box, the
+ * same look, to the two-step settings (what makes it able to write).
+ */
+export function TwoStepAsk() {
+  const to = useT(orgMessages);
+  return (
+    <Link
+      href={TWO_STEP_SETTINGS}
+      className="block rounded-xl bg-highlight-muted p-5 text-sm text-foreground transition-[filter] hover:brightness-95 forced-colors:border forced-colors:border-[color:LinkText]"
+    >
+      <span className="block font-semibold">{to.setUpTwoStep}</span>
+      <span className="block mt-1">{to.twoStepAskBody}</span>
+    </Link>
+  );
+}
+
+/**
  * The member's own profile as others will meet it (the hover card's cover and
  * face, `ProfileHoverCard`), with the way to fill it in. A written bio is
  * shown; under it, the ask for whatever is still missing — the picture, the
@@ -99,7 +156,6 @@ function WelcomePost({ profile, at }: { profile: UserProfile; at: string }) {
  */
 export function ProfileCard({ profile }: { profile: UserProfile }) {
   const t = useT(m);
-  const tp = useT(profileMessages);
   const bio = profile.bioText?.trim();
   // The ask names what is still missing, and goes once both are there.
   const photo = !isLetterAvatarUrl(profile.avatar.medium);
@@ -114,8 +170,8 @@ export function ProfileCard({ profile }: { profile: UserProfile }) {
           <Avatar url={profile.avatar.medium} name={profile.name ?? ""} alt="" size="full" />
         </div>
         <p className="text-base font-semibold text-foreground">{profile.name}</p>
-        {/* The profile's own badge (ProfileClient): MitID, or "Verificeret af Theta". */}
-        <VerifiedBadge person={profile} mitidLabel={tp.verifiedWithMitid} className="mt-1.5" />
+        {/* The profile's own badge (ProfileClient): "Bekræftet person", by MitID or by Theta. */}
+        <VerifiedBadge person={profile} className="mt-1.5" />
         {bio && <p className="mt-2 text-sm text-foreground line-clamp-3 wrap-anywhere">{bio}</p>}
         {ask && <p className="mt-2 text-sm italic text-subtle-foreground">{ask}</p>}
         {/* The profile's ✎ button (EditButton's OUTLINE_ICON_BUTTON): the card's own fill inside the border, and its pencil in a box. */}
@@ -150,9 +206,12 @@ export function MitidAsk() {
   const { data: mine } = useMyVerification(readOnly);
   const kept = readOnly ? (mine?.heldJoins ?? []).map((held) => held.group.name) : [];
   return (
-    <Link
-      href="/indstillinger/verificering"
-      className="flex items-center gap-3 rounded-xl bg-highlight-muted p-5 transition-[filter] hover:brightness-95 forced-colors:border forced-colors:border-[color:LinkText]"
+    // Opens the choice itself (the verification sheet), rather than going to
+    // Indstillinger to meet it there: one step fewer, and the same cards.
+    <button
+      type="button"
+      onClick={() => openVerificationSheet()}
+      className="flex w-full items-center gap-3 rounded-xl bg-highlight-muted p-5 text-left transition-[filter] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring forced-colors:border forced-colors:border-[color:ButtonText]"
     >
       <span className="flex-1 min-w-0 text-sm text-foreground">
         <span className="block font-semibold">{t.mitidTitle}</span>
@@ -160,15 +219,8 @@ export function MitidAsk() {
           {kept.length > 0 ? tg.signupKept(new Intl.ListFormat(locale, { type: "conjunction" }).format(kept)) : t.mitidBody}
         </span>
       </span>
-      {/* MitID's own blue on white, in dark too, as its button: the brand's, not a token. */}
-      <span className="shrink-0 flex items-center justify-center h-8 px-4 rounded-lg bg-white forced-colors:bg-[Canvas]">
-        <span
-          role="img"
-          aria-label="MitID" // i18n-ignore: a name
-          className="block h-3 aspect-[606/159] bg-[#0060e6] [mask:url(/mitid-logo.png)_center/contain_no-repeat] forced-colors:forced-color-adjust-none forced-colors:bg-[color:LinkText]"
-        />
-      </span>
-    </Link>
+      <MitidMark className="h-8 px-4 rounded-lg" />
+    </button>
   );
 }
 

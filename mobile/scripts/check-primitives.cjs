@@ -1,5 +1,5 @@
 /**
- * THE APP'S SHARED PIECES, KEPT SHARED (AGENTS.md "Shared primitives", the
+ * THE APP'S SHARED PIECES, KEPT SHARED (CONVENTIONS.md "Shared primitives", the
  * app's table) — the native twin of next-app's check-ratchets.mjs. Each count
  * may only fall. Outside src/ui/:
  *

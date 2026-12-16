@@ -14,6 +14,9 @@ import { requireOptionalNativeModule } from "expo";
  *   the push token (OSO-1028), and `tray-sync`: it takes the server's
  *   data-only push and clears what was read elsewhere (OSO-1443,
  *   TraySync.kt). Android only; absent on builds before it.
+ * - `installerPackage()`: the store that installed the app, for the feed's
+ *   update card (OSO-1682): "com.android.vending" is Google Play, anything
+ *   else the APK from theta.dk. Android only; absent on builds before it.
  *
  * Null where there is no native side: the web (`pnpm web`) and Expo Go.
  */
@@ -21,6 +24,7 @@ type ThetaNotify = {
   dismissConversation(conversationId: string): void;
   clearAll(): void;
   pushCapabilities?: string[];
+  installerPackage?(): string | null;
 };
 
 export default requireOptionalNativeModule<ThetaNotify>("ThetaNotify");

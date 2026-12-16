@@ -1,6 +1,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  groupFeedPageQuery,
   groupFeedQuery,
   homeFeedFingerprintQuery,
   homeFeedRankedPageQuery,
@@ -92,7 +93,7 @@ interface PlanFacts {
  * dropped. Verified both ways against this fixture — see the fingerprint block
  * at the bottom of the file.
  *
- * ponytail: an inline option type rather than a declared `ExplainOptions`. One
+ * Kept simple: an inline option type rather than a declared `ExplainOptions`. One
  * optional flag, one call site.
  */
 async function explain(
@@ -382,5 +383,58 @@ describe("the ?ifChanged= fingerprint is not a table scan", () => {
     const predicate = (index?.indexdef ?? "").split(" WHERE ")[1] ?? "";
     expect(predicate, index?.indexdef).toContain("parent_id IS NOT NULL");
     expect(predicate, index?.indexdef).not.toContain("deleted_at IS NULL");
+  });
+});
+
+/**
+ * `GET /groups/{ref}/posts` (`groupFeedPage`), the statement the launch load
+ * test of 2026-12-02 found on top of the read replicas: 7.8 ms a call, reading
+ * every post of the group, comments included. Held posts are shown to their
+ * author and moderators (OSO-582), and that OR kept the planner off the
+ * partial feed indexes, whose predicate said `hidden_at IS NULL`; drizzle/0171
+ * dropped that from the predicate (OSO-808).
+ *
+ * Its OWN group and corpus, PUBLISHED, so the page is real rows and not the
+ * vacuous empty page the skipped test above would measure: 3,000 roots, two
+ * comments each, and a few held posts by somebody else.
+ */
+describe("the group feed page reads a page, not the group (OSO-808)", () => {
+  let groupId = 0;
+
+  beforeAll(async () => {
+    const g = await createGroup({ privacyLevel: "private_group" });
+    groupId = g.id;
+    await createMembership(viewer.id!, groupId, { status: "active" });
+    await createMembership(otherAuthorId, groupId, { status: "active" });
+    await admin`
+      INSERT INTO posts (container_type, container_id, group_id, parent_id, author_id,
+                         body_raw, body_html, bumped_at, created_at, published_at)
+      SELECT 'group', ${groupId}, ${groupId}, NULL, ${otherAuthorId}, 'root ' || s, '<p>root</p>',
+             now() - s * interval '1 minute', now() - s * interval '1 minute', now() - s * interval '1 minute'
+        FROM generate_series(1, 3000) s`;
+    await admin`
+      INSERT INTO posts (container_type, container_id, group_id, parent_id, author_id,
+                         body_raw, body_html, bumped_at, created_at, published_at)
+      SELECT 'group', ${groupId}, ${groupId}, r.id, ${otherAuthorId}, 'comment', '<p>c</p>',
+             r.created_at, r.created_at, r.created_at
+        FROM posts r CROSS JOIN generate_series(1, 2)
+       WHERE r.group_id = ${groupId} AND r.parent_id IS NULL`;
+    await admin`
+      UPDATE posts SET hidden_at = now()
+       WHERE id IN (SELECT id FROM posts WHERE group_id = ${groupId} AND parent_id IS NULL
+                     ORDER BY id LIMIT 5)`;
+    await admin`ANALYZE posts`;
+  }, 120_000);
+
+  it.each([
+    ["newest", "posts_feed_group_pinned_created_idx"],
+    ["recent_comments", "posts_feed_group_pinned_bumped_idx"],
+  ] as const)("sort=%s is an index scan of about one page", async (sort, index) => {
+    const plan = await explain((ctx) =>
+      groupFeedPageQuery(ctx, groupId, { sort, limit: LIMIT, after: null }),
+    );
+    expect(plan.postScans.filter((t) => t.includes("Seq Scan")), `sort=${sort}`).toEqual([]);
+    expect(plan.indexes, `sort=${sort}`).toContain(index);
+    expect(plan.postRowsRead, `sort=${sort}`).toBeLessThan(LIMIT * 3);
   });
 });

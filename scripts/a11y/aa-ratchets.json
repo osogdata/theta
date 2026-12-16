@@ -1,0 +1,12 @@
+{
+  "_about": "Per-file counts that may only fall (scripts/a11y/check.mjs aa). Lower them when you clean a file up; raise one only on purpose, saying why in the commit. Rewrite with: node scripts/a11y/check.mjs aa --write-ratchets",
+  "focusOutlineRemoved": {},
+  "singleKeyShortcut": {},
+  "actionOnPress": {},
+  "pageWithoutTitle": {},
+  "autoplayWithSound": {},
+  "nativeFontScalingOff": {},
+  "nativePressableWithoutRole": {},
+  "orientationLocked": {},
+  "motionActuation": {}
+}

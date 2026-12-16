@@ -20,7 +20,7 @@ vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
 import MineGrupperPage from "../page";
 
 /**
- * ponytail: the six fields the page actually reads, cast. The full `Group`
+ * Kept simple: the six fields the page actually reads, cast. The full `Group`
  * shape was 34 of them, and nothing here validates it — `useMyGroups` hands
  * back whatever the route answered. `lib/__tests__/hooks.test.tsx` is where
  * the document's shape is the subject.

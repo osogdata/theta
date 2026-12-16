@@ -7,6 +7,7 @@ import {
   useQuery,
   useQueryClient,
   type QueryClient,
+  type QueryKey,
 } from "@tanstack/react-query";
 import type { components, Page } from "@theta/api-client";
 import { thetaApi, dataOf, pollablePageOf } from "@/lib/api/theta";
@@ -64,6 +65,12 @@ export const notificationsKey = ["v1", "notifications"] as const;
 const listKey = (unreadOnly: boolean) =>
   unreadOnly ? ([...notificationsKey, "unread"] as const) : notificationsKey;
 
+/**
+ * The bell dropdown's own unread list (`useBellNotifications`): apart from the
+ * Ulæste tab's, because the dropdown throws it away when it closes.
+ */
+export const bellUnreadKey = [...notificationsKey, "unread", "bell"] as const;
+
 /** The cadence to use until the server has named one (D12). */
 const FALLBACK_POLL_MS = 5_000;
 
@@ -91,12 +98,20 @@ const EMPTY_PAGE: Page<Notification> = {
 export function useNotifications({
   enabled = true,
   unreadOnly = false,
-}: { enabled?: boolean; unreadOnly?: boolean } = {}) {
+  queryKey = listKey(unreadOnly),
+  snapshot = false,
+}: {
+  enabled?: boolean;
+  unreadOnly?: boolean;
+  queryKey?: QueryKey;
+  /** Read once per mount of the list: no placeholder, no poll, no refetch on focus (the bell's unread list). */
+  snapshot?: boolean;
+} = {}) {
   const seen = useRef(new Map<string, { state: string; page: Page<Notification> }>());
   const pollAfterMs = useRef<number | null>(null);
 
   return useInfiniteQuery({
-    queryKey: listKey(unreadOnly),
+    queryKey,
     initialPageParam: null as string | null,
     queryFn: async ({ pageParam }) => {
       const key = `${unreadOnly}:${pageParam ?? ""}`;
@@ -125,17 +140,18 @@ export function useNotifications({
     getNextPageParam: (last) => (last.hasMore ? last.nextCursor : undefined),
     enabled,
     // Switching between Alle and Ulæste keeps the list on screen until its answer comes.
-    placeholderData: keepPreviousData,
+    placeholderData: snapshot ? undefined : keepPreviousData,
 
     refetchInterval: (query) =>
       enabled &&
+      !snapshot &&
       typeof document !== "undefined" &&
       document.visibilityState !== "hidden" &&
       (query.state.data?.pages.length ?? 0) <= 1
         ? (pollAfterMs.current ?? FALLBACK_POLL_MS)
         : (false as const),
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: !snapshot,
     staleTime: 0,
     gcTime: 5 * 60 * 1000,
   });
@@ -309,10 +325,12 @@ export function useDeleteNotification() {
   return useCallback(
     async (id: NotificationId, groupedIds?: NotificationId[]) => {
       const ids = groupedIds && groupedIds.length > 1 ? groupedIds : [id];
+      // By members, not id alone: under `?unreadOnly=true` the same collapsed
+      // row can carry another member's id (`useBellNotifications`).
+      const gone = new Set<NotificationId>([id, ...ids]);
+      const kept = (n: Notification) => !gone.has(n.id) && !n.groupedIds.some((m) => gone.has(m));
       queryClient.setQueriesData<NotificationPages>({ queryKey: notificationsKey }, (old) =>
-        old
-          ? { ...old, pages: old.pages.map((page) => ({ ...page, items: page.items.filter((n) => n.id !== id) })) }
-          : old,
+        old ? { ...old, pages: old.pages.map((page) => ({ ...page, items: page.items.filter(kept) })) } : old,
       );
       try {
         dataOf<DeleteNotificationsResult>(

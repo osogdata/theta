@@ -67,7 +67,7 @@ export function CreateGroupForm({ d, nameWarning, saving, onSubmit }: {
         <Fold open={more}>
           <View style={[formStyles.stack, styles.moreInside]}>
             <PlaceBlock d={d} />
-            {/* A tick, not a switch: the chat cannot be turned off later (OSO-1034 #8). */}
+            {/* A tick, not a switch (OSO-1034 #8): what is made with the group. Deleting the chat is on Gruppechat (OSO-1693). */}
             <TickRow label={tm.groupChat} help={tm.groupChatHelp} checked={fields.chat} onPress={() => d.setFields((f) => ({ ...f, chat: !f.chat }))} />
             {d.subGroupSeen && (
               <View style={formStyles.field}>

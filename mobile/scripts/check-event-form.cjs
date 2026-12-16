@@ -41,6 +41,8 @@ eq([f.isSection("info"), f.isSection("details"), f.isSection("groups"), f.isSect
 
 // --- what it opens as ---
 const blank = f.initialForm({ defaultGroupId: 4 });
+// OSO-1714: from a group a group event, from anywhere else "Personlig".
+eq([blank.groupless, f.initialForm({}).groupless, f.initialForm({ draft: { title: "Delt" } }).groupless], [false, true, true]);
 eq(blank.groupIds, [4]);
 eq([blank.title, blank.startsAt, blank.endOtherDay, blank.endTime, blank.isPublic], ["", "", false, "", null]);
 const edit = f.initialForm({ editEvent: event() });
@@ -164,10 +166,12 @@ const admin4 = group(4, { viewerMembership: { status: "active", role: "admin" } 
 const invitedAdmin = group(6, { viewerMembership: { status: "invited", role: "admin" } });
 eq([f.administers([admin, CLOSED], 2), f.administers([admin, CLOSED], 3), f.administers([invitedAdmin], 6), f.administers([admin], null)], [true, false, false, false]);
 // A new Arrangør replaces the old one, the co-organizers stay; "Vises som" the group follows only to a group the reader administers.
-eq(f.withArranger({ ...blank, groupIds: [2, 5], hostGroupId: 2 }, 4, [admin, admin4]), { groupIds: [4, 5], hostGroupId: 4 });
+eq(f.withArranger({ ...blank, groupIds: [2, 5], hostGroupId: 2 }, 4, [admin, admin4]), { groupIds: [4, 5], hostGroupId: 4, groupless: false });
 eq(f.withArranger({ ...blank, groupIds: [2, 4] }, 4, [admin, admin4]).groupIds, [4]); // a co-organizer made Arrangør is not listed twice
-eq(f.withArranger({ ...blank, groupIds: [2, 4], hostGroupId: 2 }, 3, [admin, admin4, CLOSED]), { groupIds: [3, 4], hostGroupId: null });
-eq(f.withArranger({ ...blank, groupIds: [2], hostGroupId: null }, 4, [admin, admin4]), { groupIds: [4], hostGroupId: null });
+eq(f.withArranger({ ...blank, groupIds: [2, 4], hostGroupId: 2 }, 3, [admin, admin4, CLOSED]), { groupIds: [3, 4], hostGroupId: null, groupless: false });
+eq(f.withArranger({ ...blank, groupIds: [2], hostGroupId: null }, 4, [admin, admin4]), { groupIds: [4], hostGroupId: null, groupless: false });
+// A group picked after "Ingen gruppe" makes it a group event again (OSO-1643).
+eq(f.withArranger({ ...blank, ...f.NO_GROUP }, 2, [admin]), { groupIds: [2], hostGroupId: null, groupless: false });
 
 // --- Medarrangør-grupper (OSO-1494): only groups the reader actively administers, minus the Arrangør ---
 eq(f.coGroupOptions({ ...blank, groupIds: [2] }, [admin, admin4, CLOSED, invitedAdmin, PUBLIC]).map((g) => g.id), [4]);
@@ -191,6 +195,38 @@ eq(
 // A restored draft that set something inside it, or more than one group.
 eq([{ capacity: "5" }, { isPublic: false }, { groupIds: [1, 2] }, { inviteOnly: true }].map((d) => f.advancedStartsOpen(blank, undefined, d)), [true, true, true, true]);
 eq([{ title: "Fest" }, { groupIds: [1] }, { isPublic: null }, null].map((d) => f.advancedStartsOpen(blank, undefined, d)), [false, false, false, false]);
+
+// --- "Ingen gruppe" (OSO-1643) ---
+// "Ingen gruppe" answers the Arrangør; a group event without a group still does not.
+const none = { ...blank, ...f.NO_GROUP, title: "Loppemarked", startsAt: "2026-11-08T10:00" };
+eq([f.problems(none).group, f.problems({ ...none, groupless: false }).group], [false, true]);
+// It lets go of what only a group event has, Gentag too.
+eq(f.problems({ ...blank, repeat: "weekly", repeatUntil: "", ...f.NO_GROUP }).repeatUntil, null);
+eq([none.groupIds, none.hostGroupId, none.signupGroupId, none.isPublic, none.openSignup, none.repeat, none.listed], [[], null, null, null, false, "", false]);
+// Always public with open sign-up, with no switch to show.
+const pubNone = f.publicity(none, mine, "ready");
+eq([pubNone.publicOn, pubNone.locked, pubNone.signupOffered], [true, false, false]);
+eq(f.publicity(none, mine, "loading").publicOn, true); // nothing waits on the reader's groups
+// A create sends `groupless` and `listed`, and none of what the server refuses on it (a 422 even for a harmless value).
+const REFUSED = ["groupIds", "hostGroupId", "signupGroupId", "isPrivate", "isPublic", "openSignup", "repeat"];
+const made = f.fieldsOf({ ...none, capacity: "40", inviteOnly: true, requestQuestion: "Hvem er du?" }, pubNone, times, 77);
+eq(REFUSED.filter((k) => k in made), []);
+eq([made.groupless, made.listed, made.capacity, made.inviteOnly, made.requestQuestion, made.coverUploadId], [true, false, 40, true, "Hvem er du?", 77]);
+eq(f.fieldsOf({ ...none, listed: true }, pubNone, times).listed, true);
+// Stale group answers left in a draft are not sent either.
+eq(REFUSED.filter((k) => k in f.fieldsOf({ ...none, openSignup: true, isPublic: false, repeat: "weekly", repeatUntil: "2026-12-08" }, pubNone, times)), []);
+// An edit opens as it is, and PATCHes `listed` alone of the group-only fields, from the event's own lines.
+const gl = event({ groups: [], groupless: true, listed: false, isPrivate: false, isPublic: true, openSignup: true, signupGroup: null, hostGroup: null });
+const glForm = f.initialForm({ editEvent: gl });
+eq([glForm.groupless, glForm.listed, glForm.groupIds, glForm.hostGroupId], [true, false, [], null]);
+eq(patch(glForm, "info", gl), {});
+eq(patch({ ...glForm, listed: true }, "info", gl), { listed: true });
+eq(patch({ ...glForm, listed: true }, "details", gl), {});
+eq(patch({ ...glForm, title: "Fest", capacity: "10", inviteOnly: true }, "info", gl), { title: "Fest", capacity: 10, inviteOnly: true });
+eq(REFUSED.filter((k) => k in patch({ ...glForm, isPublic: false, openSignup: false, title: "x" }, "info", gl)), []);
+eq(f.formDiffers({ ...glForm, listed: true }, glForm), true);
+// Public with open sign-up is the groupless default, not something set: Avanceret stays closed.
+eq([f.advancedStartsOpen(glForm, gl), f.advancedStartsOpen(glForm, { ...gl, capacity: 5 })], [false, true]);
 
 // --- the picker ---
 const nov = f.monthGrid(2026, 11); // 1 November 2026 is a Sunday: the week starts six blanks in.

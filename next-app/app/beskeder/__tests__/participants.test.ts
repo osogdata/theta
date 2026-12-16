@@ -14,6 +14,7 @@ function user(id: number, name: string | null): UserSummary {
     name,
     avatar: { small: "/s.png", medium: "/m.png", large: "/l.png" },
     isBot: false,
+    nameVerified: false,
   };
 }
 
@@ -100,6 +101,29 @@ describe("conversationTitle — a note to yourself", () => {
 
   it("is still nobody when the flag is off — a room everybody else left without a trace", () => {
     expect(conversationTitle({ name: null, participants }, { locale: "da" })).toBe("Ingen deltagere");
+  });
+
+  // OSO-1713: started for its link, nobody has come yet.
+  it("is a new group chat until an unnamed group has had two others in it, then its people", () => {
+    const empty = { name: null, participants, isGroup: true, formerParticipants: [], deletedParticipantCount: 0 };
+    const bo = { user: user(2, "Bo Bendtsen"), isSelf: false };
+    const carla = { user: user(3, "Carla Carlsen"), isSelf: false };
+    expect(conversationTitle(empty, { locale: "da" })).toBe("Ny gruppesamtale");
+    expect(conversationTitle(empty, { locale: "en" })).toBe("New group chat");
+    expect(conversationTitle({ ...empty, name: "Fredagsholdet" }, { locale: "da" })).toBe("Fredagsholdet");
+    // One other: still not "Bo Bendtsen", which is what the 1:1 with Bo is called.
+    const withBo = { ...empty, participants: [...participants, bo] };
+    expect(conversationTitle(withBo, { locale: "da" })).toBe("Ny gruppesamtale");
+    expect(conversationTitle({ ...empty, formerParticipants: [bo] }, { locale: "da" })).toBe("Ny gruppesamtale");
+    // Two: the people, as any unnamed group.
+    expect(conversationTitle({ ...empty, participants: [...participants, bo, carla] }, { locale: "da" })).toBe(
+      "Bo Bendtsen, Carla Carlsen",
+    );
+    // Two have been here, one has left: a group that had its people keeps their names.
+    expect(conversationTitle({ ...withBo, formerParticipants: [carla] }, { locale: "da" })).toBe("Bo Bendtsen");
+    expect(conversationTitle({ ...empty, formerParticipants: [bo, carla] }, { locale: "da" })).toBe("Bo Bendtsen, Carla Carlsen");
+    // A 1:1 is its person, as always.
+    expect(conversationTitle({ ...withBo, isGroup: false }, { locale: "da" })).toBe("Bo Bendtsen");
   });
 });
 

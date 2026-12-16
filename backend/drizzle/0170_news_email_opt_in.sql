@@ -1,0 +1,11 @@
+-- "Nyheder om Theta på e-mail": a member's opt-in to mail about new versions
+-- and changes to the project, replacing the old waitlist sheet.
+--
+-- A nullable timestamp rather than a boolean, because it is consent and has to
+-- be an active choice: NULL is off (every existing member, every new one), and
+-- the value is when the member ticked it. On `notification_preferences`, next
+-- to the other email switches, so "Slå alle emails fra" and the one-click
+-- unsubscribe in a mail's footer turn it off as well.
+--
+-- Expand-only: the previous build never selects the column.
+ALTER TABLE "notification_preferences" ADD COLUMN "news_email_opt_in_at" timestamp with time zone;

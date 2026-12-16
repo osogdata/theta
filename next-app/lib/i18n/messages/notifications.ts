@@ -43,8 +43,4 @@ export default defineMessages({
     loadingMore: "Suli aaneqarput…",
     quoted: (text) => `“${text}”`,
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "loadFailed", "noUnread", "showLabel",
-  ],
 });

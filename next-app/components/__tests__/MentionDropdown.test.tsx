@@ -21,6 +21,7 @@ const USERS: UserSummary[] = Array.from({ length: 6 }, (_, i) => ({
   name: `Bruger ${i}`,
   avatar: { small: "/s.png", medium: "/m.png", large: "/l.png" },
   isBot: false,
+    nameVerified: false,
 }));
 
 /** An iPhone-sized visual viewport, as it looks with the keyboard up. */

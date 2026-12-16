@@ -89,6 +89,17 @@ export function eventCalls(call: Call) {
     /** OSO-1228: a co-editor added (`true`) or removed; `can.manageEditors`. The event re-read shows the list. */
     setEventEditor: (id: number, userId: number, editor: boolean) =>
       call<null>({ method: editor ? "PUT" : "DELETE", path: `/events/${id}/editors/${userId}` }),
+    /**
+     * OSO-1643 (D8), a groupless event's organizers (`can.removeAttendees`):
+     * take a person off it (`true`: their answer goes, and they can neither
+     * answer again nor read the discussion) or undo that. Both idempotent.
+     */
+    setEventRemoval: (id: number, userId: number, removed: boolean) =>
+      call<null>({ method: removed ? "PUT" : "DELETE", path: `/events/${id}/removals/${userId}` }),
+    /** Who the organizers removed, newest first; organizers only. */
+    eventRemovals: (id: number) => call<S["EventRemoval"][]>({ method: "GET", path: `/events/${id}/removals` }),
+    /** OSO-1643 (D10): whom a groupless event's discussion can @-mention; a 404 for a group event. */
+    eventMentionCandidates: (id: number) => call<S["UserSummary"][]>({ method: "GET", path: `/events/${id}/mention-candidates` }),
     /** An invite-only event's list of invited e-mails (`can.manageAttendance`). */
     eventInvitees: (id: number) => call<S["InviteeList"]>({ method: "GET", path: `/events/${id}/invitees` }),
     /** REPLACES the list; adding an address approves that person's pending request. */

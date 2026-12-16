@@ -67,7 +67,7 @@ export function NewPostsPill({ count, onClick }: { count: number; onClick: () =>
         <button
           type="button"
           onClick={onClick}
-          className="pointer-events-auto flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-sm font-semibold text-primary-foreground shadow-md hover:bg-primary-hover"
+          className="pointer-events-auto flex items-center gap-1.5 rounded-full bg-primary-solid px-3.5 py-1.5 text-sm font-semibold text-primary-solid-foreground shadow-md hover:bg-primary-solid-hover"
         >
           {t.newPosts(count)}
           <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2">

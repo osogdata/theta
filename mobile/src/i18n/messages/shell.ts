@@ -18,8 +18,4 @@ export default defineMessages({
     tabUnread: (label, count) => `${label}, ${count === 1 ? "atuarneqanngitsoq 1" : `atuarneqanngitsut ${count}`}`,
     tabOffline: (label) => `${label}, attaveqanngilaq`,
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "tabOffline",
-  ],
 });

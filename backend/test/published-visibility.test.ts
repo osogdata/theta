@@ -221,8 +221,12 @@ describe("feeds: an unpublished post is on the author's page and nobody else's",
 
     expect(await marksOf(feed, authorCookie)).not.toBe(feedBefore);
     expect(await marksOf(groupFeed, authorCookie)).not.toBe(groupBefore);
-    // …and nobody else's, because the row was never on their page.
-    expect(await marksOf(groupFeed, otherCookie)).toBe(otherBefore);
+    // Other members' group feed tokens move too since OSO-1668: the group
+    // feed's token is a per-group version counter (migration 0166), bumped by
+    // any write in the group — an upload's status included. That costs them
+    // one full read and renders nothing new, which is the direction a token
+    // may err in; the one it may not (the author's card frozen) is above.
+    void otherBefore;
   });
 
   it("GET /posts/{id} is 404 for others and anonymous, 200 for the author", async () => {

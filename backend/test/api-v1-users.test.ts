@@ -412,7 +412,7 @@ describe("GET /api/v1/users", () => {
     // is nothing to leak and nothing to search: `{id, name, avatar, isBot}` is
     // the whole of a person here — plus `sharedGroups` (OSO-1232), which is
     // about the viewer and the person, and `null` in this scope.
-    expect(Object.keys(row).sort()).toEqual(["avatar", "id", "isBot", "name", "sharedGroups"]);
+    expect(Object.keys(row).sort()).toEqual(["avatar", "id", "isBot", "name", "nameVerified", "sharedGroups"]);
     expect(row.sharedGroups).toBeNull();
     expect(Object.keys(row.avatar as object).sort()).toEqual([
       "large",
@@ -1191,7 +1191,8 @@ describe("GET /api/v1/users/{id}/messaging", () => {
     const blocker = await createUser({ name: "Blokerer Gruppechat" });
     const starter = await createUser({ name: "Gruppechat Starter" });
     cookies[blocker.id] = await signIn(blocker.id);
-    // Somebody else started it; the blocker wrote in it. No 1:1 with the viewer.
+    // Somebody else started it; the blocker wrote in it. No 1:1 with the
+    // viewer, and a group conversation is no contact: a request before and after.
     const rows = await admin<{ id: number }[]>`
       INSERT INTO conversations (created_by_id) VALUES (${starter.id}) RETURNING id`;
     const id = Number(rows[0]!.id);
@@ -1204,7 +1205,7 @@ describe("GET /api/v1/users/{id}/messaging", () => {
     const ask = async () => (await get(`/api/v1/users/${blocker.id}/messaging`, me)).json().data;
 
     const before = await ask();
-    expect(before).toMatchObject({ conversationId: null, firstMessageIsRequest: false });
+    expect(before).toMatchObject({ conversationId: null, firstMessageIsRequest: true });
     // "Rapportér" with block ticked: a block, and the reporter's seat here declined.
     await send("PUT", `/api/v1/me/blocks/${me.id}`, blocker);
     await admin`
@@ -1265,8 +1266,8 @@ describe("GET /api/v1/users/{id}/messaging", () => {
     expect(res.json().data.isRequest).toBe(false);
   });
 
-  it("says a first message is a request only to someone with no accepted seat beside you", async () => {
-    // A group chat both sit in, accepted: the server seats a new 1:1 accepted.
+  it("says a first message is a request to anyone without a 1:1, a group conversation shared or not", async () => {
+    // A group conversation both sit in, accepted, is no contact: still a request.
     const chatFriend = await createUser({ name: "Gruppechat Ven" });
     const third = await createUser({ name: "Gruppechat Tredje" });
     const rows = await admin<{ id: number }[]>`
@@ -1277,7 +1278,7 @@ describe("GET /api/v1/users/{id}/messaging", () => {
         VALUES (${Number(rows[0]!.id)}, ${userId}, 'accepted')`;
     }
     const friend = (await get(`/api/v1/users/${chatFriend.id}/messaging`, me)).json().data;
-    expect(friend).toMatchObject({ conversationId: null, firstMessageIsRequest: false });
+    expect(friend).toMatchObject({ conversationId: null, firstMessageIsRequest: true });
 
     const loner = await createUser({ name: "Helt Fremmed" });
     const strangerAnswer = (await get(`/api/v1/users/${loner.id}/messaging`, me)).json().data;
@@ -1517,6 +1518,28 @@ describe("PATCH /api/v1/me", () => {
     expect(res.statusCode).toBe(422);
     expect(res.json().error.code).toBe("attachmentNotOwned");
     expect(res.json().error.fields[0].path).toBe("avatarUploadId");
+  });
+
+  // OSO-2229: the profile cover is public like the avatar, so it is checked the same way.
+  it("refuses a conversation's file as the profile cover, and takes `profile_cover` and legacy files", async () => {
+    const editor = await createUser({ name: "Forkert Forside" });
+    cookies[editor.id] = await signIn(editor.id);
+    const storedCover = async () =>
+      (await admin<{ cover_image_id: number | null }[]>`
+        SELECT cover_image_id FROM user_profiles WHERE user_id = ${editor.id}`)[0]?.cover_image_id ?? null;
+
+    const dmFile = await createOwnedUpload(editor.id, { type: "conversation", id: 1 });
+    const res = await send("PATCH", "/api/v1/me", editor, { coverUploadId: dmFile });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error.code).toBe("attachmentNotOwned");
+    expect(res.json().error.fields.map((f: { path: string }) => f.path)).toEqual(["coverUploadId"]);
+    expect(await storedCover()).toBeNull();
+
+    for (const scope of [{ type: "profile_cover" }, {}]) {
+      const cover = await createOwnedUpload(editor.id, scope);
+      expect((await send("PATCH", "/api/v1/me", editor, { coverUploadId: cover })).statusCode).toBe(200);
+      expect(Number(await storedCover())).toBe(cover);
+    }
   });
 
   it("reports BOTH bad uploads in one response, not just the first", async () => {
@@ -1932,7 +1955,7 @@ describe("usersRepo.userSummariesByIds", () => {
     const row = map.get(peer.id)!;
     // No email, no admin flag, no suspendedTill — and no `username`, which
     // O-21 removed from the wire and O-22 removed from the database.
-    expect(Object.keys(row).sort()).toEqual(["avatar", "id", "isBot", "name"]);
+    expect(Object.keys(row).sort()).toEqual(["avatar", "id", "isBot", "name", "nameVerified"]);
     expect(Object.keys(row.avatar).sort()).toEqual(["large", "medium", "small"]);
     expect(row.name).toBe("Bo Bendtsen");
   });

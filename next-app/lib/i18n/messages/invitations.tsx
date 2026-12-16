@@ -14,7 +14,7 @@ export default defineMessages({
     inviteUsed: "Denne invitation er allerede brugt.",
     inviteInvalid: "Denne invitation er ugyldig.",
     welcome: "Velkommen!",
-    nowMember: (group: ReactNode): ReactNode => <>Du er nu medlem af {group}. Sender dig videre...</>,
+    nowMember: (group: ReactNode): ReactNode => <>Du er nu medlem af {group}.</>,
     declinedHeading: "Invitation afvist",
     declined: (group: string) => `Du har afvist invitationen til ${group}.`,
     invitedHeading: "Du er inviteret!",
@@ -26,6 +26,15 @@ export default defineMessages({
     ),
     accept: "Accepter",
     decline: "Afvis",
+    // The invitation pages with the site's top bar (2026-12-02): both kinds of group invitation.
+    youAreInvitedTo: "Du er blevet inviteret til",
+    invitedBy: "Inviteret af",
+    signInToTheta: "Log ind på Theta",
+    newToTheta: "Ny på Theta? Opret konto",
+    acceptInvitation: "Accepter invitation",
+    noThanks: "Nej tak",
+    mitidRequiredTitle: "Gruppen kræver du er verificeret",
+    mitidRequiredBody: "Bekræft, at du er dig, med MitID",
 
     // /invitationer/link/[token]
     invitedTo: (group: string) => `Du er inviteret til ${group}`,
@@ -46,6 +55,8 @@ export default defineMessages({
     alreadyMember: (group: string) => `Du er allerede medlem af ${group}`,
     nothingMore: "Du behøver ikke gøre mere.",
     goToGroup: "Gå til gruppen",
+    /** An open link to a public group (2026-12-12): look around before joining. */
+    visitGroupFirst: "Besøg gruppen først",
     joinGroup: (group: string) => `Bliv medlem af ${group}`,
     signedInAs: (name: ReactNode): ReactNode => <>Du er logget ind som {name}.</>,
     noAccess: "Du har ikke adgang til denne gruppe.",
@@ -56,14 +67,6 @@ export default defineMessages({
     invitedToTheta: (name: string) => `${name} har inviteret dig til Theta`,
     personalOgDescription: "Følg linket for at komme med på Theta.",
     recommends: (name: string) => `${name} anbefaler disse grupper`,
-    createAccountForTheta: "Opret en konto for at komme med. Du vælger selv, hvilke grupper du vil være med i.",
-    emailSentTheta: (email: ReactNode): ReactNode => (
-      <>
-        Vi har sendt en e-mail til {email}. Følg linket i den for at vælge en
-        adgangskode.
-      </>
-    ),
-    hadAccountTheta: "Havde du allerede en konto, står der i stedet, hvordan du logger ind.",
     alreadyOnTheta: "Du er allerede med på Theta.",
     goToFeed: "Gå til forsiden",
     getTheApp: "Hent appen",
@@ -87,7 +90,7 @@ export default defineMessages({
     inviteUsed: "This invitation has already been used.",
     inviteInvalid: "This invitation is invalid.",
     welcome: "Welcome!",
-    nowMember: (group) => <>You&apos;re now a member of {group}. Taking you there…</>,
+    nowMember: (group) => <>You&apos;re now a member of {group}.</>,
     declinedHeading: "Invitation declined",
     declined: (group) => `You've declined the invitation to ${group}.`,
     invitedHeading: "You're invited!",
@@ -99,6 +102,14 @@ export default defineMessages({
     ),
     accept: "Accept",
     decline: "Decline",
+    youAreInvitedTo: "You've been invited to",
+    invitedBy: "Invited by",
+    signInToTheta: "Sign in to Theta",
+    newToTheta: "New to Theta? Create an account",
+    acceptInvitation: "Accept invitation",
+    noThanks: "No thanks",
+    mitidRequiredTitle: "The group requires you to be verified",
+    mitidRequiredBody: "Confirm it's really you with MitID",
 
     invitedTo: (group) => `You're invited to ${group}`,
     ogDescription: "Follow the link to join.",
@@ -117,6 +128,7 @@ export default defineMessages({
     alreadyMember: (group) => `You're already a member of ${group}`,
     nothingMore: "There's nothing more you need to do.",
     goToGroup: "Go to the group",
+    visitGroupFirst: "Visit the group first",
     joinGroup: (group) => `Join ${group}`,
     signedInAs: (name) => <>You&apos;re signed in as {name}.</>,
     noAccess: "You don't have access to this group.",
@@ -126,14 +138,6 @@ export default defineMessages({
     invitedToTheta: (name) => `${name} has invited you to Theta`,
     personalOgDescription: "Follow the link to join Theta.",
     recommends: (name) => `${name} recommends these groups`,
-    createAccountForTheta: "Create an account to join. You choose which groups you want to be in.",
-    emailSentTheta: (email) => (
-      <>
-        We&apos;ve sent an email to {email}. Follow the link in it to choose a
-        password.
-      </>
-    ),
-    hadAccountTheta: "If you already had an account, it tells you how to sign in instead.",
     alreadyOnTheta: "You're already on Theta.",
     goToFeed: "Go to the front page",
     getTheApp: "Get the app",
@@ -156,7 +160,7 @@ export default defineMessages({
     inviteUsed: "Qaaqqusissut una atorneqareerpoq.",
     inviteInvalid: "Qaaqqusissut una atorsinnaanngilaq.",
     welcome: "Tikilluarit!",
-    nowMember: (group) => <>Maanna ilaasortaavutit: {group}. Tassunga ingerlatinneqarputit...</>,
+    nowMember: (group) => <>Maanna ilaasortaavutit: {group}.</>,
     declinedHeading: "Qaaqqusissut itigartinneqarpoq",
     declined: (group) => `Uunga qaaqqusissut itigartippat: ${group}.`,
     invitedHeading: "Qaaqqusaavutit!",
@@ -168,10 +172,20 @@ export default defineMessages({
     ),
     accept: "Akueriuk",
     decline: "Itigartiguk",
+    // Unreviewed Greenlandic: built from this file's invitedTo, accept and auth's signIn/createAccount.
+    youAreInvitedTo: "Uunga qaaqqusaavutit:",
+    invitedBy: "Qaaqqusisoq:",
+    signInToTheta: "Theta-mut iserit",
+    newToTheta: "Theta-mi nutaajuvit? Kontomik pilersitsigit",
+    acceptInvitation: "Qaaqqusissut akueriuk",
+    noThanks: "Naamik, qujanaq",
+    // Unreviewed Greenlandic: *uppernarsaruk* as in the MitID texts.
+    mitidRequiredTitle: "Eqimattap uppernarsarneqarsimanissat piumasaraa",
+    mitidRequiredBody: "Illiunerit MitID atorlugu uppernarsaruk",
 
     invitedTo: (group) => `Uunga qaaqqusaavutit: ${group}`,
     ogDescription: "Ilaasortanngorniarlutit linki tooruk.",
-    joinTitle: (group) => `${klCase(group, "-mut", "-imut")} ilanngutigit`,
+    joinTitle: (group) => `${klCase(group, "-mut", "-imut")} ilanngugit`,
     invitingYou: (name) => `${klCase(name, "-p", "-ip")} qaaqquvaatit`,
     invalidLinkHeading: "Linki atorsinnaanngitsoq",
     invalidLink: "Linki atorsinnaajunnaarpoq. Nassiussisoq nutaamik aperiuk.",
@@ -186,6 +200,7 @@ export default defineMessages({
     alreadyMember: (group) => `Uani ilaasortaareerputit: ${group}`,
     nothingMore: "Allatut iliortariaqanngilatit.",
     goToGroup: "Eqimattamukarit",
+    visitGroupFirst: "Siullermik eqimattamut takunniaagit",
     joinGroup: (group) => `${klCase(group, "-mut", "-imut")} ilaasortanngorit`,
     signedInAs: (name) => <>Isersimavutit: {name}.</>,
     noAccess: "Eqimattamut uunga isersinnaatitaanngilatit.",
@@ -195,14 +210,6 @@ export default defineMessages({
     invitedToTheta: (name) => `${klCase(name, "-p", "-ip")} Theta-mut qaaqquvaatit`,
     personalOgDescription: "Theta-mut ilanngunniarlutit linki tooruk.",
     recommends: (name) => `${klCase(name, "-p", "-ip")} eqimattat makku inassutigai`,
-    createAccountForTheta: "Ilanngunniarlutit kontomik pilersitsigit. Eqimattat sorliit ilaaffigerusunnerlugit nammineq toqqassavatit.",
-    emailSentTheta: (email) => (
-      <>
-        Uunga e-mail nassiupparput: {email}. Linkia toorlugu isissutissamik
-        toqqaagit.
-      </>
-    ),
-    hadAccountTheta: "Kontoqareersimaguit, taakkunani allassimavoq qanoq isissanersutit.",
     alreadyOnTheta: "Theta-mut ilaareerputit.",
     goToFeed: "Saqqaanukarit",
     getTheApp: "App aajuk",
@@ -220,6 +227,8 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "invitingYou", "joinTitle", "passwordByEmail",
+    "invitingYou", "youAreInvitedTo", "invitedBy", "signInToTheta", "newToTheta",
+    "acceptInvitation", "noThanks", "mitidRequiredTitle", "mitidRequiredBody",
+    "visitGroupFirst",
   ],
 });

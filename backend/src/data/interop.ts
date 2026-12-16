@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNull, sql, TransactionRollbackError } from "drizzle-orm";
+import { forgetSessionsOf } from "../auth/session-cache.ts";
 import {
   connectedAppGroups,
   connectedApps,
@@ -119,6 +120,7 @@ export async function renameBotAccount(
     .update(users)
     .set({ firstName: name, lastName: null })
     .where(and(eq(users.id, userId), eq(users.isBot, true)));
+  forgetSessionsOf(ctx.tx, userId);
 }
 
 /**

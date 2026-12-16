@@ -85,7 +85,7 @@ export function fromMarkdown(md: string, labels: Map<string, string>): { text: s
 }
 
 /**
- * BACKSPACE INTO A MENTION DROPS ITS LAST WORD (OSO-1127, Facebook's gesture,
+ * BACKSPACE INTO A MENTION DROPS ITS LAST WORD (OSO-1127, a familiar gesture,
  * the web's `trimMentionBeforeCaret`): `next` is `prev` with one character
  * deleted inside a person's `@Lisa Hansen`, so it becomes `@Lisa`, still the
  * mention. Null for anything else — a one-word mention breaks as it always did.

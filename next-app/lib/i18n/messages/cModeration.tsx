@@ -17,6 +17,17 @@ export default defineMessages({
     queueLoadFailed: "Køen kunne ikke hentes.",
     nothingPending: "Ingen indhold afventer gennemgang",
     noResults: "Ingen resultater",
+    /** The Skjult tab: posts and comments the moderators hid, however they hid them. */
+    noHiddenPosts: "Ingen skjulte opslag eller kommentarer",
+    hiddenLoadFailed: "De skjulte opslag kunne ikke hentes.",
+    /** Who hid it; the time stands beside it, as on a report. */
+    hiddenBy: (name: string) => `Skjult af ${name}`,
+    /** An old hide, from before Theta noted who did it. */
+    hiddenByUnknown: "Skjult",
+    showAgain: "Vis igen",
+    /** "Vis igen: opslaget fra Ida", the button's name for a screen reader; it starts with the words on the button (WCAG 2.5.3). */
+    showAgainOn: (isComment: boolean, name: string) =>
+      `Vis igen: ${isComment ? "kommentaren" : "opslaget"} fra ${name}`,
 
     automatic: "Automatisk",
     reportedByDeletedUser: "Anmeldt af en slettet bruger",
@@ -56,6 +67,9 @@ export default defineMessages({
     noteOptional: "Note (valgfrit)",
     /** The note field's name: the placeholder's words, which are gone once you type. */
     noteLabel: "Note",
+    /** Under the note, before a verdict is chosen: who reads it depends on which. */
+    noteHint:
+      "Skjuler eller sletter du, får forfatteren noten. Beholder du, kan kun gruppens administratorer og moderatorer se den.",
     keep: "Behold",
     /** Behold, Skjul or Slet, named by what it rules on (OSO-1339): "Skjul opslaget fra Ida". */
     verdictOn: (verb: string, isComment: boolean, name: string) =>
@@ -93,6 +107,12 @@ export default defineMessages({
     queueLoadFailed: "Couldn't load the queue.",
     nothingPending: "Nothing is waiting for review",
     noResults: "No results",
+    noHiddenPosts: "No hidden posts or comments",
+    hiddenLoadFailed: "The hidden posts could not be loaded.",
+    hiddenBy: (name) => `Hidden by ${name}`,
+    hiddenByUnknown: "Hidden",
+    showAgain: "Show again",
+    showAgainOn: (isComment, name) => `Show again: the ${isComment ? "comment" : "post"} from ${name}`,
 
     automatic: "Automatic",
     reportedByDeletedUser: "Reported by a deleted user",
@@ -127,6 +147,7 @@ export default defineMessages({
     citeRuleOnHideOrDelete: "Cite a rule when hiding or deleting",
     noteOptional: "Note (optional)",
     noteLabel: "Note",
+    noteHint: "If you hide or delete, the author gets the note. If you keep, only the group's admins and moderators can see it.",
     keep: "Keep",
     verdictOn: (verb, isComment, name) => `${verb} the ${isComment ? "comment" : "post"} from ${name}`,
     addNote: "+ Note",
@@ -161,6 +182,13 @@ export default defineMessages({
     queueLoadFailed: "Suliassat aaneqarsinnaanngillat.",
     nothingPending: "Misissugassaqanngilaq",
     noResults: "Nassaartoqanngilaq",
+    // Unreviewed Greenlandic (2026-12-07), from statusHidden and verdictOn; showAgain is cPost's, reviewed.
+    noHiddenPosts: "Isertugaqanngilaq",
+    hiddenLoadFailed: "Isertugaasut aaneqarsinnaanngillat.",
+    hiddenBy: (name) => `${name}-mit isertorneqarpoq`,
+    hiddenByUnknown: "Isertorneqarpoq",
+    showAgain: "Takuteqqiguk",
+    showAgainOn: (_isComment, name) => `Takuteqqiguk: ${name}`,
 
     automatic: "Nammineq",
     reportedByDeletedUser: "Atuisumit peerneqarsimasumit nalunaarutigineqarpoq",
@@ -197,6 +225,8 @@ export default defineMessages({
     citeRuleOnHideOrDelete: "Isertorneqarpat peerneqarpalluunniit malittarisassamut innersuussigit",
     noteOptional: "Nalunaarsugaq (piumagaanni)",
     noteLabel: "Nalunaarsugaq",
+    noteHint:
+      "Isertuukkukku peerukkuluunniit allattup nalunaarsugaq tigussavaa. Tigummiinnarukku eqimattap aqutsisuinit nakkutilliisuinillu kisimi takuneqarsinnaavoq.",
     keep: "Tigummiinnaruk",
     // Unreviewed Greenlandic (OSO-1339): Native's `actOn` pattern, the button's own word first.
     verdictOn: (verb, _isComment, name) => `${verb}: ${name}`,
@@ -220,6 +250,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "noteLabel", "pictureDescription", "removedGone", "verdictOn", "videoDescription",
+    "hiddenBy", "hiddenByUnknown", "hiddenLoadFailed", "noHiddenPosts", "noteHint", "noteLabel",
+    "pictureDescription", "removedGone", "showAgainOn", "verdictOn", "videoDescription",
   ],
 });

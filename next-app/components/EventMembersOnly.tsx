@@ -20,7 +20,7 @@ import { HeldJoinStatus } from "@/components/VerificationSheet";
 type HostGroup = { id: number; slug: string; name: string };
 
 const JOIN_BUTTON =
-  "inline-flex items-center justify-center min-h-11 px-4 rounded-lg text-sm font-semibold whitespace-nowrap bg-violet-600 text-white hover:bg-violet-700 forced-colors:border forced-colors:border-[color:ButtonText]";
+  "inline-flex items-center justify-center min-h-11 px-4 rounded-lg text-sm font-semibold whitespace-nowrap bg-primary-solid text-primary-solid-foreground hover:bg-primary-solid-hover forced-colors:border forced-colors:border-[color:ButtonText]";
 
 /**
  * THE MODAL OVER A PRIVATE EVENT A READER MAY NOT SEE — drawn by the event
@@ -170,7 +170,7 @@ function GroupRow({ group: summary, onMember }: { group: HostGroup; onMember: ()
       {group?.coverImageUrl ? (
         <img src={group.coverSquareUrl2x ?? group.coverImageUrl} alt="" className="w-9 h-9 rounded-lg object-cover shrink-0" />
       ) : (
-        <div aria-hidden className="w-9 h-9 rounded-lg shrink-0 bg-primary-muted/50 flex items-center justify-center text-primary font-bold text-sm">
+        <div aria-hidden className="w-9 h-9 rounded-lg shrink-0 bg-primary-muted/50 flex items-center justify-center text-primary [.dark.high-contrast_&]:text-primary-muted-foreground font-bold text-sm">
           {summary.name[0]}
         </div>
       )}

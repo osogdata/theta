@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { useLocale } from "@/lib/i18n/client";
+import m from "@/lib/i18n/messages/about";
 import { VersionRow } from "./VersionRow";
 
 /**
@@ -12,7 +13,11 @@ import { VersionRow } from "./VersionRow";
  * not say which app. It is read here, in the browser, because it is never
  * sent to the server. Nothing outside the app, or in an app from before it.
  */
-type NativeApp = { version: string; update: string | null; builtAt: string | null };
+type NativeApp = {
+  version: string;
+  update: string | null;
+  builtAt: string | null;
+};
 
 function readNativeApp(): NativeApp | null {
   const raw = document.documentElement.dataset.nativeApp;
@@ -20,7 +25,11 @@ function readNativeApp(): NativeApp | null {
   try {
     const app = JSON.parse(raw) as Partial<NativeApp>;
     if (typeof app.version !== "string") return null;
-    return { version: app.version, update: app.update ?? null, builtAt: app.builtAt ?? null };
+    return {
+      version: app.version,
+      update: app.update ?? null,
+      builtAt: app.builtAt ?? null,
+    };
   } catch {
     return null;
   }
@@ -32,7 +41,8 @@ let cached: { raw: string | undefined; app: NativeApp | null } | null = null;
 
 function snapshot(): NativeApp | null {
   const raw = document.documentElement.dataset.nativeApp;
-  if (cached === null || cached.raw !== raw) cached = { raw, app: readNativeApp() };
+  if (cached === null || cached.raw !== raw)
+    cached = { raw, app: readNativeApp() };
   return cached.app;
 }
 
@@ -42,11 +52,11 @@ export function AppVersionRow() {
   if (!app) return null;
   return (
     <VersionRow
-      label="App" // i18n-ignore: the same word in every language
-      value={app.update ? `${app.version} · ${app.update}` : app.version}
+      label={m[locale].yourApp}
+      value={app.version}
+      update={app.update}
       builtAt={app.builtAt}
       locale={locale}
-      className="mt-1.5"
     />
   );
 }

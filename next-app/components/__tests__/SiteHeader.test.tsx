@@ -83,6 +83,7 @@ vi.mock("@/lib/hooks/useNotifications", () => ({
   useDeleteNotification: () => vi.fn(),
   notificationsOf: () => notifRows.value,
   notificationsKey: ["v1", "notifications"],
+  bellUnreadKey: ["v1", "notifications", "unread", "bell"],
 }));
 vi.mock("@/lib/hooks/useNotificationMutes", () => ({
   useNotificationMuteOptions: () => ({ isLoading: true }),
@@ -132,7 +133,7 @@ vi.mock("@/components/FeedbackButton", () => ({
 }));
 
 vi.mock("@tanstack/react-query", () => ({
-  useQueryClient: () => ({ invalidateQueries: vi.fn(), clear: vi.fn() }),
+  useQueryClient: () => ({ invalidateQueries: vi.fn(), clear: vi.fn(), cancelQueries: vi.fn(), removeQueries: vi.fn() }),
 }));
 
 const { SiteHeader } = await import("../SiteHeader");
@@ -499,6 +500,28 @@ describe("SiteHeader bell dropdown", () => {
     notifRows.value = [];
   });
 
+  it("lists the unread rows first, and keeps a row in place when it is read while open", () => {
+    currentUser.value = { id: 1, name: "Ida", username: "ida", avatar_template: "/avatar/{size}.png" };
+    notifRows.value = [
+      { ...row(true), id: 3, groupedIds: [3], text: "Nyest, læst" },
+      { ...row(false), id: 2, groupedIds: [2], text: "Ældre, ulæst" },
+    ];
+    const { rerender } = render(<SiteHeader />);
+
+    fireEvent.click(screen.getAllByTitle("Notifikationer").find((el) => el.tagName === "BUTTON")!);
+    const order = () => [...document.querySelectorAll("[data-notification-list] a")].map((a) => a.textContent);
+    expect(order()[0]).toContain("Ældre, ulæst");
+    expect(order()[1]).toContain("Nyest, læst");
+
+    notifRows.value = [
+      { ...row(true), id: 3, groupedIds: [3], text: "Nyest, læst" },
+      { ...row(true), id: 2, groupedIds: [2], text: "Ældre, ulæst" },
+    ];
+    rerender(<SiteHeader />);
+    expect(order()[0]).toContain("Ældre, ulæst");
+    notifRows.value = [];
+  });
+
   /** OSO-1640: in place, and the dropdown stays open; only "Vis mig mindre som dette" leaves it. */
   it("a row's ⋯ acts in place and leaves the dropdown open; Escape closes the ⋯ alone", () => {
     currentUser.value = { id: 1, name: "Ida", username: "ida", avatar_template: "/avatar/{size}.png" };
@@ -674,21 +697,41 @@ describe("SiteHeader user menu", () => {
     feedback.available = false;
   });
 
-  it("puts Giv feedback beside the bell at every width, as one bulb that opens the dialog", () => {
+  it("puts Feedback in the header on a computer and floating on a phone, each a menu of Ofte stillede spørgsmål, then Giv feedback", () => {
     currentUser.value = ida;
     feedback.available = true;
     feedback.open.mockClear();
     render(<SiteHeader />);
 
-    const bulb = screen.getByRole("button", { name: "Giv feedback" });
-    expect(bulb.className).not.toContain("hidden lg:");
-    expect(bulb).toHaveAttribute("title", "Giv feedback");
-    fireEvent.click(bulb);
-    expect(feedback.open).toHaveBeenCalledTimes(1);
+    const [inHeader, floating] = screen.getAllByRole("button", { name: "Feedback" });
+    // First in the header's row, from a computer's width up …
+    expect(inHeader.closest("header")).not.toBeNull();
+    expect(inHeader.parentElement!.className).toContain("hidden lg:block");
+    // … and at the bottom right of a phone, out of the header (which slides
+    // away on scroll), giving way to a page's own bar at the bottom.
+    expect(floating.closest("header")).toBeNull();
+    expect(floating.parentElement!.className).toContain("lg:hidden");
+    expect(floating.parentElement!.className).toContain("fixed");
+    expect(floating.parentElement!.className).toContain("[body:has([data-bottom-bar])_&]:hidden");
+
+    for (const [bulb, id] of [[inHeader, "feedbackmenu"], [floating, "feedbackmenu-flydende"]] as const) {
+      expect(bulb).toHaveAttribute("aria-expanded", "false");
+      fireEvent.click(bulb);
+      expect(bulb).toHaveAttribute("aria-expanded", "true");
+      const menu = document.getElementById(id)!;
+      expect(within(menu).queryByRole("heading")).toBeNull();
+      const rows = menu.querySelectorAll("a, button");
+      expect(rows[0].getAttribute("href")).toBe("/om/greatest-feedback");
+      expect(rows[0].textContent).toBe("Ofte stillede spørgsmål");
+      expect(rows[1].textContent).toBe("Giv feedback");
+      fireEvent.click(within(menu).getByRole("button", { name: "Giv feedback" }));
+      expect(document.getElementById(id)).toBeNull();
+    }
+    expect(feedback.open).toHaveBeenCalledTimes(2);
     feedback.available = false;
   });
 
-  it("offers Inviter til Theta only to a member who may invite (OSO-1015)", () => {
+  it("offers Inviter en ven only to a member who may invite (OSO-1015)", () => {
     currentUser.value = ida;
     me.value = { can: { invite: false } };
     const { unmount } = render(<SiteHeader />);
@@ -699,7 +742,7 @@ describe("SiteHeader user menu", () => {
     me.value = { can: { invite: true } };
     render(<SiteHeader />);
     fireEvent.click(trigger());
-    expect(document.querySelector('#brugermenu a[href="/inviter"]')!.textContent).toBe("Inviter til Theta");
+    expect(document.querySelector('#brugermenu a[href="/inviter"]')!.textContent).toBe("Inviter en ven");
     me.value = null;
   });
 
@@ -999,6 +1042,89 @@ describe("SiteHeader in a page the app pushed", () => {
 
     const css = readFileSync(resolve(process.cwd(), "app/globals.css"), "utf8");
     expect(css).toMatch(/@custom-variant native-pushed \(&:where\(\[data-native-screen="pushed"\] \*\)\);/);
+  });
+});
+
+/**
+ * A GROUP INVITATION STANDS UNDER THE BAR (2026-12-02). The `/invitationer`
+ * pages had no header, but with open sign-up a personal group invitation and
+ * an open group link do: the bar says who you are signed in as, or offers a
+ * guest "Opret konto" and "Log ind", which there carry the invitation along.
+ * The personal invite link and the Messenger one keep their own screens.
+ */
+describe("SiteHeader on an invitation", () => {
+  afterEach(() => {
+    pathname.value = "/";
+  });
+  const header = () => document.querySelector("header");
+  function asGuestOn(path: string) {
+    currentUser.value = null;
+    pathname.value = path;
+    render(<SiteHeader />);
+  }
+  const href = (name: string) => screen.getByRole("link", { name }).getAttribute("href");
+
+  it("is shown on a personal group invitation", () => {
+    asGuestOn("/invitationer/abc");
+    expect(header()).not.toBeNull();
+  });
+
+  it("is shown on an open group link", () => {
+    asGuestOn("/invitationer/link/abc");
+    expect(header()).not.toBeNull();
+  });
+
+  // OSO-1713.
+  it("is shown on a group conversation's link, signing up through it and signing in back to it", () => {
+    asGuestOn("/invitationer/samtale/abc");
+    expect(header()).not.toBeNull();
+    expect(href("Opret konto")).toBe("/login/opret-konto?samtale=abc");
+    expect(href("Log ind")).toBe("/login/log-ind?redirect=%2Finvitationer%2Fsamtale%2Fabc");
+  });
+
+  it("is still hidden on the Messenger invitation and the login", () => {
+    for (const path of ["/invitationer/messenger/abc", "/invitationer/link", "/invitationer/samtale", "/login"]) {
+      asGuestOn(path);
+      expect(header(), path).toBeNull();
+    }
+  });
+
+  it("is shown on a member's personal link, its Opret konto the sign-up page with the link along (2026-12-04)", () => {
+    asGuestOn("/invitationer/personlig/abc");
+    expect(header()).not.toBeNull();
+    expect(href("Opret konto")).toBe("/login/opret-konto?personlig=abc");
+  });
+
+  it("sends a guest's Theta mark to the welcome screen, not into the feed", () => {
+    asGuestOn("/invitationer/link/abc");
+    expect(screen.getByAltText("Theta").closest("a")!.getAttribute("href")).toBe("/login");
+  });
+
+  it("offers a guest Opret konto, and a Log ind back to the page, away from an invitation", () => {
+    asGuestOn("/udforsk");
+    expect(href("Opret konto")).toBe("/login/opret-konto");
+    expect(href("Log ind")).toBe("/login/log-ind?redirect=%2Fudforsk");
+  });
+
+  it("on an open link, signs up through the link and signs in back to it", () => {
+    asGuestOn("/invitationer/link/abc");
+    expect(href("Opret konto")).toBe("/login/opret-konto?link=abc");
+    expect(href("Log ind")).toBe("/login/log-ind?redirect=%2Finvitationer%2Flink%2Fabc");
+  });
+
+  it("on a personal invitation, signs up with the invitation and signs in back to it", () => {
+    asGuestOn("/invitationer/abc");
+    expect(href("Opret konto")).toBe("/login/opret-konto?invite=abc");
+    expect(href("Log ind")).toBe("/login/log-ind?redirect=%2Finvitationer%2Fabc");
+  });
+
+  it("offers neither to somebody signed in", () => {
+    currentUser.value = { id: 1, name: "Ida", username: "ida", avatar_template: "/avatar/{size}.png" };
+    pathname.value = "/invitationer/abc";
+    render(<SiteHeader />);
+    expect(header()).not.toBeNull();
+    expect(screen.queryByRole("link", { name: "Opret konto" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Log ind" })).toBeNull();
   });
 });
 

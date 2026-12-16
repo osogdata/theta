@@ -14,6 +14,7 @@ import { SharedGroupChips } from "./SharedGroupChip";
 import { LastMessagePreview } from "./LastMessagePreview";
 import { ConversationRowMenu } from "./ConversationRowMenu";
 import { MutedMark } from "./MutedMark";
+import { CHOSEN_FILL } from "@/components/ui/forcedColors";
 
 export function ConversationRow({
   conversation,
@@ -51,12 +52,14 @@ export function ConversationRow({
   const excerpt = isRequest
     ? t.requestExcerpt
     : lastMessage
-      ? <LastMessagePreview last={lastMessage} isGroup={isGroup} />
+      ? <LastMessagePreview last={lastMessage} isGroup={isGroup} reaction={conversation.lastReaction} />
       : t.noMessages;
 
   /* A LINK WITH THE ⋯ BESIDE IT, as on /notifikationer: the ⋯ (OSO-1640)
      must not open the thread, so it cannot sit inside the link. The row's
-     background moves to this wrapper. */
+     background moves to this wrapper; high contrast's selection fill stays on
+     the link, as it reaches everything inside it and the ⋯'s menu opens
+     inside this wrapper. */
   return (
     <div
       className={`flex items-center gap-2 rounded-xl pr-2 transition-colors ${
@@ -69,7 +72,10 @@ export function ConversationRow({
     >
     <Link
       href={`/beskeder/${id}`}
-      className="flex flex-1 min-w-0 items-center gap-3 py-3 pl-3"
+      aria-current={selected ? "page" : undefined}
+      className={`flex flex-1 min-w-0 items-center gap-3 py-3 pl-3 ${
+        selected ? `${CHOSEN_FILL} forced-colors:rounded-xl forced-colors:pr-2` : ""
+      }`}
     >
       {/* The conversation's own face, as the server draws it for this
           viewer: the other person, or two faces for a group (OSO-949). The

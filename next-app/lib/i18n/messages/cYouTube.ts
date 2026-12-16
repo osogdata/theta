@@ -24,8 +24,4 @@ export default defineMessages({
     more: (n) => `Allat ${n} takutikkit`,
     row: (title, i, n) => `YouTube-mit video isiginnaaruk${title ? `: ${title}` : ""}, video ${i}/${n}`,
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "more", "row",
-  ],
 });

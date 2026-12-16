@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Loader } from "@/components/ui/Loading";
 import { cn } from "@/components/ui/cn";
+import { ThetaMark } from "@/components/ThetaMark";
 import { formatFullDate, formatTime } from "@/lib/dates";
 import { useV1Event, useV1Rsvp } from "@/lib/hooks/useEvents";
 import { useSignedIn } from "@/lib/hooks/useSignedIn";
@@ -335,6 +336,7 @@ function SignupBar({ shown, title, when, onClick }: { shown: boolean; title: str
   return (
     <div
       inert={!shown}
+      data-bottom-bar={shown || undefined}
       className={cn(
         "fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur",
         "pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 px-4",
@@ -386,7 +388,7 @@ function Frame({ children, bar }: { children: React.ReactNode; bar?: React.React
         <article className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">{children}</article>
         <footer className="mt-6 flex flex-col items-center gap-2 text-center">
           <Link href="/" className="flex items-center gap-2">
-            <img src="/favicon.png" alt="" className="h-6 w-auto dark:invert" />
+            <ThetaMark className="h-6 w-6" />
             <span
               className="text-2xl leading-none tracking-tight text-primary"
               style={{ fontFamily: "Neureal, var(--font-inter), sans-serif" }}

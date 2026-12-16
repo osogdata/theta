@@ -79,6 +79,16 @@ GET /notifications/{id} added the new `joined_via_sub_group` enum value to the `
 # OSO-1527's `group_report_resolved` (the reporter: Theta's team has looked at your report of a group), the same way.
 GET /notifications added the new `group_report_resolved` enum value to the `data/anyOf[subschema #1]/items/notificationType` response property for the response status `200`
 GET /notifications/{id} added the new `group_report_resolved` enum value to the `data/notificationType` response property for the response status `200`
+# OSO-1595's three: Theta's staff removed your content, removed something in your group, closed your report.
+GET /notifications added the new `content_removed_by_theta` enum value to the `data/anyOf[subschema #1]/items/notificationType` response property for the response status `200`
+GET /notifications/{id} added the new `content_removed_by_theta` enum value to the `data/notificationType` response property for the response status `200`
+GET /notifications added the new `group_content_removed_by_theta` enum value to the `data/anyOf[subschema #1]/items/notificationType` response property for the response status `200`
+GET /notifications/{id} added the new `group_content_removed_by_theta` enum value to the `data/notificationType` response property for the response status `200`
+GET /notifications added the new `content_report_resolved` enum value to the `data/anyOf[subschema #1]/items/notificationType` response property for the response status `200`
+GET /notifications/{id} added the new `content_report_resolved` enum value to the `data/notificationType` response property for the response status `200`
+# drizzle/0194's `group_chat_opt_in` (whose group chat seat the opt-in cleanup took), the same way.
+GET /notifications added the new `group_chat_opt_in` enum value to the `data/anyOf[subschema #1]/items/notificationType` response property for the response status `200`
+GET /notifications/{id} added the new `group_chat_opt_in` enum value to the `data/notificationType` response property for the response status `200`
 # OSO-1341's `recipient_setting` on the messaging verdict ("<Navn> modtager kun beskeder fra folk,
 # de deler en gruppe med"). `reason` is a D15 open enum, and no shipped client reads it: mobile and
 # next-app on main act on `canMessage` alone, and the clients that name the new value ship with it.
@@ -89,3 +99,73 @@ GET /users/{id}/messaging added the new `recipient_setting` enum value to the `d
 # `users`, OSO-1427). A consumer that cannot draw it is therefore never sent one.
 GET /search added `#/components/schemas/SearchCommentHit` to the `data/items` response property `oneOf` list for the response status `200`
 GET /search added `#/components/schemas/SearchCommentHit` to the `data/items/` response property `oneOf` list for the response status `200`
+
+# OSO-1655 (experiment `calls`). `UserFeature` gains `calls`, as `channels` above: clients only
+# ask `enabledExperiments.includes(name)` / `experiments.includes(name)` and validate nothing.
+GET /admin/users/{id}/features added the new `calls` enum value to the `data/features/items/feature` response property for the response status `200`
+GET /me added the new `calls` enum value to the `data/anyOf[#/components/schemas/Me]/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/anyOf[#/components/schemas/Me]/experiments/items`)
+PATCH /me added the new `calls` enum value to the `data/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/experiments/items`)
+POST /event-signups/redeem added the new `calls` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /group-creation-requests/redeem added the new `calls` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /group-creation-requests/redeem-code added the new `calls` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /login-codes/redeem added the new `calls` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /login-links/redeem added the new `calls` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /me/email-change/confirm added the new `calls` enum value to the `data/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/experiments/items`)
+POST /password-resets/redeem added the new `calls` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /registrations/activate added the new `calls` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /sessions added the new `calls` enum value to the `data/user/enabledExperiments/items` response property for the response status `201` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /signup-requests/redeem-code added the new `calls` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+PUT /admin/users/{id}/features/{feature} added the new `calls` enum value to the `data/features/items/feature` response property for the response status `200`
+# `ConversationLastMessage.actionCode` gains `call_missed`: mobile's `systemLine` (src/dm/format.ts)
+# draws an unknown code with its generic "updated" line, and next-app's LastMessagePreview the same.
+GET /conversations added the new `call_missed` enum value to the `data/anyOf[subschema #1]/items/lastMessage/anyOf[#/components/schemas/ConversationLastMessage]/actionCode/anyOf[subschema #1]` response property for the response status `200`
+GET /conversations/{id} added the new `call_missed` enum value to the `data/lastMessage/anyOf[#/components/schemas/ConversationLastMessage]/actionCode/anyOf[subschema #1]` response property for the response status `200`
+PATCH /conversations/{id} added the new `call_missed` enum value to the `data/lastMessage/anyOf[#/components/schemas/ConversationLastMessage]/actionCode/anyOf[subschema #1]` response property for the response status `200`
+POST /conversations added the new `call_missed` enum value to the `data/lastMessage/anyOf[#/components/schemas/ConversationLastMessage]/actionCode/anyOf[subschema #1]` response property for the response status `201`
+POST /conversations/{id}/accept added the new `call_missed` enum value to the `data/lastMessage/anyOf[#/components/schemas/ConversationLastMessage]/actionCode/anyOf[subschema #1]` response property for the response status `200`
+POST /conversations/{id}/decline added the new `call_missed` enum value to the `data/lastMessage/anyOf[#/components/schemas/ConversationLastMessage]/actionCode/anyOf[subschema #1]` response property for the response status `200`
+POST /conversations/{id}/leave added the new `call_missed` enum value to the `data/lastMessage/anyOf[#/components/schemas/ConversationLastMessage]/actionCode/anyOf[subschema #1]` response property for the response status `200`
+POST /conversations/{id}/participants added the new `call_missed` enum value to the `data/lastMessage/anyOf[#/components/schemas/ConversationLastMessage]/actionCode/anyOf[subschema #1]` response property for the response status `200`
+POST /conversations/{id}/rejoin added the new `call_missed` enum value to the `data/lastMessage/anyOf[#/components/schemas/ConversationLastMessage]/actionCode/anyOf[subschema #1]` response property for the response status `200`
+# The push-subscription `kind` gains `voip`: a response's `kind` echoes the request's, web lists
+# with `?kind=web`, and the app reads only `id` back, so no shipped client is sent one.
+GET /me/push-subscriptions added the new `voip` enum value to the `data/items/kind` response property for the response status `200`
+POST /me/push-subscriptions added the new `voip` enum value to the `data/kind` response property for the response status `201`
+# OSO-1643's `event_post` ("<name> skrev et nyt opslag i «<event>»"), the same way.
+GET /notifications added the new `event_post` enum value to the `data/anyOf[subschema #1]/items/notificationType` response property for the response status `200`
+GET /notifications/{id} added the new `event_post` enum value to the `data/notificationType` response property for the response status `200`
+# OSO-1643's upload scopes `event_cover` and `event`. An upload's `scope` in
+# these responses is the one its own uploader sent (`POST /uploads` and
+# `/uploads/video` echo the request; `GET /uploads/{id}` serves `scope` to
+# the uploader only, `isOwner` in its handler), so a build that does not
+# know the new scopes never sends them and never reads one back.
+POST /uploads added `subschema #9, subschema #10` to the `data/scope/anyOf[#/components/schemas/UploadScope]` response property `oneOf` list for the response status `201`
+POST /uploads/video added `subschema #9, subschema #10` to the `data/upload/scope/anyOf[#/components/schemas/UploadScope]` response property `oneOf` list for the response status `201`
+GET /uploads/{id} added `subschema #9, subschema #10` to the `data/scope/anyOf[#/components/schemas/UploadScope]` response property `oneOf` list for the response status `200`
+# A message from Theta (`theta_message`), the same way.
+GET /notifications added the new `theta_message` enum value to the `data/anyOf[subschema #1]/items/notificationType` response property for the response status `200`
+GET /notifications/{id} added the new `theta_message` enum value to the `data/notificationType` response property for the response status `200`
+# Nyheder fra Theta (OSO-2326): the `theta_news` notification, the same way as
+# `theta_message`, and the `theta_news` upload scope, the same way as OSO-1643's.
+GET /notifications added the new `theta_news` enum value to the `data/anyOf[subschema #1]/items/notificationType` response property for the response status `200`
+GET /notifications/{id} added the new `theta_news` enum value to the `data/notificationType` response property for the response status `200`
+POST /uploads added `subschema #11` to the `data/scope/anyOf[#/components/schemas/UploadScope]` response property `oneOf` list for the response status `201`
+POST /uploads/video added `subschema #11` to the `data/upload/scope/anyOf[#/components/schemas/UploadScope]` response property `oneOf` list for the response status `201`
+GET /uploads/{id} added `subschema #11` to the `data/scope/anyOf[#/components/schemas/UploadScope]` response property `oneOf` list for the response status `200`
+# Organisationskonti v1: `UserFeature` gains `organisations`, a grant (not an experiment) that opens
+# "Opret organisationskonto". Clients only ask `experiments.includes(name)`, as for `calls` above.
+GET /admin/users/{id}/features added the new `organisations` enum value to the `data/features/items/feature` response property for the response status `200`
+GET /me added the new `organisations` enum value to the `data/anyOf[#/components/schemas/Me]/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/anyOf[#/components/schemas/Me]/experiments/items`)
+PATCH /me added the new `organisations` enum value to the `data/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/experiments/items`)
+POST /event-signups/redeem added the new `organisations` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /group-creation-requests/redeem added the new `organisations` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /group-creation-requests/redeem-code added the new `organisations` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /login-codes/redeem added the new `organisations` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /login-links/redeem added the new `organisations` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /me/email-change/confirm added the new `organisations` enum value to the `data/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/experiments/items`)
+POST /password-resets/redeem added the new `organisations` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /registrations/activate added the new `organisations` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /sessions added the new `organisations` enum value to the `data/user/enabledExperiments/items` response property for the response status `201` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /sessions/passkey added the new `organisations` enum value to the `data/user/enabledExperiments/items` response property for the response status `201` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+POST /signup-requests/redeem-code added the new `organisations` enum value to the `data/user/enabledExperiments/items` response property for the response status `200` (shared schema: `UserFeature`, also at `data/user/experiments/items`)
+PUT /admin/users/{id}/features/{feature} added the new `organisations` enum value to the `data/features/items/feature` response property for the response status `200`

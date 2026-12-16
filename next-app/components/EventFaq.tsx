@@ -12,7 +12,7 @@ import m from "@/lib/i18n/messages/eventFaq";
  * AN EVENT'S FAQ (OSO-1227) on the event page and the sign-up page: each
  * question a button that folds its answer out under it. The caller leaves it
  * out when the list is empty. A folded answer is not rendered at all, so it is
- * out of the tab order and out of a screen reader's reach (AGENTS.md, "Hidden
+ * out of the tab order and out of a screen reader's reach (CONVENTIONS.md, "Hidden
  * means out of reach"). The app's screen has its own (mobile/src/events/EventFaq.tsx).
  */
 export function EventFaq({ faq, className }: { faq: ThetaEvent["faq"]; className?: string }) {

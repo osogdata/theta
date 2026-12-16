@@ -71,7 +71,7 @@ test("a non-member sees a private group's REAL member count (blocker F-3)", asyn
   // the live active-membership count and nothing else, so this now depends on
   // group 9242 really having active rows — VERIFIED against the seeded corpus:
   // `SELECT status, count(*) FROM memberships WHERE group_id = 9242` is
-  // `active | 8`, beside a 154-strong Facebook import that no longer speaks
+  // `active | 8`, beside a 154-strong group import that no longer speaks
   // for it. Pinning 8 would fail the moment the corpus is reseeded; what F-3
   // is actually about is that the number is not RLS-zeroed.
   const request = await sharedApi();

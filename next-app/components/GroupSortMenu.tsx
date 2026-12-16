@@ -5,6 +5,7 @@ import type { DirectorySort } from "@/lib/grupperUrl";
 import { SortMenu } from "./SortMenu";
 import { ActionMenu, ActionMenuItem } from "./ui/ActionMenu";
 import { Icon } from "./ui/MenuRows";
+import { DOT_FILL } from "./ui/forcedColors";
 import { useT } from "@/lib/i18n/client";
 import { useMediaQuery } from "@/lib/hooks/useIsDesktop";
 import m from "@/lib/i18n/messages/cGroup";
@@ -102,7 +103,7 @@ export function GroupSortMenu({
   );
   // Kun offentlige grupper is on: a dot on the corner, on a phone. The name says it in words.
   const dot = publicOnly && (
-    <span aria-hidden data-testid="public-only-dot" className="sm:hidden absolute -top-1 -right-1 size-2.5 rounded-full bg-primary ring-2 ring-surface" />
+    <span aria-hidden data-testid="public-only-dot" className={`sm:hidden absolute -top-1 -right-1 size-2.5 rounded-full bg-primary ring-2 ring-surface ${DOT_FILL} forced-colors:ring-[color:Canvas]`} />
   );
 
   if (!orders) {

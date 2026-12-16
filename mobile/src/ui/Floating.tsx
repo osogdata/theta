@@ -17,7 +17,8 @@ import { DrawerHost, useDrawerUp } from "./Sheet";
  * for it and sends the chat list a keyboard event that scrolled it away, and
  * it takes every touch, so the page under it could not scroll. Here the page
  * keeps scrolling — a swipe beside the thing closes it — and a TAP beside it
- * only closes it; the next tap acts. So do Back and another page.
+ * only closes it, as the finger lifts (WCAG 2.5.2: nothing happens on the
+ * touch down); the next tap acts. So do Back and another page.
  *
  * A screen reader finds only the thing while it is up, as in a Modal, with a
  * "Luk" after it.
@@ -43,6 +44,11 @@ const lift = () => {
   if (!closingDown) return;
   closingDown = false;
   closingUpAt = Date.now();
+};
+/** The page touch that began while the thing was up ends: a tap lifting, or a scroll taking it. Either closes it. */
+const endPageTouch = () => {
+  if (closingDown) current?.onClose(false);
+  lift();
 };
 
 /**
@@ -94,16 +100,16 @@ export function FloatingHost({ children }: { children: ReactNode }) {
       <View
         style={styles.root}
         // A touch on the page, not on the floating thing (its sibling): taken
-        // from the page's own buttons, so it does nothing but close. A native
-        // scroll takes it back from here as soon as the finger moves.
+        // from the page's own buttons, so it does nothing but close, as it
+        // lifts. A native scroll takes it back from here as soon as the finger
+        // moves, which cancels the touch: the page moves, and the thing, drawn
+        // over where its message was, closes then.
         onStartShouldSetResponderCapture={() => current !== null}
         onTouchStart={() => {
           closingDown = current !== null;
-          current?.onClose(false);
         }}
-        // A scroll taking the touch cancels it.
-        onTouchEnd={lift}
-        onTouchCancel={lift}
+        onTouchEnd={endPageTouch}
+        onTouchCancel={endPageTouch}
         importantForAccessibility={up || drawer ? "no-hide-descendants" : "auto"}
         accessibilityElementsHidden={up || drawer}
       >

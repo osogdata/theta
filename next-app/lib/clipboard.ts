@@ -20,6 +20,33 @@ export async function copyToClipboard(text: string): Promise<boolean> {
 }
 
 /**
+ * COPY TEXT THAT IS NOT HERE YET — a link the click is about to make.
+ *
+ * A browser lets a page write to the clipboard only while the click is fresh,
+ * and Safari counts a network round trip as stale: `writeText` after `await`
+ * is refused there. A `ClipboardItem` holding a PROMISE is written at once,
+ * inside the click, and filled when the text arrives. Where that is not
+ * supported, the text is awaited and written the ordinary way. Resolves to
+ * whether it landed, like `copyToClipboard`; a rejected `text` is `false`.
+ */
+export async function copyToClipboardWhenReady(text: Promise<string>): Promise<boolean> {
+  try {
+    if (typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function") {
+      const blob = text.then((value) => new Blob([value], { type: "text/plain" }));
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+      return true;
+    }
+  } catch {
+    // Fall through: a browser that refuses the promise form may take the text.
+  }
+  try {
+    return await copyToClipboard(await text);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * DOES THE PHONE ITSELF SAY "COPIED"? From Android 13 on the system shows its
  * own confirmation whenever something lands on the clipboard, and Android's
  * guidance is that an app then shows none of its own — two popups say one

@@ -54,6 +54,8 @@ export default defineMessages({
     emailFor: (category: string) => `E-mail for ${category.toLowerCase()}`,
     /** OSO-1298: the bell and its badge. */
     inAppFor: (category: string) => `Klokken og tallet på den for ${category.toLowerCase()}`,
+    /** OSO-1686: under a category's three switches, what each one is. */
+    channelsNote: "Push er en besked på telefonens skærm, også når Theta ikke er åben. E-mail er en mail i din indbakke. I appen er klokken i Theta og tallet på den.",
     quietHours: "Stilletimer",
     quietFooter: "Ingen push-notifikationer i dette tidsrum",
     quietToggle: "Aktivér stilletimer",
@@ -65,6 +67,11 @@ export default defineMessages({
     digestTime: "Tidspunkt",
     /** The title over the Stille timer and Daglig opsummering rows (OSO-1339). */
     quietAndDigest: "Stilletimer og daglig opsummering",
+    /** Mail from us about Theta itself, opted into; the web's words. */
+    newsHeading: "Nyheder om Theta",
+    newsToggle: "Nyheder om Theta på email",
+    newsHint:
+      "Få en email, når vi lancerer nye versioner eller ændrer noget vigtigt i projektet. Højst et par gange om måneden. Du kan altid slå det fra igen.",
     /** The groups whose notifications differ from the rest (OSO-1339). */
     groups: "Grupper med egne indstillinger",
     groupsFooter: "Vil du ændre notifikationsindstillingerne for en enkelt gruppe?",
@@ -129,6 +136,7 @@ export default defineMessages({
     pushFor: (category) => `Push for ${category.toLowerCase()}`,
     emailFor: (category) => `Email for ${category.toLowerCase()}`,
     inAppFor: (category) => `The bell and its number for ${category.toLowerCase()}`,
+    channelsNote: "Push is a message on your phone's screen, even when Theta isn't open. Email lands in your inbox. In the app is the bell in Theta and the number on it.",
     quietHours: "Quiet hours",
     quietFooter: "No push notifications during these hours",
     quietToggle: "Turn on quiet hours",
@@ -139,6 +147,10 @@ export default defineMessages({
     digestToggle: "Get a daily summary",
     digestTime: "Time",
     quietAndDigest: "Quiet hours and daily summary",
+    newsHeading: "News about Theta",
+    newsToggle: "News about Theta by email",
+    newsHint:
+      "Get an email when we launch new versions or change something important in the project. At most a couple of times a month. You can always turn it off again.",
     groups: "Groups with their own settings",
     groupsFooter: "Want to change the notification settings for a single group?",
     unknownGroup: "Unknown group",
@@ -201,7 +213,9 @@ export default defineMessages({
     pushFor: (category) => `Push: ${category.toLowerCase()}`,
     emailFor: (category) => `E-mail: ${category.toLowerCase()}`,
     // Unreviewed Greenlandic (2026-11-11, OSO-1298), docs/i18n/glossary-kl.md.
-    inAppFor: (category) => `App-imi: ${category.toLowerCase()}`,
+    inAppFor: (category) => `App-imi (sianeq kisitsisaalu): ${category.toLowerCase()}`,
+    // OSO-1686: unreviewed Greenlandic draft (round 4), in klPending (shown in Danish).
+    channelsNote: "Push tassaavoq oqarasuaatip isiginnaarutaani nalunaarut, Theta ammasimanngikkaluartoq. E-mail tassaavoq e-mailinnut nassiunneqartoq. App-imi tassaavoq Theta-mi sianeq kisitsisaalu.",
     quietHours: "Akunnerit nipaatsut",
     quietFooter: "Piffissami matumani push-nalunaaruteqassanngilaq",
     quietToggle: "Akunnerit nipaatsut ikikkit",
@@ -211,8 +225,11 @@ export default defineMessages({
     digestFooter: "E-mail ullup pisuinik tamakkiisumik takutitsisoq",
     digestToggle: "Ullormut eqikkaaneq pissarsiariuk",
     digestTime: "Piffissaq",
-    // Unreviewed Greenlandic (OSO-1339)
-    quietAndDigest: "Akunnerit nipaatsut eqikkaanerlu",
+    quietAndDigest: "Akunnerit nipaallisimaarfiit ullormillu eqikkaaneq",
+    newsHeading: "Theta pillugu nutaarsiassat",
+    newsToggle: "Theta pillugu nutaarsiassat e-mailikkut",
+    newsHint:
+      "E-mailimik nassinneqassaatit nutaanik saqqummersitsigaangatta imaluunniit suliniummi pingaarutilimmik allanngortitsigaangatta. Annerpaamik qaammammut marloriarluni. Qaqugukkulluunniit qameqqissinnaavat.",
     groups: "Eqimattat namminneq inissiiffeqartut",
     groupsFooter: "Eqimattami ataatsimi nalunaarutinut inissiiffiit allanngortinniarpigit?",
     unknownGroup: "Eqimattat ilisimaneqanngitsut",
@@ -233,6 +250,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "and", "groups", "inApp", "inAppFor", "quietAndDigest", "quietHours", "quietToggle",
+    "inAppFor", "newsHeading", "newsToggle", "newsHint", "channelsNote",
   ],
 });

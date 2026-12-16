@@ -150,7 +150,11 @@ export function ChatPostCard({
             </View>
           )}
         </View>
-        {!!pictureUrl && <Image source={{ uri: pictureUrl }} style={[styles.picture, { backgroundColor: t.surface }]} contentFit="cover" transition={120} />}
+        {!!pictureUrl && (
+          <View style={[styles.picture, { backgroundColor: t.surface }]}>
+            <Image accessibilityIgnoresInvertColors source={{ uri: pictureUrl }} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} />
+          </View>
+        )}
       </Pressable>
 
       {/* Always mounted, empty without reactions: the pills animate in and out (as on a post). */}

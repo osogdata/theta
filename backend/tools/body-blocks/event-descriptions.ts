@@ -45,7 +45,7 @@ export async function backfillEventDescriptions(
   { dryRun = false }: { dryRun?: boolean } = {},
 ): Promise<{ written: number; unchanged: number; notReproduced: number }> {
   const count = { written: 0, unchanged: 0, notReproduced: 0 };
-  // ponytail: one read of every candidate row — events are hundreds; page it
+  // Kept simple: one read of every candidate row — events are hundreds; page it
   // like backfill.ts when they are not.
   const rows = await sql<Row[]>`
     SELECT id::float8 AS id, description AS raw, description_html AS html, description_blocks AS blocks

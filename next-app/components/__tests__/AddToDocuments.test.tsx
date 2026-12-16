@@ -74,6 +74,8 @@ const fileNamed = (filename: string, uploadId: number, extra: Partial<Attachment
     width: null,
     height: null,
     durationSeconds: null,
+    waveform: null,
+    unplayable: false,
     ...extra,
   }) as unknown as Attachment;
 

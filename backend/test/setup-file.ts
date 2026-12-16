@@ -1,7 +1,7 @@
 import { afterAll, beforeAll } from "vitest";
 import { resetAuthRateLimits } from "../src/auth/rate-limit.ts";
 import { forgetDmKeys } from "../src/crypto/dm/keys.ts";
-import { appSql } from "../src/db/client.ts";
+import { appSql, readSql } from "../src/db/client.ts";
 import { closeSystemData } from "../src/data/notifications.ts";
 import { forgetGroupLocationFacets } from "../src/modules/groups/location-facet-cache.ts";
 import { forgetPublicMedia } from "../src/modules/media/cache.ts";
@@ -160,5 +160,6 @@ beforeAll(async () => {
  * returns early once its handle is gone).
  */
 afterAll(async () => {
-  await Promise.all([appSql.end(), closeFactories(), closeSystemData()]);
+  // `readSql`: the GET read pool (DATABASE_READ_URL, set for the whole suite).
+  await Promise.all([appSql.end(), readSql?.end(), closeFactories(), closeSystemData()]);
 });

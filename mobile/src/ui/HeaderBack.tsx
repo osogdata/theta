@@ -13,7 +13,7 @@ import { pullBearing, useBarPull } from "./HeaderButtons";
  * in the app has (the web's BackChevron), on iOS and Android alike. The
  * system's own back button is an arrow on Android ("←"), which is why every
  * stack draws this one instead (`headerLeft`). Don't add another back arrow:
- * scripts/check-back-arrow.cjs fails on one (AGENTS.md "One back arrow").
+ * scripts/check-back-arrow.cjs fails on one (CONVENTIONS.md "One back arrow").
  * A header-left that goes somewhere else than one step back (Ny besked's)
  * passes its own `onPress` and `label`.
  */

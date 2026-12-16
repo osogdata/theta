@@ -6,7 +6,7 @@ import { describe, it, expect } from "vitest";
  * THE CHANGELOG FILES ARE HAND-WRITTEN DATA, AND DATA CAN ROT
  *
  * Every user-facing change writes its own file in `app/om/changelog` (see
- * AGENTS.md), one at a time, by whoever shipped it. Nothing about that file is
+ * CONVENTIONS.md), one at a time, by whoever shipped it. Nothing about that file is
  * checked by the compiler: a mistyped category key is not a type error, and a
  * line that forgets its bold lead renders as a grey paragraph among headings
  * without failing anything. So the shape is asserted here.

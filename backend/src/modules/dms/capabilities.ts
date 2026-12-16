@@ -64,9 +64,16 @@ export interface ConversationViewer {
   viewerId: number;
   /**
    * The viewer's own seat. `left` never reaches here — a left participant is
-   * a 404 on every operation, decided before any capability is computed.
+   * a 404 on every operation, decided before any capability is computed —
+   * except as a preview's synthetic seat, and on `/leave`'s own answer.
    */
   seatState: ConversationState;
+  /**
+   * NO SEAT: a group's chat read by an active member of the group who has not
+   * joined it (drizzle/0193, `ViewerSeat.preview`). They may read and join,
+   * and do nothing else until they have.
+   */
+  preview: boolean;
   /** Seats that are not `left`, INCLUDING the viewer. */
   participantCount: number;
   /**
@@ -76,10 +83,11 @@ export interface ConversationViewer {
    */
   name: string | null;
   /**
-   * A GROUP'S OWN CHAT (OSO-1016). Its seats are the group's active members,
-   * kept so by a trigger on `memberships`, so nobody leaves it, adds to it or
-   * renames it from here: membership decides who is in it, and its name is the
-   * group's. Muting is the way to quiet it.
+   * A GROUP'S OWN CHAT (OSO-1016). Its seats are those of the group's active
+   * members who joined it (opt-in since drizzle/0193): each joins and leaves
+   * on their own, and losing the membership takes the seat (a trigger on
+   * `memberships`). Nobody adds to it or renames it from here: membership
+   * decides who MAY be in it, and its name is the group's.
    */
   isGroupChat: boolean;
   /** OSO-1105: suspended in the group whose chat this is. Reads, does not write. */
@@ -90,21 +98,67 @@ export interface ConversationViewer {
    * nobody in it to report, or to leave behind.
    */
   isSelfConversation: boolean;
-}
-
-/**
- * A conversation is a GROUP once it holds more than two seats — the same rule
- * `Conversation.isGroup` serializes, exported here so `can.rename` and the
- * flag the client reads next to it cannot drift apart.
- */
-export function isGroupConversation(participantCount: number): boolean {
-  return participantCount > 2;
+  /**
+   * A GROUP CONVERSATION, the stored fact (`conversations.is_group`,
+   * OSO-1713): started as one, or it has held more than two seats. It stays
+   * one however few are left. False for a group's own chat, which
+   * `isGroupChat` says.
+   */
+  isGroup: boolean;
+  /**
+   * The viewer may not write to strangers (staff's "Må ikke skrive til
+   * fremmede", the review account). Read by `inviteLink` alone: a link is an
+   * open door to strangers, and it carries its creator's standing.
+   */
+  strangersRevoked: boolean;
+  /** OSO-1655: the viewer has the `calls` experiment, granted AND opted in. */
+  callsEnabledForViewer: boolean;
+  /**
+   * OSO-1655: OTHER `accepted` seats whose person has `calls` on and a device
+   * that can ring (`app_callable_others`, drizzle/0167). Counted only for a
+   * viewer with `calls` on, in a DM where their own seat is accepted; 0
+   * everywhere else, which is where `can.call` is false anyway.
+   */
+  callableOthers: number;
 }
 
 export function conversationCapabilities(
   viewer: ConversationViewer,
 ): ConversationCapabilities {
+  /**
+   * A PREVIEW MAY JOIN, AND NOTHING ELSE. Every route behind the other
+   * capabilities starts at `requireSeat`, which a previewer fails — so each is
+   * false here, and `join` is the one way in. The synthetic seat is `left`, so
+   * `live` below would say the same; it is spelled out so the rule does not
+   * hang on a placeholder state.
+   */
+  if (viewer.preview) {
+    return {
+      reply: false,
+      accept: false,
+      decline: false,
+      leave: false,
+      mute: false,
+      markRead: false,
+      markUnread: false,
+      addParticipants: false,
+      startGroup: false,
+      inviteLink: false,
+      removeParticipants: false,
+      rename: false,
+      report: false,
+      call: false,
+      join: true,
+    };
+  }
   const live = viewer.seatState !== "left";
+  /** A 1:1: two people, never a group, a group's chat or a note to yourself. */
+  const oneToOne = !viewer.isGroup && !viewer.isGroupChat && !viewer.isSelfConversation;
+  const addParticipants =
+    viewer.seatState === "accepted" &&
+    viewer.isGroup &&
+    !viewer.isGroupChat &&
+    viewer.participantCount < MAX_PARTICIPANTS;
   return {
     /**
      * TRUE FOR A DECLINED SEAT. `acceptIfNotLeft` flips `pending` AND
@@ -118,7 +172,13 @@ export function conversationCapabilities(
     reply: live && !viewer.suspendedInGroup,
     accept: live,
     decline: live,
-    leave: live && !viewer.isGroupChat && !viewer.isSelfConversation,
+    /**
+     * A GROUP'S CHAT TOO, since drizzle/0193: its seat is the member's own
+     * choice, so leaving it is one call (the seat is deleted, silently, and
+     * what the member is left with is a preview). Not a note to yourself:
+     * left, it would be lost.
+     */
+    leave: live && !viewer.isSelfConversation,
     mute: live,
     markRead: live,
     markUnread: live,
@@ -143,12 +203,42 @@ export function conversationCapabilities(
      *
      * No shared-group condition since OSO-1576: each newcomer is decided by
      * `POST /participants` as a recipient of the adder.
+     *
+     * A GROUP CONVERSATION ONLY: A 1:1 NEVER GROWS. Whoever was added to a
+     * 1:1 read everything the two had written, and the pair lost the 1:1
+     * that counts as their contact (`usersWithPriorContact`). A 1:1 starts a
+     * new group with the other person instead (`startGroup`).
      */
-    addParticipants:
-      viewer.seatState === "accepted" &&
-      !viewer.isGroupChat &&
-      !viewer.isSelfConversation &&
-      viewer.participantCount < MAX_PARTICIPANTS,
+    addParticipants,
+    /**
+     * "START EN GRUPPE" IN A 1:1: an accepted seat, the same standing an add
+     * needs. The client opens Ny besked with the other person and whoever is
+     * picked, and `POST /conversations` decides each of them as usual. The
+     * 1:1 itself is not touched. BOTH SEATS LIVE: with the other person gone
+     * (left, or their account deleted) there is nobody to start it with, and
+     * Ny besked would open a 1:1 with whoever was picked.
+     */
+    startGroup: viewer.seatState === "accepted" && oneToOne && viewer.participantCount === 2,
+    /**
+     * THE INVITE LINK AND ITS QR CODE (OSO-1713): whoever may add people may
+     * see, copy, share, make and revoke it, IN A GROUP CONVERSATION ONLY. A
+     * 1:1 has no link, ever: a forwarded link must never open two people's
+     * private history, and a 1:1 never grows (`addParticipants`). And not
+     * for somebody who may not write to
+     * strangers: joining runs as an add by the link's creator, so the link
+     * is theirs to make only while an add would be.
+     */
+    inviteLink: addParticipants && !viewer.strangersRevoked,
+    /**
+     * "FJERN FRA SAMTALEN" (OSO-1713): ANY ACCEPTED SEAT of a group
+     * conversation removes anybody else in it. There is no admin role in a
+     * group DM, so this is a room-level act like adding, and it is never
+     * silent: the thread says who removed whom. Not a group's own chat, whose
+     * seats are its members. `DELETE /conversations/{id}/participants/{userId}`
+     * refuses on this predicate (and for yourself: that is `leave`).
+     */
+    removeParticipants:
+      viewer.seatState === "accepted" && viewer.isGroup && !viewer.isGroupChat,
     /**
      * A GROUP THREAD — OR ANY THREAD THAT ALREADY HAS A NAME — AND THEN ANY
      * LIVE SEAT, not the creator alone.
@@ -162,17 +252,11 @@ export function conversationCapabilities(
      * label is the one other person, and a name over it would hide who you are
      * talking to.
      *
-     * `|| viewer.name !== null` IS NOT BELT-AND-BRACES — it closes a trap.
-     * `participantCount` counts live seats only, so a named three-person
-     * thread becomes a two-seat thread the moment somebody leaves, and on the
-     * count alone the two who stayed would keep rendering the old name (the
-     * client's `conversationTitle` renders `name` unconditionally, and rightly
-     * — a name a human typed is not conditional on who is still in the room)
-     * while the menu item to change it vanished and the API refused to clear
-     * it. The rule is therefore: A CONVERSATION IS RENAMEABLE AS LONG AS IT
-     * HAS A NAME. A shrunk thread can be renamed or cleared — clearing falls
-     * back to the participant names — and a 1:1 that never had a name still
-     * cannot be given one.
+     * "GROUP" IS THE STORED FACT (`isGroup`, OSO-1713), so a group that
+     * shrinks to two seats, or whose name was cleared, can still be named:
+     * it never turns back into a 1:1. `|| viewer.name !== null` stays for a
+     * name on anything else: A CONVERSATION IS RENAMEABLE AS LONG AS IT HAS A
+     * NAME, and a 1:1 that never had one still cannot be given one.
      *
      * `PATCH /conversations/{id}` refuses on the same predicate, which is the
      * D11 correspondence — it is not a UI-only rule.
@@ -181,9 +265,25 @@ export function conversationCapabilities(
       live &&
       !viewer.isGroupChat &&
       !viewer.isSelfConversation &&
-      (isGroupConversation(viewer.participantCount) || viewer.name !== null),
+      (viewer.isGroup || viewer.name !== null),
     // Reporting yourself is the 422 `report-targets` already answers.
     report: live && !viewer.isSelfConversation,
+    /**
+     * START A CALL (OSO-1655, spec §3.1): the experiment on the viewer's own
+     * side, an accepted seat (a request is answered before anyone rings), a
+     * DM rather than a group's own chat or a note to yourself, writing
+     * allowed, and somebody else accepted here who has the experiment and a
+     * device that can ring. A group DM needs only one such person.
+     */
+    call:
+      viewer.callsEnabledForViewer &&
+      viewer.seatState === "accepted" &&
+      !viewer.isGroupChat &&
+      !viewer.isSelfConversation &&
+      !viewer.suspendedInGroup &&
+      viewer.callableOthers >= 1,
+    // Only a preview joins (above); a seat is already in.
+    join: false,
   };
 }
 
@@ -197,10 +297,48 @@ export function canAddParticipants(viewer: ConversationViewer): boolean {
 }
 
 /**
+ * MAY THIS VIEWER SHOW AND MAKE THE INVITE LINK? The predicate the
+ * `invite-link` routes enforce (all but the revoke), published as
+ * `can.inviteLink`.
+ */
+export function canUseInviteLink(viewer: ConversationViewer): boolean {
+  return conversationCapabilities(viewer).inviteLink;
+}
+
+/**
+ * MAY THIS VIEWER REVOKE THE INVITE LINK? Closing a door is wider than
+ * opening one: ANY accepted seat of a group conversation, also when the
+ * conversation is full or they may not make links themselves, which is
+ * exactly who may remove somebody. One predicate with `can.removeParticipants`,
+ * so a client draws "Slå linket fra" where that flag is true.
+ */
+export function canRevokeInviteLink(viewer: ConversationViewer): boolean {
+  return conversationCapabilities(viewer).removeParticipants;
+}
+
+/**
+ * MAY THIS VIEWER REMOVE SOMEBODY? The predicate `DELETE
+ * /conversations/{id}/participants/{userId}` enforces, published as
+ * `can.removeParticipants`.
+ */
+export function canRemoveParticipants(viewer: ConversationViewer): boolean {
+  return conversationCapabilities(viewer).removeParticipants;
+}
+
+/**
  * MAY THIS VIEWER NAME THIS CONVERSATION? The predicate `PATCH
  * /conversations/{id}` enforces, for the same reason `canAddParticipants`
  * exists: one rule, read by the route and published as `can.rename`.
  */
 export function canRenameConversation(viewer: ConversationViewer): boolean {
   return conversationCapabilities(viewer).rename;
+}
+
+/**
+ * MAY THIS VIEWER START A CALL HERE? The predicate the call routes enforce
+ * (spec §3.1), published as `can.call`, for the reason `canAddParticipants`
+ * gives.
+ */
+export function canCall(viewer: ConversationViewer): boolean {
+  return conversationCapabilities(viewer).call;
 }

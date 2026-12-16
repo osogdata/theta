@@ -8,7 +8,7 @@ import type { AccountDeletionPreview } from "@/lib/api/session";
 /**
  * "Slet konto" (OSO-692). The dialog is the only warning before an
  * irreversible delete, so what it SAYS is under test: the counts, the groups
- * that block it, the password error — and that success leaves the member
+ * that go with it, the password error — and that success leaves the member
  * signed out on the front page.
  */
 
@@ -60,11 +60,17 @@ describe("DeleteAccountDialog", () => {
     expect(await screen.findByText(/Dine 12 opslag og kommentarer og 3 beskeder/)).toBeInTheDocument();
     expect(screen.getByText(/Dine 2 dokumenter og 1 begivenheder/)).toBeInTheDocument();
 
+    // Pressed too early, it says what is missing and goes there, rather than sitting greyed out.
     const submit = screen.getByRole("button", { name: "Slet min konto" });
-    expect(submit).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Bekræft med din adgangskode"), {
-      target: { value: "hemmelig" },
-    });
+    fireEvent.click(submit);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Skriv din adgangskode.");
+    const password = screen.getByLabelText("Bekræft med din adgangskode");
+    expect(password).toHaveFocus();
+    expect(password).toHaveAttribute("aria-invalid", "true");
+    expect(deleteAccount).not.toHaveBeenCalled();
+
+    fireEvent.change(password, { target: { value: "hemmelig" } });
+    expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.click(submit);
 
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
@@ -80,12 +86,13 @@ describe("DeleteAccountDialog", () => {
 
     expect(await screen.findByText(/en kode, som vi sender til bruger@example.com/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Bekræft med din adgangskode")).toBeNull();
-    expect(screen.getByRole("button", { name: "Slet min konto" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Slet min konto" }));
+    expect(await screen.findByText("Bekræft med koden fra din mail.")).toBeInTheDocument();
+    expect(deleteAccount).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Send kode" }));
     expect(await screen.findByText("Vi har sendt en kode til bruger@example.com.")).toBeInTheDocument();
     const submit = screen.getByRole("button", { name: "Slet min konto" });
-    expect(submit).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Kode fra mailen"), { target: { value: " 123456 " } });
     fireEvent.click(submit);
 
@@ -143,20 +150,75 @@ describe("DeleteAccountDialog", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
-  it("refuses up front when the member is a group's only admin, naming the group", async () => {
+  it("warns that the member's sole-admin groups go too, and deletes them only once ticked", async () => {
     fetchAccountDeletionPreview.mockResolvedValue({
       ...PREVIEW,
       soleAdminGroups: [{ id: 4, name: "Havelauget", slug: "havelauget" }],
     });
+    deleteAccount.mockResolvedValue(undefined);
     renderDialog();
 
-    expect(await screen.findByText("Du kan ikke slette din konto endnu.")).toBeInTheDocument();
+    expect(await screen.findByText("Gruppen bliver også slettet")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Havelauget" })).toHaveAttribute(
       "href",
       "/grupper/havelauget",
     );
-    expect(screen.queryByRole("button", { name: "Slet min konto" })).toBeNull();
-    expect(screen.queryByLabelText("Bekræft med din adgangskode")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Bekræft med din adgangskode"), {
+      target: { value: "hemmelig" },
+    });
+    const submit = screen.getByRole("button", { name: "Slet min konto" });
+    fireEvent.click(submit);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Sæt flueben ovenfor for at bekræfte, at gruppen skal slettes.",
+    );
+    const box = screen.getByLabelText("Ja, slet også gruppen");
+    expect(box).toHaveFocus();
+    expect(box).toHaveAttribute("aria-invalid", "true");
+    expect(deleteAccount).not.toHaveBeenCalled();
+
+    fireEvent.click(box);
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(submit);
+
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/"));
+    expect(deleteAccount).toHaveBeenCalledWith({ currentPassword: "hemmelig", deleteGroupIds: [4] });
+  });
+
+  it("asks again when a refused delete reloads a different list of groups", async () => {
+    fetchAccountDeletionPreview.mockResolvedValueOnce({
+      ...PREVIEW,
+      soleAdminGroups: [{ id: 4, name: "Havelauget", slug: "havelauget" }],
+    });
+    fetchAccountDeletionPreview.mockResolvedValue({
+      ...PREVIEW,
+      soleAdminGroups: [
+        { id: 4, name: "Havelauget", slug: "havelauget" },
+        { id: 9, name: "Strikkeklubben", slug: "strikkeklubben" },
+      ],
+    });
+    deleteAccount.mockRejectedValue(
+      new ThetaError({
+        code: "lastAdmin",
+        message: "Du er den eneste administrator af Strikkeklubben.",
+        status: 409,
+      }),
+    );
+    renderDialog();
+
+    fireEvent.change(await screen.findByLabelText("Bekræft med din adgangskode"), {
+      target: { value: "hemmelig" },
+    });
+    fireEvent.click(screen.getByLabelText("Ja, slet også gruppen"));
+    fireEvent.click(screen.getByRole("button", { name: "Slet min konto" }));
+
+    expect(await screen.findByRole("link", { name: "Strikkeklubben" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Ja, slet også grupperne")).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Slet min konto" }));
+    expect(
+      await screen.findByText("Sæt flueben ovenfor for at bekræfte, at grupperne skal slettes."),
+    ).toBeInTheDocument();
+    expect(deleteAccount).toHaveBeenCalledTimes(1);
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it("refuses the last site admin", async () => {

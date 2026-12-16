@@ -47,22 +47,25 @@
  * The default is therefore `loopback`, which is correct for this deployment
  * and safe for a bare one (nothing to trust but ourselves). `TRUST_PROXY`
  * takes an explicit list — `10.0.0.0/8, 172.18.0.1` — for the day the edge
- * moves to another host or a CDN is put in front, or `hops:2` for a proxy whose
- * address is not knowable. There is deliberately NO way to spell "trust
- * everything": that value has no correct deployment, and the error below says
- * so rather than letting it be set by accident — including for `TRUST_PROXY=1`,
- * which every other switch in this service reads as "true".
+ * moves to another host or a CDN is put in front. There is deliberately NO way
+ * to spell a hop count: Fastify 5.12 stopped honouring a numeric `trustProxy`
+ * (it cannot validate the immediate peer, so it now fails closed and trusts
+ * NOTHING), and a `hops:<n>` setting would silently turn every `request.ip`
+ * into the proxy's address. It is refused at boot below. Nor is there a way to
+ * spell "trust everything": that value has no correct deployment, and the
+ * error below says so rather than letting it be set by accident — including
+ * for `TRUST_PROXY=1`, which every other switch in this service reads as
+ * "true".
  */
 
 /** What Fastify accepts, narrowed to the forms this service supports. */
-export type TrustProxyOption = false | number | string[];
+export type TrustProxyOption = false | string[];
 
 const NOTHING = new Set(["", "none", "off", "false", "no", "0"]);
 /**
  * `1` IS ON THIS LIST ON PURPOSE. Every other boolean in src/config.ts is
  * `booleanish`, where "1" means true — so `TRUST_PROXY=1` is overwhelmingly
- * likely to mean "yes, trust the proxy" and not "trust exactly one hop". A hop
- * count is spelled `hops:1`, which cannot be read as a boolean by anybody.
+ * likely to mean "yes, trust the proxy" and not "trust exactly one hop".
  */
 const EVERYTHING = new Set(["true", "yes", "on", "all", "*", "any", "1"]);
 
@@ -77,15 +80,17 @@ export function parseTrustProxy(raw: string): TrustProxyOption {
         "which makes request.ip client-controlled and defeats the per-origin auth " +
         "rate limits (D19). Name the hops instead: 'loopback' (this deployment: " +
         "Caddy and Next.js both run on this host), a comma-separated list of " +
-        "addresses or CIDRs, or 'hops:<n>'.",
+        "addresses or CIDRs.",
     );
   }
 
-  const hopCount = /^hops:(\d+)$/.exec(value);
-  if (hopCount) {
-    // A hop COUNT: trust this many entries, counted from the socket inwards.
-    // For a proxy whose address is not knowable in advance; prefer naming it.
-    return Number(hopCount[1]);
+  if (/^hops:\d+$/.test(value)) {
+    throw new Error(
+      `TRUST_PROXY=${JSON.stringify(raw)}: a hop count is no longer supported. ` +
+        "Fastify ignores a numeric trustProxy (it cannot validate the immediate " +
+        "peer), so request.ip would always be the proxy's address. Name the " +
+        "proxy's addresses or CIDRs instead, e.g. '10.0.0.0/8'.",
+    );
   }
 
   const hops = raw

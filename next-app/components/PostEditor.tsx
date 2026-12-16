@@ -1,14 +1,18 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useContext } from "react";
 import { createPortal } from "react-dom";
 import { RichTextInput, type RichTextInputHandle } from "./RichTextInput";
+import { BORDERLESS_EDITOR_RING } from "./editorRing";
 import { EmojiPicker } from "./EmojiPicker";
 import { AttachmentTray, AddAttachmentButton } from "./AttachmentTray";
 import { Dialog, DialogHeader, DialogTitle } from "./ui/Dialog";
 import { updatePost } from "@/lib/api/posts";
 import { showNotice } from "@/lib/notice";
+import { errorText } from "@/lib/errors";
 import { useAttachments } from "@/lib/hooks/useAttachments";
+import { ThetaNewsContext, useContentUploadScope } from "@/lib/hooks/useGrouplessEvent";
+import { PICTURE_TYPES, picturesOnly } from "./thetaNews/picturesOnly";
 import { useBodyScrollLock } from "@/lib/hooks/useBodyScrollLock";
 import type { Attachment } from "@theta/api-client";
 import { useT } from "@/lib/i18n/client";
@@ -64,7 +68,10 @@ export function PostEditor({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const mentionRef = useRef<RichTextInputHandle>(null);
-  const files = useAttachments({ type: "group", id: groupId }, initialAttachments);
+  const files = useAttachments(useContentUploadScope(groupId), initialAttachments);
+  // An article from Theta: pictures only, no video, no file (review of #257).
+  const thetaNews = useContext(ThetaNewsContext);
+  const addFiles = thetaNews ? picturesOnly(files.addFiles) : files.addFiles;
 
   useBodyScrollLock(!page);
 
@@ -108,8 +115,8 @@ export function PostEditor({
       // The edit brought in one of the group's flagged words and is held (OSO-1535).
       if (updated.isHidden && !hidden) showNotice(t.heldAfterEdit);
       onSaved();
-    } catch {
-      setSaveError(t.saveFailed);
+    } catch (err) {
+      setSaveError(errorText(err, t.saveFailed));
       setSaving(false);
     }
   };
@@ -123,7 +130,7 @@ export function PostEditor({
         </DialogTitle>
       </DialogHeader>
 
-      <div className="flex-1 overflow-y-auto px-5 py-4">
+      <div className="flex-1 overflow-y-auto px-8 pt-4 pb-6">
         <RichTextInput
           ref={mentionRef}
           ariaLabel={t.editThePost}
@@ -132,8 +139,8 @@ export function PostEditor({
           onRawChange={handleRaw}
           placeholder={t.writeYourPost}
           kind="post"
-          // The purple ring every field has when it is the one you type in (WCAG 2.4.7); its gap keeps it off the words.
-          className="w-full rounded-sm text-foreground bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-surface text-content leading-relaxed"
+          // The purple ring every field has when it is the one you type in (WCAG 2.4.7), inside the box so it stays off the words.
+          className={`text-foreground text-content leading-relaxed ${BORDERLESS_EDITOR_RING}`}
           multiline
           minHeight={80}
           autoResize
@@ -142,7 +149,7 @@ export function PostEditor({
           groupSlug={groupSlug}
           hideMentionAll
           mentionSourceHtml={initialBodyHtml}
-          onPasteFiles={files.addFiles}
+          onPasteFiles={addFiles}
           onSubmit={handleSave}
           hideFormattingIcon
           formattingOpen={showFormatting}
@@ -163,24 +170,30 @@ export function PostEditor({
         )}
       </div>
 
-      <div className="border-t border-border px-5 py-4 shrink-0">
+      <div className="px-8 pb-6 shrink-0">
         {/* Wraps: at a larger text size (OSO-1243) the icons no longer fit beside the words. */}
         <div className="flex flex-wrap items-center gap-1 mb-3 border border-border rounded-lg px-3 py-2">
           <span className="text-sm font-medium text-foreground flex-1">
             {files.attachments.length > 0 ? t.editAttachments : t.addToPost}
           </span>
 
-          <AddAttachmentButton onFiles={files.addFiles} label={t.addPhotoOrVideo} />
-          <AddAttachmentButton
-            onFiles={files.addFiles}
-            accept="*/*"
-            label={t.attachFile}
-            className="w-9 h-9 rounded-full hover:bg-blue-50 dark:hover:bg-gray-800 flex items-center justify-center text-blue-500 transition-colors"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
-            </svg>
-          </AddAttachmentButton>
+          {thetaNews ? (
+            <AddAttachmentButton onFiles={addFiles} accept={PICTURE_TYPES} />
+          ) : (
+            <AddAttachmentButton onFiles={addFiles} label={t.addPhotoOrVideo} />
+          )}
+          {!thetaNews && (
+            <AddAttachmentButton
+              onFiles={addFiles}
+              accept="*/*"
+              label={t.attachFile}
+              className="w-9 h-9 rounded-full hover:bg-blue-50 dark:hover:bg-gray-800 flex items-center justify-center text-blue-500 transition-colors"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+              </svg>
+            </AddAttachmentButton>
+          )}
 
           <EmojiPicker
             groupId={groupId}
@@ -208,7 +221,7 @@ export function PostEditor({
         <button
           onClick={handleSave}
           disabled={!canSave}
-          className="w-full py-2.5 rounded-lg text-sm font-semibold transition-colors bg-violet-600 text-white hover:bg-violet-700 disabled:bg-gray-200 dark:disabled:bg-gray-700 disabled:text-subtle-foreground disabled:opacity-50 disabled:cursor-not-allowed"
+          className="w-full py-2.5 rounded-lg text-sm font-semibold transition-colors bg-primary-solid text-primary-solid-foreground hover:bg-primary-solid-hover disabled:bg-gray-200 dark:disabled:bg-gray-700 disabled:text-subtle-foreground disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {saving ? t.savingDots : files.isUploading ? t.uploadingDots : tc.save}
         </button>

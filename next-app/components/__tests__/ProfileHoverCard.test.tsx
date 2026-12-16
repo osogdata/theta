@@ -278,7 +278,7 @@ describe("ProfileHoverCardPanel", () => {
           role: "moderator",
           joinedAt: "2025-01-15T00:00:00.000Z",
         },
-        affiliation: { id: 3, slug: "groenne", name: "Grønne Nabofællesskaber" },
+        affiliation: { id: 3, slug: "groenne", name: "Grønne Gårdlaug" },
       } as Partial<UserProfile>),
     );
 
@@ -290,10 +290,10 @@ describe("ProfileHoverCardPanel", () => {
 
     // Every field the panel draws, from the v1 names.
     expect(screen.getByText("Cykler og kaffe")).toBeDefined();
-    expect(screen.getByText("Verificeret med MitID")).toBeDefined();
+    expect(screen.getByText("Bekræftet person")).toBeDefined();
     expect(screen.getByText("Moderator")).toBeDefined();
     expect(screen.getByText(/Medlem af gruppen siden/)).toBeDefined();
-    expect(screen.getByText("Grønne Nabofællesskaber")).toBeDefined();
+    expect(screen.getByText("Grønne Gårdlaug")).toBeDefined();
   });
 
   it("falls back to the site-wide join date with no membership", async () => {
@@ -417,6 +417,40 @@ describe("ProfileHoverCard", () => {
       expect(await screen.findByRole("dialog")).toBeDefined();
       expect(await screen.findByText("Cykler og kaffe")).toBeDefined();
       expect(user).toHaveBeenCalledWith(181, { inGroup: "7" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  /**
+   * A TAP IS NOT A HOVER (2026-12-03). A finger fires pointerdown, then the
+   * compatibility mouseenter and focus; the card must not open on those.
+   */
+  it("stays shut when a finger taps the name", () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { container } = renderTrigger(181);
+      const trigger = container.querySelector("span.inline-flex")!;
+
+      fireEvent.pointerDown(trigger, { pointerType: "touch" });
+      fireEvent.mouseEnter(trigger);
+      fireEvent.focus(trigger.firstChild!);
+      act(() => {
+        vi.advanceTimersByTime(HOVER_CARD_OPEN_DELAY + 10);
+      });
+
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(user).not.toHaveBeenCalled();
+
+      // A mouse afterwards is a mouse again.
+      user.mockResolvedValue(makeProfile());
+      fireEvent.pointerDown(document.body, { pointerType: "mouse" });
+      fireEvent.mouseLeave(trigger);
+      fireEvent.mouseEnter(trigger);
+      act(() => {
+        vi.advanceTimersByTime(HOVER_CARD_OPEN_DELAY + 10);
+      });
+      expect(screen.queryByRole("dialog")).not.toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -578,7 +612,7 @@ describe("a signed-out reader's hover", () => {
     const { container } = renderPanel(181);
 
     const link = await screen.findByRole("link", { name: "Log ind" });
-    expect(link.getAttribute("href")).toBe("/login?redirect=%2Fbegivenheder%2F3");
+    expect(link.getAttribute("href")).toBe("/login/log-ind?redirect=%2Fbegivenheder%2F3");
     expect(screen.getByText(/for at se profilen/)).toBeDefined();
     // Positioned like every other return path — not a block at the page foot.
     const panel = container.firstElementChild as HTMLElement;

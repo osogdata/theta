@@ -401,7 +401,7 @@ export function VideoPlayer({
                 // The chip's whole body is an anchor when it has an href, and
                 // this button is inside it: without stopping the event, one
                 // press also opens the file that just failed in a new tab
-                // (/code-review 404).
+                // (review of archive PR 404).
                 event.preventDefault();
                 event.stopPropagation();
                 setFailed(false);
@@ -473,7 +473,7 @@ export function VideoPlayer({
           <span
             className={cn(
               "flex h-8 w-8 items-center justify-center rounded-full border border-white/40 text-white forced-colors:border-[color:CanvasText]",
-              open ? "bg-violet-600" : "bg-gray-900/70 group-hover:bg-gray-900/85",
+              open ? "bg-primary-strong" : "bg-gray-900/70 group-hover:bg-gray-900/85",
             )}
           >
             <DescriptionIcon size={18} />

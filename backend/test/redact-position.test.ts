@@ -18,6 +18,10 @@ describe("redactQuery", () => {
     expect(redactQuery("/api/v1/places/search?%71=Vestergade")).toBe("/api/v1/places/search");
     expect(redactQuery("/api/v1/groups?q=Vestergade")).toBe("/api/v1/groups?q=Vestergade");
   });
+
+  it("drops the words searched for in messages (OSO-815)", () => {
+    expect(redactQuery("/api/v1/conversations/search?q=Nuuk&cursor=abc")).toBe("/api/v1/conversations/search?cursor=abc");
+  });
 });
 
 describe("serializeErr (OSO-1342)", () => {

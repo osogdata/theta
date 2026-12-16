@@ -196,11 +196,80 @@ export const NOTIFICATION_TYPES = {
   /**
    * THETA'S TEAM CLOSED YOUR REPORT OF A GROUP — OSO-1527. The reporter's
    * receipt that somebody looked, handled or dismissed alike, and nothing
-   * more: not which of the two, not who, not the team's note. BELL ONLY
+   * more: not which of the two, not who, not the team's note; a `reply` written
+   * for them, if any. BELL ONLY
    * (`bellOnly`). No actor. The group's admins never hear of a report.
    */
   groupReportResolved: 1033,
+  /**
+   * A NEW POST IN A GROUPLESS EVENT'S DISCUSSION — OSO-1643 (D9). To its
+   * organizers and the people going or interested, not the author. Not
+   * `postCreated`, which is a group's opt-in fan-out on the `posts` switch
+   * (off by default): this is the event's own news to the people in it, on
+   * the `events` switch like the other event types, and an event mute
+   * silences it. Links to the post (`/begivenheder/{id}/opslag/{postId}`,
+   * the generic post arm with `data.event_id`). Group events keep NP7.
+   */
+  eventPost: 1034,
+  /**
+   * THETA'S STAFF REMOVED YOUR POST OR COMMENT (OSO-1595). It was reported to
+   * Theta as illegal content and the staff hid or deleted it. To the author:
+   * which removal, the category and the staff's note, never who reported.
+   * Bell only here; the author's own email is sent beside it, at once
+   * (`modules/moderation/staff-removal.ts`). Links to `/afgoerelser/{id}`,
+   * like `postRejected`. No actor.
+   */
+  contentRemovedByTheta: 1035,
+  /**
+   * THETA'S STAFF REMOVED SOMETHING IN YOUR GROUP (OSO-1595). To the group's
+   * admins and moderators (parent-group admins too), so they know a decision
+   * was made in their group that they cannot undo. The author's name, the
+   * category and the staff's note; NEVER the content and never who reported.
+   * Bell only. No actor.
+   */
+  groupContentRemovedByTheta: 1036,
+  /**
+   * THETA'S STAFF CLOSED YOUR REPORT OF A POST OR COMMENT (OSO-1595). Removed
+   * or not, with the staff's `reply` if they wrote one; never their note. Bell
+   * only, like `groupReportResolved`.
+   */
+  contentReportResolved: 1037,
+  /**
+   * A MESSAGE FROM THETA: a sentence Theta's staff wrote (at most 200
+   * characters) and a path on Theta to open, sent to a list of people from a
+   * one-off tool (`tools/theta-message.ts`, `modules/notifications/
+   * theta-message.ts`). Shown under Theta's name and logo, as a connected app's
+   * message is under the app's. No actor, no group. Bell and push, never
+   * mailed, and behind the `activity` switch like `appNotification`.
+   */
+  thetaMessage: 1038,
+  /**
+   * YOUR SEAT IN A GROUP'S CHAT WAS TAKEN WHEN IT BECAME OPT-IN — drizzle/0194.
+   * Written once, by `app_group_chat_keep_writers` (run by
+   * tools/group-chat-opt-in-trim.ts after the deploy), never by `notify()`:
+   * one row per group chat a member was seated in by the old rule and never
+   * wrote in. BELL ONLY, never pushed or mailed. No actor;
+   * `group_id` is the chat's group, `data.conversation_id` the chat. Links to
+   * the group's chat tab, where they can join again.
+   */
+  groupChatOptIn: 1039,
+  /**
+   * "NYHEDER FRA THETA" (OSO-2326): a post on the team's miniblog came out.
+   * Written once per post, at its publish time, by the publisher job
+   * (`theta-news-publish.ts`) to every member who said yes to it (D10), and
+   * to nobody else. Shown under Theta's name and logo, the headline as its
+   * text, linking to `/om/nyheder/{id}` (D11). Push and a bell row, NEVER
+   * mailed; no actor, no group, no root post. Its own preference category
+   * (`thetaNews`), so the `activity` switch does not govern it.
+   */
+  thetaNews: 1040,
 } as const satisfies Record<string, number>;
+
+/** The name a `thetaMessage` is shown under, in every language. */
+export const THETA_NAME = "Theta";
+
+/** The logo it is shown with: the app icon, a path the web app serves. */
+export const THETA_LOGO_PATH = "/icon-192.png";
 
 export type NotificationTypeName = keyof typeof NOTIFICATION_TYPES;
 export type NotificationTypeId =
@@ -297,6 +366,13 @@ export const WIRE_NAMES: Record<NotificationTypeName, string> = {
   eventAttendanceDeclined: "event_attendance_declined",
   joinedViaSubGroup: "joined_via_sub_group",
   groupReportResolved: "group_report_resolved",
+  eventPost: "event_post",
+  contentRemovedByTheta: "content_removed_by_theta",
+  groupContentRemovedByTheta: "group_content_removed_by_theta",
+  contentReportResolved: "content_report_resolved",
+  thetaMessage: "theta_message",
+  groupChatOptIn: "group_chat_opt_in",
+  thetaNews: "theta_news",
 };
 
 /**
@@ -405,6 +481,8 @@ export const BELL_TYPES: readonly NotificationTypeName[] = [
   "membershipSuspensionEnded",
   // Contracts §4: a connected app's own sentence. The bell is where it lives.
   "appNotification",
+  // Theta's own message, like a connected app's.
+  "thetaMessage",
   // OSO-1228: a grant to you, like `membershipApproved`.
   "eventEditorAdded",
   // Invite-only events: a request is something an editor has to act on, and
@@ -416,6 +494,16 @@ export const BELL_TYPES: readonly NotificationTypeName[] = [
   "joinedViaSubGroup",
   // OSO-1527: bell only, the reporter's one surface for it.
   "groupReportResolved",
+  // OSO-1643: the news of a groupless event's discussion.
+  "eventPost",
+  // OSO-1595: Theta's decisions about reported content, bell only.
+  "contentRemovedByTheta",
+  "groupContentRemovedByTheta",
+  "contentReportResolved",
+  // drizzle/0194: written only by the one-time trim, never pushed: the bell is its one surface.
+  "groupChatOptIn",
+  // OSO-2326 (D11): the bell row that pairs with the push.
+  "thetaNews",
   // OSO-991: pushed, so findable again. Sign-ups collapse by event
   // (GROUPABLE_BY_EVENT_TYPES).
   ...RSVP_FOLLOWING_EVENT_TYPES,
@@ -569,7 +657,12 @@ export const EVENT_TYPES: readonly NotificationTypeName[] = [
  * promised receipt must still reach. Only `notify()` (and `notifyMany`, which calls it) honours it:
  * `notifyBatch` and `pushAllowedNow` do not (the one exempt type uses neither).
  */
-export const GROUP_OVERRIDE_EXEMPT_TYPES: readonly NotificationTypeName[] = ["groupReportResolved"];
+export const GROUP_OVERRIDE_EXEMPT_TYPES: readonly NotificationTypeName[] = [
+  "groupReportResolved",
+  // OSO-1595: Theta's decision about your content, and its answer to your report.
+  "contentRemovedByTheta",
+  "contentReportResolved",
+];
 
 export const BELL_TYPE_IDS = idsOf(BELL_TYPES);
 export const GROUP_OVERRIDE_EXEMPT_TYPE_IDS = new Set(idsOf(GROUP_OVERRIDE_EXEMPT_TYPES));
@@ -617,7 +710,12 @@ export type PreferenceGroup =
   | "messages"
   | "posts"
   /** "<name> kom på Theta via dit link" (OSO-454): the spec asks for its own switch. */
-  | "invites";
+  | "invites"
+  /**
+   * "Nyheder fra Theta" (OSO-2326): opt-in, push and bell on one answer, never
+   * mailed. Its own so `activity` does not govern it (D10/D11).
+   */
+  | "thetaNews";
 
 export const PREFERENCE_GROUP: Partial<
   Record<NotificationTypeName, PreferenceGroup>
@@ -637,6 +735,7 @@ export const PREFERENCE_GROUP: Partial<
   membershipRequest: "groups",
   inviteAccepted: "groups",
   joinedViaSubGroup: "groups",
+  groupChatOptIn: "groups",
   eventCreated: "events",
   eventReminder: "events",
   eventUpdated: "events",
@@ -647,6 +746,7 @@ export const PREFERENCE_GROUP: Partial<
   eventAttendanceRequested: "events",
   eventAttendanceApproved: "events",
   eventAttendanceDeclined: "events",
+  eventPost: "events",
   contentFlagged: "moderation",
   // ONE switch for both halves of the queue. Somebody who wants to hear about
   // reports wants to hear about holds; splitting the preference would offer a
@@ -660,6 +760,9 @@ export const PREFERENCE_GROUP: Partial<
   membershipSuspended: "moderation",
   membershipSuspensionEnded: "moderation",
   groupReportResolved: "moderation",
+  contentRemovedByTheta: "moderation",
+  groupContentRemovedByTheta: "moderation",
+  contentReportResolved: "moderation",
   directMessage: "messages",
   // ONE category for BOTH new types, account-wide. The posts-versus-comments
   // split is a per-group distinction (see GROUP_OVERRIDE_FIELD) and nobody
@@ -685,6 +788,8 @@ export const PREFERENCE_GROUP: Partial<
   mediaFailed: "activity",
   inviteeJoined: "invites",
   appNotification: "activity",
+  thetaMessage: "activity",
+  thetaNews: "thetaNews",
 };
 
 /**
@@ -868,7 +973,15 @@ const MUTE_CATEGORY_WITHHELD: ReadonlySet<number> = new Set([
   NOTIFICATION_TYPES.eventAttendanceRequested,
 ]);
 
-export function muteCategoryFor(notificationType: number): Exclude<PreferenceGroup, "moderation"> | null {
+/**
+ * NOR "Nyheder fra Theta" (OSO-2326): its one switch is `/me/theta-news`, with
+ * no e-mail column for the menu's three channels to write.
+ */
+export function muteCategoryFor(
+  notificationType: number,
+): Exclude<PreferenceGroup, "moderation" | "thetaNews"> | null {
   const group = preferenceGroupFor(notificationType);
-  return group == null || group === "moderation" || MUTE_CATEGORY_WITHHELD.has(notificationType) ? null : group;
+  return group == null || group === "moderation" || group === "thetaNews" || MUTE_CATEGORY_WITHHELD.has(notificationType)
+    ? null
+    : group;
 }

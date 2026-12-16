@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import type { ReactNode } from "react";
 import { MessageBubble } from "../MessageBubble";
+import { ReplyComposerBar } from "../MessageQuote";
 import type { Attachment, Message, UserSummary } from "@/lib/api/messages";
 
 // A chat's "Anmeld" and "Om samtalen" go to their pages on a phone through
@@ -63,6 +64,7 @@ function makeUser(id: number, name: string, isBot = false): UserSummary {
     name,
     avatar: { small: "/a/s.png", medium: "/a/m.png", large: "/a/l.png" },
     isBot,
+    nameVerified: false,
   };
 }
 
@@ -84,6 +86,8 @@ function makeImage(id: number, url: string): Attachment {
     width: 800,
     height: 600,
     durationSeconds: null,
+    waveform: null,
+    unplayable: false,
     altText: null,
   };
 }
@@ -98,6 +102,7 @@ function makeMessage(overrides: Partial<Message> = {}): Message {
     actionText: null,
     sharedBy: null,
     importedAuthorName: null,
+    call: null,
     author: makeUser(7, "Niels"),
     bodyHtml: "<p>Hej</p>",
     bodyMarkdown: null,
@@ -142,6 +147,34 @@ describe("MessageBubble", () => {
 
     expect(screen.getByText("Niels forlod samtalen")).toBeInTheDocument();
     expect(container.querySelector(".rounded-2xl")).toBeNull();
+  });
+
+  // OSO-1656: with the experiment off (no grant on /me) a call's line is today's system line.
+  it("draws a call's line as the old system line without the calls experiment", () => {
+    renderBubble(
+      <MessageBubble
+        message={makeMessage({
+          kind: "system",
+          actionCode: "call_missed",
+          bodyHtml: null,
+          call: {
+            id: 5,
+            kind: "direct",
+            media: "audio",
+            state: "ended",
+            endReason: "missed",
+            createdBy: 7,
+            participantCount: 0,
+            joined: false,
+          } as unknown as Message["call"],
+        })}
+        conversationId={5}
+        showAuthor
+      />
+    );
+
+    expect(screen.getByText("Niels opdaterede samtalen")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ring tilbage" })).toBeNull();
   });
 
   // OSO-1612: a post in its group's chat. The card is the post's; the message has nothing of its own.
@@ -243,6 +276,31 @@ describe("MessageBubble", () => {
     expect(screen.getByText("Niels kom tilbage til samtalen")).toBeInTheDocument();
   });
 
+  // OSO-1713: who came in by the invitation link, and who removed whom.
+  it("says someone joined through the invitation link", () => {
+    renderBubble(
+      <MessageBubble message={makeMessage({ kind: "system", actionCode: "joined_via_link", bodyHtml: null })} showAuthor />
+    );
+    expect(screen.getByText("Niels kom med via invitationslinket")).toBeInTheDocument();
+  });
+
+  it("says who removed whom, the removed person's name off the message", () => {
+    renderBubble(
+      <MessageBubble
+        message={makeMessage({ kind: "system", actionCode: "participant_removed", actionText: "Bo Bendtsen", bodyHtml: null })}
+        showAuthor
+      />
+    );
+    expect(screen.getByText("Niels fjernede Bo Bendtsen fra samtalen")).toBeInTheDocument();
+  });
+
+  it("keeps the older removal line, whose author is the person removed", () => {
+    renderBubble(
+      <MessageBubble message={makeMessage({ kind: "system", actionCode: "removed_user", bodyHtml: null })} showAuthor />
+    );
+    expect(screen.getByText("Niels blev fjernet fra samtalen")).toBeInTheDocument();
+  });
+
   it("badges a bot's message next to its name", () => {
     renderBubble(
       <MessageBubble
@@ -318,9 +376,9 @@ describe("MessageBubble", () => {
     expect(
       screen.getByText("Titel for https://example.com/artikel")
     ).toBeInTheDocument();
-    // Discourse's rewritten link text is gone; the href is what is shown.
+    // Discourse's rewritten link text is gone; the address is what is shown, short (OSO-1675).
     expect(container.innerHTML).not.toContain("Rewritten Page Title");
-    expect(container.innerHTML).toContain(">https://example.com/artikel</a>");
+    expect(container.innerHTML).toContain(">example.com/artikel</a>");
   });
 
   it("renders the gallery from `attachments`, not from a second image list", () => {
@@ -536,7 +594,7 @@ describe("MessageBubble", () => {
       );
 
       const card = screen.getByText("Titel for https://example.com/artikel");
-      const bubble = screen.getByText("Se her").closest(".bg-violet-600")!;
+      const bubble = screen.getByText("Se her").closest(".bg-primary-strong")!;
       expect(bubble.contains(card)).toBe(false);
 
       const shape = bubble.parentElement!;
@@ -734,24 +792,26 @@ describe("MessageBubble", () => {
       <MessageBubble
         message={makeMessage({
           replyToMessageId: 9 as Message["id"],
-          replyTo: { id: 9 as Message["id"], author: null, importedAuthorName: "Bo Udenfor", excerpt: "Ses i morgen" },
+          replyTo: { id: 9 as Message["id"], author: null, importedAuthorName: "Bo Udenfor", excerpt: "Ses i morgen", attachmentKind: null },
         })}
         showAuthor
       />
     );
-    expect(screen.getByText("Bo Udenfor · importeret")).toBeInTheDocument();
+    // Whole, with "· importeret": it is not an account's name to shorten.
+    expect(screen.getByText("Niels svarede Bo Udenfor · importeret")).toBeInTheDocument();
   });
 
-  it("renders the quoted preview for a reply whose target still resolves", () => {
+  it("renders the quoted preview above the bubble for a reply whose target still resolves", () => {
     renderBubble(
       <MessageBubble
         message={makeMessage({
           replyToMessageId: 9 as Message["id"],
           replyTo: {
             id: 9 as Message["id"],
-            author: makeUser(8, "Freja"),
+            author: makeUser(8, "Freja Holm"),
             importedAuthorName: null,
             excerpt: "Kommer du i aften?",
+            attachmentKind: null,
           },
         })}
         showAuthor
@@ -759,8 +819,68 @@ describe("MessageBubble", () => {
       />
     );
 
-    expect(screen.getByText("Freja")).toBeInTheDocument();
-    expect(screen.getByText("Kommer du i aften?")).toBeInTheDocument();
+    expect(screen.getByText("Niels svarede Freja")).toBeInTheDocument();
+    const quote = screen.getByText("Kommer du i aften?");
+    // Not inside the reply's bubble.
+    expect(screen.getByText("Hej").closest(".rounded-2xl")).not.toContainElement(quote);
+    // A screen reader hears one line for it.
+    expect(screen.getByText("Svar til Freja: Kommer du i aften?")).toHaveClass("sr-only");
+  });
+
+  it.each([
+    // [who wrote the reply, who wrote the quote, the viewer, the line]
+    ["the viewer", "Freja", 7, "Du svarede Freja"],
+    ["Freja", "the viewer", 7, "Freja svarede dig"],
+    ["Freja", "Luke", 7, "Freja svarede Luke"],
+    ["the viewer", "the viewer", 7, "Du svarede dig selv"],
+    ["Freja", "Freja", 7, "Freja svarede sig selv"],
+  ])("says who answered whom: %s to %s", (from, to, selfId, line) => {
+    const viewer = makeUser(7, "Niels Berg");
+    const person = (who: string) => (who === "the viewer" ? viewer : makeUser(who === "Freja" ? 8 : 9, `${who} Holm`));
+    renderBubble(
+      <MessageBubble
+        message={makeMessage({
+          author: person(from),
+          isMine: from === "the viewer",
+          replyToMessageId: 9 as Message["id"],
+          replyTo: { id: 9 as Message["id"], author: person(to), importedAuthorName: null, excerpt: "Ja", attachmentKind: null },
+        })}
+        showAuthor
+        selfId={selfId}
+      />
+    );
+    expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
+  it("quotes a message with no words as what it carries", () => {
+    renderBubble(
+      <MessageBubble
+        message={makeMessage({
+          replyToMessageId: 9 as Message["id"],
+          replyTo: { id: 9 as Message["id"], author: makeUser(8, "Freja Holm"), importedAuthorName: null, excerpt: "", attachmentKind: "audio" },
+        })}
+        showAuthor
+      />
+    );
+    // The inbox's mic icon and the kind's name; a screen reader hears the name.
+    expect(screen.getByText("Lyd").querySelector("svg")).not.toBeNull();
+    expect(screen.getByText("Svar til Freja: Lyd")).toHaveClass("sr-only");
+  });
+
+  it.each([
+    ["image", "Billede"],
+    ["audio", "Lyd"],
+    ["file", "Fil"],
+    ["video", "Video"],
+  ] as const)("names a wordless %s in the bar over the field by its kind", (kind, words) => {
+    renderBubble(
+      <ReplyComposerBar
+        message={makeMessage({ bodyHtml: "", attachments: [{ ...makeImage(1, "https://cdn.example.com/a"), kind }] })}
+        onCancel={() => {}}
+      />
+    );
+    // Its icon sits by the name, as in the inbox.
+    expect(screen.getByText(words).querySelector("svg")).not.toBeNull();
   });
 
   it("falls back to an unavailable-message notice when the reply target no longer resolves", () => {
@@ -774,9 +894,8 @@ describe("MessageBubble", () => {
       />
     );
 
-    expect(
-      screen.getByText("Beskeden er ikke længere tilgængelig")
-    ).toBeInTheDocument();
+    expect(screen.getByText("Beskeden er slettet")).toHaveClass("italic");
+    expect(screen.getByText("Niels svarede på en besked")).toBeInTheDocument();
   });
 
   it("shows one pill per emoji under the bubble, as a post does", () => {

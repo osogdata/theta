@@ -67,6 +67,7 @@ export interface PostAffordances {
   addToDocuments: boolean;
   shareInChat: boolean;
   removalNotifiesAuthor: boolean;
+  bookmark: boolean;
 }
 
 /**
@@ -168,6 +169,11 @@ const REACHABLE_ON_AN_EVENT_POST: Readonly<PostAffordances> = Object.freeze({
    */
   shareInChat: addressableAsPost("event"),
   /**
+   * `PUT /posts/{id}/bookmark` refuses a non-group container (404,
+   * `contentRepo.bookmarkableSql`): "Gemte opslag" lists feed cards only.
+   */
+  bookmark: addressableAsPost("event"),
+  /**
    * `PUT /posts/{id}/reaction` -> `reactionsRepo.findVisiblePost`, likewise
    * `postReadable`. 200, measured — but that reader ALSO filters `hidden_at
    * IS NULL` for everyone, which is the second axis below.
@@ -264,6 +270,7 @@ export function eventPostCard<
       addToDocuments: can.addToDocuments && REACHABLE_ON_AN_EVENT_POST.addToDocuments,
       shareInChat: can.shareInChat && REACHABLE_ON_AN_EVENT_POST.shareInChat,
       removalNotifiesAuthor: can.removalNotifiesAuthor && REACHABLE_ON_AN_EVENT_POST.removalNotifiesAuthor,
+      bookmark: can.bookmark && REACHABLE_ON_AN_EVENT_POST.bookmark,
     },
     ...(card.comments
       ? {

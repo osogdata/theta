@@ -117,7 +117,9 @@ export function ShareTargetScreen() {
                 <Ionicons name="videocam" size={24} color={t.muted} />
               </View>
             ) : (
-              <Image key={f.uri} source={{ uri: f.uri }} style={[styles.thumb, { backgroundColor: t.surface, borderColor: t.border }]} contentFit="cover" />
+              <View key={f.uri} style={[styles.thumb, { backgroundColor: t.surface, borderColor: t.border }]}>
+                <Image accessibilityIgnoresInvertColors source={{ uri: f.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+              </View>
             ),
           )}
         </ScrollView>
@@ -184,7 +186,7 @@ export function ShareTargetScreen() {
 
 const styles = StyleSheet.create({
   tray: { gap: 8, paddingHorizontal: CARD_INSET + GUTTER, paddingTop: 12 },
-  thumb: { width: THUMB, height: THUMB, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
+  thumb: { width: THUMB, height: THUMB, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   video: { alignItems: "center", justifyContent: "center" },
   where: { fontSize: 18, fontWeight: "600", paddingHorizontal: CARD_INSET + GUTTER, paddingTop: 16 },
   section: { fontSize: 13, fontWeight: "600", paddingHorizontal: CARD_INSET + GUTTER, paddingTop: 20, paddingBottom: 4 },

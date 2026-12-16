@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useParams } from "next/navigation";
 import { isThetaError, type InviteChainGroup } from "@theta/api-client";
@@ -11,16 +11,22 @@ import {
 } from "@/lib/hooks/useInvites";
 import { useMe } from "@/lib/hooks/useConversations";
 import { useTitle } from "@/lib/hooks/useTitle";
-import { CenteredCard } from "@/components/CenteredCard";
-import { GroupDescription } from "@/components/GroupDescription";
+import {
+  ACTION,
+  InvitationGuestActions,
+  InvitationHero,
+  InvitationMessage,
+  InvitationMitidAsk,
+  InvitationShell,
+} from "@/components/InvitationLanding";
 import { Button } from "@/components/ui/Button";
 import { useT } from "@/lib/i18n/client";
+import { loginHref } from "@/lib/loginHref";
 import m from "@/lib/i18n/messages/invitations";
 import auth from "@/lib/i18n/messages/auth";
 import tree from "@/lib/i18n/messages/cSubGroupTree";
-import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import { HeldJoinNotice } from "@/components/VerificationSheet";
-import { isJoinHeld } from "@/lib/hooks/useVerification";
+import { isJoinHeld, useIsJoinKept, useVerificationGate } from "@/lib/hooks/useVerification";
 
 /**
  * `GET /invites/token/{token}` says the group's NAME, SLUG and DESCRIPTION and
@@ -36,6 +42,13 @@ import { isJoinHeld } from "@/lib/hooks/useVerification";
  * The decline path writes `declined_at` and NEVER `accepted_at` (quirk A3: the
  * plugin called `invite.accept!` on the decline path, so every refusal was
  * recorded as an acceptance).
+ *
+ * UNDER THE SITE'S TOP BAR (2026-12-02, `InvitationLanding`): the group, who
+ * invited you and the group's own words, for everybody. A guest is offered
+ * "Log ind på Theta" and, when the invitation names no account yet, "Ny på
+ * Theta? Opret konto" — the sign-up with the address filled in, which used to
+ * be where they were sent without seeing the invitation. Signed in, the header
+ * says as whom, so the page no longer does.
  *
  * SIGNED IN, IT NEVER SENDS THE READER TO /login: the app opens this page in
  * its WebView (OSO-1055), and a WebView on /login is a lost session there —
@@ -55,9 +68,9 @@ function LoadingState() {
   const t = useT(m);
   const a = useT(auth);
   return (
-    <CenteredCard title={t.title}>
+    <InvitationShell title={t.title}>
       <p className="text-sm text-muted-foreground text-center">{a.loading}</p>
-    </CenteredCard>
+    </InvitationShell>
   );
 }
 
@@ -82,8 +95,16 @@ function InvitationContent() {
   const { data: me, isPending: mePending } = useMe();
   const accept = useAcceptInvite(token);
   const decline = useDeclineInvite(token);
+  // OSO-1577: unverified while verification is required — the join is then kept.
+  const { readOnly: mustVerify } = useVerificationGate();
   const invite = inviteQuery.data;
   const groupName = invite?.groupName ?? "";
+  /**
+   * OSO-1577: kept on an earlier visit, as the open link already asks
+   * (`InviteLinkClient`). Without it a reload, or coming back from the mail,
+   * offered "Accepter invitation" again over a join that was already kept.
+   */
+  const kept = useIsJoinKept(invite?.groupSlug ?? null);
   const acting = accept.isPending || decline.isPending;
   /**
    * ONE ANSWER PER INVITATION. A quick double click lands its second click
@@ -93,14 +114,6 @@ function InvitationContent() {
    * buttons that still worked. Cleared on an error, so the reader can retry.
    */
   const answering = useRef(false);
-
-  useEffect(() => {
-    // A brand-new account has no session to accept WITH, so the signup screen
-    // is where the token is redeemed.
-    if (!mePending && !me && invite && !invite.isExistingUser) {
-      router.replace(`/login/opret-konto?invite=${token}`);
-    }
-  }, [invite, token, router, me, mePending]);
 
   /** Signed in as somebody else — the one place a 403 is right on a token path. */
   function handleError(err: unknown) {
@@ -115,7 +128,7 @@ function InvitationContent() {
       return;
     }
     if (isThetaError(err, "forbidden") || isThetaError(err, "unauthenticated")) {
-      router.push(`/login?redirect=${encodeURIComponent(`/invitationer/${token}`)}`);
+      router.push(loginHref(`/invitationer/${token}`));
       return;
     }
     setError(a.somethingWentWrong);
@@ -156,17 +169,12 @@ function InvitationContent() {
     });
   }
 
-  /**
-   * `CenteredCard` DIRECTLY, not `<LoadingState />` — see its header. The
-   * wrapper is a different element type at this position from the branches
-   * below, which would remount the ident and replay it the moment the invite
-   * lands.
-   */
-  if (inviteQuery.isPending || mePending || (!me && invite && !invite.isExistingUser)) {
+  /** `InvitationShell` in every branch, so the column stays put as the page loads. */
+  if (inviteQuery.isPending || mePending) {
     return (
-      <CenteredCard title={t.title}>
+      <InvitationShell title={t.title}>
         <p className="text-sm text-muted-foreground text-center">{a.loading}</p>
-      </CenteredCard>
+      </InvitationShell>
     );
   }
 
@@ -175,16 +183,11 @@ function InvitationContent() {
     // two are told apart WITHOUT disclosing anything about the group.
     const spent = isThetaError(inviteQuery.error, "gone");
     return (
-      <CenteredCard>
-        <div className="text-center">
-          <h1 className="text-xl font-semibold text-foreground mb-3">
-            {spent ? t.inviteUsedHeading : t.invalidInviteHeading}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {spent ? t.inviteUsed : t.inviteInvalid}
-          </p>
-        </div>
-      </CenteredCard>
+      <InvitationShell>
+        <InvitationMessage heading={spent ? t.inviteUsedHeading : t.invalidInviteHeading}>
+          {spent ? t.inviteUsed : t.inviteInvalid}
+        </InvitationMessage>
+      </InvitationShell>
     );
   }
 
@@ -195,96 +198,94 @@ function InvitationContent() {
    */
   if (invite?.alreadyMember) {
     return (
-      <CenteredCard>
-        <h1 className="text-xl font-semibold text-foreground mb-3">
-          {t.alreadyMember(groupName)}
-        </h1>
-        <p className="text-sm text-muted-foreground mb-6">{t.nothingMore}</p>
-        <Button asChild className="w-full">
+      <InvitationShell>
+        <InvitationMessage heading={t.alreadyMember(groupName)}>{t.nothingMore}</InvitationMessage>
+        <Button asChild size="lg" className={ACTION}>
           <Link href={`/grupper/${invite.groupSlug}`}>{t.goToGroup}</Link>
         </Button>
-      </CenteredCard>
+      </InvitationShell>
     );
   }
 
   if (outcome === "accepted") {
     return (
-      <CenteredCard>
-        <div className="text-center">
-          <h1 className="text-xl font-semibold text-foreground mb-3">{t.welcome}</h1>
-          <p className="text-sm text-muted-foreground mb-6">
-            {alsoJoined.length > 0
-              ? tt.nowMemberOfAll([groupName, ...[...alsoJoined].reverse().map((g) => g.name)])
-              : t.nowMember(<strong>{groupName}</strong>)}
-          </p>
-          <Button asChild className="w-full">
-            <Link href={`/grupper/${joinedSlug ?? invite?.groupSlug ?? ""}`}>{tt.goTo(groupName)}</Link>
-          </Button>
-        </div>
-      </CenteredCard>
+      <InvitationShell>
+        <InvitationMessage heading={t.welcome}>
+          {alsoJoined.length > 0
+            ? tt.nowMemberOfAll([groupName, ...[...alsoJoined].reverse().map((g) => g.name)])
+            : t.nowMember(<strong className="text-foreground">{groupName}</strong>)}
+        </InvitationMessage>
+        <Button asChild size="lg" className={ACTION}>
+          <Link href={`/grupper/${joinedSlug ?? invite?.groupSlug ?? ""}`}>{tt.goTo(groupName)}</Link>
+        </Button>
+      </InvitationShell>
     );
   }
 
   if (outcome === "declined") {
     return (
-      <CenteredCard>
-        <div className="text-center">
-          <h1 className="text-xl font-semibold text-foreground mb-3">{t.declinedHeading}</h1>
-          <p className="text-sm text-muted-foreground mb-6">
-            {t.declined(groupName)}
-          </p>
-          <Button asChild className="w-full">
-            <Link href="/feed">{t.goToFeed}</Link>
-          </Button>
-        </div>
-      </CenteredCard>
+      <InvitationShell>
+        <InvitationMessage heading={t.declinedHeading}>{t.declined(groupName)}</InvitationMessage>
+        <Button asChild size="lg" className={ACTION}>
+          <Link href="/feed">{t.goToFeed}</Link>
+        </Button>
+      </InvitationShell>
     );
   }
 
+  const here = `/invitationer/${token}`;
   return (
-    <CenteredCard>
-      <h1 className="text-xl font-semibold text-foreground mb-3">
-        {t.invitedHeading}
-      </h1>
-      <p className={`text-sm text-muted-foreground ${invite?.groupDescriptionHtml ? "mb-4" : "mb-6"}`}>
-        {t.invitedToGroup(<strong className="text-foreground">{groupName}</strong>)}
-      </p>
-      {invite?.groupDescriptionHtml && (
-        <GroupDescription
-          name={groupName}
-          html={invite.groupDescriptionHtml}
-          className="mb-6 rounded-xl bg-surface-2 px-4 py-3"
-        />
-      )}
-      {/* OSO-1495 (D9): the parents accepting also joins, said before. */}
-      {(invite?.alsoJoins?.length ?? 0) > 0 && (
-        <p className="text-sm text-foreground mb-6">{tt.alsoJoins(invite!.alsoJoins.map((g) => g.name))}</p>
-      )}
+    <InvitationShell>
+      <InvitationHero
+        groupId={Number(invite?.groupSlug)}
+        groupName={groupName}
+        coverUrl={invite?.groupCoverImageUrl}
+        inviter={invite?.inviter}
+        descriptionHtml={invite?.groupDescriptionHtml}
+      >
+        {/* OSO-1495 (D9): the parents accepting also joins, said before. */}
+        {(invite?.alsoJoins?.length ?? 0) > 0 && (
+          <p className="text-sm text-foreground">{tt.alsoJoins(invite!.alsoJoins.map((g) => g.name))}</p>
+        )}
+      </InvitationHero>
 
-      {error && (
-        <p className="text-sm text-destructive bg-red-50 dark:bg-red-950 rounded-lg px-3 py-2 mb-4">
-          {error}
-        </p>
+      {!me ? (
+        // An invitation that names an account is that account's: signing in is the way.
+        invite?.isExistingUser ? (
+          <Button asChild size="lg" className={ACTION}>
+            <Link href={loginHref(here)}>{t.signInToTheta}</Link>
+          </Button>
+        ) : (
+          <InvitationGuestActions
+            signInHref={loginHref(here)}
+            signUpHref={`/login/opret-konto?invite=${encodeURIComponent(token)}`}
+          />
+        )
+      ) : (
+        <div className="flex flex-col gap-4">
+          {mustVerify && !held && !kept && <InvitationMitidAsk />}
+          {error && (
+            <p role="alert" className="text-sm text-destructive bg-destructive-muted rounded-lg px-3 py-2">
+              {error}
+            </p>
+          )}
+          {held || kept ? <HeldJoinNotice fresh={held} /> : (
+            <>
+              <Button size="lg" className={ACTION} onClick={handleAccept} disabled={acting}>
+                {accept.isPending ? a.oneMoment : t.acceptInvitation}
+              </Button>
+              <button
+                type="button"
+                onClick={handleDecline}
+                disabled={acting}
+                className="min-h-10 rounded-lg px-4 text-sm font-medium text-primary hover:bg-primary-muted disabled:opacity-50"
+              >
+                {t.noThanks}
+              </button>
+            </>
+          )}
+        </div>
       )}
-
-      {held ? <HeldJoinNotice /> : (
-      <div className="flex gap-3">
-        <button
-          onClick={handleAccept}
-          disabled={acting}
-          className={`flex-1 py-3 text-sm font-medium text-white bg-violet-600 ${BUTTON_EDGE} hover:bg-violet-700 rounded-xl disabled:opacity-50 transition-colors`}
-        >
-          {acting ? "..." : t.accept}
-        </button>
-        <button
-          onClick={handleDecline}
-          disabled={acting}
-          className="flex-1 py-3 text-sm font-medium text-foreground bg-muted hover:bg-gray-200 dark:hover:bg-gray-700 rounded-xl disabled:opacity-50 transition-colors"
-        >
-          {t.decline}
-        </button>
-      </div>
-      )}
-    </CenteredCard>
+    </InvitationShell>
   );
 }

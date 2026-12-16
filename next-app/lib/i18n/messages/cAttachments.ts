@@ -72,25 +72,25 @@ export default defineMessages({
     moveRight: (n) => `${n} talerpimmut nuuguk`,
     moveRightTitle: "Talerpimmut nuuguk",
     addImage: "Asseq ilanngukkiuk",
-    // Unreviewed Greenlandic (2026-11-19, OSO-1339), from the earlier field
-    // sentences: *asseq nassuiaruk* / *assitit nassuiakkit* ("describe the
-    // picture" / "your pictures"), *videoliatit* ("your videos").
+    // Unreviewed Greenlandic (2026-11-19, OSO-1339; round 4): *asseq nassuiaruk* /
+    // *assit nassuiakkit* ("describe the picture" / "the pictures"), with this
+    // file's own *Asseq* and *Video*; no "your", which Greenlandic leaves out here.
     describeMedia: (images, videos) =>
       images && videos
-        ? "Assitit videoliatillu nassuiakkit"
+        ? `${images > 1 ? "Assit" : "Asseq"} ${videos > 1 ? "videollu" : "videolu"} nassuiakkit`
         : videos
-          ? videos > 1 ? "Videoliatit nassuiakkit" : "Videoliat nassuiaruk"
-          : images > 1 ? "Assitit nassuiakkit" : "Asseq nassuiaruk",
+          ? videos > 1 ? "Videot nassuiakkit" : "Video nassuiaruk"
+          : images > 1 ? "Assit nassuiakkit" : "Asseq nassuiaruk",
     describeMissing: (n) => `${n} amigaatigineqarput`,
     describeDone: "tamarmik nassuiarneqarput",
     // The earlier sentences' readers, unreviewed: those who can't see, and with a poor connection.
-    describeWhoImages: "Takusinnaanngitsunut isigiarsuttunullu internetimullu attaveqarluanngitsunut tamanut nassuiaammik ilanngussigit.",
-    describeWhoVideos: "Takusinnaanngitsunut isigiarsuttunullu, tusilartunut tusaaniarnermikkullu ajornartorsiutilinnut internetimullu attaveqarluanngitsunut tamanut nassuiaammik ilanngussigit.",
+    describeWhoImages: "Isigiarsuttunut internettimullu attaviluttunut tamanut nassuiaammik ilanngussigit.",
+    describeWhoVideos: "Isigiarsuttunut imaluunniit tutsarluttunut, tusilartunut internettimullu attaviluttunut tamanut nassuiaammik ilanngussigit.",
     imageNumber: (n) => `Asseq ${n}`,
     videoNumber: (n) => `Video ${n}`,
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "describeDone", "describeMedia", "describeMissing", "describeWhoImages", "describeWhoVideos",
+    "describeMedia",
   ],
 });

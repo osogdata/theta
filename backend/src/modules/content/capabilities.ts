@@ -50,6 +50,8 @@ export interface PostCapabilities {
   shareInChat: boolean;
   /** OSO-672: this viewer's hide or delete sends the author a notice. */
   removalNotifiesAuthor: boolean;
+  /** "Gem opslag": `PUT /posts/{id}/bookmark` would save it. */
+  bookmark: boolean;
 }
 
 export interface PostSubject {
@@ -99,6 +101,19 @@ export interface PinnableSubject extends PostSubject {
    * the group's chat, and the chat has no card for this post yet.
    */
   inChatToShare: boolean;
+  /**
+   * "Gem opslag": `contentRepo.bookmarkableSql` for this viewer, selected on
+   * the row (`FeedPostRow.viewerMayBookmark`). The predicate the save route
+   * runs, read rather than restated, so the two cannot drift.
+   */
+  mayBookmark: boolean;
+  /** OSO-2326 (D5): a Nyt post whose comments its author closed. */
+  commentsClosed?: boolean;
+  /**
+   * OSO-2326: this is a Nyt post's ROOT (`FeedPostRow.thetaNews` is set), not
+   * a comment under one: only the root is managed by site admins (D4).
+   */
+  thetaNewsRoot?: boolean;
 }
 
 export interface PostViewer {
@@ -145,6 +160,24 @@ export interface PostViewer {
    * readers are not the group's, so its files are not filable there.
    */
   canUploadDocument: boolean;
+  /**
+   * OSO-1643: the post is in a GROUPLESS event's discussion. Its reports go to
+   * Theta (`reportIllegal`), never to a group's queue (`flag`): there is no
+   * group, and its organizers moderate it directly (D7).
+   */
+  groupless?: boolean;
+  /**
+   * OSO-2326: the post is a "Nyheder fra Theta" post or a comment under one
+   * (`thetaNewsPostViewer`). Nobody is a member of its group: taking part is
+   * any signed-in member's (D6; verification is the write gate's, as
+   * everywhere), its reports go to Theta like a groupless event's (`groupless`
+   * is set beside this), and its moderators are site staff (D5). Managing the
+   * post itself is a site admin's (D4): its body through `PATCH /posts/{id}`,
+   * its headline, time and deletion through `/theta-news/{id}`. `commentsClosed` is the thread's root's, for a viewer built
+   * for one post; a card read in a list takes it from its own row
+   * (`PinnableSubject.commentsClosed`).
+   */
+  thetaNews?: { siteAdmin: boolean; commentsClosed: boolean };
 }
 
 /**
@@ -158,6 +191,28 @@ export function participates(viewer: PostViewer): boolean {
 }
 
 export function postCapabilities(
+  post: PinnableSubject,
+  viewer: PostViewer,
+): PostCapabilities {
+  const can = groupPostCapabilities(post, viewer);
+  if (!viewer.thetaNews) return can;
+  // OSO-2326 (v2): an article from Theta takes no comment and no reaction.
+  const open = { ...can, comment: false, react: false };
+  // A comment under a Nyt post is its author's, as anywhere (edit, delete),
+  // and staff's to remove (`canModerate`).
+  if (!post.thetaNewsRoot) return open;
+  // OSO-2326 (D4): any site admin edits the ROOT's body (`PATCH /posts/{id}`);
+  // its headline and time, and deleting it, are `/theta-news/{id}`'s, so the
+  // generic `delete` is withdrawn.
+  return {
+    ...open,
+    edit: viewer.thetaNews.siteAdmin,
+    delete: false,
+    removalNotifiesAuthor: false,
+  };
+}
+
+function groupPostCapabilities(
   post: PinnableSubject,
   viewer: PostViewer,
 ): PostCapabilities {
@@ -245,6 +300,7 @@ export function postCapabilities(
      */
     flag:
       viewer.isActiveMember &&
+      !viewer.groupless &&
       !isAuthor &&
       !viewer.canModerate &&
       !post.hasFlagged,
@@ -295,6 +351,7 @@ export function postCapabilities(
      */
     shareInChat: post.inChatToShare && post.isPublished && !post.isHidden && viewer.suspendedUntil == null,
     removalNotifiesAuthor: removalNotifiesAuthor(post, viewer, isAuthor),
+    bookmark: signedIn && post.mayBookmark,
   };
 }
 
@@ -361,13 +418,15 @@ export function commentCapabilities(
     // same reader: `findVisiblePost` filters `hidden_at IS NULL` for everyone,
     // and a moderator's thread view (`includeHidden: viewer.canModerate`) is
     // where a held comment's `can` block is actually rendered.
-    react: participates(viewer) && !comment.isHidden,
-    reply: participates(viewer),
+    // OSO-2326 (v2): nothing under an article from Theta takes a reaction or a reply.
+    react: participates(viewer) && !comment.isHidden && !viewer.thetaNews,
+    reply: participates(viewer) && !viewer.thetaNews,
     // A COMMENT IS FLAGGABLE on exactly the same terms — `findFlaggablePost`
     // has never restricted reporting to root posts and
     // `moderation_flags.post_id` is any post — so the fourth arm is here too.
     flag:
       viewer.isActiveMember &&
+      !viewer.groupless &&
       !isAuthor &&
       !viewer.canModerate &&
       !comment.hasFlagged,
@@ -426,10 +485,11 @@ export function commentCapabilities(
  * still admits is honoured rather than contradicted.
  */
 export function heldPostReadable(
-  post: { hiddenAt: Date | null; authorId: number | null },
+  post: { hiddenAt: Date | null; staffHiddenAt: Date | null; authorId: number | null },
   viewer: PostViewer,
 ): boolean {
   if (post.hiddenAt == null) return true;
-  if (viewer.canModerate) return true;
-  return viewer.id != null && post.authorId === viewer.id;
+  if (viewer.id != null && post.authorId === viewer.id) return true;
+  // OSO-1595: a hide by Theta's staff is not the group's to review.
+  return viewer.canModerate && post.staffHiddenAt == null;
 }

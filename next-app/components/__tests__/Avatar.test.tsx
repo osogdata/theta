@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Avatar } from "../ui/Avatar";
 
 /**
@@ -28,14 +28,38 @@ describe("Avatar", () => {
     expect(screen.getByRole("img")).toHaveAttribute("src", "/api/v1/media/letter-avatars/s/96.png");
   });
 
-  it("falls back to the letter when the picture breaks, then to an empty circle", () => {
+  it("tries a broken picture once more, then the letter, then an empty circle", () => {
+    vi.useFakeTimers();
     const { container } = render(<Avatar url="/gone.png" name="Bo" alt="" />);
-    fireEvent.error(container.querySelector("img")!);
-    const img = container.querySelector("img")!;
-    expect(img).toHaveAttribute("src", "/api/v1/media/letter-avatars/B/96.png");
-    fireEvent.error(img);
+    const failTwice = () => {
+      fireEvent.error(container.querySelector("img")!);
+      // Hidden while it waits, not a broken-picture icon.
+      expect(container.querySelector("img")!.className).toContain("invisible");
+      act(() => vi.advanceTimersByTime(3000));
+      const again = container.querySelector("img")!;
+      expect(again.className).not.toContain("invisible");
+      fireEvent.error(again);
+    };
+    failTwice();
+    expect(container.querySelector("img")).toHaveAttribute("src", "/api/v1/media/letter-avatars/B/96.png");
+    failTwice();
     expect(container.querySelector("img")).toBeNull();
     expect(container.querySelector("div.rounded-full")).not.toBeNull();
+    vi.useRealTimers();
+  });
+
+  it("keeps a picture that loads on its retry", () => {
+    vi.useFakeTimers();
+    const { container } = render(<Avatar url="/busy.png" name="Bo" alt="" />);
+    const first = container.querySelector("img")!;
+    fireEvent.error(first);
+    act(() => vi.advanceTimersByTime(3000));
+    const retried = container.querySelector("img")!;
+    // A new element, so the browser asks again.
+    expect(retried).not.toBe(first);
+    fireEvent.load(retried);
+    expect(retried).toHaveAttribute("src", "/busy.png");
+    vi.useRealTimers();
   });
 
   it("does not crop a group conversation's composite to a circle", () => {

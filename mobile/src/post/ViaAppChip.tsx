@@ -22,15 +22,11 @@ export function AppLogo({ name, logoUrl, size, t }: { name: string; logoUrl: str
   const round = { width: size, height: size, borderRadius: size / 2 };
   if (logoUrl && broken !== logoUrl) {
     return (
-      <Image
-        source={{ uri: logoUrl }}
-        style={[round, { borderWidth: StyleSheet.hairlineWidth, borderColor: t.border, backgroundColor: t.bg }]}
-        contentFit="contain"
-        cachePolicy="memory-disk"
-        onError={() => setBroken(logoUrl)}
-        accessibilityElementsHidden
-        importantForAccessibility="no"
-      />
+      // The ring and the screen's colour behind the logo are the theme's, outside the
+      // logo Smart Invert keeps, so they turn dark with the screen around them.
+      <View style={[round, styles.ring, { borderColor: t.border, backgroundColor: t.bg }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Image accessibilityIgnoresInvertColors source={{ uri: logoUrl }} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" onError={() => setBroken(logoUrl)} />
+      </View>
     );
   }
   return (
@@ -61,6 +57,7 @@ export function ViaAppChip({ viaApp, t }: { viaApp: ViaApp | null | undefined; t
 }
 
 const styles = StyleSheet.create({
+  ring: { borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   initial: { alignItems: "center", justifyContent: "center", overflow: "hidden" },
   chip: { flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 999, paddingLeft: 2, paddingRight: 6, paddingVertical: 2, maxWidth: 160, flexShrink: 1 },
   text: { fontSize: 10, fontWeight: "500", flexShrink: 1 },

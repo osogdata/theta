@@ -4,7 +4,7 @@ import type { CoverFillKey } from "../../coverFill";
 const FILL_DA: Record<CoverFillKey, string> = { white: "Hvid", black: "Sort", indigo: "Lilla", lightIndigo: "Lyselilla" };
 const FILL_EN: Record<CoverFillKey, string> = { white: "White", black: "Black", indigo: "Violet", lightIndigo: "Light violet" };
 // The krea karton's colour words (cKrea's KARTON_KL), unreviewed like them.
-const FILL_KL: Record<CoverFillKey, string> = { white: "Qaqortoq", black: "Qernertoq", indigo: "Tungujortoq", lightIndigo: "Tungujortuaraq" };
+const FILL_KL: Record<CoverFillKey, string> = { white: "Qaqortoq", black: "Qernertoq", indigo: "Tungujortaarnartoq", lightIndigo: "Tungujortaarnartoq qaamasoq" };
 
 /** `ImageCropper` and `ImageLightbox`. */
 export default defineMessages({
@@ -14,6 +14,8 @@ export default defineMessages({
     adjustCover: "Tilpas coverbillede",
     cropHint: "Træk for at flytte. Scroll eller brug slideren for at zoome.",
     lowRes: "Billedet er i lav opløsning og kan blive utydeligt. Vælg evt. et større billede.",
+    loadFailed: "Billedet kan ikke åbnes. Prøv et andet billede, fx et JPG.",
+    loadingImage: "Indlæser billede…",
     /** OSO-1429: the square over a group's or an event's cover, and the list row it makes. */
     squareHint: "Træk firkanten hen over det, der skal vises som lille billede.",
     squareLabel: "Det lille billede",
@@ -62,6 +64,8 @@ export default defineMessages({
     adjustCover: "Adjust cover photo",
     cropHint: "Drag to move. Scroll or use the slider to zoom.",
     lowRes: "The image is low resolution and may look blurry. Consider choosing a larger image.",
+    loadFailed: "This picture can't be opened. Try another one, for example a JPG.",
+    loadingImage: "Loading picture…",
     squareHint: "Drag the square over the part to show as the small picture.",
     squareLabel: "The small picture",
     panLabel: "The picture. Move it with the arrow keys",
@@ -101,6 +105,8 @@ export default defineMessages({
     adjustCover: "Saqqaani asseq naleqqussaruk",
     cropHint: "Nuunniarlugu nusuguk. Angissusaa allanngortinniarlugu scrollerit imaluunniit slideri atoruk.",
     lowRes: "Asseq takujuminaappoq ersernerluttunngorsinnaallunilu. Assimik anginerusumik toqqaasinnaasuuguit.",
+    loadFailed: "Asseq ammarneqarsinnaanngilaq. Assimik allamik misiliigit, soorlu JPG.",
+    loadingImage: "Asseq ammarneqarpoq…",
     // Not yet reviewed in Greenlandic (OSO-1429).
     squareHint: "Sisamanik teqeqqulik assitut mikisutut takutinneqartussap qulaanut nusuguk.",
     squareLabel: "Asseq mikisoq",
@@ -108,7 +114,6 @@ export default defineMessages({
     // *Nuuguk*; "the arrow keys" as *tasterit pilit* (keys, arrows) is a guess.
     panLabel: "Asseq. Tuugassat qarsuusallit atorlugit nuuguk",
     zoom: "Zoom",
-    // Unreviewed Greenlandic (2026-11-16, OSO-1339): as Native's crop buttons (glossary *Nuuguk*, *qummut / ammut*).
     zoomIn: "Allisiguk",
     zoomOut: "Millisiguk",
     moveUp: "Asseq qummut nuuguk",
@@ -125,13 +130,12 @@ export default defineMessages({
     playGif: "GIF isiginnaaruk",
     squarePreview: "Allattorsimaffimmi ima isikkoqassaaq",
     untitled: "Ateqanngitsoq",
-    // Unreviewed Greenlandic (2026-11-24, OSO-1589): *tunuliaqut* (background) and *qalipaat* (colour, cKrea's *qalipaatilimmik*).
     fill: "Tunuliaqutip qalipaataa",
     fillName: (key) => FILL_KL[key],
     // Unreviewed Greenlandic (2026-11-24, OSO-1571): groupCreate's wizardStepOf and wizardNext,
     // glossary *saqqaani asseq* (cover) and squarePreview's *allattorsimaffimmi* (in the list).
-    stepCover: "Alloriarneq 1 / 2: Saqqaani asseq",
-    stepSquare: "Alloriarneq 2 / 2: Allattorsimaffimmi asseq",
+    stepCover: "Alloriarneq 1, 2-ni: Saqqaani asseq",
+    stepSquare: "Alloriarneq 2, 2-ni: Allattorsimaffimmi asseq",
     nextStep: "Tullianut",
 
     viewer: "Assinik takutitsineq",
@@ -139,7 +143,6 @@ export default defineMessages({
     previous: "Asseq siulianiittoq",
     next: "Assip tullia",
     showImage: (n, total) => `Asseq ${n}/${total} takutiguk`,
-    // Unreviewed Greenlandic (2026-11-11).
     playVideo: (n, total) => `Video ${n}/${total} isiginnaaruk`,
     position: (n, total) => `Asseq ${n}/${total}`,
     anonymous: "Ateqanngitsoq",
@@ -147,9 +150,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "fill", "fillName", "moveDown", "moveLeft", "moveRight", "moveUp", "nextStep", "panLabel",
-    "pauseGif", "playGif", "playVideo", "position", "squareDown", "squareHint", "squareLabel",
-    "squareLeft", "squarePreview", "squareRight", "squareUp", "stepCover", "stepSquare",
-    "untitled", "zoom", "zoomIn", "zoomOut",
+    "fillName", "loadFailed", "loadingImage",
   ],
 });

@@ -33,6 +33,21 @@ export async function eventPostViewer(ctx: DataContext, eventId: number): Promis
     eventsRepo.eventViewerFactsFor(ctx, [eventId]).then((m) => m.get(eventId)),
     eventsRepo.eventWriteRules(ctx, eventId),
   ]);
+  // OSO-1643: a groupless event's discussion is its organizers' to moderate
+  // (D7), and its people are its organizers and attendees (D6). Nobody holds
+  // a role in the host group, so the group's own arms stay false.
+  if (facts?.groupless) {
+    return {
+      id: viewerId,
+      isActiveMember: facts.isAttendee || facts.isOrganizer,
+      suspendedUntil: null,
+      canModerate: facts.isOrganizer,
+      canAdminister: false,
+      isGroupModerator: false,
+      canUploadDocument: false,
+      groupless: true,
+    };
+  }
   const moderates = rules.role === "admin" || rules.role === "moderator";
   return {
     id: viewerId,

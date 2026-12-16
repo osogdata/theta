@@ -404,7 +404,7 @@ describe("/grupper/{slug}/opslag/{id}/rediger", () => {
     await renderPage(editPage());
     const login = await screen.findByRole("link", { name: "Log ind" });
     expect(login.getAttribute("href")).toBe(
-      `/login?redirect=${encodeURIComponent("/grupper/haven/opslag/7/rediger")}`,
+      `/login/log-ind?redirect=${encodeURIComponent("/grupper/haven/opslag/7/rediger")}`,
     );
     expect(screen.getByRole("link", { name: "Tilbage til gruppen" })).toBeDefined();
   });

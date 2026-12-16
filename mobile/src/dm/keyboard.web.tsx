@@ -27,9 +27,16 @@ export function StickyComposer({ children }: { bottomInset: number; children: Re
   return <>{children}</>;
 }
 
+/** No keyboard to ride: nothing moves. */
+export function useRideKeyboard(_bottomInset: number) {
+  return undefined;
+}
+
 export function showKeyboardFor(input: { focus(): void } | null) {
   input?.focus();
 }
+
+export const isKeyboardSliding = () => false;
 
 export function useKeyboardLift(): SharedValue<number> {
   return useSharedValue(0);

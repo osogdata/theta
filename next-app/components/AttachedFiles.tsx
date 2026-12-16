@@ -31,16 +31,19 @@ export function AttachedFiles({
   attachments,
   /** Margin above each row — the surface's own spacing, as in `RichContent`'s density. */
   gap = "mt-2",
+  /** In a chat bubble: the players are drawn on it, without a box of their own. */
+  onBubble,
 }: {
   attachments: Attachment[];
   gap?: string;
+  onBubble?: "mine" | "theirs";
 }) {
   return (
     <>
       {readyAttachments(fileAttachments(attachments)).map((a) => (
         <div key={a.id} className={gap}>
           {a.kind === "audio" ? (
-            <AudioPlayer src={a.url} filename={a.filename} />
+            <AudioPlayer src={a.url} filename={a.filename} waveform={a.waveform} durationSeconds={a.durationSeconds} onBubble={onBubble} unplayable={a.unplayable} />
           ) : (
             <FileChip name={a.filename} href={a.url} />
           )}

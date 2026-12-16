@@ -3,12 +3,13 @@ import type { DataContext } from "../../../data/context.ts";
 import type { ConnectedAppRow } from "../../../data/interop.ts";
 import { afterCommit } from "../../../db/after-commit.ts";
 import { reportError } from "../../../sentry.ts";
-import { excerptFromHtml } from "../../content/excerpt.ts";
+import { excerptFromHtml, wholeEnd } from "../../content/excerpt.ts";
 import { postUrl } from "./posts.ts";
 import { groupPath } from "../../groups/path.ts";
 import { appUrl } from "../../mail/templates.ts";
 import { enqueue, QUEUES } from "../../notifications/queue.ts";
 import { isInteropEnabled } from "../flag.ts";
+import { outboundInit, readJsonAnswer } from "../outbound.ts";
 import { subForUser } from "../oidc/account.ts";
 import { decryptSecret } from "../secrets.ts";
 import { makeCloudEvent, signPayload, type CloudEvent } from "../signature.ts";
@@ -101,6 +102,7 @@ export async function postSignedEvent(
       body: raw,
       redirect: "manual",
       signal: AbortSignal.timeout(timeoutMs),
+      ...outboundInit(),
     });
   } catch (err) {
     const name = (err as { name?: string }).name;
@@ -112,8 +114,7 @@ export async function postSignedEvent(
   }
   let body: unknown = null;
   try {
-    const text = await res.text();
-    body = text ? (JSON.parse(text) as unknown) : null;
+    body = await readJsonAnswer(res);
   } catch {
     body = null;
   }
@@ -210,7 +211,7 @@ export async function runAppWebhookJob(data: Record<string, unknown>): Promise<A
 /** Plain text, at most `max` characters, an ellipsis when cut. */
 export function clipText(text: string, max: number): string {
   const flat = text.replace(/\s+/g, " ").trim();
-  return flat.length <= max ? flat : `${flat.slice(0, max - 1).trimEnd()}…`;
+  return flat.length <= max ? flat : `${flat.slice(0, wholeEnd(flat, max - 1)).trimEnd()}…`;
 }
 
 /**

@@ -30,6 +30,8 @@ import {
 type Schemas = components["schemas"];
 
 export type Conversation = Schemas["Conversation"];
+/** A message that holds the searched words (OSO-815). */
+export type MessageSearchHit = Schemas["MessageSearchHit"];
 export type ConversationParticipant = Schemas["ConversationParticipant"];
 export type Participation = Schemas["Participation"];
 export type TenuredGroup = Schemas["TenuredGroup"];
@@ -119,6 +121,17 @@ export function getConversations(
 }
 
 /**
+ * OSO-815: the viewer's messages that hold `q`, newest first. The server
+ * looks through a stretch of history per call; `cursor` goes on from there,
+ * so a page may be empty and still `hasMore`.
+ */
+export function searchMessages(q: string, cursor?: string | null): Promise<Page<MessageSearchHit>> {
+  return thetaApi.http
+    .GET("/conversations/search", { params: { query: { q, ...(cursor ? { cursor } : {}) } } })
+    .then(pageOf<MessageSearchHit>);
+}
+
+/**
  * One conversation: roster, shared groups WITH TENURE, read state and `can`.
  * Deliberately not pollable — the 1 Hz poll targets `/messages`, and this
  * document only moves when somebody joins, leaves, mutes or accepts.
@@ -140,7 +153,14 @@ export async function getConversation(id: number): Promise<Conversation> {
  */
 export async function startConversation(body: {
   recipientUserIds: Schemas["CreateConversationInput"]["recipientUserIds"];
-  bodyMarkdown: string;
+  bodyMarkdown?: string;
+  name?: string;
+  /**
+   * A group conversation from the start, whoever is in it: nobody yet, or one
+   * other beside a 1:1 with them that stays as it is (OSO-1713). The name and
+   * the first message are optional then.
+   */
+  startAsGroup?: boolean;
 }): Promise<Conversation> {
   return dataOf<Conversation>(
     await thetaApi.http.POST("/conversations", { body }),
@@ -338,6 +358,16 @@ export async function conversationsWith(
 export async function rejoinConversation(id: number): Promise<Conversation> {
   return dataOf<Conversation>(
     await thetaApi.http.POST("/conversations/{id}/rejoin", { params: { path: { id } } }),
+  );
+}
+
+/**
+ * Join a group's own chat from its preview (group chat opt-in): seated,
+ * accepted and caught up, silently. Answers the seated conversation.
+ */
+export async function joinGroupChat(id: number): Promise<Conversation> {
+  return dataOf<Conversation>(
+    await thetaApi.http.POST("/conversations/{id}/join", { params: { path: { id } } }),
   );
 }
 

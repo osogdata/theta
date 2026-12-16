@@ -1,7 +1,9 @@
 import { translate, type Locale } from "../i18n/core";
 import common from "../i18n/messages/common";
+import calls from "../i18n/messages/calls";
 import dm from "../i18n/messages/dm";
 import time from "../i18n/messages/time";
+import { callPreview } from "../experiments/calls/callItemText";
 import type { Conversation, Message, UserSummary } from "./types";
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -78,9 +80,22 @@ const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"'
  */
 export function messageText(m: Pick<Message, "bodyHtml" | "bodyMarkdown">): string {
   if (m.bodyHtml) {
-    return m.bodyHtml
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<\/(p|div|li|blockquote|h\d)>/gi, "\n")
+    let html = m.bodyHtml;
+    // A list keeps its markers (OSO-1678): "3. december" is markdown's list
+    // starting at 3, and without them the 3 was gone. Innermost lists first.
+    const LIST = /<(ol|ul)\b([^>]*)>((?:(?!<(?:ol|ul)\b)[\s\S])*?)<\/\1>/i;
+    for (let prev = ""; prev !== html; ) {
+      prev = html;
+      html = html.replace(LIST, (_, tag: string, attrs: string, items: string) => {
+        let n = Number(/\bstart="(\d+)"/.exec(attrs)?.[1] ?? 1);
+        return items.replace(/<li\b[^>]*>\s*(?:<p>)?/gi, () => (tag.toLowerCase() === "ol" ? `${n++}. ` : "• "));
+      });
+    }
+    return html
+      // The renderer writes a source newline after a <br> and a </li>: one line, not two.
+      .replace(/<br\s*\/?>\n?/gi, "\n")
+      .replace(/<\/li>\n?/gi, "\n")
+      .replace(/<\/(p|div|blockquote|h\d)>/gi, "\n")
       .replace(/<img[^>]*alt="([^"]*)"[^>]*>/gi, "$1")
       .replace(/<[^>]+>/g, "")
       .replace(/&(#?\w+);/g, (all, e: string) =>
@@ -168,6 +183,12 @@ export function conversationTitle(c: Conversation, locale: Locale): string {
     const me = c.participants.find((p) => p.isSelf)?.user;
     return translate(dm, locale).yourselfTitle(me?.name ?? translate(common, locale).unknown);
   }
+  // An unnamed group conversation still filling up (OSO-1713): "Ny gruppesamtale" until it has had two
+  // others in it, here now or gone since. One other person's name alone would read as a 1:1 with them.
+  if (c.isGroup) {
+    const former = (c.formerParticipants ?? []).filter((p) => !p.isSelf).length + (c.deletedParticipantCount ?? 0);
+    if (otherUsers(c).length + former < 2) return translate(dm, locale).newGroupChat;
+  }
   const { users: others, deleted } = titleUsers(c);
   if (deleted) return translate(dm, locale).deletedPerson;
   if (others.length === 0) return translate(dm, locale).onlyYou;
@@ -181,11 +202,24 @@ export function otherUsers(c: Pick<Conversation, "participants">): UserSummary[]
 }
 
 /**
+ * Whom "Start en gruppe" starts a group with: the 1:1's other person, when the
+ * server says `can.startGroup` and they are not a bot. Ny besked takes no bot,
+ * so with one it would be a 1:1 with whoever was picked: no entry at all.
+ */
+export function startGroupWith(c: Pick<Conversation, "participants" | "can">): UserSummary | undefined {
+  if (!c.can.startGroup) return undefined;
+  const others = otherUsers(c);
+  return others.length === 1 && !others[0]!.isBot ? others[0] : undefined;
+}
+
+/**
  * A system line's sentence — "Niels forlod samtalen". `actionCode` picks it
  * and the author is its SUBJECT; `actionText` is only the rename's new name,
  * never the sentence (it was rendered as one, so a leave read as a blank row).
+ * `opts.calls` (the calls experiment is on): a missed call reads "📞 Mistet opkald", or
+ * "📞 Ubesvaret opkald" when it is the reader's own (`mine`); else the generic line.
  */
-export function systemLine(m: Pick<Message, "actionCode" | "actionText" | "author">, locale: Locale): string {
+export function systemLine(m: Pick<Message, "actionCode" | "actionText" | "author">, locale: Locale, opts: { calls?: boolean; mine?: boolean } = {}): string {
   const t = translate(dm, locale);
   const name = m.author?.name?.trim() || translate(common, locale).unknown;
   switch (m.actionCode) {
@@ -195,10 +229,18 @@ export function systemLine(m: Pick<Message, "actionCode" | "actionText" | "autho
       return t.systemRejoined(name);
     case "removed_user":
       return t.systemRemoved(name);
+    // OSO-1713: the author removed somebody, whose name is the line's text.
+    case "participant_removed":
+      return m.actionText ? t.systemRemovedBy(name, m.actionText) : t.systemUpdated(name);
+    case "joined_via_link":
+      return t.systemJoinedViaLink(name);
     case "invited_user":
       return t.systemAdded(name);
     case "renamed_conversation":
       return m.actionText ? t.systemRenamed(name, m.actionText) : t.systemNameCleared(name);
+    case "call_missed":
+      if (opts.calls) return callPreview(!!opts.mine, translate(calls, locale));
+      return t.systemUpdated(name);
     default:
       return t.systemUpdated(name);
   }
@@ -213,6 +255,8 @@ export type Row =
   | { kind: "time"; key: string; label: string }
   | { kind: "unread"; key: string }
   | { kind: "system"; key: string; text: string }
+  /** A call's line (OSO-1657), where the calls experiment is on: `message.call`, with its buttons. */
+  | { kind: "call"; key: string; message: Message }
   /** A post or event in its group's chat (OSO-1610): `message.post`, drawn as a card, not a bubble. */
   | { kind: "card"; key: string; message: Message }
   | {
@@ -236,8 +280,9 @@ const SEPARATOR_MS = 45 * 60_000;
  * the caller reverses. `lastReadId` places the "Nye beskeder" divider before
  * the first unread message that is not the reader's own; a card of the
  * reader's own post is their own too (the server sends every card `isMine: false`).
+ * `calls`: a message with a `call` is a call row, not the generic system line.
  */
-export function buildRows(messages: Message[], opts: { isGroup: boolean; lastReadId: number | null; locale: Locale; selfId?: number | null }): Row[] {
+export function buildRows(messages: Message[], opts: { isGroup: boolean; lastReadId: number | null; locale: Locale; selfId?: number | null; calls?: boolean }): Row[] {
   const rows: Row[] = [];
   let unreadPlaced = opts.lastReadId === null;
   const breaksBefore: boolean[] = [];
@@ -264,6 +309,10 @@ export function buildRows(messages: Message[], opts: { isGroup: boolean; lastRea
       return;
     }
     if (m.kind !== "regular") {
+      if (m.call && opts.calls) {
+        rows.push({ kind: "call", key: `c${m.id}`, message: m });
+        return;
+      }
       rows.push({ kind: "system", key: `s${m.id}`, text: systemLine(m, opts.locale) });
       return;
     }

@@ -79,7 +79,7 @@ describe("MemberGrid", () => {
     expect(useV1Members.mock.calls[0]?.[2]).toEqual({ enabled: false });
 
     const link = screen.getByRole("link", { name: "Log ind" });
-    expect(link.getAttribute("href")).toBe("/login?redirect=%2Fgrupper%2Faaben%2Fmedlemmer");
+    expect(link.getAttribute("href")).toBe("/login/log-ind?redirect=%2Fgrupper%2Faaben%2Fmedlemmer");
     expect(screen.getByText(/for at se gruppens medlemmer/)).toBeDefined();
     // The search box would search a list the reader cannot have.
     expect(screen.queryByPlaceholderText("Søg efter medlemmer...")).toBeNull();

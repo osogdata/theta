@@ -24,7 +24,10 @@ import { describe, it, expect } from "vitest";
  * fails is rarely the one a designer pictures.
  */
 
-const AA_BODY = 4.5;
+/** WCAG 1.4.6, AAA: every look reaches it for text since OSO-1698. */
+const AAA_BODY = 7;
+/** WCAG 1.4.11: an edge or a control's outline. */
+const NON_TEXT = 3;
 
 const css = fs.readFileSync(path.join(process.cwd(), "app/globals.css"), "utf-8");
 
@@ -56,8 +59,10 @@ function ratio(a: string, b: string): number {
 }
 
 /** Text tokens, and every surface token a page can put them on. */
-const INKS = ["foreground", "muted-foreground", "subtle-foreground", "primary"];
+const INKS = ["foreground", "muted-foreground", "subtle-foreground", "primary", "destructive", "accent"];
 const GROUNDS = ["background", "surface", "surface-2", "muted"];
+/** A document's file-type square (components/DocumentBadge.tsx); "other" is --muted. */
+const FILE_KINDS = ["pdf", "text", "sheet", "slides"];
 
 describe.each([
   ["light", ":root {"],
@@ -70,47 +75,106 @@ describe.each([
     // the ratio maths below would otherwise produce NaN, and `NaN >= 4.5` is
     // false — which happens to fail here, but for the wrong reason and with an
     // unreadable message.
-    for (const name of [...INKS, ...GROUNDS, "primary-foreground", "primary-muted"]) {
+    for (const name of [...INKS, ...GROUNDS, "primary-foreground", "primary-muted", "primary-solid", "primary-solid-foreground"]) {
       expect(tokens[name], `--${name} missing from the ${mode} palette`).toMatch(/^#[0-9a-f]{6}$/i);
     }
   });
 
   for (const ink of INKS) {
-    it(`--${ink} passes AA on every surface`, () => {
+    it(`--${ink} reaches 7:1 on every surface`, () => {
       for (const ground of GROUNDS) {
         const r = ratio(tokens[ink], tokens[ground]);
         expect(
           r,
-          `${mode}: --${ink} on --${ground} is ${r.toFixed(2)}:1, below ${AA_BODY}:1`,
-        ).toBeGreaterThanOrEqual(AA_BODY);
+          `${mode}: --${ink} on --${ground} is ${r.toFixed(2)}:1, below ${AAA_BODY}:1`,
+        ).toBeGreaterThanOrEqual(AAA_BODY);
       }
     });
   }
 
   /**
-   * The pair a filled button is made of. It is the case that pulls against the
-   * one above — a token dark enough to carry white is too dark to BE text —
-   * which is why dark mode's primary is a bright fill with dark ink on it
-   * while light mode's is the reverse. Both directions have to hold.
+   * The pairs a filled thing is made of. --primary is the link colour and a
+   * fill for counts and the chosen pill; a filled button has its own pair,
+   * --primary-solid, because light mode's is a pale fill under dark ink.
    */
-  it("--primary-foreground passes AA on --primary", () => {
-    const r = ratio(tokens["primary-foreground"], tokens["primary"]);
-    expect(r, `${mode}: ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(AA_BODY);
+  it.each([
+    ["primary-foreground", "primary"],
+    ["primary-solid-foreground", "primary-solid"],
+    ["destructive-foreground", "destructive-solid"],
+    ["success-foreground", "success"],
+    ["success-foreground", "success-hover"],
+  ])("--%s reaches 7:1 on --%s", (ink, fill) => {
+    const r = ratio(tokens[ink], tokens[fill]);
+    expect(r, `${mode}: ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(AAA_BODY);
   });
 
-  it("--destructive-foreground passes AA on --destructive-solid, a red button", () => {
-    const r = ratio(tokens["destructive-foreground"], tokens["destructive-solid"]);
-    expect(r, `${mode}: ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(AA_BODY);
+  it("--primary-strong-foreground reaches 7:1 on --primary-strong, your own message bubble", () => {
+    const root = tokensIn(":root {");
+    const fill = tokens["primary-strong"] ?? root["primary-strong"];
+    const ink = tokens["primary-strong-foreground"] ?? root["primary-strong-foreground"];
+    const r = ratio(ink, fill);
+    expect(r, `${mode}: ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(AAA_BODY);
   });
 
-  it("--destructive passes AA as text on --destructive-muted, an error box", () => {
+  it("--destructive reaches 7:1 as text on --destructive-muted, an error box", () => {
     const r = ratio(tokens["destructive"], tokens["destructive-muted"]);
-    expect(r, `${mode}: ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(AA_BODY);
+    expect(r, `${mode}: ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(AAA_BODY);
   });
 
-  it("--primary passes AA as text on --primary-muted", () => {
+  it("keeps a placeholder at 7:1 on every surface and every field, apart from the typed ink", () => {
+    // A field is --surface (ui/Input, ui/Textarea) or --muted (the composers' grey pill).
+    expect(tokens["placeholder-foreground"]).not.toBe(tokens["foreground"]);
+    for (const ground of GROUNDS) {
+      const r = ratio(tokens["placeholder-foreground"], tokens[ground]);
+      expect(r, `${mode}: --placeholder-foreground on --${ground} is ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(AAA_BODY);
+    }
+  });
+
+  it("keeps a new comment's dot at 3:1 on the card and on its tint, the flash's peak included", () => {
+    for (const ground of ["surface", "muted", "highlight-muted", "highlight"]) {
+      const r = ratio(tokens["new-dot"], tokens[ground]);
+      expect(r, `${mode}: --new-dot on --${ground} is ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(NON_TEXT);
+    }
+  });
+
+  it("--primary reaches 7:1 as text on --primary-muted", () => {
     const r = ratio(tokens["primary"], tokens["primary-muted"]);
-    expect(r, `${mode}: ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(AA_BODY);
+    expect(r, `${mode}: ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(AAA_BODY);
+  });
+
+  it("puts each state's ink on its own ground at 7:1", () => {
+    for (const state of ["primary", "destructive", "success", "warning"]) {
+      const r = ratio(tokens[`${state}-muted-foreground`], tokens[`${state}-muted`]);
+      expect(r, `${mode}: --${state}-muted-foreground on --${state}-muted is ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(AAA_BODY);
+    }
+  });
+
+  it("puts a document's file-type letters on their fill at 7:1", () => {
+    for (const kind of FILE_KINDS) {
+      const r = ratio(tokens[`file-${kind}-foreground`], tokens[`file-${kind}`]);
+      expect(r, `${mode}: --file-${kind}-foreground on --file-${kind} is ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(AAA_BODY);
+    }
+  });
+
+  /** "Navn bekræftet": the ID card beside a name on any ground, and the pill's words on its blue. */
+  it("draws the confirmed name's blue at 7:1 on every surface, and its pill's words and edge on the pill", () => {
+    for (const ground of [...GROUNDS, "info-muted"]) {
+      const r = ratio(tokens["info"], tokens[ground]);
+      expect(r, `${mode}: --info on --${ground} is ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(AAA_BODY);
+    }
+    const ink = ratio(tokens["info-muted-foreground"], tokens["info-muted"]);
+    expect(ink, `${mode}: --info-muted-foreground on --info-muted is ${ink.toFixed(2)}:1`).toBeGreaterThanOrEqual(AAA_BODY);
+    for (const ground of ["background", "surface", "info-muted"]) {
+      const r = ratio(tokens["info-border"], tokens[ground]);
+      expect(r, `${mode}: --info-border on --${ground} is ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(NON_TEXT);
+    }
+  });
+
+  it("keeps a green edge you can see (3:1) now that the green fill is pale", () => {
+    for (const ground of ["background", "surface", "success-muted"]) {
+      const r = ratio(tokens["success-border"], tokens[ground]);
+      expect(r, `${mode}: --success-border on --${ground} is ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(NON_TEXT);
+    }
   });
 });
 
@@ -120,9 +184,6 @@ describe.each([
  * Its blocks hold only what they change, so each is read over the palette it
  * changes: light over `:root`, dark over `:root` and `.dark`.
  */
-const AAA_BODY = 7;
-const NON_TEXT = 3;
-
 describe.each([
   ["light", [":root {", ".high-contrast:not(.dark) {"]],
   ["dark", [":root {", ".dark {", ".dark.high-contrast {"]],
@@ -145,17 +206,52 @@ describe.each([
     }
   });
 
-  it("keeps a placeholder at AA on every surface, and apart from the typed ink (OSO-1300)", () => {
+  it("keeps a placeholder at 7:1 on every surface, and apart from the typed ink (OSO-1300, OSO-1698)", () => {
     expect(tokens["placeholder-foreground"]).not.toBe(tokens["foreground"]);
     for (const ground of GROUNDS) {
       const r = ratio(tokens["placeholder-foreground"], tokens[ground]);
-      expect(r, `${mode} HC: --placeholder-foreground on --${ground} is ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(AA_BODY);
+      expect(r, `${mode} HC: --placeholder-foreground on --${ground} is ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(AAA_BODY);
     }
   });
 
-  it("keeps the filled button readable", () => {
-    const r = ratio(tokens["primary-foreground"], tokens["primary"]);
-    expect(r, `${mode} HC: ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(AAA_BODY);
+  it("keeps the filled buttons readable", () => {
+    for (const [ink, fill] of [["primary-foreground", "primary"], ["primary-solid-foreground", "primary-solid"], ["destructive-foreground", "destructive-solid"], ["success-foreground", "success"], ["success-foreground", "success-hover"]]) {
+      const r = ratio(tokens[ink], tokens[fill]);
+      expect(r, `${mode} HC: --${ink} on --${fill} is ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(AAA_BODY);
+    }
+  });
+
+  it("keeps the strong violet at 7:1: your own bubble, the audio player", () => {
+    const r = ratio(tokens["primary-strong-foreground"], tokens["primary-strong"]);
+    expect(r, `${mode} HC: --primary-strong-foreground on --primary-strong is ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(AAA_BODY);
+  });
+
+  it("edges the solid violets where their fill alone does not stand off the page (3:1)", () => {
+    for (const fill of ["primary-solid", "primary-strong"]) {
+      const fillOnPage = Math.min(...["background", "surface", "muted"].map((g) => ratio(tokens[fill], tokens[g])));
+      if (fillOnPage >= NON_TEXT) continue;
+      expect(css, `${mode} HC: --${fill} is ${fillOnPage.toFixed(2)}:1 on the page, so it needs an edge`).toMatch(
+        new RegExp(`\\.dark\\.high-contrast :is\\([^)]*\\.bg-${fill}\\b[^)]*\\) \\{[^}]*inset 0 0 0 1px var\\(--foreground\\)`),
+      );
+      const r = ratio(tokens["foreground"], tokens[fill]);
+      expect(r, `${mode} HC: the edge on --${fill} is ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(NON_TEXT);
+    }
+  });
+
+  it("draws a switch not in effect at 7:1 for its tick and 3:1 for its track and knob", () => {
+    const tick = ratio(tokens["control-muted"], tokens["control-muted-knob"]);
+    expect(tick, `${mode} HC: the tick on its knob is ${tick.toFixed(2)}:1`).toBeGreaterThanOrEqual(AAA_BODY);
+    for (const ground of GROUNDS) {
+      const r = ratio(tokens["control-muted"], tokens[ground]);
+      expect(r, `${mode} HC: --control-muted on --${ground} is ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(NON_TEXT);
+    }
+  });
+
+  it("puts a document's file-type letters on their fill at 7:1", () => {
+    for (const kind of FILE_KINDS) {
+      const r = ratio(tokens[`file-${kind}-foreground`], tokens[`file-${kind}`]);
+      expect(r, `${mode} HC: --file-${kind}-foreground on --file-${kind} is ${r.toFixed(2)}:1`).toBeGreaterThanOrEqual(AAA_BODY);
+    }
   });
 
   it("keeps red text at 7:1 on its own box", () => {

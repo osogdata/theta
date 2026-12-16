@@ -31,6 +31,8 @@ import { installMailOutbox, restoreMailOutbox, type MailOutbox } from "./mail-he
  *  4. THE SIGNUP is the group link's: always 202, rate limited.
  *  5. A RECOMMENDATION GRANTS NOTHING.
  *  6. THE INVITER IS TOLD AT ACTIVATION, never at the 202.
+ *  8. THE PERSONAL MESSAGE reaches the holder, the label never does, and the
+ *     creator can change both and the groups afterwards.
  */
 
 let app: FastifyInstance;
@@ -379,7 +381,7 @@ describe("7. the notify switch", () => {
   it("PATCH rejects unknown fields", async () => {
     const { id } = await makeLink([]);
     // The API answers a bad body 422, not 400.
-    expect((await req("PATCH", `/me/invite-links/${id}`, "mette", { label: "x" })).statusCode).toBe(422);
+    expect((await req("PATCH", `/me/invite-links/${id}`, "mette", { token: "x" })).statusCode).toBe(422);
   });
 
   it("PATCH works with Kan invitere switched off", async () => {
@@ -411,5 +413,152 @@ describe("7. the notify switch", () => {
     const onToken = outbox.to(onEmail).map((m) => m.text.match(/\/login\/opret-konto\/([\w.]+)/)![1]!)[0]!;
     expect((await activate(onToken)).statusCode).toBe(200);
     expect(await inviteeJoinedRows(mette.id)).toHaveLength(before + 1);
+  });
+});
+
+/**
+ * "Inviter en ven" (2026-12-04): a personal message the holder reads, and a
+ * link its creator can change after making it.
+ */
+describe("8. the personal message and editing", () => {
+  const listed = async (id: number) =>
+    dataOf(await req("GET", "/me/invite-links", "mette")).find((l: { id: number }) => l.id === id);
+
+  it("the holder reads the message and never the label", async () => {
+    const created = await req("POST", "/me/invite-links", "mette", {
+      groupIds: [],
+      label: "til mor",
+      message: "  Kom med på Theta!  ",
+    });
+    expect(created.statusCode).toBe(201);
+    expect(dataOf(created).message).toBe("Kom med på Theta!");
+    const { id } = dataOf(created);
+    const url = dataOf(await req("POST", `/me/invite-links/${id}/link`, "mette")).url as string;
+    const res = await req("GET", `/personal-invite-links/token/${url.split("/").pop()}`, null);
+    expect(res.statusCode).toBe(200);
+    expect(dataOf(res).message).toBe("Kom med på Theta!");
+    expect(JSON.stringify(dataOf(res))).not.toContain("til mor");
+  });
+
+  it("a link without a message reads null, and a blank one is none", async () => {
+    const plain = await makeLink([]);
+    expect(dataOf(await req("GET", `/personal-invite-links/token/${plain.token}`, null)).message).toBeNull();
+    const blank = await req("POST", "/me/invite-links", "mette", { groupIds: [], message: "   " });
+    expect(dataOf(blank).message).toBeNull();
+  });
+
+  it("PATCH changes the label, the message and the groups, and leaves the rest", async () => {
+    const { id, token } = await makeLink([open.id], "mette", "først");
+    const res = await req("PATCH", `/me/invite-links/${id}`, "mette", {
+      label: "bagefter",
+      message: "Ny besked",
+      groupIds: [closed.id, skjult.id],
+    });
+    expect(res.statusCode).toBe(200);
+    const row = await listed(id);
+    expect(row.label).toBe("bagefter");
+    expect(row.message).toBe("Ny besked");
+    expect(row.groups.map((g: { id: number }) => g.id)).toEqual([closed.id, skjult.id]);
+    expect(row.notifySignups).toBe(true);
+    const read = dataOf(await req("GET", `/personal-invite-links/token/${token}`, null));
+    expect(read.message).toBe("Ny besked");
+    expect(read.groups.map((g: { id: number }) => g.id)).toEqual([closed.id, skjult.id]);
+
+    // A blank message removes it; a field left out stays.
+    await req("PATCH", `/me/invite-links/${id}`, "mette", { message: "" });
+    const after = await listed(id);
+    expect(after.message).toBeNull();
+    expect(after.label).toBe("bagefter");
+  });
+
+  it("PATCH with nothing to change is a 422, not a crash", async () => {
+    const { id } = await makeLink([]);
+    expect((await req("PATCH", `/me/invite-links/${id}`, "mette", {})).statusCode).toBe(422);
+  });
+
+  it("PATCH refuses groups the creator is not in, and changes nothing", async () => {
+    const { id } = await makeLink([open.id]);
+    const res = await req("PATCH", `/me/invite-links/${id}`, "mette", { groupIds: [notMine.id], message: "x" });
+    expect(res.statusCode).toBe(422);
+    const row = await listed(id);
+    expect(row.groups.map((g: { id: number }) => g.id)).toEqual([open.id]);
+    expect(row.message).toBeNull();
+  });
+
+  it("PATCH of anything but the switch needs Kan invitere", async () => {
+    const { id } = await makeLink([]);
+    await admin`UPDATE users SET can_invite = false WHERE id = ${mette.id}`;
+    try {
+      expect((await req("PATCH", `/me/invite-links/${id}`, "mette", { message: "hej" })).statusCode).toBe(403);
+      expect((await req("PATCH", `/me/invite-links/${id}`, "mette", { notifySignups: false })).statusCode).toBe(200);
+    } finally {
+      await admin`UPDATE users SET can_invite = true WHERE id = ${mette.id}`;
+    }
+  });
+
+  it("PATCH answers 404 for another member's link before anything else", async () => {
+    const { id } = await makeLink([]);
+    const res = await req("PATCH", `/me/invite-links/${id}`, "other", { groupIds: [notMine.id] });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("a dead link's message is not read", async () => {
+    const created = await req("POST", "/me/invite-links", "mette", { groupIds: [], message: "hemmelig" });
+    const { id } = dataOf(created);
+    const url = dataOf(await req("POST", `/me/invite-links/${id}/link`, "mette")).url as string;
+    await req("DELETE", `/me/invite-links/${id}`, "mette");
+    const res = await req("GET", `/personal-invite-links/token/${url.split("/").pop()}`, null);
+    expect(res.statusCode).toBe(404);
+    expect(res.body).not.toContain("hemmelig");
+  });
+});
+
+describe("9. the open sign-up begun from a personal link", () => {
+  /** The open sign-up's form, then its code, with the personal link along. */
+  async function openSignUp(email: string, personalLink?: string) {
+    const asked = await req("POST", "/signup-requests", null, {
+      firstName: "Åben",
+      lastName: "Tilmelding",
+      email,
+      password: "et-langt-nok-kodeord",
+    });
+    expect(asked.statusCode, asked.body).toBe(202);
+    const code = /^(\d{6})$/m.exec(outbox.to(email).at(-1)!.text)?.[1];
+    expect(code).toBeTruthy();
+    return req("POST", "/signup-requests/redeem-code", null, {
+      email,
+      code,
+      request: dataOf(asked).request,
+      ...(personalLink ? { personalLink } : {}),
+    });
+  }
+
+  const invitationOf = async (email: string) =>
+    (
+      await admin<{ id: number; invited_by_id: number | null; invite_link_id: number | null }[]>`
+        SELECT id, invited_by_id, invite_link_id FROM users WHERE lower(email) = ${email}`
+    )[0]!;
+
+  it("records the link's creator as the new account's inviter, and tells them", async () => {
+    const { id, token } = await makeLink([open.id]);
+    const email = `${uniq("aaben")}@example.test`;
+    const res = await openSignUp(email, token);
+    expect(res.statusCode, res.body).toBe(200);
+
+    const user = await invitationOf(email);
+    expect(Number(user.invited_by_id)).toBe(mette.id);
+    expect(Number(user.invite_link_id)).toBe(id);
+    expect((await inviteeJoinedRows(mette.id)).map((r) => Number(r.actor_id))).toContain(Number(user.id));
+  });
+
+  it("makes the account all the same from a deleted or unknown link, with no inviter", async () => {
+    const { id, token } = await makeLink([]);
+    expect((await req("DELETE", `/me/invite-links/${id}`, "mette")).statusCode).toBe(204);
+    for (const link of [token, "ikke-et-link"]) {
+      const email = `${uniq("doed")}@example.test`;
+      const res = await openSignUp(email, link);
+      expect(res.statusCode, res.body).toBe(200);
+      expect(await invitationOf(email)).toMatchObject({ invited_by_id: null, invite_link_id: null });
+    }
   });
 });

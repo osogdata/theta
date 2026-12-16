@@ -142,7 +142,8 @@ export async function assembleCards(
    * over posts and their comments together. A comment IS a post — same table,
    * same attachments, same reactions — so `attachmentsFor` and the two
    * reaction lookups need no comment-shaped variant, just a longer id list.
-   * That keeps the query count flat at six however many comments come back.
+   * That keeps the query count flat however many comments come back: seven,
+   * the previews being two (the shape walk, then the hydration by id).
    */
   const { previews: commentsByPost, unreadCounts, topLevelCounts } =
     await contentRepo.commentPreviewsFor(

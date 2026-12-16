@@ -2,6 +2,7 @@ import type { NewsSource } from "@theta/api-client";
 import { Stack } from "expo-router";
 import { useState } from "react";
 
+import ThetaCalls from "../../../modules/theta-calls";
 import data from "../../../../next-app/lib/data/locations.json";
 import { useAuthMaybe } from "../../auth/AuthProvider";
 import { useApi } from "../../dm/hooks";
@@ -10,6 +11,7 @@ import m from "../../i18n/messages/news";
 import { useShell } from "../../shell/Shell";
 import { CheckRow, FieldRow, ListScreen, Section, SwitchRow } from "../../ui/List";
 import { Loader } from "../../ui/Loading";
+import { CallsSwitch } from "../calls/CallsSwitch";
 import { useKommuneName, useNewsPrefs, useNewsSources, useSaveNewsPrefs } from "./hooks";
 
 /** Every kommune token in the place list (99, Christiansø too), and Grønland, which is not in it. */
@@ -93,18 +95,24 @@ export function ExperimentsSection() {
   const auth = useAuthMaybe();
   const api = useApi();
   const tm = useT(m);
-  if (!me?.experiments?.includes("news")) return null;
+  const news = !!me?.experiments?.includes("news");
+  // Calls (OSO-1657): granted, and this build can ring.
+  const calls = !!me?.experiments?.includes("calls") && ThetaCalls != null;
+  if (!news && !calls) return null;
   return (
     <Section title={tm.experimental} footer={tm.experimentalFooter}>
-      <SwitchRow
-        label={tm.tabNews}
-        hint={tm.newsSwitchHint}
-        value={!!me.enabledExperiments?.includes("news")}
-        onChange={async (on) => {
-          await api.setExperiment("news", on);
-          await auth?.refreshMe();
-        }}
-      />
+      {news && (
+        <SwitchRow
+          label={tm.tabNews}
+          hint={tm.newsSwitchHint}
+          value={!!me?.enabledExperiments?.includes("news")}
+          onChange={async (on) => {
+            await api.setExperiment("news", on);
+            await auth?.refreshMe();
+          }}
+        />
+      )}
+      {calls && <CallsSwitch />}
     </Section>
   );
 }

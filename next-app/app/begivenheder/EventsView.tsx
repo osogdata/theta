@@ -15,6 +15,7 @@ import m from "@/lib/i18n/messages/events";
 import { Segmented } from "@/components/ui/Segmented";
 import groupsMessages from "@/lib/i18n/messages/groups";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
+import { SECTION_PAGE_TITLE } from "@/components/ui/PageHeader";
 
 /**
  * ONE COLLECTION, FOUR LEGACY LISTINGS (§2.8 #66-68)
@@ -199,7 +200,7 @@ function EventsHead({
     // text size (OSO-1243) reaches on a phone; at Normal it keeps its line.
     <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
       <div className="grow basis-28 min-w-0">
-        <h1 className="text-xl sm:text-2xl font-bold text-foreground">
+        <h1 className={SECTION_PAGE_TITLE}>
           {t.heading}
         </h1>
         <p className="text-sm text-muted-foreground mt-0.5">
@@ -250,7 +251,7 @@ function EventsHead({
             href="/begivenheder/opret"
             aria-disabled={!signedIn || undefined}
             tabIndex={signedIn ? undefined : -1}
-            className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-violet-600 ${BUTTON_EDGE} rounded-lg ${READY_TRANSITION_CLASS} ${signedIn ? "hover:bg-violet-700" : `${NOT_READY_CLASS} pointer-events-none`}`}
+            className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-primary-solid-foreground bg-primary-solid ${BUTTON_EDGE} rounded-lg ${READY_TRANSITION_CLASS} ${signedIn ? "hover:bg-primary-solid-hover" : `${NOT_READY_CLASS} pointer-events-none`}`}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <line x1="12" y1="5" x2="12" y2="19" />

@@ -228,6 +228,11 @@ export function sendObject(
   // avatar on every navigation.
   const inm = request.headers["if-none-match"];
   if (inm && inm.replaceAll('"', "") === meta.etag) {
+    // CLOSE THE BODY WE WILL NOT SEND. It is an open S3 response holding one
+    // of the client's 50 sockets; left unread, the socket is never given back.
+    // Fifty 304s and the pod's every later media request queued behind a full
+    // pool (2026-12-11/12: two pods, ~28,000 queued, clients gave up after 30 s).
+    (object.body as NodeJS.ReadableStream & { destroy?: () => void }).destroy?.();
     return reply.code(304).send();
   }
 
@@ -294,26 +299,97 @@ export function keyFor(
  * object store before every redirect would put a network round trip back on
  * the path this whole design exists to keep clear.
  */
+/**
+ * VARIANT KEYS SEEN TO EXIST, so the next request for one skips the S3 HEAD
+ * (2026-12-07). Every image request asked the store whether its variant was
+ * rendered yet; on the launch evening that was most of RGW's ~1,300
+ * requests a second, on three 4-core control planes at 100%, and the SDK's
+ * 50 sockets per pod queued thousands of HEADs behind each other — images
+ * took 10 s. A rendered variant is never re-rendered under the same key, so
+ * "it exists" stays true; it is remembered for ten minutes, not forever, so a
+ * variant removed with its upload is asked about again soon after.
+ * Insertion-order eviction, as `rememberPublicMedia` (./cache.ts).
+ */
+const KNOWN_VARIANT_TTL_MS = 10 * 60_000;
+const KNOWN_VARIANT_MAX = 50_000;
+const knownVariants = new Map<string, number>();
+
+async function variantExists(key: string): Promise<boolean> {
+  const until = knownVariants.get(key);
+  if (until != null && until > Date.now()) return true;
+  const exists = await uploadStore().exists(key);
+  if (exists) rememberVariant(key);
+  else knownVariants.delete(key);
+  return exists;
+}
+
+function rememberVariant(key: string): void {
+  if (knownVariants.size >= KNOWN_VARIANT_MAX) {
+    const oldest = knownVariants.keys().next();
+    if (!oldest.done) knownVariants.delete(oldest.value);
+  }
+  knownVariants.set(key, Date.now() + KNOWN_VARIANT_TTL_MS);
+}
+
+/** Test helper. */
+export function forgetKnownVariants(): void {
+  knownVariants.clear();
+}
+
+/**
+ * ORIGINALS THAT CANNOT BE RENDERED (Sentry THETA-APP-6R, 2026-12-08): a
+ * truncated PNG made libvips throw "libpng read error" on every request for
+ * its card, and every one became a 500 and a Sentry event. The bytes will not
+ * get better, so the first failure is logged at warn and remembered (by sha1,
+ * per pod, insertion-order capped like `knownVariants`), and the rendition
+ * answers 404 from then on, as a variant that cannot exist does. NOT the
+ * original: a rendition's signature must not serve more than the rendition
+ * (test/media.test.ts, "refuses a RENDITION of something unresizable").
+ */
+const unrenderable = new Set<string>();
+const UNRENDERABLE_MAX = 1_000;
+
+/** Test helper. */
+export function forgetUnrenderable(): void {
+  unrenderable.clear();
+}
+
+type VariantOutcome = "ready" | "missing" | "unrenderable";
+
 async function ensureVariant(
   row: UploadRow,
   key: string,
   size: RenderedSize,
-): Promise<boolean> {
+  log?: Pick<FastifyRequest["log"], "warn">,
+): Promise<VariantOutcome> {
   const store = uploadStore();
-  if (await store.exists(key)) return true;
+  if (unrenderable.has(row.sha1)) return "unrenderable";
+  if (await variantExists(key)) return "ready";
 
   const originalStoreKey = keyForUrl(row.url);
-  if (!originalStoreKey) return false;
+  if (!originalStoreKey) return "missing";
   const original = await store.get(originalStoreKey);
-  if (!original) return false;
+  if (!original) return "missing";
 
   const bytes = await bufferOf(original.body);
-  const rendered =
-    typeof size === "number"
-      ? await renderVariant(bytes, row.extension!, size)
-      : await renderSquare(bytes, row.extension!, size.square, row.squareAt ?? SQUARE_CENTRE);
+  let rendered: Buffer;
+  try {
+    rendered =
+      typeof size === "number"
+        ? await renderVariant(bytes, row.extension!, size)
+        : await renderSquare(bytes, row.extension!, size.square, row.squareAt ?? SQUARE_CENTRE);
+  } catch (err) {
+    if (unrenderable.size >= UNRENDERABLE_MAX) {
+      const oldest = unrenderable.values().next();
+      if (!oldest.done) unrenderable.delete(oldest.value);
+    }
+    unrenderable.add(row.sha1);
+    log?.warn({ err, sha1: row.sha1, key }, "original cannot be rendered; its renditions answer 404");
+    return "unrenderable";
+  }
   await store.put(key, rendered, row.contentType);
-  return true;
+  rememberVariant(key);
+  return "ready";
 }
 
 /**
@@ -324,7 +400,7 @@ async function ensureVariant(
 export async function variantBytes(row: UploadRow, size: number): Promise<Buffer | null> {
   const target = keyFor(row, size);
   if (!target) return null;
-  if (typeof target.size === "number" && !(await ensureVariant(row, target.key, target.size))) {
+  if (typeof target.size === "number" && (await ensureVariant(row, target.key, target.size)) !== "ready") {
     return null;
   }
   const object = await uploadStore().get(target.key);
@@ -362,7 +438,6 @@ export async function deliverMedia(
   const store = uploadStore();
   const target = keyFor(row, size);
   if (!target) throw notFound();
-  const { key } = target;
 
   /**
    * A redirect points a browser at a key, so the object has to BE there first —
@@ -370,12 +445,14 @@ export async function deliverMedia(
    * one. Rendering happens at most once; the key is a pure function of
    * (sha1, size) over a closed set of sizes.
    */
-  if (isRendered(target.size) && !(await ensureVariant(row, key, target.size))) {
-    throw notFound();
+  if (isRendered(target.size)) {
+    const outcome = await ensureVariant(row, target.key, target.size, request.log);
+    if (outcome !== "ready") throw notFound();
   }
+  const { key } = target;
   // `ensureVariant` is NOT extended to posters: a missing still 404s, and
   // `<video poster>` with a 404 degrades to today's behaviour (§3.6).
-  if (target.size === "poster" && !(await store.exists(key))) {
+  if (target.size === "poster" && !(await variantExists(key))) {
     throw notFound();
   }
 

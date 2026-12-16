@@ -62,7 +62,7 @@ config. The tools run under `node --experimental-strip-types`.
 
 **The corpus is two populations.** 50,109 of the 55,049 posts are the first
 post of their topic and the site has 47,515 groups: the bulk of the corpus is
-imported Facebook group descriptions, text no Theta composer produced and none
+imported group descriptions, text no Theta composer produced and none
 will produce again. The 4,940 replies are the closest thing to native output.
 `--ids` / `--invert` partition them, and the difference is large — 89.4% parity
 on replies against 65.8% on imported descriptions. Quote the blended number

@@ -29,6 +29,9 @@ function withheldLine(results: string, closeAt: string | null, tm: (typeof m)["d
   }
 }
 
+/** A chosen row's light tint (the web's `bg-primary-muted/40`), under the results bar. */
+const chosenTint = (t: Theme) => `${t.primaryMuted}66`;
+
 /**
  * A poll, with the web's rules (components/PollDisplay.tsx): single choice
  * votes on tap; multiple choice collects a draft and sends it with "Stem";
@@ -86,20 +89,20 @@ export function PollCard({ poll: server, postId, t }: { poll: Poll; postId: numb
             key={o.digest}
             onPress={() => press(o.digest)}
             disabled={showResults || disabled}
-            style={[styles.option, { borderColor: isSel ? t.primary : t.border, backgroundColor: t.bg }]}
+            style={[styles.option, isSel ? { borderColor: t.primary, backgroundColor: chosenTint(t) } : { borderColor: t.border, backgroundColor: t.bg }]}
             accessibilityRole={multiple ? "checkbox" : "radio"}
             accessibilityState={{ checked: isSel, disabled: showResults || disabled }}
             accessibilityLabel={showResults ? tm.optionPercent(text, pct) : text}
           >
             {showResults && <View style={[styles.bar, { width: `${pct}%`, backgroundColor: isSel ? t.primaryMuted : t.surface2 }]} />}
             <View style={styles.optionRow}>
-              {!showResults && (
-                <Ionicons
-                  name={multiple ? (isSel ? "checkbox" : "square-outline") : isSel ? "radio-button-on" : "radio-button-off"}
-                  size={20}
-                  color={isSel ? t.primary : t.subtle}
-                />
-              )}
+              {/* One round marker for single and multiple choice, as on the
+                  web: an empty ring, or a filled circle with a tick. It stays
+                  in the results, so your own vote is a shape, not only a tint;
+                  "Vælg flere" in the footer says several may be picked. The empty
+                  ring is the subtle grey, 3:1 or more on the row (WCAG 1.4.11). */}
+              <Ionicons name={isSel ? "checkmark-circle" : "ellipse-outline"} size={22} color={isSel ? t.primary : t.subtle} />
+
               <Text style={[styles.optionText, { color: t.text, fontWeight: isSel ? "500" : undefined }]}>{text}</Text>
               {showResults && <Text style={[styles.pct, { color: t.muted }]}>{pct}%</Text>}
             </View>

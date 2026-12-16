@@ -17,10 +17,17 @@ import { GroupReportForm, groupReportHref, useGroupReport } from "../GroupReport
 const meta = { requestId: "req_test" };
 let sent: unknown = null;
 let conflict = false;
+let capped = false;
 const server = setupServer(
   http.post("/api/v1/groups/:ref/reports", async ({ request, params }) => {
     if (conflict) {
       return HttpResponse.json({ error: { code: "conflict", message: "Allerede anmeldt", status: 409 }, meta }, { status: 409 });
+    }
+    if (capped) {
+      return HttpResponse.json(
+        { error: { code: "rateLimited", message: "Du kan højst sende 10 anmeldelser i døgnet. Prøv igen senere.", status: 429 }, meta },
+        { status: 429 },
+      );
     }
     sent = { ref: params.ref, body: await request.json() };
     return HttpResponse.json({ data: { id: 9, status: "pending", createdAt: "2026-11-23T10:00:00Z" }, meta }, { status: 201 });
@@ -31,6 +38,7 @@ afterEach(() => {
   server.resetHandlers();
   sent = null;
   conflict = false;
+  capped = false;
   push.mockClear();
   vi.unstubAllGlobals();
 });
@@ -64,6 +72,16 @@ describe("GroupReportForm", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Spam eller svindel" }));
     fireEvent.click(screen.getByRole("button", { name: "Send anmeldelse" }));
     expect(await screen.findByText("Du har allerede anmeldt gruppen. Thetas team kigger på det.")).toBeInTheDocument();
+  });
+
+  it("shows the server's words at the daily cap (OSO-2216)", async () => {
+    capped = true;
+    render(<GroupReportForm groupId={5} onDone={() => {}} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Spam eller svindel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send anmeldelse" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Du kan højst sende 10 anmeldelser i døgnet. Prøv igen senere.",
+    );
   });
 });
 

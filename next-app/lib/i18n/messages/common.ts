@@ -129,20 +129,16 @@ export default defineMessages({
     search: "Ujarlerit",
     signIn: "Iserit",
     signOut: "Anigit",
-    // Unreviewed Greenlandic (2026-11-25): "Immaqa" maybe, "aninngilatit" you have not signed out, "aninersutit uppernarsarsinnaanngilarput" we cannot confirm that you signed out, "suli isersimavutit" you are still signed in, "suli iluatsinngilaq" it still did not succeed (verify.ts' "iluatsinngilaq").
-    signOutUnconfirmedTitle: "Immaqa aninngilatit",
-    signOutUnconfirmed: "Aninersutit uppernarsarsinnaanngilarput. Immaqa attaveqaammi matumani suli isersimavutit. Utaqqilaariarlutit misileeqqigit.",
+    signOutUnconfirmedTitle: "Imaassinnaavoq anisimanngitsutit",
+    signOutUnconfirmed: "Anisimanersutit uppernarsarsinnaanngilarput. Imaassinnaavoq atuuffimmi uaniittutit suli. Sivikitsumik utaqqillutit misileeqqigit.",
     signOutStillUnconfirmed: "Suli iluatsinngilaq.",
 
     languageHeading: "Oqaatsit · Sprog · Language",
-    // Unreviewed Greenlandic (2026-11-09): the last sentence is eventAttendance's "Quppernera nutarterneqarpoq".
-    languageIntro: "Theta-mi oqaatsit takutinneqartut toqqakkit. Inuit allataat nutserneqassanngillat. Kalaallisut suli tamakkiisumik nutserneqanngilaq, taamaattumik nutserneqanngitsut qallunaatut takutinneqarput. Oqaatsit taarserukkit qupperneq nutarterneqassaaq.",
+    languageIntro: "Theta-mi oqaatsinik toqqaagit. Imarisat atuisunit allagaasut nutserneqarneq ajorput. Kalaallisoortai suli naammassillugit nutserneqanngillat, taamaammat amigaataasut danskisut allassimapput. Oqaatsit atukkatit allanngortikkukkit qupperneq nutarterneqassaaq.",
     languageDanish: "Dansk",
     languageEnglish: "English",
     languageGreenlandic: "Kalaallisut",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "languageIntro", "signOutStillUnconfirmed", "signOutUnconfirmed", "signOutUnconfirmedTitle",
-  ],
+  klPending: ["signOutUnconfirmed"],
 });

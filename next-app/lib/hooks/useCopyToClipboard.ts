@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { copyToClipboard, type CopyStatus } from "@/lib/clipboard";
+import { copyToClipboard, copyToClipboardWhenReady, type CopyStatus } from "@/lib/clipboard";
 import { NOTICE_MS } from "@/lib/notice";
 
 /**
@@ -54,8 +54,9 @@ export function useCopyToClipboard(resetMs: number = RESET_MS) {
   }, []);
 
   const copy = useCallback(
-    async (text: string, key: CopyKey = null): Promise<boolean> => {
-      const ok = await copyToClipboard(text);
+    async (text: string | Promise<string>, key: CopyKey = null): Promise<boolean> => {
+      // A promise: text the click is still making (`copyToClipboardWhenReady`).
+      const ok = typeof text === "string" ? await copyToClipboard(text) : await copyToClipboardWhenReady(text);
       // The write is asynchronous, so the component can be gone by the time it
       // settles — the same window the timer had, one await earlier.
       if (!alive.current) return ok;

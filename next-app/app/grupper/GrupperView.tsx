@@ -26,6 +26,7 @@ import cm from "@/lib/i18n/messages/cGroup";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import { scrollBehavior } from "@/lib/scrollBehavior";
 import { useVerificationGate } from "@/lib/hooks/useVerification";
+import { SECTION_PAGE_TITLE } from "@/components/ui/PageHeader";
 
 const DEFAULT_STATE: GrupperUrlState = { view: "grid", q: "", sort: DEFAULT_SORT, publicOnly: false, at: null, open: null };
 
@@ -269,7 +270,7 @@ function GrupperHead({
     <>
       <div className="flex items-start justify-between gap-3 mb-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-foreground">{t.exploreGroups}</h1>
+          <h1 className={SECTION_PAGE_TITLE}>{t.exploreGroups}</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
             {t.exploreIntro}
           </p>
@@ -286,7 +287,7 @@ function GrupperHead({
               }}
               aria-disabled={!signedIn || undefined}
               tabIndex={signedIn ? undefined : -1}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-violet-600 ${BUTTON_EDGE} rounded-lg ${READY_TRANSITION_CLASS} ${signedIn ? "hover:bg-violet-700" : `pointer-events-none ${NOT_READY_CLASS}`}`}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-primary-solid-foreground bg-primary-solid ${BUTTON_EDGE} rounded-lg ${READY_TRANSITION_CLASS} ${signedIn ? "hover:bg-primary-solid-hover" : `pointer-events-none ${NOT_READY_CLASS}`}`}
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <line x1="12" y1="5" x2="12" y2="19" />

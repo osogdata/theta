@@ -16,10 +16,9 @@ import { config } from "../src/config.ts";
 import {
   buildActivationEmail,
   buildExistingUserInviteEmail,
-  buildFeedbackReceivedEmail,
+  buildOperatorDigestEmail,
   buildThetaVerifiedEmail,
   buildVerificationAnnouncementEmail,
-  buildVerificationRequestEmail,
   buildFeedbackReplyEmail,
   buildGroupLinkActivationEmail,
   buildGroupLinkExistingUserEmail,
@@ -77,7 +76,7 @@ const previews: { name: string; mail: ComposedEmail }[] = [
     name: "01-invitation-ny-bruger",
     mail: buildInviteEmail({
       to: "ny.bruger@example.dk",
-      groupName: "Grønne Nabofællesskaber",
+      groupName: "Grønne Gårdlaug",
       url: signupInviteUrl(TOKEN),
     }),
   },
@@ -85,7 +84,7 @@ const previews: { name: string; mail: ComposedEmail }[] = [
     name: "02-invitation-eksisterende-bruger",
     mail: buildExistingUserInviteEmail({
       to: "kendt.bruger@example.dk",
-      groupName: "Grønne Nabofællesskaber",
+      groupName: "Grønne Gårdlaug",
       url: existingUserInviteUrl(TOKEN),
     }),
   },
@@ -159,26 +158,25 @@ const previews: { name: string; mail: ComposedEmail }[] = [
     }),
   },
   {
-    name: "07b-ny-feedback",
-    mail: buildFeedbackReceivedEmail({
+    name: "07b-morgenmail-drift",
+    mail: buildOperatorDigestEmail({
       to: "ops@example.org",
-      submitterName: "Ada Lovelace",
-      submitterEmail: "ada@example.dk",
-      // Multi-line on purpose: the breaks a member typed have to survive into
-      // the quote, the same way they do in the reply above.
-      message:
-        "Knappen i toppen virker ikke på min telefon.\nJeg har prøvet både Safari og Chrome.\n\nDet er en iPhone 12.",
-      hasVoice: true,
-      imageCount: 2,
-    }),
-  },
-  {
-    name: "07c-verificering-anmodning",
-    mail: buildVerificationRequestEmail({
-      to: "ops@example.org",
-      requesterName: "Ada Lovelace",
-      requesterEmail: "ada@example.dk",
-      reason: "Jeg bor i udlandet og har ikke MitID.",
+      feedback: [
+        {
+          submitterName: "Ada Lovelace",
+          submitterEmail: "ada@example.dk",
+          // Multi-line on purpose: the breaks a member typed have to survive
+          // into the quote, the same way they do in the reply above.
+          message:
+            "Knappen i toppen virker ikke på min telefon.\nJeg har prøvet både Safari og Chrome.\n\nDet er en iPhone 12.",
+          hasVoice: true,
+          imageCount: 2,
+        },
+        { submitterName: null, submitterEmail: null, message: null, hasVoice: true, imageCount: 0 },
+      ],
+      verificationRequests: [
+        { requesterName: "Bo Hansen", requesterEmail: "bo@example.dk", reason: "Jeg bor i udlandet og har ikke MitID." },
+      ],
     }),
   },
   {
@@ -251,15 +249,15 @@ const previews: { name: string; mail: ComposedEmail }[] = [
   /**
    * THE REPORTER'S SCENARIO, exactly (OSO-451): two new posts and one comment
    * on a post that is NOT new, all in one group. Before the fix this rendered
-   * as "Nye opslag" + "Nye kommentarer" and the comment said only "Terne
-   * kommenterede i CAISA", with nothing to say what it was a comment on.
+   * as "Nye opslag" + "Nye kommentarer" and the comment said only "Vibeke
+   * kommenterede i Læsekredsen", with nothing to say what it was a comment on.
    */
   {
     name: "10-digest",
     mail: buildDigestEmail(
       [
         {
-          heading: "Grønne Nabofællesskaber",
+          heading: "Grønne Gårdlaug",
           clusters: [
             {
               lead: {
@@ -293,9 +291,9 @@ const previews: { name: string; mail: ComposedEmail }[] = [
               },
               comments: [
                 {
-                  title: "Terne kommenterede",
+                  title: "Vibeke kommenterede",
                   meta: "i går kl. 21.40",
-                  body: "I got in!",
+                  body: "Vi ses torsdag!",
                   url: "/opslag/3#kommentar-12",
                 },
                 {

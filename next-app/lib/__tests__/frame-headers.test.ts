@@ -33,12 +33,12 @@ describe("site-wide security headers", () => {
     );
   });
 
-  it("allows the microphone to Theta only, and never camera or location", async () => {
+  it("allows the microphone and camera to Theta only, and never location", async () => {
     const policy = (await siteWide()).find((h) => h.key === "Permissions-Policy")?.value ?? "";
     // Microphone: the feedback button records voice memos.
     expect(policy).toContain("microphone=(self)");
-    // Camera: nothing uses it through the browser yet; open it for calls.
-    expect(policy).toContain("camera=()");
+    // Camera: video calls (OSO-1656).
+    expect(policy).toContain("camera=(self)");
     // We never ask for the device's position — Nærmest uses the profile area.
     expect(policy).toContain("geolocation=()");
   });

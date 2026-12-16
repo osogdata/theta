@@ -27,6 +27,7 @@ function fill() {
   fireEvent.change(screen.getByRole("textbox", { name: "Fornavn(e)" }), { target: { value: " Ada " } });
   fireEvent.change(screen.getByRole("textbox", { name: "Efternavn(e)" }), { target: { value: "Lund" } });
   fireEvent.change(screen.getByRole("textbox", { name: "E-mail" }), { target: { value: "ada@example.dk" } });
+  fireEvent.click(screen.getByLabelText("Jeg er fyldt 18 år"));
 }
 
 beforeEach(() => {
@@ -39,7 +40,10 @@ describe("EventSignupForm", () => {
     // OSO-1390: how the information is handled, said where the account is made.
     const policy = screen.getByRole("link", { name: "privatlivspolitik" });
     expect(policy.getAttribute("href")).toBe("/privatlivspolitik");
-    expect(policy.parentElement!.textContent).toBe("Når du opretter en konto, behandler vi dine oplysninger som beskrevet i vores privatlivspolitik.");
+    expect(policy.parentElement!.textContent).toBe(
+      "Når du opretter en konto, accepterer du vores vilkår for brug, og vi behandler dine oplysninger som beskrevet i vores privatlivspolitik.",
+    );
+    expect(screen.getByRole("link", { name: "vilkår for brug" })).toHaveAttribute("href", "/vilkaar-for-brug");
     fill();
     fireEvent.click(screen.getByRole("button", { name: "Tilmeld" }));
 
@@ -48,6 +52,7 @@ describe("EventSignupForm", () => {
       lastName: "Lund",
       email: "ada@example.dk",
       joinGroup: true,
+      confirmedAdult: true,
     });
     expect(screen.getByRole("heading", { name: "Tjek din mail" })).toBeDefined();
     expect(screen.getByText(/Vi har sendt en e-mail til ada@example.dk/)).toBeDefined();
@@ -86,7 +91,7 @@ describe("EventSignupForm", () => {
     unmount();
 
     render(<EventSignupForm eventId={8} signupGroup={null} />);
-    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /Bliv også medlem/ })).toBeNull();
     fill();
     fireEvent.click(screen.getByRole("button", { name: "Tilmeld" }));
     expect(mutate.mock.calls[1]![0]).toMatchObject({ joinGroup: false });

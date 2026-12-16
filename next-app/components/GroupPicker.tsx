@@ -7,6 +7,7 @@ import { ParentGroupChip, ParentGroupSpoken } from "@/components/GroupCard";
 import { Input } from "@/components/ui/Input";
 import { cn } from "@/components/ui/cn";
 import { useDismissable } from "@/lib/hooks/useDismissable";
+import { useFitBelow } from "@/lib/hooks/useFitBelow";
 import { memberCountLabel } from "@/lib/counts";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/cGroupPicker";
@@ -28,6 +29,7 @@ export type PickerGroup = Pick<Group, "id" | "name"> &
  */
 export function GroupPicker({
   label,
+  labelledBy,
   options,
   value,
   onChange,
@@ -39,9 +41,13 @@ export function GroupPicker({
   onQuery,
   showPath = false,
   autoFocus,
+  id,
+  invalid,
 }: {
   /** The search field's accessible name. */
   label: string;
+  /** A visible label's id to name the field by instead; `label` is then only its placeholder. */
+  labelledBy?: string;
   /** The groups that can be picked. */
   options: PickerGroup[];
   value: Group["id"][];
@@ -61,6 +67,10 @@ export function GroupPicker({
   showPath?: boolean;
   /** The caret in the field, and so the list open, as it appears: a dialog that is only this picker. */
   autoFocus?: boolean;
+  /** The field's id, for a `<label htmlFor>` and for focusing it on a refused save. */
+  id?: string;
+  /** Refused on save: the reason is in `describedBy`. */
+  invalid?: boolean;
 }) {
   const t = useT(m);
   const locale = useLocale();
@@ -83,6 +93,8 @@ export function GroupPicker({
   const optionId = (i: number) => `${listId}-${i}`;
 
   const containerRef = useDismissable<HTMLDivElement>(listOpen, () => setOpen(false), { returnFocus: inputRef });
+  // No further down than the dialog's footer or the screen allows (16rem at most).
+  const listRef = useFitBelow<HTMLDivElement>(listOpen, 256);
 
   function pick(g: PickerGroup) {
     if (reasonOf(g)) return;
@@ -148,12 +160,15 @@ export function GroupPicker({
       )}
       <Input
         ref={inputRef}
+        id={id}
         type="text"
         role="combobox"
         autoComplete="off"
         value={query}
-        aria-label={label}
+        aria-label={labelledBy ? undefined : label}
+        aria-labelledby={labelledBy}
         aria-describedby={describedBy}
+        aria-invalid={invalid || undefined}
         aria-autocomplete="list"
         aria-expanded={listOpen}
         aria-controls={listOpen ? listId : undefined}
@@ -174,7 +189,7 @@ export function GroupPicker({
         onKeyDown={onKeyDown}
       />
       {listOpen && (
-        <div className="max-h-64 overflow-auto rounded-xl border border-border bg-surface">
+        <div ref={listRef} className="max-h-64 overflow-auto rounded-xl border border-border bg-surface">
           <ul id={listId} role="listbox" aria-label={t.suggestions}>
             {shown.map((g, i) => {
               const reason = reasonOf(g);

@@ -3,6 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { isGroupAvatarUrl, letterAvatarFallbackUrl } from "@/lib/avatar";
 import { cn } from "./cn";
+import { useImageRetry } from "./RetryImg";
 
 const SIZE_CLASSES = {
   /** For a face that is decoration beside a sentence that already names the
@@ -11,8 +12,12 @@ const SIZE_CLASSES = {
   /** Only as one of three faces squeezed into a 40px notification slot. */
   "2xs": "w-5 h-5",
   sm: "w-8 h-8",
+  /** The header's own picture: 36px, as tall as its icons and search field. */
+  header: "w-9 h-9",
   md: "w-10 h-10",
   lg: "w-12 h-12",
+  /** Who invited you, over an invitation's heading (2026-12-04). */
+  xl: "w-16 h-16",
   full: "w-full h-full",
 } as const;
 
@@ -40,17 +45,20 @@ export function Avatar({ url, name, alt, size = "md" }: AvatarProps) {
   const src = url && !broken.has(url) ? url : letterAvatarFallbackUrl(name);
   const sizeClass = SIZE_CLASSES[size];
   const arrival = useImageArrival(src);
+  // One more try first: a failure is mostly a passing 429 (RetryImg).
+  const retry = useImageRetry(src, () => setBroken((b) => new Set(b).add(src)));
 
   if (broken.has(src)) {
     return <div aria-hidden className={cn("rounded-full bg-surface-2 shrink-0", sizeClass)} />;
   }
   return (
     <img
+      key={retry.key}
       {...arrival}
       src={src}
       alt={alt ?? name}
-      className={cn(!isGroupAvatarUrl(src) && "rounded-full", "object-cover shrink-0", sizeClass, arrival.className)}
-      onError={() => setBroken((b) => new Set(b).add(src))}
+      className={cn(!isGroupAvatarUrl(src) && "rounded-full", "object-cover shrink-0", sizeClass, arrival.className, retry.waiting && "invisible")}
+      onError={retry.onError}
     />
   );
 }

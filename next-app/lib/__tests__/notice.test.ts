@@ -36,4 +36,15 @@ describe("notice", () => {
     releaseNotice();
     expect(currentNotice()).toBeNull();
   });
+
+  it("holds for the time it is asked for, and the next notice is back to five seconds", () => {
+    showNotice("Opkaldet er fuldt", undefined, { ms: 8000 });
+    vi.advanceTimersByTime(7999);
+    expect(currentNotice()?.text).toBe("Opkaldet er fuldt");
+    vi.advanceTimersByTime(1);
+    expect(currentNotice()).toBeNull();
+    showNotice("Gemt");
+    vi.advanceTimersByTime(5000);
+    expect(currentNotice()).toBeNull();
+  });
 });

@@ -30,6 +30,18 @@ the whole git root *including untracked files*, which on a working machine
 means local exports with personal data. With it, EAS builds from a shallow
 clone of the commit — commit before you build.
 
+
+## Before you write code
+
+- **Expo changes between SDKs.** Read the versioned docs for the SDK in use,
+  <https://docs.expo.dev/versions/v57.0.0/>, rather than memory of an older one.
+- **Build screens from `src/ui/`.** A button, a text box, a label, a sheet, a
+  list row: the app has one of each there, and the table is in the root
+  [CONVENTIONS.md](../CONVENTIONS.md) ("Shared primitives", "In the app"). Use
+  it rather than a `Pressable` with its own `StyleSheet`.
+  `node scripts/check-primitives.cjs` fails when a raw `<TextInput>` or a
+  hand-filled `t.primary` button is added outside `src/ui/`.
+
 ## On a new machine
 
 Nothing secret is in git. What a fresh checkout needs, and where it came from:
@@ -50,7 +62,7 @@ npx eas-cli whoami                 # → os-and-data-fmba
 **Builds** upload from disk, and EAS packs the whole git root: build only from
 a clean checkout (`requireCommit` enforces it), never from one with local
 untracked files. **Workflows** run from GitHub — the EAS project is connected
-to `ogtal/theta-app` with base directory `/mobile` — so always pass `--ref`:
+to `osogdata/theta` with base directory `/mobile` — so always pass `--ref`:
 
 ```sh
 npx eas-cli workflow:run .eas/workflows/e2e-ios.yml --ref feat/mobile-shell
@@ -94,6 +106,7 @@ Getting builds to test users: [docs/test-users.md](docs/test-users.md).
 | `src/push.ts` | Permission, the Expo push token, tapped-notification paths |
 | `src/dm/` | The native Beskeder tab (OSO-758) — design in [docs/native-dms.md](docs/native-dms.md) |
 | `src/notifications/` | The native Notifikationer tab root (OSO-803): the list, its polling and mark-read hooks, fixtures |
+| `src/thetaNews/` | Nyheder fra Theta (OSO-2326): the index screen (`/om/nyheder`), the slim card at the top of the feed, and the two switches it shares with Notifikationer; an article (`/om/nyheder/N`) is the web's page |
 | `src/experiments/` | Features on trial with a few people, one folder each with a README listing its touch points (the web's `next-app/experiments/` shape): `news/`, the feed's Nyheder tab (OSO-1075) |
 
 - **The app owns the session** (`src/auth/`, OSO-778): a native login screen

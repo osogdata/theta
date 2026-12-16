@@ -80,7 +80,9 @@ const MAIL_JOB_KINDS = [
   "login_code",
   "email_change_code",
   "email_changed",
+  "name_changed",
   "mitid_moved",
+  "two_step_changed",
   "account_deleted",
   "data_export_ready",
   "notification",
@@ -94,6 +96,8 @@ const MAIL_JOB_KINDS = [
   "verification_request",
   "verification_announcement",
   "theta_verified",
+  "operator_digest",
+  "content_removed",
 ] as const satisfies readonly EmailKind[];
 
 type _EXHAUSTIVE =

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { StrictMode, useEffect, useRef, useState } from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { Dialog, DialogBody, DialogHeader, DialogTitle } from "../Dialog";
+import { Dialog, DialogBody, DialogDescription, DialogHeader, DialogTitle } from "../Dialog";
 
 /**
  * OSO-402 — THE KEYBOARD HALF OF "A MODAL IS OPEN"
@@ -213,12 +213,9 @@ describe("Dialog — stacking", () => {
   });
 
   /**
-   * NESTING IS THE TRAP MOUNT ORDER ALONE WALKS INTO. React flushes passive
-   * effects child-first, so a `Dialog` rendered inside another one registers
-   * FIRST — and "last registered wins" hands Escape to the dialog underneath,
-   * closing the wrong one and leaving the one on top standing. Both stacking
-   * sites in the app happen to render their confirmation as a sibling; writing
-   * it the other way is not a bug the seventh caller should have to discover.
+   * A `Dialog` rendered inside another one is that dialog's next STEP (one
+   * dialog at a time, Figma 2026-12-03), and Escape steps back from it: the
+   * step closes, the dialog around it stays.
    */
   it("gives Escape to a dialog nested inside another, not to the one around it", () => {
     const closeOuter = vi.fn();
@@ -257,5 +254,74 @@ describe("Dialog — stacking", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     expect(closeInner).toHaveBeenCalledTimes(1);
     expect(closeOuter).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * ONE DIALOG AT A TIME (Figma, 2026-12-03): a dialog opened inside another is
+ * drawn in its place, with a ‹ back, and the one under it is kept as it was.
+ */
+describe("Dialog — a dialog opened inside another is its next step", () => {
+  function Flow({ onCloseAll = () => {} }: { onCloseAll?: () => void }) {
+    const [qr, setQr] = useState(false);
+    return (
+      <Dialog open onClose={onCloseAll}>
+        <DialogHeader onClose={onCloseAll}>
+          <DialogTitle>Inviter</DialogTitle>
+          <DialogDescription>Ydre beskrivelse</DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <input aria-label="kladde" defaultValue="" />
+          <button onClick={() => setQr(true)}>QR-kode</button>
+          <Dialog open={qr} onClose={() => setQr(false)}>
+            <DialogHeader onClose={() => setQr(false)}>
+              <DialogTitle>QR</DialogTitle>
+            </DialogHeader>
+            <DialogBody>
+              <button>Hent PNG</button>
+            </DialogBody>
+          </Dialog>
+        </DialogBody>
+      </Dialog>
+    );
+  }
+
+  it("takes the panel's place, named by its own title, with nothing of the dialog under it showing", () => {
+    render(<Flow />);
+    fireEvent.change(screen.getByLabelText("kladde"), { target: { value: "halvt skrevet" } });
+    fireEvent.click(screen.getByText("QR-kode"));
+    const panels = screen.getAllByRole("dialog");
+    expect(panels).toHaveLength(1);
+    expect(panels[0]).toHaveAccessibleName("QR");
+    // Not described by the hidden dialog's description.
+    expect(panels[0]).not.toHaveAttribute("aria-describedby");
+    expect(screen.queryByRole("button", { name: "QR-kode" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Tilbage" })).toBe(document.activeElement);
+  });
+
+  it("goes back with the ‹, keeping what was typed and giving focus back to the opener", async () => {
+    render(<Flow />);
+    fireEvent.change(screen.getByLabelText("kladde"), { target: { value: "halvt skrevet" } });
+    const opener = screen.getByText("QR-kode");
+    opener.focus();
+    fireEvent.click(opener);
+    fireEvent.click(screen.getByRole("button", { name: "Tilbage" }));
+    expect(screen.getByRole("dialog")).toHaveAccessibleName("Inviter");
+    expect(screen.getByLabelText("kladde")).toHaveValue("halvt skrevet");
+    await new Promise((r) => requestAnimationFrame(r));
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("steps back on Escape, and the ✕ closes the whole dialog", () => {
+    const closeAll = vi.fn();
+    render(<Flow onCloseAll={closeAll} />);
+    fireEvent.click(screen.getByText("QR-kode"));
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(closeAll).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "QR-kode" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("QR-kode"));
+    fireEvent.click(screen.getByRole("button", { name: "Luk" }));
+    expect(closeAll).toHaveBeenCalledTimes(1);
   });
 });

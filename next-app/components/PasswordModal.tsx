@@ -115,7 +115,7 @@ export function PasswordModal({ hasPassword: hadPassword, email, onClose }: Pass
           <div
             className={
               feedback.type === "success"
-                ? "px-4 py-3 rounded-control text-sm font-medium bg-success-muted border border-success/30 text-success-muted-foreground"
+                ? "px-4 py-3 rounded-control text-sm font-medium bg-success-muted border border-success-border/30 text-success-muted-foreground"
                 : "px-4 py-3 rounded-control text-sm font-medium bg-destructive-muted border border-destructive/30 text-destructive-muted-foreground"
             }
           >

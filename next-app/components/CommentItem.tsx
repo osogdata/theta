@@ -13,6 +13,8 @@ import { AppLogo } from "./interop/AppLogo";
 import { HiddenChip } from "./HiddenChip";
 import { PostAuthorChip, useNamedReactionCheck, useOwnAnonymousPost } from "./OwnAnonymousPost";
 import { BotBadge } from "./BotBadge";
+import { NameBadge } from "./NameBadge";
+import { OrganisationBadge } from "./OrganisationBadge";
 import { BotTranscriptButton } from "./BotTranscriptButton";
 import { TimeAgo, EditedLabel } from "./TimeAgo";
 import { EmojiReactionPicker } from "./EmojiReactionPicker";
@@ -43,6 +45,7 @@ import { AddToDocuments, filableFiles } from "./AddToDocuments";
 import documentMessages from "@/lib/i18n/messages/groupDocuments";
 import type { Comment, PostComment } from "@theta/api-client";
 import { MENTION_PILL } from "@/lib/mentionPill";
+import { Dot } from "@/components/UnreadMarker";
 import { cn } from "./ui/cn";
 import { useT } from "@/lib/i18n/client";
 import common from "@/lib/i18n/messages/common";
@@ -370,18 +373,13 @@ export function CommentItem({
    * inert — nobody can have reacted to a comment nobody has read, and the
    * root's `replyCount` does not count it either.
    *
-   * DIMMED ONLY WHILE IT IS A WAIT. See the same three lines in `PostCard`: a
-   * failed transcode is not "come back later", it is "this will not publish
-   * until you act", and the card must neither say the first nor spend its
-   * contrast dimming the control that ends it.
+   * NEVER DIMMED (OSO-1698), as `PostCard`: a failed transcode is not "come
+   * back later", it is "this will not publish until you act", and a wait is
+   * said by the line under it and the video's own "Behandler video…".
    */
   const pending = comment.publishedAt === null;
   const blockedByFailure =
     pending && comment.attachments.some((a) => a.status === "failed");
-  const awaitingVideo = pending && !blockedByFailure;
-  /** Faded only while its video is being made; a held or hidden comment says so
-   *  with its Skjult chip, at full strength (see `PostCard`'s note). */
-  const muted = awaitingVideo;
   /**
    * A TOMBSTONE — OSO-583. The server kept this row because replies to it
    * survived, and stripped everything else: no author, no body, no
@@ -455,12 +453,26 @@ export function CommentItem({
    * on its left — and it is sky in both schemes (`--highlight-muted`); the
    * body's foreground colours pass on both, so the text is left alone. Høj
    * kontrast and Windows high contrast add an edge (globals.css,
-   * `.bg-highlight-muted`) and a "Ny" by the name. A
+   * `.bg-highlight-muted`), and every theme a dot by the time. A
    * notification's `#kommentar-N` target wears the same look — it is what
    * the notification was about, so it reads as new wherever it opens.
    */
-  const unread = (unreadIds?.has(comment.id) ?? false) || revealTargetIds.has(comment.id);
+  const isNew = unreadIds?.has(comment.id) ?? false;
+  const unread = isNew || revealTargetIds.has(comment.id);
   const joined = row && followOn;
+  /**
+   * THE TINT, SAID WITHOUT COLOUR (WCAG 1.4.1): a dot by the time. Without
+   * colour, the dark tint and the grey are alike. Wherever the tint is, the
+   * dot is — a notification's target too, in every theme. It holds 3:1 on
+   * what it sits on (globals.css `--new-dot`); under Windows high contrast it
+   * keeps the text's colour. aria-hidden: a screen reader hears "Ny" by the
+   * name instead, but only on a comment that is truly new (`isNew`), not on
+   * a notification's target that has been read before.
+   */
+  const newDot =
+    unread && !removed ? (
+      <Dot className="size-2 bg-new-dot forced-colors:forced-color-adjust-none forced-colors:bg-[color:CanvasText]" />
+    ) : null;
 
   if (deleted) return null;
 
@@ -469,7 +481,7 @@ export function CommentItem({
       id={`kommentar-${comment.id}`}
       // `flow-root` keeps the row's hover padding and its offsetting margins
       // inside this box — collapsed through it they grew every row by 8px.
-      className={cn("scroll-mt-20", muted && "opacity-60", row && "flow-root", joined && "-mt-2")}
+      className={cn("scroll-mt-20", row && "flow-root", joined && "-mt-2")}
       data-pending={pending || undefined}
       data-pending-reason={pending ? (blockedByFailure ? "failed" : "processing") : undefined}
     >
@@ -601,6 +613,8 @@ export function CommentItem({
                         <span className={cn("font-semibold text-foreground", row ? "text-sm" : "text-xs")}>{authorName}</span>
                       )}
                     </ProfileHoverCard>
+                    <NameBadge nameVerified={comment.author?.nameVerified} className="ml-1" />
+                    {comment.author?.isOrganisation && <OrganisationBadge className="ml-1.5 align-middle" />}
                     {comment.author?.isBot && (
                       <>
                         <BotBadge className="ml-1.5 align-middle" />
@@ -622,15 +636,14 @@ export function CommentItem({
                     <ViaAppChip viaApp={comment.viaApp} className="ml-1.5 align-middle" />
                   </>
                 )}
-                {/* The word for "new": seen only where the tint cannot say it,
-                    under high contrast, and read out everywhere. */}
-                {(unreadIds?.has(comment.id) ?? false) && !removed && (
-                  <span className="sr-only high-contrast:not-sr-only forced-colors:not-sr-only high-contrast:inline-block forced-colors:inline-block ml-1.5 align-middle rounded-full border border-current px-1.5 text-[0.6875rem] font-semibold leading-4">
-                    {t.newComment}
-                  </span>
+                {/* The word for "new", for a screen reader: only a comment that is new, not
+                    a notification's target the reader has seen — the dot marks both. */}
+                {newDot && isNew && (
+                  <span className="sr-only">{t.newComment}</span>
                 )}
                 {row && (
-                  <span className="ml-1.5 inline-flex gap-1.5 align-middle">
+                  <span className="ml-1.5 inline-flex items-center gap-1.5 align-middle">
+                    {newDot}
                     <TimeAgo date={comment.createdAt} />
                     <EditedLabel at={comment.editedAt} />
                   </span>
@@ -705,7 +718,7 @@ export function CommentItem({
                   onImageClick={setLightboxIndex}
                   categoryId={groupId}
                   className={cn(
-                    "prose text-content text-foreground mt-0.5 wrap-anywhere [&_a:not(.mention)]:text-violet-600 dark:[&_a:not(.mention)]:text-violet-400 [&_a:not(.mention)]:underline hover:[&_a:not(.mention)]:text-violet-700 dark:hover:[&_a:not(.mention)]:text-violet-300 [&_.youtube-embed]:w-[min(100%,360px)]",
+                    "prose text-content text-foreground mt-0.5 wrap-anywhere [&_a:not(.mention)]:text-primary [&_a:not(.mention)]:underline [&_a:not(.mention):hover]:text-primary-muted-foreground [&_a:not(.mention):hover]:decoration-2 [&_.youtube-embed]:w-[min(100%,360px)]",
                     MENTION_PILL,
                   )}
                 />
@@ -794,7 +807,12 @@ export function CommentItem({
           {removeError && <p className="ml-3 mt-1 text-xs text-destructive">{removeError}</p>}
           <div className={row ? "flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5" : "flex flex-wrap items-center gap-x-3 gap-y-1 ml-3 mt-1"}>
             {row && !pending && chips}
-            {!row && <TimeAgo date={comment.createdAt} />}
+            {!row && (
+              <span className="inline-flex items-center gap-1.5">
+                {newDot}
+                <TimeAgo date={comment.createdAt} />
+              </span>
+            )}
             {!row && <EditedLabel at={comment.editedAt} />}
             {pending && (
               <span

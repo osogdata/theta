@@ -1,7 +1,7 @@
 import { DmKeysUnavailableError } from "../../crypto/dm/errors.ts";
 import { ensureConversationKey } from "../../crypto/dm/keys.ts";
 import type { DataContext } from "../../data/context.ts";
-import { dmsRepo, eventOrganizersRepo, eventsRepo, notificationsRepo, producersRepo } from "../../data/index.ts";
+import { eventOrganizersRepo, eventsRepo, notificationsRepo, producersRepo } from "../../data/index.ts";
 import type { ActorRef } from "../../data/producers.ts";
 import { ANONYMOUS_DISPLAY_NAME } from "../../lib/anonymous.ts";
 import { htmlMentionsEveryone } from "../../lib/markdown.ts";
@@ -223,6 +223,9 @@ export async function notifyPostCreated(
 ): Promise<void> {
   const post = await producersRepo.postNotificationContext(ctx, input.postId);
   if (!post || post.groupId == null) return;
+  // OSO-2326: a Nyt post is announced by its publisher, at its time, to the
+  // members who asked (`theta-news-publish.ts`), never to a group.
+  if (post.inThetaNews) return;
   const actor = actorFacts(
     await producersRepo.actorRef(ctx, input.actorId),
     input.actorId,
@@ -348,6 +351,10 @@ export async function notifyCommentCreated(
 
   const actorRow = await producersRepo.actorRef(ctx, input.actorId);
   const actor = actorFacts(actorRow, input.actorId, post.isAnonymous);
+  if (post.inThetaNews) {
+    await notifyThetaNewsReply(ctx, post, actor);
+    return;
+  }
 
   const base = postNotificationData(post, actor);
   const audience = await audienceGroups(ctx, post);
@@ -523,6 +530,33 @@ export async function notifyCommentCreated(
  * (2026-10-07) — and a person's own setting in EACH of their groups counts,
  * so they hear about it when any one of those settings says yes.
  */
+/**
+ * A COMMENT UNDER A "NYHEDER FRA THETA" POST (OSO-2326). Its group has no
+ * members to fan out to, so of the four kinds above only one is left: the
+ * person whose COMMENT was answered hears about it (D14), with no membership
+ * asked — any member may comment there. The post's author is not told of each
+ * comment on it (D14: tens of thousands of readers), and nobody gets the
+ * group-wide or co-comment rows.
+ *
+ * NEVER MAILED (D17, `pushOnly`), and filed under no group: the row's address
+ * is the blog's (`theta_news` in `data`, `render.ts#postPage`).
+ */
+async function notifyThetaNewsReply(ctx: DataContext, post: PostContext, actor: Actor): Promise<void> {
+  if (post.parentPostId == null || post.parentPostId === post.rootPostId || post.rootWithdrawn) return;
+  const [replyTo] = others(actor, [post.parentAuthorId]);
+  if (replyTo == null) return;
+  await notify(ctx, {
+    userId: replyTo,
+    notificationType: NOTIFICATION_TYPES.reply,
+    actorId: actor.visibleId,
+    groupId: null,
+    rootPostId: post.rootPostId,
+    postId: post.postId,
+    pushOnly: true,
+    data: { ...postNotificationData(post, actor), is_reply_to_comment: true, theta_news: true },
+  });
+}
+
 interface AudienceGroups {
   groupIds: number[];
   /** Event posts only: the active members of those groups. */
@@ -925,6 +959,9 @@ export async function notifyReaction(
     input.actorId,
     false,
   );
+  // OSO-2326 (D14): a Nyt post's author is not told of each reaction to it;
+  // a reaction to a COMMENT under one is told to its author as anywhere.
+  if (post.inThetaNews && post.postId === post.rootPostId) return;
   const [recipient] = others(actor, [post.authorId]);
   if (recipient == null) return;
 
@@ -949,7 +986,10 @@ export async function notifyReaction(
     userId: recipient,
     actorId: actor.visibleId,
     notificationType: NOTIFICATION_TYPES.reaction,
-    groupId: post.groupId,
+    // OSO-2326: a Nyt comment's reaction is filed under no group and never
+    // mailed (D17); its address is the blog's (`theta_news`).
+    groupId: post.inThetaNews ? null : post.groupId,
+    ...(post.inThetaNews ? { pushOnly: true } : {}),
     rootPostId: post.rootPostId,
     // The PRE-EXISTING post, which is why reactions group by it — see
     // GROUPABLE_BY_POST_TYPES and OSO-382.
@@ -961,6 +1001,7 @@ export async function notifyReaction(
       excerpt: excerpt(post.bodyRaw, EXCERPT_LENGTH),
       // The push's heading (OSO-1177, `activity-push.ts`); the sentence does not name it.
       ...(post.groupName ? { group: post.groupName } : {}),
+      ...(post.inThetaNews ? { theta_news: true } : {}),
     },
   });
 }
@@ -1129,13 +1170,14 @@ export async function notifyMembershipSuspensionEnded(
 /**
  * Theta's team closed somebody's report of a group (OSO-1527). The reporter
  * hears that it was looked at, and nothing else: no actor (which staff member
- * is not theirs to know, as `notifyMembershipSuspended`), no verdict, no note.
+ * is not theirs to know, as `notifyMembershipSuspended`), no verdict, no note;
+ * only the `reply` the staff wrote for them, if any.
  * The name is the report's, read by the staff queue, so a group the closing
  * admin cannot list still names itself.
  */
 export async function notifyGroupReportResolved(
   ctx: DataContext,
-  input: { userId: number; groupId: number; groupName: string | null },
+  input: { userId: number; groupId: number; groupName: string | null; reply: string | null },
 ): Promise<void> {
   await notify(ctx, {
     userId: input.userId,
@@ -1143,7 +1185,108 @@ export async function notifyGroupReportResolved(
     notificationType: NOTIFICATION_TYPES.groupReportResolved,
     groupId: input.groupId,
     bellOnly: true,
-    data: { ...(input.groupName ? { group: input.groupName } : {}), group_id: input.groupId },
+    data: { ...(input.groupName ? { group: input.groupName } : {}), group_id: input.groupId, ...(input.reply ? { reply: input.reply } : {}) },
+  });
+}
+
+/* Theta's staff on content reported as illegal (OSO-1595) */
+
+/**
+ * To the author of a post or comment Theta's staff hid or deleted. No actor
+ * (which staff member is not theirs to know), never who reported. The row
+ * stores what the author was told, as `postRejected`'s does: the decision
+ * page (`/afgoerelser/{id}`) reads it. Bell only; the email goes beside it
+ * (`modules/moderation/staff-removal.ts`). The created row, for its id.
+ */
+export async function notifyContentRemovedByTheta(
+  ctx: DataContext,
+  input: {
+    authorId: number;
+    groupId: number;
+    groupName: string | null;
+    postId: number;
+    isComment: boolean;
+    removal: "hidden" | "deleted";
+    category: string;
+    note: string | null;
+    bodyRaw: string;
+  },
+): Promise<{ id: number } | null> {
+  return notify(ctx, {
+    userId: input.authorId,
+    actorId: null,
+    notificationType: NOTIFICATION_TYPES.contentRemovedByTheta,
+    groupId: input.groupId,
+    // The post itself, so the scrub on an author's own delete can reach the excerpt.
+    postId: input.postId,
+    bellOnly: true,
+    data: {
+      ...(input.groupName ? { group: input.groupName } : {}),
+      group_id: input.groupId,
+      excerpt: excerpt(input.bodyRaw, EXCERPT_LENGTH),
+      removal: input.removal,
+      category: input.category,
+      is_comment: input.isComment,
+      ...(input.note ? { review_note: input.note } : {}),
+    },
+  });
+}
+
+/**
+ * To the group's admins and moderators (parent-group admins too), minus the
+ * author: Theta made a decision in their group that they cannot undo. The
+ * author's name, the category and the note. NEVER the content (it may be
+ * illegal, so it is not repeated to more people) and never who reported.
+ */
+export async function notifyGroupContentRemovedByTheta(
+  ctx: DataContext,
+  input: {
+    recipientIds: number[];
+    groupId: number;
+    groupName: string | null;
+    authorName: string | null;
+    isComment: boolean;
+    removal: "hidden" | "deleted";
+    category: string;
+    note: string | null;
+  },
+): Promise<void> {
+  if (input.recipientIds.length === 0) return;
+  await notifyMany(ctx, input.recipientIds, {
+    actorId: null,
+    notificationType: NOTIFICATION_TYPES.groupContentRemovedByTheta,
+    groupId: input.groupId,
+    bellOnly: true,
+    data: {
+      ...(input.groupName ? { group: input.groupName } : {}),
+      group_id: input.groupId,
+      ...(input.authorName ? { author_name: input.authorName } : {}),
+      removal: input.removal,
+      category: input.category,
+      is_comment: input.isComment,
+      ...(input.note ? { review_note: input.note } : {}),
+    },
+  });
+}
+
+/** To a reporter: Theta removed what they reported, or did not. Never the note, only a `reply` written for them. */
+export async function notifyContentReportResolved(
+  ctx: DataContext,
+  input: { userId: number; groupId: number; groupName: string | null; isComment: boolean; removed: boolean; reply: string | null },
+): Promise<void> {
+  await notify(ctx, {
+    userId: input.userId,
+    actorId: null,
+    notificationType: NOTIFICATION_TYPES.contentReportResolved,
+    groupId: input.groupId,
+    bellOnly: true,
+    data: {
+      ...(input.groupName ? { group: input.groupName } : {}),
+      group_id: input.groupId,
+      is_comment: input.isComment,
+      outcome: input.removed ? "removed" : "dismissed",
+      ...(input.reply ? { reply: input.reply } : {}),
+    },
   });
 }
 
@@ -1310,7 +1453,7 @@ export async function notifyPostCard(
   // new (the group's bell, a mention, @alle) does not cover the share, so the
   // share pushes them too. An extra push rather than a missing one (OSO-1634).
   const byHand = input.sharerId != null;
-  let audience = (await producersRepo.postCardPushAudience(ctx, input.messageId, byHand)).filter(
+  const audience = (await producersRepo.postCardPushAudience(ctx, input.messageId, byHand)).filter(
     (userId) => userId !== input.sharerId,
   );
   if (audience.length === 0) return;
@@ -1321,14 +1464,9 @@ export async function notifyPostCard(
   const named = new Set(byHand ? [] : await producersRepo.mentionedUserIds(ctx, input.postId));
   // A card shared by hand pushes in the sharer's name, unless it names nobody
   // (the post's anonymous author shared it): then it is the author's push.
+  // In the sharer's name, so not to those who blocked the sharer: `notifyBatch`
+  // leaves them out by the row's actor (OSO-2231). An unnamed card has none.
   const sharedBy = input.sharerId != null ? await producersRepo.postCardSharer(ctx, input.messageId) : null;
-  // In the sharer's name, so not to those who blocked the sharer, as for a
-  // chat message of theirs. Never asked for an unnamed card: leaving out who
-  // blocked the anonymous author would say who wrote it.
-  if (sharedBy != null) {
-    const blocked = new Set(await dmsRepo.blockedByIds(ctx, sharedBy, audience));
-    audience = audience.filter((userId) => !blocked.has(userId));
-  }
   const actor =
     sharedBy != null
       ? actorFacts(await producersRepo.actorRef(ctx, sharedBy), sharedBy, false)
@@ -1760,6 +1898,31 @@ export async function withdrawEventAttendanceRequested(
 }
 
 /**
+ * …AND THEY STOPPED GOING. Answered "deltager ikke" or "interesseret",
+ * retracted the answer, were declined or taken off the event: the organisers'
+ * "deltager" row for them goes, read or not, so "Ada, Bo og 3 andre deltager"
+ * names and counts only people still going (drizzle/0203, which checks for
+ * itself that each actor no longer is). Call it after the write that changed
+ * their answer; an id still going is left alone. An organiser who lost an
+ * unread row gets their badge synced after commit.
+ */
+export async function withdrawEventRsvp(
+  ctx: DataContext,
+  input: { eventId: number; userIds: number[] },
+): Promise<void> {
+  const moved = await notificationsRepo.withdrawEventRsvpNotifications(
+    ctx,
+    input.eventId,
+    input.userIds,
+  );
+  if (moved.length === 0) return;
+  const run = async (): Promise<void> => {
+    for (const userId of moved) await syncBadge(userId);
+  };
+  if (!afterCommit(ctx.tx, run)) await run();
+}
+
+/**
  * THE ORGANISERS ANSWERED — approved (`going`) or declined.
  *
  * FROM "ARRANGØRERNE", NEVER FROM THE EDITOR WHO CLICKED. No `actor_id` and no
@@ -1802,6 +1965,48 @@ export async function notifyEventAttendanceDecided(
       ...(input.decision === "decline" ? { message } : {}),
     },
   });
+}
+
+/**
+ * A NEW POST IN A GROUPLESS EVENT'S DISCUSSION — OSO-1643 (D9). Its people
+ * (`grouplessPeopleIds`: the organizers and everybody going or interested,
+ * nobody removed) hear of it, not its author. `notifyBatch` weighs each by
+ * their own `events` switches, and an event mute keeps the row away
+ * (`withEventIds`). The caller does not call it for a held post (NP5).
+ *
+ * No group anywhere in the row: the discussion is filed under the host group,
+ * which is nobody's to see, so the row names the event alone.
+ */
+export async function notifyGrouplessEventPost(
+  ctx: DataContext,
+  input: { eventId: number; postId: number; actorId: number },
+): Promise<void> {
+  const [event, actor, post] = await Promise.all([
+    producersRepo.eventNotificationContext(ctx, input.eventId),
+    producersRepo.actorRef(ctx, input.actorId),
+    producersRepo.postNotificationContext(ctx, input.postId),
+  ]);
+  if (!event || !actor || !post) return;
+  const recipients = (await eventsRepo.grouplessPeopleIds(ctx, input.eventId)).filter(
+    (id) => id !== input.actorId,
+  );
+  if (recipients.length === 0) return;
+  await notifyBatch(
+    ctx,
+    recipients.map((userId) => ({
+      userId,
+      notificationType: NOTIFICATION_TYPES.eventPost,
+      actorId: actor.id,
+      rootPostId: input.postId,
+      postId: input.postId,
+      data: {
+        display_name: display(actor),
+        excerpt: excerpt(post.bodyRaw, EXCERPT_LENGTH),
+        event_title: event.title,
+        event_id: event.id,
+      },
+    })),
+  );
 }
 
 function eventPayload(event: {
@@ -1994,17 +2199,25 @@ export async function notifyPostRejected(
     actorId: number;
   },
 ): Promise<void> {
-  const group = await producersRepo.groupRef(ctx, input.groupId);
-  if (!group) return;
   const post = await producersRepo.postNotificationContext(ctx, input.postId);
   if (!post || post.authorId == null) return;
   if (post.authorId === input.actorId) return;
+  /**
+   * OSO-2326: a Nyt comment removed by Theta's staff (D5). Its group is
+   * hidden from every reader, staff included, so `groupRef` finds nothing:
+   * the row is filed under no group and links to the post on the blog
+   * (`theta_news` in `data`, `render.ts`).
+   */
+  const group = post.inThetaNews ? null : await producersRepo.groupRef(ctx, input.groupId);
+  if (!group && !post.inThetaNews) return;
 
   await notify(ctx, {
     userId: post.authorId,
     actorId: null,
     notificationType: NOTIFICATION_TYPES.postRejected,
-    groupId: group.id,
+    groupId: group?.id ?? null,
+    // D17: nothing about a Nyt post is mailed.
+    ...(post.inThetaNews ? { pushOnly: true } : {}),
     rootPostId: post.rootPostId,
     postId: post.postId,
     data: {
@@ -2015,7 +2228,7 @@ export async function notifyPostRejected(
         ? { rule_position: input.rule.position, rule_title: input.rule.title }
         : {}),
       removal: input.removal,
-      group: group.name,
+      ...(group ? { group: group.name } : { theta_news: true }),
     },
   });
 }
@@ -2117,6 +2330,7 @@ export async function notifyDirectMessage(
     input.participantCount ??
     (await producersRepo.dmParticipantCount(ctx, input.conversationId));
 
+  const isGroup = await isGroupThread(ctx, input.conversationId, participantCount);
   const text = excerpt(input.bodyRaw, EXCERPT_LENGTH);
 
   // ONE KEY FOR THE WHOLE FAN-OUT: every recipient's excerpt seals under the
@@ -2129,9 +2343,9 @@ export async function notifyDirectMessage(
       ? await ensureConversationKey(ctx, input.conversationId)
       : undefined;
 
-  // ONE BATCH, NOT A notify() PER SEAT (OSO-1035): a group's chat seats every
-  // member, and four statements each inside the sender's transaction held
-  // the conversation's lock for seconds. Same decisions, same sealing, same
+  // ONE BATCH, NOT A notify() PER SEAT (OSO-1035): a group's chat can seat
+  // hundreds of members, and four statements each inside the sender's
+  // transaction held the conversation's lock for seconds. Same decisions, same sealing, same
   // held push — `notifyBatch` takes all three from `notify()`.
   await notifyBatch(
     ctx,
@@ -2149,7 +2363,7 @@ export async function notifyDirectMessage(
         // matched by what it quotes.
         message_id: input.messageId,
         participant_count: participantCount,
-        is_group: participantCount > 2,
+        is_group: isGroup,
         // NO EXCERPT WHILE THE GATE IS CLOSED. The push body would otherwise
         // hand over exactly the text the accept gate is withholding. A real
         // excerpt is DM text and is stored sealed (`insertNotification`).
@@ -2158,6 +2372,20 @@ export async function notifyDirectMessage(
       },
     })),
   );
+}
+
+/**
+ * A GROUP CONVERSATION, for a push's wording: more than two seated (a group's
+ * own chat is counted, as before), or a DM that is one by the stored fact
+ * (`conversations.is_group`, OSO-1713), which a seat count of two cannot
+ * tell from a 1:1. Read only then, so a group pays nothing for it.
+ */
+async function isGroupThread(
+  ctx: DataContext,
+  conversationId: number,
+  participantCount: number,
+): Promise<boolean> {
+  return participantCount > 2 || (await producersRepo.dmIsGroup(ctx, conversationId));
 }
 
 /**
@@ -2177,7 +2405,11 @@ export async function notifyConversationMembership(
   if (recipients.length === 0) return;
   const participantCount = await producersRepo.dmParticipantCount(ctx, input.conversationId);
   // Who it was a conversation between, counted with the one who left.
-  const isGroup = participantCount + (input.membership === "left" ? 1 : 0) > 2;
+  const isGroup = await isGroupThread(
+    ctx,
+    input.conversationId,
+    participantCount + (input.membership === "left" ? 1 : 0),
+  );
 
   // Somebody who has not accepted the conversation is not told who comes and
   // goes in it. One batch, as for a message (OSO-1035).
@@ -2194,6 +2426,46 @@ export async function notifyConversationMembership(
         participant_count: participantCount,
         is_group: isGroup,
         membership: input.membership,
+        excerpt: "",
+        gated: false,
+      },
+    })),
+  );
+}
+
+/**
+ * A MISSED CALL (OSO-1655, spec §8.2): "📞 Mistet taleopkald" under the
+ * caller's name, the item's message as its target. Built as
+ * `notifyConversationMembership` is: type 1016 through the normal DM push
+ * path (the 5 s hold, the `messages` preference, quiet hours), to the
+ * `dmRecipients` of the caller (not left, not muted, timed mutes included,
+ * not blocking the caller, no bots), and nobody behind the accept gate.
+ * `writeCallItem` calls it for a 1:1 call only, so the audience is the callee.
+ */
+export async function notifyMissedCall(
+  ctx: DataContext,
+  input: { conversationId: number; messageId: number; callId: number; media: "audio" | "video"; callerId: number },
+): Promise<void> {
+  const caller = await producersRepo.actorRef(ctx, input.callerId);
+  if (!caller) return;
+  const recipients = await producersRepo.dmRecipients(ctx, input.conversationId, input.callerId);
+  if (recipients.length === 0) return;
+  const participantCount = await producersRepo.dmParticipantCount(ctx, input.conversationId);
+  const isGroup = await isGroupThread(ctx, input.conversationId, participantCount);
+  await notifyBatch(
+    ctx,
+    recipients.filter((recipient) => !recipient.gated).map((recipient) => ({
+      userId: recipient.userId,
+      actorId: caller.id,
+      notificationType: NOTIFICATION_TYPES.directMessage,
+      data: {
+        display_name: display(caller),
+        conversation_id: input.conversationId,
+        message_id: input.messageId,
+        participant_count: participantCount,
+        is_group: isGroup,
+        missed_call: input.media,
+        call_id: input.callId,
         excerpt: "",
         gated: false,
       },
@@ -2286,6 +2558,7 @@ export async function notifyParticipantsAdded(
     ctx,
     input.conversationId,
   );
+  const isGroup = await isGroupThread(ctx, input.conversationId, participantCount);
 
   // GATED SEPARATELY, as a message is: being added by somebody you have not
   // accepted is still a stranger's door, and the push must not carry their
@@ -2300,7 +2573,7 @@ export async function notifyParticipantsAdded(
         display_name: display(actor),
         conversation_id: input.conversationId,
         participant_count: participantCount,
-        is_group: participantCount > 2,
+        is_group: isGroup,
         excerpt: "",
         added: true,
         gated,

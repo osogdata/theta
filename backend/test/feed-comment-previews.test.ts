@@ -92,6 +92,40 @@ async function comment(
 }
 
 describe("commentPreviewsFor", () => {
+  /**
+   * OSO-1676: the walk reads the thread's shape only and a second query
+   * hydrates the rows the card keeps. Every kept row must come back whole —
+   * the selection tests below compare ids and would pass on empty bodies.
+   */
+  it("hydrates every kept row's body, author and edit stamp", async () => {
+    const post = await createPost({ groupId: group.id, authorId: author.id, bodyRaw: "p" });
+    const ids: number[] = [];
+    for (let i = 1; i <= 12; i++) {
+      ids.push(await comment(post, `hydrated ${i}`, `2026-03-${String(i).padStart(2, "0")}T10:00:00Z`));
+    }
+    const reply = await comment(post, "hydrated reply", "2026-03-20T10:00:00Z", ids[11]);
+    await admin`UPDATE posts SET edited_at = '2026-03-21T10:00:00Z', dismissed_link_preview_url = 'https://example.test/x'
+                WHERE id = ${reply}`;
+    const [{ name } = { name: null }] = await admin<{ name: string | null }[]>`
+      SELECT name FROM users WHERE id = ${author.id}`;
+
+    const { previews } = await withData(viewer, (ctx) =>
+      contentRepo.commentPreviewsFor(ctx, [post], 10),
+    );
+    const rows = previews.get(post) ?? [];
+    expect(rows).toHaveLength(10);
+    for (const row of rows) {
+      const n = row.id === reply ? "reply" : String(ids.indexOf(row.id) + 1);
+      expect(row.bodyHtml).toBe(`<p>hydrated ${n}</p>`);
+      expect(row.authorName).toBe(name);
+      expect(row.authorIsBot).toBe(false);
+    }
+    const r = rows.find((c) => c.id === reply)!;
+    expect(r.editedAt?.toISOString()).toBe("2026-03-21T10:00:00.000Z");
+    expect(r.dismissedLinkPreviewUrl).toBe("https://example.test/x");
+    expect(r.parentId).toBe(ids[11]);
+  });
+
   it("returns every comment when the thread is under the limit, oldest first", async () => {
     const post = await createPost({ groupId: group.id, authorId: author.id, bodyRaw: "p" });
     const c1 = await comment(post, "one", "2026-01-01T10:00:00Z");

@@ -39,7 +39,6 @@ export default defineMessages({
     share: "Del begivenhed",
     editEvent: "Redigér begivenhed",
     editDetails: "Redigér beskrivelse",
-    editGroups: "Redigér grupper",
     deleting: "Sletter...",
     deleteTitle: "Slet begivenhed?",
     delete: "Slet",
@@ -96,7 +95,6 @@ export default defineMessages({
     share: "Share event",
     editEvent: "Edit event",
     editDetails: "Edit description",
-    editGroups: "Edit groups",
     deleting: "Deleting…",
     deleteTitle: "Delete event?",
     delete: "Delete",
@@ -121,7 +119,7 @@ export default defineMessages({
     loadingDiscussion: "Oqallinneq aaneqarpoq...",
     title: "Pisussat",
     heading: "Pisussat misissukkit",
-    intro: "Pisussat eqimattatinni aammalu pisussat tamanut ammasut Theta tamakkerlugu.",
+    intro: "Eqimattani peqataaffigisanni pisussat aamma Theta tamakkerlugu pisussat tamanut ammasut.",
     listView: "Allattorsiffiittut",
     calendarView: "Ullorsiutiniittut",
     viewAs: "Takutitsineq",
@@ -150,7 +148,6 @@ export default defineMessages({
     membersOnlyLink: "Eqimattani ilaasortat kisimik linki ammarsinnaavaat.",
     editEvent: "Pisussaq aaqqissoruk",
     editDetails: "Nassuiaat aaqqissoruk",
-    editGroups: "Eqimattat aaqqissukkit",
     deleting: "Peerneqarpoq...",
     deleteTitle: "Pisussaq peerniarpiuk?",
     delete: "Peeruk",
@@ -169,9 +166,4 @@ export default defineMessages({
 
     discussionTitle: (event) => `Oqallinneq — ${event}`,
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "alsoAskToJoinGroup", "alsoJoinGroup", "attendeesForParticipants", "deleteTitle",
-    "discussionTitle", "editDetails", "editEvent", "editGroups", "groups", "intro",
-  ],
 });

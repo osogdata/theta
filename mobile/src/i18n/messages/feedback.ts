@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { defineMessages } from "../core";
 
 /**
@@ -24,6 +25,10 @@ export default defineMessages({
     noMicBody: "Du kan give adgang under Indstillinger.",
     addImage: "Tilføj billede",
     sendClientInfo: (info: string) => `Send teknisk info med: ${info}`,
+    // The web's `help` line (cFeedback.ts): the FAQ, the guide and the support mail. Nodes arrive keyed.
+    help: (faq: ReactNode, guide: ReactNode, mail: ReactNode): ReactNode[] => ["Har du et spørgsmål? Se ", faq, " og ", guide, ", eller skriv til ", mail, "."],
+    faqLink: "ofte stillede spørgsmål",
+    guideLink: "brugervejledningen",
     sendFeedback: "Send feedback",
     sending: "Sender…",
     uploading: "Uploader…",
@@ -35,9 +40,9 @@ export default defineMessages({
     discardTitle: "Kassér feedback?",
     discardBody: "Din feedback er ikke sendt endnu. Hvis du lukker nu, mister du den.",
     discard: "Kassér",
-    // The once-only introduction to the feed's bulb (src/ui/FeedbackBulb.tsx).
-    introTitle: "Giv feedback her",
-    introBody: "Tryk på pæren for at fortælle os, hvad der virker, og hvad der driller. Den står her på forsiden, som du altid kommer til ved at trykke på Theta-logoet nederst.",
+    // The once-only introduction to the feed's bulb (src/ui/FeedbackBulb.tsx): Theta is in beta, and this is where to say so.
+    introTitle: "Theta er i beta",
+    introBody: "Du kan støde på fejl hist og her. Vi retter dem løbende, så sig gerne til her, når noget driller.",
     introOk: "Forstået",
   },
   en: {
@@ -57,6 +62,9 @@ export default defineMessages({
     noMicBody: "You can allow access in Settings.",
     addImage: "Add image",
     sendClientInfo: (info) => `Send technical info along: ${info}`,
+    help: (faq, guide, mail) => ["Got a question? See the ", faq, " and the ", guide, ", or write to ", mail, "."],
+    faqLink: "FAQ",
+    guideLink: "user guide",
     sendFeedback: "Send feedback",
     sending: "Sending…",
     uploading: "Uploading…",
@@ -68,13 +76,13 @@ export default defineMessages({
     discardTitle: "Discard feedback?",
     discardBody: "Your feedback hasn't been sent yet. If you close now, you'll lose it.",
     discard: "Discard",
-    introTitle: "Give feedback here",
-    introBody: "Tap the bulb to tell us what works and what bugs you. It lives here on the front page, which you can always reach by tapping the Theta logo at the bottom.",
+    introTitle: "Theta is in beta",
+    introBody: "You may run into bugs here and there. We fix them as we go, so do tell us here when something isn't working.",
     introOk: "Got it",
   },
   kl: {
     giveFeedback: "Utertitsiffiginninneq",
-    underDevelopment: "Theta suli ineriartortinneqarpoq: isumat pingaaruteqarpoq",
+    underDevelopment: "Theta suli ineriartortinneqarpoq: isummat pingaaruteqarpoq",
     placeholder: "Theta maannamut qanoq isumaqarfigaajuk?",
     modeText: "Allagaq",
     modeVoice: "Nipi",
@@ -89,6 +97,9 @@ export default defineMessages({
     noMicBody: "Inissiiffinni akuersissuteqarsinnaavutit.",
     addImage: "Assimik ilanngussigit",
     sendClientInfo: (info) => `Paasissutissat teknikkimut tunngasut ilanngullugit nassiukkit: ${info}`,
+    help: (faq, guide, mail) => ["Har du et spørgsmål? Se ", faq, " og ", guide, ", eller skriv til ", mail, "."],
+    faqLink: "ofte stillede spørgsmål",
+    guideLink: "brugervejledningen",
     sendFeedback: "Utertitsineq nassiuguk",
     sending: "Nassiunneqarpoq…",
     uploading: "Ilineqarpoq…",
@@ -100,13 +111,13 @@ export default defineMessages({
     discardTitle: "Utertitsineq iginiarpiuk?",
     discardBody: "Utertitsinerit suli nassiunneqanngilaq. Maanna matukkukku, annaassavat.",
     discard: "Igiguk",
-    // Not yet translated (review: OSO-1031) — English until it is.
-    introTitle: "Maani utertitsigit",
-    introBody: "Suut ingerlalluarnersut suullu ajornakusoornersut uatsinnut oqaluttuarniarlugu qulleq tooruk. Maani saqqaaniippoq, tassungalu Theta-p logoa ataaniittoq toorlugu tamatigut tikissinnaavutit.",
+    // Unreviewed Greenlandic drafts (round 4): Greenlandic readers see the Danish (`klPending` below) until reviewed.
+    introTitle: "Theta suli misilinneqarpoq (beta)",
+    introBody: "Kukkunernik naammattuuisinnaavutit. Ingerlaavartumik aaqqittarpavut, taamaattumik iluatsinngitsoqarpat maani oqaluttuutilaartigut.",
     introOk: "Paasivara",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "introBody", "introOk", "introTitle", "modeLabel", "underDevelopment",
+    "introBody", "introTitle", "help", "faqLink", "guideLink",
   ],
 });

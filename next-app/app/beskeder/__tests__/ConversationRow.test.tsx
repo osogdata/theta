@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import type { Conversation } from "@/lib/api/messages";
@@ -11,11 +12,14 @@ const markRead = vi.fn();
 const markUnread = vi.fn();
 const mute = vi.fn();
 const leave = vi.fn();
+const leaveAsync = vi.fn(() => Promise.resolve());
+const leaveChat = vi.fn(() => Promise.resolve(true));
 vi.mock("@/lib/hooks/useConversation", () => ({
   useMarkConversationRead: () => ({ mutate: markRead }),
   useMarkConversationUnread: () => ({ mutate: markUnread }),
   useMuteConversation: () => ({ mutate: mute }),
-  useLeaveConversation: () => ({ mutate: leave, isPending: false }),
+  useLeaveConversation: () => ({ mutate: leave, mutateAsync: leaveAsync, isPending: false }),
+  useLeaveGroupChat: () => ({ leave: leaveChat, isPending: false }),
 }));
 vi.mock("@/components/TimeAgo", () => ({ TimeAgo: () => null }));
 vi.mock("@/components/AvatarStack", () => ({ AvatarStack: () => null }));
@@ -59,6 +63,8 @@ describe("ConversationRow read state and its ⋯ (OSO-1640)", () => {
     markUnread.mockClear();
     mute.mockClear();
     leave.mockClear();
+    leaveAsync.mockClear();
+    leaveChat.mockClear();
   });
 
   it("unread: the dot, a bold preview, and Markér som læst in the ⋯ beside the link", () => {
@@ -80,6 +86,13 @@ describe("ConversationRow read state and its ⋯ (OSO-1640)", () => {
     openMenu();
     fireEvent.click(screen.getByRole("menuitem", { name: "Markér som ulæst" }));
     expect(markUnread).toHaveBeenCalled();
+  });
+
+  it("tells a screen reader which conversation is open, not only by its fill", () => {
+    const { rerender } = render(<ConversationRow conversation={conversation()} selected />);
+    expect(screen.getByRole("link")).toHaveAttribute("aria-current", "page");
+    rerender(<ConversationRow conversation={conversation()} />);
+    expect(screen.getByRole("link")).not.toHaveAttribute("aria-current");
   });
 
   it("an attachment-only last message shows its icon and kind, not an empty line (OSO-708)", () => {
@@ -189,6 +202,28 @@ describe("ConversationRow read state and its ⋯ (OSO-1640)", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Forlad" }));
     expect(leave).toHaveBeenCalled();
   });
+
+  it("Forlad chatten leaves a group's own chat without asking, closes the menu, and focus goes on to the next row's ⋯", () => {
+    const groupChat = conversation({
+      isGroup: true,
+      name: "Niels",
+      group: { id: 5, slug: "5", name: "Alfa" } as Conversation["group"],
+    });
+    render(
+      <div data-conversation-list tabIndex={-1}>
+        <ConversationRow conversation={groupChat} />
+        <ConversationRow conversation={conversation({ id: 2 as Conversation["id"], name: "Bente", isGroup: true })} />
+      </div>,
+    );
+    openMenu();
+    expect(screen.queryByRole("menuitem", { name: "Forlad samtalen" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Forlad chatten" }));
+    expect(leaveChat).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // Closed at once, not left open over the next row while the leave is on its way.
+    expect(screen.queryByRole("menuitem", { name: "Forlad chatten" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Handlinger for samtalen: Bente" }));
+  });
 });
 
 describe("ConversationRow preview sender (OSO-1059)", () => {
@@ -206,6 +241,27 @@ describe("ConversationRow preview sender (OSO-1059)", () => {
     expect(screen.getByText("Mette Frederiksen kom tilbage til samtalen")).toBeDefined();
   });
 
+  // OSO-1713: who came in by the invitation link; a removal has no name on the row and stays generic.
+  it("says who joined through the invitation link, and keeps a removal generic", () => {
+    const { unmount } = render(
+      <ConversationRow conversation={conversation({ isGroup: true, lastMessage: last({ excerpt: "", actionCode: "joined_via_link" }) })} />,
+    );
+    expect(screen.getByText("Mette Frederiksen kom med via invitationslinket")).toBeDefined();
+    unmount();
+    render(<ConversationRow conversation={conversation({ isGroup: true, lastMessage: last({ excerpt: "", actionCode: "participant_removed" }) })} />);
+    expect(screen.getByText("Mette Frederiksen opdaterede samtalen")).toBeDefined();
+  });
+
+  it("a missed call without the calls experiment is the thread's generic line, not a return", () => {
+    // `call_missed` asks the calls experiment (OSO-1656), which reads /me: off here.
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ConversationRow conversation={conversation({ lastMessage: last({ excerpt: "", actionCode: "call_missed" }) })} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("Mette Frederiksen opdaterede samtalen")).toBeDefined();
+  });
+
   it("a group names the sender by first name", () => {
     render(<ConversationRow conversation={conversation({ isGroup: true, lastMessage: last({}) })} />);
     expect(screen.getByText("Mette: Hej alle")).toBeDefined();
@@ -214,6 +270,29 @@ describe("ConversationRow preview sender (OSO-1059)", () => {
   it("a group says Du for your own message", () => {
     render(<ConversationRow conversation={conversation({ isGroup: true, lastMessage: last({ isMine: true }) })} />);
     expect(screen.getByText("Du: Hej alle")).toBeDefined();
+  });
+
+  /** drizzle/0214: a reaction newer than the last message is the line, named in a 1:1 too. */
+  it("a reaction reads Mette: ❤️ → the message it is on", () => {
+    const reaction = (over: Partial<NonNullable<Conversation["lastReaction"]>>) =>
+      ({
+        emoji: "❤️",
+        isMine: false,
+        author: { id: 9, name: "Mette Roer" },
+        excerpt: "Eye of Sauron",
+        attachmentKind: null,
+        ...over,
+      }) as NonNullable<Conversation["lastReaction"]>;
+    const { unmount } = render(
+      <ConversationRow conversation={conversation({ lastMessage: last({ isMine: true }), lastReaction: reaction({}) })} />,
+    );
+    expect(screen.getByText("Mette: ❤️ → Eye of Sauron")).toBeDefined();
+    unmount();
+    const mine = render(<ConversationRow conversation={conversation({ lastMessage: last({}), lastReaction: reaction({ isMine: true }) })} />);
+    expect(screen.getByText("Du: ❤️ → Eye of Sauron")).toBeDefined();
+    mine.unmount();
+    render(<ConversationRow conversation={conversation({ lastMessage: last({}), lastReaction: reaction({ excerpt: "" }) })} />);
+    expect(screen.getByText("Mette: ❤️")).toBeDefined();
   });
 
   it("a 1:1 shows only the text", () => {

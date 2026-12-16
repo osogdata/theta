@@ -564,6 +564,49 @@ describe("the database is configured the way the design assumes", () => {
   });
 
   /**
+   * OSO-1676: `posts_all` (and through it `reactions_all`) now trusts two set
+   * functions (drizzle/0167). Replacing either one's body is the same as
+   * rewriting those policies, so the unprivileged role must not be able to,
+   * and each must pin its own `search_path` — a SECURITY DEFINER function
+   * that resolves names through the caller's path runs whatever the caller
+   * put first on it.
+   */
+  it("cannot replace the viewer-set functions the posts policy trusts", async () => {
+    const appSql = postgres(process.env.DATABASE_URL!, { max: 1, prepare: false });
+    try {
+      for (const fn of ["app_viewer_content_group_ids", "app_viewer_member_event_ids"]) {
+        await expect(
+          appSql.unsafe(`ALTER FUNCTION ${fn}() OWNER TO theta_app`),
+        ).rejects.toThrow();
+        await expect(
+          appSql.unsafe(
+            `CREATE OR REPLACE FUNCTION ${fn}() RETURNS SETOF bigint LANGUAGE sql AS $$ SELECT id FROM groups $$`,
+          ),
+        ).rejects.toThrow();
+        await expect(appSql.unsafe(`DROP FUNCTION ${fn}()`)).rejects.toThrow();
+      }
+      await expect(
+        appSql`ALTER POLICY posts_all ON posts USING (true)`,
+      ).rejects.toThrow();
+      await expect(
+        appSql`ALTER POLICY reactions_all ON reactions USING (true)`,
+      ).rejects.toThrow();
+    } finally {
+      await appSql.end();
+    }
+
+    const fns = await admin<{ proname: string; prosecdef: boolean; proconfig: string[] | null }[]>`
+      SELECT proname, prosecdef, proconfig FROM pg_proc
+       WHERE proname IN ('app_viewer_content_group_ids', 'app_viewer_member_event_ids')
+       ORDER BY proname`;
+    expect(fns.map((f) => f.proname)).toEqual(["app_viewer_content_group_ids", "app_viewer_member_event_ids"]);
+    for (const f of fns) {
+      expect(f.prosecdef, `${f.proname} is SECURITY DEFINER`).toBe(true);
+      expect(f.proconfig ?? [], `${f.proname} pins search_path`).toContain("search_path=public, pg_temp");
+    }
+  });
+
+  /**
    * `set_config` is not privileged, so a viewer id arriving from anywhere but
    * the session is the one way to forge identity. The only writer is
    * `withViewer`, and it takes a `ViewerId` — but prove the GUC cannot be

@@ -154,8 +154,9 @@ export const notificationPreferences = pgTable(
     inAppInvites: boolean().notNull().default(true),
 
     /**
-     * A new member's email is the digest and direct messages; the rest start
-     * off (drizzle/0079, OSO-925). Members who existed then kept theirs.
+     * A new member's email is direct messages; the rest start off
+     * (drizzle/0079, OSO-925; the digest too since drizzle/0191). Members who
+     * existed at 0079 kept theirs.
      */
     emailActivity: boolean().notNull().default(false),
     /**
@@ -172,8 +173,22 @@ export const notificationPreferences = pgTable(
     /** Off by default, for the reason spelled out on `pushPosts` above. */
     emailPosts: boolean().notNull().default(false),
     emailInvites: boolean().notNull().default(false),
+    /**
+     * "Nyheder om Theta på e-mail" — new versions and changes to the project,
+     * not a notification about anything in it (drizzle/0170). A timestamp, not
+     * a boolean, because it is consent: NULL is off, and the time is when the
+     * member ticked it. Off by default; the wire calls it `emailNews`.
+     */
+    newsEmailOptInAt: ts(),
+    /**
+     * "Nyheder fra Theta" on push, and the bell row that pairs with it
+     * (OSO-2326, drizzle/0209). THREE states: NULL is "not asked yet", which
+     * counts as no; the first Nyt card a member sees asks. Never mailed.
+     */
+    pushThetaNews: boolean(),
 
-    dailyDigest: boolean().notNull().default(true),
+    /** Opt-in since drizzle/0191: off by default, and switched off for every member then. */
+    dailyDigest: boolean().notNull().default(false),
     digestHour: smallint().notNull().default(8),
     lastDigestAt: ts(),
 
@@ -208,6 +223,10 @@ export const notificationPreferences = pgTable(
     index("notification_preferences_digest_idx")
       .on(t.digestHour)
       .where(sql`${t.dailyDigest}`),
+    // OSO-2326: the Nyt publisher's audience, the yeses only.
+    index("notification_preferences_push_theta_news_idx")
+      .on(t.userId)
+      .where(sql`${t.pushThetaNews}`),
   ],
 );
 

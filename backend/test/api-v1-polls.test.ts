@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import postgres from "postgres";
 import { buildServer } from "../src/server.ts";
 import {
   admin,
@@ -953,5 +954,100 @@ describe("who may see the counts", () => {
     const card = pollOn(await get(`/api/v1/posts/${postId}`, member), open.id);
     expect(card).toEqual(voted.json().data);
     expect(card.voterCount).toBeNull();
+  });
+});
+
+/**
+ * OSO-1668. The group feed's token is a per-group version counter, bumped by
+ * triggers on writes — and a poll crossing `close_at` writes nothing. The
+ * counter's row carries the group's deadlines (`poll_closes`) so the token
+ * moves the moment one passes; without it a polling feed would keep drawing
+ * an open ballot that the post page already reports as closed.
+ */
+describe("the group feed's token and a poll that closes by the clock", () => {
+  const feedState = async () => {
+    const res = await get(`/api/v1/groups/${publicG.slug}/posts`, member);
+    expect(res.statusCode).toBe(200);
+    return res.json().meta.state as string;
+  };
+
+  it("moves when the deadline passes, with nothing written", async () => {
+    const poll = await seedPoll({ postId: otherPostId, name: "Lukker straks", options: ["Ja", "Nej"] });
+    await admin`UPDATE polls SET close_at = now() + interval '1500 milliseconds' WHERE id = ${poll.id}`;
+
+    const before = await feedState();
+    // Unchanged while the poll is open: the conditional read still holds.
+    const again = await get(
+      `/api/v1/groups/${publicG.slug}/posts?ifChanged=${encodeURIComponent(before)}`,
+      member,
+    );
+    expect(again.json().meta.unchanged).toBe(true);
+
+    await new Promise((r) => setTimeout(r, 1700));
+    const [before1] = await admin<{ writes: string }[]>`
+      SELECT version::text AS writes FROM group_feed_versions WHERE group_id = ${publicG.id}`;
+    const after = await feedState();
+    expect(after).not.toBe(before);
+    // …and not because something was written in the meantime.
+    const [after1] = await admin<{ writes: string }[]>`
+      SELECT version::text AS writes FROM group_feed_versions WHERE group_id = ${publicG.id}`;
+    expect(after1!.writes).toBe(before1!.writes);
+  });
+
+  /**
+   * Two transactions adding timed polls to one group at once. T1 runs its
+   * trigger early and holds the counter row; T2's commit-time trigger queues
+   * behind it. A refresh that read the polls from a snapshot taken BEFORE that
+   * wait would write T2's deadline without T1's. (This exact interleaving did
+   * not lose the deadline even with the earlier single-statement refresh —
+   * review reproduced it by hand — so this pins the outcome rather than
+   * proving the fix; the fix is that 0166 takes the lock before it reads.)
+   */
+  it("keeps both deadlines when two timed polls land in one group at once", async () => {
+    const url = process.env.DATABASE_ADMIN_URL!;
+    const c1 = postgres(url, { max: 1, prepare: false });
+    const c2 = postgres(url, { max: 1, prepare: false });
+    try {
+      const a = await seedPoll({ postId: otherPostId, name: "Samtidig A", options: ["Ja"] });
+      const b = await seedPoll({ postId: postId, name: "Samtidig B", options: ["Ja"] });
+      // From NO counter row, as for a group's first write after the migration:
+      // both transactions then race to insert it.
+      await admin`DELETE FROM group_feed_versions WHERE group_id = ${publicG.id}`;
+      const t1 = c1.reserve();
+      const r1 = await t1;
+      await r1`BEGIN`;
+      await r1`SET CONSTRAINTS ALL IMMEDIATE`;
+      await r1`UPDATE polls SET close_at = now() + interval '1 day' WHERE id = ${a.id}`;
+      // T2 commits; its deferred trigger blocks on the row T1 now holds.
+      const t2 = c2.begin(async (tx) => {
+        await tx`UPDATE polls SET close_at = now() + interval '2 days' WHERE id = ${b.id}`;
+      });
+      await new Promise((r) => setTimeout(r, 300));
+      await r1`COMMIT`;
+      r1.release();
+      await t2;
+
+      const [row] = await admin<{ closes: string[] }[]>`
+        SELECT poll_closes::text[] AS closes FROM group_feed_versions WHERE group_id = ${publicG.id}`;
+      const [exp] = await admin<{ expected: string[] }[]>`
+        SELECT array_agg(pl.close_at ORDER BY pl.close_at)::text[] AS expected
+          FROM polls pl JOIN posts pp ON pp.id = pl.post_id
+         WHERE pp.group_id = ${publicG.id} AND pp.deleted_at IS NULL
+           AND pl.close_at IS NOT NULL`;
+      expect(row!.closes).toEqual(exp!.expected);
+    } finally {
+      await c1.end();
+      await c2.end();
+    }
+  });
+
+  it("moves for another member's vote", async () => {
+    const poll = await seedPoll({ postId: otherPostId, name: "Stem her", options: ["Ja", "Nej"] });
+    const before = await feedState();
+    await admin`
+      INSERT INTO poll_votes (poll_id, poll_option_id, user_id)
+      SELECT ${poll.id}, o.id, ${author.id} FROM poll_options o
+       WHERE o.poll_id = ${poll.id} AND o.digest = ${poll.digests[0]!}`;
+    expect(await feedState()).not.toBe(before);
   });
 });

@@ -247,7 +247,7 @@ function SwitchCard({
           onChange={onChange}
           aria-labelledby={`${id}-label`}
           aria-describedby={forcedNote ? `${id}-intro ${id}-note` : `${id}-intro`}
-          // A 44px target round the 24px track (AGENTS.md, Accessibility).
+          // A 44px target round the 24px track (CONVENTIONS.md, Accessibility).
           className="mt-1 after:absolute after:-inset-y-2.5 after:inset-x-0 after:content-['']"
         />
       </div>

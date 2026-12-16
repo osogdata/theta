@@ -19,6 +19,8 @@ for (const f of [
   "mobile/src/i18n/messages/common.ts",
   "mobile/src/i18n/messages/dm.ts",
   "mobile/src/i18n/messages/time.ts",
+  "mobile/src/i18n/messages/calls.ts",
+  "mobile/src/experiments/calls/callItemText.ts",
   "next-app/lib/emoji/categories.ts",
   "next-app/lib/joinList.ts",
 ]) {
@@ -29,7 +31,7 @@ for (const f of [
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, js);
 }
-const { timeAgo, buildRows, myReactions, isOwn, isMuted, unmuteLabel } = require(path.join(out, "mobile/src/dm/format.js"));
+const { timeAgo, buildRows, myReactions, isOwn, isMuted, unmuteLabel, messageText } = require(path.join(out, "mobile/src/dm/format.js"));
 
 const DAY = 86_400_000;
 // Noon local, so the day of the month is the same in any zone this runs in.
@@ -76,5 +78,20 @@ assert.strictEqual(isMuted({ muted: false }, now), false);
 assert.strictEqual(unmuteLabel({ mutedUntil: new Date(2026, 5, 11, 14, 30).toISOString() }, "da", new Date(now)), "Slå lyd til (slået fra til 14.30)");
 assert.strictEqual(unmuteLabel({ mutedUntil: new Date(2026, 5, 12, 9, 5).toISOString() }, "da", new Date(now)), "Slå lyd til (slået fra til fredag 09.05)");
 assert.strictEqual(unmuteLabel({ mutedUntil: null }, "da", new Date(now)), "Slå lyd til");
+
+// A MESSAGE STARTING WITH A NUMBER (OSO-1678): "3. december kl 10" is markdown's list starting at 3. The text keeps its
+// markers. The HTML is the server's renderMarkdown output, source newlines and all.
+const text = (bodyHtml) => messageText({ bodyHtml, bodyMarkdown: null });
+assert.strictEqual(text('<ol start="3">\n<li>december kl 10</li>\n</ol>'), "3. december kl 10");
+// Tight ("1. a\n2. b"), loose ("1. a\n\n2. b") and nested ("1. a\n   - b\n2. c"); a marker never sits alone on its line.
+assert.strictEqual(text("<ol>\n<li>Hej</li>\n<li>Farvel</li>\n</ol>"), "1. Hej\n2. Farvel");
+assert.strictEqual(text("<ol>\n<li>\n<p>a</p>\n</li>\n<li>\n<p>b</p>\n</li>\n</ol>"), "1. a\n\n2. b");
+assert.strictEqual(text("<ul>\n<li>\n<p>x</p>\n</li>\n<li>\n<p>y</p>\n</li>\n</ul>"), "• x\n\n• y");
+assert.strictEqual(text("<ul>\n<li>3 stk</li>\n</ul>"), "• 3 stk");
+assert.strictEqual(text("<ol>\n<li>a\n<ul>\n<li>b</li>\n</ul>\n</li>\n<li>c</li>\n</ol>"), "1. a\n\n• b\n\n2. c");
+assert.strictEqual(text("<p>3 personer kommer</p>"), "3 personer kommer");
+// One line break is one line ("Hej\nVerden"), two paragraphs a blank line between.
+assert.strictEqual(text("<p>Hej<br />\nVerden</p>"), "Hej\nVerden");
+assert.strictEqual(text("<p>Hej</p>\n<p>Verden</p>"), "Hej\n\nVerden");
 
 console.log("check-time: ok");

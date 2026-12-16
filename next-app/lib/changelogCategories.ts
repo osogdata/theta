@@ -57,3 +57,15 @@ export function tallySentence(counts: CategoryCounts): string {
   );
   return joinList(parts, "og");
 }
+
+/**
+ * THE CHANGELOG'S PAGE (OSO-1684). It was the middle of `/om` until /om became
+ * the page about Theta; the feed's card links each of its days here
+ * (`/om/nyheder/changelog#{date}`), and a client may hold the path, so it
+ * lives here. It moved under the blog in OSO-2326, which forwards an old
+ * `/om/nyheder#{date}` link on.
+ */
+export const CHANGELOG_PATH = "/om/nyheder/changelog";
+
+/** "Nyheder fra Theta", the team's blog (OSO-2326), and the changelog's parent. */
+export const THETA_NEWS_PATH = "/om/nyheder";

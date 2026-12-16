@@ -6,6 +6,7 @@ import { stackLabel } from "../../../next-app/lib/altText";
 import { mediaUrl } from "../ui/Avatar";
 import { GifImage, GifPauseButton, isGif, useGifPause } from "../ui/Gif";
 import type { Theme } from "../ui/theme";
+import { KeepColours } from "../ui/KeepColours";
 import { Text } from "../ui/Text";
 import { Ionicons } from "../ui/icons";
 import { useT } from "../i18n";
@@ -57,30 +58,34 @@ export function MediaStack({ items, t, onOpen, tap }: { items: Attachment[]; t: 
         .map((a, i) => (
           <View key={a.id} style={[styles.card, styles.behind, { borderColor: t.bg, backgroundColor: t.surface, transform: [...FAN[i]] }]}>
             {/* A GIF behind the front card stands still: only its edge shows until the stack is opened (WCAG 2.2.2). */}
-            <Still a={a} fit="cover" paused={a.kind !== "video" && isGif(a) ? true : undefined} />
+            <KeepColours>
+              <Still a={a} fit="cover" paused={a.kind !== "video" && isGif(a) ? true : undefined} />
+            </KeepColours>
           </View>
         ))
         .reverse()}
       {/* `contain`: the box is the picture's own shape, so nothing is cut, and one of unknown size is shown whole. */}
       <View style={[styles.card, { backgroundColor: t.surface }]}>
-        <Still a={front} fit="contain" paused={gif ? paused : undefined} />
-        {front.kind === "video" && (
-          <>
-            <View style={styles.play}>
-              <Ionicons name="play" size={26} color="#fff" style={{ marginLeft: 3 }} />
+        <KeepColours>
+          <Still a={front} fit="contain" paused={gif ? paused : undefined} />
+          {front.kind === "video" && (
+            <>
+              <View style={styles.play}>
+                <Ionicons name="play" size={26} color="#fff" style={{ marginLeft: 3 }} />
+              </View>
+              <DurationBadge seconds={front.durationSeconds} />
+            </>
+          )}
+          {behind.length > 0 && (
+            <View style={styles.count} pointerEvents="none">
+              <Ionicons name="copy-outline" size={12} color="#fff" />
+              <Text style={styles.countText}>
+                {items.length}
+              </Text>
             </View>
-            <DurationBadge seconds={front.durationSeconds} />
-          </>
-        )}
+          )}
+        </KeepColours>
       </View>
-      {behind.length > 0 && (
-        <View style={styles.count} pointerEvents="none">
-          <Ionicons name="copy-outline" size={12} color="#fff" />
-          <Text style={styles.countText} maxFontSizeMultiplier={1.2}>
-            {items.length}
-          </Text>
-        </View>
-      )}
     </Pressable>
   );
   // A GIF in front gets its own pause button, beside the stack's press, not in it (WCAG 2.2.2).
@@ -113,7 +118,7 @@ function Still({ a, fit, paused }: { a: Attachment; fit: "cover" | "contain"; /*
     contentFit: fit,
     transition: local ? 0 : 120,
   };
-  return paused === undefined ? <Image {...props} /> : <GifImage paused={paused} {...props} />;
+  return paused === undefined ? <Image accessibilityIgnoresInvertColors {...props} /> : <GifImage paused={paused} {...props} />;
 }
 
 const styles = StyleSheet.create({
@@ -132,10 +137,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  // Padding round the number, never a set height: it grows with the phone's
+  // text size (WCAG 1.4.4), and wraps inside the picture rather than off it.
   count: {
     position: "absolute",
     right: 8,
     bottom: 8,
+    maxWidth: "80%",
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
@@ -144,5 +152,5 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: "rgba(0,0,0,0.6)",
   },
-  countText: { color: "#fff", fontSize: 12, fontWeight: "600" },
+  countText: { color: "#fff", fontSize: 12, fontWeight: "600", flexShrink: 1 },
 });

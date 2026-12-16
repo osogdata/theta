@@ -1,13 +1,16 @@
-import type {
-  ConversationV1View,
-  MessageAttachmentRow,
-  MessageV1Row,
-  ReactionTotal,
-  ReportRow,
-  UserRef,
+import type { CallRow } from "../../data/calls.ts";
+import {
+  NEWS_SYSTEM_CODES,
+  type ConversationV1View,
+  type MessageAttachmentRow,
+  type MessageV1Row,
+  type ReactionTotal,
+  type ReportRow,
+  type UserRef,
 } from "../../data/dms.ts";
 import { serializeAttachment } from "../content/serialize.ts";
 import { relocateEmojiBlocks, relocateEmojiHtml, relocateEmojiUrl } from "../media/relocate.ts";
+import { ownImagesBlocks, ownImagesHtml } from "../../lib/own-images.ts";
 import { BODY_FORMAT } from "../../schemas/body-blocks.ts";
 import type { Block } from "../../lib/body-blocks.ts";
 import { renderBody } from "../../lib/markdown.ts";
@@ -31,7 +34,6 @@ import type {
 } from "../../schemas/dms.ts";
 import {
   conversationCapabilities,
-  isGroupConversation,
   type ConversationViewer,
 } from "./capabilities.ts";
 
@@ -66,7 +68,7 @@ import {
  *
  * `<img>` goes first so an image-only message summarises as `""` rather than
  * as its alt text. The clients draw that case themselves: the REPLY PREVIEW a
- * chip (`MessageQuote.tsx`, `"📷 Billede"`), the INBOX ROW an icon and the
+ * kind (`MessageQuote.tsx`, `"🎵 Lyd"` from `replyTo.attachmentKind`), the INBOX ROW an icon and the
  * kind's name from `lastMessage.attachmentKind` (OSO-708).
  *
  * THREE CALLERS, and they are not equally forgiving:
@@ -133,6 +135,7 @@ export function viewerOf(
   return {
     viewerId,
     seatState: view.viewer.state,
+    preview: view.viewer.preview,
     participantCount: view.participantCount,
     // `can.rename` reads this: a thread that HAS a name stays renameable even
     // after it shrinks below the group threshold — see the capability.
@@ -140,22 +143,28 @@ export function viewerOf(
     isGroupChat: view.groupId != null,
     suspendedInGroup: view.viewer.suspendedUntil != null,
     isSelfConversation: isSelfConversation(view, viewerId),
+    isGroup: view.isGroup,
+    strangersRevoked: view.viewer.strangersRevoked,
+    callsEnabledForViewer: view.viewer.callsEnabled,
+    callableOthers: view.callableOthers,
   };
 }
 
 /**
- * A NOTE-TO-SELF CONVERSATION: no group's chat, and every seat it has ever
- * had — the left ones too — is the viewer's own. Counting `formerSeats` is what
+ * A NOTE-TO-SELF CONVERSATION: no group's chat, not a group conversation (one
+ * started for its invite link holds only its creator at first, OSO-1713), and
+ * every seat it has ever had — the left ones too — is the viewer's own. Counting `formerSeats` is what
  * keeps a 1:1 whose other half walked out from being called one: that thread
  * is still WITH the person who left (`titleUsers`). `dmsRepo`'s
  * `findSelfConversationId` draws the same line in SQL.
  */
 export function isSelfConversation(
-  view: Pick<ConversationV1View, "seats" | "formerSeats" | "deletedSeatCount" | "groupId">,
+  view: Pick<ConversationV1View, "seats" | "formerSeats" | "deletedSeatCount" | "groupId" | "isGroup">,
   viewerId: number,
 ): boolean {
   return (
     view.groupId == null &&
+    !view.isGroup &&
     view.formerSeats.length === 0 &&
     view.deletedSeatCount === 0 &&
     view.seats.length === 1 &&
@@ -227,7 +236,7 @@ function titleUsers(
  * inbox row show the same face.
  */
 export function conversationAvatar(
-  view: Pick<ConversationV1View, "seats" | "formerSeats" | "participantCount"> &
+  view: Pick<ConversationV1View, "seats" | "formerSeats" | "isGroup"> &
     Partial<Pick<ConversationV1View, "group" | "deletedSeatCount">>,
   viewerId: number,
 ): { small: string; medium: string; large: string } {
@@ -250,7 +259,7 @@ export function conversationAvatar(
     name: displayName(u),
     avatarUploadId: u.avatarUploadId,
   }));
-  if (isGroupConversation(view.participantCount) && first && second) {
+  if (view.isGroup && first && second) {
     return groupAvatarObject(first, second);
   }
   return avatarObject(first ?? { name: "", avatarUploadId: null });
@@ -273,7 +282,7 @@ export function serializeConversation(
     // follows a rename of it: it has no name of its own (`can.rename` is off).
     name: view.name ?? view.group?.name ?? null,
     avatar: conversationAvatar(view, viewerId),
-    isGroup: isGroupConversation(view.participantCount) || view.groupId != null,
+    isGroup: view.isGroup || view.groupId != null,
     isSelfConversation: isSelfConversation(view, viewerId),
     group: view.group ? groupSummary(view.group) : null,
     createdBy: view.createdBy ? userSummary(view.createdBy) : null,
@@ -308,10 +317,18 @@ export function serializeConversation(
             : null,
           isMine: view.lastMessage.author?.id === viewerId,
           attachmentKind: view.lastMessage.attachmentKind,
-          actionCode:
-            view.lastMessage.actionCode === "user_left" || view.lastMessage.actionCode === "user_rejoined"
-              ? view.lastMessage.actionCode
-              : null,
+          actionCode: newsCode(view.lastMessage.actionCode),
+        }
+      : null,
+    lastReaction: view.lastReaction
+      ? {
+          emoji: view.lastReaction.emoji,
+          createdAt: view.lastReaction.createdAt.toISOString(),
+          author: userSummary(view.lastReaction.reactor),
+          isMine: view.lastReaction.reactor.id === viewerId,
+          messageId: view.lastReaction.messageId,
+          excerpt: htmlExcerpt(view.lastReaction.bodyHtml, EXCERPT_LENGTH),
+          attachmentKind: view.lastReaction.attachmentKind,
         }
       : null,
     sharedGroups: view.sharedGroups.map((group) => ({
@@ -324,10 +341,14 @@ export function serializeConversation(
           name: m.name,
           avatarUploadId: m.avatarUploadId,
           isBot: false,
+          nameVerified: m.nameVerified,
         }),
         joinedAt: m.joinedAt?.toISOString() ?? null,
       })),
     })),
+    // OSO-1655: the ringing or active call, for the Join pill. `null` for a
+    // viewer without the `calls` experiment.
+    activeCall: view.activeCall,
     senderContext: view.senderContext
       ? {
           mitIdVerified: view.senderContext.mitIdVerified,
@@ -344,6 +365,7 @@ export function serializeConversation(
     unreadCount: seat.unreadCount,
     hasUnseenActivity: seat.hasUnseenActivity,
     lastReadMessageId: seat.lastReadMessageId,
+    preview: view.viewer.preview,
     can: seat.can,
   };
 }
@@ -402,6 +424,31 @@ export function postCardFallbackBody(post: {
   return { bodyHtml, bodyBlocks };
 }
 
+/** The inbox row's `actionCode`: a news line's code (`NEWS_SYSTEM_CODES`), else `null`. */
+function newsCode(code: string | null): (typeof NEWS_SYSTEM_CODES)[number] | null {
+  return NEWS_SYSTEM_CODES.find((c) => c === code) ?? null;
+}
+
+/**
+ * A CALL ITEM'S CALL (OSO-1655, spec §8.1), as `viewerId` sees it. Nobody is
+ * in a call that has ended, whatever its seats still say (a cancelled call
+ * leaves the caller's `joined`).
+ */
+function messageCall(call: CallRow, viewerId: number): NonNullable<Message["call"]> {
+  const live = call.state !== "ended";
+  const inIt = call.participants.filter((p) => p.state === "joined");
+  return {
+    id: call.id,
+    kind: call.kind,
+    media: call.media,
+    state: call.state,
+    endReason: call.endReason,
+    createdBy: call.createdBy,
+    participantCount: live ? inIt.length : 0,
+    joined: live && inIt.some((p) => p.userId === viewerId),
+  };
+}
+
 /** What a card's row carries besides the row: the post itself, or the words that stand in for it. */
 export type PostCardPayload =
   | { post: PostCard }
@@ -422,6 +469,7 @@ function serializePostCardMessage(row: MessageV1Row, payload: PostCardPayload): 
     conversationId: row.conversationId,
     kind: fallback ? "regular" : "post_card",
     post: "post" in payload ? payload.post : null,
+    call: null,
     actionCode: null,
     actionText: null,
     author: null,
@@ -502,6 +550,11 @@ export function serializeMessage(
   suspendedInGroup = false,
   /** For a `post_card` row: see `PostCardPayload`. */
   postCard?: PostCardPayload,
+  /**
+   * Read as a group chat's PREVIEW (drizzle/0193): no seat, so nothing here
+   * is the viewer's to do — the message routes refuse a previewer at the seat.
+   */
+  preview = false,
 ): Message {
   if (row.kind === "post_card") {
     if (!postCard) throw new Error("a post_card row was serialized without its post");
@@ -512,12 +565,14 @@ export function serializeMessage(
   // ONE PREDICATE, TWO FIELDS: `can.edit` and the `bodyMarkdown` the editor is
   // seeded from say the same thing, so a client cannot be offered an edit it
   // has no source for — or a source for an edit it may not make.
-  const editable = live && mine && row.publishedAt != null;
+  const editable = live && mine && row.publishedAt != null && !preview;
   return {
     id: row.id,
     conversationId: row.conversationId,
     kind: row.kind,
     post: null,
+    // A call the viewer may no longer see is `null`: the generic line.
+    call: row.call ? messageCall(row.call, viewerId) : null,
     actionCode: row.actionCode,
     /**
      * The system line's one variable, READ OFF THE ROW and never off the
@@ -539,9 +594,9 @@ export function serializeMessage(
      * `:shortcode:` in a DM would come out pointing at an address §2.14
      * deletes. It is a no-op on a body with no emoji in it.
      */
-    bodyHtml: live ? relocateEmojiHtml(row.bodyHtml) : null,
+    bodyHtml: live ? ownImagesHtml(relocateEmojiHtml(row.bodyHtml)) : null,
     bodyFormat: BODY_FORMAT,
-    bodyBlocks: live ? relocateEmojiBlocks(row.bodyBlocks) : null,
+    bodyBlocks: live ? ownImagesBlocks(relocateEmojiBlocks(row.bodyBlocks)) : null,
     // The unrendered source, for the author's own editor. `bodyHtml` above is
     // what everybody reads; this is what it was written from.
     bodyMarkdown: editable ? (row.bodyRaw ?? "") : null,
@@ -561,10 +616,12 @@ export function serializeMessage(
                   name: row.replyPreview.name,
                   avatarUploadId: row.replyPreview.avatarUploadId,
                   isBot: row.replyPreview.isBot ?? false,
+                  nameVerified: row.replyPreview.nameVerified ?? false,
                 }),
           // The quoted bubble's own fallback: a Messenger name nobody has claimed.
           importedAuthorName: row.replyPreview.userId == null ? row.replyPreview.importedAuthorName : null,
           excerpt: htmlExcerpt(row.replyPreview.bodyHtml, EXCERPT_LENGTH),
+          attachmentKind: row.replyPreview.attachmentKind,
         }
       : null,
     reactions: serializeMessageReactions(row.reactions, publicUploads),
@@ -575,13 +632,14 @@ export function serializeMessage(
     can: {
       // The reaction routes resolve a REGULAR, non-deleted message and 404
       // otherwise, so these two are the capability form of that refusal.
-      react: live && !suspendedInGroup,
-      quote: live,
+      react: live && !suspendedInGroup && !preview,
+      // Quoting is replying, which a preview cannot.
+      quote: live && !preview,
       // AND THE AUTHOR'S ALONE (OSO-564). `DELETE /messages/{id}` refuses
       // every other seat with a 403, and a system line with a 404 — this is
       // that predicate, published. A message still held back by a transcode
       // is deletable: it is the case the route exists for.
-      delete: live && mine,
+      delete: live && mine && !preview,
       // ONE CONDITION MORE THAN `delete` (OSO-607): the message has to have
       // been delivered. Rewriting the text of one a failed transcode is
       // holding back would not release it, so `delete` stays the only way out

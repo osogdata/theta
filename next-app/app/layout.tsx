@@ -12,9 +12,12 @@ import { PushPrompt } from "@/components/PushPrompt";
 import { NoticeHost } from "@/components/NoticeHost";
 import { DrawerHost } from "@/components/ui/Drawer";
 import { VerificationSheetHost } from "@/components/VerificationSheet";
+import { TwoStepStepUpHost } from "@/components/TwoStepStepUpHost";
+import { TwoStepOfferHost } from "@/components/TwoStepOfferHost";
 import { SignOutUnconfirmedDialog } from "@/components/SignOutUnconfirmedDialog";
 import { FeedbackProvider } from "@/components/FeedbackButton";
 import { ChatDockProvider } from "@/components/ChatDock";
+import { CallProvider } from "@/experiments/calls/CallProvider";
 import { ChannelShell } from "@/experiments/channels/ChannelShell";
 import { CHANNEL_BOOT_SCRIPT } from "@/experiments/channels/channelBoot";
 import { LocaleProvider } from "@/lib/i18n/client";
@@ -151,9 +154,10 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <head>
-        {/* The heading face (every h1, the logo's wordmark). Fetched with the
-            page instead of when the first h1 is laid out, so it is there for
-            the first paint — see `font-display: optional` in globals.css. */}
+        {/* The wordmark's face (the header's "Theta", the login pitch); page
+            headings left it for Inter on 2026-12-08. Fetched with the page
+            instead of when the wordmark is laid out, so it is there for the
+            first paint — see `font-display: optional` in globals.css. */}
         <link
           rel="preload"
           href="/fonts/neureal-regular.woff2"
@@ -241,6 +245,8 @@ export default async function RootLayout({
           <LocaleSync />
           <ThemeSync />
           <ChatDockProvider>
+            {/* Experiment `calls` (OSO-1656): the tab's one call session, so a call survives navigation. Off inside the app. */}
+            <CallProvider inApp={inApp}>
             {/* Wraps the header so the mobile menu can open the feedback modal. */}
             <FeedbackProvider>
               {/* Renders nothing; remembers which page the reader came from so
@@ -288,6 +294,9 @@ export default async function RootLayout({
                   <NavigationPendingProvider>{children}</NavigationPendingProvider>
                 </main>
               </ChannelShell>
+              {/* After `main`: drawn over the dialog whose act asked for a step-up. */}
+              <TwoStepStepUpHost />
+              <TwoStepOfferHost />
               <InstallPrompt />
               <PushPrompt />
               <NoticeHost />
@@ -295,6 +304,7 @@ export default async function RootLayout({
                   choices opens in below `sm` (components/ui/Drawer). */}
               <DrawerHost />
             </FeedbackProvider>
+            </CallProvider>
           </ChatDockProvider>
         </Providers>
         </LocaleProvider>

@@ -1,0 +1,10 @@
+{"date": "2026-12-04", "fikset": [
+  "**Lilla knapper med Høj kontrast** — knapperne og din egen boble i beskeder bliver nu mørkere, så den hvide tekst står tydeligt frem, og i mørk tilstand har de en hvid kant.",
+  "**Farvet tekst med Høj kontrast** — MitID-boksen, Moderator-mærket, links i beskeder og opslag, @-omtaler og andre farvede mærker står nu tydeligere frem.",
+  "**Mærker med Høj kontrast** — Offentlig og Privat på grupperne står nu tydeligere frem, og Hemmelig har fået en kant som dem.",
+  "**Valgte knapper med Høj kontrast** — det valgte ikon i toppen, dit valgte svar på en begivenhed, det valgte felt i en vælger, dine egne reaktioner og trinnenes numre står nu tydeligere frem.",
+  "**Push på Notifikationer** — når push ikke er slået til på enheden, er kolonnen nu grå i stedet for blegt lilla, så den stadig kan læses.",
+  "**Appen med Høj kontrast** — din egen boble, lilla og røde knapper, menuen i bunden, tiden i ulæste rækker, Offentlig-mærket og Vis mere står nu tydeligere frem, og i mørk tilstand har boblen og knapperne en hvid kant."
+], "aendret": [
+  "**Flueben i Push på Notifikationer** — når push ikke er slået til på enheden, har en kontakt, der er slået til, nu et flueben, så den ikke ligner en, der er slået fra."
+]}

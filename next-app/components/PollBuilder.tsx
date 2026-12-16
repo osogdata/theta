@@ -303,7 +303,7 @@ export const PollBuilder = forwardRef<
       {options.length < 20 && (
         <button
           onClick={addOption}
-          className="flex items-center gap-1.5 text-sm text-primary hover:text-violet-700 dark:hover:text-violet-300 font-medium transition-colors"
+          className="flex items-center gap-1.5 text-sm text-primary hover:text-primary-muted-foreground hover:underline font-medium transition-colors"
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
             <path d="M12 5v14M5 12h14" />
@@ -443,7 +443,7 @@ export const PollBuilder = forwardRef<
       <button
         onClick={handleSave}
         disabled={!canSave}
-        className="w-full py-2 rounded-lg text-sm font-semibold transition-colors bg-violet-600 text-white hover:bg-violet-700 disabled:bg-gray-200 dark:disabled:bg-gray-700 disabled:text-subtle-foreground disabled:opacity-50 disabled:cursor-not-allowed"
+        className="w-full py-2 rounded-lg text-sm font-semibold transition-colors bg-primary-solid text-primary-solid-foreground hover:bg-primary-solid-hover disabled:bg-gray-200 dark:disabled:bg-gray-700 disabled:text-subtle-foreground disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {t.addPoll}
       </button>

@@ -14,6 +14,7 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/groups";
 import { GroupInitial } from "@/components/GroupInitial";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
+import { SECTION_PAGE_TITLE } from "@/components/ui/PageHeader";
 
 /**
  * MINE GRUPPER. Before it arrives, `MyGroupsLoading` stands in for it: its
@@ -61,7 +62,7 @@ export function MyGroupsView() {
         <Loader />
       ) : (
         <div className={cn("space-y-4", gate.fade && "animate-arrive")}>
-          {/* ponytail: this was gated on a `SEARCH_THRESHOLD` of five that
+          {/* Kept simple: this was gated on a `SEARCH_THRESHOLD` of five that
               nobody asked for, which then needed a second clause to stop the
               field vanishing with a query still in it. "Is there a list" is
               the whole question — and it makes that bug unreachable rather
@@ -119,7 +120,7 @@ export function MyGroupsView() {
               <p className="text-sm text-muted-foreground mb-3">{t.noGroupsYet}</p>
               <Link
                 href="/grupper"
-                className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-violet-600 ${BUTTON_EDGE} rounded-lg hover:bg-violet-700 transition-colors`}
+                className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-primary-solid-foreground bg-primary-solid ${BUTTON_EDGE} rounded-lg hover:bg-primary-solid-hover transition-colors`}
               >
                 {t.exploreGroups}
               </Link>
@@ -149,10 +150,10 @@ function MyGroupsHead() {
   const t = useT(m);
   return (
     <div className="flex items-center justify-between">
-      <h1 className="text-xl font-bold text-foreground">{t.myGroups}</h1>
+      <h1 className={SECTION_PAGE_TITLE}>{t.myGroups}</h1>
       <Link
         href="/grupper"
-        className="text-sm font-medium text-primary hover:text-violet-700 dark:hover:text-violet-300 transition-colors"
+        className="text-sm font-medium text-primary hover:text-primary-muted-foreground hover:underline transition-colors"
       >
         {t.exploreGroups}
       </Link>

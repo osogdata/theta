@@ -18,7 +18,6 @@ vi.mock("next/link", () => ({
 vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
 vi.mock("@/components/SettingsSidebar", () => ({ SettingsPage: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 vi.mock("@/components/interop/MembershipSettings", () => ({ MembershipSettings: () => null }));
-vi.mock("@/lib/api/session", () => ({ removeIdentityVerification: vi.fn() }));
 
 const state = vi.hoisted(() => ({
   profile: {} as Record<string, unknown>,
@@ -120,6 +119,31 @@ describe("/indstillinger/verificering", () => {
     expect(POST).not.toHaveBeenCalled();
   });
 
+  // OSO-1713: a seat in a group conversation, kept by its invitation link.
+  it("lists the group conversations whose seats are kept", async () => {
+    setVerificationRule({ isVerified: false, method: null, requiredFrom: "2027-01-15", enforced: true });
+    state.mine = {
+      ...NONE,
+      heldConversationJoins: [
+        { conversation: { id: 45, name: "Fredagsholdet" }, createdAt: "2027-01-16T10:00:00Z" },
+        { conversation: { id: 46, name: null }, createdAt: "2027-01-16T10:00:00Z" },
+      ],
+    };
+    renderPage();
+    expect(await screen.findByText("Du kommer med i disse samtaler, så snart du er verificeret:")).toBeInTheDocument();
+    expect(screen.getByText("Fredagsholdet")).toBeInTheDocument();
+    expect(screen.getByText("en gruppesamtale")).toBeInTheDocument();
+
+    // Fortryd, by the seat's own address; the list is read again.
+    DELETE.mockResolvedValue({ data: null });
+    fireEvent.click(screen.getByRole("button", { name: "Fortryd, at du vil med i Fredagsholdet" }));
+    await waitFor(() =>
+      expect(DELETE).toHaveBeenCalledWith("/me/verification/held-conversation-joins/{conversationId}", {
+        params: { path: { conversationId: 45 } },
+      }),
+    );
+  });
+
   it("shows somebody verified by Theta as that, with no request form and MitID still on offer", async () => {
     // 23:30 UTC on the 9th is half past midnight on the 10th in Denmark: the day is Theta's, not UTC's.
     state.profile = { id: 7, mitIdVerifiedAt: null, thetaVerifiedAt: "2027-01-09T23:30:00Z" };
@@ -128,16 +152,49 @@ describe("/indstillinger/verificering", () => {
     expect(await screen.findByText("Verificeret af Theta")).toBeInTheDocument();
     expect(screen.getByText(/Bekræftet af Theta den 10\. januar 2027/)).toBeInTheDocument();
     expect(screen.queryByText("Verificering uden MitID")).toBeNull();
-    expect(screen.getByRole("link", { name: /Verificér/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "MitID Verificér med navn" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Bekræftet uden navn" }));
+    expect(screen.getByRole("link", { name: "MitID Bekræft uden navn" })).toBeInTheDocument();
   });
 
   it("shows MitID when the person has both, and no request form", async () => {
     state.profile = { id: 7, mitIdVerifiedAt: "2026-05-01T08:00:00Z", thetaVerifiedAt: "2027-01-10T09:00:00Z" };
     state.mine = { ...NONE, isVerified: true, method: "mitid" };
     renderPage();
-    expect(await screen.findByRole("button", { name: "Fjern verificering" })).toBeInTheDocument();
+    expect(await screen.findByText("Bekræftet med MitID")).toBeInTheDocument();
     expect(screen.queryByText("Verificeret af Theta")).toBeNull();
     expect(screen.queryByText("Verificering uden MitID")).toBeNull();
+  });
+
+  // drizzle/0201: a member no longer removes their MitID; support moves it.
+  it("offers no way to remove MitID, and says to write to support to move it", async () => {
+    state.profile = { id: 7, mitIdVerifiedAt: "2026-05-01T08:00:00Z", thetaVerifiedAt: null };
+    state.mine = { ...NONE, isVerified: true, method: "mitid" };
+    renderPage();
+    expect(
+      await screen.findByText("Skal dit MitID flyttes til en anden konto, så skriv til support@theta.dk."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Fjern/ })).toBeNull();
+  });
+
+  // Tier 2, "Navn bekræftet": a verified person's, never an unverified one's.
+  it("offers Bekræftet navn to somebody verified, by MitID with the button and by Theta without, and not to anybody else", async () => {
+    state.profile = { id: 7, mitIdVerifiedAt: "2026-05-01T08:00:00Z", thetaVerifiedAt: null };
+    const mitid = renderPage();
+    expect(await screen.findByRole("heading", { name: "Verificér dig med navn" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Verificér dig med navn" })).toBeInTheDocument();
+    mitid.unmount();
+
+    state.profile = { id: 7, mitIdVerifiedAt: null, thetaVerifiedAt: "2027-01-09T23:30:00Z" };
+    const theta = renderPage();
+    expect(await screen.findByRole("heading", { name: "Bekræftet navn" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Verificér dig med navn" })).toBeNull();
+    theta.unmount();
+
+    state.profile = { id: 7, mitIdVerifiedAt: null, thetaVerifiedAt: null };
+    renderPage();
+    expect(await screen.findByText("Verificering uden MitID")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Bekræftet navn" })).toBeNull();
   });
 
   it("runs what is still kept for somebody already verified, once", async () => {

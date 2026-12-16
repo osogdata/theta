@@ -108,7 +108,7 @@ describe("VideoPlayer", () => {
 
   /**
    * FileChip wraps its whole body in an anchor when it has an href, so the
-   * retry button sits INSIDE the download link (found by /code-review 404).
+   * retry button sits INSIDE the download link (found in review of archive PR 404).
    * Without stopping the event, one press both remounts the player and opens
    * the file that just failed to play in a new tab.
    */

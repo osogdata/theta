@@ -8,6 +8,8 @@ export default defineMessages({
     position: "Afspillet",
     positionOf: (at: string, of: string) => `${at} af ${of}`,
     speed: (x: string) => `Hastighed ${x}`,
+    // A clip that cannot be played (Thea, 2026-12-01, A of "Ødelagt lydklip"): on its flat line.
+    unplayable: "Kan ikke afspilles",
   },
   en: {
     play: "Play",
@@ -15,6 +17,7 @@ export default defineMessages({
     position: "Played",
     positionOf: (at: string, of: string) => `${at} of ${of}`,
     speed: (x: string) => `Speed ${x}`,
+    unplayable: "Cannot be played",
   },
   kl: {
     play: "Tusarnaaruk",
@@ -24,10 +27,12 @@ export default defineMessages({
     // *sukkassusia*, its speed (Ordbogen *sukkassuseq*).
     position: "Tusarnaarneqartoq",
     positionOf: (at: string, of: string) => `${at} / ${of}`,
-    speed: (x: string) => `Sukkassusia ${x}`,
+    speed: (x: string) => `Sukkassuseq ${x}`,
+    // Unreviewed Greenlandic (OSO-1339). New wording.
+    unplayable: "Tusarnaarneqarsinnaanngilaq",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "position", "positionOf", "speed",
+    "unplayable",
   ],
 });

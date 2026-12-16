@@ -70,6 +70,13 @@ export const documentUploadPolicy = pgEnum("document_upload_policy", [
   "moderators_only",
 ]);
 
+/** Who may invite to a private or hidden group (drizzle/0177). A public group lets every member. */
+export const groupInvitePolicy = pgEnum("group_invite_policy", [
+  "members",
+  "moderators",
+  "admins",
+]);
+
 /**
  * What a post hangs off. See posts.container_type in schema/posts.ts.
  *
@@ -179,6 +186,8 @@ export const emailTokenScope = pgEnum("email_token_scope", [
   "login",
   /** A code that confirms `DELETE /me` for an account with no password (OSO-1081). */
   "account_proof",
+  /** The "Fortryd" link a name change mails the account (drizzle/0200). */
+  "name_undo",
 ]);
 
 /** Which push transport a subscription uses. */
@@ -190,4 +199,32 @@ export const attachmentKind = pgEnum("attachment_kind", [
   "video",
   "audio",
   "file",
+]);
+
+/**
+ * CALLS (OSO-1655, experiment `calls`, drizzle/0167). What a call started
+ * with, whether it is one-to-one, whether it rings or only notifies, where it
+ * is, how a one-to-one call ended, and where each person in it is.
+ */
+export const callMedia = pgEnum("call_media", ["audio", "video"]);
+export const callKind = pgEnum("call_kind", ["direct", "group"]);
+export const callRingMode = pgEnum("call_ring_mode", ["ring", "notify"]);
+export const callState = pgEnum("call_state", ["ringing", "active", "ended"]);
+export const callEndReason = pgEnum("call_end_reason", [
+  "completed",
+  "missed",
+  "declined",
+  "busy",
+  "cancelled",
+  "failed",
+  "unanswered",
+]);
+export const callParticipantState = pgEnum("call_participant_state", [
+  "invited",
+  "ringing",
+  "declined",
+  "busy",
+  "joined",
+  "left",
+  "missed",
 ]);

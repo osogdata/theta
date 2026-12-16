@@ -16,7 +16,7 @@ name: Notifikationer — native list, sections, swipe, tap opens a post
 - assertVisible: ".*Jonas Friis, Maja Lund og 2 andre reagerede på dit opslag.*"
 - assertVisible: "Marker alle som læst"
 - takeScreenshot: 09-notifications
-# Facebook/Signal: swipe right on a row → read/unread.
+# As in common messaging apps: swipe right on a row → read/unread.
 - swipe:
     from:
       text: ".*Maja Lund svarede på din kommentar.*"

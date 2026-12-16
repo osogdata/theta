@@ -1,8 +1,9 @@
 import { summarizeUserAgent } from "../../auth/user-agent.ts";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { config } from "../../config.ts";
 import type { DataContext } from "../../data/context.ts";
-import { groupsRepo, notificationsRepo } from "../../data/index.ts";
+import { callsRepo, groupsRepo, notificationsRepo } from "../../data/index.ts";
 import {
   AUTHENTICATED,
   defineRoute,
@@ -51,6 +52,7 @@ import {
   NotificationMuteOptionsSchema,
   NotificationPreferencesSchema,
   NotificationSchema,
+  PUSH_KINDS,
   PUSH_SUBSCRIPTION_ID,
   PushSubscriptionSchema,
   READ_ONLY_PREFERENCE_FIELDS,
@@ -802,11 +804,11 @@ export async function notificationRoutes(app: FastifyInstance): Promise<void> {
     method: "GET",
     url: "/me/push-subscriptions",
     visibility: AUTHENTICATED,
-    summary: "Mine push-enheder — web og Expo i én liste.",
+    summary: "Mine push-enheder — web, Expo og VoIP i én liste.",
     description:
       "ONE collection over both transports, discriminated by `kind`. The " +
       "legacy `…/push-subscriptions/check` is a FILTER here: `?endpoint=` " +
-      "(web) or `?deviceToken=` (expo) returns the 0-or-1 matching row " +
+      "(web) or `?deviceToken=` (expo, voip) returns the 0-or-1 matching row " +
       "instead of `{subscribed: boolean}`, so the client gets the row it " +
       "needs to unsubscribe with. Cursor-paged (D4). These are the only two " +
       "tables in the domain with NO row-level security (QN7): ownership is an " +
@@ -814,7 +816,7 @@ export async function notificationRoutes(app: FastifyInstance): Promise<void> {
       "else, so one user can never see another's device.",
     schema: {
       querystring: z.strictObject({
-        kind: z.enum(["web", "expo"]).optional(),
+        kind: z.enum(PUSH_KINDS).optional(),
         endpoint: z.string().min(1).max(2048).optional(),
         deviceToken: z.string().min(1).max(255).optional(),
         ...paginationFields,
@@ -907,6 +909,23 @@ export async function notificationRoutes(app: FastifyInstance): Promise<void> {
           if (!row) throw new Problem("internalError");
           return pushSubscriptionId("web", row.id);
         }
+        if (body.kind === "voip") {
+          // OSO-1655 (experiment `calls`): an iPhone's PushKit token. Its
+          // bundle id becomes the APNs topic prefix, so only a listed app's
+          // is kept; with no list, none is, and the configured topic rings.
+          const allowed = config().apnsVoip?.bundleIds ?? null;
+          if (allowed && body.bundleId != null && !allowed.includes(body.bundleId)) {
+            throw new Problem("validationFailed", {
+              fields: [{ path: "bundleId", code: "validationFailed", message: "Not an app this server rings." }],
+            });
+          }
+          const row = await callsRepo.upsertVoipToken(ctx, {
+            token: body.deviceToken,
+            env: body.env,
+            bundleId: allowed ? (body.bundleId ?? null) : null,
+          });
+          return pushSubscriptionId("voip", row.id);
+        }
         const row = await notificationsRepo.upsertExpoPushSubscription(ctx, {
           expoToken: body.deviceToken,
           platform: expoPlatform(body.platform),
@@ -962,6 +981,13 @@ export async function notificationRoutes(app: FastifyInstance): Promise<void> {
     url: "/me/push-subscriptions/:id",
     unverified: "allowed",
     visibility: AUTHENTICATED,
+    /**
+     * A PENDING session (OSO-2223) may unregister its device as it signs
+     * out, or a phone that went pending keeps the account's pushes and call
+     * rings (the app's VoIP row goes through here too, `voip_<id>`). Only the
+     * caller's own rows: every kind's delete is filtered by the viewer.
+     */
+    twoStepPending: "allowed",
     summary: "Afmeld denne enhed.",
     description:
       "204 for EVERY well-formed id: one that is yours, one that is " +
@@ -1048,6 +1074,7 @@ function preferencePatch(
     "emailMessages",
     "emailPosts",
     "emailInvites",
+    "emailNews",
     "dailyDigest",
   ] as const;
   for (const key of booleans) {
@@ -1093,12 +1120,12 @@ async function resolveGroupIdForDelete(
 /** `web_12` -> `{kind: "web", id: 12}`. The other half of `pushSubscriptionId`. */
 function parsePushSubscriptionId(
   raw: string,
-): { kind: "web" | "expo"; id: number } | null {
+): { kind: (typeof PUSH_KINDS)[number]; id: number } | null {
   const match = PUSH_SUBSCRIPTION_ID.exec(raw);
   if (!match) return null;
   const id = Number(raw.slice(raw.indexOf("_") + 1));
   if (!Number.isSafeInteger(id) || id <= 0) return null;
-  return { kind: match[1] === "expo" ? "expo" : "web", id };
+  return { kind: match[1] === "expo" ? "expo" : match[1] === "voip" ? "voip" : "web", id };
 }
 
 /** One row back, by its prefixed id, for the 201's body. */

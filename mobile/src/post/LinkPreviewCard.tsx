@@ -69,8 +69,24 @@ export function describe(p: LinkPreview, locale: Locale): { eyebrow: string; tit
   }
 }
 
+/**
+ * Is the card for `url` drawn, or still on its way? Then a bare address that
+ * ends the body is hidden (`withoutTrailingLink`, OSO-1675); a link that turns
+ * out to have no card puts it back, so a reader never loses a link. The web's
+ * `HidingBody` in `RichContent`; the same query as the card's, so one request.
+ */
+export function useCardShown(url: string | null): boolean {
+  const { data, isError, fetchStatus } = useLinkPreview(url);
+  const locale = useLocale();
+  // Data first: a failed or paused refetch still has the card on screen. With
+  // none yet, offline the query waits rather than fails; the address stays.
+  if (!url) return false;
+  return data !== undefined ? data !== null && !!describe(data, locale) : !isError && fetchStatus !== "paused";
+}
+
 /** The card for a body's first link (`GET /link-previews`); nothing while loading or when there is none. */
-export function LinkPreviewCard({ url, t, onOpenPath, style }: { url: string; t: Theme; onOpenPath: (path: string) => void; style?: StyleProp<ViewStyle> }) {
+/** `compact`: the post has pictures of its own, so the card's picture is a thumbnail beside the text (OSO-1675). */
+export function LinkPreviewCard({ url, t, onOpenPath, style, compact = false }: { url: string; t: Theme; onOpenPath: (path: string) => void; style?: StyleProp<ViewStyle>; compact?: boolean }) {
   const { data } = useLinkPreview(url);
   const locale = useLocale();
   // A picture that does not load leaves no grey frame behind (OSO-1178, the web's `Image` onError).
@@ -79,8 +95,15 @@ export function LinkPreviewCard({ url, t, onOpenPath, style }: { url: string; t:
   const d = describe(data, locale);
   if (!d) return null;
   const image = live(mediaUrl(d.image));
-  const picture = image && <Image source={{ uri: image }} style={[styles.image, { backgroundColor: t.fill }]} contentFit="cover" onError={() => fail(image)} />;
   const post = data.kind === "post" ? data : null;
+  // An embedded post keeps its own shape (OSO-760).
+  const thumb = compact && !post;
+  // The theme's fill behind it outside the picture Smart Invert keeps (ui/KeepColours).
+  const picture = image && (
+    <View style={[thumb ? styles.thumb : styles.image, { backgroundColor: t.fill }]}>
+      <Image accessibilityIgnoresInvertColors source={{ uri: image }} style={StyleSheet.absoluteFill} contentFit="cover" onError={() => fail(image)} />
+    </View>
+  );
   const tm = translate(m, locale);
   // An anonymous post says so, like the feed; a deleted author's is just "Opslag" (OSO-929).
   const who = post?.author?.name ?? (post?.isAnonymous ? tm.anonymous : null);
@@ -137,7 +160,7 @@ export function LinkPreviewCard({ url, t, onOpenPath, style }: { url: string; t:
         </>
       ) : (
         <>
-          {picture}
+          {!thumb && picture}
           <View style={styles.row}>
             {d.user && (
               <View style={styles.face}>
@@ -157,6 +180,7 @@ export function LinkPreviewCard({ url, t, onOpenPath, style }: { url: string; t:
                 </Text>
               )}
             </View>
+            {thumb && picture}
           </View>
         </>
       )}
@@ -167,6 +191,8 @@ export function LinkPreviewCard({ url, t, onOpenPath, style }: { url: string; t:
 const styles = StyleSheet.create({
   card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, overflow: "hidden" },
   image: { width: "100%", aspectRatio: 1.91 },
+  // The web's compact card: 120 px wide, as tall as the strip beside it.
+  thumb: { width: 120, alignSelf: "stretch", minHeight: 72 },
   // A profile's face sits left of the strip (OSO-769); every other kind is the strip alone.
   row: { flexDirection: "row", alignItems: "center" },
   face: { marginLeft: 12 },

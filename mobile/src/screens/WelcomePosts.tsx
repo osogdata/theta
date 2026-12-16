@@ -22,7 +22,8 @@ import { useShell } from "../shell/Shell";
 import { MitidAsk, ProfileCard } from "./ProfileCards";
 import { Ionicons } from "../ui/icons";
 import { AvatarImage } from "../ui/Avatar";
-import { isReadOnly, verificationKey } from "../verification/gate";
+import { isReadOnly } from "../verification/gate";
+import { useMyVerification } from "../verification/useMyVerification";
 import { CARD_INSET, GUTTER } from "../ui/layout";
 import { mediaUrl } from "../ui/mediaUrl";
 import { Text } from "../ui/Text";
@@ -135,7 +136,7 @@ function RecommendedGroupsPost({ t }: { t: Theme }) {
   const inviter = welcomeQ.data?.groups.length ? welcomeQ.data.inviter : null;
   const mine = useMyGroups({ enabled: !!inviter });
   const readOnly = isReadOnly(me?.verification);
-  const verification = useQuery({ queryKey: verificationKey(me?.id), queryFn: async () => (await api.myVerification()).data, enabled: !!me && readOnly, retry: false });
+  const verification = useMyVerification(readOnly);
   const directory = q.data?.pages.flatMap((p) => p.rows) ?? [];
   const joined = new Set<number>([
     ...directory.filter((g) => g.viewerMembership?.status === "active" && !g.viewerMembership.isInherited).map((g) => g.id),

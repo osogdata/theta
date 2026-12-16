@@ -3,9 +3,10 @@
  * the keyboard frame by frame (react-native-keyboard-controller). The web
  * preview gets `keyboard.web.tsx`, which Metro picks on web.
  */
-import { forwardRef, useCallback, useEffect, useState, type ReactNode, type Ref } from "react";
-import { ScrollView, TextInput, type ScrollViewProps } from "react-native";
+import { forwardRef, useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { Platform, ScrollView, TextInput, type ScrollViewProps } from "react-native";
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef, KeyboardChatScrollView, KeyboardController, KeyboardEvents, KeyboardProvider, useGenericKeyboardHandler, useKeyboardState, useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
+import { holdScroll } from "./heldScroll";
 import Animated, { Easing, makeMutable, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 
 export function KeyboardRoot({ children }: { children: ReactNode }) {
@@ -17,9 +18,46 @@ export function KeyboardRoot({ children }: { children: ReactNode }) {
  * or the post screen's comments (`inverted={false}`). `offset` = what sits
  * below the list when the keyboard is closed.
  */
-export const ChatScroll = forwardRef<unknown, ScrollViewProps & { bottomOffset: number; inverted?: boolean }>(function ChatScroll({ bottomOffset, inverted = true, ...props }, ref) {
+export const ChatScroll = forwardRef<unknown, ScrollViewProps & { bottomOffset: number; inverted?: boolean }>(function ChatScroll({ bottomOffset, inverted = true, onScroll, ...props }, ref) {
+  // ON ANDROID THE KEYBOARD MOVES THE LIST BY SCROLLING IT, a step a frame, and
+  // each step reached the list (FlatList) as a scroll: past the rows it had
+  // drawn it drew the next, a message with a picture or a video in the middle
+  // of the keyboard's slide. That held up the app's drawing for two or three
+  // frames while the keyboard went on rising, and the composer stood still,
+  // then jumped (a shake). While the keyboard slides those steps are held:
+  // the rows it would draw are off screen. Once it is up, the last one held is
+  // passed on (unless a newer scroll already was), so the list knows where it
+  // stands and loads or draws what it should. Going down, the library's own
+  // last step comes after the keyboard says it is gone, and passes on itself;
+  // the steps held on the way are stale (they still count the keyboard's lift).
+  const onScrollRef = useRef(onScroll);
+  onScrollRef.current = onScroll;
+  const held = useRef<Parameters<NonNullable<ScrollViewProps["onScroll"]>>[0] | null>(null);
+  const passScroll = useCallback<NonNullable<ScrollViewProps["onScroll"]>>((e) => {
+    if (Platform.OS === "android" && isKeyboardSliding()) {
+      // A copy: React Native clears the event before it would be passed on (heldScroll.ts).
+      held.current = holdScroll(e);
+      return;
+    }
+    held.current = null;
+    onScrollRef.current?.(e);
+  }, []);
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const up = KeyboardEvents.addListener("keyboardDidShow", () => {
+      // After the sliding flag is down (its own listener), and only if nothing newer came.
+      setTimeout(() => {
+        const e = held.current;
+        held.current = null;
+        if (e && !isKeyboardSliding()) onScrollRef.current?.(e);
+      }, 0);
+    });
+    const drop = () => void (held.current = null);
+    const subs = [up, KeyboardEvents.addListener("keyboardWillHide", drop), KeyboardEvents.addListener("keyboardDidHide", drop)];
+    return () => subs.forEach((s) => s.remove());
+  }, []);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return <KeyboardChatScrollView {...props} ref={ref as any} inverted={inverted} offset={bottomOffset} keyboardLiftBehavior="always" />;
+  return <KeyboardChatScrollView {...props} onScroll={onScroll ? passScroll : undefined} ref={ref as any} inverted={inverted} offset={bottomOffset} keyboardLiftBehavior="always" />;
 });
 
 /**
@@ -122,6 +160,15 @@ export const keyboardFull = makeMutable(0);
  * composer stopped short, then jumped the rest when the keyboard had settled.
  */
 export function StickyComposer({ bottomInset, children }: { bottomInset: number; children: ReactNode }) {
+  return <Animated.View style={useRideKeyboard(bottomInset)}>{children}</Animated.View>;
+}
+
+/**
+ * The composer's ride on the keyboard (`StickyComposer`), for anything that
+ * stands just above the composer and must go up with it: a thread's arrow to
+ * its newest message stayed down behind the keyboard.
+ */
+export function useRideKeyboard(bottomInset: number) {
   const { height } = useReanimatedKeyboardAnimation();
   // On the way up Android stops reporting the keyboard's height ~100px short of where it
   // lands, then gives the rest in one step when it is up: the composer stood still with the
@@ -150,11 +197,10 @@ export function StickyComposer({ bottomInset, children }: { bottomInset: number;
     },
     [],
   );
-  const style = useAnimatedStyle(() => {
+  return useAnimatedStyle(() => {
     const lift = Math.max(-height.value, rising.value, keyboardHold.value);
     return { transform: [{ translateY: -Math.max(0, lift - bottomInset) }] };
   });
-  return <Animated.View style={style}>{children}</Animated.View>;
 }
 
 /**
@@ -167,6 +213,18 @@ KeyboardEvents.addListener("keyboardWillShow", () => void (keyboardUp = true));
 KeyboardEvents.addListener("keyboardWillHide", () => void (keyboardUp = false));
 // Put away with no slide, it says only that it is gone.
 KeyboardEvents.addListener("keyboardDidHide", () => void (keyboardUp = false));
+
+/**
+ * Sliding, up or down: from the moment it starts until it has settled. On
+ * Android a chat's list (`ChatScroll`) moves with it by scrolling; those steps
+ * are held from the list's `onScroll` while it slides.
+ */
+let keyboardSliding = false;
+KeyboardEvents.addListener("keyboardWillShow", () => void (keyboardSliding = true));
+KeyboardEvents.addListener("keyboardWillHide", () => void (keyboardSliding = true));
+KeyboardEvents.addListener("keyboardDidShow", () => void (keyboardSliding = false));
+KeyboardEvents.addListener("keyboardDidHide", () => void (keyboardSliding = false));
+export const isKeyboardSliding = () => keyboardSliding;
 
 /**
  * The keyboard for a text field. A TextInput's focus() skips a field that has

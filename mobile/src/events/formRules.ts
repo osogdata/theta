@@ -63,6 +63,14 @@ export interface FormValues extends EndFields {
   signupGroupId: GroupId | null;
   /** "Arrangør" (OSO-1228): the organizing group, or `null` for the creator. */
   hostGroupId: GroupId | null;
+  /**
+   * "Ingen gruppe" (OSO-1643): an event in no group, opened by anybody with
+   * its link. `groupIds` is empty then, and the group-only options (Offentlig,
+   * Åben tilmelding and its group, Vises som, Gentag) are neither shown nor sent.
+   */
+  groupless: boolean;
+  /** OSO-1643 "Vis på Theta": a groupless event listed where public events are; off is "Kun dem med linket". */
+  listed: boolean;
   inviteOnly: boolean;
   /** OSO-1340: the question to requesters, shown while `inviteOnly` is on. */
   requestQuestion: string;
@@ -126,6 +134,9 @@ export function initialForm({ editEvent, draft, defaultGroupId, rich = richOf }:
     openSignup: editEvent?.openSignup ?? false,
     signupGroupId: editEvent?.signupGroup?.id ?? null,
     hostGroupId: editEvent?.hostGroup?.id ?? null,
+    // A new event starts "Personlig" unless it was opened from a group (OSO-1714).
+    groupless: editEvent ? (editEvent.groupless ?? false) : !defaultGroupId,
+    listed: editEvent?.listed ?? false,
     inviteOnly: editEvent?.inviteOnly ?? false,
     requestQuestion: editEvent?.requestQuestion ?? "",
     inviteEmails: "",
@@ -180,6 +191,8 @@ export type PublicHelper =
  */
 export function publicity(form: FormValues, myGroups: MyGroup[], groups: GroupsState, editEvent?: EventDoc) {
   const current = publicityOf(form.groupIds, myGroups);
+  // OSO-1643: a groupless event is always open by its link, with open sign-up: nothing to switch.
+  if (form.groupless) return { current, locked: false, publicOn: true, helper: "visibleByLink" as PublicHelper, signupOffered: false };
   const locked = groups !== "ready";
   const defaultPublic = editEvent ? !editEvent.isPrivate && (editEvent.isPublic || current.somePublicGroup) : current.somePublicGroup;
   const publicOn = !locked && (form.isPublic ?? defaultPublic);
@@ -206,7 +219,8 @@ export const isSection = (s: unknown): s is Section => s === "info" || s === "de
 
 /** What one section may save (the web's `SECTION_FIELDS`): the other parts' fields stay as the server has them. */
 const SECTION_FIELDS: Record<Section, (keyof UpdateEventInput)[]> = {
-  info: ["title", "startsAt", "endsAt", "location", "locationUrl", "point", "address", "capacity", "isPrivate", "isPublic", "openSignup", "signupGroupId", "inviteOnly", "requestQuestion"],
+  // `listed`: a groupless event's "Vis på Theta" (OSO-1643), with the event's own lines.
+  info: ["title", "startsAt", "endsAt", "location", "locationUrl", "point", "address", "capacity", "isPrivate", "isPublic", "openSignup", "signupGroupId", "inviteOnly", "requestQuestion", "listed"],
   details: ["description", "faq"],
   // The Arrangør is one of the groups (OSO-1488): who it is shown as is saved with them.
   groups: ["groupIds", "hostGroupId", "isPrivate", "isPublic"],
@@ -230,7 +244,8 @@ export function problems(form: FormValues, section?: Section) {
   return {
     title: !form.title.trim(),
     start: !form.startsAt,
-    group: form.groupIds.length === 0,
+    // "Ingen gruppe" is an answer (OSO-1643).
+    group: !form.groupless && form.groupIds.length === 0,
     endBeforeStart: info && endBeforeStart(form.startsAt, composeEnd(form.startsAt, form)),
     locationUrl: info && !isLocationUrl(form.locationUrl),
     // OSO-1283: after the start's day, at most a year after it, and two dates at least, as the server holds it.
@@ -259,7 +274,7 @@ export function localToIso(value: string): string | null {
 export function fieldsOf(form: FormValues, pub: ReturnType<typeof publicity>, times: { startsAt: string; endsAt: string | null }, coverUploadId?: number): CreateEventInput {
   const signupOn = form.openSignup && pub.publicOn;
   const signupGroupId = signupOn && form.signupGroupId != null && form.groupIds.includes(form.signupGroupId) ? form.signupGroupId : null;
-  return {
+  const own = {
     title: form.title,
     description: richRaw(form.description) || null,
     faq: faqBody(form.faq),
@@ -271,6 +286,16 @@ export function fieldsOf(form: FormValues, pub: ReturnType<typeof publicity>, ti
     endsAt: times.endsAt,
     capacity: form.capacity ? Number.parseInt(form.capacity, 10) : null,
     ...(coverUploadId !== undefined ? { coverUploadId: coverUploadId as CreateEventInput["coverUploadId"] } : {}),
+    inviteOnly: form.inviteOnly,
+    // Only when asked (the web's): no hidden question on an open event, and no key a
+    // backend from before OSO-1340 would refuse (the create body is strict).
+    ...(form.inviteOnly && questionOf(form) ? { requestQuestion: questionOf(form) } : {}),
+  };
+  // OSO-1643: in no group. The server refuses every group-only field on it (a
+  // 422, even for a harmless value), so none is sent: it is public, with open sign-up, by itself.
+  if (form.groupless) return { ...own, groupless: true, listed: form.listed };
+  return {
+    ...own,
     // Written only where it widens who may open the event (the web's `storesPublic`).
     isPublic: pub.publicOn && (!pub.current.somePublicGroup || signupOn),
     isPrivate: !pub.publicOn,
@@ -278,10 +303,6 @@ export function fieldsOf(form: FormValues, pub: ReturnType<typeof publicity>, ti
     signupGroupId,
     hostGroupId: form.hostGroupId != null && form.groupIds.includes(form.hostGroupId) ? form.hostGroupId : null,
     groupIds: form.groupIds,
-    inviteOnly: form.inviteOnly,
-    // Only when asked (the web's): no hidden question on an open event, and no key a
-    // backend from before OSO-1340 would refuse (the create body is strict).
-    ...(form.inviteOnly && questionOf(form) ? { requestQuestion: questionOf(form) } : {}),
     // OSO-1283: one event per date, made by the server.
     ...(form.repeat ? { repeat: { every: form.repeat, until: form.repeatUntil } } : {}),
   };
@@ -305,6 +326,15 @@ export function patchOf(fields: CreateEventInput, form: FormValues, pub: ReturnT
   if (fields.startsAt !== editEvent.startsAt) patch.startsAt = fields.startsAt;
   if (fields.endsAt !== editEvent.endsAt) patch.endsAt = fields.endsAt;
   if (fields.capacity !== editEvent.capacity) patch.capacity = fields.capacity;
+  if (form.inviteOnly !== (editEvent.inviteOnly ?? false)) patch.inviteOnly = form.inviteOnly;
+  // Whenever it changed: kept while invite-only is off, as the server keeps it.
+  if (questionOf(form) !== (editEvent.requestQuestion ?? null)) patch.requestQuestion = questionOf(form);
+  // OSO-1643: a groupless event stays one. Of the group-only fields it has
+  // "Vis på Theta" alone; any other would be refused (a 422), so none goes.
+  if (editEvent.groupless) {
+    if (form.listed !== editEvent.listed) patch.listed = form.listed;
+    return onlySection(patch, section);
+  }
   if (form.hostGroupId !== (editEvent.hostGroup?.id ?? null)) patch.hostGroupId = form.hostGroupId;
   const before = editEvent.groups.map((g) => g.id);
   if (before.length !== form.groupIds.length || before.some((id) => !form.groupIds.includes(id))) patch.groupIds = form.groupIds;
@@ -327,9 +357,6 @@ export function patchOf(fields: CreateEventInput, form: FormValues, pub: ReturnT
     if (signupOn !== (editEvent.openSignup ?? false)) patch.openSignup = signupOn;
     if (fields.signupGroupId !== (editEvent.signupGroup?.id ?? null)) patch.signupGroupId = fields.signupGroupId;
   }
-  if (form.inviteOnly !== (editEvent.inviteOnly ?? false)) patch.inviteOnly = form.inviteOnly;
-  // Whenever it changed: kept while invite-only is off, as the server keeps it.
-  if (questionOf(form) !== (editEvent.requestQuestion ?? null)) patch.requestQuestion = questionOf(form);
   return onlySection(patch, section);
 }
 
@@ -383,12 +410,29 @@ export const administers = (myGroups: MyGroup[], id: GroupId | null | undefined)
  * co-organizing groups stay, and "Vises som" the group follows it while the
  * reader administers the new one.
  */
-export function withArranger(form: FormValues, id: GroupId, myGroups: MyGroup[]): Pick<FormValues, "groupIds" | "hostGroupId"> {
+export function withArranger(form: FormValues, id: GroupId, myGroups: MyGroup[]): Pick<FormValues, "groupIds" | "hostGroupId" | "groupless"> {
   return {
     groupIds: [id, ...form.groupIds.slice(1).filter((g) => g !== id)],
     hostGroupId: form.hostGroupId != null && administers(myGroups, id) ? id : null,
+    groupless: false,
   };
 }
+
+/**
+ * "INGEN GRUPPE" CHOSEN (OSO-1643), a new event only: no groups, and what
+ * only a group event has is let go, so a draft or a later pick of a group
+ * starts from the defaults rather than from answers the form no longer shows.
+ */
+export const NO_GROUP: Pick<FormValues, "groupless" | "groupIds" | "hostGroupId" | "signupGroupId" | "isPublic" | "openSignup" | "repeat" | "repeatUntil"> = {
+  groupless: true,
+  groupIds: [],
+  hostGroupId: null,
+  signupGroupId: null,
+  isPublic: null,
+  openSignup: false,
+  repeat: "",
+  repeatUntil: "",
+};
 
 /**
  * MEDARRANGØR-GRUPPER (OSO-1488), the web's: offered are the groups the
@@ -407,7 +451,8 @@ export const coGroupFixed = (myGroups: MyGroup[], id: GroupId) => !myGroups.some
  */
 export function advancedStartsOpen(baseline: FormValues, editEvent?: EventDoc, restored?: Partial<FormValues> | null): boolean {
   if (restored && (restored.inviteOnly || restored.openSignup || restored.capacity || restored.isPublic != null || (restored.groupIds?.length ?? 0) > 1)) return true;
-  return baseline.inviteOnly || (!!editEvent && (editEvent.isPublic || !!editEvent.openSignup || editEvent.capacity != null));
+  // A groupless event is public with open sign-up by itself (OSO-1643): nothing set that hides there.
+  return baseline.inviteOnly || (!!editEvent && ((!editEvent.groupless && (editEvent.isPublic || !!editEvent.openSignup)) || editEvent.capacity != null));
 }
 
 /** A save refused on one of these opens "Avanceret", where they are (the web's `ADVANCED_FIELDS`). */

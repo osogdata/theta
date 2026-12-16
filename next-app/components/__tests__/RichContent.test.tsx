@@ -17,9 +17,11 @@ vi.mock("@/lib/hooks/useLinkPreview", () => ({
 // MENTIONS a link now gets a preview resolved from the link itself, because the
 // new renderer emits a plain anchor and there is no onebox to read. Mocking the
 // resolver keeps the real card in the tree.
+// A link that resolves to no card (OSO-1675's "the address comes back").
+let previewNone = false;
 vi.mock("@/lib/hooks/useResolvedLinkPreview", () => ({
   useResolvedLinkPreview: (url: string | null) => ({
-    data: url
+    data: url && !previewNone
       ? {
           kind: "preview",
           preview: {
@@ -46,6 +48,7 @@ vi.mock("@/lib/hooks/useYouTubeVideo", () => ({
 }));
 
 afterEach(() => {
+  previewNone = false;
   youtubeVideo = null;
   youtubeVideos = {};
 });
@@ -192,9 +195,10 @@ describe("RichContent", () => {
       expect(
         screen.getByText("Titel for https://example.com/artikel")
       ).toBeInTheDocument();
-      // Discourse's rewritten link text is gone; the href is shown instead.
+      // Discourse's rewritten link text is gone; the address is shown instead,
+      // short (OSO-1675).
       expect(body(container)!.innerHTML).not.toContain("Rewritten Page Title");
-      expect(body(container)!.innerHTML).toContain(">https://example.com/artikel</a>");
+      expect(body(container)!.innerHTML).toContain(">example.com/artikel</a>");
     });
 
     it("replaces a resolved onebox card with a LinkPreview built from its own metadata", () => {
@@ -337,6 +341,68 @@ describe("RichContent", () => {
         // to draw, and no composer in the port can produce or close one.
         expect(screen.getByText("Titel for https://example.com/a")).toBeInTheDocument();
       });
+    });
+  });
+
+  /** OSO-1675: a link post that says the link once, and steps aside for the post's pictures. */
+  describe("a bare link and its card", () => {
+    const url = "https://paulfwalsh.substack.com?utm_source=navbar&amp;utm_medium=web";
+    const html = `<p>Her om Muse: <a href="${url}">${url}</a></p>`;
+
+    it("hides a bare link that ends the body, and the card goes without its trackers", () => {
+      const { container } = render(<RichContent className={PROSE} html={html} />);
+      expect(body(container)!.innerHTML).toBe("<p>Her om Muse:</p>");
+      const card = screen.getByText(/^Bart link/).closest("a")!;
+      expect(card.getAttribute("href")).toBe("https://paulfwalsh.substack.com");
+    });
+
+    it("shows it short when no card comes, so the link is never lost", () => {
+      previewNone = true;
+      const { container } = render(<RichContent className={PROSE} html={html} />);
+      const link = within(body(container)!).getByRole("link");
+      expect(link).toHaveTextContent(/^paulfwalsh\.substack\.com$/);
+      expect(link.getAttribute("href")).toBe("https://paulfwalsh.substack.com");
+    });
+
+    it("shows it short when the author dismissed the card", () => {
+      const { container } = render(
+        <RichContent className={PROSE} html={html} dismissedLinkPreviewUrl="https://paulfwalsh.substack.com?utm_source=navbar&utm_medium=web" />,
+      );
+      expect(within(body(container)!).getByRole("link")).toHaveTextContent(/^paulfwalsh\.substack\.com$/);
+      expect(screen.queryByText(/^Bart link/)).toBeNull();
+    });
+
+    it("draws the side-by-side card beside the post's own pictures, and the wide one without", () => {
+      const { unmount } = render(<RichContent className={PROSE} html={html} images={img(2)} />);
+      expect(screen.getByText(/^Bart link/).closest("a")).toHaveClass("max-w-none");
+      unmount();
+      render(<RichContent className={PROSE} html={html} />);
+      expect(screen.getByText(/^Bart link/).closest("a")).toHaveClass("sm:block");
+    });
+
+    it("draws the side-by-side card beside a YouTube player too", () => {
+      const yt = '<p><a href="https://www.youtube.com/watch?v=dQw4w9WgXcQ">https://www.youtube.com/watch?v=dQw4w9WgXcQ</a></p>';
+      render(<RichContent className={PROSE} html={yt + html} />);
+      expect(screen.getByText(/^Bart link/).closest("a")).toHaveClass("max-w-none");
+    });
+
+    it("keeps the link where this render draws no card: a group's description, a DM", () => {
+      const { container, unmount } = render(<RichContent className={PROSE} html={html} part="body" />);
+      expect(within(body(container)!).getByRole("link")).toHaveTextContent(/^paulfwalsh\.substack\.com$/);
+      unmount();
+      const dm = render(<RichContent className={PROSE} html={html} density="message" />);
+      expect(within(body(dm.container)!).getByRole("link")).toHaveTextContent(/^paulfwalsh\.substack\.com$/);
+    });
+
+    it("leaves no empty box when the body was only the link", () => {
+      const { container } = render(<RichContent className={PROSE} html={`<p><a href="${url}">${url}</a></p>`} />);
+      expect(body(container)).toBeNull();
+      expect(screen.getByText(/^Bart link/)).toBeInTheDocument();
+    });
+
+    it("keeps a comment's card as it was", () => {
+      render(<RichContent className={PROSE} html={html} images={img(2)} density="comment" />);
+      expect(screen.getByText(/^Bart link/).closest("a")).toHaveClass("sm:block");
     });
   });
 
@@ -765,6 +831,13 @@ describe("RichContent", () => {
       expect(el.className).toContain("max-h-[480px]");
       expect(el.className).not.toContain("object-cover");
       expect(gallery().className).toContain("grid-cols-1");
+    });
+
+    /** OSO-1675: a screenshot of text shows where it starts, not its middle. */
+    it("crops several pictures from the top", () => {
+      render(<RichContent html="" images={img(2)} density="post" />);
+
+      for (const el of gallery().querySelectorAll("img")) expect(el).toHaveClass("object-cover", "object-top");
     });
 
     it("spans the first cell over two rows with exactly three images", () => {

@@ -1,6 +1,6 @@
 import type { DataContext } from "../../../data/context.ts";
 import { isHeldBack } from "../../verification/policy.ts";
-import { groupsRepo, verificationsRepo } from "../../../data/index.ts";
+import { groupsRepo, organisationVouchesRepo, verificationsRepo } from "../../../data/index.ts";
 import type { ProviderPublicRow, RuleRow } from "../../../data/verifications.ts";
 import { leaveGroup } from "../../groups/leave.ts";
 import { MAX_GROUP_DEPTH } from "../../groups/tree.ts";
@@ -125,7 +125,8 @@ export async function applyVerificationRules(
    * Theta"), the rules join them nowhere; taking a membership away still
    * runs. `completeHeld` calls this again once they are verified.
    */
-  const heldBack = await isHeldBack(ctx, userId);
+  // An organisation's vouch (drizzle/0217) is no verification for a provider's rules either.
+  const heldBack = (await isHeldBack(ctx, userId)) || (await organisationVouchesRepo.isVouchedOnly(ctx, userId));
   const joined: number[] = [];
   const left: number[] = [];
   const done = new Set<number>();

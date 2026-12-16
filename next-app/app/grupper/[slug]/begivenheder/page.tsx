@@ -60,7 +60,7 @@ export default function GroupEventsPage({
           // Opret begivenhed's own page, with this group ticked (as Opret gruppe is a page).
           <Link
             href={`/begivenheder/opret?gruppe=${group.id}`}
-            className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-violet-600 ${BUTTON_EDGE} hover:bg-violet-700 rounded-lg transition-colors`}
+            className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-primary-solid-foreground bg-primary-solid ${BUTTON_EDGE} hover:bg-primary-solid-hover rounded-lg transition-colors`}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <line x1="12" y1="5" x2="12" y2="19" />

@@ -20,6 +20,7 @@ export function PinMapStill({ point, onPress, style }: { point: Point; onPress: 
     <Pressable onPress={onPress} accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[{ backgroundColor: t.fill, overflow: "hidden" }, style]}>
       {Platform.OS !== "web" && !failed && (
         <View pointerEvents="none" style={{ flex: 1 }}>
+          {/* invert-ok: web content: photos here may show inverted under Smart Invert; the website has no inverted-colors rule (not verified on a device). */}
           <WebView
             source={{ uri: `${THETA_URL}/kort/punkt?lat=${point.lat}&lng=${point.lng}` }}
             scrollEnabled={false}

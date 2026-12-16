@@ -1,12 +1,10 @@
 import { defineMessages } from "../core";
 
-/** The native feed's prompts: MitID banner, profile nudge, welcome card (src/screens/FeedPrompts.tsx). */
+/** The native feed's prompts: MitID banner, profile nudge, welcome card, update card (src/screens/FeedPrompts.tsx). */
 export default defineMessages({
   da: {
     mitidTitle: "Verificer din identitet",
     mitidBody: "Bekræft, at du er dig, med MitID. Det tager under et minut.",
-    mitidA11y: "Verificér med MitID",
-    mitidButton: "Verificér",
     hideWelcome: "Skjul velkomsten",
     hideNudge: "Skjul påmindelsen om profilen",
     gapNameLabel: "Dit for- og efternavn",
@@ -26,12 +24,16 @@ export default defineMessages({
     stepCreateHint: "Start et nyt fællesskab, hvis du ikke finder det du søger",
     welcomeTitle: "Du er ikke med i nogen grupper",
     welcomeBody: "Find de fællesskaber, der passer til dig, eller start dit eget. Kom i gang med disse trin:",
+    updateTitle: "Der er en ny version af Theta",
+    hideUpdate: "Skjul beskeden om den nye version",
+    updateAppStore: "Opdater i App Store",
+    updateGooglePlay: "Opdater i Google Play",
+    updateApk: "Hent den nye version",
+    updateApkLink: "Hentet appen fra theta.dk? Hent den nye her",
   },
   en: {
     mitidTitle: "Verify your identity",
     mitidBody: "Confirm it's really you with MitID. It takes less than a minute.",
-    mitidA11y: "Verify with MitID",
-    mitidButton: "Verify",
     hideWelcome: "Hide the welcome",
     hideNudge: "Hide the profile reminder",
     gapNameLabel: "Your first and last name",
@@ -51,14 +53,18 @@ export default defineMessages({
     stepCreateHint: "Start a new community if you can't find what you're looking for",
     welcomeTitle: "You're not in any groups",
     welcomeBody: "Find the communities that suit you, or start your own. Get started with these steps:",
+    updateTitle: "There's a new version of Theta",
+    hideUpdate: "Hide the new version notice",
+    updateAppStore: "Update in the App Store",
+    updateGooglePlay: "Update in Google Play",
+    updateApk: "Download the new version",
+    updateApkLink: "Got the app from theta.dk? Download the new one here",
   },
   kl: {
     mitidTitle: "Kinaassutsit uppernarsaruk",
-    mitidBody: "MitID atorlugu illit tassaanerit uppernarsaruk. Minutsi ataaseq inorlugu piffissaq atorneqartarpoq.",
-    mitidA11y: "MitID atorlugu uppernarsaagit",
-    mitidButton: "Uppernarsaagit",
-    hideWelcome: "Tikilluaqqusissut isertoruk",
-    hideNudge: "Profili pillugu eqqaasitsissut isertoruk",
+    mitidBody: "MitID atorlugu illiunerit uppernarsaruk. Minutti ataallugu sivisussuseqarpoq.",
+    hideWelcome: "Tikilluaqqusissut isertuuguk",
+    hideNudge: "Profili pillugu eqqaasitsissut isertuuguk",
     gapNameLabel: "Atit naggatillu",
     gapNameHint: "Taava allat kinaanerit takussavaat.",
     gapAvatarLabel: "Prolimi asseq",
@@ -76,9 +82,16 @@ export default defineMessages({
     stepCreateHint: "Ujakkat nassaaarinngikkukku peqatigiinnermik nutaamik aallartitsigit.",
     welcomeTitle: "Eqimattanut ilaanngilatit",
     welcomeBody: "Peqatigiinnerit ilinnut naleqquttut nassaarikkit, imaluunniit nammineq aallartitsigit. Alloriarnerit ukua atorlugit aallartigit:",
+    updateTitle: "Theta-mik nutaanerusumik peqalerpoq",
+    hideUpdate: "Nutaanerusoq pillugu nalunaarut isertuuguk",
+    updateAppStore: "App Store-mi nutarteruk",
+    updateGooglePlay: "Google Play-mi nutarteruk",
+    updateApk: "Nutaanerusoq aajuk",
+    updateApkLink: "Appi theta.dk-mit aasimaviuk? Nutaanerusoq maani aajuk",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "hideNudge", "hideWelcome", "mitidBody", "stepProfileLabel", "welcomeBody",
+    "updateTitle", "hideUpdate", "updateAppStore", "updateGooglePlay", "updateApk",
+    "updateApkLink",
   ],
 });

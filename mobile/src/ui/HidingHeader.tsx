@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { RefreshControl, StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type RefreshControlProps } from "react-native";
-import Animated, { makeMutable, useAnimatedStyle, useReducedMotion, withTiming } from "react-native-reanimated";
+import Animated, { makeMutable, useAnimatedStyle, useReducedMotion, withTiming, type SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTheme } from "./theme";
@@ -83,14 +83,16 @@ export function HidingHeader({
   const hide = useRef(makeMutable(popIn ? 1 : 0)).current;
   const size = useRef(makeMutable(initial)).current;
   const track = useRef({ last: 0, anchor: 0, down: true, hidden: popIn });
-  // Out of sight is out of reach: a hidden header is not read out (its "‹" would be a second "Tilbage").
-  const [hidden, setHidden] = useState(popIn);
+  // Told to the header's own part (`Bar`), never kept here: a flip redraws the
+  // header alone, not the page under it (a list given as a function was drawn
+  // again, every row, at the start and end of a scroll).
+  const tell = useRef<(hidden: boolean) => void>(() => {});
 
   const flip = useCallback(
     (hidden: boolean) => {
       if (track.current.hidden === hidden) return;
       track.current.hidden = hidden;
-      setHidden(hidden);
+      tell.current(hidden);
       hide.value = reducedMotion ? (hidden ? 1 : 0) : withTiming(hidden ? 1 : 0, { duration: 200 });
     },
     [hide, reducedMotion],
@@ -134,19 +136,61 @@ export function HidingHeader({
     if (target?.scrollToOffset) target.scrollToOffset({ offset: 0, animated: !reducedMotion });
     else target?.scrollTo?.({ y: 0, animated: !reducedMotion });
   }, [list, reducedMotion]);
-  const slide = useAnimatedStyle(() => ({ transform: [{ translateY: -hide.value * size.value }] }));
-  const follow = useAnimatedStyle(() => ({ opacity: 1 - hide.value, transform: [{ translateY: -hide.value * size.value }] }));
 
   return (
     <View style={{ flex: 1, paddingTop: insets.top, backgroundColor: t.ground }}>
       <HidingContext.Provider value={scroll}>
         {typeof children === "function" ? children(scroll) : children}
       </HidingContext.Provider>
+      <Bar first={popIn} tell={tell} header={header} under={under} popIn={popIn} toTop={toTop} onLayout={onLayout} hide={hide} size={size} top={insets.top} ground={t.ground} />
+      {/* The clock's strip, the page's colour: the header slides under it.
+          Its zIndex is above the header's, or the header's own (for taps)
+          lifts it over the clock as it slides away (OSO-1123). */}
+      <View style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top, backgroundColor: t.ground, zIndex: 3 }} />
+    </View>
+  );
+}
+
+/** The header and what hangs from it: the one part a flip draws again. */
+function Bar({
+  first,
+  tell,
+  header,
+  under,
+  popIn,
+  toTop,
+  onLayout,
+  hide,
+  size,
+  top,
+  ground,
+}: {
+  first: boolean;
+  tell: RefObject<(hidden: boolean) => void>;
+  header: ReactNode;
+  under?: (headerHidden: boolean) => ReactNode;
+  popIn: boolean;
+  toTop: () => void;
+  onLayout: (e: LayoutChangeEvent) => void;
+  hide: SharedValue<number>;
+  size: SharedValue<number>;
+  top: number;
+  ground: string;
+}) {
+  // Out of sight is out of reach: a hidden header is not read out (its "‹" would be a second "Tilbage").
+  const [hidden, setHidden] = useState(first);
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateY: -hide.value * size.value }] }));
+  const follow = useAnimatedStyle(() => ({ opacity: 1 - hide.value, transform: [{ translateY: -hide.value * size.value }] }));
+  useLayoutEffect(() => {
+    tell.current = setHidden;
+  }, [tell]);
+  return (
+    <>
       <Animated.View
         onLayout={onLayout}
         accessibilityElementsHidden={hidden}
         importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
-        style={[{ position: "absolute", top: insets.top, left: 0, right: 0, backgroundColor: t.ground, zIndex: 2 }, slide]}
+        style={[{ position: "absolute", top, left: 0, right: 0, backgroundColor: ground, zIndex: 2 }, slide]}
       >
         <PopInContext.Provider value={popIn}>
           <ToTopContext.Provider value={toTop}>{header}</ToTopContext.Provider>
@@ -159,16 +203,12 @@ export function HidingHeader({
           pointerEvents={hidden ? "none" : "box-none"}
           accessibilityElementsHidden={hidden}
           importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
-          style={[StyleSheet.absoluteFill, { top: insets.top, zIndex: 2 }, follow]}
+          style={[StyleSheet.absoluteFill, { top, zIndex: 2 }, follow]}
         >
           {under(hidden)}
         </Animated.View>
       )}
-      {/* The clock's strip, the page's colour: the header slides under it.
-          Its zIndex is above the header's, or the header's own (for taps)
-          lifts it over the clock as it slides away (OSO-1123). */}
-      <View style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top, backgroundColor: t.ground, zIndex: 3 }} />
-    </View>
+    </>
   );
 }
 

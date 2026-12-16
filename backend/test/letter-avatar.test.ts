@@ -98,7 +98,7 @@ describe("conversationAvatar — the face as the viewer's inbox shows it", () =>
   const seat = (u: ReturnType<typeof user>, state = "active") => ({ user: u, state });
   type View = Parameters<typeof conversationAvatar>[0];
   const view = (seats: ReturnType<typeof seat>[], former: ReturnType<typeof seat>[] = []) =>
-    ({ seats, formerSeats: former, participantCount: seats.length }) as unknown as View;
+    ({ seats, formerSeats: former, isGroup: seats.length > 2 }) as unknown as View;
 
   const me = user(ME, "Mig", 9);
   const bo = user(2, "Bo", 77);

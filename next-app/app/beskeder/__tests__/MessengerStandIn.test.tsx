@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 function user(id: number, name: string): UserSummary {
-  return { id: id as UserSummary["id"], name, avatar: { small: "/s.png", medium: "/m.png", large: "/l.png" }, isBot: false };
+  return { id: id as UserSummary["id"], name, avatar: { small: "/s.png", medium: "/m.png", large: "/l.png" }, isBot: false, nameVerified: false };
 }
 
 const conversation = {
@@ -75,7 +75,7 @@ describe("Beskeder opened from elsewhere", () => {
   it("draws the search field and Alle / Ulæste in their places, not ready, either way — the list does not move down when they wake", () => {
     for (const seed of [true, false]) {
       renderStandIn(seed);
-      const field = screen.getByPlaceholderText("Søg efter person eller samtale");
+      const field = screen.getByPlaceholderText("Søg i beskeder");
       expect(field.closest("[inert]")).not.toBeNull();
       expect(screen.getByText("Alle").closest("[inert]")).toBe(field.closest("[inert]"));
       cleanup();

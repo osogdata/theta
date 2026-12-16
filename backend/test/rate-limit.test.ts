@@ -22,7 +22,8 @@ import { createSignedInUser, PASSWORD } from "./auth-helpers.ts";
  *      another (behind the Next.js proxy, IP-keying would put every member of
  *      the site in one bucket);
  *   4. `/health` is never throttled, because a limiter that takes the instance
- *      out of rotation has turned an abuse control into an outage.
+ *      out of rotation has turned an abuse control into an outage; nor is the
+ *      LiveKit webhook, whose events all come from one address (OSO-1655).
  *
  * DRIVEN THROUGH /api/v1 SINCE STEP 4. It used to sign in over `POST /session`
  * and spend its allowance on `GET /session/current.json`; both are deleted, so
@@ -136,6 +137,21 @@ describe("the shared rate limiter", () => {
         headers: { cookie: alice },
       });
       expect(res.statusCode).toBe(200);
+    }
+  });
+
+  it("never throttles the LiveKit webhook: every event comes from one LiveKit pod", async () => {
+    // Anonymous, so the IP bucket the sign-ins above already spent from. The
+    // signature is checked (401 here: LiveKit is not configured in this file)
+    // but never the volume; signed events are 200 in livekit-webhook.test.ts.
+    for (let i = 0; i < MAX * 3; i += 1) {
+      const res = await app.inject({
+        method: "POST",
+        url: "/hooks/livekit",
+        headers: { "content-type": "application/webhook+json", authorization: "not-a-jwt" },
+        payload: "{}",
+      });
+      expect(res.statusCode).toBe(401);
     }
   });
 });

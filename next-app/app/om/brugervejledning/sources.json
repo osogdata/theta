@@ -1,0 +1,68 @@
+{
+  "//": "The screens the user guide (/om/brugervejledning) shows, per guide. A PR that changes one gets a notice from scripts/check-user-guide.mjs on the file: look whether a step or picture still matches (CONVENTIONS.md, 'The user guide'). Renamed button labels are found from the guide's own text, so messages modules are not listed here. A path ending in / is a whole folder.",
+  "find-grupper": [
+    "next-app/app/grupper/GrupperView.tsx",
+    "next-app/components/GroupDiscovery.tsx",
+    "next-app/components/GroupHeader.tsx",
+    "next-app/components/SideMenu.tsx",
+    "mobile/src/group/GroupHeader.tsx",
+    "mobile/src/groups/DirectoryScreen.tsx",
+    "mobile/src/groups/MyGroupsScreen.tsx"
+  ],
+  "opret-gruppe": [
+    "next-app/app/grupper/GrupperView.tsx",
+    "next-app/app/grupper/opret/",
+    "next-app/components/WhoChoice.tsx",
+    "next-app/lib/groupKinds.ts",
+    "mobile/src/groups/CreateGroupScreen.tsx",
+    "mobile/src/groups/CreateGroupWizard.tsx",
+    "mobile/src/groups/MyGroupsScreen.tsx",
+    "mobile/src/groups/createGroupParts.tsx"
+  ],
+  "inviter": [
+    "next-app/components/GroupHeader.tsx",
+    "next-app/components/GroupInvite.tsx",
+    "mobile/src/group/GroupHeader.tsx",
+    "mobile/src/group/invite.tsx"
+  ],
+  "begivenhed": [
+    "next-app/app/begivenheder/EventsView.tsx",
+    "next-app/app/begivenheder/opret/",
+    "next-app/app/grupper/[slug]/begivenheder/",
+    "next-app/components/EventComposer.tsx",
+    "next-app/components/GroupHeader.tsx",
+    "next-app/components/SideMenu.tsx",
+    "mobile/src/events/EventForm.tsx",
+    "mobile/src/events/EventList.tsx",
+    "mobile/src/events/EventsScreen.tsx",
+    "mobile/src/group/GroupHeader.tsx"
+  ],
+  "gruppebesked": [
+    "next-app/app/beskeder/AddParticipantsDialog.tsx",
+    "next-app/app/beskeder/ConversationInviteLink.tsx",
+    "next-app/app/beskeder/MessengerLayout.tsx",
+    "next-app/app/beskeder/NewConversation.tsx",
+    "next-app/app/beskeder/ParticipantPicker.tsx",
+    "mobile/src/dm/ConversationInviteLink.tsx",
+    "mobile/src/dm/ConversationListScreen.tsx",
+    "mobile/src/dm/NewConversationScreen.tsx"
+  ],
+  "gruppechat": [
+    "next-app/app/grupper/[slug]/admin/gruppechat/",
+    "next-app/components/GroupAdminSidebar.tsx",
+    "next-app/components/GroupHeader.tsx",
+    "mobile/src/admin/logic.ts",
+    "mobile/src/admin/settings/GroupSettingsScreen.tsx",
+    "mobile/src/groups/AdminPill.tsx",
+    "mobile/src/group/GroupHeader.tsx",
+    "mobile/src/screens/GroupScreen.tsx"
+  ],
+  "verificering": [
+    "next-app/app/indstillinger/verificering/",
+    "next-app/components/SettingsSidebar.tsx",
+    "next-app/components/SiteHeader.tsx",
+    "mobile/src/profile/ProfileScreen.tsx",
+    "mobile/src/settings/SettingsTabs.tsx",
+    "mobile/src/settings/VerificationScreen.tsx"
+  ]
+}

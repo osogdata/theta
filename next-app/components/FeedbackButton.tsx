@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState, useRef, useCallback } from "react";
 import { useCurrentUser } from "@/lib/hooks/useCurrentUser";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { thetaApi, dataOf } from "@/lib/api/theta";
 import type { components } from "@theta/api-client";
@@ -16,6 +17,7 @@ import { useT } from "@/lib/i18n/client";
 import common from "@/lib/i18n/messages/common";
 import feedbackMessages from "@/lib/i18n/messages/cFeedback";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
+import { FAQ_PATH, SUPPORT_EMAIL, USER_GUIDE_PATH } from "@/lib/support";
 
 type Mode = "text" | "voice";
 type RecordState = "idle" | "recording" | "recorded";
@@ -179,6 +181,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
   // `available` returned. The full close, not just `setOpen(false)`, is the
   // cleanup that covers both.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the close stops the mic stream and recorder (external systems), and its state resets ride along
     if (!available && open) handleClose();
   }, [available, open, handleClose]);
 
@@ -341,7 +344,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
             <p className="text-xs text-subtle-foreground">{t.underDevelopment}</p>
           </DialogHeader>
 
-            <div className="px-5 py-4 space-y-4">
+            <div className="px-8 pt-4 pb-6 space-y-4">
               {done ? (
                 <div className="text-center py-6">
                   <div className="text-4xl mb-3">🙏</div>
@@ -349,13 +352,24 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
                   <p className="text-sm text-muted-foreground mt-1">{t.thanksBody}</p>
                   <button
                     onClick={handleClose}
-                    className={`mt-5 px-5 py-2.5 text-sm font-medium text-white bg-violet-600 ${BUTTON_EDGE} rounded-xl hover:bg-violet-700 transition-colors`}
+                    className={`mt-5 px-5 py-2.5 text-sm font-medium text-primary-solid-foreground bg-primary-solid ${BUTTON_EDGE} rounded-xl hover:bg-primary-solid-hover transition-colors`}
                   >
                     {tc.close}
                   </button>
                 </div>
               ) : (
                 <>
+                  {/* A question is better answered by the FAQ, the guide or the
+                      support desk than by feedback. Following a link closes the
+                      dialog, or asks first when there is a draft to lose. */}
+                  <p className="text-sm text-muted-foreground">
+                    {t.help(
+                      <Link key="faq" href={FAQ_PATH} onClick={requestClose} className="text-primary underline">{t.faqLink}</Link>,
+                      <Link key="guide" href={USER_GUIDE_PATH} onClick={requestClose} className="text-primary underline">{t.guideLink}</Link>,
+                      <a key="mail" href={`mailto:${SUPPORT_EMAIL}`} className="text-primary underline">{SUPPORT_EMAIL}</a>,
+                    )}
+                  </p>
+
                   {/* The site's one grey switch (`ui/Segmented`), full width. */}
                   <Segmented
                     fill
@@ -506,28 +520,27 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
                   <button
                     onClick={handleSubmit}
                     disabled={!canSubmit}
-                    className="w-full py-3 text-sm font-medium text-white bg-violet-600 rounded-xl hover:brightness-90 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                    className="w-full py-3 text-sm font-medium text-primary-solid-foreground bg-primary-solid rounded-xl hover:bg-primary-solid-hover disabled:opacity-40 disabled:cursor-not-allowed transition"
                   >
                     {submitting ? t.sending : uploadingImages > 0 ? t.uploading : t.sendFeedback}
                   </button>
                 </>
               )}
             </div>
+          {/* Inside the Dialog: its next step (ui/Dialog), so Escape steps
+              back to the form rather than closing it. */}
+          <ConfirmDialog
+            open={confirmDiscard}
+            title={t.discardTitle}
+            description={t.discardBody}
+            confirmLabel={t.discard}
+            cancelLabel={t.keepWriting}
+            // `handleClose` resets every field, so the next opening starts blank.
+            onConfirm={handleClose}
+            onCancel={() => setConfirmDiscard(false)}
+          />
         </Dialog>
 
-        {/* A sibling AFTER the Dialog: opened later, so
-            the escape-layer registry (registration order, last first) hands
-            Escape to the confirm — one press closes it, not both dialogs. */}
-        <ConfirmDialog
-          open={confirmDiscard}
-          title={t.discardTitle}
-          description={t.discardBody}
-          confirmLabel={t.discard}
-          cancelLabel={t.keepWriting}
-          // `handleClose` resets every field, so the next opening starts blank.
-          onConfirm={handleClose}
-          onCancel={() => setConfirmDiscard(false)}
-        />
         </>
       )}
     </FeedbackContext.Provider>

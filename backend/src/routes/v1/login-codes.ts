@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { reportError } from "../../sentry.ts";
 import { chargeAuthAttempt } from "../../auth/rate-limit.ts";
-import { startSession } from "../../auth/session.ts";
+import { rereadAuthUser, startSession } from "../../auth/session.ts";
 import { hashLoginCode, hashToken, loginCodeMatches } from "../../auth/tokens.ts";
 import type { EmailTokenScope } from "../../data/auth.ts";
 import type { DataContext } from "../../data/context.ts";
@@ -160,6 +160,8 @@ export async function loginCodesRoutes(app: FastifyInstance): Promise<void> {
     method: "POST",
     url: "/login-codes",
     unverified: "allowed",
+    // A pending session (OSO-2223) may sign in again, as nobody.
+    twoStepPending: "anonymous",
     visibility: PUBLIC,
     status: 202,
     summary: "Send en login-kode på mail.",
@@ -215,6 +217,7 @@ export async function loginCodesRoutes(app: FastifyInstance): Promise<void> {
     method: "POST",
     url: "/login-codes/redeem",
     unverified: "allowed",
+    twoStepPending: "anonymous",
     visibility: PUBLIC,
     summary: "Log ind med koden fra mailen.",
     description:
@@ -389,7 +392,7 @@ export async function loginCodesRoutes(app: FastifyInstance): Promise<void> {
 
         const fresh = await usersRepo.findUserById(ctx, viewer.id);
         if (!fresh) throw new Problem("internalError");
-        const me = await buildMe(ctx, fresh);
+        const me = await buildMe(ctx, rereadAuthUser(viewer, fresh));
         await sendEmailInTx(
           ctx,
           withLocale(fresh.locale, () => buildEmailChangedEmail({ to: viewer.email })),

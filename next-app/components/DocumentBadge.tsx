@@ -12,14 +12,43 @@ import m from "@/lib/i18n/messages/cFiles";
  * reads as two different things.
  */
 
-const EXTENSION_ICONS: Record<string, { color: string; label: string }> = {
-  pdf: { color: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400", label: "PDF" },
-  doc: { color: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400", label: "DOC" },
-  docx: { color: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400", label: "DOCX" },
-  odt: { color: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400", label: "ODT" },
-  ods: { color: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400", label: "ODS" },
-  odp: { color: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400", label: "ODP" },
+/**
+ * Five kinds of file, each its own colour, the words at 7:1 or more on their
+ * fill in Lys and Mørk (WCAG 1.4.6). The colours are tokens (`--file-*` in
+ * globals.css), so Høj kontrast darkens the words, and adds an edge in their
+ * colour (`hc-edge`); any other file is the muted grey. Native's
+ * ExtensionBadge (mobile/src/documents/DocumentBadge.tsx) has the same five.
+ */
+const KIND_COLORS = {
+  pdf: "bg-file-pdf text-file-pdf-foreground",
+  text: "bg-file-text text-file-text-foreground",
+  sheet: "bg-file-sheet text-file-sheet-foreground",
+  slides: "bg-file-slides text-file-slides-foreground",
+  other: "bg-muted text-muted-foreground",
+} as const;
+
+type FileKind = keyof typeof KIND_COLORS;
+
+const KIND_OF: Record<string, FileKind> = {
+  pdf: "pdf",
+  doc: "text",
+  docx: "text",
+  odt: "text",
+  txt: "text",
+  rtf: "text",
+  xls: "sheet",
+  xlsx: "sheet",
+  ods: "sheet",
+  csv: "sheet",
+  ppt: "slides",
+  pptx: "slides",
+  odp: "slides",
 };
+
+/** Which of the five a file is, by its extension. */
+function fileKind(extension: string | null | undefined): FileKind {
+  return KIND_OF[(extension ?? "").toLowerCase()] ?? "other";
+}
 
 export function ExtensionBadge({
   extension,
@@ -30,16 +59,14 @@ export function ExtensionBadge({
   size?: "md" | "lg";
 }) {
   const t = useT(m);
-  const info = EXTENSION_ICONS[extension?.toLowerCase()] ?? {
-    color: "bg-muted text-subtle-foreground",
-    label: (extension || t.fileFallback).toUpperCase(),
-  };
+  const kind = fileKind(extension);
   const box = size === "lg" ? "w-14 h-14 text-sm" : "w-10 h-10 text-xs";
   return (
     <span
-      className={`inline-flex items-center justify-center rounded-lg font-bold ${box} ${info.color}`}
+      data-kind={kind}
+      className={`inline-flex items-center justify-center rounded-lg border border-transparent hc-edge forced-colors:border-[CanvasText] font-bold ${box} ${KIND_COLORS[kind]}`}
     >
-      {info.label}
+      {(extension || t.fileFallback).toUpperCase()}
     </span>
   );
 }

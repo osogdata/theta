@@ -163,7 +163,7 @@ export function PostCommentForm({
               className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
                 !canSubmitComment
                   ? "text-subtle-foreground cursor-not-allowed"
-                  : "bg-violet-600 hover:bg-violet-700 text-white"
+                  : "bg-primary-solid hover:bg-primary-solid-hover text-primary-solid-foreground"
               }`}
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">

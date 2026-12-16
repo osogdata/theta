@@ -98,7 +98,7 @@ export function Segmented<T extends string>({
         <span
           aria-hidden
           style={marker}
-          className="pointer-events-none absolute left-0 top-[3px] bottom-[3px] rounded-lg bg-surface dark:bg-gray-700 transition-[transform,width] duration-250 ease-out motion-reduce:transition-none forced-colors:forced-color-adjust-none forced-colors:bg-[Highlight]"
+          className="pointer-events-none absolute left-0 top-[3px] bottom-[3px] rounded-lg bg-surface dark:bg-gray-700 high-contrast:shadow-[inset_0_0_0_1px_var(--foreground)] transition-[transform,width] duration-250 ease-out motion-reduce:transition-none forced-colors:forced-color-adjust-none forced-colors:bg-[Highlight]"
         />
       )}
       {options.map((option, at) => {
@@ -127,7 +127,7 @@ export function Segmented<T extends string>({
               chosen
                 ? cn(
                     "text-foreground font-semibold forced-colors:forced-color-adjust-none forced-colors:text-[HighlightText]",
-                    !marker && "bg-surface dark:bg-gray-700 forced-colors:bg-[Highlight]",
+                    !marker && "bg-surface dark:bg-gray-700 high-contrast:border-foreground forced-colors:bg-[Highlight]",
                   )
                 : "text-muted-foreground font-medium hover:text-foreground",
             )}

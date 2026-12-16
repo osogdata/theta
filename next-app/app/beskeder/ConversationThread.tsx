@@ -25,15 +25,18 @@ import { MessageComposer, type ComposedMessage } from "./MessageComposer";
 import { groupDmBots } from "@/lib/botAddress";
 import { ReplyComposerBar } from "./MessageQuote";
 import { RequestBanner } from "./RequestBanner";
+import { JoinGroupChatBar } from "./JoinGroupChatBar";
 import { NewArrivalsAnnouncer } from "@/components/NewArrivalsAnnouncer";
+import { useLiveAnnouncer } from "@/lib/hooks/useLiveAnnouncer";
 import { ConversationThreadLoading } from "@/components/PageLoading";
-import { useLoadGate } from "@/components/ui/Loading";
+import { Loader, useLoadGate } from "@/components/ui/Loading";
 import { useLocale, useT } from "@/lib/i18n/client";
 import verificationGate from "@/lib/i18n/messages/verificationGate";
 import { useUserMessaging } from "@/lib/hooks/useUserMessaging";
 import { firstName, personName } from "./participants";
 import { useIsDesktop } from "@/lib/hooks/useIsDesktop";
 import m from "@/lib/i18n/messages/dms";
+import { markGroupChatSeen } from "@/lib/groupChatSeen";
 
 const TIMESTAMP_STALE_MS = 5 * 60 * 1000;
 
@@ -112,7 +115,10 @@ export function ConversationThread({
   compact = false,
   row = false,
   autoFocus = true,
+  find,
 }: {
+  /** A search result (OSO-815): go to this message once it is loaded, its words marked. */
+  find?: { messageId: number; words: string };
   conversationId: number;
   /** Rendered above the message list once the conversation has loaded. */
   renderHeader?: (conversation: Conversation) => React.ReactNode;
@@ -145,8 +151,24 @@ export function ConversationThread({
   // in this component is presentation and the scroll bookkeeping that can only
   // be done where the DOM node is.
   const conversationQuery = useConversation(conversationId);
-  const thread = useConversationThread(conversationId);
+  // A search result's message (OSO-815): the thread is read around it.
+  const thread = useConversationThread(conversationId, 50, find?.messageId ?? null);
   const conversation = conversationQuery.data;
+
+  /**
+   * A GROUP CHAT JOINED OR LEFT WHERE IT STANDS (group chat opt-in): the
+   * button pressed goes with the change — "Deltag i chatten" for the
+   * composer, "Forlad chatten" (beside the ⋯ or in it) for the join —
+   * so focus goes to what took its place: the message field, or the join.
+   * Derived during render, as `focusOnOpen` is, from the seat last seen.
+   */
+  const canJoin = conversation?.can.join;
+  const [seatSeen, setSeatSeen] = useState<{ id: number; canJoin: boolean } | null>(null);
+  const [seatMoved, setSeatMoved] = useState<"joined" | "left" | null>(null);
+  if (canJoin !== undefined && (seatSeen?.id !== conversationId || seatSeen.canJoin !== canJoin)) {
+    setSeatMoved(seatSeen?.id === conversationId ? (canJoin ? "left" : "joined") : null);
+    setSeatSeen({ id: conversationId, canJoin });
+  }
 
   const queryClient = useQueryClient();
   const send = useSendMessage(conversationId);
@@ -155,6 +177,12 @@ export function ConversationThread({
 
   const [loadingOlder, setLoadingOlder] = useState(false);
   const t = useT(m);
+  // A seat that moved (above) is said, too: the focus lands on a field or a button, which tells nobody that
+  // the seat moved (WCAG 4.1.3).
+  const { ref: seatRegion, announce: announceSeat } = useLiveAnnouncer(0);
+  useEffect(() => {
+    if (seatMoved) announceSeat(seatMoved === "joined" ? t.joinedGroupChat : t.leftGroupChat);
+  }, [seatMoved, announceSeat, t]);
   const tv = useT(verificationGate);
   const locale = useLocale();
   const [olderError, setOlderError] = useState<string | null>(null);
@@ -167,14 +195,51 @@ export function ConversationThread({
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentResizeObserverRef = useRef<ResizeObserver | null>(null);
   const atBottomRef = useRef(true);
+  /**
+   * A message the view is held on, as the thread's content grows above and
+   * around it, until the reader scrolls, taps or types: a found one in the
+   * middle (OSO-815), or the one the reader was at when older messages came in
+   * above it, where it was (Thea, 2026-12-03: the page must not jump).
+   */
+  const anchorRef = useRef<{ id: number; at: "middle" | number } | null>(null);
+  const holdAnchor = useCallback(() => {
+    const sc = scrollRef.current;
+    const anchor = anchorRef.current;
+    const el = anchor == null ? null : sc?.querySelector<HTMLElement>(`[data-message-id="${anchor.id}"]`);
+    if (!sc || !el || !anchor) return;
+    const a = el.getBoundingClientRect();
+    const b = sc.getBoundingClientRect();
+    const at = anchor.at === "middle" ? Math.max(0, (sc.clientHeight - a.height) / 2) : anchor.at;
+    // Its own scroller only: scrollIntoView would move the page as well.
+    sc.scrollTop += a.top - b.top - at;
+  }, []);
+  const releaseAnchor = useCallback(() => {
+    anchorRef.current = null;
+  }, []);
+  // The reader takes over the scroll by any hand on it: wheel, touch, pointer, key.
+  const setScroller = useCallback(
+    (el: HTMLDivElement | null) => {
+      scrollRef.current = el;
+      if (!el) return;
+      const takes = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+      for (const type of takes) el.addEventListener(type, releaseAnchor, { passive: true });
+      return () => {
+        for (const type of takes) el.removeEventListener(type, releaseAnchor);
+      };
+    },
+    [releaseAnchor]
+  );
   const didInitialScrollRef = useRef(false);
   const prevNewestRef = useRef(0);
   const lastMarkedRef = useRef(0);
   // Reactions on my own messages, as of the last mark-read. See below.
   const lastReactionTotalRef = useRef(0);
+  const holdNextRef = useRef<{ id: number; at: number } | null>(null);
   const pendingScrollRef = useRef<{ prevHeight: number; prevTop: number } | null>(
     null
   );
+  // The newest system line seen, so a NEW one re-reads the roster (below).
+  const seenSystemRef = useRef<number | null>(null);
 
   // The message the composer is currently quoting a reply to, if any. Lives
   // here (not in MessageComposer) because it is set from a MessageBubble
@@ -195,21 +260,35 @@ export function ConversationThread({
     index: number;
   } | null>(null);
 
+  // Reset the per-conversation state when the route changes — during render,
+  // React's pattern for state that follows a prop, so the new thread never
+  // paints with the old one's error or quoted reply.
+  const [stateFor, setStateFor] = useState(conversationId);
+  if (stateFor !== conversationId) {
+    setStateFor(conversationId);
+    setOlderError(null);
+    setReplyingTo(null);
+  }
+
   // Reset the imperative scroll/read bookkeeping when the route changes.
   // (The message store resets itself inside `useConversationThread`.)
   useEffect(() => {
-    setOlderError(null);
     atBottomRef.current = true;
     didInitialScrollRef.current = false;
     prevNewestRef.current = 0;
     lastMarkedRef.current = 0;
     lastReactionTotalRef.current = 0;
     pendingScrollRef.current = null;
+    anchorRef.current = null;
     seenSystemRef.current = null;
-    setReplyingTo(null);
   }, [conversationId]);
 
-  const { messages, frontCursor, patchReactions } = thread;
+  const { messages, frontCursor, patchReactions, hasNewer } = thread;
+  // Away from the newest, the bottom of what is held is not "the bottom": it is never pinned to.
+  const hasNewerRef = useRef(hasNewer);
+  useEffect(() => {
+    hasNewerRef.current = hasNewer;
+  });
 
   const openMedia = (a: Ready<Attachment>) => {
     const all = messages.flatMap((msg) => mediaAttachments(readyAttachments(msg.attachments)).map((x) => ({ x, msg })));
@@ -236,8 +315,6 @@ export function ConversationThread({
     }
     return null;
   }, [messages]);
-  const seenSystemRef = useRef<number | null>(null);
-
   useEffect(() => {
     if (newestSystemId == null) return;
     const previous = seenSystemRef.current;
@@ -257,6 +334,11 @@ export function ConversationThread({
         prevHeight: el.scrollHeight,
         prevTop: el.scrollTop,
       };
+      // The message at the top, where the reader is: held where it is once the
+      // older page is in, and as that page's pictures load in above it.
+      const first = messages[0];
+      const node = first ? el.querySelector<HTMLElement>(`[data-message-id="${first.id}"]`) : null;
+      holdNextRef.current = node && first ? { id: first.id, at: node.getBoundingClientRect().top - el.getBoundingClientRect().top } : null;
     }
     // Reading history is an explicit move away from the live tail, so stop
     // following it until the reader scrolls back down (onScroll re-arms this
@@ -279,15 +361,15 @@ export function ConversationThread({
     } finally {
       setLoadingOlder(false);
     }
-  }, [fetchOlder, frontCursor, loadingOlder, t.olderFailed]);
+  }, [fetchOlder, frontCursor, loadingOlder, t.olderFailed, messages]);
 
   /**
    * SCROLLING TO THE TOP LOADS THE NEXT PAGE, as the app's inverted list does
    * (`onEndReached`) — an imported Messenger chat is thousands of messages, a
    * click per fifty of them (OSO-1016). The anchor above keeps the reader's
    * place. Only a reader who has scrolled AWAY from the bottom: the thread is
-   * at its top for a moment before it is pinned down, and a short thread that
-   * barely scrolls reads as both — the button stays for that one.
+   * at its top for a moment before it is pinned down. A thread too short to
+   * scroll loads on by itself.
    */
   const loadOlderRef = useRef(loadOlder);
   useEffect(() => {
@@ -299,20 +381,67 @@ export function ConversationThread({
     if (!olderSentinel || !root || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry?.isIntersecting && !atBottomRef.current && root.scrollHeight > root.clientHeight) {
+        // A reader scrolled up to it; or a thread too short to scroll, which
+        // fills on by itself (its button is out of sight now).
+        if (entry?.isIntersecting && (root.scrollHeight <= root.clientHeight || !atBottomRef.current)) {
           void loadOlderRef.current();
         }
       },
-      { root, rootMargin: "400px 0px 0px 0px" },
+      // At the very top, not before it (Thea, 2026-12-03): the reader's
+      // scroll has stopped there, at the circle, and the page comes in above
+      // the message they were at instead of under a scroll still moving.
+      { root },
     );
     observer.observe(olderSentinel);
     return () => observer.disconnect();
-  }, [olderSentinel]);
+  }, [olderSentinel, messages.length]);
+
+  /** Away from the newest (a found message): scrolling to the bottom loads the next page down. */
+  const [loadingNewer, setLoadingNewer] = useState(false);
+  const fetchNewer = thread.loadNewer;
+  const loadNewer = useCallback(async () => {
+    setLoadingNewer(true);
+    try {
+      await fetchNewer();
+    } finally {
+      setLoadingNewer(false);
+    }
+  }, [fetchNewer]);
+  const loadNewerRef = useRef(loadNewer);
+  useEffect(() => {
+    loadNewerRef.current = loadNewer;
+  });
+  const [newerSentinel, setNewerSentinel] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const root = scrollRef.current;
+    if (!newerSentinel || !root || typeof IntersectionObserver === "undefined") return;
+    // Observed afresh for each page, so one still in sight asks for the next.
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) void loadNewerRef.current();
+      },
+      { root, rootMargin: "0px 0px 400px 0px" },
+    );
+    observer.observe(newerSentinel);
+    return () => observer.disconnect();
+  }, [newerSentinel, messages.length]);
+
+  /**
+   * OPENED FROM A SEARCH RESULT (OSO-815): the thread is read around the
+   * message (`useConversationThread`'s `around`) — however old, only a page
+   * from just before it — then it is scrolled to the middle and its words stay
+   * marked; newer messages load as the reader scrolls down. A message deleted since the search is said instead. Keyed on the
+   * id, so the next result in the same conversation goes there too.
+   */
+  const findId = find?.messageId ?? null;
+  const [sought, setSought] = useState<number | null>(null);
+  const [findGone, setFindGone] = useState(false);
+  const seeking = findId != null && sought !== findId;
 
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
-    atBottomRef.current = isAtBottom(el);
+    atBottomRef.current = isAtBottom(el) && !hasNewerRef.current;
   }, []);
 
   // Jump to the bottom on open, and follow new messages only when the reader is
@@ -321,7 +450,8 @@ export function ConversationThread({
     const el = scrollRef.current;
     if (!el || messages.length === 0) return;
     if (!didInitialScrollRef.current) {
-      el.scrollTop = el.scrollHeight;
+      // A found message holds the view (OSO-815): not the bottom then.
+      if (anchorRef.current == null) el.scrollTop = el.scrollHeight;
       didInitialScrollRef.current = true;
       prevNewestRef.current = newestId ?? 0;
       return;
@@ -360,11 +490,16 @@ export function ConversationThread({
       // precisely when the anchor has just written a scrollTop, and nothing
       // here should depend on that ordering holding.
       if (!el || pendingScrollRef.current) return;
-      if (atBottomRef.current) el.scrollTop = el.scrollHeight;
+      if (anchorRef.current != null) holdAnchor();
+      else if (atBottomRef.current) el.scrollTop = el.scrollHeight;
     });
     observer.observe(node);
+    // The scroller itself, too: it shrinks when the composer under it grows
+    // (a reply quoted, a picture added, the composer taking the join bar's
+    // place), and the newest message must not end up behind it.
+    if (node.parentElement) observer.observe(node.parentElement);
     contentResizeObserverRef.current = observer;
-  }, []);
+  }, [holdAnchor]);
 
   // Keep the reading position stable when an older page is prepended.
   useLayoutEffect(() => {
@@ -374,7 +509,13 @@ export function ConversationThread({
     const el = scrollRef.current;
     if (!el) return;
     el.scrollTop = el.scrollHeight - pending.prevHeight + pending.prevTop;
-  }, [prependTick]);
+    const hold = holdNextRef.current;
+    holdNextRef.current = null;
+    if (hold) {
+      anchorRef.current = hold;
+      holdAnchor();
+    }
+  }, [prependTick, holdAnchor]);
 
   // Track visibility reactively. A conversation opened in a background tab
   // (cmd-click from the inbox) resolves its first fetch while hidden; without
@@ -431,8 +572,13 @@ export function ConversationThread({
    * one extra read — the write is guarded on the flag actually being up, so it
    * costs a round trip and touches no row.
    */
+  // A group chat's preview may not mark read (every write refuses one): `can.markRead` says so.
+  const canMarkRead = conversation?.can.markRead === true;
   useEffect(() => {
-    if (!newestId || !isVisible) return;
+    // Opened at a found message, with newer ones not yet read: what is held is
+    // not the newest, and a read mark tells the server it was all seen (and
+    // stops its e-mail about it). It is marked once the newest is reached.
+    if (!canMarkRead || !newestId || !isVisible || hasNewer) return;
     const reacted = myReactionTotal > lastReactionTotalRef.current;
     if (newestId <= lastMarkedRef.current && !reacted) {
       lastReactionTotalRef.current = myReactionTotal;
@@ -441,7 +587,20 @@ export function ConversationThread({
     lastMarkedRef.current = newestId;
     lastReactionTotalRef.current = myReactionTotal;
     markReadMutate(newestId);
-  }, [newestId, isVisible, myReactionTotal, markReadMutate]);
+  }, [canMarkRead, newestId, isVisible, hasNewer, myReactionTotal, markReadMutate]);
+
+  /**
+   * A PREVIEW IS SEEN WHERE A SEAT IS READ: a member reading a group's chat
+   * along has no read marker, so the newest message they had in view goes to
+   * this browser's mark (`groupChatSeen`), which takes the Chat tab's dot
+   * away until somebody writes again. On the same terms as the read above:
+   * in view, and the newest held is the newest there is.
+   */
+  const preview = conversation?.preview === true;
+  const newestAt = messages.length > 0 ? messages[messages.length - 1].createdAt : null;
+  useEffect(() => {
+    if (preview && newestAt && isVisible && !hasNewer) markGroupChatSeen(conversationId, newestAt);
+  }, [preview, newestAt, isVisible, hasNewer, conversationId]);
 
   /** Bots that only answer when greeted by name (lib/botAddress.ts). */
   const participants = conversation?.participants;
@@ -458,9 +617,39 @@ export function ConversationThread({
   // often there at once, from the inbox (`useConversation`).
   const gate = useLoadGate(!!conversation && (messages.length > 0 || !thread.isLoading));
 
+  // OSO-815: the search result's seek (see `find` above).
+  useEffect(() => {
+    // The thread is drawn only once the load gate opens: `gate.show` is a
+    // dependency so the seek runs again when the messages reach the page.
+    if (!seeking || findId == null || messages.length === 0 || !gate.show) return;
+    if (messages.some((msg) => msg.id === findId)) {
+      if (!scrollRef.current?.querySelector(`[data-message-id="${findId}"]`)) return;
+      setSought(findId);
+      setFindGone(false);
+      // Off the live tail: the bottom-pinning must not pull the view away
+      // again, and the message is held in the middle while pictures and cards
+      // above it finish loading, until the reader scrolls themselves.
+      atBottomRef.current = false;
+      anchorRef.current = { id: findId, at: "middle" };
+      holdAnchor();
+      return;
+    }
+    // Read around it and not there: deleted since the search. Only once the
+    // read around it has landed: what was held before is no answer.
+    if (thread.readAround === findId && !thread.isLoading) {
+      // The read around it is an outside answer: the seek settles on it once.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSought(findId);
+      setFindGone(true);
+    }
+  }, [seeking, findId, messages, thread.readAround, thread.isLoading, gate.show, holdAnchor]);
+
   const handleSend = useCallback(
     async (composed: ComposedMessage) => {
+      // Sending goes to the newest message, off any found one.
+      anchorRef.current = null;
       atBottomRef.current = true;
+      thread.toNewest();
       await send.mutateAsync({
         bodyMarkdown: composed.text,
         ...(replyingTo ? { replyToMessageId: replyingTo.id } : {}),
@@ -470,11 +659,16 @@ export function ConversationThread({
       });
       setReplyingTo(null);
     },
-    [send, replyingTo]
+    [send, replyingTo, thread]
   );
 
   const error = conversationQuery.error ?? thread.error;
-  if (error) {
+  // A tick that failed is not a thread gone: what is on screen stays, and the
+  // next tick tries again. Swapped for the failure line, the thread went
+  // blank and took the focus with it (the join button, just after leaving a
+  // group chat). A 404 is an answer, and is said, below.
+  const held = !!conversation && messages.length > 0 && gate.show;
+  if (error && (isThetaError(error, "notFound") || !held)) {
     // A 404 IS THE ANSWER, not a failure: a non-participant, a left seat and a
     // conversation that never existed are told the same thing on purpose (D7).
     const isNotFound = isThetaError(error, "notFound");
@@ -537,9 +731,10 @@ export function ConversationThread({
         at={(m) => m.createdAt}
         say={t.newMessagesArrived}
       />
+      <div ref={seatRegion} role="status" aria-live="polite" className="sr-only" />
 
       <div
-        ref={scrollRef}
+        ref={setScroller}
         onScroll={handleScroll}
         /* This scroller clips whatever a message bubble opens — the reaction
            picker's popover most visibly, and in the chat dock it is a great
@@ -548,17 +743,29 @@ export function ConversationThread({
         className={`flex-1 overflow-y-auto no-scrollbar ${compact ? "px-3 py-2" : "px-4 py-3"}${gate.fade ? " animate-arrive" : ""}`}
       >
         <div ref={setContentRef} className="space-y-2">
+          {/* Where the thread goes on (Thea, 2026-12-03): the circle while the
+              next page loads, at the top, where the reader's scroll stopped.
+              The button stays for the keyboard, seen when it has focus. */}
           {frontCursor && (
-            <div ref={setOlderSentinel} className="text-center pb-2">
-              <button
-                type="button"
-                onClick={loadOlder}
-                disabled={loadingOlder}
-                className="px-4 py-2 text-sm font-medium text-foreground bg-muted rounded-xl hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
-              >
-                {loadingOlder ? t.fetching : t.loadOlder}
-              </button>
+            <div ref={setOlderSentinel} className="flex min-h-14 items-center justify-center">
+              {loadingOlder ? (
+                <Loader late fill={false} label={t.fetching} className="py-2" />
+              ) : (
+                <button
+                  type="button"
+                  onClick={loadOlder}
+                  className="sr-only focus:not-sr-only px-4 py-2 text-sm font-medium text-foreground bg-muted rounded-xl"
+                >
+                  {t.loadOlder}
+                </button>
+              )}
             </div>
+          )}
+
+          {findGone && (
+            <p role="status" className="text-center text-xs text-subtle-foreground">
+              {t.messageGone}
+            </p>
           )}
 
           {olderError && (
@@ -569,7 +776,7 @@ export function ConversationThread({
 
           {messages.length === 0 && (
             <p className="text-center text-subtle-foreground text-sm py-12">
-              {t.noMessagesYet}
+              {conversation.preview ? t.previewEmpty : t.noMessagesYet}
             </p>
           )}
 
@@ -585,15 +792,40 @@ export function ConversationThread({
               onReacted={patchReactions}
               onOpenMedia={openMedia}
               row={row}
+              marked={message.id === findId ? find?.words : undefined}
+              selfId={selfId}
+              preview={conversation.preview}
             />
           ))}
+
+          {hasNewer && (
+            <div ref={setNewerSentinel} className="flex min-h-14 items-center justify-center">
+              {loadingNewer ? (
+                <Loader late fill={false} label={t.fetching} className="py-2" />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void loadNewer()}
+                  className="sr-only focus:not-sr-only px-4 py-2 text-sm font-medium text-foreground bg-muted rounded-xl"
+                >
+                  {t.loadNewer}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
+
+      {/* A group chat's preview (group chat opt-in): "Deltag i chatten"
+          where the composer would be. */}
+      {conversation.can.join && (
+        <JoinGroupChatBar conversation={conversation} compact={compact} autoFocus={seatMoved === "left"} />
+      )}
 
       {/* `can.reply` decides whether there is a composer at all — never
           "does the conversation exist". A seat that has been declined, or a
           conversation somebody left, reads fine and cannot be written to. */}
-      {conversation.can.reply && (
+      {!conversation.can.join && conversation.can.reply && (
         // A phone on its side has ~300px: with pictures or a video added, the
         // field and its tray scroll in at most 60% of it, so "Beskriv" and ✕
         // under them are never off the screen, and the thread keeps a strip.
@@ -617,7 +849,7 @@ export function ConversationThread({
             // Opened from the list on a computer: ready to type in. Not on a
             // phone, where focus throws the keyboard over the conversation,
             // and not in the chat dock, whose windows reopen on every page.
-            autoFocus={focusOnOpen === true}
+            autoFocus={focusOnOpen === true || seatMoved === "joined"}
           />
         </div>
       )}

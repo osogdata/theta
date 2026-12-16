@@ -10,6 +10,7 @@ const EASE = Easing.bezier(0.2, 0.9, 0.3, 1);
 import { formatDuration } from "./format";
 import { STRIP, useRecentPhotos, type RecentPhoto } from "./recentPhotos";
 import type { Theme } from "../ui/theme";
+import { KeepColours } from "../ui/KeepColours";
 import { Text } from "../ui/Text";
 import { useT } from "../i18n";
 import m from "../i18n/messages/dm";
@@ -121,16 +122,23 @@ export function AttachPanel({ t, open, mounted, setMounted, progress: p, bottomI
                       accessibilityState={{ selected: on }}
                       accessibilityLabel={photo.isVideo ? tm.recentVideo(i + 1) : tm.recentPhoto(i + 1)}
                     >
-                      <Image source={{ uri: photo.preview }} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={photo.id} transition={120} />
-                      {photo.isVideo && (
-                        <View style={styles.videoBadge}>
-                          <Ionicons name="videocam" size={12} color="#fff" />
-                          <Text style={styles.videoBadgeText}>{formatDuration(photo.duration)}</Text>
+                      <KeepColours>
+                        <Image source={{ uri: photo.preview }} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={photo.id} transition={120} />
+                        {photo.isVideo && (
+                          <View style={styles.videoBadge}>
+                            <Ionicons name="videocam" size={12} color="#fff" />
+                            <Text style={styles.videoBadgeText}>{formatDuration(photo.duration)}</Text>
+                          </View>
+                        )}
+                      </KeepColours>
+                      {/* A chosen photo's circle: its fill is the theme's, so it lies outside,
+                          under the white ring and tick, which are kept with the photo. */}
+                      {on && <View style={[styles.check, { backgroundColor: t.mineBubble, borderColor: "transparent" }]} />}
+                      <KeepColours>
+                        <View style={[styles.check, { borderColor: on ? "#fff" : "rgba(255,255,255,0.9)" }]}>
+                          {on && <Ionicons name="checkmark" size={15} color="#fff" />}
                         </View>
-                      )}
-                      <View style={[styles.check, on ? { backgroundColor: t.mineBubble, borderColor: "#fff" } : { borderColor: "rgba(255,255,255,0.9)" }]}>
-                        {on && <Ionicons name="checkmark" size={15} color="#fff" />}
-                      </View>
+                      </KeepColours>
                     </Pressable>
                   </Animated.View>
                 );

@@ -3,7 +3,7 @@ name: Group Undergrupper — the parent's sub-groups as rows that open the group
 ---
 - launchApp:
     clearState: true
-- openLink: "theta:///grupper/groenne-nabofaellesskaber/undergrupper"
+- openLink: "theta:///grupper/groenne-gaardlaug/undergrupper"
 # iOS asks "Open in “Theta”?" for a custom-scheme link on the simulator.
 - tapOn:
     text: "Open"

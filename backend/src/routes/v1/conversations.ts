@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { DataContext } from "../../data/context.ts";
-import { dmsRepo, producersRepo, usersRepo } from "../../data/index.ts";
-import type { ConversationV1View, UserRef } from "../../data/dms.ts";
+import { conversationInvitesRepo, dmsRepo, groupChatRepo, organisationVouchesRepo, producersRepo, usersRepo } from "../../data/index.ts";
+import type { ConversationV1View, UserRef, ViewerParticipation } from "../../data/dms.ts";
 import {
   cursorFingerprint,
   decodeCursor,
@@ -30,6 +30,7 @@ import {
 } from "../../modules/dms/assemble.ts";
 import {
   canAddParticipants,
+  canRemoveParticipants,
   canRenameConversation,
 } from "../../modules/dms/capabilities.ts";
 import {
@@ -39,6 +40,7 @@ import {
 import {
   htmlExcerpt,
   isSelfConversation,
+  serializeConversation,
   serializeParticipation,
   SNAPSHOT_TEXT_LENGTH,
   viewerOf,
@@ -51,9 +53,9 @@ import {
   notifyParticipantsAdded,
 } from "../../modules/notifications/producers.ts";
 import { publishMessage } from "../../modules/dms/publish.ts";
+import { SEARCH_HITS, oneSearchAtATime, searchMessages } from "../../modules/dms/search.ts";
 import { syncBadge } from "../../modules/notifications/badge-sync.ts";
 import { notifyStaffDmReport } from "../../modules/dms/staff-report.ts";
-import { notifyIllegalContentReported } from "../../modules/moderation/illegal-report-alert.ts";
 import { scopeAdmits } from "../../modules/uploads/scope.ts";
 import { loadRelationship, userSummary } from "../../modules/users/serialize.ts";
 import { displayName } from "../../modules/users/display-name.ts";
@@ -68,6 +70,7 @@ import {
   MarkReadBodySchema,
   MarkUnreadBodySchema,
   MessageSchema,
+  MessageSearchHitSchema,
   ParticipationSchema,
   ReadStateSchema,
   ReportResultSchema,
@@ -77,7 +80,9 @@ import {
   UpdateParticipationBodySchema,
 } from "../../schemas/dms.ts";
 import { t } from "../../lib/i18n.ts";
+import { sqlStateOf } from "../../lib/pg-errors.ts";
 import conversationMessages from "../../messages/conversations.ts";
+import organisationMessages from "../../messages/organisations.ts";
 
 /**
  * CONVERSATIONS — spec §2.10
@@ -91,7 +96,11 @@ import conversationMessages from "../../messages/conversations.ts";
  *    routes declare `authenticated`, whose guard checks only for a session, so
  *    the 404 is entirely this file's and the repository's job. It is the ONE
  *    place in the surface where staff are already excluded and it must not
- *    regress: every read here goes through `requireSeat`.
+ *    regress: every read here goes through `requireSeat` — or, for the two
+ *    reads a group chat's PREVIEW may make (the conversation and its
+ *    messages), `requireSeatOrPreview`, which admits an active member of the
+ *    chat's group and nobody else (drizzle/0193). Every write keeps
+ *    `requireSeat`.
  *
  * 2. A BLOCKED SENDER MUST NEVER LEARN THEY ARE BLOCKED. `POST /conversations`
  *    with a recipient who has blocked the sender is a 201, and the recipient
@@ -176,6 +185,12 @@ const MessagesQuery = z.strictObject({
   after: z.coerce.number().int().positive().optional(),
   ...paginationFields,
   ifChanged: z.string().optional(),
+});
+
+/** OSO-815. At least two characters once trimmed: checked in the handler, so it is one sentence. */
+const MessageSearchQuery = z.strictObject({
+  q: z.string().max(100),
+  cursor: z.string().optional(),
 });
 
 const ReportTargetsQuery = z.strictObject({
@@ -266,6 +281,9 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
           // reason a message request can say why a stranger may write.
           marks.tenureRows,
           marks.maxTenureAt,
+          // THE LIVE CALL (OSO-1655): `activeCall` on the row. A call starting,
+          // someone joining or leaving, and the call ending each move it.
+          marks.liveCalls,
         );
         // `stateHit`, not `===`: the token also carries the deadline of any
         // signed media URL in the payload it was minted for, and the echoed
@@ -294,6 +312,76 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
     },
   });
 
+  /* search in message text */
+
+  defineRoute(app, {
+    method: "GET",
+    url: "/conversations/search",
+    visibility: AUTHENTICATED,
+    summary: "Søg i teksten i dine beskeder.",
+    description:
+      "The viewer's messages whose text contains `q`, newest first (OSO-815). " +
+      "Only conversations the viewer has accepted; never a request's text, " +
+      "never a conversation they left or declined, never a deleted message. " +
+      "Message text is sealed at rest, so the server opens it in memory and " +
+      "compares there: a search looks through a bounded number of messages, " +
+      "and `nextCursor` goes on from the oldest one it looked at — a page can " +
+      "therefore be EMPTY and still have `hasMore`. Case-insensitive by Danish " +
+      "rules; æ, ø and å are not folded.",
+    schema: { querystring: MessageSearchQuery },
+    response: { collection: MessageSearchHitSchema },
+    handler: async (request) => {
+      const user = requireUser(request);
+      const q = request.query.q.trim().replace(/\s+/g, " ");
+      if (q.length < 2) {
+        throw new Problem("validationFailed", { message: t(conversationMessages).searchTooShort });
+      }
+      const fingerprint = cursorFingerprint("conversationSearch", user.id, q.toLocaleLowerCase("da"));
+      const before = request.query.cursor ? decodeCursor(request.query.cursor, fingerprint).id : null;
+
+      const { run, conversations } = await oneSearchAtATime(user.id, () =>
+        request.data(async (ctx) => {
+          const run = await searchMessages(ctx, q, before);
+          const ids = [...new Set(run.hits.map((h) => h.message.conversationId))];
+          const conversations = new Map((await assembleConversations(ctx, ids, user.id)).map((c) => [c.id, c]));
+          return { run, conversations };
+        }),
+      );
+
+      const items = run.hits.flatMap((hit) => {
+        const conversation = conversations.get(hit.message.conversationId);
+        if (!conversation) return [];
+        const author = hit.message.author;
+        return [
+          {
+            messageId: hit.message.id,
+            conversation,
+            createdAt: hit.message.createdAt.toISOString(),
+            author: author ? userSummary(author) : null,
+            importedAuthorName: author ? null : hit.message.importedAuthorName,
+            isMine: author?.id === user.id,
+            excerpt: hit.excerpt,
+            matchStart: hit.matchStart,
+            matchLength: hit.matchLength,
+          },
+        ];
+      });
+
+      return okPage(
+        items,
+        pageInfo({
+          limit: SEARCH_HITS,
+          hasMore: run.continueBefore != null,
+          fingerprint,
+          last:
+            run.continueBefore == null
+              ? null
+              : { unpinned: false, key: String(run.continueBefore), id: run.continueBefore },
+        }),
+      );
+    },
+  });
+
   /* one conversation */
 
   defineRoute(app, {
@@ -308,14 +396,17 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       "the split was a cadence choice rather than two resources. NOT " +
       "pollable, for the same reason. A non-participant gets 404, never 403, " +
       "and platform staff are not exempt. A DECLINED participant still reads " +
-      "it, so a bookmarked URL does not 404; one who has LEFT gets 404.",
+      "it, so a bookmarked URL does not 404; one who has LEFT gets 404. A " +
+      "group's chat is also read by an active member of the group who has no " +
+      "seat in it: a PREVIEW (`preview: true`, `can.join` the only capability).",
     schema: { params: IdParams, querystring: ConversationQuery },
     response: { data: ConversationSchema },
     handler: async (request) => {
       const user = requireUser(request);
       return ok(
         await request.data(async (ctx) => {
-          await requireSeat(ctx, request.params.id);
+          const access = await requireSeatOrPreview(ctx, request.params.id);
+          if ("preview" in access) return previewOf(ctx, request.params.id, user.id);
           const [item] = await assembleConversations(
             ctx,
             [request.params.id],
@@ -346,10 +437,10 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       "THREAD THAT ALREADY HAS A NAME — and then any live seat rather than " +
       "the creator alone: a name reaches nobody who is not already in the " +
       "room, so it carries no request with it, unlike " +
-      "`POST /conversations/{id}/participants`. A conversation is " +
-      "renameable as long as it HAS a name, so a group that shrinks to two " +
-      "seats can still change or clear the label its members are looking " +
-      "at; only a thread that never had one is refused. `can.rename` is the " +
+      "`POST /conversations/{id}/participants`. A GROUP IS A STORED FACT " +
+      "(`isGroup`, OSO-1713): one that shrinks to two seats, or has its name " +
+      "cleared, is a group still and stays renameable; only a 1:1 is " +
+      "refused. `can.rename` is the " +
       "same predicate, published. A non-participant gets 404, never 403, and " +
       "platform staff are not exempt.",
     schema: { params: IdParams, body: UpdateConversationBodySchema },
@@ -369,11 +460,8 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
            * property of the ROOM and not of the caller: every live seat in a
            * group thread may rename it, and no seat in a never-named 1:1 may.
            *
-           * `view` is read BEFORE the write, so `viewerOf` carries the name
-           * the conversation holds RIGHT NOW — which is what makes the last
-           * clear of a shrunk thread succeed and the next rename of it
-           * refuse. `canRenameConversation` is the same function `can.rename`
-           * is built from — D11's correspondence, in one predicate.
+           * `canRenameConversation` is the same function `can.rename` is
+           * built from — D11's correspondence, in one predicate.
            */
           if (!canRenameConversation(viewerOf(view, user.id))) {
             throw new Problem("validationFailed", {
@@ -438,7 +526,9 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       "long the gap — which is what the legacy sliding window could not " +
       "promise. `post_number` is gone entirely (§2.14, SQ 3). An UNACCEPTED " +
       "conversation still serves its messages: withholding them is a " +
-      "presentation rule in the thread view, not an access rule.",
+      "presentation rule in the thread view, not an access rule. A group's " +
+      "chat serves them to its PREVIEW too (an active member without a seat), " +
+      "with every message's `can` false.",
     schema: { params: IdParams, querystring: MessagesQuery },
     response: { collection: MessageSchema },
     handler: async (request) => {
@@ -489,11 +579,12 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       }
 
       const result = await request.data(async (ctx) => {
-        await requireSeat(ctx, conversationId);
+        const preview = "preview" in (await requireSeatOrPreview(ctx, conversationId));
 
         const marks = await dmsRepo.conversationMessagesFingerprint(
           ctx,
           conversationId,
+          { preview },
         );
         // The posts inside the page's cards (OSO-1610): nothing above moves
         // when one is reacted to, commented on or edited. One statement of
@@ -502,6 +593,7 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
           limit,
           ...(before === undefined ? {} : { before }),
           ...(after === undefined ? {} : { after }),
+          preview,
         };
         const cardsMark = await dmsRepo.postCardsMark(ctx, conversationId, range);
         const token = stateOfParts(
@@ -511,6 +603,9 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
           limit,
           before ?? "",
           after ?? "",
+          // A preview's page differs from the seat's (every `can` is off), so
+          // joining or leaving must not be told `unchanged`.
+          preview ? "preview" : "",
           // A card is a different payload for a client that asked for cards.
           query.kinds ?? "",
           cardsMark,
@@ -538,6 +633,8 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
           // page; this catches the SENDER'S own line turning from "encoding"
           // into a real one, which moves no other mark in this list.
           marks.maxPublishedAt,
+          // OSO-1655: the calls the page's call items show live.
+          marks.callsMark,
         );
         /**
          * `stateHit`, not `===`. EVERY DM attachment is protected tier, so
@@ -594,6 +691,8 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
     method: "POST",
     url: "/conversations",
     visibility: AUTHENTICATED,
+    // The recipients decide: `messagingVerdict` and drizzle/0217's participant check.
+    vouched: "handler",
     status: 201,
     summary: "Start en samtale med en eller flere personer.",
     description:
@@ -601,6 +700,25 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       "(D13). `recipientUserIds` naming ONLY YOURSELF starts a note-to-self " +
       "conversation (`isSelfConversation`); it is not de-duplicated here, as " +
       "a 1:1 is not — `GET /users/{id}/messaging` finds the existing one. " +
+      "WITH `name` (OSO-1713) it is a GROUP conversation from the start " +
+      "(`isGroup`), and then, and only then, `recipientUserIds` may be empty " +
+      "and `bodyMarkdown` left out: a chat with nobody in it yet and nothing " +
+      "said, made for its invite link to fill. It is never a note to " +
+      "yourself. WITH `startAsGroup` it is a group conversation whatever " +
+      "else is sent: no name needed, any number of recipients from none, " +
+      "and no first message needed (then nothing is written and nobody is " +
+      "pushed). WITHOUT a first message every recipient must be somebody " +
+      "the caller already has contact with (an accepted 1:1; a shared group " +
+      "conversation is not contact): `403` otherwise, naming them, " +
+      "because a request carries a message. With one, a recipient without " +
+      "prior contact gets a request as always. " +
+      "With one recipient it is a NEW group beside the pair's 1:1, which is " +
+      "how a link is shared from a 1:1 without opening its history. " +
+      "ASKED AGAIN the same way (one recipient, no name, no message) it " +
+      "answers the group the first call made, still `201`, while that one " +
+      "is untouched: only ever those two seats, neither left nor removed, " +
+      "no name and nothing in the thread. Otherwise a new one is made. A " +
+      "block or a decline by the other changes nothing here. " +
       "RATE LIMITED at 30 a day (quirk D6) — the cap the old system " +
       "had and this backend replaced with nothing. NO SHARED GROUP is " +
       "needed — for a 1:1 since OSO-1341, for two or more recipients since " +
@@ -618,11 +736,17 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
     response: { data: ConversationSchema },
     handler: async (request, reply) => {
       const user = requireUser(request);
+      // An organisation's account (drizzle/0216) is in no direct conversation, not even one to itself or an empty named one.
+      if (request.optionalUser()?.isOrganisation) throw new Problem("forbidden", { message: t(organisationMessages).noDms });
       const body = request.body;
 
       const asked = [...new Set(body.recipientUserIds)];
       const recipientIds = asked.filter((id) => id !== user.id);
-      const raw = body.bodyMarkdown.trim();
+      const raw = (body.bodyMarkdown ?? "").trim();
+      // A name makes it a group from the start (OSO-1713); blank is no name.
+      const name = body.name?.trim() || null;
+      // Asked for as a group outright: no name, nobody and nothing said are all fine.
+      const asGroup = body.startAsGroup === true;
 
       /**
        * ONLY YOURSELF is a note-to-self conversation: one seat, no
@@ -631,10 +755,21 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
        * you are seated in every conversation you start anyway.
        */
       const toSelf = recipientIds.length === 0 && asked.includes(user.id);
-      if (recipientIds.length === 0 && !toSelf) {
+      if (recipientIds.length === 0 && !toSelf && name === null && !asGroup) {
         throw new Problem("validationFailed", { message: t(conversationMessages).noRecipient });
       }
-      if (raw === "") throw new Problem("bodyEmpty", { message: t(conversationMessages).noBody });
+      /**
+       * NOTHING SAID YET is for the one shape that has nobody to say it to: a
+       * named group with no recipients, which goes straight to its invite
+       * link. With recipients a first message is still what they are sent,
+       * unless the chat was asked for as a group (`startAsGroup`): that one
+       * may start silent with people in it.
+       */
+      const emptyGroup =
+        raw === "" && (asGroup || (name !== null && recipientIds.length === 0));
+      if (raw === "" && !emptyGroup) {
+        throw new Problem("bodyEmpty", { message: t(conversationMessages).noBody });
+      }
       if (recipientIds.length + 1 > dmsRepo.MAX_PARTICIPANTS) {
         throw new Problem("validationFailed", {
           message: t(conversationMessages).tooManyParticipants(dmsRepo.MAX_PARTICIPANTS),
@@ -676,23 +811,75 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
 
             const blocked = await dmsRepo.blockedByIds(ctx, user.id, recipientIds);
 
+            /**
+             * A REQUEST CARRIES A MESSAGE. A silent `startAsGroup` chat may
+             * hold people the creator already writes with; anybody else would
+             * get a request with nothing in it but an optional name, from
+             * anyone, to up to a full room of strangers at once. Refused, by
+             * name, and with a first message it is today's request.
+             *
+             * ASKED OF PRIOR CONTACT ALONE, NEVER OF A BLOCK. A stranger is
+             * refused whether or not they have blocked the creator, and
+             * somebody the creator writes with is let through whether or not
+             * they have (their seat is the silent `declined` below), and that
+             * includes somebody whose block declined the conversation they
+             * wrote in (`usersWithPriorContact` counts that seat): a create
+             * that worked before the block is not refused after it. Had a
+             * blocker counted as "not a request", a silent create to one
+             * stranger would succeed exactly when they had blocked.
+             */
+            if (asGroup && raw === "" && recipientIds.length > 0) {
+              const known = await dmsRepo.usersWithPriorContact(ctx, user.id, recipientIds);
+              const strangers = recipients.filter((r) => !known.has(r.id));
+              if (strangers.length > 0) {
+                throw new Problem("forbidden", {
+                  message: t(conversationMessages).silentGroupNeedsMessage(
+                    strangers.map((r) => displayName(r)).join(", "),
+                  ),
+                });
+              }
+            }
+
+            /**
+             * "DEL ET LINK" PRESSED AGAIN IN THE SAME 1:1 (OSO-1713) gets the
+             * group the first press made, while that one is still just the
+             * two of them and untouched (`findUntouchedPairGroup`), not one
+             * more empty group. AFTER every refusal above, so it answers
+             * nothing a fresh create would not. WHATEVER THE BLOCKS AND
+             * DECLINES: a blocked or declined caller gets the same group back
+             * as anybody, or the second press would be how they find out. The
+             * group is answered as it is; nobody's seat is touched.
+             * The lookup holds the pair's lock, so two quick presses make one.
+             */
+            if (asGroup && raw === "" && name === null && recipientIds.length === 1) {
+              const existingId = await dmsRepo.findUntouchedPairGroup(ctx, recipientIds[0]!);
+              if (existingId != null) {
+                const [existing] = await assembleConversations(ctx, [existingId], user.id);
+                if (existing) return existing;
+              }
+            }
+
             const { conversationId, messageId } = await dmsRepo.createConversation(
               ctx,
               {
                 creatorId: user.id,
                 recipientIds,
-                message: await renderMessageBody(ctx, raw, recipientIds),
+                message: emptyGroup ? null : await renderMessageBody(ctx, raw, recipientIds),
                 // Seated `declined`, silently. `dmRecipients` drops them, so
                 // the notification says nothing either.
                 blockedByIds: blocked,
+                name,
+                isGroup: asGroup,
               },
             );
 
-            await publishMessage(ctx, {
-              messageId,
-              conversationId,
-              authorId: user.id,
-            });
+            if (messageId != null) {
+              await publishMessage(ctx, {
+                messageId,
+                conversationId,
+                authorId: user.id,
+              });
+            }
 
             const [item] = await assembleConversations(
               ctx,
@@ -753,6 +940,16 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
           async () => {
             const seat = await requireSeat(ctx, conversationId);
             await refuseSuspendedInGroupChat(ctx, conversationId);
+            /**
+             * A DIRECT CONVERSATION FROM BEFORE A VOUCH (drizzle/0217): somebody
+             * whose only verification is an organisation's vouch writes, and is
+             * written to one-to-one, only with people in a group it runs. Their
+             * own send is refused by the write gate first; this is mainly the
+             * other direction. Never two other people's chat (see `dmApart`).
+             */
+            if (await organisationVouchesRepo.dmApart(ctx, conversationId, user.id)) {
+              throw new Problem("forbidden", { message: t(conversationMessages).noSharedGroup });
+            }
             /**
              * READ BEFORE THE WRITE. `acceptIfNotLeft` is a single UPDATE with
              * no useful return, so whether this send ACCEPTED anything is a
@@ -995,7 +1192,8 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
     summary: "Tilføj deltagere. Alle, der har accepteret samtalen.",
     description:
       "ANY PARTICIPANT WHOSE SEAT IS ACCEPTED (OSO-1630), not only the " +
-      "creator. Request-ness FOLLOWS THE ADDER, and that is what makes this " +
+      "creator, IN A GROUP CONVERSATION. A 1:1 never grows: adding to one is " +
+      "a 403, and `can.startGroup` is there instead. Request-ness FOLLOWS THE ADDER, and that is what makes this " +
       "safe: each newcomer is decided as `POST /conversations` decides a " +
       "recipient of the adder (OSO-1576, which dropped OSO-361's " +
       "one-shared-group rule). One the adder may not write to is a 403 naming " +
@@ -1039,6 +1237,10 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
             // A group's own chat follows membership, and a note to yourself
             // stays yours: nobody adds to either.
             if (viewer.isGroupChat || viewer.isSelfConversation) throw new Problem("forbidden");
+            // A 1:1 never grows: "Start en gruppe" makes a new conversation.
+            if (!viewer.isGroup) {
+              throw new Problem("forbidden", { message: t(conversationMessages).oneToOneStartsGroup });
+            }
             throw new Problem("validationFailed", {
               message: t(conversationMessages).tooManyParticipants(dmsRepo.MAX_PARTICIPANTS),
             });
@@ -1142,6 +1344,97 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
     },
   });
 
+  /* removing somebody */
+
+  defineRoute(app, {
+    method: "DELETE",
+    url: "/conversations/:id/participants/:userId",
+    visibility: AUTHENTICATED,
+    summary: "Fjern en deltager fra samtalen.",
+    description:
+      "OSO-1713. ANY participant whose seat is accepted may remove anybody " +
+      "else from a GROUP conversation (`can.removeParticipants`, the same " +
+      "predicate; 403 otherwise): a group DM has no admin. Not from a 1:1 or " +
+      "a group's own chat, and not yourself (422: that is `leave`). 404 for " +
+      "somebody who holds no live seat here. The seat ends as a leave does " +
+      "(kept, `left`), and it is NEVER SILENT: the thread gets a system line, " +
+      "`actionCode: \"participant_removed\"` (NOT the older `removed_user`, " +
+      "whose author is the person removed), authored by whoever removed and with " +
+      "the removed person's name as `actionText` (\"Anna fjernede Bo fra " +
+      "samtalen\"), which everybody in the conversation sees, later joiners " +
+      "too, and nobody can delete. It raises the others' `hasUnseenActivity` " +
+      "and lifts the thread, as a rename does. Nobody is pushed. A removed " +
+      "person cannot come back through the invite link or `rejoin`; anybody " +
+      "may add them again by hand. An invite link they made stops working. " +
+      "Answers the conversation.",
+    schema: {
+      params: z.object({
+        id: z.coerce.number().int().positive(),
+        userId: z.coerce.number().int().positive(),
+      }),
+    },
+    response: { data: ConversationSchema },
+    handler: async (request) => {
+      const user = requireUser(request);
+      const { id: conversationId, userId: targetId } = request.params;
+
+      const removed = ok(
+        await request.data(async (ctx) => {
+          await requireSeat(ctx, conversationId);
+          // One roster change at a time, as an add (`lockConversation`).
+          await dmsRepo.lockConversation(ctx, conversationId);
+          const view = await dmsRepo.findConversationV1(ctx, conversationId);
+          if (!view) throw new Problem("notFound");
+          if (!canRemoveParticipants(viewerOf(view, user.id))) {
+            throw new Problem("forbidden", { message: t(conversationMessages).cannotRemoveHere });
+          }
+          if (targetId === user.id) {
+            throw new Problem("validationFailed", { message: t(conversationMessages).cannotRemoveSelf });
+          }
+          const target = view.seats.find((s) => s.user.id === targetId);
+          if (!target) throw new Problem("notFound");
+
+          // Their link stops with them, as when they leave.
+          await conversationInvitesRepo.revokeLinks(ctx, {
+            conversationId,
+            revokedById: user.id,
+            createdById: targetId,
+          });
+          await dmsRepo.removeParticipant(ctx, conversationId, targetId);
+          /**
+           * A NEW CODE, `participant_removed`, and not `removed_user`: that
+           * one's author is the person REMOVED (quirk Q20) and shipped
+           * clients draw it "X blev fjernet", which here would name the
+           * remover as the one removed. A client that does not know the new
+           * code falls back to its neutral line.
+           *
+           * THE LINE NAMES BOTH: its author is who removed, and the removed
+           * person's name is frozen on it (`actionText`), as a rename's new
+           * name is, so it reads the same after either account changes or
+           * goes. Like a rename it does not move the thread itself; the
+           * signal does, for the seats it newly raises.
+           */
+          await dmsRepo.appendSystemMessage(
+            ctx,
+            conversationId,
+            user.id,
+            "participant_removed",
+            displayName(target.user),
+            { bumpsThread: false },
+          );
+          await dmsRepo.signalConversationActivity(ctx, conversationId, user.id, { bumpsThread: true });
+
+          const [item] = await assembleConversations(ctx, [conversationId], user.id);
+          if (!item) throw new Problem("internalError");
+          return item;
+        }),
+      );
+      // The conversation leaves the removed person's badge (OSO-1442).
+      await syncBadge(targetId);
+      return removed;
+    },
+  });
+
   /* leaving */
 
   defineRoute(app, {
@@ -1155,7 +1448,11 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       "leaving KEEPS THE SEAT — `leftAt` plus a system line — so the thread " +
       "history stays attributable (quirk D11). Allowed even for the last " +
       "participant; the conversation is simply orphaned. Afterwards every " +
-      "read of it 404s for you.",
+      "read of it 404s for you. A GROUP'S CHAT IS LEFT DIFFERENTLY: the seat " +
+      "is deleted, silently (no system line, no notification), and the answer " +
+      "is the chat as you now see it — a preview, since you are still a " +
+      "member of the group — from which `POST /conversations/{id}/join` " +
+      "takes you back in.",
     schema: { params: IdParams },
     response: { data: ConversationSchema },
     handler: async (request) => {
@@ -1165,11 +1462,24 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       const left = ok(
         await request.data(async (ctx) => {
           const seat = await requireSeat(ctx, conversationId);
-          // A group's chat follows membership (OSO-1017): `can.leave` says
-          // false, and this is that refusal.
           const view = await dmsRepo.findConversationV1(ctx, conversationId);
+          /**
+           * A GROUP'S CHAT (opt-in since drizzle/0193): the seat is DELETED,
+           * not set `left`. A left seat there would be a dead row the
+           * preview cannot see past (it reads members WITHOUT a seat), and
+           * the join would have to make it over; and the thread's history is
+           * attributable without it (a member's messages name their author,
+           * not their seat). Silent: no system line, no notification —
+           * joining and leaving a chat room is nobody else's news. What the
+           * member is left with is the preview, which is the answer.
+           */
           if (view?.groupId != null) {
-            throw new Problem("forbidden", { message: t(conversationMessages).groupChatCannotBeLeft });
+            await groupChatRepo.leaveGroupChat(ctx, conversationId);
+            const preview = await dmsRepo.findGroupChatPreviewV1(ctx, conversationId, user.id);
+            // Still a member, so there is a preview — unless the membership
+            // went in the same instant; then the chat is simply gone for them.
+            if (!preview) throw new Problem("notFound");
+            return serializeConversation(preview, user.id);
           }
           // Nor a note to yourself: `can.leave` says false there too. Left,
           // it would be lost — the next "Ny besked" to yourself starts another.
@@ -1186,6 +1496,7 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
           // the others (`NEWS_SYSTEM_CODES`), floats the thread, and notifies
           // them — "Thea forlod jeres samtale".
           const lineId = await dmsRepo.appendSystemMessage(ctx, conversationId, user.id, "user_left");
+          // Their invite link stops here too (`setParticipantState`, OSO-1713).
           await dmsRepo.setParticipantState(ctx, conversationId, user.id, "left");
           // Not from a 1:1 request never answered: a push the moment it is
           // left would tell a stranger their message reached a real person.
@@ -1219,6 +1530,55 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       // A conversation left leaves the badge (OSO-1442).
       await syncBadge(user.id);
       return left;
+    },
+  });
+
+  /* joining a group's chat */
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/conversations/:id/join",
+    visibility: AUTHENTICATED,
+    summary: "Deltag i en gruppes chat.",
+    description:
+      "An active member of the chat's group takes a seat in it (drizzle/0193): " +
+      "accepted, not muted, and caught up — the read marker at the latest " +
+      "message, so joining a busy chat opens on nothing unread. Silent: no " +
+      "system line, no notification. Answers the conversation as the seat " +
+      "now sees it. Idempotent: a seat already there is answered as it is. " +
+      "404 for anybody who can neither preview the chat nor already sits in " +
+      "it (a public group's outsiders included); 422 for a conversation that " +
+      "is not a group's chat. A suspended member may join, and still not write.",
+    schema: { params: IdParams },
+    response: { data: ConversationSchema },
+    handler: async (request) => {
+      const user = requireUser(request);
+      const conversationId = request.params.id;
+
+      return ok(
+        await request.data(async (ctx) => {
+          // The 404 first, so nobody learns from the 422 that an id they may
+          // not read is a conversation. Only a seat or a preview gets past it.
+          await requireSeatOrPreview(ctx, conversationId);
+          try {
+            await groupChatRepo.joinGroupChat(ctx, conversationId);
+          } catch (error) {
+            const code = sqlStateOf(error);
+            // P0002: a plain conversation the viewer sits in. 42501: the
+            // membership ended, or an admin deleted the chat, between the
+            // check above and the join.
+            if (code === "P0002") {
+              throw new Problem("validationFailed", { message: t(conversationMessages).notAGroupChat });
+            }
+            if (code === "42501") throw new Problem("notFound");
+            throw error;
+          }
+          const [item] = await assembleConversations(ctx, [conversationId], user.id);
+          if (!item) throw new Problem("internalError");
+          return item;
+        }),
+      );
+      // Not a `syncBadge`: a joined seat is caught up, so the badge is as it was.
     },
   });
 
@@ -1434,8 +1794,8 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
       "admin, without the message text. WITH A `category` IT IS REPORTED AS " +
       "ILLEGAL CONTENT (OSO-1594): Theta's staff whatever groups you share, " +
       "never a group's admins, no `groupId` (422), a `reason` required for " +
-      "`other` (422), and the operator is mailed the category without the " +
-      "text, or each site admin when no operator address is set. ONE REPORT " +
+      "`other` (422), and the operator's next morning mail lists the " +
+      "category without the text. ONE REPORT " +
       "PER ROUTE per `(conversation, reporter, reported)`: one without a " +
       "category and one with, each with its own snapshot taken when it is " +
       "filed; a second on the same route is `409 conflict`. " +
@@ -1581,15 +1941,6 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
                 reportedUserId: target.id,
               });
             }
-            // Every illegal-content report mails the operator, an open case
-            // or not: the category is new each time. No names, no text.
-            if (category != null) {
-              await notifyIllegalContentReported(ctx, request.log, {
-                subject: "dm",
-                category,
-                involved: [user.id, target.id],
-              });
-            }
 
             if (block) {
               /**
@@ -1704,9 +2055,34 @@ async function requireSeat(ctx: DataContext, conversationId: number) {
 }
 
 /**
- * A GROUP'S OWN CHAT IS TAKING PART IN THE GROUP (OSO-1105). Its seats are the
- * group's active members, so a suspended member keeps theirs and can read
- * along; writing is what the suspension withdraws (`can.reply` says so).
+ * `requireSeat`, OR A PREVIEW: a group's chat read by an active member of the
+ * group who has not joined it (drizzle/0193). Only the READS a preview makes
+ * call this — the conversation, its messages — and `join`, which a preview is
+ * for; every write keeps `requireSeat`, and that is what keeps a previewer
+ * from writing. Anybody else gets the same byte-identical 404.
+ */
+async function requireSeatOrPreview(
+  ctx: DataContext,
+  conversationId: number,
+): Promise<{ seat: ViewerParticipation } | { preview: true }> {
+  const seat = await dmsRepo.viewerParticipation(ctx, conversationId);
+  if (seat) return { seat };
+  if (await dmsRepo.canPreviewGroupChat(ctx, conversationId)) return { preview: true };
+  throw new Problem("notFound");
+}
+
+/** A group's chat as its previewer sees it — see `requireSeatOrPreview`. */
+async function previewOf(ctx: DataContext, conversationId: number, viewerId: number) {
+  const view = await dmsRepo.findGroupChatPreviewV1(ctx, conversationId, viewerId);
+  if (!view) throw new Problem("notFound");
+  return serializeConversation(view, viewerId);
+}
+
+/**
+ * A GROUP'S OWN CHAT IS TAKING PART IN THE GROUP (OSO-1105). A suspension does
+ * not end the membership, so a suspended member keeps their seat (or may still
+ * join and preview) and can read along; writing is what the suspension
+ * withdraws (`can.reply` says so).
  */
 async function refuseSuspendedInGroupChat(ctx: DataContext, conversationId: number) {
   const until = await dmsRepo.groupChatSuspendedUntil(ctx, conversationId);

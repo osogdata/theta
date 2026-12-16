@@ -39,8 +39,4 @@ export default defineMessages({
     searchMessages: "Oqariartuutini ujarlerit",
     closeSearch: "Ujaasineq matujuk",
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "closeSearch", "searchMessages",
-  ],
 });

@@ -109,7 +109,7 @@ describe("the floor on the wire", () => {
     expect((await get("/api/v1/notifications")).pollAfterMs).toBe(FLOOR);
   });
 
-  it("leaves /me's 10 s, already above the floor, where it was", async () => {
-    expect((await get("/api/v1/me")).pollAfterMs).toBe(10_000);
+  it("leaves /me's 15 s, already above the floor, where it was", async () => {
+    expect((await get("/api/v1/me")).pollAfterMs).toBe(15_000);
   });
 });

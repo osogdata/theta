@@ -32,6 +32,7 @@ export function BodyLinkPreview({
   url,
   gapClass,
   chat,
+  compact,
 }: {
   url: string;
   gapClass: string;
@@ -49,12 +50,14 @@ export function BodyLinkPreview({
    * row, has no shape: whichever it is, in place.
    */
   chat?: "inline" | "joined" | "below";
+  /** The post has pictures of its own: the side-by-side card (`ThetaShareCard`). */
+  compact?: boolean;
 }) {
   const { data } = useResolvedLinkPreview(url);
   if (!data || data.kind === "none") return null;
   const preview = data.preview;
   if (!isDrawableLinkPreview(preview)) return null;
-  const card = <ThetaShareCard preview={preview} />;
+  const card = <ThetaShareCard preview={preview} compact={compact} />;
   const live = chat !== undefined && (preview.kind === "post" || preview.kind === "event");
   if (chat === (live ? "joined" : "below")) return null;
   if (live && preview.kind === "post") {

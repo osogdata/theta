@@ -33,6 +33,7 @@ const ROWS: [keyof EmailPreferences, keyof T, keyof T | null][] = [
   ["emailModeration", "moderation", "moderationHint"],
   ["emailInvites", "invites", "invitesHint"],
   ["dailyDigest", "digestHeading", "digestHint"],
+  ["emailNews", "newsToggle", "newsHint"],
 ];
 
 /**
@@ -95,6 +96,9 @@ export default function EmailSettingsClient() {
             <Switch
               checked={data[field]}
               onChange={(v) => update.mutate({ [field]: v })}
+              // News mail is consent, and this link can be forwarded: it may
+              // turn it off (the API refuses `true` here), not on.
+              disabled={field === "emailNews" && !data[field]}
               aria-labelledby={`${field}-label`}
               aria-describedby={hint ? `${field}-hint` : undefined}
             />

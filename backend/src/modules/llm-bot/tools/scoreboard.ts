@@ -34,7 +34,11 @@ export const scoreboardTool: BotTool = {
     const parsed = ArgsSchema.safeParse(rawArgs ?? {});
     if (!parsed.success) return "Ugyldige argumenter til group_activity_scoreboard.";
 
-    const to = parsed.data.to ? new Date(parsed.data.to) : new Date();
+    // "Now" rounded UP to the next millisecond: `published_at` has microseconds
+    // and a JS Date has not, so a post published in this very millisecond
+    // (.123456 against .123) fell outside `BETWEEN from AND to`. Seen as a
+    // flaky test once queries got faster (prepared statements, theta#71).
+    const to = parsed.data.to ? new Date(parsed.data.to) : new Date(Date.now() + 1);
     const from = parsed.data.from
       ? new Date(parsed.data.from)
       : new Date(to.getTime() - DEFAULT_WINDOW_DAYS * DAY_MS);

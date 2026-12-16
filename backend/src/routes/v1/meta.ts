@@ -125,6 +125,7 @@ export function platformMeta(): PlatformMeta {
       groupRank: { formula: GROUP_RANK_FORMULA, weights: { ...GROUP_RANK } },
     },
     verification: verificationPolicy(),
+    latestApp: cfg.latestApp,
   };
 }
 

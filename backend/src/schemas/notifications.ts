@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isWebPushEndpoint } from "../lib/webpush-endpoint.ts";
 import { entityId, timestamp } from "./common.ts";
 import { GroupSummarySchema } from "./groups.ts";
 import { UserSummarySchema } from "./user.ts";
@@ -251,7 +252,7 @@ export type Notification = z.infer<typeof NotificationSchema>;
  * caps the `groupedIds` a row arrives with — neither moves without the other.
  * See it for what happens to a row bigger than the cap, and why (OSO-536).
  */
-export const MAX_MARK_READ_IDS = 100;
+export const MAX_MARK_READ_IDS = 104;
 
 export const MarkNotificationsReadBodySchema = z
   .union([
@@ -599,6 +600,12 @@ export const NotificationPreferencesSchema = z
     emailMessages: z.boolean(),
     emailPosts: z.boolean(),
     emailInvites: z.boolean(),
+    /**
+     * "Nyheder om Theta på e-mail": mail about new versions and changes to the
+     * project, not about anything in it. Consent, so `false` until the member
+     * ticks it; stored as the time they did.
+     */
+    emailNews: z.boolean(),
 
     dailyDigest: z.boolean(),
     /** 0-23, in `timezone`. The settings page renders exactly those. */
@@ -632,8 +639,16 @@ export const EmailPreferencesSchema = NotificationPreferencesSchema.pick(
   >,
 ).meta({ id: "EmailPreferences" });
 
+/**
+ * `emailNews` is consent, and the link in a mail can be forwarded: whoever
+ * holds it may take the member OFF the news list, never put them on it.
+ * Opting in takes a signed-in session.
+ */
 export const UpdateEmailPreferencesBodySchema = z
-  .strictObject(EmailPreferencesSchema.partial().shape)
+  .strictObject({
+    ...EmailPreferencesSchema.partial().shape,
+    emailNews: z.literal(false).optional(),
+  })
   .meta({ id: "UpdateEmailPreferencesBody" });
 
 const hour = z.number().int().min(0).max(23);
@@ -684,6 +699,7 @@ export const UpdateNotificationPreferencesBodySchema = z
     emailMessages: z.boolean().optional(),
     emailPosts: z.boolean().optional(),
     emailInvites: z.boolean().optional(),
+    emailNews: z.boolean().optional(),
 
     dailyDigest: z.boolean().optional(),
     digestHour: hour.optional(),
@@ -737,12 +753,13 @@ export const SetGroupOverrideBodySchema = z
 /**
  * Push subscriptions — §2.12 #119.
  *
- * ONE collection over two tables, discriminated by `kind`. The VAPID key is
- * NOT here: it is `GET /meta.pushPublicKey`, already implemented, and this
+ * ONE collection over three tables, discriminated by `kind`: `voip` is an
+ * iPhone's PushKit token in `apns_voip_tokens` (OSO-1655, experiment `calls`),
+ * listed and deleted like an Expo row. The VAPID key is NOT here: it is `GET /meta.pushPublicKey`, already implemented, and this
  * domain adds no route for it (`GET /theta/push-subscriptions/vapid-public-key`
  * is merged away).
  */
-export const PUSH_KINDS = ["web", "expo"] as const;
+export const PUSH_KINDS = ["web", "expo", "voip"] as const;
 
 /**
  * A prefixed string id — a deliberate, documented deviation from §1.2 / D8.
@@ -763,7 +780,7 @@ export const PUSH_KINDS = ["web", "expo"] as const;
  *
  * The id is MINTED by the GET and the POST and only ever echoed back.
  */
-export const PUSH_SUBSCRIPTION_ID = /^(web|expo)_[1-9][0-9]*$/;
+export const PUSH_SUBSCRIPTION_ID = /^(web|expo|voip)_[1-9][0-9]*$/;
 
 export const PushSubscriptionCapabilitiesSchema = z
   .object({ delete: z.boolean() })
@@ -771,7 +788,7 @@ export const PushSubscriptionCapabilitiesSchema = z
 
 export const PushSubscriptionSchema = z
   .object({
-    /** `web_12` / `expo_7`. See above — not a number, on purpose. */
+    /** `web_12` / `expo_7` / `voip_3`. See above — not a number, on purpose. */
     id: z.string().meta({ pattern: PUSH_SUBSCRIPTION_ID.source }),
     kind: z.enum(PUSH_KINDS),
     /**
@@ -780,11 +797,14 @@ export const PushSubscriptionSchema = z
      * about the row. `null` for an Expo subscription.
      */
     endpoint: z.string().nullable(),
-    /** The Expo device token, echoed back for the same reason. */
+    /** The Expo device token or the iPhone's VoIP token, echoed back for the same reason. */
     deviceToken: z.string().nullable(),
     /** Web only; what the browser called itself when it subscribed. */
     userAgent: z.string().nullable(),
-    /** Expo only. `null` when the shell reported a platform we do not store. */
+    /**
+     * Expo: `null` when the shell reported a platform we do not store. VoIP:
+     * always `ios`.
+     */
     platform: z.enum(["ios", "android"]).nullable(),
     /**
      * Consecutive delivery failures on this device (web only; always 0 for
@@ -814,7 +834,11 @@ export const CreatePushSubscriptionBodySchema = z
   .discriminatedUnion("kind", [
     z.strictObject({
       kind: z.literal("web"),
-      endpoint: z.string().min(1).max(2048),
+      endpoint: z
+        .string()
+        .min(1)
+        .max(2048)
+        .refine(isWebPushEndpoint, { error: "endpoint is not a known web push service" }),
       keys: z.strictObject({
         p256dh: z.string().min(1).max(255),
         auth: z.string().min(1).max(255),
@@ -839,6 +863,18 @@ export const CreatePushSubscriptionBodySchema = z
        * (`expoCapabilities`). Absent = nothing, every build from before it said.
        */
       capabilities: z.array(z.string()).optional(),
+    }),
+    /**
+     * An iPhone's PushKit token (OSO-1655, experiment `calls`): it rings
+     * through CallKit. `env` is the APNs environment the build talks to and
+     * `bundleId` the app that registered it, whose VoIP topic is
+     * `<bundleId>.voip` (the dev build and the store build differ).
+     */
+    z.strictObject({
+      kind: z.literal("voip"),
+      deviceToken: z.string().regex(/^[0-9a-f]{64,200}$/i),
+      env: z.enum(["sandbox", "production"]),
+      bundleId: z.string().regex(/^[A-Za-z0-9.-]{1,155}$/).optional(),
     }),
   ])
   .meta({ id: "CreatePushSubscriptionBody" });

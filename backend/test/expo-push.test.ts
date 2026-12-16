@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { sendExpoBadge, sendExpoPush, sendExpoTraySync } from "../src/modules/notifications/expo.ts";
+import { sendExpoBadge, sendExpoData, sendExpoPush, sendExpoTraySync } from "../src/modules/notifications/expo.ts";
 
 /**
  * The message the notification worker hands Expo, which Expo passes on to
@@ -67,5 +67,20 @@ describe("sendExpoPush", () => {
     const traySync = { v: 1 as const, asOf: 1_700_000_000_000, readNotificationIds: [7], unreadConversationIds: null };
     await sendExpoTraySync(["ExponentPushToken[a]"], traySync);
     expect(sent).toEqual([{ to: "ExponentPushToken[a]", data: { traySync }, priority: "normal" }]);
+  });
+
+  /** OSO-1655: a call's ring, data only for the app's own call UI, and high so a dozing phone wakes. */
+  it("sends a call ring as a data-only, high-priority message that expires", async () => {
+    stubFetch();
+    await sendExpoData(["ExponentPushToken[a]"], { type: "call_cancel", call_id: 7 }, { ttlSeconds: 60 });
+    expect(sent).toEqual([
+      {
+        to: "ExponentPushToken[a]",
+        data: { type: "call_cancel", call_id: 7 },
+        priority: "high",
+        _contentAvailable: true,
+        ttl: 60,
+      },
+    ]);
   });
 });

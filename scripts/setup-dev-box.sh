@@ -23,7 +23,7 @@
 # resolve here, because a failed ACME challenge burns Let's Encrypt rate limit
 # and then makes you wait.
 #
-# WHAT THIS BUILDS. The same stack stage runs (see ../redeploy-stage.sh), in
+# WHAT THIS BUILDS. The same stack stage runs (theta-internal/scripts/redeploy-stage.sh), in
 # watch mode: Postgres in Docker, the Fastify backend, the Next.js frontend and
 # the background worker as systemd *user* units, behind Caddy on your hostname.
 # The units mean the box keeps serving your working tree after you log out, and
@@ -211,6 +211,10 @@ else
          template does not define is carried over below."
   fi
   THETA_MASTER_KEYS="k1:$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
+  # Its own DM KEK too, not the published dev one: the backend binds loopback
+  # here, so config.ts would accept the dev KEK — but the box is public behind
+  # its reverse proxy, and DMs wrapped with a key in the repo are readable.
+  DM_LOCAL_KEK="$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
   sed \
     -e "s#^DATABASE_URL=.*#DATABASE_URL=postgres://theta_app:theta_app@127.0.0.1:5432/$DB_NAME#" \
     -e "s#^DATABASE_ADMIN_URL=.*#DATABASE_ADMIN_URL=postgres://theta:theta@127.0.0.1:5432/$DB_NAME#" \
@@ -218,6 +222,7 @@ else
     -e "s#^FRONTEND_URL=.*#FRONTEND_URL=https://$DOMAIN#" \
     -e "s#^COOKIE_SECURE=.*#COOKIE_SECURE=1#" \
     -e "s#^\# THETA_MASTER_KEYS=.*#THETA_MASTER_KEYS=$THETA_MASTER_KEYS#" \
+    -e "s#^\# DM_LOCAL_KEK=.*#DM_LOCAL_KEK=$DM_LOCAL_KEK#" \
     -e "s#^PORT=.*#PORT=$BACKEND_PORT#" \
     -e "s#^THETA_JOBS=.*#THETA_JOBS=enqueue#" \
     -e "s#^THETA_EMAILS_ENABLED=.*#THETA_EMAILS_ENABLED=0#" \
@@ -233,7 +238,7 @@ else
     echo "  carried over the keys from $CARRIED that the template does not define"
   fi
   chmod 600 backend/.env
-  echo "  written for https://$DOMAIN against database $DB_NAME, with a fresh THETA_MASTER_KEYS"
+  echo "  written for https://$DOMAIN against database $DB_NAME, with a fresh THETA_MASTER_KEYS and DM_LOCAL_KEK"
   echo "  THETA_EMAILS_ENABLED=0 — leave it that way. See the note at the end."
 fi
 mkdir -p backend/var/uploads
@@ -365,7 +370,7 @@ sudo tee /etc/caddy/Caddyfile >/dev/null <<CADDY
 # Background jobs and transcodes run in theta-dev-worker.service.
 #
 # This is NOT stage. stage.theta.dk lives on its own machine and is deployed
-# with ./redeploy-stage.sh; do not add a block for it here.
+# with theta-internal/scripts/redeploy-stage.sh; do not add a block for it here.
 $DOMAIN {
     reverse_proxy localhost:$FRONTEND_PORT
 }
@@ -421,10 +426,11 @@ worker, next dev reloads the frontend. There is no deploy step on this box.
   journalctl --user -u theta-dev-backend -f     # logs (also -nextjs, -worker)
   git pull && pnpm install && (cd backend && pnpm install && pnpm db:migrate)
 
-The database ($DB_NAME) starts EMPTY. To develop against stage's corpus instead
-— ~100k users, ~47k groups, real posts and media:
+The database ($DB_NAME) starts EMPTY. To develop against stage's data instead
+(team only — the script lives in the private theta-internal repo), from this
+checkout:
 
-  ./scripts/sync-from-stage.sh --scrub-emails
+  ../theta-internal/scripts/sync-from-stage.sh --scrub-emails
 
 Read-only against stage, and it empties the job queue, push subscriptions,
 sessions and reset tokens before you can drain them at real people.
@@ -438,6 +444,6 @@ a copy of real data, that flag is the only thing standing between a job runner
 and a mail to an actual member.
 
 When the change works here, it goes to stage the normal way — a PR to main,
-then ./redeploy-stage.sh on the stage host. Stage is shared QA; it is not
+then theta-internal/scripts/redeploy-stage.sh on the stage host. Stage is shared QA; it is not
 where you find out whether your branch compiles.
 DONE
