@@ -36,10 +36,15 @@ import type { ErrorEvent, StackFrame } from "@sentry/nextjs";
  * `denyUrls` on the script name catches Android and misses iOS. The function
  * name is the only thing all three have in common.
  *
- * IF WE EVER SHIP OUR OWN NATIVE BRIDGE, do not name its function this. The
- * mobile port would then have its real errors swallowed here.
+ * Facebook's iOS browser has a second bridge: its login-form logger posts
+ * through `dispatchToBridge`, and the native `postMessage` under it throws
+ * `InvalidAccessError` (THETA-APP-9V, frames attributed to our page URL like
+ * the iOS ones above). Not in this repository either.
+ *
+ * IF WE EVER SHIP OUR OWN NATIVE BRIDGE, do not give its function one of these
+ * names. The mobile port would then have its real errors swallowed here.
  */
-const INJECTED_BRIDGE_FUNCTION = "sendDataToNative";
+const INJECTED_BRIDGE_FUNCTIONS = ["sendDataToNative", "dispatchToBridge"];
 
 /** Android's injected logger, kept as a second signal for frames with no function name. */
 const INJECTED_BRIDGE_SCRIPT = "navigation_performance_logger";
@@ -54,7 +59,7 @@ function framesOf(event: ErrorEvent): StackFrame[] {
 function isInjectedBridgeNoise(event: ErrorEvent): boolean {
   return framesOf(event).some(
     (frame) =>
-      frame.function === INJECTED_BRIDGE_FUNCTION ||
+      INJECTED_BRIDGE_FUNCTIONS.includes(frame.function ?? "") ||
       [frame.filename, frame.abs_path].some((path) =>
         path?.includes(INJECTED_BRIDGE_SCRIPT),
       ),
@@ -138,8 +143,9 @@ function isInjectedGlobal(event: ErrorEvent): boolean {
  * Extensions run content scripts in our page, and their errors carry their own
  * script as the frame that threw: MetaMask's `scripts/inpage.js`
  * (THETA-APP-3A), an extension's `executors/<n>.js` reading `M_ID` (THETA-APP-
- * 2J/68, about 3,900 events a week), `assets/js/ff-content.js` and `page.js`.
- * Our own code is only ever served from `/_next/`.
+ * 2J/68, about 3,900 events a week), `assets/js/ff-content.js` and `page.js`,
+ * and a Chrome extension's `js/content.js` reading `chrome.runtime.onMessage`
+ * (THETA-APP-94). Our own code is only ever served from `/_next/`.
  *
  * ONLY THE FRAME THAT THREW COUNTS, not any frame: extensions wrap `fetch` and
  * event listeners, so their scripts also turn up in the middle of stacks whose
@@ -152,6 +158,7 @@ const EXTENSION_SCRIPT = new RegExp(
     "^app:///executors/\\d+\\.js$",
     "^app:///assets/js/ff-content\\.js$",
     "^app:///page\\.js$",
+    "^app:///js/content\\.js$",
   ].join("|"),
 );
 

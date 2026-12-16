@@ -126,7 +126,8 @@ export interface PositionOptions {
  * the whole body runs again on the primary. A body that CATCHES the refusal
  * and carries on has left its transaction aborted, which `verify` turns into
  * 25P02 before commit — same fallback. So does a hot-standby recovery
- * conflict (40001) and a replica that is not there (connection errors). The
+ * conflict (40001, or a 40P01 deadlock with replay) and a replica that is
+ * not there (connection errors). The
  * body may therefore run twice; a GET's must be safe to (it is a GET).
  *
  * REPLICATION LAG: a replica can be behind the primary, by seconds under
@@ -166,7 +167,7 @@ export async function withReplicaData<T>(
 /** Why a replica transaction must be re-run on the primary, or null if it must not. */
 function replicaFallbackReason(
   err: unknown,
-): "behind" | "write" | "conflict" | "unavailable" | null {
+): "behind" | "write" | "conflict" | "deadlock" | "unavailable" | null {
   if (err instanceof ReplicaBehindError) return "behind";
   for (let e: unknown = err, depth = 0; e != null && depth < 4; depth++) {
     const code = (e as { code?: unknown }).code;
@@ -177,6 +178,12 @@ function replicaFallbackReason(
     if (code === "TRANSACTION_ROLLED_BACK") return "write";
     // 40001: "canceling statement due to conflict with recovery" on a standby.
     if (code === "40001") return "conflict";
+    // 40P01: a deadlock with the standby's WAL replay. Replay takes a
+    // migration's ACCESS EXCLUSIVE locks one table at a time; a read holding
+    // a later one and waiting for an earlier one closes the cycle (Sentry
+    // THETA-APP-9H). Its own outcome, so a deadlock of any other kind on the
+    // read pool still shows in the metric rather than as a recovery conflict.
+    if (code === "40P01") return "deadlock";
     if (
       code === "57P01" || code === "57P02" || code === "57P03" ||
       code === "ECONNREFUSED" || code === "ENOTFOUND" || code === "ECONNRESET" ||

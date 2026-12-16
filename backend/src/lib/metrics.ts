@@ -85,7 +85,8 @@ export const jobDuration = new Histogram({
  * there), or the reason it fell back to the primary — `behind` (the instance
  * had not replayed as far as the client had seen, OSO-1924), `write` (the GET
  * wrote: 25006/25P02), `conflict` (a hot-standby recovery conflict cancelled
- * it), `unavailable` (no replica to connect to). See src/data/context.ts.
+ * it), `deadlock` (40P01, as with WAL replay during a migration),
+ * `unavailable` (no replica to connect to). See src/data/context.ts.
  */
 export const replicaTransactions = new Counter({
   name: "theta_db_replica_transactions_total",
