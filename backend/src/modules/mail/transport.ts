@@ -64,6 +64,7 @@ export type EmailKind =
   | "verification_request"
   | "verification_announcement"
   | "theta_verified"
+  | "verification_reply"
   | "operator_digest"
   | "content_removed";
 

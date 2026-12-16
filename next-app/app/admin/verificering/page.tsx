@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/Input";
 import { LoadGate } from "@/components/ui/Loading";
 import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { errorText } from "@/lib/errors";
 import {
@@ -26,6 +27,7 @@ import {
   useReleaseMitid,
   useRevokeThetaVerification,
   useSendVerificationAnnouncement,
+  useTagVerificationRequest,
   type AdminUserVerification,
   type AdminVerificationRequest,
 } from "@/lib/hooks/useAdminVerification";
@@ -36,6 +38,7 @@ import { INTL_TAG, type Locale } from "@/lib/i18n/core";
 import admin from "@/lib/i18n/messages/admin";
 import m from "@/lib/i18n/messages/adminVerification";
 import { THETA_TIME_ZONE } from "@/lib/dates";
+import { ReplyButtons, ReplyTemplates, TAGS } from "./replies";
 
 /**
  * `/admin/verificering` (OSO-1577): where Theta's site admins see who has
@@ -64,6 +67,7 @@ export default function AdminVerificationPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         <Requests />
         <div className="space-y-6">
+          <ReplyTemplates />
           <Lookup />
           <Rule />
         </div>
@@ -146,11 +150,25 @@ function Rule() {
   );
 }
 
-/** The open requests for a meeting, oldest first, each with the way to verify or dismiss it. */
+type Filter = "all" | "untagged" | (typeof TAGS)[number];
+
+/** Rows drawn at a time: each has a dozen controls, and there can be hundreds. */
+const PAGE = 50;
+
+/** The open requests for a meeting, oldest first, each with the way to sort, answer, verify or dismiss it. */
 function Requests() {
   const t = useT(m);
+  const filterId = useId();
+  const [filter, setFilter] = useState<Filter>("all");
+  const [hideAnswered, setHideAnswered] = useState(false);
+  const [shown, setShown] = useState(PAGE);
+  // Here and not in the row: an answered row can leave the list at once.
+  const [sentTo, setSentTo] = useState<string | null>(null);
   const requests = useAdminVerificationRequests();
   const status = useAdminVerificationStatus();
+  const waiting = (requests.data ?? []).filter((r) => !hideAnswered || r.replies.length === 0);
+  const inFilter = (f: Filter) => waiting.filter((r) => f === "all" || (r.tag ?? "untagged") === f);
+  const rows = inFilter(filter);
   return (
     <AdminCard title={t.requestsTitle}>
       <LoadGate ready={!requests.isLoading} fill={false}>
@@ -160,11 +178,45 @@ function Requests() {
           ) : !requests.data?.length ? (
             <p className="text-sm text-muted-foreground">{t.requestsEmpty}</p>
           ) : (
-            <ul className="divide-y divide-border">
-              {requests.data.map((r) => (
-                <RequestRow key={r.id} request={r} cprConfigured={status.data?.cprConfigured ?? true} />
-              ))}
-            </ul>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <label htmlFor={filterId} className="block text-xs text-muted-foreground">
+                  {t.filterLabel}
+                </label>
+                <Select
+                  id={filterId}
+                  value={filter}
+                  onChange={(e) => {
+                    setFilter(e.target.value as Filter);
+                    setShown(PAGE);
+                  }}
+                >
+                  {(["all", "untagged", ...TAGS] as const).map((f) => (
+                    <option key={f} value={f}>
+                      {t.filterOption(f === "all" ? t.filterAll : f === "untagged" ? t.untagged : t.tagName(f), inFilter(f).length)}
+                    </option>
+                  ))}
+                </Select>
+                <Checkbox checked={hideAnswered} onChange={(e) => setHideAnswered(e.target.checked)} label={t.hideAnswered} />
+              </div>
+              {sentTo && <Notice tone="success" role="status">{t.replySent(sentTo)}</Notice>}
+              {rows.length === 0 && <p className="text-sm text-muted-foreground">{t.filterEmpty}</p>}
+              <ul className="divide-y divide-border">
+                {rows.slice(0, shown).map((r) => (
+                  <RequestRow
+                    key={r.id}
+                    request={r}
+                    cprConfigured={status.data?.cprConfigured ?? true}
+                    onSent={() => setSentTo(r.user.name)}
+                  />
+                ))}
+              </ul>
+              {rows.length > shown && (
+                <Button type="button" variant="outline" fullWidth onClick={() => setShown(shown + PAGE)}>
+                  {t.showMore(rows.length - shown)}
+                </Button>
+              )}
+            </div>
           )
         }
       </LoadGate>
@@ -172,9 +224,18 @@ function Requests() {
   );
 }
 
-function RequestRow({ request, cprConfigured }: { request: AdminVerificationRequest; cprConfigured: boolean }) {
+function RequestRow({
+  request,
+  cprConfigured,
+  onSent,
+}: {
+  request: AdminVerificationRequest;
+  cprConfigured: boolean;
+  onSent: () => void;
+}) {
   const t = useT(m);
   const locale = useLocale();
+  const tag = useTagVerificationRequest();
   const dismiss = useDismissVerificationRequest();
   const [granting, setGranting] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -188,6 +249,27 @@ function RequestRow({ request, cprConfigured }: { request: AdminVerificationRequ
       <p className="text-xs text-subtle-foreground">
         {t.requestedOn(dateTime(request.createdAt, locale))} · {t.consentOn(dateTime(request.consentAt, locale))}
       </p>
+      <Select
+        aria-label={t.tagLabel(request.user.name)}
+        value={request.tag ?? ""}
+        disabled={tag.isPending}
+        onChange={(e) => tag.mutate({ id: request.id, tag: TAGS.find((v) => v === e.target.value) ?? null })}
+      >
+        <option value="">{t.untagged}</option>
+        {TAGS.map((v) => (
+          <option key={v} value={v}>{t.tagName(v)}</option>
+        ))}
+      </Select>
+      {tag.isError && <p role="alert" className="text-sm text-destructive">{errorText(tag.error, t.actionFailed)}</p>}
+      {request.replies.map((r) => (
+        <details key={r.id} className="text-xs text-muted-foreground">
+          <summary className="cursor-pointer">
+            {t.repliedOn(dateTime(r.sentAt, locale), r.repliedBy?.name ?? null, r.subject)}
+          </summary>
+          <p className="mt-1 whitespace-pre-line break-words text-sm text-foreground">{r.body}</p>
+        </details>
+      ))}
+      <ReplyButtons request={request} onSent={onSent} />
       {granting ? (
         <GrantForm user={request.user} cprConfigured={cprConfigured} onDone={() => setGranting(false)} />
       ) : (

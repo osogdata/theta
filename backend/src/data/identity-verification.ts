@@ -7,7 +7,10 @@ import {
   userProfiles,
   users,
   verificationAnnouncements,
+  verificationReplyTemplates,
+  verificationRequestReplies,
   verificationRequests,
+  type VerificationRequestTag,
 } from "../db/schema/index.ts";
 import { USERS_ID, verificationMethodOf, type VerificationMethod } from "../db/verified.ts";
 import { forgetSessionsOf } from "../auth/session-cache.ts";
@@ -202,6 +205,7 @@ export interface OpenRequestRow {
   reason: string;
   consentAt: Date;
   createdAt: Date;
+  tag: VerificationRequestTag | null;
 }
 
 /** Every open request, oldest first, with who is asking. Admin only: the route says so. */
@@ -217,11 +221,96 @@ export async function listOpenRequests(ctx: DataContext): Promise<OpenRequestRow
       reason: verificationRequests.reason,
       consentAt: verificationRequests.consentAt,
       createdAt: verificationRequests.createdAt,
+      tag: verificationRequests.tag,
     })
     .from(verificationRequests)
     .innerJoin(users, eq(users.id, verificationRequests.userId))
     .where(and(isNull(verificationRequests.closedAt), isNull(users.deletedAt)))
     .orderBy(asc(verificationRequests.createdAt), asc(verificationRequests.id));
+}
+
+/** False when the request is unknown or closed. */
+export async function setRequestTag(ctx: DataContext, id: number, tag: VerificationRequestTag | null): Promise<boolean> {
+  const rows = await ctx.tx
+    .update(verificationRequests)
+    .set({ tag })
+    .where(and(eq(verificationRequests.id, id), isNull(verificationRequests.closedAt)))
+    .returning({ id: verificationRequests.id });
+  return rows.length > 0;
+}
+
+/** What a reply needs of an OPEN request: who to write to, in which language, and what they wrote. */
+export async function findOpenRequestForReply(
+  ctx: DataContext,
+  id: number,
+): Promise<{ email: string; name: string | null; locale: Locale | null; reason: string } | null> {
+  const rows = await ctx.tx
+    .select({ email: users.email, name: users.name, locale: users.locale, reason: verificationRequests.reason })
+    .from(verificationRequests)
+    .innerJoin(users, eq(users.id, verificationRequests.userId))
+    .where(and(eq(verificationRequests.id, id), isNull(verificationRequests.closedAt), isNull(users.deletedAt)));
+  return rows[0] ?? null;
+}
+
+export interface RequestReplyRow {
+  id: number;
+  requestId: number;
+  subject: string;
+  body: string;
+  createdAt: Date;
+  byId: number | null;
+  byName: string | null;
+}
+
+/** The replies to every open request, oldest first. */
+export async function listRepliesToOpenRequests(ctx: DataContext): Promise<RequestReplyRow[]> {
+  return ctx.tx
+    .select({
+      id: verificationRequestReplies.id,
+      requestId: verificationRequestReplies.requestId,
+      subject: verificationRequestReplies.subject,
+      body: verificationRequestReplies.body,
+      createdAt: verificationRequestReplies.createdAt,
+      byId: users.id,
+      byName: users.name,
+    })
+    .from(verificationRequestReplies)
+    .innerJoin(verificationRequests, eq(verificationRequests.id, verificationRequestReplies.requestId))
+    .leftJoin(users, eq(users.id, verificationRequestReplies.repliedById))
+    .where(isNull(verificationRequests.closedAt))
+    .orderBy(asc(verificationRequestReplies.createdAt), asc(verificationRequestReplies.id));
+}
+
+export async function addRequestReply(
+  ctx: DataContext,
+  input: { requestId: number; subject: string; body: string; repliedById: number },
+): Promise<void> {
+  await ctx.tx.insert(verificationRequestReplies).values(input);
+}
+
+export type ReplyTemplate = Pick<typeof verificationReplyTemplates.$inferSelect, "tag" | "subject" | "body">;
+
+const TEMPLATE_COLUMNS = {
+  tag: verificationReplyTemplates.tag,
+  subject: verificationReplyTemplates.subject,
+  body: verificationReplyTemplates.body,
+};
+
+export async function listReplyTemplates(ctx: DataContext): Promise<ReplyTemplate[]> {
+  return ctx.tx.select(TEMPLATE_COLUMNS).from(verificationReplyTemplates);
+}
+
+export async function updateReplyTemplate(
+  ctx: DataContext,
+  input: ReplyTemplate & { updatedById: number },
+): Promise<ReplyTemplate | null> {
+  const { tag, ...set } = input;
+  const rows = await ctx.tx
+    .update(verificationReplyTemplates)
+    .set({ ...set, updatedAt: new Date() })
+    .where(eq(verificationReplyTemplates.tag, tag))
+    .returning(TEMPLATE_COLUMNS);
+  return rows[0] ?? null;
 }
 
 // Held joins

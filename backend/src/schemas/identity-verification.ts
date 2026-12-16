@@ -2,6 +2,7 @@ import { z } from "zod";
 import { entityId, timestamp } from "./common.ts";
 import { GroupSummarySchema } from "./groups.ts";
 import { VerifiedNameSchema } from "./verified-names.ts";
+import { VERIFICATION_REQUEST_TAGS } from "../db/schema/verification.ts";
 
 export { MeVerificationSchema, VerificationPolicySchema } from "./verification-policy.ts";
 
@@ -103,6 +104,32 @@ const AdminPersonSchema = z.object({
   email: z.string(),
 });
 
+/**
+ * What stands in the way of MitID: `unwilling` would rather not use it,
+ * `technical` cannot get it to work, `foreign` lives abroad or is not Danish,
+ * `faroese` is on the Faroe Islands, `other` is the rest.
+ */
+export const VerificationRequestTagSchema = z
+  .enum(VERIFICATION_REQUEST_TAGS)
+  .meta({ id: "VerificationRequestTag" });
+
+export const SetVerificationRequestTagBodySchema = z
+  .strictObject({ tag: VerificationRequestTagSchema.nullable() })
+  .meta({ id: "SetVerificationRequestTagBody" });
+
+/** A mail's subject and prose. Plain text: the template escapes it, and a blank line starts a paragraph. */
+const replyText = {
+  subject: z.string().trim().min(1).max(200),
+  body: z.string().trim().min(1).max(10_000),
+};
+
+/** A reply to a request, and a standard reply's new text. */
+export const VerificationReplyBodySchema = z.strictObject(replyText).meta({ id: "VerificationReplyBody" });
+
+export const VerificationReplyTemplateSchema = z
+  .object({ tag: VerificationRequestTagSchema, subject: z.string(), body: z.string() })
+  .meta({ id: "VerificationReplyTemplate" });
+
 export const AdminVerificationRequestSchema = z
   .object({
     id: entityId("verificationRequest"),
@@ -110,6 +137,18 @@ export const AdminVerificationRequestSchema = z
     reason: z.string(),
     consentAt: timestamp(),
     createdAt: timestamp(),
+    /** Null until an admin has sorted it. */
+    tag: VerificationRequestTagSchema.nullable(),
+    /** What has been sent to them, oldest first. `sentAt` means queued, not delivered. */
+    replies: z.array(
+      z.object({
+        id: z.number().int(),
+        subject: z.string(),
+        body: z.string(),
+        sentAt: timestamp(),
+        repliedBy: z.object({ id: entityId("user"), name: z.string() }).nullable(),
+      }),
+    ),
   })
   .meta({ id: "AdminVerificationRequest" });
 

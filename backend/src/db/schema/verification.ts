@@ -78,6 +78,10 @@ export const thetaVerifications = pgTable(
   ],
 );
 
+/** What stands in the way of MitID for somebody who asked for the meeting. */
+export const VERIFICATION_REQUEST_TAGS = ["unwilling", "technical", "foreign", "faroese", "other"] as const;
+export type VerificationRequestTag = (typeof VERIFICATION_REQUEST_TAGS)[number];
+
 /**
  * SOMEBODY WITHOUT MITID ASKING FOR THE MEETING. `consent_at` is when they
  * agreed that Theta sees their CPR number in the meeting and stores a one-way
@@ -98,6 +102,8 @@ export const verificationRequests = pgTable(
     closedReason: text(),
     /** When the operator's morning mail covered it (drizzle/0181); NULL until then. */
     operatorAlertedAt: ts(),
+    /** What stands in the way of MitID, as an admin sorted it (drizzle/0220); NULL until then. */
+    tag: text().$type<VerificationRequestTag>(),
   },
   (t) => [
     uniqueIndex("verification_requests_open_user_key")
@@ -108,7 +114,45 @@ export const verificationRequests = pgTable(
       "verification_requests_closed_reason_check",
       sql`${t.closedReason} IS NULL OR ${t.closedReason} IN ('granted', 'verified', 'dismissed')`,
     ),
+    check(
+      "verification_requests_tag_check",
+      sql`${t.tag} IS NULL OR ${t.tag} IN ('unwilling', 'technical', 'foreign', 'faroese', 'other')`,
+    ),
   ],
+);
+
+/** THE STANDARD REPLY TO EACH TAG: one row per tag, seeded by drizzle/0220 and edited by the admins. */
+export const verificationReplyTemplates = pgTable(
+  "verification_reply_templates",
+  {
+    tag: text().$type<VerificationRequestTag>().primaryKey(),
+    subject: text().notNull(),
+    body: text().notNull(),
+    updatedById: fk().references(() => users.id, { onDelete: "set null" }),
+    updatedAt: ts().notNull().default(nowDefault),
+  },
+  (t) => [
+    check(
+      "verification_reply_templates_tag_check",
+      sql`${t.tag} IN ('unwilling', 'technical', 'foreign', 'faroese', 'other')`,
+    ),
+  ],
+);
+
+/** Every reply an admin sent to a request, as it was sent. A reply does not close the request. */
+export const verificationRequestReplies = pgTable(
+  "verification_request_replies",
+  {
+    id: pk(),
+    requestId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => verificationRequests.id, { onDelete: "cascade" }),
+    subject: text().notNull(),
+    body: text().notNull(),
+    repliedById: fk().references(() => users.id, { onDelete: "set null" }),
+    ...createdAtOnly,
+  },
+  (t) => [index("verification_request_replies_request_id_idx").on(t.requestId, t.createdAt)],
 );
 
 /**

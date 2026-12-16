@@ -48,7 +48,10 @@ const REQUEST = {
   reason: "Jeg bor i udlandet og har ikke MitID.",
   consentAt: "2027-01-02T09:00:00Z",
   createdAt: "2027-01-02T09:00:00Z",
+  tag: null as string | null,
+  replies: [] as unknown[],
 };
+const TEMPLATES = ["unwilling", "technical", "foreign", "faroese", "other"].map((tag) => ({ tag, subject: `Emne ${tag}`, body: `Tekst ${tag}` }));
 const SUPPORT = { nameChangesLeft: 1, mitidBanned: false, mitidReleasable: false, supportLog: [] as unknown[] };
 const NO_VERIFICATION = { mitIdVerifiedAt: null, theta: null, request: null, ...SUPPORT };
 const GRANTED = {
@@ -71,6 +74,7 @@ beforeEach(() => {
   GET.mockImplementation(async (path) => {
     if (path === "/admin/verification") return { data: status };
     if (path === "/admin/verification-requests") return { data: requests };
+    if (path === "/admin/verification-reply-templates") return { data: TEMPLATES };
     if (path === "/admin/users/lookup") {
       if (!lookedUp) throw new ThetaError({ code: "notFound", message: "Findes ikke.", status: 404 });
       return { data: lookedUp };
@@ -109,6 +113,58 @@ describe("/admin/verificering", () => {
     expect(screen.getByText("mette@example.dk")).toBeInTheDocument();
     expect(screen.getByText("Jeg bor i udlandet og har ikke MitID.")).toBeInTheDocument();
     expect(screen.getByText(/Samtykke til CPR givet 2\. januar 2027/)).toBeInTheDocument();
+  });
+
+  it("sorts a request, and filters by tag and by who has had an answer", async () => {
+    const reply = { id: 1, subject: "Prøv igen", body: "Vi har rettet fejl.", sentAt: "2027-01-04T09:00:00Z", repliedBy: { id: 1, name: "Support Person" } };
+    requests = [REQUEST, { ...REQUEST, id: 10, user: { ...REQUEST.user, id: 42, name: "Bo Holm" }, tag: "technical", replies: [reply] }];
+    PUT.mockResolvedValue({ data: null });
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Kategori for Mette Hansen"), { target: { value: "foreign" } });
+    await waitFor(() =>
+      expect(PUT).toHaveBeenCalledWith("/admin/verification-requests/{id}/tag", { params: { path: { id: 9 } }, body: { tag: "foreign" } }),
+    );
+
+    expect(screen.getByText(/^Besvaret .* af Support Person: Prøv igen$/)).toBeInTheDocument();
+    const filter = screen.getByLabelText("Vis anmodninger");
+    expect(within(filter).getByText("Tekniske problemer med MitID (1)")).toBeInTheDocument();
+    fireEvent.change(filter, { target: { value: "technical" } });
+    expect(screen.queryByText("Mette Hansen")).not.toBeInTheDocument();
+    expect(screen.getByText("Bo Holm")).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Skjul dem, der har fået svar"));
+    expect(screen.getByText("Ingen anmodninger her.")).toBeInTheDocument();
+  });
+
+  it("opens a standard reply from its button, lets the admin change it, and sends it", async () => {
+    POST.mockResolvedValue({ data: null });
+    renderPage();
+    const buttons = await screen.findByRole("group", { name: "Svar Mette Hansen med et standardsvar" });
+    const button = within(buttons).getByRole("button", { name: "Udlænding" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    const form = screen.getByRole("form", { name: "Svar til Mette Hansen: Udlænding" });
+    expect(within(form).getByLabelText("Emne")).toHaveValue("Emne foreign");
+    fireEvent.change(within(form).getByLabelText("Tekst"), { target: { value: "Min egen tekst" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Send svar" }));
+    expect(await screen.findByText("Svaret til Mette Hansen er på vej.")).toBeInTheDocument();
+    expect(POST).toHaveBeenCalledWith("/admin/verification-requests/{id}/reply", {
+      params: { path: { id: 9 } },
+      body: { subject: "Emne foreign", body: "Min egen tekst" },
+    });
+  });
+
+  it("saves a changed standard reply", async () => {
+    PUT.mockResolvedValue({ data: TEMPLATES[4] });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Rediger standardsvaret: Andet" }));
+    const form = screen.getByRole("form", { name: "Andet" });
+    fireEvent.change(within(form).getByLabelText("Emne"), { target: { value: "Nyt emne" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Gem" }));
+    expect(await screen.findByText('Standardsvaret "Andet" er gemt.')).toBeInTheDocument();
+    expect(PUT).toHaveBeenCalledWith("/admin/verification-reply-templates/{tag}", {
+      params: { path: { tag: "other" } },
+      body: { subject: "Nyt emne", body: "Tekst other" },
+    });
   });
 
   it("says when no date is set, when it has passed, and when there are no requests", async () => {
