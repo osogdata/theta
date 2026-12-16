@@ -1,6 +1,8 @@
 import type { components } from "@theta/api-client";
 
 import type { Call } from "../post/api";
+import type { Envelope } from "../dm/types";
+import type { EventsParams } from "./filters";
 import type { ThetaEvent } from "../group/api";
 
 type S = components["schemas"];
@@ -12,6 +14,18 @@ export type AttendanceRequestStatus = AttendanceRequest["status"];
 
 /** OSO-1283: a change to a date of a series, for it alone or for it and every later date. */
 export type SeriesScope = "one" | "following";
+
+/**
+ * A page of the Begivenheder list's `meta` with a place given: the point the
+ * distances are measured from (`null`: no usable profile area, so no place),
+ * and the events matching the rest with no place, counted to 100
+ * (`unplacedMore`: more than that).
+ */
+export type EventsMeta = {
+  origin?: { point: { lat: number; lng: number }; label: string | null; approximate: boolean } | null;
+  unplacedCount?: number;
+  unplacedMore?: boolean;
+};
 
 /** An event as the event page draws it; `descriptionBlocks` (OSO-838) is rendered like a post body. */
 export type EventDoc = ThetaEvent;
@@ -33,6 +47,23 @@ export function eventCalls(call: Call) {
           ...(q.cursor ? { cursor: q.cursor } : {}),
         },
       }),
+    /**
+     * The Begivenheder tab's list (OSO-2357): Mine, a place and a distance, a
+     * time window, the order (filters.ts `eventsParams`). With a place, `meta`
+     * says where the distances are from and how many events have no place.
+     */
+    filteredEvents: (q: EventsParams & { limit?: number; cursor?: string }) =>
+      call<EventDoc[]>({
+        method: "GET",
+        path: "/events",
+        query: {
+          ...q,
+          past: q.past ? "true" : undefined,
+          placed: q.placed === false ? "false" : undefined,
+        },
+      }) as Promise<Omit<Envelope<EventDoc[]>, "meta"> & { meta: EventsMeta }>,
+    /** Address and town search (Bifrost, at most 8 hits): Begivenheder's Sted. `q` is personal data, so it is never stored. */
+    searchPlaces: (q: string) => call<S["PlaceHit"][]>({ method: "GET", path: "/places/search", query: { q } }),
     /** Signed-in only (OSO-695). */
     eventRsvps: (id: number, status: "going" | "interested", cursor?: string) =>
       call<Rsvp[]>({ method: "GET", path: `/events/${id}/rsvps`, query: { status, ...(cursor ? { cursor } : {}) } }),

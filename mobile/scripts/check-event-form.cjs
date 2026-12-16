@@ -2,7 +2,8 @@
  * The native event form's rules (src/events/formRules.ts, OSO-1268) against
  * the web's EventComposer: what it opens as, what "Offentlig begivenhed"
  * shows and stores, what a create sends and what an edit PATCHes, and the
- * date picker's month; and where "Vis rute" goes (OSO-1545). No test runner in mobile/, so plain asserts; run from
+ * date picker's month; where "Vis rute" goes (OSO-1545); and Begivenheder's
+ * time windows (OSO-2357). No test runner in mobile/, so plain asserts; run from
  * mobile/:
  *
  *   node scripts/check-event-form.cjs
@@ -251,5 +252,38 @@ eq(
   [routeHref(pin, "ios"), routeHref(pin, "android"), routeHref(pin, "web")],
   ["https://maps.apple.com/?daddr=56.1527,10.2039", "geo:56.1527,10.2039?q=56.1527,10.2039", "https://www.openstreetmap.org/directions?to=56.1527,10.2039"],
 );
+
+// --- Begivenheder's time windows and filters (OSO-2357, src/events/filters.ts) ---
+const ef = require(path.resolve("src/events/filters.ts"));
+const WED = Date.parse("2026-12-16T10:00:00Z");
+eq(ef.timeWindow("upcoming", null, WED), {});
+eq(ef.timeWindow("past", null, WED), { past: true });
+eq(ef.timeWindow("today", null, WED), { from: "2026-12-16T10:00:00.000Z", to: "2026-12-16T23:00:00.000Z" });
+// 00:30 in Copenhagen is already the next day.
+eq(ef.timeWindow("today", null, Date.parse("2026-12-16T23:30:00Z")).to, "2026-12-17T23:00:00.000Z");
+// Monday to Friday: the coming Saturday and Sunday; inside the weekend: from now to Monday.
+eq(ef.timeWindow("weekend", null, WED), { from: "2026-12-18T23:00:00.000Z", to: "2026-12-20T23:00:00.000Z" });
+eq(ef.timeWindow("weekend", null, Date.parse("2026-12-19T12:00:00Z")), { from: "2026-12-19T12:00:00.000Z", to: "2026-12-20T23:00:00.000Z" });
+eq(ef.timeWindow("weekend", null, Date.parse("2026-12-20T22:00:00Z")).to, "2026-12-20T23:00:00.000Z");
+eq(ef.timeWindow("week", null, WED), { from: "2026-12-16T10:00:00.000Z", to: "2026-12-23T10:00:00.000Z" });
+eq(ef.timeWindow("month", null, WED).to, "2027-01-15T10:00:00.000Z");
+// Vælg datoer: whole days, the last one included, either order.
+eq(ef.timeWindow("dates", { from: "2026-12-24", to: "2026-12-20" }, WED), { from: "2026-12-19T23:00:00.000Z", to: "2026-12-24T23:00:00.000Z" });
+eq(ef.timeWindow("dates", { from: "2026-06-01", to: "2026-06-01" }, WED), { from: "2026-05-31T22:00:00.000Z", to: "2026-06-01T22:00:00.000Z" });
+// The days the clocks change: midnight is before the change.
+eq([ef.zoneMidnight("2027-03-28"), ef.zoneMidnight("2027-03-29"), ef.zoneMidnight("2026-10-25"), ef.zoneMidnight("2026-10-26")].map((ms) => new Date(ms).toISOString()), [
+  "2027-03-27T23:00:00.000Z", "2027-03-28T22:00:00.000Z", "2026-10-24T22:00:00.000Z", "2026-10-25T23:00:00.000Z",
+]);
+const point = { kind: "point", lat: 56.15, lng: 10.2, label: "Aarhus C" };
+eq(ef.eventsParams({ ...ef.FIRST_FILTERS }, WED), { near: "profile", within: 10 });
+eq(ef.eventsParams({ ...ef.FIRST_FILTERS, whose: "mine", place: point, within: 25, sort: "nearest", time: "past" }, WED), { whose: "mine", past: true, lat: 56.15, lng: 10.2, within: 25, sort: "nearest" });
+// No place, or the events with none: no distance and no Nærmest.
+eq(ef.eventsParams({ ...ef.FIRST_FILTERS, place: null, sort: "nearest" }, WED), {});
+eq(ef.eventsParams({ ...ef.FIRST_FILTERS, place: { kind: "unplaced" }, sort: "nearest" }, WED), { placed: false });
+// The store: what does not read falls back, field by field.
+eq(ef.readFilters(null), null);
+eq(ef.readFilters("{"), null);
+eq(ef.readFilters(JSON.stringify({ whose: "mine", place: null, within: 7, time: "dates", dates: null, sort: "x" })), { whose: "mine", place: null, within: 10, time: "upcoming", dates: null, sort: "soonest" });
+eq(ef.readFilters(JSON.stringify({ ...ef.FIRST_FILTERS, place: point, time: "dates", dates: { from: "2026-12-20", to: "2026-12-24" } })).dates, { from: "2026-12-20", to: "2026-12-24" });
 
 console.log("event form: all assertions passed");
