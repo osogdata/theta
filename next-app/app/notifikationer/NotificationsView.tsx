@@ -18,6 +18,7 @@ import { Loader, useLoadGate } from "@/components/ui/Loading";
 import { NOT_READY_CLASS, READY_IN_CLASS } from "@/components/ui/notReady";
 import { UnreadSwitch } from "@/components/UnreadSwitch";
 import { NotificationRowMenu } from "@/components/NotificationRowMenu";
+import { ContactRequestActions } from "@/components/ContactRequestActions";
 import { NotificationMuteDialog } from "@/components/NotificationMuteDialog";
 import { Dot, UNREAD_ROW_GROUND, UnreadSlot } from "@/components/UnreadMarker";
 import mu from "@/lib/i18n/messages/cUnread";
@@ -117,7 +118,7 @@ export function NotificationsView() {
                2px smaller on an unread row (14px, not 16px): border + padding
                is 17px either way. Only the border, the left corners, the
                background, the dot and the bold time-and-quote line change. */
-            className={`flex items-center gap-3 border border-border pr-3 transition-colors ${
+            className={`flex flex-wrap items-center gap-x-3 border border-border pr-3 transition-colors ${
               notif.isRead
                 ? "bg-surface rounded-xl hover:bg-surface-2"
                 : `${UNREAD_ROW_GROUND} rounded-r-xl border-l-[3px] border-l-violet-500`
@@ -151,6 +152,9 @@ export function NotificationsView() {
             </Link>
             <UnreadSlot>{!notif.isRead && <Dot label={tu.unread} />}</UnreadSlot>
             <NotificationRowMenu n={notif} onShowLess={() => setShowLessFor(notif.id)} />
+            {/* A contact request's Accepter / Afvis (OSO-2340), a line of their own
+                under the text: the link's padding, the face's 40px and the gap. */}
+            <ContactRequestActions n={notif} className={`w-full -mt-1 pb-3 ${notif.isRead ? "pl-[68px]" : "pl-[66px]"}`} />
           </div>
         ))}
       </div>

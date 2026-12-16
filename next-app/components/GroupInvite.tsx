@@ -204,6 +204,8 @@ export function OpenInviteLink({
   );
 }
 
+type InviteAnswer = { type: "success" | "error"; message: string; parents: string | null };
+
 /**
  * INVITER EN PERSON. The same picker that starts a DM, searching the people
  * you share a group with, with a typed address offered underneath. Picking
@@ -224,30 +226,59 @@ export function InvitePerson({
   const tt = useT(tree);
   const pickerId = useId();
   const inviteMutation = useCreateInvite(group.slug);
-  const [result, setResult] = useState<{ type: "success" | "error"; message: string } | null>(null);
-  /** OSO-1495 (D9): the last invitation also joins these parents, said under the picker. */
-  const [parents, setParents] = useState<string | null>(null);
+  /**
+   * What the last invitations answered, each with the parents it also joins
+   * (OSO-1495, D9). Several when several were on their way at once: each
+   * says its own.
+   */
+  const [answers, setAnswers] = useState<InviteAnswer[]>([]);
+  /** Invited by name here, this visit: left out of the picker from then on. */
+  const [invitedIds, setInvitedIds] = useState<number[]>([]);
+  /**
+   * ONE INVITATION PER PERSON OR ADDRESS AT A TIME. A double Enter or click
+   * picked the same person twice: two POSTs, and the second one's refusal
+   * said "serverfejl" over an invitation that had worked. A ref, so it holds
+   * from the first press; by target, so Bo picked while Anna's is on its way
+   * is still sent.
+   */
+  const inFlight = useRef(new Set<string>());
+  /** The next answer replaces those shown: nothing else was on its way when its invitation went. */
+  const fresh = useRef(true);
+  const [sending, setSending] = useState(0);
 
-  function send(target: InviteTarget) {
+  async function send(target: InviteTarget) {
+    const key = "userId" in target ? `u${target.userId}` : `e${target.email}`;
+    if (inFlight.current.has(key)) return;
+    if (inFlight.current.size === 0) fresh.current = true;
+    inFlight.current.add(key);
+    setSending((n) => n + 1);
+    // Out of the picker at once, so it is not offered while on its way; back if refused.
+    if ("userId" in target) setInvitedIds((ids) => [...ids, target.userId]);
+    let answer: InviteAnswer;
+    try {
+      // Awaited, not `onSuccess`: TanStack calls only the latest `mutate`'s own callbacks.
+      const invite = await inviteMutation.mutateAsync(target);
+      const joins = (invite.alsoJoins ?? []).map((g) => g.name);
+      const who = invite.user ? personNameIn(locale)(invite.user) : (invite.email ?? "");
+      answer = {
+        type: "success",
+        // `invite.user` carries the NAME, the only thing worth confirming when the address is redacted.
+        message: invite.user ? t.invitationSentTo(personNameIn(locale)(invite.user)) : t.invitationSent,
+        parents: joins.length > 0 ? tt.inviteeAlsoJoins(who, joins) : null,
+      };
+    } catch (error) {
+      if ("userId" in target) setInvitedIds((ids) => ids.filter((id) => id !== target.userId));
+      // Every refusal is a precise sentence from the server ("… er allerede medlem af gruppen.").
+      answer = { type: "error", message: errorText(error, t.somethingWentWrong), parents: null };
+    } finally {
+      inFlight.current.delete(key);
+      setSending((n) => n - 1);
+    }
     // The last answer stays until the next one replaces it: clearing it first
     // would shrink the dialog only to grow it again a moment later.
-    inviteMutation.mutate(target, {
-      onSuccess: (invite) => {
-        const joins = (invite.alsoJoins ?? []).map((g) => g.name);
-        const who = invite.user ? personNameIn(locale)(invite.user) : (invite.email ?? "");
-        setParents(joins.length > 0 ? tt.inviteeAlsoJoins(who, joins) : null);
-        setResult({
-          type: "success",
-          // `invite.user` carries the NAME, the only thing worth confirming when the address is redacted.
-          message: invite.user ? t.invitationSentTo(personNameIn(locale)(invite.user)) : t.invitationSent,
-        });
-      },
-      // Every refusal is a precise sentence from the server ("… er allerede medlem af gruppen.").
-      onError: (error) => {
-        setParents(null);
-        setResult({ type: "error", message: errorText(error, t.somethingWentWrong) });
-      },
-    });
+    const replace = fresh.current;
+    fresh.current = false;
+    setAnswers((shown) => (replace ? [answer] : [...shown, answer]));
   }
 
   return (
@@ -261,16 +292,21 @@ export function InvitePerson({
         <ParticipantPicker
           id={pickerId}
           value={[]}
+          excludeIds={invitedIds}
           onChange={(picked) => {
             const person = picked[0];
-            if (person) send({ userId: person.id });
+            if (person) void send({ userId: person.id });
           }}
           placeholder={t.namePlaceholder}
-          // Invited by name only from a shared group: the route refuses anybody else.
+          // Invited by name only from a shared group or your contacts: the route refuses anybody else.
           sharedGroupsOnly
+          // Nobody already in the group, with nothing typed or by name (OSO-2343).
+          notInGroup={String(group.id)}
+          // Your contacts as the field opens (OSO-2340); the group's own members would be noise.
+          browse="contacts"
           emailOption={{
             label: (email) => t.sendInvitationTo(email),
-            onSelect: (email) => send({ email }),
+            onSelect: (email) => void send({ email }),
           }}
         />
         <p className="text-xs font-normal text-subtle-foreground">{t.inviteHelp}</p>
@@ -278,13 +314,15 @@ export function InvitePerson({
             out as it changes. While the next invitation is on its way the
             last answer is dimmed, so it does not read as this one's. */}
         <EaseHeight>
-          <div aria-live="polite" className={cn("transition-opacity", inviteMutation.isPending && "opacity-50")}>
-            {result && (
-              <Notice tone={result.type === "success" ? "success" : "destructive"} className="mt-2">
-                {result.message}
-              </Notice>
-            )}
-            {parents && <p className="mt-1 text-sm text-foreground">{parents}</p>}
+          <div aria-live="polite" className={cn("transition-opacity", sending > 0 && "opacity-50")}>
+            {answers.map((answer, i) => (
+              <div key={i}>
+                <Notice tone={answer.type === "success" ? "success" : "destructive"} className="mt-2">
+                  {answer.message}
+                </Notice>
+                {answer.parents && <p className="mt-1 text-sm text-foreground">{answer.parents}</p>}
+              </div>
+            ))}
           </div>
         </EaseHeight>
       </div>

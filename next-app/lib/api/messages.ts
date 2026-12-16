@@ -589,6 +589,8 @@ export async function searchRecipients(
    * the viewer may write to, shared groups first.
    */
   sharedGroupsOnly = false,
+  /** A group (id or slug) whose members are left out (OSO-2343): its own invitation picker. */
+  notInGroup?: string,
 ): Promise<Page<UserSearchResult>> {
   return pageOf<UserSearchResult>(
       await thetaApi.http.GET("/users", {
@@ -599,6 +601,7 @@ export async function searchRecipients(
             ...(inGroup ? { inGroup } : {}),
             ...(includeSelf ? { includeSelf: "true" as const } : {}),
             ...(sharedGroupsOnly ? { sharedGroupsOnly: "true" as const } : {}),
+            ...(notInGroup ? { notInGroup } : {}),
             ...limitQuery(MAX_PAGE_LIMIT),
           },
         },

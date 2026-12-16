@@ -67,7 +67,7 @@ export default defineMessages({
     /** `name` is null when there is nobody to name. */
     blockTitle: (name: string | null) => `Bloker ${name ?? "personen"}?`,
     blockBody: (name: string | null) =>
-      `${name ?? "personen"} kan ikke længere sende dig beskeder, og samtalen forsvinder fra din indbakke. Du kan fjerne blokeringen igen fra denne menu.`,
+      `${name ?? "personen"} kan ikke længere sende dig beskeder, og samtalen forsvinder fra din indbakke. Er I kontakter, bliver I fjernet fra hinandens kontakter. Du kan fjerne blokeringen igen fra denne menu.`,
     leaveTitle: "Forlad samtalen?",
     leaveBody:
       "Samtalen forsvinder fra dine beskeder, og du får ingen notifikationer fra den. Vil du skrive til de samme personer på ny, vender du tilbage til samtalen.",
@@ -125,7 +125,7 @@ export default defineMessages({
 
     blockTitle: (name) => `Block ${name ?? "this person"}?`,
     blockBody: (name) =>
-      `${name ?? "This person"} can no longer send you messages, and the conversation disappears from your inbox. You can unblock them again from this menu.`,
+      `${name ?? "This person"} can no longer send you messages, and the conversation disappears from your inbox. If you are contacts, you are removed from each other's contacts. You can unblock them again from this menu.`,
     leaveTitle: "Leave the conversation?",
     leaveBody:
       "The conversation disappears from your messages, and you get no notifications from it. If you want to write to the same people again, you return to the conversation.",
@@ -189,7 +189,7 @@ export default defineMessages({
 
     blockTitle: (name) => `${name ?? "Inuk"} assersorniarpiuk?`,
     blockBody: (name) =>
-      `${name ? klCase(name, "-p", "-ip") : "Inuup"} oqariartuutinik nassissinnaajunnaarpaatit oqaloqatigiinnerlu oqariartuutinit peerneqassaaq. Mattusimaneqarneq ugguuna iluarsisinnaavat.`,
+      `${name ? klCase(name, "-p", "-ip") : "Inuup"} oqariartuutinik nassissinnaajunnaarpaatit oqaloqatigiinnerlu oqariartuutinit peerneqassaaq. Attavigisariissuuguussi, attavigisaminit peerneqassaasi. Mattusimaneqarneq ugguuna iluarsisinnaavat.`,
     leaveTitle: "Oqaloqatigiinneq qimanniarpiuk?",
     leaveBody:
       "Oqaloqatigiinneq oqariartuutinnit peerneqassaaq nalunaarutinillu tassanngaanit pissarsissanngilatit. Inuit taakku allaffigeqqikkukkit oqaloqatigiinneq uterfigeqqissavat.",
@@ -201,5 +201,5 @@ export default defineMessages({
     leaving: "Qimanneqarpoq…",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: ["leaveGroupChat", "chatNotifications", "chatMutedUntil", "postCardPush", "postCardPushNotInEffect", "startGroup", "startGroupIntro"],
+  klPending: ["blockBody", "leaveGroupChat", "chatNotifications", "chatMutedUntil", "postCardPush", "postCardPushNotInEffect", "startGroup", "startGroupIntro"],
 });

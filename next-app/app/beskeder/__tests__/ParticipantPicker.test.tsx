@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { createEvent, fireEvent, render, screen } from "@testing-library/react";
+import { act, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import type { UserSummary } from "@/lib/api/messages";
 
 const { useRecipientSearchMock } = vi.hoisted(() => ({
@@ -70,13 +70,13 @@ describe("ParticipantPicker", () => {
     // Invitations, adding people, "Send som besked": no `self`, no flag.
     render(<ParticipantPicker value={[]} onChange={() => {}} />);
     type("bo");
-    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("bo", undefined, false, false);
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("bo", undefined, false, false, false, undefined);
   });
 
   it("keeps the search to shared groups when told to (a group invitation, OSO-1576)", () => {
     render(<ParticipantPicker value={[]} onChange={() => {}} sharedGroupsOnly />);
     type("bo");
-    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("bo", undefined, false, true);
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("bo", undefined, false, true, false, undefined);
   });
 
   it("draws somebody with no shared group as a name alone", () => {
@@ -606,5 +606,123 @@ describe("ParticipantPicker — tastaturnavigation", () => {
       expect.objectContaining({ id: 7 }),
       expect.objectContaining({ id: 8 }),
     ]);
+  });
+});
+
+/**
+ * WITH NOTHING TYPED (Kontakter, OSO-2340, spec D9): a browsing picker lists
+ * what the server offers for an empty term, contacts first, and marks them.
+ */
+describe("ParticipantPicker — your contacts as the field opens", () => {
+  const contact = (id: number, name: string) => ({ ...person(id, name), isContact: true, sharedGroups: null });
+  const groupmate = (id: number, name: string) => ({
+    ...person(id, name),
+    isContact: false,
+    sharedGroups: { groups: [{ id: 1, slug: "haven", name: "Haven" }], total: 1 },
+  });
+
+  it("asks with an empty term once clicked, not before, and lists them marked Kontakt", () => {
+    useRecipientSearchMock.mockReturnValue({ results: [contact(6, "Anna Andersen"), groupmate(7, "Bo Berg")], truncated: false });
+    render(<ParticipantPicker value={[]} onChange={() => {}} browse="everyone" />);
+    // Not on mount: somebody who types at once never sends the empty search.
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, false, false, false, undefined);
+    expect(screen.queryByRole("listbox")).toBeNull();
+    fireEvent.click(screen.getByRole("combobox"));
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, false, false, true, undefined);
+    // Anna under the "Kontakter" group, which says it for her row.
+    const rows = screen.getAllByRole("option").map((o) => o.textContent);
+    expect(rows).toEqual(["Anna Andersen", "Bo Berg, 1 fælles gruppe · Haven"]);
+  });
+
+  it("does not open over the page on its own focus on arrival", () => {
+    useRecipientSearchMock.mockReturnValue({ results: [contact(6, "Anna Andersen")], truncated: false });
+    render(<ParticipantPicker value={[]} onChange={() => {}} browse="everyone" autoFocus />);
+    const box = screen.getByRole("combobox");
+    expect(document.activeElement).toBe(box);
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, false, false, false, undefined);
+    // ↓ asks.
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    // And a later focus, the reader's own, opens it.
+    fireEvent.keyDown(box, { key: "Escape" });
+    act(() => box.blur());
+    expect(screen.queryByRole("listbox")).toBeNull();
+    act(() => box.focus());
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+  });
+
+  it("a focus that is the reader's own opens it, without an autoFocus to skip", () => {
+    useRecipientSearchMock.mockReturnValue({ results: [contact(6, "Anna Andersen")], truncated: false });
+    render(<ParticipantPicker value={[]} onChange={() => {}} browse="everyone" />);
+    act(() => screen.getByRole("combobox").focus());
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+  });
+
+  it("Ny besked's list stays shut after a pick: what is under the field comes next", () => {
+    useRecipientSearchMock.mockReturnValue({ results: [contact(6, "Anna Andersen"), contact(8, "Carla Krog")], truncated: false });
+    render(<ParticipantPicker value={[]} onChange={() => {}} browse="everyone" />);
+    fireEvent.click(screen.getByRole("combobox"));
+    fireEvent.click(screen.getAllByRole("option")[0]);
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("lists only contacts for a contacts picker, until something is typed", () => {
+    useRecipientSearchMock.mockReturnValue({ results: [contact(6, "Anna Andersen"), groupmate(7, "Bo Berg")], truncated: true });
+    render(<ParticipantPicker value={[]} onChange={() => {}} browse="contacts" sharedGroupsOnly />);
+    fireEvent.click(screen.getByRole("combobox"));
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Anna Andersen"]);
+    type("b");
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+  });
+
+  it("shows nothing under an empty field with nobody to offer", () => {
+    render(<ParticipantPicker value={[]} onChange={() => {}} browse="everyone" />);
+    fireEvent.click(screen.getByRole("combobox"));
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.queryByText("Ingen personer fundet")).toBeNull();
+  });
+
+  it("does not ask with an empty term where the caller has its own list", () => {
+    render(<ParticipantPicker value={[]} onChange={() => {}} />);
+    expect(useRecipientSearchMock).toHaveBeenLastCalledWith("", undefined, false, false, false, undefined);
+  });
+
+  it("stays shut after a pick in the group invitation too, so the answer under it shows (B1)", () => {
+    useRecipientSearchMock.mockReturnValue({ results: [contact(6, "Anna Andersen"), contact(8, "Carla Krog")], truncated: false });
+    const picked: number[] = [];
+    render(<ParticipantPicker value={[]} onChange={(next) => picked.push(...next.map((u) => u.id))} browse="contacts" sharedGroupsOnly />);
+    fireEvent.click(screen.getByRole("combobox"));
+    fireEvent.click(screen.getAllByRole("option")[0]);
+    expect(picked).toEqual([6]);
+    expect(screen.queryByRole("listbox")).toBeNull();
+    // A click in the field brings it back for the next one.
+    fireEvent.click(screen.getByRole("combobox"));
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+  });
+
+  it("a second Enter after a pick takes nobody from the shut list", () => {
+    useRecipientSearchMock.mockReturnValue({ results: [contact(6, "Anna Andersen"), contact(8, "Carla Krog")], truncated: false });
+    const picked: number[] = [];
+    render(<ParticipantPicker value={[]} onChange={(next) => picked.push(...next.map((u) => u.id))} browse="contacts" sharedGroupsOnly />);
+    const box = screen.getByRole("combobox");
+    fireEvent.click(box);
+    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(picked).toEqual([6]);
+  });
+
+  it("groups the contacts under a Kontakter label, the others after them (N6)", () => {
+    useRecipientSearchMock.mockReturnValue({ results: [contact(6, "Anna Andersen"), groupmate(7, "Bo Berg")], truncated: false });
+    render(<ParticipantPicker value={[]} onChange={() => {}} browse="everyone" />);
+    fireEvent.click(screen.getByRole("combobox"));
+    const group = screen.getByRole("group", { name: "Kontakter" });
+    expect(group.closest('[role="listbox"]')).toBeTruthy();
+    // The group says "Kontakter": its rows do not each say "Kontakt" again.
+    expect(Array.from(group.querySelectorAll('[role="option"]')).map((o) => o.textContent)).toEqual(["Anna Andersen"]);
+    // Typed, the list is one list again, and a contact's row says so itself.
+    type("a");
+    expect(screen.queryByRole("group")).toBeNull();
+    expect(screen.getAllByRole("option")[0].textContent).toBe("Anna Andersen, Kontakt");
   });
 });

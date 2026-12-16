@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -135,5 +135,103 @@ describe("a personal invitation link", () => {
 
     await waitFor(() => expect(screen.getByText("Ugyldigt link")).toBeTruthy());
     expect(screen.queryByText(/Mette/)).toBeNull();
+  });
+});
+
+/**
+ * KONTAKTER (OSO-2340, spec D4): a signed-in opener of somebody else's link
+ * is offered to become their contact, above the groups.
+ */
+describe("a personal invitation link's contact offer", () => {
+  function contactLink(contactState: "none" | "contact" | "own" | null) {
+    let state = contactState;
+    const accepted: string[] = [];
+    const routes = [
+      http.get("/api/v1/personal-invite-links/token/:token", () =>
+        HttpResponse.json({ data: { inviter: { name: "Mette Hansen", avatar }, message: null, groups: [], contactState: state }, meta }),
+      ),
+      http.post("/api/v1/personal-invite-links/token/:token/contact", ({ params }) => {
+        accepted.push(String(params.token));
+        state = "contact";
+        return new HttpResponse(null, { status: 204 });
+      }),
+    ];
+    return { routes, accepted };
+  }
+
+  it("offers Accepter and Afvis, and Accepter makes you contacts", async () => {
+    const { routes, accepted } = contactLink("none");
+    server.use(...routes, meRoute(true));
+    renderPage();
+
+    expect(await screen.findByRole("heading", { name: "Mette Hansen vil gerne være din kontakt" })).toBeTruthy();
+    // A finger's 44px, both.
+    expect(screen.getByRole("button", { name: "Accepter" }).className).toContain("min-h-11");
+    expect(screen.getByRole("button", { name: "Afvis" }).className).toContain("min-h-11");
+    fireEvent.click(screen.getByRole("button", { name: "Accepter" }));
+    const now = await screen.findByText("I er nu kontakter");
+    expect(accepted).toEqual(["tok"]);
+    // The buttons are gone: focus is on what replaced them.
+    await waitFor(() => expect(document.activeElement).toBe(now));
+    expect(screen.queryByRole("button", { name: "Accepter" })).toBeNull();
+  });
+
+  it("accepts once for a double click (S1)", async () => {
+    const { routes, accepted } = contactLink("none");
+    server.use(...routes, meRoute(true));
+    renderPage();
+    const accept = await screen.findByRole("button", { name: "Accepter" });
+    // In one act: nothing is drawn between the two, as with a real double click.
+    act(() => {
+      accept.click();
+      accept.click();
+    });
+    expect(await screen.findByText("I er nu kontakter")).toBeTruthy();
+    expect(accepted).toEqual(["tok"]);
+  });
+
+  it("Afvis only hides the offer, and tells the server nothing", async () => {
+    const { routes, accepted } = contactLink("none");
+    server.use(...routes, meRoute(true));
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Afvis" }));
+    expect(screen.queryByText("Mette Hansen vil gerne være din kontakt")).toBeNull();
+    expect(accepted).toEqual([]);
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
+    // The rest of the page stays.
+    expect(screen.getByText("Mette Hansen har inviteret dig til Theta")).toBeTruthy();
+  });
+
+  it("says so when you are contacts (neutral: a brand-new account through the link is one too)", async () => {
+    server.use(...contactLink("contact").routes, meRoute(true));
+    renderPage();
+    expect(await screen.findByText("I er kontakter")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Accepter" })).toBeNull();
+  });
+
+  it.each(["own", null] as const)("offers nothing for %s", async (state) => {
+    server.use(...contactLink(state).routes, meRoute(true));
+    renderPage();
+    expect(await screen.findByText("Mette Hansen har inviteret dig til Theta")).toBeTruthy();
+    expect(screen.queryByText(/vil gerne være din kontakt|kontakter/)).toBeNull();
+  });
+
+  it("says a refusal in the server's words", async () => {
+    server.use(
+      http.get("/api/v1/personal-invite-links/token/:token", () =>
+        HttpResponse.json({ data: { inviter: { name: "Mette Hansen", avatar }, message: null, groups: [], contactState: "none" }, meta }),
+      ),
+      http.post("/api/v1/personal-invite-links/token/:token/contact", () =>
+        HttpResponse.json(
+          { error: { code: "validationFailed", message: "Det kan du ikke.", fields: null, retryAfter: null }, meta },
+          { status: 422 },
+        ),
+      ),
+      meRoute(true),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Accepter" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Det kan du ikke.");
   });
 });

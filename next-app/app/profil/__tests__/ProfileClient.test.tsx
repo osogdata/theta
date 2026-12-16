@@ -936,3 +936,34 @@ describe("ProfileClient", () => {
     expect(screen.queryByText("Profilen kunne ikke indlæses")).toBeNull();
   });
 });
+
+describe("ProfileClient — Kontakter (OSO-2340, D12)", () => {
+  afterEach(() => {
+    user.mockReset();
+  });
+
+  it.each([
+    ["none", "Tilføj som kontakt"],
+    ["outgoing", "Anmodning sendt"],
+    ["incoming", "Accepter anmodning"],
+    ["contact", "Kontakt, I er kontakter"],
+  ] as const)("shows the %s state on somebody else's profile", async (state, label) => {
+    user.mockResolvedValue(makeProfile({ contactState: state, contactRequestId: state === "outgoing" || state === "incoming" ? 5 : null } as Partial<UserProfile>));
+    renderProfile(181);
+    expect(await screen.findByRole("button", { name: label })).toBeTruthy();
+  });
+
+  it("is not on your own profile", async () => {
+    user.mockResolvedValue(makeProfile({ id: 179 as UserProfile["id"], contactState: "none", can: { edit: true, message: false, block: false, unblock: false } } as Partial<UserProfile>));
+    renderProfile(179);
+    await screen.findByText("Rigtig Bruger");
+    expect(screen.queryByRole("button", { name: "Tilføj som kontakt" })).toBeNull();
+  });
+
+  it("is not on somebody you have blocked", async () => {
+    user.mockResolvedValue(makeProfile({ contactState: "none", can: { edit: false, message: false, block: false, unblock: true } } as Partial<UserProfile>));
+    renderProfile(181);
+    await screen.findByText("Rigtig Bruger");
+    expect(screen.queryByRole("button", { name: "Tilføj som kontakt" })).toBeNull();
+  });
+});
