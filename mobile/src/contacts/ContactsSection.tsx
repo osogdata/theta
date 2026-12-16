@@ -1,5 +1,5 @@
 import * as Clipboard from "expo-clipboard";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useNavigation } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from "react";
 import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, View } from "react-native";
 
@@ -65,15 +65,22 @@ export function ContactsSection({ onReady, headingRef }: { onReady?: (y: number)
   const query = useMyContacts();
   const [search, setSearch] = useState("");
   const [showAll, setShowAll] = useState(false);
-  // Left, it starts over: no search, the first 20. Any way out, a contact's profile on top too, the simpler rule.
+  // Left, it starts over: no search, the first 20. Not for a screen pushed on top (a contact's
+  // profile): back from it, the search and "Vis alle" are as they were, as the profile's editor does.
+  const navigation = useNavigation();
   useFocusEffect(
-    useCallback(
-      () => () => {
+    useCallback(() => {
+      const topKey = () => {
+        const s = navigation.getState();
+        return s?.routes[s.index ?? s.routes.length - 1]?.key;
+      };
+      const mine = topKey();
+      return () => {
+        if (topKey() !== mine) return;
         setSearch("");
         setShowAll(false);
-      },
-      [],
-    ),
+      };
+    }, [navigation]),
   );
   const { busy, run } = useContactWrite();
   // Read again when the profile comes back to the front (a profile's button pressed meanwhile).
