@@ -30,15 +30,13 @@ export type EventDoc = ThetaEvent;
 export function eventCalls(call: Call) {
   return {
     /** One collection (§2.14): `?group=` for a group's, nothing for everything the reader may see. */
-    events: (q: { group?: string; past?: boolean; attending?: boolean; limit?: number; cursor?: string }) =>
+    events: (q: { group?: string; past?: boolean; limit?: number; cursor?: string }) =>
       call<EventDoc[]>({
         method: "GET",
         path: "/events",
         query: {
           ...(q.group ? { group: q.group } : {}),
           ...(q.past ? { past: "true" } : {}),
-          // Only what the reader answered going or interested to, or created and has not declined.
-          ...(q.attending ? { attending: "me" } : {}),
           ...(q.limit ? { limit: String(q.limit) } : {}),
           ...(q.cursor ? { cursor: q.cursor } : {}),
         },

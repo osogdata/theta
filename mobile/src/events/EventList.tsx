@@ -50,7 +50,7 @@ export type FilteredList = {
   empty: ReactElement;
   /** Under the last page: the note on events with no place. */
   end: ReactElement | null;
-  /** A series by its next date (OSO-1283): Mine, coming. */
+  /** A series by its next date, as the group tab shows one: Mine, coming. */
   moreDates: boolean;
 };
 
@@ -64,7 +64,6 @@ export type FilteredList = {
  */
 export function EventList({
   group,
-  attending = false,
   filtered,
   header,
   onCreate,
@@ -75,8 +74,6 @@ export function EventList({
 }: {
   /** A group's slug: that group's events. None: everything the reader may see. */
   group?: string;
-  /** Only the reader's own: answered going or interested, or created by them (`?attending=me`). */
-  attending?: boolean;
   /** The Begivenheder tab: its filters' list in place of Kommende / Tidligere. */
   filtered?: FilteredList;
   header?: ReactElement | null;
@@ -96,10 +93,10 @@ export function EventList({
   const [when, setWhen] = useState<"upcoming" | "past">("upcoming");
   const past = when === "past";
   const own = useInfiniteQuery({
-    queryKey: [...eventsKey, group ?? "", attending ? "mine" : "all", when],
+    queryKey: [...eventsKey, group ?? "", when],
     initialPageParam: "",
     queryFn: async ({ pageParam }): Promise<EventPage> => {
-      const res = await api.events({ group, past, attending, cursor: pageParam || undefined });
+      const res = await api.events({ group, past, cursor: pageParam || undefined });
       return { rows: res.data ?? [], next: res.page?.nextCursor ?? null };
     },
     getNextPageParam: (last) => last.next ?? undefined,
@@ -142,7 +139,7 @@ export function EventList({
           {/* A group's upcoming list and Mine show a series by its next date (OSO-1283, OSO-1490). */}
           <EventCard
             event={item}
-            moreDates={filtered ? filtered.moreDates : (!!group || attending) && !past}
+            moreDates={filtered ? filtered.moreDates : !!group && !past}
             distance={distances && item.distanceKm != null ? formatDistance(item.distanceKm * 1000, distances.approximate, locale) : undefined}
             onPress={() => openPath(`/begivenheder/${item.id}`)}
           />
