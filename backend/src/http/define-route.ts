@@ -7,6 +7,7 @@ import type {
 import { z } from "zod";
 import { recordPollResponse } from "../lib/load-signals.ts";
 import { jitterPollAfterMs, pollFloorMs } from "./adaptive-poll-floor.ts";
+import { parkedMs } from "./request-metrics.ts";
 import {
   envelope,
   ErrorSchema,
@@ -711,8 +712,9 @@ export function defineRoute<
       const meta = body.meta as { pollAfterMs?: number };
       if (meta.pollAfterMs !== undefined) {
         meta.pollAfterMs = jitterPollAfterMs(meta.pollAfterMs);
-        // A poll's own time, for the adaptive floor (src/lib/load-signals.ts).
-        recordPollResponse(reply.elapsedTime);
+        // A poll's own time, for the adaptive floor (src/lib/load-signals.ts),
+        // without a long-poll's parked wait: 25 s held is not a slow poll.
+        recordPollResponse(Math.max(0, reply.elapsedTime - parkedMs(request)));
       }
       return body;
     },

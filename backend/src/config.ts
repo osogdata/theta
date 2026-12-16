@@ -257,6 +257,14 @@ const schema = z.object({
    */
   THETA_POLL_FLOOR_ADAPTIVE: booleanish.default(false),
   /**
+   * LONG-POLL ON `GET /notifications` (src/http/notification-wakeups.ts): a
+   * bell read that is unchanged and asks `?wait=` is held until a notification
+   * for that member is written, or the wait runs out. Off by default; off, the
+   * route ignores `wait`, answers exactly as before and opens no LISTEN
+   * connection.
+   */
+  THETA_NOTIFICATIONS_LONG_POLL: booleanish.default(false),
+  /**
    * "PEOPLE YOU KNOW", the emergency switch (2026-12-13). On: the Grupper
    * ranking adds its people-you-know term (`recommendedPage`) and people
    * search weighs people by the groups they share with you (`people_mine`).

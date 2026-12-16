@@ -74,6 +74,31 @@ export const bellUnreadKey = [...notificationsKey, "unread", "bell"] as const;
 /** The cadence to use until the server has named one (D12). */
 const FALLBACK_POLL_MS = 5_000;
 
+/**
+ * THE LONG-POLL (backend THETA_NOTIFICATIONS_LONG_POLL). While the server has
+ * it on, every bell answer carries `X-Theta-Long-Poll`, and only then does
+ * this hook add `?wait=` to its `?ifChanged=` poll: the server holds an
+ * unchanged answer until one of the member's notifications is written or
+ * `LONG_POLL_WAIT_S` pass. Keyed on the header rather than sent blind, so a
+ * server with the flag off, or an older build in a rolling deploy whose strict
+ * querystring would 400 an unknown `wait`, never sees it. No timeout of ours
+ * sits under it: `thetaApi` sets none, and the fetch is aborted only by
+ * react-query (unmount, a cancelling refetch), which also frees the server's
+ * waiter.
+ */
+const LONG_POLL_HEADER = "x-theta-long-poll";
+const LONG_POLL_WAIT_S = 25;
+/**
+ * The interval under a long-poll. The server answers a held request with
+ * "ask again now" (its floor, 1 ms when there is none), but react-query's
+ * `refetchInterval` is a repeating timer that keeps ticking while a request is
+ * in flight (each tick is deduplicated against it), so a 1 ms interval would
+ * be thousands of empty ticks per long-poll. One second costs at most that
+ * much between two long-polls, and nothing written meanwhile is lost: the
+ * next request re-reads before it waits.
+ */
+const LONG_POLL_TICK_MS = 1_000;
+
 const EMPTY_PAGE: Page<Notification> = {
   items: [],
   nextCursor: null,
@@ -107,28 +132,42 @@ export function useNotifications({
   /** Read once per mount of the list: no placeholder, no poll, no refetch on focus (the bell's unread list). */
   snapshot?: boolean;
 } = {}) {
+  const queryClient = useQueryClient();
   const seen = useRef(new Map<string, { state: string; page: Page<Notification> }>());
   const pollAfterMs = useRef<number | null>(null);
+  const longPoll = useRef(false);
 
   return useInfiniteQuery({
     queryKey,
     initialPageParam: null as string | null,
-    queryFn: async ({ pageParam }) => {
+    queryFn: async (context) => {
+      const { pageParam } = context;
       const key = `${unreadOnly}:${pageParam ?? ""}`;
       const previous = seen.current.get(key);
+      // Only the watched first page waits, and only while it is the only one
+      // loaded: a refetch of several pages runs them in turn, and a held first
+      // page would hold the rest behind it.
+      const pagesLoaded = queryClient.getQueryData<{ pages: unknown[] }>(queryKey)?.pages.length ?? 0;
+      const wait =
+        longPoll.current && !snapshot && previous !== undefined && !pageParam && pagesLoaded <= 1;
 
-      const result = pollablePageOf<Notification>(
-        await thetaApi.http.GET("/notifications", {
-          params: {
-            query: {
-              ...(unreadOnly ? { unreadOnly: "true" as const } : {}),
-              ...(pageParam ? { cursor: pageParam } : {}),
-              ...(previous ? { ifChanged: previous.state } : {}),
-            },
+      const response = await thetaApi.http.GET("/notifications", {
+        params: {
+          query: {
+            ...(unreadOnly ? { unreadOnly: "true" as const } : {}),
+            ...(pageParam ? { cursor: pageParam } : {}),
+            ...(previous ? { ifChanged: previous.state } : {}),
+            ...(wait ? { wait: LONG_POLL_WAIT_S } : {}),
           },
-        }),
-      );
+        },
+        // Read only when waiting: react-query aborts a query whose signal was
+        // read when it is cancelled or unobserved, and an ordinary poll keeps
+        // today's behaviour.
+        ...(wait ? { signal: context.signal } : {}),
+      });
+      const result = pollablePageOf<Notification>(response);
 
+      longPoll.current = response.response.headers.has(LONG_POLL_HEADER);
       pollAfterMs.current = result.pollAfterMs;
       // An unchanged tick has NO document — returning the same object
       // reference is what stops react-query re-rendering the bell every tick.
@@ -148,7 +187,9 @@ export function useNotifications({
       typeof document !== "undefined" &&
       document.visibilityState !== "hidden" &&
       (query.state.data?.pages.length ?? 0) <= 1
-        ? (pollAfterMs.current ?? FALLBACK_POLL_MS)
+        ? longPoll.current
+          ? Math.max(pollAfterMs.current ?? FALLBACK_POLL_MS, LONG_POLL_TICK_MS)
+          : (pollAfterMs.current ?? FALLBACK_POLL_MS)
         : (false as const),
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: !snapshot,

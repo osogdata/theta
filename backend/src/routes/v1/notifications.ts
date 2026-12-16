@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { summarizeUserAgent } from "../../auth/user-agent.ts";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -26,6 +27,8 @@ import {
 } from "../../http/idempotency.ts";
 import { Problem, type ProblemField } from "../../http/problems.ts";
 import { stateHit, stateOfPayload, stateWithMedia } from "../../http/state.ts";
+import { hangUpSignal, waitForNotification } from "../../http/notification-wakeups.ts";
+import { noteParkedMs } from "../../http/request-metrics.ts";
 import { parseGroupRef } from "../../modules/groups/ref.ts";
 import { syncBadge } from "../../modules/notifications/badge-sync.ts";
 import { readMuteOptions, updateMuteOptions } from "../../modules/notifications/mute-options.ts";
@@ -107,6 +110,30 @@ import sharedMessages from "../../messages/shared.ts";
 /** §1.10 / D12. The survey found the bell being polled every five seconds. */
 const NOTIFICATIONS_POLL_AFTER_MS = 5_000;
 
+/**
+ * THE LONG-POLL (THETA_NOTIFICATIONS_LONG_POLL; src/http/notification-wakeups.ts).
+ *
+ * The longest `?wait=` accepted, in seconds. Under the 30 s the Next.js
+ * rewrite proxy gives a request where `/api/v1` goes through it (dev, stage),
+ * with room for the re-read; Traefik's own timeouts are minutes.
+ */
+const LONG_POLL_MAX_WAIT_S = 25;
+/**
+ * The cadence after a held answer: "ask again now", so the next long-poll
+ * starts at once. 1, not 0, because `pollAfterMs` is a positive integer on
+ * the wire; the floor (THETA_POLL_AFTER_FLOOR_MS, the adaptive one) still
+ * raises it, so a busy pod still spaces its clients out.
+ */
+const LONG_POLL_AGAIN_MS = 1;
+/**
+ * A wake waits this long before re-reading: the read goes to the replica,
+ * which may be a few milliseconds behind the commit that woke it, and a
+ * fan-out writing several rows for one member is answered once.
+ */
+const LONG_POLL_SETTLE_MS = 100;
+/** Advertised on every bell answer while the long-poll is on; the web client sends `wait` only after seeing it. */
+const LONG_POLL_HEADER = "x-theta-long-poll";
+
 /** A group id or slug (D8). Resolved by the guard on the PUT; by hand on the DELETE. */
 const GroupRefParams = z.object({
   ref: z.string().min(1).meta({ description: "Group id or slug" }),
@@ -147,19 +174,38 @@ export async function notificationRoutes(app: FastifyInstance): Promise<void> {
       "(event, type), in SQL, so a page boundary cannot " +
       "fall inside a group. The type filter is the bell set: everything but " +
       "direct messages, which have their own inbox. " +
-      "Pollable with `?ifChanged=`.",
+      "Pollable with `?ifChanged=`. " +
+      "`?wait=1..25` (seconds) asks for a LONG-POLL: when the server has it " +
+      "switched on (it then sends `X-Theta-Long-Poll` on every answer) and " +
+      "`ifChanged` still matches, the answer is held until one of the " +
+      "caller's notifications is written or the wait runs out, and then " +
+      "carries the smallest `pollAfterMs` the server allows (its poll " +
+      "floor), meaning ask again now. Switched off, `wait` is accepted and " +
+      "ignored.",
     schema: {
       querystring: z.strictObject({
         unreadOnly: boolParam,
         ...paginationFields,
         ifChanged: z.string().optional(),
+        wait: z.coerce
+          .number()
+          .int()
+          .min(1)
+          .max(LONG_POLL_MAX_WAIT_S)
+          .optional()
+          .meta({
+            description:
+              "Long-poll: hold an unchanged answer up to this many seconds. Ignored unless the server has the long-poll on.",
+          }),
       }),
     },
     response: { collection: NotificationSchema },
-    handler: async (request) => {
+    handler: async (request, reply) => {
       const query = request.query;
       const unreadOnly = query.unreadOnly === "true";
       const limit = limitOf(query);
+      const longPoll = config().THETA_NOTIFICATIONS_LONG_POLL;
+      if (longPoll) void reply.header(LONG_POLL_HEADER, String(LONG_POLL_MAX_WAIT_S));
 
       // §1.3: everything that decides which rows come back is in the
       // fingerprint, so a cursor from `?unreadOnly=true` cannot page the
@@ -167,15 +213,21 @@ export async function notificationRoutes(app: FastifyInstance): Promise<void> {
       const fingerprint = cursorFingerprint("notifications", unreadOnly);
       const after = query.cursor ? decodeCursor(query.cursor, fingerprint) : null;
 
-      const result = await request.data(async (ctx) => {
-        const page = await notificationsRepo.notificationCollapsedPage(ctx, {
-          types: BELL_TYPE_IDS,
-          unreadOnly,
-          limit,
-          after,
+      // ONE TRANSACTION PER READ: `request.data()` commits and returns its
+      // connection before it resolves, so nothing is held while a long-poll
+      // waits between two of these.
+      const readBell = () =>
+        request.data(async (ctx) => {
+          const page = await notificationsRepo.notificationCollapsedPage(ctx, {
+            types: BELL_TYPE_IDS,
+            unreadOnly,
+            limit,
+            after,
+          });
+          return { page, items: await serializeNotificationPage(ctx, page.rows) };
         });
-        return { page, items: await serializeNotificationPage(ctx, page.rows) };
-      });
+
+      let result = await readBell();
 
       /**
        * THE STATE TOKEN IS THE HASH OF THE DOCUMENT, AND THAT DIVERGES FROM
@@ -208,7 +260,7 @@ export async function notificationRoutes(app: FastifyInstance): Promise<void> {
        * successor is a change to the document even when its rows have not
        * moved.
        */
-      const state = stateOfPayload({
+      let state = stateOfPayload({
         items: result.items,
         hasMore: result.page.hasMore,
       });
@@ -233,8 +285,49 @@ export async function notificationRoutes(app: FastifyInstance): Promise<void> {
        * re-read per client per window for nothing. A signed URL in a
        * notification would still deadline it. See src/http/state.ts.
        */
+      let pollAfterMs = NOTIFICATIONS_POLL_AFTER_MS;
       if (stateHit(query.ifChanged, state)) {
-        return unchanged(query.ifChanged as string, NOTIFICATIONS_POLL_AFTER_MS);
+        /**
+         * THE LONG-POLL: only on an unchanged answer, only when asked, only
+         * with the flag on. The read above has already committed and given
+         * its connection back (`readBell`), so the wait holds an HTTP request
+         * and a timer, never a database connection or transaction.
+         */
+        if (!longPoll || query.wait === undefined) {
+          return unchanged(query.ifChanged as string, NOTIFICATIONS_POLL_AFTER_MS);
+        }
+        const waitMs = Math.round(query.wait * 1000 * (0.9 + 0.1 * Math.random()));
+        const started = performance.now();
+        const reason = await waitForNotification(
+          request.viewer.id as number,
+          waitMs,
+          hangUpSignal(reply),
+        );
+        if (reason === "notify") await sleep(LONG_POLL_SETTLE_MS);
+        noteParkedMs(request, performance.now() - started);
+        if (reason === "shutdown") {
+          // The connection was busy when the server began closing, so Node
+          // will not reap it as idle; without this it outlives the pod's
+          // grace period on keep-alive (Fastify's 72 s).
+          void reply.header("connection", "close");
+        }
+        // Not held (no LISTEN yet, too many waiting), or nobody left to answer,
+        // or the pod is going: today's answer, without another read.
+        if (
+          reason === "unavailable" ||
+          reason === "full" ||
+          reason === "abort" ||
+          reason === "shutdown"
+        ) {
+          return unchanged(query.ifChanged as string, NOTIFICATIONS_POLL_AFTER_MS);
+        }
+        // Woken or timed out: read once more, and say "ask again now".
+        result = await readBell();
+        state = stateOfPayload({ items: result.items, hasMore: result.page.hasMore });
+        if (stateHit(query.ifChanged, state)) {
+          return unchanged(query.ifChanged as string, LONG_POLL_AGAIN_MS);
+        }
+        pollAfterMs = LONG_POLL_AGAIN_MS;
       }
 
       return okPage(
@@ -247,7 +340,7 @@ export async function notificationRoutes(app: FastifyInstance): Promise<void> {
         }),
         {
           state: stateWithMedia(state, result.items, { hashesTheDocument: true }),
-          pollAfterMs: NOTIFICATIONS_POLL_AFTER_MS,
+          pollAfterMs,
         },
       );
     },
