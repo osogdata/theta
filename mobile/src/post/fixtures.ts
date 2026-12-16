@@ -213,7 +213,8 @@ function comment(of: FixturePost, author: UserSummary | null, minAgo: number, te
     reactions: NONE,
     replyCount: 0,
     isHidden: false,
-    can: { edit: author?.id === ME.id, delete: author?.id === ME.id, hide: false, unhide: false, react: true, reply: true, flag: author?.id !== ME.id, reportIllegal: author?.id !== ME.id, addToDocuments: of.group.id === HAVE.id, removalNotifiesAuthor: false },
+    isBookmarked: false,
+    can: { edit: author?.id === ME.id, delete: author?.id === ME.id, hide: false, unhide: false, react: true, reply: true, flag: author?.id !== ME.id, reportIllegal: author?.id !== ME.id, addToDocuments: of.group.id === HAVE.id, removalNotifiesAuthor: false, bookmark: true },
     depth: extra.parentId ? 1 : 0,
     state: "comment",
     ...extra,
@@ -290,8 +291,8 @@ const corner = comment(article, PETER, 60 * 6, ["Sådan ser hjørnet ud nu:"], {
 for (const [who, min, text] of [[MAJA, 60 * 5.5, "Hvor er det blevet flot!"], [ANNA, 60 * 5.2, "Er der også kommet lys?"], [PETER, 60 * 5.1, "Ikke endnu, det kommer til foråret."]] as const) {
   comment(article, who, min, [text], { parentId: corner.id });
 }
-comment(article, JONAS, 60 * 5, ["Køb billige cykellygter her!!"], { isHidden: true, can: { edit: false, delete: true, hide: false, unhide: true, react: true, reply: true, flag: false, reportIllegal: false, addToDocuments: false, removalNotifiesAuthor: false } });
-comment(article, null, 60 * 4, [], { state: "removed", attachments: [], can: { edit: false, delete: false, hide: false, unhide: false, react: false, reply: false, flag: false, reportIllegal: false, addToDocuments: false, removalNotifiesAuthor: false } });
+comment(article, JONAS, 60 * 5, ["Køb billige cykellygter her!!"], { isHidden: true, can: { edit: false, delete: true, hide: false, unhide: true, react: true, reply: true, flag: false, reportIllegal: false, addToDocuments: false, removalNotifiesAuthor: false, bookmark: false } });
+comment(article, null, 60 * 4, [], { state: "removed", attachments: [], can: { edit: false, delete: false, hide: false, unhide: false, react: false, reply: false, flag: false, reportIllegal: false, addToDocuments: false, removalNotifiesAuthor: false, bookmark: false } });
 comment(article, ME, 60 * 3, ["Jeg tager det op på næste møde ", mention(KAREN)], { editedAt: ago(60 * 2) });
 comment(article, MAJA, 60 * 2, ["Godt. Jeg kan tage billeder med af de farlige steder."]);
 comment(article, ANNA, 60, ["Tak, begge to 🙏"]);
@@ -1022,7 +1023,8 @@ export function handlePostRequest({ method, path, query, body }: ApiRequest): Ap
       reactions: NONE,
       replyCount: 0,
       isHidden: false,
-      can: { edit: true, delete: true, hide: false, unhide: false, react: true, reply: true, flag: false, reportIllegal: false, addToDocuments: false, removalNotifiesAuthor: false },
+      isBookmarked: false,
+      can: { edit: true, delete: true, hide: false, unhide: false, react: true, reply: true, flag: false, reportIllegal: false, addToDocuments: false, removalNotifiesAuthor: false, bookmark: true },
       depth: 0,
       state: "comment",
     };

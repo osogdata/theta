@@ -76,6 +76,7 @@ const NO_CAPABILITIES: CommentCapabilities = {
   reportIllegal: false,
   addToDocuments: false,
   removalNotifiesAuthor: false,
+  bookmark: false,
 };
 
 function makeComment(overrides: Partial<ThreadComment> = {}): ThreadComment {
