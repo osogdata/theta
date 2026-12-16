@@ -39,7 +39,7 @@ export default defineMessages({
     whoCanMessageHeading: "Kia allaffigisinnaavaatit",
     whoCanMessageEveryone: "Tamarmik",
     whoCanMessageSharedGroups: "Taamaallaat eqimattami peqatigisakka",
-    whoCanMessageHelp: "Inuup siornatigut allaffigisimanngisappit oqariartuutaa siulleq takkuttarpoq qinnuteqaatitut akuerisinnaasattut itigartissinnaasattulluunniit nassitsisullu takusinnaanngilaa sorlermik toqqaanersutit. \"Taamaallaat eqimattami peqatigisakka\" toqqarukku inuit eqimattamik avitseqatiginngisavit ilinnik oqaloqateqarneq aallartissinnaanngilaat ujaasinermiluunniit nassaaarisinnaanak.",
+    whoCanMessageHelp: "Inuup siornatigut allaffigisimanngisappit oqariartuutaa siulleq takkuttarpoq qinnuteqaatitut akuerisinnaasattut itigartissinnaasattulluunniit nassitsisullu takusinnaanngilaa sorlermik toqqaanersutit. „Taamaallaat eqimattami peqatigisakka“ toqqarukku inuit eqimattamik avitseqatiginngisavit ilinnik oqaloqateqarneq aallartissinnaanngilaat ujaasinermiluunniit nassaarisinnaanak.",
     onlySharedGroups: (name) => `${klCase(name, "-mi", "-imi")} taamaallaat tiguneqartarput eqimattanut ataatsimoorfiusunut ilaasut oqariartuutaat.`,
     mitIdVerified: "MitID-ikkut uppernarsagaq",
     notMitIdVerified: "MitID-ikkut uppernarsarneqanngitsoq",

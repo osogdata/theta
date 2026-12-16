@@ -212,7 +212,7 @@ export default defineMessages({
     onlyAdminsBroadcast: "Eqimattanut aqutsisut kisimik ataatsikkut nassiussisinnaapput.",
     onlyParentGroupsBroadcast: "Eqimattaq qullerpaaq kisimi ataatsikkut nassiussaqarsinnaavoq.",
     audienceTopLevel: "Eqimattat ataaniittut kisimik kikkunnut atuunnersut toqqarsinnaavaat.",
-    ancestorOrParent: "Ancester parentiluunniit arlaat ataaseq kisiat atoruk",
+    ancestorOrParent: "ancestor imaluunniit parent ataaseq kisiat atoruk.",
     notParentMemberFlip: (parent: string) =>
       `${klCase(parent, "-mi", "-imi")} ilaasortaanngilatit, taamaammat eqimattaq ilaasortanut taamaallaat atuuttussanngortissinnaanngilat.`,
     moveNeedsBothAdmin: "Eqimattani marluusuni aqutsisuussaatit.",
@@ -283,5 +283,6 @@ export default defineMessages({
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
     "memberListsPerDay",
+    "ancestorOrParent",
   ],
 });

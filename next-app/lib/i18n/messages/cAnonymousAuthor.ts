@@ -37,8 +37,8 @@ export default defineMessages({
     nameBody: "Taava allat takusinnaalissavaat allagarsiussaq ilinnit allagaasoq.",
     nameConfirm: "Atera atoruk",
     reactTitle: "Atit atorlugu qisuariassavit?",
-    reactBody: "Qisuariiaatit kinaassutsimik nalunaarsimassapput. Allat takusinnaassavaat qanoq qisuariarsimanerit.",
+    reactBody: "Qisuariaatit kinaassutsimik nalunaarsimassapput. Allat takusinnaassavaat qanoq qisuariarsimanerit.",
     reactConfirm: "Qisuariarit",
-    anonymousRefused: "Eqimattami akuerisaajunaarput oqaaseqaatit kinaassutsimik nalunaanngitsut. Oqaaseqaatinni kinaassutsit takutinneqassaaq.",
+    anonymousRefused: "Eqimattami akuerisaajunnaarput oqaaseqaatit kinaassutsimik nalunaanngitsut. Oqaaseqaatinni kinaassutsit takutinneqassaaq.",
   },
 });

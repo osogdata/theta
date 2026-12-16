@@ -125,4 +125,6 @@ export default defineMessages({
     openComment: "Oqaaseqaat ammaruk",
     illegalLabel: (category: string) => `Imarisaq inatsisinik unioqqutitsisoq: ${category}`,
   },
+  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
+  klPending: ["contentIntro"],
 });

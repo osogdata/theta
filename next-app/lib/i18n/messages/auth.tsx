@@ -507,11 +507,12 @@ export default defineMessages({
     pitchFeedback: "Theta suli ineriartortipparput iluarissaqaarpullu suut atorsinnaaneri suullu atorsinnaannginneri oqaluttuarisinnaasuugukkit.",
     // Unreviewed Greenlandic (2026-12-01, an old login mail's link).
     linkRetiredTitle: "Linki atorsinnaajunnaarpoq",
-    linkRetiredIntro: "E-mailimiittoq kodi atorlugu iserit",
+    linkRetiredIntro: "E-mailimiittoq kodi atorlugu iserit.",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
     "signupCodeWrong", "signupCodeExpired", "signupCodeTooManyTries", "signupNewCodeSent",
     "signupPasswordAgain", "signupCodeHelp",
+    "askCodeIntro",
   ],
 });

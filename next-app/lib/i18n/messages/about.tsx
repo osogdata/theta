@@ -210,8 +210,8 @@ export default defineMessages({
     platformMission:
       "Theta tassaavoq platformi iluanaarniutaanngitsoq, digitalikkut ataatsimoorfiusoq tamanullu ammasumik oqallittarfik: profilit salloqittaatit akuuffiginngisaat aamma algoritminik uerinartoqarfiunngitsoq. Neriuppugut Thetap taarsersinnaagai big techs platformit tassaalissasorlu danskit katersuuffiat pingaarneq.",
     platformFeatures:
-      "Theta-mi eqimattani naapittarpugut, tamanut ammasuusinnaasuni, matoqqasuusinnaasuni toqqortaasinnaasuniluunniit, allagarsiussanillu, oqaaseqaatinik allakkianillu siamarterisarluta. Pisussanik pilersitsisisarpugut isiginnaarutillu avataatigut naapittarluta, oqariartuutinillu maatoqqasunik immitsinnut allaffigeqatigiittarluta. Eqimattani peqataaffigisanni pisuni saqqaata malinnaatittarpaatit tiguaqqaniarsimaarnianngikkaluarlutit, profilinilu uppernarsaanikkut Thetap ilinnut qulakkeertarpaa inuit ilumoortut attaveqaqatigigitit.",
-    beta: "Theta suli naammassingilaq. Maani takusatit tassaapput suliat siulliit. Theta Beta-mik taasarparput. Maanna ineriartorteqqissavarput aningaasaateqarfiit, peqatigiiffiit, digitalikkut namminneq kajumissitsiminnik suleqataasut ilissilu tamassi platformimik atuisut peqatigalusi.",
+      "Theta-mi eqimattani naapittarpugut, tamanut ammasuusinnaasuni, matoqqasuusinnaasuni toqqortaasinnaasuniluunniit, allagarsiussanillu, oqaaseqaatinik allakkianillu siammarterisarluta. Pisussanik pilersitsisarpugut isiginnaarutillu avataatigut naapittarluta, oqariartuutinillu matoqqasunik immitsinnut allaffigeqatigiittarluta. Eqimattani peqataaffigisanni pisuni saqqaata malinnaatittarpaatit tiguaqqaniarsimaarnianngikkaluarlutit, profilinilu uppernarsaanikkut Thetap ilinnut qulakkeertarpaa inuit ilumoortut attaveqaqatigigitit.",
+    beta: "Theta suli naammassinngilaq. Maani takusatit tassaapput suliat siulliit. Theta Beta-mik taasarparput. Maanna ineriartorteqqissavarput aningaasaateqarfiit, peqatigiiffiit, digitalikkut namminneq kajumissitsiminnik suleqataasut ilissilu tamassi platformimik atuisut peqatigalusi.",
     guideLink: "Atuisumut ilitsersuut: Imatut aallartissaatit",
     newsLink: "Theta-mik sanaartortunit nutaarsiassat atuakkit",
     privacyLink: "Paasissutissatit qanoq suliarisarnerivut atuaruk",
@@ -230,7 +230,7 @@ export default defineMessages({
 
     faqHeading: "Apeqqutit akulikitsumik apeqqutigineqartartut",
     faqIntro:
-      "Maana akissutissat amerlanerpaat pissarsiarisinnaavatit: kikkut tunuliaqutaappat, qanoq aningaasalersugaava qarasaasiatigut paasissutissat ilinnut tunngasut qanoq pisarpat aamma teknikki qanoq ataqatigiissagaava?",
+      "Maana akissutissat amerlanerpaat pissarsiarisinnaavatit: kikkut tunuliaqutaappat, qanoq aningaasalersugaava, qarasaasiatigut paasissutissat ilinnut tunngasut qanoq pisarpat aamma teknikki qanoq ataqatigiissagaava.",
     faqTopics: "Sammisat",
     questionCount: (n) => (n === 1 ? "apeqqut 1" : `apeqqutit ${n}`),
 
@@ -254,7 +254,7 @@ export default defineMessages({
         Theta-mik sanasunut toqqaannartumik apuutissaaq.
       </>
     ),
-    mailUs: "E-mailikkut allaffigisigut",
+    mailUs: "E-mailikkut allaffigisigut:",
     getStarted: "Aallartigit:",
     guideShort: "Atuisunut ilitsersuut",
     askUsers: "Atuisut aperikkit:",

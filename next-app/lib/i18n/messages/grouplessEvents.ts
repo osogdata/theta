@@ -86,7 +86,7 @@ export default defineMessages({
     removeBody: "Inuk nalunaaqqissinnaanngilaq oqallinnermilu peqataasinnaanani. Peerneqartut ataanni peqqissimisinnaavutit.",
     removing: "Peerneqarpoq...",
     removedTab: "Peerneqartut",
-    noneRemoved: "Piigaqanngilatit",
+    noneRemoved: "Piigaqanngilatit.",
     undo: "Peqqissimigit",
     undoNamed: (name) => `Peqqissimigit: ${klCase(name, "-p", "-ip")} peernera`,
     failed: "Iluatsinngilaq. Misileeqqigit.",

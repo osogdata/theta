@@ -274,32 +274,32 @@ export default defineMessages({
       "Theta tassaavoq inuit peqataatinnissaannik suliniut. Teknologiimik aamma kattuffimmik demokratiimik tapersersuisumik sanaartorpugut.\n\nPeqatigiinnerit digitaliusut ingerlapput, kisianni ullumikkut niuernermik siunertalinnik platformeqarput, innuttaasunit kattuffinnilluunniit pigineqanngitsunik demokratiskiusumillu sunniuteqarfigineqarsinnaanngitsunik. Platformit bottinit, paasissutissanik eqqunngitsunik, peqquserlunnernik algoritminillu ajoqutaasunik sunnerneqarsimapput, eqimattallu kalerriinertaqanngitsumik matuneqarsinnaapput. Theta peqatigiinnernut angerlarsimaffiliissaaq, tassani malittarisassat aalajangersarnerini namminneq peqataasinnaallutik.",
     t1q3: "Theta qanoq inuit attaveqatigiittarfiinit allanit allaanerua?",
     t1q3a:
-      "Theta tassaavoq attaveqaatinik digitaliusunik misiligutaasumik sanaartorneq - paasiniarlugu teknologip oqartussaaqataaneq salliinngisarnagu qano nukittorsarsinnaaneraa. Assigiinngissut pingasuniippoq: **piginnittuussutsimi**, **niueriaatsimi** aamma **teknologimi.** Taakku pingasunut pillugit sukumiinerusumik atuarsinnaavutit kinguliini.",
+      "Theta tassaavoq attaveqaatinik digitaliusunik misiligutaasumik sanaartorneq - paasiniarlugu teknologip oqartussaaqataaneq salliinngisarnagu qanoq nukittorsarsinnaaneraa. Assigiinngissut pingasuniippoq: **piginnittuussutsimi**, **niueriaatsimi** aamma **teknologimi.** Taakku pingasunut pillugit sukumiinerusumik atuarsinnaavutit kinguliini.",
     t1q4: "Thetap betaversioniunera qanoq paasisariaqarpa?",
     t1q4a:
       "Tassa Theta suli “naammassinngilaq”. Maanna takusatit atortakkatillu tassaapput versionimi siullermeersut platformilu Danmarkimi Facebookip eqimattaasa 9.000-it kiisalu innuttaaqatigiit kattuffiisa aqutsisuinik suleqateqarluni ineriartortinneqassaaq.\n\nSuliniut ukiuni qulikkaani siullerni immikkoortitaarlugu ineriartortinneqassaaq:\n\n- **Immikkoortoq 1** (decembari 2026-mit decembari 2028-mut) tassaalluni ineriartortitsineq peqataalersitsinerlu.\n- Tamatuma kingorna **aallartitsarnermut immikkoortoq** aallartissaaq, platformi annertusarneqassalluni aningaasalersuinermullu periuseq ataavartoq arriitsumik atuutilersinneqassalluni.",
     t2: "Piginnittuuneq suleqatillu avataaneersut",
     t2q1: "Kia Theta pigaa?",
     t2q1a:
-      "Piginnittut amerliartuaassapput: Siunertaavoq 2028-mi piginnittut ikinnerpaamik 50-inngorsimanissaat, kattuffiit digitalikkullu kajumissutsiminnik sulisut sinniisoqarfilerneqassallutik.",
+      "Theta Foreningen Theta-mit pigineqassaaq, siulersuisuniillutik Røde Kors, Red Barnet aamma DGI. Allatut oqaatigalugu Theta innuttaaqatigiinnit pigineqalissaaq.\n\nPiginnittut amerliartuaassapput: Siunertaavoq 2028-mi piginnittut ikinnerpaamik 50-inngorsimanissaat, kattuffiit digitalikkullu kajumissutsiminnik sulisut sinniisoqarfilerneqassallutik.",
     t2q2: "Sooq Thetami tamat oqartussaaqataanissaat pingaartinneqarpa?",
     t2q2a:
       "Isumaqarpugut inuit attaveqatigiittarfii attaveqaasersuutitut pingaaruteqarluinnartutut isigineqartariaqartut. Danmarkimi taamaattunik demokratiskiusumik piginnittarneq sivisuumik ileqqorisimavarput, taamaalilluta pilersuineq naligiimmik qulakkeertarparput sinneqartoorutillu avitseqatigiissutigalugit.\n\nDemokratiskiusumik piginnittuuneq platformimut tunngavissaqarnermik pilersitsivoq, piginnittunut pisussaaffiliivoq, big tech-imullu tunineqarnissaanit illersuilluni. Platformini anginerni piginnittup ataatsip aalajangiinerit tunngaviusut aalajangertarpai. Theta-mi peqatigiinnernit platformip atugassiarisaanit aalajangerneqartarput.",
     t2q3: "Theta kikkunnit tapersersorneqarpa?",
     t2q3a:
-      "Kattuffiit amerliartuinnartut nalunaarutigereerpaat tapersersuinissartik taamatullu aaqqiissummut allatut ittumut sanaartoqataanissartik - inuit, kajumissutsimik sulisut, tusagassiuutit, aningaasaateqarfiit piginneqatigiillu tamat oqartussaanerannik aallaqqaataanilli tunngavilikkat atituumik suleqatigiinnerisigut. Uani takukkit kikkut tapersersuisuunerisa allattorsimaffiat: [om.theta.dk/tilkendegivelser]",
+      "Kattuffiit amerliartuinnartut nalunaarutigereerpaat tapersersuinissartik taamatullu aaqqiissummut allatut ittumut sanaartoqataanissartik - inuit, kajumissutsimik sulisut, tusagassiuutit, aningaasaateqarfiit piginneqatigiillu tamat oqartussaanerannik aallaqqaataanilli tunngavilikkat atituumik suleqatigiinnerisigut. Uani takukkit kikkut tapersersuisuunerisa allattorsimaffiat: [om.theta.dk/tilkendegivelser](https://om.theta.dk/tilkendegivelser/)",
     t2q4: "Os & Data kikkuuppat?",
     t2q4a:
       "Os & Data tassaavoq NGO, peqatigiiffittut niuernermik ingerlatsisutut demokratiskiusutut (F.M.B.A.) aaqqissuussaq tamanullu iluaqutaasussamik siunertalik. Sulisuuvugut ilinniagaqarnikkut assigiinngitsunik tunuliaqutallit, digitalimik demokratii nakussatsikkusullugu tamattalu digitalimik inuunitsinnut aallaavissaqarluarnissarput kissaatigalugu. Uagut pilluta uani paasisaqarnerusinnaavutit (qallunaatut): [osogdata.dk](https://osogdata.dk)\n\nOs & Data-p Theta piginnissanngilaa, kisianni Theta-p ukiuini siullerni aallarnisaasuuvoq, suliniummut siuttuulluni ineriartortitsisuullunilu.",
     t2q5: "CAISA kinaava?",
     t2q5a:
-      "Theta-p algoritmii nakkutilliinermut, innersuussinermut imarisallu tulleriiaarnerannut atorneqartut takuneqarsinnaasuussapput, aaqqiivigineqarsinnaassallutik peqatigiinnernillu tapersersuisuusussaallutik. Teknologii aamma inunnut atugarliornerpaanut iserfissaqartitsinissamut atorneqassaaq. Taamaattumik Danmarkimi AI-mik ilisimatusartut silatunerpaat ilaat suleqatigaagut.",
+      "CAISA tassaavoq Københavns Universitet-imi Det Nationale Center for AI i Samfundet.\n\nTheta-p algoritmii nakkutilliinermut, innersuussinermut imarisallu tulleriiaarnerannut atorneqartut takuneqarsinnaasuussapput, aaqqiivigineqarsinnaassallutik peqatigiinnernillu tapersersuisuusussaallutik. Teknologii aamma inunnut atugarliornerpaanut iserfissaqartitsinissamut atorneqassaaq. Taamaattumik Danmarkimi AI-mik ilisimatusartut silatunerpaat ilaat suleqatigaagut.",
     t2q6: "Sooq periarfissat allat minnerusut kattutiinnanngillat?",
     t2q6a:
       "Theta Nordic Media Lab-imi ilaasortaavoq, tassaavoq Nunani Avannarlerni taarsiussat 10-it sinnerlugit kattuffiat. Ataatsimoortitsinissaq pillugu oqaloqatigiinnerit isumaqatiginninniarnerillu ingerlaannarput, taamaattumik Danmarkimi digitalimik pinngortitami kattussisoqarnissaa ilimanaateqarluarpoq.\n\nKisianni taarsiussat inunnit assigiinngitsunit, periaatsinik siunertanillu assigiinngitsunik sanaajupput, tunngavigisatsinnillu aalajaatsunik peqarpugut, kattunnissaq ajornakusoortissinnaasunik:\n\n- Demokratiskiusumik piginnittuuneq innuttaaqatigiinni tunngaveqartoq\n- Niuernermik aaqqissuussineq sinneqartoorutissarsiunngitsoq (non-profit)\n- Atuisut aallaqqaataaniit ilusiliinermi sanaartornermilu peqataapput\n- Atuuffiit nutaat eqqarsaatigilluarlugit atulersinneqartarput, taamaalilluta sunniuteqarluartunik piumaneqartunillu, kisianni peqatigiinnernik demokratiskiusumillu oqallinnernik tapersersuinngitsunik assilinninnata\n\nAammattaaq anginerpaartaq ataaseq allamik taarsernissaa kissaatiginngilarput. Uagut, Europamilu taarsiussat allat amerlasuut, takorloorparput taarsiussat digitaliusut untritilippassuit pinngortitaat, atuisut akornanni toqqaasinnaasaat ingerlaarfigisinnaasaallu, teknikkikkullu “oqaloqatigiissinnaasut”. Tamanna interoperabilitetimik taaneqarpoq (takuuk *Teknologii* ataani).",
     t2q7: "Thetami ukiut arlallit qaangiunneranni atorunnaarsimappat? Peqatigiit ilaasortaaffimma nuunnissaat qunuginngilara?",
     t2q7a:
-      "Tamatuma aarleqqutiginissaa pissusissamisoorluinnarpoq. Kialuunniit platformit allat ullormiit ullormut qimattariaqanngilai, peqatigiinnerit nutserneri nukingiuttariaqanngillat. Siunertaavoq siunissami platformit arlallit siunissami oqaloqatigiissinnaanissaat, ataaseq kisiat naalagarinagu.",
+      "Tamatuma aarleqqutiginissaa pissusissamisoorluinnarpoq. Kialuunniit platformit allat ullormiit ullormut qimattariaqanngilai, peqatigiinnerit nutserneri nukingiuttariaqanngillat. Siunertaavoq siunissami platformit arlallit siunissami oqaloqatigiissinnaanissaat, ataaseq kisiat naalagarinagu.\n\nTaamatuttaaq sapinngisatsinnik iliorpugut Theta ukiut arlallit qaangiuppata suli peqarnissaanut. Aningaasaateqarfiit immikkoortoq 1 ataatsimoorlutik tapersersorpaat, suliniullu pilersaarutit malillugit ineriartorpat tapersersuinertik ingerlateqqikkusuppaat. Siunertaavoq peqatigiiffiit kajumissutsiminnillu sulisut tatigisinnaassagaat platformi ukiut qulit qaangiuppata suli maaniissasoq, Theta-lu attaveqatigiinnerup sunniutaa tusaamasaq qaangersinnaassagaa atuisunullu naleqarluni, atuisut tigummiinnarniarlugit periaatsinik atuinngikkaluarluni.",
     t3: "Aningaasaqarneq",
     t3q1: "Kia Theta akilersorpaa?",
     t3q1a:
@@ -316,13 +316,13 @@ export default defineMessages({
       "Eqimattat maannakkut Theta-mi atuuffiit qitiusut ilagaat. Eqimattamik pilersitsiguit tamanut ammasuussanersoq matoqqasuussanersorluunniit toqqassavat. Assigiinngitsut marluk tamarmik eqimattat tamarmik allattorsimaffianni takutinneqarput, kisianni Theta-mi atuisut tamarmik eqimattami tamanut ammasumi ilaasortanngorsinnaapput, eqimattalli matoqqasut matoqqanerupput.",
     t4q2: "Eqimattat nutaat sumi nassaarisinnaavakka?",
     t4q2a:
-      "Theta ullut tamaasa alliartorusaarpoq, platformimilu peqatigiinnerit minnerusorpassuit piulereerput. **\"Eqimattat mikissukkit\"** ataani eqimattat pilersinneqarsimasut tamaasa takusinnaavatit - misissuataaginnakkit!",
-    t4q3: "Qanoq iliorlunga allanik Thematu qaaqqusisinnaavunga?",
+      "Theta ullut tamaasa alliartorusaarpoq, platformimilu peqatigiinnerit minnerusorpassuit piulereerput. **“Eqimattat misissukkit”** ataani eqimattat pilersinneqarsimasut tamaasa takusinnaavatit - misissuataaginnakkit!",
+    t4q3: "Qanoq iliorlunga allanik Thetamut qaaqqusisinnaavunga?",
     t4q3a:
-      "Peqataasut amerliartornerat ilutigalugu Theta pitsanngoriartussaaq. Linki pigisat atorlugu inunnik Thetamut qaaqqusisinnaavutit, eqimattallu nammineq nuannarisatit takutillugit. Linki qaaqqusissutissat ugguuna suliariuk:( https://app.theta.dk/inviter](/inviter)",
+      "Peqataasut amerliartornerat ilutigalugu Theta pitsanngoriartussaaq. Linki pigisat atorlugu inunnik Thetamut qaaqqusisinnaavutit, eqimattallu nammineq nuannarisatit takutillugit. Linki qaaqqusissutissat ugguuna suliariuk: [https://app.theta.dk/inviter](/inviter)",
     t4q4: "Sooq Thetap inuit attaveqatigiittarfiisa allat pisinnaasaat tamakkiisut killissinnaanngilai?",
     t4q4a:
-      "Maanna takusinnaasatit tassaapput Thetami suliat siulliit. Pingaartumik aallartisarnermi platformi Facebookip eqimattaasa atuuffii assigipajaarlugit ingerlasussaavoq, nuunnissaq sapinngisamik oqilisaaffiginiarlugu. Tungaviuvoq peqatigiiffinnik kajumissutsimillu sulisunit ilisimaneqareersut: eqimattani allagarsiussisarneq, oqaaseqaatinik filinillu imalinnik saqqummiisarneq, pisussat oqartuutillu matoqqasut.",
+      "Maanna takusinnaasatit tassaapput Thetami suliat siulliit. Pingaartumik aallartisarnermi platformi Facebookip eqimattaasa atuuffii assigipajaarlugit ingerlasussaavoq, nuunnissaq sapinngisamik oqilisaaffiginiarlugu. Tunngaviuvoq peqatigiiffinnik kajumissutsimillu sulisunit ilisimaneqareersut: eqimattani allagarsiussisarneq, oqaaseqaatinik filinillu imalinnik saqqummiisarneq, pisussat oqariartuutillu matoqqasut.",
     t4q5: "Thetami meeqqat inuusuttullu qanoq piniarpisigit?",
     t4q5a:
       "Theta ullumikkut inersimasuinnarnut atugassaavoq: kontoqassaguit 18-inik ukioqalereersimassaatit. Uppernarsaaguit, MitID atorlugu imaluunniit uagutsinnik videokkut sivikitsumik ataatsimiinnermi, 18-inik ukioqalereersimanersutit misissortarparput.\n\nInnuttaasut peqatigiinnerini meeqqat inuusuttullu suli peqataasinnaajuartariaqarput ass. eqimattat timersoqatigiiffinnoortut spejderinoortullu aqqutigalugit. Thetami qanoq peqataasinnaanerat meeqqat inuusuttullu kattuffii peqatigalugit inatsisinullu naapertuuttumik sulissutigaarput. Kattuffissi tamatumani peqataarusuppat, attaveqarfigitigut!",
@@ -352,9 +352,9 @@ export default defineMessages({
     t6q3: "Theta-platformi sumiippa?",
     t6q3a:
       "Digitalimik kiffartuussinerit allat tamarmik assigalugit Theta paasissutissanik toqqorsivinnik pisariaqartitsivoq, paasissutissat isumannaatsumik pitsaasumillu toqqorsinnaaniassammagit, suliarisinnaaniassammagit tunniussinnaaniassammagillu.\n\nTheta Risø-mi Computerome-miippoq, Danmarkimi paasissutissanik toqqorsivik isumannaatsoq, DTU-mit (Danmarks Tekniske Universitet) pigineqartoq GDPR-ilu NIS2-lu tamakkiisumik malittarisaa. Computerome pillugu maani atuarnerugit: [computerome.dk](https://www.computerome.dk)",
-    t6q4: "Thetap ajunngitsumik atornissaa isumannaatsuunissaalu qanoq qulakkerniassavisiuk?",
+    t6q4: "Thetap ajunngitsumik atornissaa isumannaatsuunissaalu qanoq qulakkeerniassavisiuk?",
     t6q4a:
-      "Sakkunik nammineerluni ingerlasunik (CI/CD) atuivugut, kodi allanngortinneqaraangat sunik tamanik misissuisartunik. Allanngortitaq atuisunut anngutsinnagu misilerarluarneqartarpoq, sapaatillu akunneri tamaasa kodinut katersivik tamaat isumannannginnersoq misissortarparput",
+      "Sakkunik nammineerluni ingerlasunik (CI/CD) atuivugut, kodi allanngortinneqaraangat sunik tamanik misissuisartunik. Allanngortitaq atuisunut anngutsinnagu misilerarluarneqartarpoq, sapaatillu akunneri tamaasa kodinut katersivik tamaat isumannannginnersoq misissortarparput.",
     t6q5: "Open source suua aamma sooq Theta taamaattuua?",
     t6q5a:
       "Open source isumaqarpoq software-p kodiata aallaavia tamanut ammasuusoq. Uagutsinnut pingaaruteqarpoq platformi 100 %-imik open source-iulernissaa, allat suliatta ilaannik atueqqissinnaaniassammata, nunanilu allani suliniutit assingusut suli oqinnerusumik aallarnisarneqarsinnaaniassammata.",
@@ -363,7 +363,7 @@ export default defineMessages({
       "Interoperabilitet oqaaseq imaqqortoorujussuuvoq, isumaviali tassaalluni platformiliortugut platforminut allanut amerlasuunut aqqutissiuussisumik. Inuit attaveqatigiiffiisa oqaloqatigiissinnaanerat siunissaasoq upperaarput, platformimut attaveqaatinniissinnaallutik allat tamarmik illit inissisimaffinniinngikkaluartut.\n\nIsumassarsiamut ilaavoq ajornanngitsumik paasissutissanik qarasaasiatigoortunik sumiiffimmit allamut nuussisinnaanissaq. Taamaattumik digitalimik suliaraagut “nuunnissamut bussit”, atuisut eqimattani peqataaffigisaminninngaanit tigoqqaallutillu aniatitsisinnaaniassammata.",
     t6q7: "Allagarsiussat takusakka algoritmimit aqunneqarpat?",
     t6q7a:
-      "Maannakkuunngitsoq. Piffissalli ingerlanerani taamaalisinnaapput, taamaaliornissaq nammineq toqqarukku. CAISA peqatigalugu misissorparput silassorissuusiaq tamat oqartussaaqataanerat ataqqillugu qanoq atorneqarsinnaanersoq, ass. silassorissuusiamik tunngaveqarluni nakkutilliinermut sakkussatut iml. algorimimik atuisut namminneq aaqqissinnaasaattut.",
+      "Maannakkuunngitsoq. Piffissalli ingerlanerani taamaalisinnaapput, taamaaliornissaq nammineq toqqarukku. CAISA peqatigalugu misissorparput silassorissuusiaq tamat oqartussaaqataanerat ataqqillugu qanoq atorneqarsinnaanersoq, ass. silassorissuusiamik tunngaveqarluni nakkutilliinermut sakkussatut iml. algoritmimik atuisut namminneq aaqqissinnaasaattut.",
     t6q8: "Platformimi AI qanoq atorniarpisiuk?",
     t6q8a:
       "Atuuffinni assigiinngitsuni AI misileraaffigissavarput, soorlu:\n\n- **Innersuussinermi algoritmit**, atuisut nammineq sunniuteqarfigisinnaasaat, peqatigiinnernik, ilisimasanik oqallinnernillu naleqquttunik nassaarnissaannut ikiuisut.\n- **Nakkutilliinermi ikiuineq**, aqutsisut imarisanik ajornartorsiutaasinnaasunik inummit takuneqartussanik maluginiaanissaannut ikiorneqassammata. Nakkutilliinissaq pillugu aalajangiineq inummit naggataatigut aalajangerneqartuaannassaaq.\n- **Ujaasineq pitsaanerusoq**: Ataatsimeersuarneq tulliuttoq qaqugu ingerlanneqassava? Atuarfimmut najuunnginneq pillugu siusinnerusukkut siunnersuisoqarsimava oqallittoqarsimavaluunniit? AI peqatigiinnernut aqutsisuinullu ikiuisinnaavoq, atuisut paasissutissanik ujaasisaminnik tunniunniarlugit.",
@@ -380,5 +380,9 @@ export default defineMessages({
   },
   klPending: [
     "t2q6a", "t4q5a", "t5q1a", "t5q2a", "t6q3a", "t6q8a",
+    "t3q3a",
+    "t2q1a",
+    "t2q5a",
+    "t2q7a",
   ],
 });

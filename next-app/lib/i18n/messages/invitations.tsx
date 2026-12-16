@@ -174,7 +174,7 @@ export default defineMessages({
     decline: "Itigartiguk",
     // Unreviewed Greenlandic: built from this file's invitedTo, accept and auth's signIn/createAccount.
     youAreInvitedTo: "Uunga qaaqqusaavutit:",
-    invitedBy: "Qaqquneqarpoq...mit",
+    invitedBy: "Qaaqqusisoq:",
     signInToTheta: "Theta-mut iserit",
     newToTheta: "Theta-mi nutaajuvit? Kontomik pilersitsigit",
     acceptInvitation: "Qaaqqusissut akueriuk",
@@ -228,5 +228,6 @@ export default defineMessages({
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
     "visitGroupFirst",
+    "invitedBy",
   ],
 });

@@ -244,7 +244,7 @@ export default defineMessages({
     pushMeans: "Nalunaarut isiginnaarummi saqqummertartoq, browserinnit imaluunniit oqarasuaatinni Theta-app-imit, Theta ammanngikkaluarpalluunniit.",
     emailMeans: "Maili illit e-mailinnut nassiussaq.",
     inAppMeans: "Thetami sianeq kisitsisitaalu.",
-    allOffNote: "Pingasuutillugit qamikkukkit nalunaarutinik taamaattunik pissaassaatit.",
+    allOffNote: "Pingasuutillugit qamikkukkit nalunaarutinik taamaattunik pissanngilatit.",
     activity: "Allagarsiussatinni pisut",
     activityHint: "Allagarsiussanut oqaaseqaatigisimasannut akissutit oqaaseqaatillu nutaat",
     activityPush: "Pisunut push",

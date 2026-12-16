@@ -67,7 +67,7 @@ export default defineMessages({
     editProfile: "Profili aaqqissoruk",
     // the old MitID banner's title and body, as they were in use.
     mitidTitle: "Illiunerit MitID atorlugu uppernarsaruk",
-    mitidBody: "Minutti inorlugu sivisussuseqarpoq",
+    mitidBody: "Minutti inorlugu sivisussuseqarpoq.",
     // Unreviewed Greenlandic: *innersuussutigineqartut* (recommended).
     recommendedGroups: "Eqimattat inassutigisat",
     allRecommended: "Eqimattat inassutigisat tamaasa takukkit",
