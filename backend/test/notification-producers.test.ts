@@ -1168,7 +1168,7 @@ describe("delivery is governed by the recipient's settings", () => {
     // The 🔔 list shows what the phone is pushed: no push, no row.
     expect(await stored(NOTIFICATION_TYPES.reply)).toHaveLength(0);
     expect(queue.for(QUEUES.push)).toHaveLength(0);
-    expect(queue.for(QUEUES.email)).toHaveLength(0);
+    expect(queue.for(QUEUES.emailFlush)).toHaveLength(0);
     const pending = await admin`SELECT id FROM pending_notification_emails`;
     expect(pending).toHaveLength(0);
   });
@@ -1181,7 +1181,7 @@ describe("delivery is governed by the recipient's settings", () => {
     await comment(bob, root, "Kommentar");
 
     expect(queue.for(QUEUES.push)).toHaveLength(1);
-    expect(queue.for(QUEUES.email)).toHaveLength(1);
+    expect(queue.for(QUEUES.emailFlush)).toHaveLength(1);
   });
 
   it("a MUTED group override silences the bell and both channels, whatever the account says", async () => {
@@ -1196,7 +1196,7 @@ describe("delivery is governed by the recipient's settings", () => {
     // Not even a bell row: the group is switched off.
     expect(await stored(NOTIFICATION_TYPES.reply)).toHaveLength(0);
     expect(queue.for(QUEUES.push)).toHaveLength(0);
-    expect(queue.for(QUEUES.email)).toHaveLength(0);
+    expect(queue.for(QUEUES.emailFlush)).toHaveLength(0);
   });
 
   it("a per-group override BEATS the account-wide switch", async () => {
@@ -1223,7 +1223,7 @@ describe("delivery is governed by the recipient's settings", () => {
 
     expect(await stored(NOTIFICATION_TYPES.reply)).toHaveLength(1);
     expect(queue.for(QUEUES.push)).toHaveLength(1);
-    expect(queue.for(QUEUES.email)).toHaveLength(1);
+    expect(queue.for(QUEUES.emailFlush)).toHaveLength(1);
   });
 
   it("is rolled back with the write that caused it", async () => {
@@ -1464,7 +1464,7 @@ describe("reactions", () => {
     // Push off and (by default) e-mail off: not in the list either.
     expect(await stored(NOTIFICATION_TYPES.reaction)).toHaveLength(0);
     expect(queue.for(QUEUES.push)).toHaveLength(0);
-    expect(queue.for(QUEUES.email)).toHaveLength(0);
+    expect(queue.for(QUEUES.emailFlush)).toHaveLength(0);
   });
 
   /**
@@ -1482,7 +1482,7 @@ describe("reactions", () => {
     });
 
     expect(queue.for(QUEUES.push)).toHaveLength(1);
-    expect(queue.for(QUEUES.email)).toHaveLength(0);
+    expect(queue.for(QUEUES.emailFlush)).toHaveLength(0);
   });
 });
 
@@ -1568,7 +1568,7 @@ describe("membership", () => {
 
     expect(await stored(NOTIFICATION_TYPES.membershipRequest)).toHaveLength(0);
     expect(queue.for(QUEUES.push)).toHaveLength(0);
-    expect(queue.for(QUEUES.email)).toHaveLength(0);
+    expect(queue.for(QUEUES.emailFlush)).toHaveLength(0);
   });
 
   it("tells the inviter when their invitation is accepted", async () => {
@@ -1616,7 +1616,7 @@ describe("membership", () => {
     expect(rows[0]!.data.invite_token).toEqual(expect.any(String));
 
     // No signup mail composed alongside it.
-    const mails = queue.for(QUEUES.email);
+    const mails = queue.for(QUEUES.emailFlush);
     expect(
       mails.filter((m) => JSON.stringify(m).includes("opret-konto")),
     ).toHaveLength(0);
@@ -1637,7 +1637,7 @@ describe("membership", () => {
     // Both channels off: no row, so not in the list either.
     expect(await stored(NOTIFICATION_TYPES.inviteReceived)).toHaveLength(0);
     expect(queue.for(QUEUES.push)).toHaveLength(0);
-    expect(queue.for(QUEUES.email)).toHaveLength(0);
+    expect(queue.for(QUEUES.emailFlush)).toHaveLength(0);
   });
 });
 
@@ -1760,6 +1760,50 @@ describe("events", () => {
     expect(await stored(NOTIFICATION_TYPES.eventRsvp)).toHaveLength(1);
   });
 
+  /**
+   * "Ada, Bo og 3 andre deltager" collapses every sign-up row the organiser
+   * has for the event, so a row left behind by somebody who stopped going
+   * named and counted them for good. Every way of no longer going takes it.
+   */
+  it("takes the organiser's row back when the person stops going", async () => {
+    const event = await seedEvent({ authorId: alice.id, groupIds: [group.id] });
+    const rsvp = (who: typeof bob, status: string) =>
+      as(who, {
+        method: "PUT",
+        url: `/api/v1/events/${event.id}/rsvp`,
+        payload: JSON.stringify({ status }),
+      });
+
+    // Going, then "deltager ikke": the row goes.
+    await rsvp(bob, "going");
+    await rsvp(carol, "going");
+    expect(await stored(NOTIFICATION_TYPES.eventRsvp)).toHaveLength(2);
+    await rsvp(bob, "not_going");
+    expect(await stored(NOTIFICATION_TYPES.eventRsvp)).toHaveLength(1);
+
+    // "Interesseret" is not going either.
+    await rsvp(carol, "interested");
+    expect(await stored(NOTIFICATION_TYPES.eventRsvp)).toHaveLength(0);
+
+    // Going again rings again; retracting the answer takes it back.
+    await rsvp(bob, "going");
+    expect(await stored(NOTIFICATION_TYPES.eventRsvp)).toHaveLength(1);
+    const retracted = await as(bob, { method: "DELETE", url: `/api/v1/events/${event.id}/rsvp` });
+    expect(retracted.statusCode, retracted.body).toBeLessThan(300);
+    expect(await stored(NOTIFICATION_TYPES.eventRsvp)).toHaveLength(0);
+  });
+
+  it("leaves the row of somebody still going, whatever a caller passes", async () => {
+    const event = await seedEvent({ authorId: alice.id, groupIds: [group.id] });
+    await as(bob, {
+      method: "PUT",
+      url: `/api/v1/events/${event.id}/rsvp`,
+      payload: JSON.stringify({ status: "going" }),
+    });
+    await admin`SELECT app_withdraw_event_rsvp_notifications(${event.id}, ${`{${bob.id}}`}::bigint[])`;
+    expect(await stored(NOTIFICATION_TYPES.eventRsvp)).toHaveLength(1);
+  });
+
   it("does not congratulate the organiser on their own attendance", async () => {
     const event = await seedEvent({ authorId: alice.id, groupIds: [group.id] });
     await as(alice, {
@@ -1810,7 +1854,7 @@ describe("events", () => {
     // is what puts a new event there. It still reaches the daily e-mail.
     expect(await recipients(NOTIFICATION_TYPES.eventCreated)).toEqual([]);
     expect(queue.for(QUEUES.push)).toHaveLength(0);
-    expect(queue.for(QUEUES.email)).toHaveLength(0);
+    expect(queue.for(QUEUES.emailFlush)).toHaveLength(0);
   });
 
   it("respects the `events` preference switch", async () => {
@@ -2149,6 +2193,7 @@ describe("direct messages", () => {
     from: Actor,
     to: Actor[],
     raw: string,
+    startAsGroup = false,
   ): Promise<number> {
     /**
      * IDS, NOT USERNAMES (D8, ruling O-21): the picker already holds the id,
@@ -2160,6 +2205,7 @@ describe("direct messages", () => {
       url: "/api/v1/conversations",
       payload: JSON.stringify({
         recipientUserIds: to.map((u) => u.id),
+        ...(startAsGroup ? { startAsGroup } : {}),
         bodyMarkdown: raw,
       }),
     });
@@ -2275,11 +2321,12 @@ describe("direct messages", () => {
 
     expect(await stored(NOTIFICATION_TYPES.directMessage)).toHaveLength(0);
     expect(queue.for(QUEUES.push)).toHaveLength(0);
-    expect(queue.for(QUEUES.email)).toHaveLength(0);
+    expect(queue.for(QUEUES.emailFlush)).toHaveLength(0);
   });
 
   it("tells somebody they were ADDED to an existing conversation", async () => {
-    const id = await startConversation(bob, [carol], "Vi to");
+    // A group conversation: a 1:1 never grows.
+    const id = await startConversation(bob, [carol], "Vi to", true);
     await admin`DELETE FROM notifications`;
 
     const res = await as(bob, {
@@ -2796,7 +2843,7 @@ describe("a join through a sub-group invitation", () => {
     expect(row!.group_id).toBe(parent.id);
     expect(row!.data).toMatchObject({ sub_group_id: sub.id, sub_group_name: sub.name });
     expect(queue.for(QUEUES.push)).toHaveLength(0);
-    expect(queue.for(QUEUES.email)).toHaveLength(0);
+    expect(queue.for(QUEUES.emailFlush)).toHaveLength(0);
     expect(await admin`SELECT id FROM pending_notification_emails`).toHaveLength(0);
   });
 });

@@ -13,6 +13,7 @@ import {
   type WcagRow,
   type WcagStatus,
 } from "./wcagStatus";
+import { PAGE_TITLE } from "@/components/ui/PageHeader";
 
 /**
  * THETA'S ACCESSIBILITY STATEMENT (OSO-1339) — every WCAG 2.1 success
@@ -116,7 +117,7 @@ export default async function TilgaengelighedPage() {
             header's above (mobile WebScreen), so the card drops it there and starts
             with its date and text. */}
         <Card className="p-6">
-          <h1 className="text-2xl font-bold text-foreground native:sr-only">
+          <h1 className={`${PAGE_TITLE} native:sr-only`}>
             {t.heading}
           </h1>
           <p className="text-sm text-muted-foreground mt-2 native:mt-0">

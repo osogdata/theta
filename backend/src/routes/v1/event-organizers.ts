@@ -8,7 +8,7 @@ import { EventRemovalSchema } from "../../schemas/events.ts";
 import { UserSummarySchema } from "../../schemas/user.ts";
 import { Problem } from "../../http/problems.ts";
 import { requireCan } from "../../modules/events/organizers.ts";
-import { notifyEventEditorAdded } from "../../modules/notifications/producers.ts";
+import { notifyEventEditorAdded, withdrawEventRsvp } from "../../modules/notifications/producers.ts";
 import { t } from "../../lib/i18n.ts";
 import eventMessages from "../../messages/events.ts";
 
@@ -54,6 +54,8 @@ export async function eventOrganizerRoutes(app: FastifyInstance): Promise<void> 
   defineRoute(app, {
     method: "PUT",
     url: "/events/:id/removals/:userId",
+    // An organisers' write: every group of the event in the vouch (drizzle/0217).
+    vouched: "organiser",
     visibility: AUTHENTICATED,
     summary: "Fjern en person fra begivenheden.",
     description:
@@ -78,6 +80,7 @@ export async function eventOrganizerRoutes(app: FastifyInstance): Promise<void> 
         }
         if ((await usersRepo.userSummariesByIds(ctx, [userId])).size === 0) throw new Problem("notFound");
         await eventsRepo.removeFromEvent(ctx, { eventId: id, userId, removedById: user.id });
+        await withdrawEventRsvp(ctx, { eventId: id, userIds: [userId] });
       });
     },
   });
@@ -85,6 +88,8 @@ export async function eventOrganizerRoutes(app: FastifyInstance): Promise<void> 
   defineRoute(app, {
     method: "DELETE",
     url: "/events/:id/removals/:userId",
+    // An organisers' write: every group of the event in the vouch (drizzle/0217).
+    vouched: "organiser",
     visibility: AUTHENTICATED,
     summary: "Fortryd at en person blev fjernet fra begivenheden.",
     description:
@@ -157,6 +162,8 @@ export async function eventOrganizerRoutes(app: FastifyInstance): Promise<void> 
   defineRoute(app, {
     method: "PUT",
     url: "/events/:id/editors/:userId",
+    // An organisers' write: every group of the event in the vouch (drizzle/0217).
+    vouched: "organiser",
     visibility: AUTHENTICATED,
     summary: "Gør et medlem til redaktør af begivenheden.",
     description:
@@ -210,6 +217,8 @@ export async function eventOrganizerRoutes(app: FastifyInstance): Promise<void> 
   defineRoute(app, {
     method: "DELETE",
     url: "/events/:id/editors/:userId",
+    // An organisers' write: every group of the event in the vouch (drizzle/0217).
+    vouched: "organiser",
     visibility: AUTHENTICATED,
     summary: "Fjern en redaktør fra begivenheden.",
     description: "OSO-1228. `can.manageEditors`, as the `PUT`. 204 also when they were not one.",

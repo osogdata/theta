@@ -15,7 +15,7 @@ import { NOT_READY_CLASS } from "./notReady";
  * `forced-colors`: high-contrast mode repaints the icon in the text colour,
  * which would leave "active" invisible, so it gets an inset outline there.
  *
- * Size and padding stay on the element; this is only the state.
+ * Size and shape are `HEADER_ICON_BUTTON`'s; this is only the state.
  *
  * THE FADE BELONGS TO HOVER ONLY. `transition-colors` sits in the unmarked
  * branch, never the marked one: a marked icon switches instantly. With the
@@ -25,8 +25,17 @@ import { NOT_READY_CLASS } from "./notReady";
 export function headerIconClass(active: boolean): string {
   return active
     ? "text-primary bg-primary-muted [.dark.high-contrast_&]:text-primary-muted-foreground forced-colors:outline forced-colors:outline-2 forced-colors:-outline-offset-2"
-    : "text-muted-foreground hover:text-foreground hover:bg-muted transition-colors";
+    : "bg-muted text-muted-foreground hover:text-foreground hover:bg-border transition-colors";
 }
+
+/**
+ * THE SHAPE OF A HEADER ICON (2026-12-09, Figma "New header"): a 36px muted
+ * circle with a 16px icon, as tall as the search field beside it, so the
+ * right-hand side reads as one row of round buttons. The fill is there at
+ * rest now, so hover darkens it to the border grey rather than adding one.
+ * `relative` for the count badge on the bell and the messages.
+ */
+export const HEADER_ICON_BUTTON = "relative flex shrink-0 items-center justify-center size-9 rounded-full [&>svg]:size-4";
 
 /**
  * THE PROFILE PICTURE'S TWO HALVES. A photo cannot be tinted like an icon, so
@@ -36,7 +45,9 @@ export function headerIconClass(active: boolean): string {
  * high-contrast mode drops, so it becomes an outline there.
  */
 export function headerAvatarButtonClass(active: boolean): string {
-  return active ? "rounded-full p-1" : "rounded-full p-1 hover:bg-muted transition-colors";
+  // 36px like the icons beside it (no padding round it any more): hover is a
+  // grey ring where it used to be a grey fill round the picture.
+  return active ? "rounded-full" : "rounded-full hover:ring-2 hover:ring-border transition-shadow";
 }
 
 export function headerAvatarRingClass(active: boolean): string {
@@ -52,3 +63,6 @@ export function headerAvatarRingClass(active: boolean): string {
  * strength when it works. `GrayText` is high-contrast mode's own "disabled".
  */
 export const HEADER_ICON_NOT_READY_CLASS = `text-muted-foreground ${NOT_READY_CLASS}`;
+
+/** A round header icon's (or the Feedback pill's) placeholder: its muted fill, dimmed. The burger has no fill, so it takes `HEADER_ICON_NOT_READY_CLASS` alone. */
+export const HEADER_ICON_PLACEHOLDER = `bg-muted ${HEADER_ICON_NOT_READY_CLASS}`;

@@ -15,7 +15,7 @@ import m from "@/lib/i18n/messages/about";
 import faq, { FAQ_TOPICS } from "@/lib/i18n/messages/aboutFaq";
 import getTheApp from "@/lib/i18n/messages/getTheApp";
 import { GET_THE_APP_PATH } from "@/lib/getTheApp";
-import { CHANGELOG_PATH } from "@/lib/changelogCategories";
+import { CHANGELOG_PATH, THETA_NEWS_PATH } from "@/lib/changelogCategories";
 import { SUPPORT_EMAIL, USER_GUIDE_PATH } from "@/lib/support";
 import { BulbIcon } from "@/components/HeaderIcons";
 import { Card } from "@/components/ui/Card";
@@ -54,14 +54,14 @@ const PRESS_EMAIL = "tine@osogdata.dk";
 const LINK = "font-semibold text-primary hover:underline";
 const BODY = "text-[15px] leading-relaxed text-foreground";
 /**
- * The boxes' headings in Theta's display face, Neureal, as the login page's.
- * Beside its mark: `pt-1` centres one line on the 40px square, and a wrapped
- * heading keeps its first line there (the row is top-aligned).
+ * The boxes' headings: Figma's Heading/Section, Inter Semi Bold 20/28 (they
+ * were Neureal until 2026-12-08). Beside its mark: `pt-1.5` centres one line
+ * on the 40px square, and a wrapped heading keeps its first line there (the
+ * row is top-aligned).
  */
-const H2 =
-  "pt-1 font-display text-[26px] leading-tight tracking-[-0.02em] text-foreground";
-const SIDE_H2 =
-  "font-display text-[21px] leading-tight tracking-[-0.02em] text-foreground";
+const H2 = "pt-1.5 text-xl leading-7 font-semibold text-foreground";
+/** The side boxes' headings: Heading/Subsection, Inter Semi Bold 18/28. */
+const SIDE_H2 = "text-lg leading-7 font-semibold text-foreground";
 
 /**
  * `openGraph` is spelled out rather than left to the root layout, so a shared
@@ -118,7 +118,7 @@ async function loadMeta(): Promise<Pick<
  * OM THETA (OSO-1684): what Theta is and who is behind it, the questions we
  * are asked most, and on the side the practical things: getting the app, the
  * versions and where to get help. The changelog that used to fill the middle
- * of the page has its own, `/om/nyheder`, linked from the version box.
+ * of the page has its own, `/om/nyheder/changelog`, linked from the version box.
  *
  * A computer has the platform, the project and the questions in the main
  * column and the side boxes beside them. A phone has one column, with the
@@ -196,6 +196,7 @@ function Platform({ t }: { t: T }) {
       <LinkList
         links={[
           [t.guideLink, USER_GUIDE_PATH],
+          [t.newsLink, THETA_NEWS_PATH],
           [t.privacyLink, PRIVACY_POLICY_PATH],
           [t.termsLink, TERMS_PATH],
           [t.accessibilityLink, ACCESSIBILITY_STATEMENT_PATH],

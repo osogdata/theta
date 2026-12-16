@@ -10,6 +10,7 @@ import { ApplicationModal } from "./ApplicationModal";
 import { GroupInitial } from "./GroupInitial";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
+import { cn } from "./ui/cn";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/invitations";
 import privacy from "@/lib/i18n/messages/cLinkPreview";
@@ -36,9 +37,12 @@ type RecommendedGroup = components["schemas"]["RecommendedGroup"];
 export function RecommendedGroups({
   groups,
   signedIn,
+  tiles = false,
 }: {
   groups: readonly RecommendedGroup[];
   signedIn: boolean;
+  /** Each group a grey tile of its own, as the personal link's page draws them (2026-12-04). */
+  tiles?: boolean;
 }) {
   const tp = useT(privacy);
   const label = {
@@ -48,17 +52,17 @@ export function RecommendedGroups({
   } as const;
 
   return (
-    <ul className="divide-y divide-border">
+    <ul className={tiles ? "flex flex-col gap-1" : "divide-y divide-border"}>
       {groups.map((g) => (
-        <li key={g.id} className="flex items-center gap-3 py-3">
+        <li key={g.id} className={tiles ? "flex items-center gap-2 rounded-xl bg-muted py-4 pl-3 pr-4" : "flex items-center gap-3 py-3"}>
           {g.coverImageUrl ? (
-            <img src={g.coverImageUrl} alt="" className="w-10 h-10 rounded-lg object-cover shrink-0" />
+            <img src={g.coverImageUrl} alt="" className={cn(tiles ? "size-9" : "w-10 h-10", "rounded-lg object-cover shrink-0")} />
           ) : (
-            <GroupInitial id={g.id} name={g.name} className="w-10 h-10 rounded-lg text-sm font-bold shrink-0" />
+            <GroupInitial id={g.id} name={g.name} className={cn(tiles ? "size-9" : "w-10 h-10", "rounded-lg text-sm font-bold shrink-0")} />
           )}
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium text-foreground truncate">{g.name}</p>
-            <p className="text-xs text-muted-foreground">{label[g.privacyLevel]}</p>
+            <p className={cn("text-xs", tiles ? "font-light text-subtle-foreground" : "text-muted-foreground")}>{label[g.privacyLevel]}</p>
           </div>
           {signedIn && <GroupAction slug={g.slug} name={g.name} />}
         </li>

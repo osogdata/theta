@@ -90,6 +90,7 @@ function ReportCard({ slug, report: r, onVerdict }: { slug: string; report: DmRe
       title: next === "handled" ? tm.markHandledTitle : tm.dismissTitle,
       confirm: next === "handled" ? tm.markConfirm : tm.dismissConfirm,
       placeholder: next === "handled" ? tm.noteHandled : tm.noteDismissed,
+      noteHint: tm.noteInternal,
       errorText: (e) => failText(e, tm.updateFailed),
       run: async (note) => {
         await api.resolveDmReport(slug, r.id, next, note);

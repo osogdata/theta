@@ -13,7 +13,7 @@ import m from "@/lib/i18n/messages/notificationMenu";
 import mu from "@/lib/i18n/messages/cUnread";
 import common from "@/lib/i18n/messages/common";
 import { ActionMenuItem } from "./ui/ActionMenu";
-import { RowMenu } from "./RowMenu";
+import { focusAfterRow, RowMenu } from "./RowMenu";
 
 /**
  * A NOTIFICATION'S ⋯ (OSO-1640), on /notifikationer and in the bell's
@@ -65,7 +65,7 @@ export function NotificationRowMenu({
           // Focus is moved here, not back to this row's ⋯, which is going.
           keepOpen
           onSelect={() => {
-            focusAfter(ref.current);
+            focusAfterRow(ref.current, "[data-notification-list]", "[data-notification-menu]");
             remove(n.id, n.groupedIds).then(
               () => showNotice(t.deleted),
               () => showNotice(t.deleteFailed),
@@ -78,13 +78,4 @@ export function NotificationRowMenu({
     </RowMenu>
     </span>
   );
-}
-
-function focusAfter(row: HTMLElement | null) {
-  const list = row?.closest<HTMLElement>("[data-notification-list]");
-  if (!row || !list) return;
-  const menus = Array.from(list.querySelectorAll<HTMLElement>("[data-notification-menu]"));
-  const at = menus.indexOf(row);
-  const next = menus[at + 1] ?? menus[at - 1];
-  (next?.querySelector<HTMLElement>('button[aria-haspopup="menu"]') ?? list).focus();
 }

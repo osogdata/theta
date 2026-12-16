@@ -34,6 +34,7 @@ export {
   ActionMenu,
   ActionMenuItem,
   ActionMenuNote,
+  ActionMenuSeparator,
   type ActionMenuProps,
   type ActionMenuItemProps,
 } from "./ActionMenu";

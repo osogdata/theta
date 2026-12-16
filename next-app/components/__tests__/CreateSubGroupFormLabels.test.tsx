@@ -1,17 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
+import { ThetaError } from "@theta/api-client";
 import { CreateSubGroupForm } from "../SubGroups";
 
 const mutate = vi.hoisted(() => vi.fn());
+const failure = vi.hoisted(() => ({ error: null as unknown }));
 vi.mock("@/lib/hooks/useGroups", () => ({
-  useCreateGroup: () => ({ mutateAsync: mutate, isPending: false, isError: false }),
+  useCreateGroup: () => ({ mutateAsync: mutate, isPending: false, isError: failure.error != null, error: failure.error }),
 }));
 
 // Ids are branded (`EntityId<"group">`); a literal needs the cast.
 type ParentId = NonNullable<ComponentProps<typeof CreateSubGroupForm>["parentId"]>;
 
 beforeEach(() => {
+  failure.error = null;
   mutate.mockReset();
   mutate.mockResolvedValue({});
 });
@@ -20,6 +23,18 @@ beforeEach(() => {
 const settle = () => act(async () => {});
 
 describe("CreateSubGroupForm", () => {
+  // 2026-12-10: the daily cap on new groups read as "Prøv igen", which was not what to do.
+  it("shows the server's words for a refusal, and the generic text for a crash", () => {
+    const cap = "Du kan højst oprette 10 offentlige eller private grupper i døgnet. Prøv igen senere.";
+    failure.error = new ThetaError({ code: "rateLimited", message: cap, status: 429 });
+    const { unmount } = render(<CreateSubGroupForm parentId={1 as unknown as ParentId} onClose={() => {}} />);
+    expect(screen.getByText(cap)).toBeInTheDocument();
+    unmount();
+    failure.error = new ThetaError({ code: "internalError", message: "HTTP 500", status: 500 });
+    render(<CreateSubGroupForm parentId={1 as unknown as ParentId} onClose={() => {}} />);
+    expect(screen.getByText("Kunne ikke oprette undergruppe. Prøv igen.")).toBeInTheDocument();
+  });
+
   it("ties each label to its field, so a screen reader names them", () => {
     render(<CreateSubGroupForm parentId={1 as unknown as ParentId} onClose={() => {}} />);
     expect(screen.getByLabelText("Navn").tagName).toBe("INPUT");

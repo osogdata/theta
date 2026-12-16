@@ -8,7 +8,7 @@ import { useT } from "../i18n";
 import followMessages from "../i18n/messages/groupFollow";
 import { Ionicons } from "../ui/icons";
 import { GUTTER } from "../ui/layout";
-import { DISPLAY, Text } from "../ui/Text";
+import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
 import { CHROME_SCALE } from "./Media";
 import type { GroupSummary } from "./types";
@@ -69,7 +69,7 @@ export function GroupBarTitle({ group, onPress, label }: { group: GroupSummary; 
       ) : (
         <GroupTile id={group.id} name={group.name} cover={cover} size={BAR_TILE_SIZE} fade />
       )}
-      <Text style={[DISPLAY, styles.barName, { color: t.text }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>
+      <Text style={[styles.barName, { color: t.text }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>
         {group.name}
       </Text>
       <Ionicons name="chevron-forward" size={16} color={t.muted} />
@@ -84,7 +84,8 @@ const styles = StyleSheet.create({
   // would run under the back button, so it is capped (the old title's cap).
   bar: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1, maxWidth: 260, minHeight: 44 },
   barEmpty: { width: BAR_TILE_SIZE, height: BAR_TILE_SIZE, borderRadius: tileRadius(BAR_TILE_SIZE) },
-  barName: { flexShrink: 1, fontSize: 16, lineHeight: 20 },
+  // The bar's title, as a header's (`HEADER_TITLE`): Inter Semi Bold, no longer Neureal (2026-12-08).
+  barName: { flexShrink: 1, fontSize: 16, lineHeight: 20, fontWeight: "600" },
   tab: {
     flexDirection: "row",
     alignItems: "center",
@@ -100,5 +101,6 @@ const styles = StyleSheet.create({
   // "Følger" (OSO-1524), the web's small pill.
   mark: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
   markText: { fontSize: 12, fontWeight: "500" },
-  name: { flex: 1, minWidth: 0, fontSize: 15, lineHeight: 19 },
+  // Caption/Strong, as the web's: Inter Semi Bold 12/16 (2026-12-08).
+  name: { flex: 1, minWidth: 0, fontSize: 12, lineHeight: 16, fontWeight: "600" },
 });

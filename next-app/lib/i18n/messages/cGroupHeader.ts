@@ -36,6 +36,7 @@ export default defineMessages({
     tabDiscussion: "Opslag",
     tabGroupChat: "Chat",
     groupChatUnread: (n: number) => (n === 1 ? "1 ulæst besked" : `${n} ulæste beskeder`),
+    groupChatNew: "nye beskeder",
     tabAbout: "Om",
     tabEvents: "Begivenheder",
     tabMembers: "Medlemmer",
@@ -55,6 +56,9 @@ export default defineMessages({
     changeCover: "Skift coverbillede",
     leaveGroup: "Forlad gruppen",
     membership: "Medlemskab",
+    /** The membership menu (OSO-1818): its button says what you are, its first row opens the notification settings. */
+    memberButton: "Medlem",
+    manageNotifications: "Administrer notifikationer",
     administration: "Administration",
     groupPages: "Gruppens sider",
     waiting: (n: number) => `${n} venter`,
@@ -67,6 +71,9 @@ export default defineMessages({
     join: "Bliv medlem",
     signInToJoin: "Log ind for at blive medlem",
     newToTheta: "Ny på Theta? Bed den, der delte linket, om et invitationslink.",
+    /** Here from an invitation's "Besøg gruppen først" (2026-12-12). */
+    backToInvitation: "Tilbage til invitationen",
+    youAreInvited: "Du er inviteret til gruppen. Bliv medlem fra invitationen.",
     withdrawTitle: "Træk anmodningen tilbage?",
     leaveTitle: "Forlad gruppen?",
     withdrawBody: (group: string) =>
@@ -82,6 +89,7 @@ export default defineMessages({
     tabDiscussion: "Posts",
     tabGroupChat: "Chat",
     groupChatUnread: (n) => (n === 1 ? "1 unread message" : `${n} unread messages`),
+    groupChatNew: "new messages",
     tabAbout: "About",
     tabEvents: "Events",
     tabMembers: "Members",
@@ -100,6 +108,8 @@ export default defineMessages({
     changeCover: "Change cover photo",
     leaveGroup: "Leave group",
     membership: "Membership",
+    memberButton: "Member",
+    manageNotifications: "Manage notifications",
     administration: "Admin",
     groupPages: "Group pages",
     waiting: (n) => `${n} waiting`,
@@ -112,6 +122,8 @@ export default defineMessages({
     join: "Join",
     signInToJoin: "Sign in to join",
     newToTheta: "New to Theta? Ask whoever shared the link for an invitation link.",
+    backToInvitation: "Back to the invitation",
+    youAreInvited: "You are invited to the group. Join from the invitation.",
     withdrawTitle: "Withdraw your request?",
     leaveTitle: "Leave the group?",
     withdrawBody: (group) =>
@@ -128,6 +140,7 @@ export default defineMessages({
     tabDiscussion: "Allagarsiussat",
     tabGroupChat: "Eqimattat oqaloqatigiinnerat",
     groupChatUnread: (n) => (n === 1 ? "Oqariartuut atuarneqarsimanngitsoq 1" : `Oqariartuutit atuarneqarsimanngitsut ${n}`),
+    groupChatNew: "oqariartuutit nutaat",
     tabAbout: "Pillugu",
     tabEvents: "Pisussat",
     tabMembers: "Ilaasortat",
@@ -146,6 +159,8 @@ export default defineMessages({
     changeCover: "Asseq saqqaaniittoq taarseruk",
     leaveGroup: "Eqimattaq qimaguk",
     membership: "Ilaasortaaneq",
+    memberButton: "Ilaasortaq",
+    manageNotifications: "Aqutsineq: nalunaarutit", // Unreviewed Greenlandic (OSO-1818): as cSideMenu's "Aqutsineq: …"
     administration: "Aqutsineq",
     groupPages: "Eqimattap qupperneri",
     waiting: (n) => `Utaqqisut ${n}`,
@@ -158,6 +173,8 @@ export default defineMessages({
     join: "Ilaasortanngorit",
     signInToJoin: "Ilaasortanngorniarlutit iserit",
     newToTheta: "Thetami nutaajuit? Linkimik nassitsisoq qinnuigiuk qaaqqusissummut linkimik.",
+    backToInvitation: "Qaaqqusissummut uterit",
+    youAreInvited: "Eqimattamut qaaqqusaavutit. Qaaqqusissut aqqutigalugu ilaasortanngorit.",
     withdrawTitle: "Qinnuteqaat utertinniarpiuk?",
     leaveTitle: "Eqimattat qimakkit?",
     withdrawBody: (group) =>
@@ -168,4 +185,6 @@ export default defineMessages({
     withdrawing: "Utertinneqarpoq…",
     leaving: "Qimanneqarpoq…",
   },
+  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
+  klPending: ["backToInvitation", "youAreInvited"],
 });

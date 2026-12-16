@@ -14,6 +14,7 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/groups";
 import { GroupInitial } from "@/components/GroupInitial";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
+import { SECTION_PAGE_TITLE } from "@/components/ui/PageHeader";
 
 /**
  * MINE GRUPPER. Before it arrives, `MyGroupsLoading` stands in for it: its
@@ -149,7 +150,7 @@ function MyGroupsHead() {
   const t = useT(m);
   return (
     <div className="flex items-center justify-between">
-      <h1 className="text-xl font-bold text-foreground">{t.myGroups}</h1>
+      <h1 className={SECTION_PAGE_TITLE}>{t.myGroups}</h1>
       <Link
         href="/grupper"
         className="text-sm font-medium text-primary hover:text-primary-muted-foreground hover:underline transition-colors"

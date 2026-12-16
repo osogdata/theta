@@ -21,7 +21,7 @@ const av = (seed: string) => {
   const u = STORE_SHOTS ? "" : `https://i.pravatar.cc/128?u=${seed}`; // initials in the store screenshots
   return { small: u, medium: u, large: u };
 };
-const user = (id: number, name: string, isBot = false): UserSummary => ({ id: eid<"user">(id), name, avatar: av(name), isBot });
+const user = (id: number, name: string, isBot = false): UserSummary => ({ id: eid<"user">(id), name, avatar: av(name), isBot, nameVerified: false });
 const ME = user(1, "Jakob Ørum");
 const ANNA = user(2, "Anna Holm");
 const JONAS = user(3, "Jonas Friis");

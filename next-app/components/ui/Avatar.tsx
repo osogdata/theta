@@ -12,8 +12,12 @@ const SIZE_CLASSES = {
   /** Only as one of three faces squeezed into a 40px notification slot. */
   "2xs": "w-5 h-5",
   sm: "w-8 h-8",
+  /** The header's own picture: 36px, as tall as its icons and search field. */
+  header: "w-9 h-9",
   md: "w-10 h-10",
   lg: "w-12 h-12",
+  /** Who invited you, over an invitation's heading (2026-12-04). */
+  xl: "w-16 h-16",
   full: "w-full h-full",
 } as const;
 

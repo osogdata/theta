@@ -10,6 +10,7 @@ import { deviceKind, type DeviceKind } from "@/lib/device";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/getTheApp";
 import invitations from "@/lib/i18n/messages/invitations";
+import { PAGE_TITLE } from "@/components/ui/PageHeader";
 
 type T = (typeof m)["da"];
 type Way = "appStore" | "googlePlay" | "apk" | "webApp";
@@ -42,7 +43,7 @@ export function GetTheAppGuide({ serverDevice }: { serverDevice: DeviceKind }) {
   return (
     <div className="max-w-xl mx-auto px-4 py-8 space-y-4">
       <header>
-        <h1 className="text-2xl font-bold text-foreground">{t.title}</h1>
+        <h1 className={PAGE_TITLE}>{t.title}</h1>
         <p className="text-sm text-muted-foreground mt-1">{t.intro}</p>
       </header>
       {first.map((way) => (

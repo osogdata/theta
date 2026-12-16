@@ -1,5 +1,7 @@
 import { createECDH } from "node:crypto";
 import { createRequire } from "node:module";
+import { isWebPushEndpoint } from "../../lib/webpush-endpoint.ts";
+import { guardedDispatcher } from "../link-previews/fetch.ts";
 import { notificationsConfig } from "./config.ts";
 
 /**
@@ -164,6 +166,16 @@ function vapidDetails(): VapidDetails {
   };
 }
 
+function endpointHost(endpoint: string): string {
+  try {
+    const url = new URL(endpoint);
+    const credentials = url.username || url.password ? "(credentials)@" : "";
+    return url.host ? `${url.protocol}//${credentials}${url.host}` : `a ${url.protocol} endpoint`;
+  } catch {
+    return "an endpoint that is not a URL";
+  }
+}
+
 export interface PushResult {
   status: number;
   /** 404/410: the browser dropped the subscription for good. */
@@ -186,6 +198,15 @@ export async function sendWebPush(
   payload: string,
   options: { ttlSeconds?: number; urgency?: string } = {},
 ): Promise<PushResult> {
+  // Before the keys, so a row this refuses fails the same way every time and
+  // is pruned like any dead subscription (jobs.ts), never sent to.
+  if (!isWebPushEndpoint(subscription.endpoint)) {
+    // Scheme and host only: the rest of an endpoint is the device's push token. A
+    // real browser's host showing up here means the list needs it, and the
+    // row is pruned within a day or so otherwise.
+    console.warn(`[theta-push] not sending to ${endpointHost(subscription.endpoint)}: not a known web push service`);
+    return { status: 0, gone: false, error: "endpoint is not a known web push service" };
+  }
   const keys = subscriptionKeys(subscription);
 
   try {
@@ -212,6 +233,12 @@ export async function sendWebPush(
       method: details.method,
       headers,
       ...(details.body ? { body: new Uint8Array(details.body) } : {}),
+      // The host is checked above; these keep it that way. A push service
+      // answers a send itself and has no reason to redirect one, so a 3xx is
+      // a failed push rather than a hop to an address nobody checked, and the
+      // socket only opens to a public address whatever the name resolves to.
+      redirect: "manual",
+      dispatcher: guardedDispatcher,
       // A hung send holds one of the push pool's slots, and a shutdown
       // waits for it (jobPool.ts); undici alone would give it five minutes.
       signal: AbortSignal.timeout(10_000),

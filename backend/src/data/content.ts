@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "dri
 import { followableGroup } from "../db/follow-rule.ts";
 import { alias } from "drizzle-orm/pg-core";
 import {
+  bookmarks,
   broadcasts,
   groups,
   moderationFlags,
@@ -13,9 +14,11 @@ import {
   postMentions,
   posts,
   reactions,
+  thetaNewsPosts,
   uploads,
   users,
 } from "../db/schema/index.ts";
+import { THETA_NEWS_GROUP_NAME } from "../modules/theta-news/names.ts";
 import { discussionEventSql } from "../db/discussion-event.ts";
 import {
   groupListed,
@@ -27,6 +30,7 @@ import {
   publicPost,
   publishedRow,
   publishedSql,
+  thetaNewsReadable,
   type SqlAlias,
   type ViewerId,
 } from "../db/visibility.ts";
@@ -42,6 +46,7 @@ import { pollIsClosed } from "../modules/reactions/polls.ts";
 import type { UploadHost, UploadScope, UploadStatus } from "./uploads.ts";
 import type { PageParams } from "../http/pagination.ts";
 import type { Block } from "../lib/body-blocks.ts";
+import { matchModerationWords } from "../lib/moderation-words.ts";
 import type { DataContext } from "./context.ts";
 import { byAnonymousRootAuthorSql, rootPostIdSql } from "./thread.ts";
 
@@ -166,6 +171,8 @@ export interface FeedPostRow {
   authorName: string | null;
   authorAvatarUploadId: number | null;
   authorIsBot: boolean | null;
+  authorNameVerified: boolean | null;
+  authorIsOrganisation?: boolean | null;
   broadcastId: number | null;
   broadcastParentId: number | null;
   broadcastParentName: string | null;
@@ -181,8 +188,17 @@ export interface FeedPostRow {
    * event post) for a post in a group. See `discussionEventSql`.
    */
   discussionEvent?: { id: number; groupless: boolean } | null;
+  /**
+   * OSO-2326: the row is in the "Nyheder fra Theta" system group — a Nyt post
+   * or a comment under one. Optional because only `hydrateFeed` selects it.
+   */
+  inThetaNews?: boolean;
+  /** OSO-2326: a Nyt post's own facts (`theta_news_posts`); null on every other row. */
+  thetaNews?: ThetaNewsRowFacts | null;
   viewerRole: "member" | "moderator" | "admin" | null;
   viewerBookmarked: boolean;
+  /** "Gem opslag": `bookmarkableSql` for this viewer, i.e. `can.bookmark`. */
+  viewerMayBookmark: boolean;
   /** OSO-1640: the viewer switched this post's notifications off (`post_mutes`). */
   viewerMutedNotifications: boolean;
   /**
@@ -197,6 +213,13 @@ export interface FeedPostRow {
    * computed in `commentPreviewsFor`'s whole-thread pass.
    */
   viewerLastSeenAt: Date | null;
+}
+
+/** OSO-2326: what `theta_news_posts` holds for a Nyt post. */
+export interface ThetaNewsRowFacts {
+  headline: string;
+  publishAt: Date;
+  commentsClosed: boolean;
 }
 
 /**
@@ -232,6 +255,8 @@ export interface CommentRow {
   authorName: string | null;
   authorAvatarUploadId: number | null;
   authorIsBot: boolean | null;
+  authorNameVerified: boolean | null;
+  authorIsOrganisation?: boolean | null;
 }
 
 export interface AttachmentRow {
@@ -335,6 +360,7 @@ export interface PollVoterRow {
   userId: number;
   name: string | null;
   avatarUploadId: number | null;
+  nameVerified: boolean;
 }
 
 export interface AffiliationRow {
@@ -384,6 +410,10 @@ export interface PostForWrite {
   viewerStatus: "active" | "pending" | "banned" | "invited" | "expelled" | null;
   /** The viewer admins this group's PARENT group (Theta::GroupAccess). */
   viewerParentAdmin: boolean;
+  /** OSO-2326: a "Nyheder fra Theta" post or a comment under one. */
+  inThetaNews: boolean;
+  /** OSO-2326 (D5): its Nyt root's comments are closed. False outside one. */
+  thetaNewsCommentsClosed: boolean;
 }
 
 /* helpers */
@@ -419,6 +449,8 @@ const authorColumns = {
   authorName: users.name,
   authorAvatarUploadId: users.avatarUploadId,
   authorIsBot: users.isBot,
+  authorNameVerified: users.nameVerified,
+  authorIsOrganisation: users.isOrganisation,
 };
 
 /**
@@ -641,6 +673,8 @@ function eventCardOnceSql(idExpr: SQL): SQL {
 
 /**
  * The viewer's active memberships, and the groups they follow, as a CTE.
+ * Not a group the member took out of their feed (`hidden_from_feed`, the
+ * group header's bell); that also moves the token's `group_mark`.
  *
  * Every home-feed query starts here, because it is the only thing that turns
  * "the whole corpus" into "a list of about a dozen group ids" BEFORE any post
@@ -658,6 +692,7 @@ function viewerGroupsCte(viewerId: number): SQL {
       FROM memberships m
      WHERE m.user_id = ${viewerId}
        AND m.status = 'active'
+       AND NOT m.hidden_from_feed
     UNION
     SELECT f.group_id
       FROM group_follows f
@@ -773,6 +808,124 @@ export async function homeFeedPage(
       return { row, unpinned: at?.unpinned ?? true, key: at?.key ?? "" };
     }),
     hasMore,
+  };
+}
+
+/* bookmarks ("Gemte opslag") */
+
+/** The viewer's own bookmark on a post, switched on or off. Idempotent. */
+export async function setBookmarked(ctx: DataContext, postId: number, on: boolean): Promise<void> {
+  const viewer = ctx.viewer.id;
+  if (viewer == null) return;
+  if (on) {
+    await ctx.tx.insert(bookmarks).values({ postId, userId: viewer }).onConflictDoNothing();
+  } else {
+    await ctx.tx.delete(bookmarks).where(and(eq(bookmarks.postId, postId), eq(bookmarks.userId, viewer)));
+  }
+}
+
+/**
+ * MAY THIS VIEWER SAVE THIS POST? One predicate for `PUT /posts/{id}/bookmark`
+ * (`isBookmarkable`) and for `can.bookmark` (selected on every card as
+ * `viewerMayBookmark`), so the menu item and the route cannot disagree.
+ *
+ * Signed in; a root post in a group's own feed, not an event's card (not
+ * saveable yet) and not inside an event's discussion (`/me/bookmarks` lists
+ * feed cards only); and what `reactionsRepo.findVisiblePost` admits: not
+ * deleted, not held (for its author and moderators too), published or the
+ * viewer's own, and `postReadable` (here `groupVisible`), which has no arm
+ * for a post its author made public, so a non-member who opened one by link
+ * cannot save it.
+ */
+export function bookmarkableSql(ctx: DataContext): SQL<boolean> {
+  const viewer = ctx.viewer;
+  if (viewer.id == null) return sql<boolean>`false`;
+  return sql<boolean>`(${and(
+    isNull(posts.parentId),
+    eq(posts.containerType, "group"),
+    isNull(posts.eventId),
+    isNull(posts.deletedAt),
+    isNull(posts.hiddenAt),
+    publishedRow(posts.publishedAt, posts.authorId, viewer),
+    // `postReadable` reduces to this once `container_type = 'group'` holds, and
+    // skipping its event subplans saves 2-4 ms of planning on every card hydrate.
+    groupVisible(posts.groupId, viewer.id),
+  )})`;
+}
+
+/** `bookmarkableSql` for one post: the guard of `PUT /posts/{id}/bookmark`. */
+export async function isBookmarkable(ctx: DataContext, postId: number): Promise<boolean> {
+  const rows = await ctx.tx
+    .select({ id: posts.id })
+    .from(posts)
+    .where(and(eq(posts.id, postId), bookmarkableSql(ctx)))
+    .limit(1);
+  return rows.length > 0;
+}
+
+/** One row of "Gemte opslag": the card, and when and as which row it was saved. */
+export interface BookmarkEntry {
+  row: FeedPostRow;
+  /** The bookmark's `created_at`, as text at microsecond precision: the cursor key. */
+  key: string;
+  bookmarkId: number;
+}
+
+/**
+ * The viewer's saved posts, newest saved first: keyset on the bookmark's
+ * `(created_at, id)`, `limit + 1` for an honest `hasMore`.
+ *
+ * A saved post the viewer can no longer see (left the group, held, deleted,
+ * the group went private) is skipped, and the row stays: it comes back if
+ * access does. So is an event's card, which cannot be saved yet. The skip happens HERE, before the LIMIT, with the very
+ * predicates `hydrateFeed` applies after it (`feedItemPredicateSql`,
+ * `publishedSql`, and `groupVisible`, which is what `postVisible` is).
+ * Filtering only in the hydrate would shrink a page below its limit, or to
+ * nothing, while `hasMore` said there was more.
+ */
+export async function bookmarksPage(
+  ctx: DataContext,
+  opts: { limit: number; after: { key: string; id: number } | null },
+): Promise<{ entries: BookmarkEntry[]; hasMore: boolean; last: { key: string; id: number } | null }> {
+  const viewerId = ctx.viewer.id;
+  if (viewerId == null) return { entries: [], hasMore: false, last: null };
+
+  const after = opts.after;
+  const cursorPredicate =
+    after == null ? sql`TRUE` : sql`(b.created_at, b.id) < (${after.key}::timestamptz, ${after.id})`;
+
+  const raw = [
+    ...(await ctx.tx.execute<{ id: string | number; post_id: string | number; key: string }>(sql`
+      SELECT b.id, b.post_id, b.created_at::text AS key
+        FROM bookmarks b
+        JOIN posts p ON p.id = b.post_id
+       WHERE b.user_id = ${viewerId}
+         AND ${feedItemPredicateSql("p", viewerId)}
+         AND ${publishedSql("p", viewerId)}
+         AND ${groupVisible(sql`p.group_id`, viewerId)}
+         -- An event's card cannot be saved (\`bookmarkableSql\`); an older
+         -- save of one stays in the table and off the list.
+         AND p.event_id IS NULL
+         AND ${cursorPredicate}
+       ORDER BY b.created_at DESC, b.id DESC
+       LIMIT ${opts.limit + 1}
+    `)),
+  ].map((r) => ({ bookmarkId: num(r.id), postId: num(r.post_id), key: timestampKey(r.key) }));
+
+  const hasMore = raw.length > opts.limit;
+  const page = hasMore ? raw.slice(0, opts.limit) : raw;
+  const rows = new Map((await hydrateFeed(ctx, page.map((r) => r.postId))).map((row) => [row.id, row]));
+  const tail = page[page.length - 1];
+
+  return {
+    entries: page.flatMap((r) => {
+      const row = rows.get(r.postId);
+      return row ? [{ row, key: r.key, bookmarkId: r.bookmarkId }] : [];
+    }),
+    hasMore,
+    // From the page SQL produced, not from what the hydrate kept: the cursor
+    // has to move past a row even if it were dropped there.
+    last: tail === undefined ? null : { key: tail.key, id: tail.bookmarkId },
   };
 }
 
@@ -1923,10 +2076,20 @@ async function hydrateFeed(
      * the post in every non-member's timeline.
      */
     allowPublic?: boolean;
+    /**
+     * OSO-2326: also admit a "Nyheder fra Theta" post (`thetaNewsReadable`).
+     * The reads of one post by its address take it with `allowPublic`, and
+     * `GET /theta-news` asks for it by name; a feed never does, so a Nyt post
+     * is in no feed (D17).
+     */
+    allowThetaNews?: boolean;
   } = {},
 ): Promise<FeedPostRow[]> {
   if (ids.length === 0) return [];
   const viewerId = ctx.viewer.id;
+  const thetaNewsArm = opts.allowPublic || opts.allowThetaNews
+    ? [thetaNewsReadable(posts.id, posts.groupId, viewerId)]
+    : [];
 
   const conditions = [
     inArray(posts.id, ids),
@@ -1936,8 +2099,16 @@ async function hydrateFeed(
       ? or(
           groupVisible(posts.groupId, viewerId),
           publicPost(posts.isPublic, posts.parentId, posts.containerType, posts.groupId),
+          ...thetaNewsArm,
         )!
-      : groupVisible(posts.groupId, viewerId),
+      : or(groupVisible(posts.groupId, viewerId), ...thetaNewsArm)!,
+    /**
+     * The group row is LEFT-joined so a Nyt post, whose system group
+     * `groups_select` hides from every reader, still comes back; any other
+     * row whose group the viewer cannot see stays out, as the inner join
+     * this was kept it out.
+     */
+    or(isNotNull(groups.id), ...thetaNewsArm)!,
     /**
      * OSO-490 §4. A row whose video is still transcoding is its AUTHOR'S and
      * nobody else's — and this is the chokepoint every card comes through
@@ -1975,8 +2146,13 @@ async function hydrateFeed(
     .select({
       id: posts.id,
       groupId: sql<number>`${posts.groupId}`.mapWith(Number),
-      groupName: groups.name,
-      allowAnonymousPosts: groups.allowAnonymousPosts,
+      // A Nyt post's group is the hidden system group: named, never read.
+      groupName: sql<string>`COALESCE(${groups.name}, ${THETA_NEWS_GROUP_NAME})`,
+      allowAnonymousPosts: sql<boolean>`COALESCE(${groups.allowAnonymousPosts}, false)`,
+      inThetaNews: sql<boolean>`COALESCE(${posts.groupId} = (SELECT app_theta_news_group_id()), false)`,
+      thetaNewsHeadline: thetaNewsPosts.headline,
+      thetaNewsPublishAt: thetaNewsPosts.publishAt,
+      thetaNewsCommentsClosed: thetaNewsPosts.commentsClosed,
       title: posts.title,
       bodyHtml: posts.bodyHtml,
       bodyBlocks: posts.bodyBlocks,
@@ -1990,8 +2166,8 @@ async function hydrateFeed(
       editedAt: posts.editedAt,
       replyCount: posts.replyCount,
       pinnedAt: posts.pinnedAt,
-      isPublic: sql<boolean>`(${posts.isPublic} AND ${mayBePublicSql})`,
-      mayBePublic: mayBePublicSql,
+      isPublic: sql<boolean>`COALESCE(${posts.isPublic} AND ${mayBePublicSql}, false)`,
+      mayBePublic: sql<boolean>`COALESCE(${mayBePublicSql}, false)`,
       isPublicStored: posts.isPublic,
       isAnonymous: posts.isAnonymous,
       hiddenAt: posts.hiddenAt,
@@ -2023,6 +2199,7 @@ async function hydrateFeed(
           ? sql<boolean>`false`
           : sql<boolean>`EXISTS (SELECT 1 FROM bookmarks bm
                 WHERE bm.post_id = ${posts.id} AND bm.user_id = ${viewerId})`,
+      viewerMayBookmark: bookmarkableSql(ctx),
       viewerMutedNotifications:
         viewerId == null
           ? sql<boolean>`false`
@@ -2048,7 +2225,8 @@ async function hydrateFeed(
             ),
     })
     .from(posts)
-    .innerJoin(groups, eq(groups.id, posts.groupId))
+    .leftJoin(groups, eq(groups.id, posts.groupId))
+    .leftJoin(thetaNewsPosts, eq(thetaNewsPosts.postId, posts.id))
     .leftJoin(users, eq(users.id, posts.authorId))
     .leftJoin(broadcasts, eq(broadcasts.id, posts.broadcastId))
     .leftJoin(
@@ -2061,8 +2239,16 @@ async function hydrateFeed(
     .where(and(...conditions));
 
   const byId = new Map<number, FeedPostRow>();
-  for (const row of rows) {
-    byId.set(row.id, { ...row, feedAt: row.createdAt } as FeedPostRow);
+  for (const { thetaNewsHeadline, thetaNewsPublishAt, thetaNewsCommentsClosed, ...row } of rows) {
+    const thetaNews =
+      thetaNewsHeadline != null && thetaNewsPublishAt != null
+        ? {
+            headline: thetaNewsHeadline,
+            publishAt: thetaNewsPublishAt,
+            commentsClosed: thetaNewsCommentsClosed === true,
+          }
+        : null;
+    byId.set(row.id, { ...row, thetaNews, feedAt: row.createdAt } as FeedPostRow);
   }
   return ids
     .map((id) => byId.get(id))
@@ -2188,7 +2374,7 @@ async function hydrateComments(
         // `postContainerVisible` in src/db/visibility.ts. This is the reader
         // that rendered `bodyHtml` and the author's name for an anonymous
         // caller on `GET /posts/{root}/comments`.
-        postReadable(posts.groupId, posts.containerType, posts.containerId, ctx.viewer.id),
+        postReadable(posts.groupId, posts.containerType, posts.containerId, ctx.viewer.id, posts.id),
         // OSO-490 §4: a comment whose video is still transcoding is its
         // AUTHOR'S alone. The walk above carries the same predicate so that
         // `hasMore` and the paging counts agree with what is hydrated here.
@@ -2483,9 +2669,10 @@ export async function pollVotersByOption(
     user_id: number;
     name: string | null;
     avatar_upload_id: number | null;
+    name_verified: boolean;
   }>(sql`
-    SELECT poll_id, digest, user_id, name, avatar_upload_id FROM (
-      SELECT o.poll_id, o.digest, u.id AS user_id, u.name, u.avatar_upload_id,
+    SELECT poll_id, digest, user_id, name, avatar_upload_id, name_verified FROM (
+      SELECT o.poll_id, o.digest, u.id AS user_id, u.name, u.avatar_upload_id, u.name_verified,
              row_number() OVER (PARTITION BY v.poll_option_id
                                 ORDER BY v.created_at, v.user_id) AS rn
         FROM poll_votes v
@@ -2505,6 +2692,7 @@ export async function pollVotersByOption(
       userId: Number(row.user_id),
       name: row.name,
       avatarUploadId: row.avatar_upload_id == null ? null : Number(row.avatar_upload_id),
+      nameVerified: Boolean(row.name_verified),
     });
     byDigest.set(key, list);
   }
@@ -2725,6 +2913,7 @@ export async function findPostForWrite(
     posts.containerType,
     posts.containerId,
     viewerId,
+    posts.id,
   );
 
   const rows = await ctx.tx
@@ -2749,6 +2938,7 @@ export async function findPostForWrite(
       mayBePublic: sql<boolean>`COALESCE(${mayBePublicSql}, false)`,
       allowAnonymousPosts: sql<boolean>`COALESCE(${groups.allowAnonymousPosts}, false)`,
       moderationMode: sql<"flag_mode" | "approval_mode">`COALESCE(${groups.moderationMode}, 'flag_mode')`,
+      inThetaNews: sql<boolean>`COALESCE(${posts.groupId} = (SELECT app_theta_news_group_id()), false)`,
       viewerRole:
         viewerId == null
           ? sql<null>`NULL::membership_role`
@@ -2804,7 +2994,15 @@ export async function findPostForWrite(
   if (!row) return null;
 
   const rootId = row.parentId == null ? row.id : await rootIdOf(ctx, row.id);
-  return { ...row, rootId } as PostForWrite;
+  const thetaNewsCommentsClosed = row.inThetaNews
+    ? (
+        await ctx.tx
+          .select({ closed: thetaNewsPosts.commentsClosed })
+          .from(thetaNewsPosts)
+          .where(eq(thetaNewsPosts.postId, rootId))
+      )[0]?.closed === true
+    : false;
+  return { ...row, rootId, thetaNewsCommentsClosed } as PostForWrite;
 }
 
 /**
@@ -3489,10 +3687,7 @@ export async function matchedModerationWords(
     .from(moderationWords)
     .where(eq(moderationWords.groupId, groupId));
 
-  const haystack = text.toLowerCase();
-  return rows
-    .map((r) => r.word)
-    .filter((word) => word.trim() !== "" && haystack.includes(word.toLowerCase()));
+  return matchModerationWords(rows.map((r) => r.word), text);
 }
 
 /**
@@ -3788,6 +3983,7 @@ export async function hydrateFlaggedContent(
           ? sql<boolean>`false`
           : sql<boolean>`EXISTS (SELECT 1 FROM bookmarks bm
                 WHERE bm.post_id = ${posts.id} AND bm.user_id = ${viewerId})`,
+      viewerMayBookmark: bookmarkableSql(ctx),
       viewerMutedNotifications:
         viewerId == null
           ? sql<boolean>`false`
@@ -3889,6 +4085,12 @@ export async function findUploads(
   ctx: DataContext,
   uploadIds: number[],
   admits?: { scope: UploadScope; target: number | null },
+  /**
+   * OSO-2326: a post whose current files pass too, whoever uploaded them
+   * (`composePost`'s `keepAttachmentsOf`). They are on it already, so they
+   * are neither consumed elsewhere nor in the wrong scope for it.
+   */
+  alreadyOn?: number,
 ): Promise<
   {
     id: number;
@@ -3911,18 +4113,29 @@ export async function findUploads(
       contentType: uploads.contentType,
       scopeType: uploads.scopeType,
       scopeId: uploads.scopeId,
+      attached:
+        alreadyOn == null
+          ? sql<boolean>`false`
+          : sql<boolean>`EXISTS (SELECT 1 FROM ${postAttachments}
+               WHERE ${postAttachments.postId} = ${alreadyOn} AND ${postAttachments.uploadId} = ${uploads.id})`,
     })
     .from(uploads)
     .where(
       and(
         inArray(uploads.id, uploadIds),
-        eq(uploads.userId, viewer),
+        alreadyOn == null
+          ? eq(uploads.userId, viewer)
+          : or(
+              eq(uploads.userId, viewer),
+              sql`EXISTS (SELECT 1 FROM ${postAttachments}
+                   WHERE ${postAttachments.postId} = ${alreadyOn} AND ${postAttachments.uploadId} = ${uploads.id})`,
+            ),
         inArray(uploads.status, ["ready", "processing"]),
       ),
     );
 
   return rows
-    .filter((row) => (admits ? scopeAdmits(row, admits) : true))
+    .filter((row) => row.attached || (admits ? scopeAdmits(row, admits) : true))
     .map((row) => ({
       id: row.id,
       url: row.url,
@@ -4100,6 +4313,8 @@ export interface CommentPreviewRow {
   authorName: string | null;
   authorAvatarUploadId: number | null;
   authorIsBot: boolean | null;
+  authorNameVerified: boolean | null;
+  authorIsOrganisation?: boolean | null;
   isAnonymous: boolean;
   /** OSO-1663 — `byAnonymousRootAuthorSql` (src/data/thread.ts). */
   byAnonymousPostAuthor: boolean;
@@ -4335,6 +4550,7 @@ export async function commentPreviewsFor(
       authorName: null,
       authorAvatarUploadId: null,
       authorIsBot: null,
+      authorNameVerified: null,
       isAnonymous: raw.is_anonymous,
       byAnonymousPostAuthor: false,
       bodyHtml: "",
@@ -4561,6 +4777,8 @@ export async function commentPreviewsFor(
     author_name: string | null;
     author_avatar_upload_id: string | number | null;
     author_is_bot: boolean | null;
+    author_name_verified: boolean | null;
+    author_is_organisation: boolean | null;
     by_anonymous_post_author: boolean;
     body_html: string | null;
     body_blocks: Block[] | null;
@@ -4572,6 +4790,8 @@ export async function commentPreviewsFor(
     SELECT p.id, u.name AS author_name,
            u.avatar_upload_id AS author_avatar_upload_id,
            u.is_bot AS author_is_bot,
+           u.name_verified AS author_name_verified,
+           u.is_organisation AS author_is_organisation,
            ${byAnonymousRootAuthorSql({ isAnonymous: sql`p.is_anonymous`, authorId: sql`p.author_id` }, sql`k.root_id`)}
              AS by_anonymous_post_author,
            p.body_html, p.body_blocks, p.dismissed_link_preview_url, p.edited_at,
@@ -4592,6 +4812,8 @@ export async function commentPreviewsFor(
     node.authorAvatarUploadId =
       raw.author_avatar_upload_id == null ? null : Number(raw.author_avatar_upload_id);
     node.authorIsBot = raw.author_is_bot;
+    node.authorNameVerified = raw.author_name_verified;
+    node.authorIsOrganisation = raw.author_is_organisation;
     node.byAnonymousPostAuthor = raw.by_anonymous_post_author;
     node.bodyHtml = raw.body_html ?? "";
     node.bodyBlocks = raw.body_blocks;
@@ -5128,7 +5350,7 @@ async function hydrateThreadComments(
         // not readable to everyone the hosting group admits — the anonymous
         // `GET /posts/{root}/comments` leak, as on `hydrateComments` above.
         // `postContainerVisible` is in src/db/visibility.ts.
-        postReadable(posts.groupId, posts.containerType, posts.containerId, ctx.viewer.id),
+        postReadable(posts.groupId, posts.containerType, posts.containerId, ctx.viewer.id, posts.id),
         // OSO-490 §4, the pair of the filter in `threadPage`'s walk: this is
         // also `findThreadComment`'s only guard, and that is the read the two
         // comment WRITES answer with.
@@ -5144,6 +5366,7 @@ async function hydrateThreadComments(
     authorName: row.authorName,
     authorAvatarUploadId: row.authorAvatarUploadId,
     authorIsBot: row.authorIsBot,
+    authorNameVerified: row.authorNameVerified,
     isAnonymous: row.isAnonymous,
     byAnonymousPostAuthor: row.byAnonymousPostAuthor,
     bodyHtml: row.bodyHtml,
@@ -5438,4 +5661,13 @@ export async function postParticipantIds(
      ORDER BY min(t.created_at), u.id
   `);
   return rows.map((r) => num(r.id));
+}
+
+/**
+ * OSO-2326: "Nyheder fra Theta" posts as cards, in the order asked — the
+ * blog's list and the feed card. Only here, and in the reads of one post by
+ * its address, is a Nyt post admitted (`allowThetaNews`); never in a feed.
+ */
+export async function thetaNewsItems(ctx: DataContext, postIds: number[]): Promise<FeedPostRow[]> {
+  return hydrateFeed(ctx, [...new Set(postIds)], { allowThetaNews: true });
 }

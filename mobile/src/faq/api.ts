@@ -6,7 +6,7 @@ type S = components["schemas"];
 export type FeedbackFaq = S["FeedbackFaq"];
 export type FeedbackFaqTopic = S["FeedbackFaqTopic"];
 
-/** Greatest hits (`/feedback-faq`), spread into `createApi` (src/dm/api.ts): read by anybody, saved whole by a site admin. */
+/** Ofte stillede spørgsmål (`/feedback-faq`), spread into `createApi` (src/dm/api.ts): read by anybody, saved whole by a site admin. */
 export function feedbackFaqCalls(call: Call) {
   return {
     feedbackFaq: () => call<FeedbackFaq>({ method: "GET", path: "/feedback-faq" }),

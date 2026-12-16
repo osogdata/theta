@@ -69,14 +69,13 @@ export function FeedbackFaqScreen() {
 }
 
 /**
- * REDIGÉR, NATIVE: Greatest hits' form on a page of its own, pushed from
- * Redigér. Gem ændringer saves the whole list and goes back to the answers.
+ * REDIGÉR, NATIVE: the form for Ofte stillede spørgsmål on a page of its own, pushed from
+ * Redigér. Gem ændringer saves the whole list and the form stays, with "Gemt".
  */
 export function FeedbackFaqEditScreen() {
   const t = useTheme();
   const api = useApi();
   const navigation = useNavigation();
-  const router = useRouter();
   const { dockSpace } = useShell();
   const tm = useT(m);
   const toast = useToast();
@@ -96,10 +95,7 @@ export function FeedbackFaqEditScreen() {
     <Editor
       topics={data.topics}
       dockSpace={dockSpace}
-      onDone={() => {
-        toast(tm.saved);
-        router.back();
-      }}
+      onDone={() => toast(tm.saved)}
     />
   );
 }
@@ -192,7 +188,7 @@ const blankQuestion = (): DraftQuestion => ({ key: nextKey++, question: "", answ
 const asText = (topics: { name: string; questions: { question: string; answer: string }[] }[]) =>
   JSON.stringify(topics.map((tp) => [tp.name, tp.questions.map((q) => [q.question, q.answer])]));
 
-/** A topic's or a question's number, big and set apart on the right, so a row is easy to find again. Its field's label says it to a screen reader. */
+/** A topic's or a question's number, big, over its fields at the left, so a row is easy to find again and the fields keep the full width. Its field's label says it to a screen reader. */
 function RowNumber({ n }: { n: string }) {
   const t = useTheme();
   return (
@@ -201,6 +197,28 @@ function RowNumber({ n }: { n: string }) {
     </Text>
   );
 }
+
+/**
+ * The form once saved: each field still as it was sent takes its trimmed
+ * value, as the server keeps it, so Gem ændringer sleeps; a field typed in
+ * while the save was under way keeps what was typed.
+ */
+const settled = (all: DraftTopic[], sent: DraftTopic[]): DraftTopic[] => {
+  const was = new Map<string, string>();
+  for (const tp of sent) {
+    was.set(`${tp.key}`, tp.name);
+    for (const q of tp.questions) {
+      was.set(`${q.key}q`, q.question);
+      was.set(`${q.key}a`, q.answer);
+    }
+  }
+  const trim = (key: string, now: string) => (was.get(key) === now ? now.trim() : now);
+  return all.map((tp) => ({
+    ...tp,
+    name: trim(`${tp.key}`, tp.name),
+    questions: tp.questions.map((q) => ({ ...q, question: trim(`${q.key}q`, q.question), answer: trim(`${q.key}a`, q.answer) })),
+  }));
+};
 
 function Editor({ topics, dockSpace, onDone }: { topics: FeedbackFaqTopic[]; dockSpace: number; onDone: () => void }) {
   const t = useTheme();
@@ -227,11 +245,15 @@ function Editor({ topics, dockSpace, onDone }: { topics: FeedbackFaqTopic[]; doc
       setError(tm.fillAll);
       return;
     }
+    const sent = draft;
     setSaving(true);
     setError(null);
     try {
       const saved = (await api.saveFeedbackFaq(body)).data;
       qc.setQueryData<FeedbackFaq>(KEY, saved);
+      // Stay on the form, as saved: Gem ændringer sleeps until the next change.
+      setDraft((all) => settled(all, sent));
+      setSaving(false);
       onDone();
     } catch {
       setError(tm.saveFailed);
@@ -252,6 +274,7 @@ function Editor({ topics, dockSpace, onDone }: { topics: FeedbackFaqTopic[]; doc
         {draft.map((tp, i) => (
           <FormCard key={tp.key}>
             <View style={styles.numbered}>
+              <RowNumber n={`${i + 1}`} />
               <View style={styles.numberedBody}>
                 <View style={styles.field}>
                   <Label text={tm.topicName} />
@@ -273,12 +296,12 @@ function Editor({ topics, dockSpace, onDone }: { topics: FeedbackFaqTopic[]; doc
                   />
                 </View>
               </View>
-              <RowNumber n={`${i + 1}`} />
             </View>
             {tp.questions.map((q, j) => {
               const n = `${i + 1}.${j + 1}`;
               return (
                 <View key={q.key} style={[styles.numbered, styles.editQuestion, { borderTopColor: t.border }]}>
+                  <RowNumber n={n} />
                   <View style={styles.numberedBody}>
                     <View style={styles.field}>
                       <Label text={tm.question} />
@@ -310,7 +333,6 @@ function Editor({ topics, dockSpace, onDone }: { topics: FeedbackFaqTopic[]; doc
                       style={styles.start}
                     />
                   </View>
-                  <RowNumber n={n} />
                 </View>
               );
             })}
@@ -355,7 +377,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   start: { alignSelf: "flex-start" },
   footer: { paddingHorizontal: 16, paddingTop: 12, gap: 8, borderTopWidth: StyleSheet.hairlineWidth },
-  numbered: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  numberedBody: { flex: 1, minWidth: 0, gap: 12 },
+  numbered: { gap: 8 },
+  numberedBody: { gap: 12 },
   number: { fontSize: 24, lineHeight: 28, fontVariant: ["tabular-nums"] },
 });

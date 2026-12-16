@@ -9,6 +9,8 @@ import { LogoIdent } from "@/components/LogoIdent";
 import { SigningUpAs } from "@/components/SigningUpAs";
 import { Button } from "@/components/ui/Button";
 import { SignupPrivacyNote } from "@/components/SignupPrivacyNote";
+import { AdultCheckbox } from "@/components/AdultCheckbox";
+import adultMessages from "@/lib/i18n/messages/adultCheckbox";
 import { useDraft } from "@/lib/hooks/useDraft";
 import { useSignupDraft } from "@/lib/hooks/useSignupDraft";
 import { Input } from "@/components/ui/Input";
@@ -31,10 +33,11 @@ import { usePlatformMeta } from "@/lib/hooks/usePlatformMeta";
 import { useCompleteHeld, useMyVerification, useVerificationGate } from "@/lib/hooks/useVerification";
 import gate from "@/lib/i18n/messages/verificationGate";
 import { HeldGroupCreation } from "./HeldGroupCreation";
+import { PAGE_TITLE } from "@/components/ui/PageHeader";
 
 type Privacy = "secret_group" | "private_group" | "public_group";
 /** The fields that can be wrong, in the order the form shows them: the first one wrong gets the focus. */
-const FIELDS = ["firstName", "lastName", "email", "groupName"] as const;
+const FIELDS = ["firstName", "lastName", "email", "groupName", "adult"] as const;
 type Field = (typeof FIELDS)[number];
 
 /**
@@ -69,6 +72,7 @@ export function LaunchCreatePage() {
   const rule = usePlatformMeta().data?.verification;
   const verified = useVerificationGate().verification?.isVerified === true;
   const tg = useT(gate);
+  const ta = useT(adultMessages);
   // One key per body, kept until the server says it did not do the work: a
   // press after a lost answer or a gateway 5xx must not make a second group
   // (the server replays it). An edited body gets a new key.
@@ -91,6 +95,7 @@ export function LaunchCreatePage() {
     aboutDraft.forget();
   };
   const [privacy, setPrivacy] = useState<Privacy>("secret_group");
+  const [adult, setAdult] = useState(false);
   const levels: { value: Privacy; label: string; help: string }[] = [
     { value: "secret_group", label: t.secret, help: t.secretHelp },
     { value: "private_group", label: t.private, help: t.privateHelp },
@@ -175,6 +180,7 @@ export function LaunchCreatePage() {
       if (!lastName.trim()) found.lastName = t.lastNameMissing;
       if (!email.trim()) found.email = t.emailMissing;
       else if (!singleEmail(email)) found.email = t.emailInvalid;
+      if (!adult) found.adult = ta.missing;
     }
     if (!groupName.trim()) found.groupName = t.groupNameMissing;
     return found;
@@ -235,7 +241,9 @@ export function LaunchCreatePage() {
     }
     post(
       {
-        ...(anonymous ? { firstName: firstName.trim(), lastName: lastName.trim(), email: singleEmail(email)! } : {}),
+        ...(anonymous
+          ? { firstName: firstName.trim(), lastName: lastName.trim(), email: singleEmail(email)!, confirmedAdult: true as const }
+          : {}),
         groupName: groupName.trim(),
         groupDescription: about.trim() || null,
         privacyLevel: privacy,
@@ -327,7 +335,7 @@ export function LaunchCreatePage() {
               </svg>
             </div>
             {/* Focused when it comes, so a screen reader hears that the form is gone. */}
-            <h1 ref={focusOnArrival} tabIndex={-1} className="text-2xl font-bold tracking-tight text-foreground outline-none">
+            <h1 ref={focusOnArrival} tabIndex={-1} className={`${PAGE_TITLE} outline-none`}>
               {a.checkEmail}
             </h1>
             <p className="break-words text-foreground">{t.codeSentTo(<strong>{to}</strong>)}</p>
@@ -463,6 +471,8 @@ export function LaunchCreatePage() {
         </FormSection>
 
         <div className="flex flex-col gap-2.5 pt-1">
+          {/* Signed out the code makes the account: the 18+ box goes with it. */}
+          {anonymous && <AdultCheckbox id={id("adult")} checked={adult} onChange={setAdult} error={errors.adult} />}
           {failureLine}
           <Button type="submit" size="lg" disabled={checking || request.isPending || leaving} className="min-h-12 text-base font-semibold">
             {request.isPending || leaving ? t.submitting : t.submit}

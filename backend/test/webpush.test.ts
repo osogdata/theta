@@ -11,6 +11,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { config, resetConfig } from "../src/config.ts";
 import { resetNotificationsConfig } from "../src/modules/notifications/config.ts";
 import { sendWebPush } from "../src/modules/notifications/webpush.ts";
+import { guardedDispatcher } from "../src/modules/link-previews/fetch.ts";
+import { isWebPushEndpoint } from "../src/lib/webpush-endpoint.ts";
 
 /**
  * Web push, proved by DECRYPTING WHAT GOES ON THE WIRE.
@@ -38,6 +40,8 @@ interface CapturedRequest {
   method: string;
   headers: Record<string, string>;
   body: Buffer | null;
+  redirect: RequestInit["redirect"];
+  dispatcher: unknown;
 }
 
 let captured: CapturedRequest[] = [];
@@ -57,6 +61,8 @@ function stubFetch(): void {
       method: init?.method ?? "GET",
       headers,
       body: init?.body ? Buffer.from(init.body as Uint8Array) : null,
+      redirect: init?.redirect,
+      dispatcher: init?.dispatcher,
     });
     if (fetchThrows) throw fetchThrows;
     return new Response(null, { status: responseStatus });
@@ -412,6 +418,77 @@ describe("sendWebPush — the answer", () => {
       gone: false,
       error: "getaddrinfo ENOTFOUND updates.push.services.mozilla.com",
     });
+  });
+});
+
+/**
+ * The endpoint comes from the request body, and the backend POSTs to it on
+ * every notification: it is held to the push services browsers use, when it is
+ * stored and again here, where a row stored before the check still arrives.
+ */
+const PUSH_SERVICE_ENDPOINTS = [
+  "https://fcm.googleapis.com/fcm/send/dGVzdA:APA91bExample",
+  "https://jmt17.google.com/fcm/send/dGVzdA:APA91bExample",
+  "https://web.push.apple.com/QExampleToken",
+  "https://updates.push.services.mozilla.com/wpush/v2/abc123",
+  "https://wns2-db5p.notify.windows.com/w/?token=BQYAAAExample",
+];
+
+const REFUSED_ENDPOINTS = [
+  "http://fcm.googleapis.com/fcm/send/x", // not https
+  "https://fcm.googleapis.com:8443/fcm/send/x", // not the default port
+  "https://user:pw@fcm.googleapis.com/fcm/send/x", // credentials
+  "https://fcm.googleapis.com.example.org/fcm/send/x", // the name as a prefix
+  "https://evilpush.services.mozilla.com/x", // the suffix without its dot
+  "https://google.com/fcm/send/x", // a Google host that is not FCM
+  "https://169.254.169.254/latest/meta-data",
+  "http://10.0.0.1:9093/api/v2/alerts",
+  "https://localhost/x",
+  "https://[::1]/x",
+  "file:///etc/passwd",
+  "not a url",
+];
+
+describe("isWebPushEndpoint", () => {
+  it.each(PUSH_SERVICE_ENDPOINTS)("accepts %s", (endpoint) => {
+    expect(isWebPushEndpoint(endpoint)).toBe(true);
+  });
+
+  it.each(REFUSED_ENDPOINTS)("refuses %s", (endpoint) => {
+    expect(isWebPushEndpoint(endpoint)).toBe(false);
+  });
+});
+
+describe("sendWebPush — the endpoint", () => {
+  it.each(PUSH_SERVICE_ENDPOINTS)("sends to %s", async (endpoint) => {
+    const result = await sendWebPush({ ...makeSubscription(), endpoint }, "hej");
+    expect(result).toEqual({ status: 201, gone: false, error: undefined });
+    expect(onlyRequest().url).toBe(endpoint);
+  });
+
+  it.each(REFUSED_ENDPOINTS)("never opens a request to %s", async (endpoint) => {
+    const result = await sendWebPush({ ...makeSubscription(), endpoint }, "hej");
+    // An error, not `gone`: `jobs.ts` counts it and prunes the row once it has
+    // failed long enough, as it would any dead subscription.
+    expect(result).toEqual({
+      status: 0,
+      gone: false,
+      error: "endpoint is not a known web push service",
+    });
+    expect(captured).toHaveLength(0);
+  });
+
+  it("does not follow a redirect, and connects through the address guard", async () => {
+    await sendWebPush(makeSubscription(), "hej");
+    const request = onlyRequest();
+    expect(request.redirect).toBe("manual");
+    expect(request.dispatcher).toBe(guardedDispatcher);
+  });
+
+  it("reports a redirect as a failed push", async () => {
+    responseStatus = 307;
+    const result = await sendWebPush(makeSubscription(), "hej");
+    expect(result).toEqual({ status: 307, gone: false, error: "push service answered 307" });
   });
 });
 

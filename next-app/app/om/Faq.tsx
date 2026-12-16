@@ -110,7 +110,7 @@ export function Faq({
                   className={`flex w-full min-h-[52px] items-center gap-2.5 rounded-[10px] bg-muted px-3.5 py-3 text-left text-foreground high-contrast:border high-contrast:border-foreground ${BUTTON_EDGE}`}
                 >
                   {/* A long word ("samarbejdspartnere") breaks inside the band rather than widening the page. */}
-                  <span className="min-w-0 flex-1 break-words hyphens-auto font-display text-[19px] leading-tight tracking-[-0.02em]">
+                  <span className="min-w-0 flex-1 break-words hyphens-auto text-lg leading-tight font-semibold">
                     {t.name}
                   </span>
                   <span className="shrink-0 text-[13px] text-subtle-foreground">

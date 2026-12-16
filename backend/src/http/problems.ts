@@ -12,6 +12,7 @@ import {
 import { DmKeysUnavailableError } from "../crypto/dm/errors.ts";
 import { HeldBackError } from "../data/identity-verification.ts";
 import { t } from "../lib/i18n.ts";
+import organisationMessages from "../messages/organisations.ts";
 import problemMessages from "../messages/problems.ts";
 import { checkViolationConstraint } from "../lib/pg-errors.ts";
 import { entityId } from "../schemas/common.ts";
@@ -120,6 +121,15 @@ const CATALOGUE = {
   joinHeld: 403,
   /** OSO-1577: the same for a group asked for on the launch page: created once verified. */
   groupCreationHeld: 403,
+  /**
+   * OSO-2344 (drizzle/0217): the caller's only verification is an
+   * organisation's vouch, which counts in the groups a vouching organisation
+   * runs and nowhere else. Everywhere else the account is read-only, as an
+   * unverified one is; the way out is MitID. Answered by `defineRoute`'s
+   * scope gate (`vouched`), by the handlers that confine a write themselves,
+   * and for the database's `organisation_scope_only` backstop.
+   */
+  organisationScopeOnly: 403,
   userNotEligible: 403,
   invalidCredentials: 401,
   /**
@@ -134,6 +144,23 @@ const CATALOGUE = {
   signupCodeTooManyTries: 401,
   /** D6: cookie-authenticated mutation with no `X-Theta-Client` / bad Origin. */
   clientHeaderRequired: 403,
+  /**
+   * OSO-2223 (D4): the session belongs to an account with two-step and has
+   * not passed it. Every route but the two-step ones answers this
+   * (`src/auth/plugin.ts`); a client shows its two-step screen.
+   */
+  twoStepRequired: 403,
+  /**
+   * OSO-2223 (D6): the act needs a second factor within 15 minutes (step-up).
+   * The client asks for one (`POST /two-step/verify`), then sends the request
+   * again.
+   */
+  twoStepStepUpRequired: 403,
+  /**
+   * OSO-2223 (D13): an installed app too old for two-step tried to sign into
+   * an account that has it. No session was made; the message says to update.
+   */
+  appUpdateRequired: 403,
 
   // 404 / 409 / 410 / 412.
   notFound: 404,
@@ -316,16 +343,6 @@ export interface ProblemProvider {
   signupLabel: string | null;
 }
 
-/**
- * `cprAlreadyBound`'s offer (OSO-1606): the MitID verifies another account,
- * and the person who just proved it may move the verification here. See
- * src/modules/auth/mitid-takeover.ts.
- */
-export interface ProblemTakeover {
-  maskedEmail: string;
-  token: string;
-}
-
 /** One bad field. `path` is dotted and camelCase, e.g. `attachments.1.uploadId`. */
 export interface ProblemField {
   path: string;
@@ -344,7 +361,6 @@ export class Problem extends Error {
   readonly fields: ProblemField[] | undefined;
   readonly retryAfter: number | undefined;
   readonly provider: ProblemProvider | undefined;
-  readonly takeover: ProblemTakeover | undefined;
   /** `callInProgress` only (OSO-1655): the conversation's live call. */
   readonly callId: number | undefined;
   /** An expected refusal the operator already knows about: answered, but not logged or reported as a fault. */
@@ -358,7 +374,6 @@ export class Problem extends Error {
       fields?: ProblemField[];
       retryAfter?: number;
       provider?: ProblemProvider;
-      takeover?: ProblemTakeover;
       callId?: number;
       expected?: boolean;
       /** What went wrong underneath, for the log and Sentry only: never sent to the client. */
@@ -372,7 +387,6 @@ export class Problem extends Error {
     this.fields = options.fields;
     this.retryAfter = options.retryAfter;
     this.provider = options.provider;
-    this.takeover = options.takeover;
     this.callId = options.callId;
     this.expected = options.expected ?? false;
   }
@@ -427,16 +441,6 @@ export const ProblemBodySchema = z
         signupLabel: z.string().nullable(),
       })
       .meta({ id: "ErrorProvider" })
-      .optional(),
-    /**
-     * `cprAlreadyBound` from the MitID routes only (OSO-1606), and only when
-     * the verification may be moved: a masked address of the account that
-     * holds it, and the token `POST /me/identity-verification/takeover`
-     * redeems. ABSENT otherwise, as `provider` is.
-     */
-    takeover: z
-      .object({ maskedEmail: z.string(), token: z.string() })
-      .meta({ id: "ErrorTakeover" })
       .optional(),
     /**
      * `callInProgress` only (OSO-1655, experiment `calls`): the live call the
@@ -714,6 +718,11 @@ export function fromCheckViolation(constraint: string | null): Problem {
       });
     case "memberships_parent_required":
       return new Problem("parentMembershipRequired");
+    case "organisation_scope_only":
+      return new Problem("organisationScopeOnly");
+    case "organisation_scope_apart":
+      // Somebody ELSE in the conversation is vouched-only: not the caller's verification.
+      return new Problem("forbidden", { message: t(organisationMessages).vouchedApart });
     case "groups_parent_live":
       return new Problem("validationFailed", {
         fields: [{ path: "parentGroupId", code: "notFound", message: defaultMessage("notFound") }],
@@ -750,7 +759,6 @@ export function installProblemHandler(scope: FastifyInstance): void {
       fields: p.fields ?? null,
       retryAfter: p.retryAfter ?? null,
       ...(p.provider ? { provider: p.provider } : {}),
-      ...(p.takeover ? { takeover: p.takeover } : {}),
       ...(p.callId != null ? { callId: p.callId } : {}),
     },
     meta: { requestId: String(request.id) },

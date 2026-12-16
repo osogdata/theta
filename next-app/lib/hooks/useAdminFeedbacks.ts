@@ -291,7 +291,9 @@ interface SyncPage {
 async function syncLinearPage(cursor: string | null): Promise<SyncPage> {
   const envelope = unwrapV1<AdminFeedback[] | null>(
     await thetaApi.http.POST("/admin/feedbacks/sync-linear", {
-      params: { query: cursor ? { cursor } : {} },
+      // The largest page: the server reads Linear once per page (in batches
+      // of up to 100 issues), so bigger pages mean fewer Linear requests.
+      params: { query: cursor ? { cursor, limit: 100 } : { limit: 100 } },
     }),
   );
 

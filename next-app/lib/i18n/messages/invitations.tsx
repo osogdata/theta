@@ -55,6 +55,8 @@ export default defineMessages({
     alreadyMember: (group: string) => `Du er allerede medlem af ${group}`,
     nothingMore: "Du behøver ikke gøre mere.",
     goToGroup: "Gå til gruppen",
+    /** An open link to a public group (2026-12-12): look around before joining. */
+    visitGroupFirst: "Besøg gruppen først",
     joinGroup: (group: string) => `Bliv medlem af ${group}`,
     signedInAs: (name: ReactNode): ReactNode => <>Du er logget ind som {name}.</>,
     noAccess: "Du har ikke adgang til denne gruppe.",
@@ -65,14 +67,6 @@ export default defineMessages({
     invitedToTheta: (name: string) => `${name} har inviteret dig til Theta`,
     personalOgDescription: "Følg linket for at komme med på Theta.",
     recommends: (name: string) => `${name} anbefaler disse grupper`,
-    createAccountForTheta: "Opret en konto for at komme med. Du vælger selv, hvilke grupper du vil være med i.",
-    emailSentTheta: (email: ReactNode): ReactNode => (
-      <>
-        Vi har sendt en e-mail til {email}. Følg linket i den for at vælge en
-        adgangskode.
-      </>
-    ),
-    hadAccountTheta: "Havde du allerede en konto, står der i stedet, hvordan du logger ind.",
     alreadyOnTheta: "Du er allerede med på Theta.",
     goToFeed: "Gå til forsiden",
     getTheApp: "Hent appen",
@@ -134,6 +128,7 @@ export default defineMessages({
     alreadyMember: (group) => `You're already a member of ${group}`,
     nothingMore: "There's nothing more you need to do.",
     goToGroup: "Go to the group",
+    visitGroupFirst: "Visit the group first",
     joinGroup: (group) => `Join ${group}`,
     signedInAs: (name) => <>You&apos;re signed in as {name}.</>,
     noAccess: "You don't have access to this group.",
@@ -143,14 +138,6 @@ export default defineMessages({
     invitedToTheta: (name) => `${name} has invited you to Theta`,
     personalOgDescription: "Follow the link to join Theta.",
     recommends: (name) => `${name} recommends these groups`,
-    createAccountForTheta: "Create an account to join. You choose which groups you want to be in.",
-    emailSentTheta: (email) => (
-      <>
-        We&apos;ve sent an email to {email}. Follow the link in it to choose a
-        password.
-      </>
-    ),
-    hadAccountTheta: "If you already had an account, it tells you how to sign in instead.",
     alreadyOnTheta: "You're already on Theta.",
     goToFeed: "Go to the front page",
     getTheApp: "Get the app",
@@ -213,6 +200,7 @@ export default defineMessages({
     alreadyMember: (group) => `Uani ilaasortaareerputit: ${group}`,
     nothingMore: "Allatut iliortariaqanngilatit.",
     goToGroup: "Eqimattamukarit",
+    visitGroupFirst: "Siullermik eqimattamut takunniaagit",
     joinGroup: (group) => `${klCase(group, "-mut", "-imut")} ilaasortanngorit`,
     signedInAs: (name) => <>Isersimavutit: {name}.</>,
     noAccess: "Eqimattamut uunga isersinnaatitaanngilatit.",
@@ -222,14 +210,6 @@ export default defineMessages({
     invitedToTheta: (name) => `${klCase(name, "-p", "-ip")} Theta-mut qaaqquvaatit`,
     personalOgDescription: "Theta-mut ilanngunniarlutit linki tooruk.",
     recommends: (name) => `${klCase(name, "-p", "-ip")} eqimattat makku inassutigai`,
-    createAccountForTheta: "Ilanngunniarlutit kontomik pilersitsigit. Eqimattat sorliit ilaaffigerusunnerlugit nammineq toqqassavatit.",
-    emailSentTheta: (email) => (
-      <>
-        Uunga e-mail nassiupparput: {email}. Linkia toorlugu isissutissamik
-        toqqaagit.
-      </>
-    ),
-    hadAccountTheta: "Kontoqareersimaguit, taakkunani allassimavoq qanoq isissanersutit.",
     alreadyOnTheta: "Theta-mut ilaareerputit.",
     goToFeed: "Saqqaanukarit",
     getTheApp: "App aajuk",
@@ -249,5 +229,6 @@ export default defineMessages({
   klPending: [
     "invitingYou", "youAreInvitedTo", "invitedBy", "signInToTheta", "newToTheta",
     "acceptInvitation", "noThanks", "mitidRequiredTitle", "mitidRequiredBody",
+    "visitGroupFirst",
   ],
 });

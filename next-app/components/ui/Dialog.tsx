@@ -570,7 +570,7 @@ export function DialogDescription({
     <Tag
       id={descriptionId}
       // `Body/Small`, as the rest of a dialog's text.
-      className={cn("text-sm font-light text-foreground", className)}
+      className={cn("text-sm font-normal text-foreground", className)}
       {...props}
     />
   );

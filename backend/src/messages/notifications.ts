@@ -94,10 +94,14 @@ export default defineMessages({
     /** OSO-1595: to each reporter. Never the staff's note. */
     contentReportRemoved: (isComment: boolean, group: string | null) =>
       `Theta har fjernet ${isComment ? "den kommentar" : "det opslag"}, du anmeldte` + (group ? ` i ${group}` : ""),
-    contentReportDismissed: (isComment: boolean, group: string | null) =>
+    /** `advice`: where else to report it, when Theta wrote no reply. */
+    contentReportDismissed: (isComment: boolean, group: string | null, advice: boolean) =>
       `Theta har set på din anmeldelse af ${isComment ? "en kommentar" : "et opslag"}` +
       (group ? ` i ${group}` : "") +
-      " og fjerner det ikke. Bryder det gruppens regler, kan du anmelde det til gruppens admins",
+      " og fjerner det ikke" +
+      (advice ? ". Bryder det gruppens regler, kan du anmelde det til gruppens admins" : ""),
+    /** After either receipt: the staff's own words to the reporter. */
+    replyFromTheta: (reply: string) => `. Svar fra Theta: ${reply}`,
     /** The report form's own names for the six categories (OSO-1594). */
     illegalCategory: (category: string) =>
       ({
@@ -108,6 +112,9 @@ export default defineMessages({
         fraud: "Svindel",
         other: "Andet ulovligt",
       })[category] ?? category,
+    /** drizzle/0194: the seat the opt-in cleanup took. */
+    groupChatOptIn: (group: string | null) =>
+      `Chatten i ${group ?? "gruppen"} er nu frivillig. Deltag igen, når du vil`,
     /** Contracts §4: the app's own sentence, under its name. */
     appNotification: (app: string, text: string) => `${app}: ${text}`,
     membershipRequest: (actor: string, group: string | null) =>
@@ -206,11 +213,13 @@ export default defineMessages({
     dmPushOnlyYou: "Kun dig",
     dmPushUnknown: "Ukendt",
     dmPushNoText: "Sendte en besked",
-    dmPushReaction: (emoji: string, quote: string | null) =>
-      quote ? `Reagerede med ${emoji} på «${quote}»` : `Reagerede med ${emoji} på din besked`,
+    /**
+     * A reaction whose message cannot be quoted (an old row, no key). With a
+     * quote the line is "❤️ → Vi ses…", in every language (`dm-push.ts`).
+     */
+    dmPushReaction: (emoji: string) => `Reagerede med ${emoji} på din besked`,
     /** A group chat's reaction, headed by the chat alone (OSO-1177): who reacted goes in the line. */
-    dmPushReactionBy: (actor: string, emoji: string, quote: string | null) =>
-      quote ? `${actor} reagerede med ${emoji} på «${quote}»` : `${actor} reagerede med ${emoji} på din besked`,
+    dmPushReactionBy: (actor: string, emoji: string) => `${actor} reagerede med ${emoji} på din besked`,
     dmPushAdded: (actor: string) => `${actor} tilføjede dig til samtalen`,
     /** The same, under a face that already names them (the push's `comm.text`). */
     dmPushAddedYou: "Tilføjede dig til samtalen",
@@ -290,10 +299,12 @@ export default defineMessages({
       (note ? `. Note from Theta: ${note}` : ""),
     contentReportRemoved: (isComment, group) =>
       `Theta has removed the ${isComment ? "comment" : "post"} you reported` + (group ? ` in ${group}` : ""),
-    contentReportDismissed: (isComment, group) =>
+    contentReportDismissed: (isComment, group, advice) =>
       `Theta has looked at your report of ${isComment ? "a comment" : "a post"}` +
       (group ? ` in ${group}` : "") +
-      " and is not removing it. If it breaks the group's rules, you can report it to the group's admins",
+      " and is not removing it" +
+      (advice ? ". If it breaks the group's rules, you can report it to the group's admins" : ""),
+    replyFromTheta: (reply) => `. Reply from Theta: ${reply}`,
     illegalCategory: (category) =>
       ({
         threats: "Threats or violence",
@@ -303,6 +314,8 @@ export default defineMessages({
         fraud: "Fraud",
         other: "Other illegal content",
       })[category] ?? category,
+    groupChatOptIn: (group) =>
+      `The chat in ${group ?? "the group"} is now optional. Join again whenever you like`,
     appNotification: (app, text) => `${app}: ${text}`,
     membershipRequest: (actor, group) =>
       group ? `${actor} is asking to join ${group}` : `${actor} is asking to join the group`,
@@ -371,10 +384,8 @@ export default defineMessages({
     dmPushOnlyYou: "Only you",
     dmPushUnknown: "Unknown",
     dmPushNoText: "Sent a message",
-    dmPushReaction: (emoji, quote) =>
-      quote ? `Reacted ${emoji} to “${quote}”` : `Reacted ${emoji} to your message`,
-    dmPushReactionBy: (actor, emoji, quote) =>
-      quote ? `${actor} reacted ${emoji} to “${quote}”` : `${actor} reacted ${emoji} to your message`,
+    dmPushReaction: (emoji) => `Reacted ${emoji} to your message`,
+    dmPushReactionBy: (actor, emoji) => `${actor} reacted ${emoji} to your message`,
     dmPushAdded: (actor) => `${actor} added you to the conversation`,
     dmPushAddedYou: "Added you to the conversation",
     dmPushRequest: "Wants to message you",
@@ -447,11 +458,12 @@ export default defineMessages({
       (note ? `. Theta-p oqaaseqaataa: ${note}` : ""),
     contentReportRemoved: (isComment, group) =>
       `Theta-p ${isComment ? "oqaaseqaat" : "allagarsiussaq"} ` + (group ? `${klIn(group)} ` : "") + "nalunaarutigisat peerpaa",
-    contentReportDismissed: (isComment, group) =>
+    contentReportDismissed: (isComment, group, advice) =>
       `Theta-p ${isComment ? "oqaaseqaammik" : "allagarsiussamik"} ` +
       (group ? `${klIn(group)} ` : "") +
-      `nalunaarutiginninnerit misissorpaa, ${isComment ? "oqaaseqaalli" : "allagarsiussarli"} peerneqassanngilaq. ` +
-      "Eqimattap malittarisassaanik unioqqutitsippat eqimattap aqutsisuinut nalunaarutigisinnaavat",
+      `nalunaarutiginninnerit misissorpaa, ${isComment ? "oqaaseqaalli" : "allagarsiussarli"} peerneqassanngilaq` +
+      (advice ? ". Eqimattap malittarisassaanik unioqqutitsippat eqimattap aqutsisuinut nalunaarutigisinnaavat" : ""),
+    replyFromTheta: (reply) => `. Theta-p akissutaa: ${reply}`,
     // The web's reviewed illegalReport.category.
     illegalCategory: (category) =>
       ({
@@ -462,6 +474,9 @@ export default defineMessages({
         fraud: "Peqquserlunneq",
         other: "Inerteqqutaasut allat",
       })[category] ?? category,
+    // drizzle/0194: unreviewed draft, shown in Danish (klPending) until a speaker has read it.
+    groupChatOptIn: (group) =>
+      `${group ? klIn(group) : "Eqimattami"} oqaloqatigiiffik piumassuseqarfiulerpoq. Kissaatigigukku ilanngutiqqigit`,
     appNotification: (app, text) => `${app}: ${text}`,
     membershipRequest: (actor, group) =>
       group
@@ -567,14 +582,8 @@ export default defineMessages({
     dmPushOnlyYou: "Illit kisivit",
     dmPushUnknown: "Ilisimaneqanngitsoq",
     dmPushNoText: "Oqariartuummik nassiussivoq",
-    dmPushReaction: (emoji, quote) =>
-      quote
-        ? `${klTitle(quote, "-mi", "-imi")} ${emoji}-mik atuilluni qisuariarpoq`
-        : `Oqariartuutit ${emoji} atorlugu qisuariarfigaa`,
-    dmPushReactionBy: (actor, emoji, quote) =>
-      quote
-        ? `${klTitle(quote, "-mi", "-imi")} ${emoji} atorlugu ${actor} qisuariarpoq`
-        : `${actor} oqariartuutinnut ${emoji} atorlugu qisuariarpoq`,
+    dmPushReaction: (emoji) => `Oqariartuutit ${emoji} atorlugu qisuariarfigaa`,
+    dmPushReactionBy: (actor, emoji) => `${actor} oqariartuutinnut ${emoji} atorlugu qisuariarpoq`,
     dmPushAdded: (actor) => `${actor} ilinnik oqaloqatigiinnermut ilanngussivoq`,
     dmPushAddedYou: "Oqaloqatigiinnermut ilannguppaatit.",
     dmPushRequest: "Allaffigerusuppaatit",
@@ -646,5 +655,6 @@ export default defineMessages({
     "eventPost", "eventSeriesCreated", "seriesWhen",
     "postShared",
     "contentRemovedByTheta", "contentReportDismissed", "contentReportRemoved", "groupContentRemovedByTheta", "illegalCategory",
+    "groupChatOptIn", "replyFromTheta",
   ],
 });

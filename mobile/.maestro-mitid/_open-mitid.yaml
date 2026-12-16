@@ -1,0 +1,27 @@
+appId: dk.theta.app
+---
+# A fresh app on the verification screen; first MitID tap opens the website's /om in a tab.
+- launchApp:
+    clearState: true
+# Android drops a link sent while the app is still starting: wait for its first screen.
+- extendedWaitUntil:
+    visible: "Beskeder"
+    timeout: 30000
+- runFlow: _to-verification.yaml
+- tapOn: ".*Verificér med MitID.*"
+# Chrome's first run on a new emulator, if it shows.
+- runFlow:
+    when:
+      visible: "(Accept & continue|Use without an account|No thanks|Continue)"
+    commands:
+      - tapOn:
+          text: "(Accept & continue|Use without an account)"
+          optional: true
+      - tapOn:
+          text: "No thanks"
+          optional: true
+- extendedWaitUntil:
+    visible: ".*app.theta.dk.*"
+    timeout: 20000
+    optional: true
+- takeScreenshot: tab-first-attempt

@@ -95,6 +95,7 @@ async function fillAndSend() {
   fireEvent.change(screen.getByLabelText("Efternavn(e)"), { target: { value: "Lund" } });
   fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "ada@example.dk" } });
   fireEvent.change(screen.getByLabelText(/Adgangskode/, { selector: "input" }), { target: { value: "en-lang-kode-1" } });
+  fireEvent.click(screen.getByLabelText("Jeg er fyldt 18 år"));
   fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
   await screen.findByRole("heading", { name: "Tjek din mail" });
 }
@@ -106,6 +107,7 @@ async function fillAndSendAndUnmount() {
   fireEvent.change(screen.getByLabelText("Efternavn(e)"), { target: { value: "Lund" } });
   fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "ada@example.dk" } });
   fireEvent.change(screen.getByLabelText(/Adgangskode/, { selector: "input" }), { target: { value: "en-lang-kode-1" } });
+  fireEvent.click(screen.getByLabelText("Jeg er fyldt 18 år"));
   fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
   await screen.findByRole("heading", { name: "Tjek din mail" });
   return rendered;
@@ -122,7 +124,7 @@ describe("open sign-up", () => {
 
   it("sends the form and asks for the code from the mail", async () => {
     await fillAndSend();
-    expect(sent).toEqual([{ firstName: "Ada", lastName: "Lund", email: "ada@example.dk", password: "en-lang-kode-1" }]);
+    expect(sent).toEqual([{ firstName: "Ada", lastName: "Lund", email: "ada@example.dk", password: "en-lang-kode-1", confirmedAdult: true }]);
     expect(screen.getByText("ada@example.dk")).toBeInTheDocument();
     expect(screen.getByLabelText("Indtast kode")).toHaveAttribute("autocomplete", "one-time-code");
   });
@@ -247,7 +249,7 @@ describe("open sign-up", () => {
     fireEvent.change(field, { target: { value: "en-lang-kode-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
     await screen.findByRole("heading", { name: "Tjek din mail" });
-    expect(sent[1]).toMatchObject({ request: "noegle-1" });
+    expect(sent[1]).toMatchObject({ request: "noegle-1", confirmedAdult: true });
   });
 
   it("forgets the code step when going back to the form, and keeps it again going forward", async () => {
@@ -346,6 +348,7 @@ describe("open sign-up in a translated page (THETA-APP-3J)", () => {
     fireEvent.change(screen.getByLabelText("Efternavn(e)"), { target: { value: "Lund" } });
     fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "ada@example.dk" } });
     fireEvent.change(screen.getByLabelText(/Adgangskode/, { selector: "input" }), { target: { value: "en-lang-kode-1" } });
+    fireEvent.click(screen.getByLabelText("Jeg er fyldt 18 år"));
     fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
     await screen.findByRole("heading", { name: "Tjek din mail" });
 
@@ -456,5 +459,32 @@ describe("open sign-up from a group conversation's link", () => {
     renderPage();
     const back = (await screen.findAllByRole("link")).find((l) => l.getAttribute("href") === "/invitationer/samtale/t0ken");
     expect(back).toBeTruthy();
+  });
+});
+
+/**
+ * FROM A FRIEND'S PERSONAL LINK ("Inviter en ven", 2026-12-04): "Opret konto"
+ * on `/invitationer/personlig/{token}` is this sign-up with `?personlig=`. The
+ * link goes along with the code, so the new account records who invited it,
+ * and the reader lands back on the link, where its groups are.
+ */
+describe("open sign-up from a personal invitation link", () => {
+  it("sends the link with the code, and lands back on it", async () => {
+    query.value = "personlig=t0ken";
+    await fillAndSend();
+    fireEvent.change(screen.getByLabelText("Indtast kode"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
+
+    await waitFor(() => expect(routerReplace).toHaveBeenCalledWith("/invitationer/personlig/t0ken"));
+    expect(redeemed).toEqual([expect.objectContaining({ code: "123456", personalLink: "t0ken" })]);
+  });
+
+  it("sends no link from an ordinary sign-up", async () => {
+    await fillAndSend();
+    fireEvent.change(screen.getByLabelText("Indtast kode"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fortsæt" }));
+
+    await waitFor(() => expect(routerReplace).toHaveBeenCalledWith("/feed"));
+    expect(redeemed[0]).not.toHaveProperty("personalLink");
   });
 });

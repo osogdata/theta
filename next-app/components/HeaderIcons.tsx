@@ -78,11 +78,12 @@ export function ShareIcon({ strokeWidth = 2 }: { strokeWidth?: number }) {
  * already meant Redigér and Ny besked. Native draws the same paths
  * (`FeedbackIcon`, mobile/src/ui/icons.tsx).
  */
-/** Greatest hits (`/om/greatest-feedback`): Lucide's crown, in the bulb's menu and on the page. */
-export const CROWN_GLYPH = (
+/** Ofte stillede spørgsmål (`/om/greatest-feedback`): Lucide's circle-help, in the bulb's menu and on the page. */
+export const FAQ_GLYPH = (
   <>
-    <path d="M11.56 3.27a.5.5 0 0 1 .88 0l2.95 5.6a1 1 0 0 0 1.52.3l4.27-3.67a.5.5 0 0 1 .8.52l-2.83 10.25a1 1 0 0 1-.96.73H5.81a1 1 0 0 1-.96-.73L2.02 6.02a.5.5 0 0 1 .8-.52l4.27 3.67a1 1 0 0 0 1.52-.3z" />
-    <path d="M5 21h14" />
+    <circle cx="12" cy="12" r="10" />
+    <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+    <path d="M12 17h.01" />
   </>
 );
 
@@ -131,6 +132,13 @@ export const INVITE_PATHS = (
 
 /** The shield: Admin, in the avatar menu and on your own profile on a phone (OSO-1014). */
 export const ADMIN_PATH = <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />;
+
+/** Gemte opslag: a bookmark, in the account menu and on your own profile. */
+export const BOOKMARK_PATH = <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />;
+
+export function BookmarkIcon({ size = 20 }: { size?: number }) {
+  return <svg {...SVG} width={size} height={size}>{BOOKMARK_PATH}</svg>;
+}
 
 export function AdminIcon({ size = 20 }: { size?: number }) {
   return <svg {...SVG} width={size} height={size}>{ADMIN_PATH}</svg>;

@@ -720,6 +720,35 @@ describe("PATCH /api/v1/posts/{id}", () => {
   });
 });
 
+/**
+ * OSO-2331: a body is parsed and rendered when it is written, so its length is
+ * capped where it is written, on every route that writes one.
+ */
+describe("the body length cap", () => {
+  it("refuses a post, an edit and a comment over 100,000 characters, by name", async () => {
+    const long = "a".repeat(100_001);
+    const id = await seedPost(author.id);
+    for (const res of [
+      await app.inject({
+        method: "POST",
+        url: `/api/v1/groups/${publicG.slug}/posts`,
+        headers: { cookie: cookies[author.id]!, ...CLIENT, "idempotency-key": uniq("lang") },
+        payload: { bodyMarkdown: long },
+      }),
+      await send("PATCH", `/api/v1/posts/${id}`, author, { bodyMarkdown: long }),
+      await send("POST", `/api/v1/posts/${postId}/comments`, member, { bodyMarkdown: long }),
+    ]) {
+      expect(res.statusCode).toBe(422);
+      expect(res.json().error.fields[0]).toMatchObject({
+        path: "bodyMarkdown",
+        message: "Teksten kan højst være 100.000 tegn.",
+      });
+    }
+    const atCap = await send("PATCH", `/api/v1/posts/${id}`, author, { bodyMarkdown: "a".repeat(100_000) });
+    expect(atCap.statusCode).toBe(200);
+  });
+});
+
 describe("DELETE /api/v1/posts/{id}", () => {
   it("answers 204 with no body and makes the post a 404 afterwards", async () => {
     const id = await seedPost(author.id);

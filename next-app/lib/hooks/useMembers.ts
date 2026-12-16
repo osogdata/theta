@@ -11,6 +11,7 @@ import { ThetaError, type components, type Page } from "@theta/api-client";
 import { thetaApi, dataOf, pageOf } from "@/lib/api/theta";
 import { invalidateGroupDocuments } from "@/lib/hooks/useGroupPage";
 import { retryUnlessRefused } from "./queryRetry";
+import { MY_GROUPS_KEY } from "./myGroupsKey";
 import { isJoinHeld, myVerificationKey } from "./useVerification";
 
 /**
@@ -390,6 +391,28 @@ export function useMemberActions(ref: string) {
   });
 
   return { approve, approveAll, reject, ban, expel, liftSuspension, changeRole };
+}
+
+/**
+ * "Skal gruppen med i dit feed?" (the bell, drizzle/0205). Settles only once
+ * the group document and the home feed are read again, so the switch the
+ * caller holds until then never flicks back to the old answer.
+ */
+export function useSetHiddenFromFeed(ref: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (hiddenFromFeed: boolean) =>
+      thetaApi.http
+        .PATCH("/groups/{ref}/membership", { params: { path: { ref } }, body: { hiddenFromFeed } })
+        .then(dataOf<Membership>),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["v1", "group"] }),
+        queryClient.invalidateQueries({ queryKey: ["v1", "home-feed"] }),
+        // The lists carry it too, and seed a group page's first paint.
+        queryClient.invalidateQueries({ queryKey: MY_GROUPS_KEY }),
+      ]),
+  });
 }
 
 /**

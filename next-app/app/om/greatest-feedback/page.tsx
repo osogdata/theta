@@ -3,7 +3,7 @@ import m from "@/lib/i18n/messages/feedbackFaq";
 import { FeedbackFaqPage } from "./FeedbackFaqPage";
 
 /**
- * GREATEST HITS: the feedback members write most often, answered, in the
+ * OFTE STILLEDE SPØRGSMÅL: the feedback members write most often, answered, in the
  * shape of Om Theta's questions. The header's bulb offers it beside Giv
  * feedback. Danish metadata for crawlers, as /om; the tab title follows the
  * reader's language (`FeedbackFaqPage`).

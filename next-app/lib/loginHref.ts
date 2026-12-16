@@ -20,9 +20,13 @@ export function loginHref(redirectTo: string): string {
  * "Opret konto" from a page. On a group invitation the sign-up is the
  * invitation's: its own (`?invite=`, the address filled in) or, from an open
  * link, one that joins the link's group (`?link=`) or group conversation
- * (`?samtale=`, OSO-1713). Anywhere else, the ordinary open sign-up.
+ * (`?samtale=`, OSO-1713). On a member's personal link it is the open
+ * sign-up with the link along (`?personlig=`), which records who invited and
+ * tells them. Anywhere else, the ordinary open sign-up.
  */
 export function signUpHref(pathname: string): string {
+  const personal = /^\/invitationer\/personlig\/([^/]+)\/?$/.exec(pathname);
+  if (personal) return `/login/opret-konto?personlig=${personal[1]}`;
   const link = /^\/invitationer\/link\/([^/]+)\/?$/.exec(pathname);
   if (link) return `/login/opret-konto?link=${link[1]}`;
   const chat = /^\/invitationer\/samtale\/([^/]+)\/?$/.exec(pathname);

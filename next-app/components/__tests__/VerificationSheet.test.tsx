@@ -188,10 +188,18 @@ describe("VerificationSheetHost", () => {
     wrap(<VerificationSheetHost />);
     act(() => openVerificationSheet());
     const dialog = await screen.findByRole("dialog", { name: "Bekræft, at du er dig" });
-    expect(dialog).toHaveTextContent("Du kan stadig læse med.");
-    expect(screen.getByRole("link", { name: /Verificér/ })).toHaveAttribute(
+    expect(dialog).toHaveTextContent("Dit navn fra MitID bruger vi kun, hvis du selv vælger det.");
+    expect(screen.getByRole("link", { name: "MitID Verificér med navn" })).toHaveAttribute(
       "href",
-      `/verificer?return=${encodeURIComponent("/grupper/haven")}`,
+      `/verificer?return=${encodeURIComponent("/grupper/haven")}&navn=ja`,
+    );
+    // Each choice is described by what it does; the one button follows the choice.
+    const without = screen.getByRole("radio", { name: "Bekræftet uden navn" });
+    expect(without).toHaveAccessibleDescription(/Vi bruger ikke dit navn fra MitID/);
+    fireEvent.click(without);
+    expect(screen.getByRole("link", { name: "MitID Bekræft uden navn" })).toHaveAttribute(
+      "href",
+      `/verificer?return=${encodeURIComponent("/grupper/haven")}&navn=nej`,
     );
   });
 
@@ -200,6 +208,14 @@ describe("VerificationSheetHost", () => {
     wrap(<VerificationSheetHost />);
     act(() => openVerificationSheet("held"));
     expect(await screen.findByRole("dialog", { name: "Dit ønske om at blive medlem er gemt" })).toBeInTheDocument();
+  });
+
+  it("says why, and that MitID is the way on, when an organisation's vouch does not reach here", async () => {
+    GET.mockResolvedValue(status());
+    wrap(<VerificationSheetHost />);
+    act(() => openVerificationSheet("scope"));
+    expect(await screen.findByRole("dialog", { name: "Her skal du bruge MitID" })).toBeInTheDocument();
+    expect(screen.getByText(/i de grupper, den driver\. Her skal du verificere dig med MitID\./)).toBeInTheDocument();
   });
 
   it("closes on Luk", async () => {

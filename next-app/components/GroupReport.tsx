@@ -6,6 +6,7 @@ import { Button } from "./ui/Button";
 import { Dialog, DialogBody, DialogHeader, DialogTitle } from "./ui/Dialog";
 import { Textarea } from "./ui/Textarea";
 import { GROUP_REPORT_REASONS, reportGroup, type GroupReportReason } from "@/lib/api/groupReports";
+import { errorText } from "@/lib/errors";
 import { usePageOrDialog } from "@/lib/hooks/usePageOrDialog";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/groupReport";
@@ -29,6 +30,7 @@ export function GroupReportForm({ groupId, onDone }: { groupId: number; onDone: 
   const [reason, setReason] = useState<GroupReportReason | null>(null);
   const [text, setText] = useState("");
   const [state, setState] = useState<"form" | "sending" | "sent" | "already" | "failed">("form");
+  const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {
     if (!reason) return;
@@ -37,7 +39,13 @@ export function GroupReportForm({ groupId, onDone }: { groupId: number; onDone: 
       await reportGroup(groupId, { reason, text: text.trim() || null });
       setState("sent");
     } catch (e) {
-      setState(isThetaError(e, "conflict") ? "already" : "failed");
+      if (isThetaError(e, "conflict")) {
+        setState("already");
+      } else {
+        // The server's own words where it has them: the daily cap (OSO-2216).
+        setError(errorText(e, t.failed));
+        setState("failed");
+      }
     }
   };
 
@@ -89,7 +97,7 @@ export function GroupReportForm({ groupId, onDone }: { groupId: number; onDone: 
       </div>
       {state === "failed" && (
         <p role="alert" className="text-sm text-destructive">
-          {t.failed}
+          {error}
         </p>
       )}
       <div className="flex justify-end">

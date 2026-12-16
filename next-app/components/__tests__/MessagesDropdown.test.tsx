@@ -40,6 +40,7 @@ vi.mock("@/lib/hooks/useConversation", () => ({
   useMarkConversationUnread: () => ({ mutate: markUnread }),
   useMuteConversation: () => ({ mutate: vi.fn() }),
   useLeaveConversation: () => ({ mutate: leave, isPending: false }),
+  useLeaveGroupChat: () => ({ leave: () => Promise.resolve(true), isPending: false }),
 }));
 vi.mock("next/link", () => ({
   default: ({ children, href, ...rest }: { children: React.ReactNode; href: string }) => (

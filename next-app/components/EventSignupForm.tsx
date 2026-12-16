@@ -8,6 +8,7 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
 import { useEventSignup } from "@/lib/hooks/useEvents";
 import { SignupPrivacyNote } from "@/components/SignupPrivacyNote";
+import { AdultCheckbox } from "@/components/AdultCheckbox";
 import { useSignupDraft } from "@/lib/hooks/useSignupDraft";
 import { useT } from "@/lib/i18n/client";
 import auth from "@/lib/i18n/messages/auth";
@@ -76,6 +77,7 @@ export function EventSignupForm({
   const [sent, setSent] = useState(false);
   const [resent, setResent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [adult, setAdult] = useState(false);
 
   function send(again: boolean) {
     setError(null);
@@ -86,6 +88,7 @@ export function EventSignupForm({
         lastName: lastName.trim(),
         email: email.trim(),
         joinGroup: signupGroup != null && joinGroup,
+        ...(adult ? { confirmedAdult: true as const } : {}),
       },
       {
         onSuccess: () => {
@@ -199,6 +202,8 @@ export function EventSignupForm({
             }
           />
         )}
+        {/* Signed out, the sign-up may make an account. */}
+        {!account && <AdultCheckbox checked={adult} onChange={setAdult} />}
         {errorLine}
         <Button type="submit" disabled={signup.isPending} size={wide ? "lg" : "md"}>
           {signup.isPending ? a.sending : t.submit}

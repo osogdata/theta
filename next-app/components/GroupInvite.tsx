@@ -32,8 +32,9 @@ import tree from "@/lib/i18n/messages/cSubGroupTree";
 const QrDialog = dynamic(() => import("@/components/QrDialog").then((mod) => mod.QrDialog), { ssr: false });
 
 /**
- * INVITING TO A GROUP (2026-12-03) — the two ways in, shared by the group
- * page's "Inviter" dialog and Administration › Invitationer.
+ * INVITING TO A GROUP (2026-12-03) — the two ways in, on Administration ›
+ * Invitationer. The open link is also Del gruppen's "Inviter til gruppen"
+ * dialog (2026-12-12), which replaced the card's Inviter button.
  *
  * Who may use them is `group.can.invite`: every member of a public group, and
  * in a private or hidden one whoever the group's "Hvem kan invitere" names
@@ -54,7 +55,7 @@ const SURFACE: Record<InviteSurface, string> = {
 };
 
 const SECTION_TITLE = "text-base font-semibold text-foreground";
-const SECTION_HELP = "text-sm font-light text-subtle-foreground";
+const SECTION_HELP = "text-sm font-normal text-subtle-foreground";
 
 /**
  * ÅBENT INVITATIONSLINK. "Opret link" makes the group's link AND copies it in
@@ -272,7 +273,7 @@ export function InvitePerson({
             onSelect: (email) => send({ email }),
           }}
         />
-        <p className="text-xs font-light text-subtle-foreground">{t.inviteHelp}</p>
+        <p className="text-xs font-normal text-subtle-foreground">{t.inviteHelp}</p>
         {/* The answer eases in, so the dialog grows instead of jumping; read
             out as it changes. While the next invitation is on its way the
             last answer is dimmed, so it does not read as this one's. */}
@@ -322,21 +323,20 @@ function EaseHeight({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * "INVITER TIL GRUPPEN" — what the group page's Inviter button opens, for
- * everybody it is drawn for (`can.invite`), admins included. The admin page
- * keeps the list of invitations sent and the link's deletion.
+ * "INVITER TIL GRUPPEN" — Del gruppen's row for everybody the group lets
+ * invite (`can.invite`), admins included (2026-12-12): the open link alone.
+ * Inviting a person, the list of invitations sent and the link's deletion
+ * are the admin page's.
  */
 export function GroupInviteDialog({ group, onClose }: { group: Group; onClose: () => void }) {
   const t = useT(m);
   return (
-    // The widest dialog size (Figma, 2026-12-03).
-    <Dialog open onClose={onClose} className="max-w-3xl">
+    <Dialog open onClose={onClose}>
       <DialogHeader onClose={onClose}>
         <DialogTitle>{t.inviteToGroup}</DialogTitle>
       </DialogHeader>
-      <DialogBody className="flex flex-col gap-2">
+      <DialogBody>
         <OpenInviteLink group={group} surface="inset" />
-        <InvitePerson group={group} surface="inset" />
       </DialogBody>
     </Dialog>
   );

@@ -95,25 +95,25 @@ eq(flat(typeset({ fontSize: 20 }, { scale: 0.9, bold: false })).fontSize, 18);
 // --- Text: weight --------------------------------------------------------------------------
 const face = (style, look) => flat(typeset(style, look)).fontFamily;
 const bold = { scale: 1, bold: true };
-// Off: the body is Light, 700 is SemiBold (OSO-969).
-eq(face({}, normal), "Inter-Light");
+// Off: the body is Regular (Light until 2026-12-08), 700 is SemiBold (OSO-969).
+eq(face({}, normal), "Inter-Regular");
 eq(face({ fontWeight: "500" }, normal), "Inter-Medium");
 eq(face({ fontWeight: "700" }, normal), "Inter-SemiBold");
 // On: one step heavier, 600 and up Inter-Bold.
-eq(face({}, bold), "Inter-Regular");
+eq(face({}, bold), "Inter-Medium");
 eq(face({ fontWeight: "200" }, bold), "Inter-Light");
 eq(face({ fontWeight: "400" }, bold), "Inter-Medium");
 eq(face({ fontWeight: "500" }, bold), "Inter-SemiBold");
 eq(face({ fontWeight: "600" }, bold), "Inter-Bold");
 eq(face({ fontWeight: "700" }, bold), "Inter-Bold");
-// Høj kontrast (OSO-1300): the body is Regular, as the web's `.high-contrast body`;
-// a named weight keeps its file, and with Ekstra tydelig tekst too the body stays Regular.
+// Høj kontrast (OSO-1300): the body is Medium, as the web's `.high-contrast body`;
+// a named weight keeps its file, and with Ekstra tydelig tekst too the body stays Medium.
 const contrastLook = { scale: 1, bold: false, contrast: true };
-eq(face({}, contrastLook), "Inter-Regular");
-eq(face({ fontStyle: "italic" }, contrastLook), "Inter-Italic");
+eq(face({}, contrastLook), "Inter-Medium");
+eq(face({ fontStyle: "italic" }, contrastLook), "Inter-MediumItalic");
 eq(face({ fontWeight: "600" }, contrastLook), "Inter-SemiBold");
 eq(face({ fontWeight: "300" }, contrastLook), "Inter-Light");
-eq(face({}, { scale: 1, bold: true, contrast: true }), "Inter-Regular");
+eq(face({}, { scale: 1, bold: true, contrast: true }), "Inter-Medium");
 // iOS reads a font's weight off the last word of its name (React Native's
 // RCTGetFontWeight), so a second embedded Inter file ending in "light" ties
 // with Inter-Light and may win: the iPhone's body text then draws thinner
@@ -130,9 +130,9 @@ for (const look of [normal, bold]) {
   }
 }
 eq(face({ fontWeight: "600", fontStyle: "italic" }, bold), "Inter-BoldItalic");
-// Each body has its own italic (OSO-1235's files): Light, and Regular when bolder.
-eq(face({ fontStyle: "italic" }, normal), "Inter-LightItalic");
-eq(face({ fontStyle: "italic" }, bold), "Inter-Italic");
+// Each body has its own italic (OSO-1235's files): Regular, and Medium when bolder.
+eq(face({ fontStyle: "italic" }, normal), "Inter-Italic");
+eq(face({ fontStyle: "italic" }, bold), "Inter-MediumItalic");
 // An explicit face keeps its face, and its size follows.
 eq(flat(typeset({ fontFamily: "Menlo", fontSize: 10 }, larger)), { fontFamily: "Menlo", fontSize: 13 });
 

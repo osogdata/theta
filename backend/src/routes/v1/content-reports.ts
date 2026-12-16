@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { ContentReportRow } from "../../data/content-reports.ts";
 import type { DataContext } from "../../data/context.ts";
-import { contentRepo, contentReportsRepo, usersRepo } from "../../data/index.ts";
+import { contentRepo, contentReportsRepo, LockScope, lockActor, usersRepo } from "../../data/index.ts";
 import {
   cursorFingerprint,
   decodeCursor,
@@ -14,8 +14,8 @@ import { AUTHENTICATED, defineRoute, STAFF } from "../../http/define-route.ts";
 import { ok, okPage } from "../../http/envelope.ts";
 import { once, requestFingerprint, requireIdempotencyKey } from "../../http/idempotency.ts";
 import { Problem } from "../../http/problems.ts";
-import { requireSiteAdmin } from "../../http/site-admin.ts";
 import { t } from "../../lib/i18n.ts";
+import { ownImagesHtml } from "../../lib/own-images.ts";
 import conversationMessages from "../../messages/conversations.ts";
 import postMessages from "../../messages/posts.ts";
 import { viewerForPost } from "../../modules/content/postViewer.ts";
@@ -27,6 +27,7 @@ import {
   AdminReportedContentSchema,
   ContentReportReceiptSchema,
   CreateContentReportBodySchema,
+  StaffDismissalBodySchema,
   StaffVerdictBodySchema,
   ReportedContentStateSchema,
   type AdminContentReport,
@@ -49,7 +50,7 @@ import {
  * categories, and the group's admins and moderators are told nothing. It is
  * stored in a table of its own (`content_reports`, drizzle/0155) that no
  * group queue, count or notification reads, and RLS admits only the reporter
- * and a site admin.
+ * and Theta's staff (`STAFF`: site admins and site moderators, drizzle/0218).
  *
  * The staff half here is read-only, the minimum for a report not to vanish:
  * the list on `/admin/reports`. Viewing the content, removing it, dismissing
@@ -132,6 +133,8 @@ export async function contentReportRoutes(app: FastifyInstance): Promise<void> {
           const duplicate = () => new Problem("conflict", { message: t(postMessages).alreadyReported });
           if (await contentReportsRepo.reportExists(ctx, postId, user.id)) throw duplicate();
 
+          // Locked before the count, so two at once cannot both count under the cap (OSO-2216).
+          await lockActor(ctx, LockScope.reports, user.id);
           const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
           if ((await contentReportsRepo.countCreatedSince(ctx, user.id, since)) >= REPORTS_PER_DAY) {
             throw new Problem("rateLimited", {
@@ -168,7 +171,7 @@ export async function contentReportRoutes(app: FastifyInstance): Promise<void> {
     tier: "internal",
     summary: "Thetas kø af opslag og kommentarer anmeldt som ulovligt indhold.",
     description:
-      "Site admins only (OSO-1594). One item per reported post or comment, " +
+      "Theta's staff, site moderators included (OSO-1594). One item per reported post or comment, " +
       "with every report on it newest first, filtered by `state` (`open` by " +
       "default: any report pending; else what closed the last one; `all`), " +
       "cursor-paged on `(lastReportedAt DESC, postId DESC)`. Each item has " +
@@ -180,7 +183,6 @@ export async function contentReportRoutes(app: FastifyInstance): Promise<void> {
     schema: { querystring: QueueQuery },
     response: { collection: AdminReportedContentSchema },
     handler: async (request) => {
-      requireSiteAdmin(request);
       const limit = limitOf(request.query);
       const state = request.query.state;
       const fingerprint = cursorFingerprint("staffReportedContent", state, request.viewer.id ?? 0);
@@ -220,19 +222,18 @@ export async function contentReportRoutes(app: FastifyInstance): Promise<void> {
       tier: "internal",
       summary: verdict.summary,
       description:
-        "Site admins only (OSO-1595). `hide`/`delete`: the content is removed " +
+        "Theta's staff, site moderators included (OSO-1595). `hide`/`delete`: the content is removed " +
         "as Theta's (the group's moderators can neither read nor restore it), " +
         "every pending report it covers is closed (a root's covers its " +
         "thread), the group's own pending flags on it are closed, and the " +
         "author, the group's admins and moderators and each reporter are told. " +
-        "The note goes to the author and the group, never to a reporter. " +
+        "On `hide`/`delete` the note goes to the author and the group, never to a reporter; on `dismiss` it stays in this queue. " +
         "`dismiss`: the reports of that content are closed and the reporters " +
-        "told. `unhide`: Theta's hide is undone, nobody is told. `409` when " +
+        "told, with the optional `reply` (at most 300 characters). `unhide`: Theta's hide is undone, nobody is told. `409` when " +
         "the content is already in that state.",
-      schema: { params: ReportIdParams, body: StaffVerdictBodySchema },
+      schema: { params: ReportIdParams, body: verdict.path === "dismiss" ? StaffDismissalBodySchema : StaffVerdictBodySchema },
       response: { data: AdminContentReportSchema },
       handler: async (request) => {
-        requireSiteAdmin(request);
         const reportId = request.params.id;
         const note = (request.body?.note ?? "").trim() || null;
         const item = await request.data(async (ctx) => {
@@ -243,7 +244,8 @@ export async function contentReportRoutes(app: FastifyInstance): Promise<void> {
               note,
             });
           } else if (verdict.path === "dismiss") {
-            await dismissReport(ctx, { reportId, note });
+            const { reply } = (request.body ?? {}) as z.infer<typeof StaffDismissalBodySchema>;
+            await dismissReport(ctx, { reportId, note, reply: (reply ?? "").trim() || null });
           } else {
             await unhideReportedContent(ctx, { reportId });
           }
@@ -292,7 +294,7 @@ async function lookups(ctx: DataContext, rows: ContentReportRow[]) {
   const reporter = (row: ContentReportRow) =>
     row.reportedById == null ? null : (users.get(row.reportedById) ?? null);
   const snapshot = (row: ContentReportRow) =>
-    row.snapshotBodyHtml == null ? null : { title: row.snapshotTitle, bodyHtml: row.snapshotBodyHtml };
+    row.snapshotBodyHtml == null ? null : { title: row.snapshotTitle, bodyHtml: ownImagesHtml(row.snapshotBodyHtml) };
   return { contentState, author, reporter, snapshot };
 }
 
@@ -306,6 +308,7 @@ function entryOf(row: ContentReportRow, reporter: (row: ContentReportRow) => Adm
     status: row.status,
     outcome: row.outcome,
     note: row.note,
+    reply: row.reply,
     handledAt: row.handledAt ? row.handledAt.toISOString() : null,
   };
 }

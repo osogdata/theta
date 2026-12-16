@@ -1,5 +1,6 @@
 "use client";
 
+import { PAGE_TITLE } from "@/components/ui/PageHeader";
 import { useState, useSyncExternalStore } from "react";
 import { BackLink } from "@/components/BackLink";
 import { VerificationData, VerificationWhy } from "@/components/VerificationWhy";
@@ -93,7 +94,7 @@ export function UserGuide() {
           <div className="space-y-4">
             <Card className="p-5 lg:p-6">
               {/* In the app the page's name is in the native header above. */}
-              <h1 className="font-display text-[28px] leading-tight tracking-[-0.02em] text-foreground native:sr-only">
+              <h1 className={`${PAGE_TITLE} native:sr-only`}>
                 {t.title}
               </h1>
               <p className="mt-3 text-[15px] leading-relaxed text-foreground native:mt-0">{t.intro}</p>
@@ -152,7 +153,8 @@ function GuideSection({
   return (
     <section id={guide.id} aria-labelledby={headingId} className="scroll-mt-24">
       <Card className="p-5 lg:p-6">
-        <h2 id={headingId} className="font-display text-[24px] leading-tight tracking-[-0.02em] text-foreground">
+        {/* Heading/Section: Inter Semi Bold 20/28. */}
+        <h2 id={headingId} className="text-xl leading-7 font-semibold text-foreground">
           {number}. {t[guide.title]}
         </h2>
         <div className="mt-3 text-[15px] leading-relaxed text-foreground">

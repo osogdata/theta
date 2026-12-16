@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isWebPushEndpoint } from "../lib/webpush-endpoint.ts";
 import { entityId, timestamp } from "./common.ts";
 import { GroupSummarySchema } from "./groups.ts";
 import { UserSummarySchema } from "./user.ts";
@@ -251,7 +252,7 @@ export type Notification = z.infer<typeof NotificationSchema>;
  * caps the `groupedIds` a row arrives with — neither moves without the other.
  * See it for what happens to a row bigger than the cap, and why (OSO-536).
  */
-export const MAX_MARK_READ_IDS = 100;
+export const MAX_MARK_READ_IDS = 104;
 
 export const MarkNotificationsReadBodySchema = z
   .union([
@@ -833,7 +834,11 @@ export const CreatePushSubscriptionBodySchema = z
   .discriminatedUnion("kind", [
     z.strictObject({
       kind: z.literal("web"),
-      endpoint: z.string().min(1).max(2048),
+      endpoint: z
+        .string()
+        .min(1)
+        .max(2048)
+        .refine(isWebPushEndpoint, { error: "endpoint is not a known web push service" }),
       keys: z.strictObject({
         p256dh: z.string().min(1).max(255),
         auth: z.string().min(1).max(255),

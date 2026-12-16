@@ -8,34 +8,40 @@ vi.mock("@/lib/api/feedbackFaq", () => ({
   saveFeedbackFaq: api.save,
 }));
 vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
+const nav = vi.hoisted(() => ({ replace: vi.fn(), back: vi.fn(), push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => nav, usePathname: () => "/om/greatest-feedback/rediger" }));
+const notice = vi.hoisted(() => ({ show: vi.fn() }));
+vi.mock("@/lib/notice", async (actual) => ({ ...(await actual<object>()), showNotice: notice.show }));
 
-import { FeedbackFaqPage } from "../FeedbackFaqPage";
+import { FeedbackFaqEditPage, FeedbackFaqPage } from "../FeedbackFaqPage";
 
 const topics = [
   { name: "Generelt", questions: [{ question: "Kan man være venner?", answer: "Ikke lige nu." }] },
 ];
 
-function show() {
+function show(Page = FeedbackFaqPage) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <FeedbackFaqPage />
+      <Page />
     </QueryClientProvider>,
   );
 }
 
-describe("Greatest hits", () => {
+describe("Ofte stillede spørgsmål", () => {
   beforeEach(() => {
     api.get.mockReset();
     api.save.mockReset();
+    nav.replace.mockReset();
+    notice.show.mockReset();
   });
 
   it("shows the topics and their questions, with no Redigér for a reader", async () => {
     api.get.mockResolvedValue({ topics, can: { edit: false } });
     show();
-    expect(await screen.findByRole("heading", { level: 1, name: "Greatest Hits" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "Ofte stillede spørgsmål" })).toBeTruthy();
     expect(screen.getAllByText("Kan man være venner?").length).toBeGreaterThan(0);
-    expect(screen.queryByRole("button", { name: "Redigér" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Redigér" })).toBeNull();
   });
 
   it("says so when there are no answers", async () => {
@@ -44,11 +50,25 @@ describe("Greatest hits", () => {
     expect(await screen.findByText("Der er ingen svar endnu.")).toBeTruthy();
   });
 
-  it("lets an admin rename, add and delete, and saves the whole list", async () => {
+  it("gives an admin Redigér, a link to the form's own page", async () => {
+    api.get.mockResolvedValue({ topics, can: { edit: true } });
+    show();
+    expect((await screen.findByRole("link", { name: "Redigér" })).getAttribute("href")).toBe("/om/greatest-feedback/rediger");
+  });
+
+  it("sends anyone but an admin from the form back to the questions", async () => {
+    api.get.mockResolvedValue({ topics, can: { edit: false } });
+    show(FeedbackFaqEditPage);
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/om/greatest-feedback"));
+    expect(screen.queryByRole("button", { name: "Gem ændringer" })).toBeNull();
+  });
+
+  it("lets an admin rename, add and delete on the form's page, saves the whole list and stays on the form", async () => {
     api.get.mockResolvedValue({ topics, can: { edit: true } });
     api.save.mockImplementation(async (next) => ({ topics: next, can: { edit: true } }));
-    show();
-    fireEvent.click(await screen.findByRole("button", { name: "Redigér" }));
+    show(FeedbackFaqEditPage);
+    expect(await screen.findByRole("link", { name: /Ofte stillede spørgsmål/ })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Redigér: Ofte stillede spørgsmål" })).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("Emne 1"), { target: { value: "Venner" } });
     fireEvent.click(screen.getByRole("button", { name: "Tilføj emne" }));
@@ -69,13 +89,32 @@ describe("Greatest hits", () => {
         { name: "Grupper", questions: [{ question: "Hvordan opretter jeg en?", answer: "Under Grupper." }] },
       ]),
     );
-    expect(await screen.findByRole("button", { name: "Redigér" })).toBeTruthy();
+    await waitFor(() => expect(notice.show).toHaveBeenCalledWith("Gemt"));
+    // Saved, the form stays, as saved, with Gem ændringer asleep again.
+    expect(nav.replace).not.toHaveBeenCalled();
+    expect(nav.back).not.toHaveBeenCalled();
+    expect((screen.getByLabelText("Emne 2") as HTMLInputElement).value).toBe("Grupper");
+    expect((screen.getByRole("button", { name: "Gem ændringer" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("keeps what is typed while a save is under way", async () => {
+    api.get.mockResolvedValue({ topics, can: { edit: true } });
+    let answer!: (v: unknown) => void;
+    api.save.mockImplementation((next) => new Promise((r) => (answer = () => r({ topics: next, can: { edit: true } }))));
+    show(FeedbackFaqEditPage);
+    fireEvent.change(await screen.findByLabelText("Emne 1"), { target: { value: "Venner " } });
+    fireEvent.click(screen.getByRole("button", { name: "Gem ændringer" }));
+    fireEvent.change(screen.getByLabelText("Svar 1.1"), { target: { value: "Ikke lige nu " } });
+    answer(undefined);
+    await waitFor(() => expect(notice.show).toHaveBeenCalledWith("Gemt"));
+    expect((screen.getByLabelText("Emne 1") as HTMLInputElement).value).toBe("Venner");
+    expect((screen.getByLabelText("Svar 1.1") as HTMLTextAreaElement).value).toBe("Ikke lige nu ");
   });
 
   it("has one Gem ændringer, awake once anything changes, and asks for every field before saving", async () => {
     api.get.mockResolvedValue({ topics, can: { edit: true } });
-    show();
-    fireEvent.click(await screen.findByRole("button", { name: "Redigér" }));
+    show(FeedbackFaqEditPage);
+    await screen.findByLabelText("Emne 1");
     const save = () => screen.getByRole("button", { name: "Gem ændringer" }) as HTMLButtonElement;
     expect(save().disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Emne 1"), { target: { value: "Venner" } });

@@ -21,6 +21,20 @@ export function PathIcon({ paths, size = 20, color }: IconProps & { paths: reado
   );
 }
 
+/**
+ * "Navn bekræftet": Lucide's badge-check, the web's mark for a confirmed name
+ * (tier 2), beside a name, on its pill and in the MitID choice's preview. Not
+ * the round check of "Bekræftet person" (tier 1), so the two read apart.
+ */
+const BADGE_CHECK = [
+  "M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z",
+  "m9 12 2 2 4-4",
+] as const;
+
+export function BadgeCheckIcon({ size = 16, color }: IconProps) {
+  return <PathIcon paths={BADGE_CHECK} size={size} color={color} />;
+}
+
 export function SmilePlusIcon({ size = 20, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
@@ -97,12 +111,13 @@ export function FeedbackIcon({ size = 24, color, stroke = 1.5 }: IconProps & { s
   );
 }
 
-/** Greatest hits: Lucide's crown, the web's CROWN_GLYPH (HeaderIcons), at the app's 1.5 line. */
-export function CrownIcon({ size = 24, color, stroke = 1.5 }: IconProps & { stroke?: number }) {
+/** Ofte stillede spørgsmål: Lucide's circle-help, the web's FAQ_GLYPH (HeaderIcons), at the app's 1.5 line. */
+export function FaqIcon({ size = 24, color, stroke = 1.5 }: IconProps & { stroke?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={(stroke * 24) / size} strokeLinecap="round" strokeLinejoin="round">
-      <Path d="M11.56 3.27a.5.5 0 0 1 .88 0l2.95 5.6a1 1 0 0 0 1.52.3l4.27-3.67a.5.5 0 0 1 .8.52l-2.83 10.25a1 1 0 0 1-.96.73H5.81a1 1 0 0 1-.96-.73L2.02 6.02a.5.5 0 0 1 .8-.52l4.27 3.67a1 1 0 0 0 1.52-.3z" />
-      <Path d="M5 21h14" />
+      <Circle cx="12" cy="12" r="10" />
+      <Path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+      <Path d="M12 17h.01" />
     </Svg>
   );
 }

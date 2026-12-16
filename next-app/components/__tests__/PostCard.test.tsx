@@ -65,6 +65,7 @@ const NO_CAPABILITIES: PostCapabilities = {
   addToDocuments: false,
   shareInChat: false,
   removalNotifiesAuthor: false,
+  bookmark: false,
 };
 
 function makePost(overrides: Partial<V1PostCard> = {}): V1PostCard {
@@ -846,7 +847,7 @@ describe("PostCard", () => {
      */
     it("keeps the global h1 face in a layer, so a heading can override it", () => {
       const css = readFileSync(resolve(process.cwd(), "app/globals.css"), "utf8");
-      const rule = /@layer base \{\s*h1 \{\s*font-family:\s*"Neureal"/;
+      const rule = /@layer base \{\s*h1 \{\s*font-family:/;
       expect(rule.test(css)).toBe(true);
     });
   });

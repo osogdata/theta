@@ -28,6 +28,8 @@ import { Suspense, type ReactNode } from "react";
 const replace = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace }),
+  // TwoStepNudgeCard (OSO-2225) sends the admin back here after setup.
+  usePathname: () => "/grupper/haven/admin/indstillinger",
 }));
 vi.mock("@/lib/hooks/useTitle", () => ({ useTitle: () => {} }));
 // Leaflet has no jsdom implementation; the field's own behaviour is tested in

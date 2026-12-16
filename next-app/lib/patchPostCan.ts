@@ -42,12 +42,13 @@ export function patchPostCan(queryClient: QueryClient, postId: number, can: Post
 
 /**
  * The same for any of the post's own fields: `notificationsMuted` after the
- * post's ⋮ mute (OSO-1640), which no feed's `?ifChanged=` sees either.
+ * post's ⋮ mute (OSO-1640), which no feed's `?ifChanged=` sees either, and
+ * `isBookmarked` as "Gem opslag" is pressed (`useSetBookmarked`).
  */
 export function patchPostEverywhere(
   queryClient: QueryClient,
   postId: number,
-  patch: { can?: PostCapabilities; notificationsMuted?: boolean },
+  patch: { can?: PostCapabilities; notificationsMuted?: boolean; isBookmarked?: boolean },
 ): void {
   queryClient.setQueriesData({ queryKey: ["v1"] }, (data: unknown) => {
     const next = splice(data, postId, patch);

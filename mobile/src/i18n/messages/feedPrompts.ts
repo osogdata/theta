@@ -5,8 +5,6 @@ export default defineMessages({
   da: {
     mitidTitle: "Verificer din identitet",
     mitidBody: "Bekræft, at du er dig, med MitID. Det tager under et minut.",
-    mitidA11y: "Verificér med MitID",
-    mitidButton: "Verificér",
     hideWelcome: "Skjul velkomsten",
     hideNudge: "Skjul påmindelsen om profilen",
     gapNameLabel: "Dit for- og efternavn",
@@ -36,8 +34,6 @@ export default defineMessages({
   en: {
     mitidTitle: "Verify your identity",
     mitidBody: "Confirm it's really you with MitID. It takes less than a minute.",
-    mitidA11y: "Verify with MitID",
-    mitidButton: "Verify",
     hideWelcome: "Hide the welcome",
     hideNudge: "Hide the profile reminder",
     gapNameLabel: "Your first and last name",
@@ -67,8 +63,6 @@ export default defineMessages({
   kl: {
     mitidTitle: "Kinaassutsit uppernarsaruk",
     mitidBody: "MitID atorlugu illiunerit uppernarsaruk. Minutti ataallugu sivisussuseqarpoq.",
-    mitidA11y: "MitID atorlugu uppernarsaagit",
-    mitidButton: "Uppernarsaagit",
     hideWelcome: "Tikilluaqqusissut isertuuguk",
     hideNudge: "Profili pillugu eqqaasitsissut isertuuguk",
     gapNameLabel: "Atit naggatillu",

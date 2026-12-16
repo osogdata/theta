@@ -108,6 +108,13 @@ export const ViewerMembershipSchema = z
     isInherited: z.literal(true).optional(),
     isFavourite: z.boolean(),
     /**
+     * The member took this group out of their home feed (the bell's "Vis i
+     * mit feed"; `PATCH /groups/{ref}/membership`). The group's own page and
+     * its notifications are unchanged. Optional only for the clients'
+     * fixtures; this server always sends it.
+     */
+    hiddenFromFeed: z.boolean().optional(),
+    /**
      * DRAW THE GROUP'S WELCOME GREETING FOR THIS MEMBER — OSO-347.
      *
      * A whole predicate, shipped as one boolean, for the same reason
@@ -472,6 +479,13 @@ export const GroupSchema = z
      * nullable, so the app builds and fixtures that predate it still match.
      */
     joinRequirement: JoinRequirementSchema.nullable().optional(),
+
+    /**
+     * "DREVET AF" (drizzle/0216): the verified organisations that are an
+     * active admin of the group, by name. Empty for most groups. OPTIONAL on
+     * the wire, as `joinRequirement`, so fixtures that predate it still match.
+     */
+    runBy: z.array(z.object({ id: entityId("user"), name: z.string() })).optional(),
 
     createdAt: timestamp(),
   })

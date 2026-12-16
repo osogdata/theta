@@ -1,0 +1,14 @@
+appId: dk.theta.app
+---
+# The verification screen by link, once more if the first one was not taken.
+- openLink: "theta:///indstillinger/verificering"
+- waitForAnimationToEnd:
+    timeout: 5000
+- runFlow:
+    when:
+      notVisible: ".*Verificér med MitID.*"
+    commands:
+      - openLink: "theta:///indstillinger/verificering"
+- extendedWaitUntil:
+    visible: ".*Verificér med MitID.*"
+    timeout: 15000

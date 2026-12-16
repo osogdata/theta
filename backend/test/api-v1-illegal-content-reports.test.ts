@@ -193,15 +193,17 @@ describe("a post or a comment reported as illegal", () => {
     expect([...(changed as unknown as unknown[])]).toHaveLength(0);
   });
 
-  it("is listed to a site admin only, with who, what kind, their words and where", async () => {
+  it("is listed to staff only, with who, what kind, their words and where", async () => {
     const postId = await newPost();
     const commentId = await createPost({ groupId: group.id, authorId: author.id, bodyRaw: "Hemmelig kommentar", parentId: postId });
     expect((await reportIllegal(member, postId, { category: "fraud" })).statusCode).toBe(201);
     expect((await reportIllegal(member, commentId, { category: "other", text: "Ulovligt salg" })).statusCode).toBe(201);
 
-    for (const who of [siteModerator, member, stranger]) {
+    for (const who of [groupAdmin, groupModerator, member, stranger]) {
       expect((await req("GET", "/admin/content-reports", who)).statusCode).toBe(403);
     }
+    // A site moderator is staff here (drizzle/0218).
+    expect((await req("GET", "/admin/content-reports", siteModerator)).statusCode).toBe(200);
     expect((await req("GET", "/admin/content-reports", null)).statusCode).toBe(401);
 
     const list = await req("GET", "/admin/content-reports", staff);
@@ -224,7 +226,7 @@ describe("a post or a comment reported as illegal", () => {
       ].sort(),
     );
     expect(Object.keys(byPost[postId].reports[0]).sort()).toEqual(
-      ["category", "createdAt", "handledAt", "id", "note", "outcome", "reportedBy", "status", "text"].sort(),
+      ["category", "createdAt", "handledAt", "id", "note", "outcome", "reply", "reportedBy", "status", "text"].sort(),
     );
     expect(byPost[postId]).toMatchObject({ author: { id: author.id }, state: "open", contentState: "visible" });
     expect(byPost[commentId]).toMatchObject({
@@ -507,6 +509,24 @@ describe("a post or a comment reported as illegal", () => {
     // Ten are listed; the rest are counted.
     expect(mail!.text).toContain("10 mere, som ikke er vist her.");
   });
+
+  it("holds the cap against reports sent at the same time (OSO-2216)", async () => {
+    const reporter = await createUser({ name: uniq("Samtidig") });
+    await createMembership(reporter.id, group.id);
+    cookies[reporter.id] = await signIn(reporter.id);
+    const posts = await Promise.all(Array.from({ length: 29 }, (_, i) => newPost(`Samtidig ${i}`)));
+    // Nineteen already filed, and already in a morning mail.
+    for (const postId of posts.slice(0, 19)) {
+      await admin`
+        INSERT INTO content_reports (post_id, root_post_id, kind, group_id, group_name, reported_by_id,
+                                     reported_user_id, category, operator_alerted_at)
+        VALUES (${postId}, ${postId}, 'post', ${group.id}, 'Gruppen', ${reporter.id}, ${author.id}, 'fraud', now())`;
+    }
+    const results = await Promise.all(posts.slice(19).map((postId) => reportIllegal(reporter, postId)));
+    expect(results.map((r) => r.statusCode).sort()).toEqual([201, ...Array(9).fill(429)]);
+    // The one taken is this test's: the next morning mail a later test reads starts after it.
+    expect((await morningMail()).run.illegalReports).toBe(1);
+  });
 });
 
 interface Thread {
@@ -575,8 +595,9 @@ describe("a person's messages reported as illegal", () => {
     expect(mine).toMatchObject({ category: "intimate_images", reportedBy: { id: f.victim.id }, can: { resolve: true } });
     expect(mine.messages.map((m: { text: string }) => m.text)).toEqual(["Jeg ved hvor du bor"]);
     expect(list.body).not.toContain("Lad mig være i fred");
-    // A site moderator is not a site admin.
-    expect((await req("GET", "/admin/dm-reports", siteModerator)).statusCode).toBe(403);
+    // A site moderator is staff here too; a group's moderator is not (drizzle/0218).
+    expect((await req("GET", "/admin/dm-reports", siteModerator)).statusCode).toBe(200);
+    expect((await req("GET", "/admin/dm-reports", groupModerator)).statusCode).toBe(403);
   });
 
   it("is in the operator's morning mail once, without names or message text, and nothing is mailed at once", async () => {

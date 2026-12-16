@@ -1,26 +1,28 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { RunByLine } from "./RunByLine";
+import { Fragment, useState, useCallback, type ReactNode } from "react";
 import { memberCountLabel } from "@/lib/counts";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import type { Group } from "@theta/api-client";
 import { useJoinGroup, useV1Members, flatMembers } from "@/lib/hooks/useMembers";
+import { usePublicInviteLink } from "@/lib/hooks/useInvites";
 import { useUpdateGroup } from "@/lib/hooks/useGroups";
 import { useUpload } from "@/lib/hooks/useUpload";
 import { useCurrentUser } from "@/lib/hooks/useCurrentUser";
 import { loginHref } from "@/lib/loginHref";
 import { Facepile } from "./Facepile";
-import { GROUP_ICON_BUTTON, GroupNotificationBell } from "./GroupNotificationBell";
+import { GROUP_ICON_BUTTON, GroupNotificationBell, GroupNotificationsDialog } from "./GroupNotificationBell";
 import { GroupParentLink, GroupTopRow } from "./GroupTopRow";
 import { CARD_ACTIONS_ROW } from "./groupCardLayout";
-import { MessagesIcon, ShareIcon } from "./HeaderIcons";
+import { ShareIcon } from "./HeaderIcons";
 import { Notice, useNotice } from "./Notice";
 import { GroupInviteDialog } from "./GroupInvite";
-import { Button } from "./ui/Button";
-import { ActionMenu, ActionMenuItem, ActionMenuNote } from "./ui/ActionMenu";
+import { ActionMenu, ActionMenuItem, ActionMenuNote, ActionMenuSeparator } from "./ui/ActionMenu";
 import { SendPostDialog } from "./SendPostDialog";
 import { usePageOrDialog } from "@/lib/hooks/usePageOrDialog";
+import { useNotificationPreferences } from "@/lib/hooks/useNotificationPreferences";
 import { sendAsMessageHref } from "@/lib/shareMessage";
 import { cn } from "./ui/cn";
 import { useLeaveGroupFlow } from "./LeaveGroupFlow";
@@ -41,13 +43,14 @@ import shareMessages from "@/lib/i18n/messages/cShare";
 import postMessages from "@/lib/i18n/messages/cPost";
 import groupMessages from "@/lib/i18n/messages/cGroup";
 import groupsAdmin2Messages from "@/lib/i18n/messages/groupsAdmin2";
+import commonMessages from "@/lib/i18n/messages/common";
 import { useGroupChatLink } from "@/lib/hooks/useGroupChat";
 import { useGroupReport } from "./GroupReport";
 import groupReportMessages from "@/lib/i18n/messages/groupReport";
 import groupFollowMessages from "@/lib/i18n/messages/groupFollow";
 import { useFollowGroup } from "@/lib/hooks/useFollowGroup";
 import { isFollowable } from "@/lib/groupFollow";
-import { CountBadge } from "./UnreadMarker";
+import { CountBadge, Dot } from "./UnreadMarker";
 import { VerificationRequirementBanner } from "./interop/VerificationRequirementBanner";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import { CoverChip } from "./CoverButton";
@@ -140,6 +143,9 @@ export function groupTabs(group: Group): Tab[] {
   return list;
 }
 
+/** The group's tab row, which the Chat tab brings to the top of the screen. */
+export const GROUP_TABS_ID = "gruppens-faner";
+
 /**
  * THE HEADER READS `can`, NOT A ROLE (D11).
  *
@@ -181,8 +187,9 @@ export function GroupHeader({ group }: { group: Group }) {
   );
   const facepile = flatMembers(facepileQuery.data).slice(0, 8);
 
-  // The group's own chat (OSO-1016), once an admin has turned it on: the tab
-  // after the page tabs (before Admin). Without it the header has no message button at all.
+  // The group's own chat (OSO-1016), once an admin has turned it on: a tab
+  // after Opslag, for every member, joined or not (group chat opt-in).
+  // Without it the header has no message button at all.
   const groupChat = useGroupChatLink(group);
 
   // Rejects when the upload or the save fails: the cover stays unchanged,
@@ -219,6 +226,17 @@ export function GroupHeader({ group }: { group: Group }) {
   // viewer's cookie. So the first paint already knows, where `/me` is still
   // pending; nobody sees the sign-in arm and its hint swapped out (OSO-1101).
   const signedOut = !group.viewerMembership && !group.can.join;
+  /**
+   * "BESØG GRUPPEN FØRST" (2026-12-12): an open link's page sends a stranger
+   * here with `?invitation=<token>`. Their way in is still the invitation,
+   * which lets them straight in and counts for whoever shared it, so it takes
+   * Bliv medlem's place: "Tilbage til invitationen".
+   */
+  const invitation = useSearchParams()?.get("invitation") ?? null;
+  // Only an invitation to THIS group: the page it came from has it cached.
+  const invitationLink = usePublicInviteLink(invitation);
+  const fromInvitation =
+    !!invitation && invitationLink.data?.groupId === group.id && !group.viewerMembership && (group.can.join || signedOut);
 
   const isPrivate = group.privacyLevel === "private_group" || group.privacyLevel === "secret_group";
   /**
@@ -247,6 +265,11 @@ export function GroupHeader({ group }: { group: Group }) {
    * never touched.
    */
   const tabRow = useTabRow();
+  // By either address: the opt-in notice links `/grupper/{id}/chat`. On the
+  // wire `slug` IS the id today, but the tab should not depend on it.
+  const chatActive =
+    !!groupChat &&
+    [groupChat.href, `/grupper/${group.id}/chat`].some((href) => tabRow.current.startsWith(href));
 
   const privacyLabel =
     t.privacy(group.privacyLevel) || group.privacyLevel;
@@ -357,15 +380,15 @@ export function GroupHeader({ group }: { group: Group }) {
         )}
       </div>
 
-      {/* THE CARD'S BUTTONS — your membership, the bell, Del gruppen and Opret
-          gruppechat (or, not yet a member, the way in) — in ONE row at the
-          right, pictures only: on a phone under the faces, on a computer
-          level with the group's name. One row in the markup, placed by
-          `CARD_ACTIONS_ROW`, so there is one of each button. */}
+      {/* THE CARD'S BUTTONS — Medlem, the bell and Del gruppen (or, not yet a
+          member, the way in) — in ONE row at the right: on a phone under the
+          faces, on a computer level with the group's name. One row in the
+          markup, placed by `CARD_ACTIONS_ROW`, so there is one of each button. */}
       <div className="px-4 sm:px-6 py-4 flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-x-6">
         <div className="min-w-0">
           <h1 className="font-bold text-foreground text-2xl">{group.name}</h1>
           <GroupParentLink group={group} />
+          <RunByLine runBy={group.runBy} groupId={group.id} className="mt-1" />
           <p className="text-sm text-muted-foreground mt-1">
             {privacyLabel} &middot; {memberCountLabel(group.memberCount, locale)}{/* i18n-ignore: a separator */}
             {/* OSO-1524: only the follower is told; nobody sees a count of followers. */}
@@ -374,13 +397,17 @@ export function GroupHeader({ group }: { group: Group }) {
         </div>
 
         {isMember && (
-          // With Inviter, the row is the card's width on a phone and Inviter takes what is left.
-          <div className={cn(CARD_ACTIONS_ROW, group.can.invite && "self-stretch lg:self-start")}>
-            {group.can.invite && <InviteButton group={group} />}
+          // Wraps: at the largest text size on a narrow phone, Del goes under the others rather than off the card.
+          // No Inviter (2026-12-12): its open link is Del gruppen's "Inviter til gruppen" now.
+          <div className={cn(CARD_ACTIONS_ROW, "flex-wrap gap-1")}>
             <MembershipButton group={group} />
-            {/* OSO-395: what you hear from THIS group. Members only — the
-                endpoint refuses anybody who is not active. */}
-            <GroupNotificationBell groupId={group.id} groupSlug={group.slug} />
+            {/* The bell, back on its own: the group's notifications, and whether it is in the home feed. */}
+            <GroupNotificationBell
+              groupId={group.id}
+              groupSlug={group.slug}
+              hiddenFromFeed={group.viewerMembership?.hiddenFromFeed ?? false}
+              className="h-11"
+            />
             <ShareGroupButton group={group} />
           </div>
         )}
@@ -433,7 +460,7 @@ export function GroupHeader({ group }: { group: Group }) {
         {!isMember && !needsVerification && (
           /* Signed out, the hint makes this column taller than the name: it
              spans the Facepile's row too, so that row is not pushed down. */
-          <div className={cn(CARD_ACTIONS_ROW, "flex-wrap", signedOut && "lg:row-span-2")}>
+          <div className={cn(CARD_ACTIONS_ROW, "flex-wrap", (signedOut || fromInvitation) && "lg:row-span-2")}>
             {isPending ? (
               /* The status IS the way out when there is one: pressing
                  "Anmodning sendt" asks whether to withdraw it. Without
@@ -455,6 +482,16 @@ export function GroupHeader({ group }: { group: Group }) {
               </button>
             ) : group.can.join && (joinHeld || joinKept) ? (
               <HeldJoinStatus fresh={joinHeld} className="max-w-[16rem] self-center text-right text-sm font-medium text-muted-foreground" />
+            ) : fromInvitation ? (
+              <div className="flex flex-col items-end gap-1">
+                <Link
+                  href={`/invitationer/link/${encodeURIComponent(invitation)}`}
+                  className={`px-4 py-2 text-sm font-medium bg-primary-solid ${BUTTON_EDGE} text-primary-solid-foreground rounded-lg hover:bg-primary-solid-hover transition-colors`}
+                >
+                  {t.backToInvitation}
+                </Link>
+                <p className="max-w-[16rem] text-right text-xs text-subtle-foreground">{t.youAreInvited}</p>
+              </div>
             ) : group.can.join ? (
               /* `can.join` IS THE SERVER'S VERDICT (D11): not for a signed-out
                  visitor, nor a banned one. */
@@ -542,47 +579,59 @@ export function GroupHeader({ group }: { group: Group }) {
           Deliberately NOT fewer tabs on a phone behind an overflow menu: that
           hides navigation to fix a hint about navigation. */}
       {tabs.length > 0 && (
-        <TabRow label={t.groupPages} activeKey={tabRow.current}>
+        // Under the sticky site header (`h-14` and its border) when a page
+        // scrolls it to the top: the Chat tab does, on arrival.
+        <TabRow id={GROUP_TABS_ID} className="scroll-mt-[calc(3.5rem+1px)]" label={t.groupPages} activeKey={tabRow.current}>
           {tabs.map((tab) => {
             const href = `${basePath}${tab.path}`;
+            // Looking around from an invitation keeps it (2026-12-12).
+            const to = fromInvitation ? `${href}?invitation=${encodeURIComponent(invitation)}` : href;
             // The tapped tab is the current one at once (`useTabRow`).
             const isActive =
               tab.path === ""
                 ? tabRow.current === basePath
                 : tabRow.current.startsWith(href);
             return (
-              <Link
-                key={tab.path}
-                href={href}
-                scroll={false}
-                onClick={(e) => tabRow.onTabClick(e, href)}
-                data-active={isActive}
-                aria-current={isActive ? "page" : undefined}
-                className={tabClass(isActive)}
-              >
-                <SteadyLabel>{t[tab.label]}</SteadyLabel>
-              </Link>
+              <Fragment key={tab.path}>
+                <Link
+                  href={to}
+                  scroll={false}
+                  onClick={(e) => tabRow.onTabClick(e, href)}
+                  data-active={isActive}
+                  aria-current={isActive ? "page" : undefined}
+                  className={tabClass(isActive)}
+                >
+                  <SteadyLabel>{t[tab.label]}</SteadyLabel>
+                </Link>
+                {/* The group's chat, a page of the group right after Opslag
+                    (group chat opt-in): read along, join, leave — all there.
+                    Not one of `groupTabs`: channel mode's header shares that
+                    list and has no chat tab (yet), so it is left as it was. */}
+                {tab.path === "" && groupChat && (
+                  <Link
+                    href={groupChat.href}
+                    scroll={false}
+                    onClick={(e) => tabRow.onTabClick(e, groupChat.href)}
+                    data-active={chatActive}
+                    aria-current={chatActive ? "page" : undefined}
+                    aria-label={
+                      groupChat.unread > 0
+                        ? `${t.tabGroupChat}, ${t.groupChatUnread(groupChat.unread)}`
+                        : groupChat.fresh
+                          ? `${t.tabGroupChat}, ${t.groupChatNew}`
+                          : undefined
+                    }
+                    className={tabClass(chatActive)}
+                  >
+                    <SteadyLabel>{t.tabGroupChat}</SteadyLabel>
+                    <CountBadge count={groupChat.unread} />
+                    {/* Something new for a reader without a count: quieter than the pill, and named by the link's label. */}
+                    {groupChat.fresh && <Dot className="size-2 bg-primary" />}
+                  </Link>
+                )}
+              </Fragment>
             );
           })}
-          {/* The group's chat, after its pages (OSO-1016): not a page of the group but
-              the chat itself — the pop-up on a desktop, the conversation on a
-              phone — so never the current tab, no page placeholder for a
-              navigation that never comes, and Beskeder's picture beside it. */}
-          {groupChat && (
-            <Link
-              href={groupChat.href}
-              onClick={groupChat.onClick}
-              data-own-pending
-              aria-label={
-                groupChat.unread > 0 ? `${t.tabGroupChat}, ${t.groupChatUnread(groupChat.unread)}` : undefined
-              }
-              className={tabClass(false)}
-            >
-              <MessagesIcon size={16} />
-              <SteadyLabel>{t.tabGroupChat}</SteadyLabel>
-              <CountBadge count={groupChat.unread} />
-            </Link>
-          )}
           {/* An admin's way into the admin pages, last (OSO-1100). Computers
               only: on a phone "Administration ›" above the card is that way in
               (GroupTopRow). A plain link, not onTabClick: the admin pages have
@@ -599,36 +648,33 @@ export function GroupHeader({ group }: { group: Group }) {
 }
 
 /**
- * INVITER (2026-12-03): for everybody the group lets invite (`can.invite`,
- * drizzle/0177) — every member of a public group; in a private or hidden one,
- * whoever its "Hvem kan invitere" names. Opens "Inviter til gruppen": the open
- * link and inviting a person. It replaced the share menu's "Åbent
- * invitationslink" and "Inviter til Theta med denne gruppe".
+ * A MEMBER'S BUTTONS, 44px tall as Figma's Button/Medium (OSO-1818): the
+ * framed white button with its picture and its word.
  */
-function InviteButton({ group }: { group: Group }) {
-  const t = useT(groupsAdmin2Messages);
-  const [open, setOpen] = useState(false);
+const MEMBER_ROW_BUTTON = `${GROUP_ICON_BUTTON} h-11 gap-1 bg-surface text-foreground border-border hover:bg-muted`;
+
+/** A menu row's picture and words, as Figma's "Member options" (OSO-1818). */
+function MenuRowLabel({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
-    <>
-      <Button type="button" className="h-9 flex-1 lg:flex-none" onClick={() => setOpen(true)}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <path d="M5 12h14M12 5v14" />
-        </svg>
-        {t.inviteButton}
-      </Button>
-      {open && <GroupInviteDialog group={group} onClose={() => setOpen(false)} />}
-    </>
+    <span className="flex items-center gap-3">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
+        {icon}
+      </svg>
+      {children}
+    </span>
   );
 }
 
 /**
- * YOUR MEMBERSHIP, BESIDE THE BELL — the way out of the group where people
- * look for it: on the group itself (NN/g, information scent), in the shape
- * other group platforms use for it — a "member" button whose menu
- * holds "Leave" (Jakob's law). A person with a tick says you are in; the
- * menu, not the button, does the leaving, and asks first (`LeaveGroupFlow`).
- * The same size and frame as the bell; the same menu as your own row under
- * Medlemmer.
+ * MEDLEM — THE WAY OUT OF THE GROUP, AND WHAT YOU HEAR FROM IT (OSO-1818).
+ *
+ * Five people in one day could not find how to leave a group, or how to stop
+ * its notifications: the button was a picture of a person with a tick, and
+ * the notifications a bell beside it. Now it says "Medlem" with a chevron,
+ * as other group platforms do (Jakob's law), and its menu holds all of it:
+ * Administrer notifikationer (the bell's switches, in a dialog), Anmeld
+ * gruppen, and — under a line — Forlad gruppen, which asks first
+ * (`LeaveGroupFlow`).
  */
 function MembershipButton({ group }: { group: Group }) {
   const t = useT(m);
@@ -636,31 +682,84 @@ function MembershipButton({ group }: { group: Group }) {
   const flow = useLeaveGroupFlow(group);
   // OSO-1527: a member reports the group from here, so members get no extra button.
   const report = useGroupReport(group.id);
+  const [notifications, setNotifications] = useState(false);
+  // The switches are read with the button, as the bell read them: read on
+  // the click, the dialog opened with a loading circle and grew when they came.
+  useNotificationPreferences();
   return (
     <div className="relative">
       <ActionMenu
-        label={t.membership}
-        triggerTitle={t.membership}
-        panelClassName="top-full mt-1 w-48"
-        triggerClassName={`${GROUP_ICON_BUTTON} bg-surface text-foreground border-border hover:bg-muted`}
+        label={t.memberButton}
+        className="w-full"
+        panelClassName="top-full mt-1 w-64"
+        triggerClassName={cn(MEMBER_ROW_BUTTON, "w-full justify-center pl-3 pr-2")}
         triggerContent={
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-            <circle cx="9" cy="7" r="4" />
-            <polyline points="16 11 18 13 22 9" />
-          </svg>
+          <>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              {/* Lucide's user-round-check */}
+              <path d="M2 21a8 8 0 0 1 13.292-6" />
+              <circle cx="10" cy="8" r="5" />
+              <path d="m16 19 2 2 4-4" />
+            </svg>
+            <span>{t.memberButton}</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="ml-1">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </>
         }
       >
+        {/* OSO-395: what you hear from THIS group. Members only — the
+            endpoint refuses anybody who is not active, and this button is a member's. */}
+        <ActionMenuItem onSelect={() => setNotifications(true)}>
+          <MenuRowLabel
+            icon={
+              <>
+                <path d="M10.268 21a2 2 0 0 0 3.464 0" />
+                <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />
+              </>
+            }
+          >
+            {t.manageNotifications}
+          </MenuRowLabel>
+        </ActionMenuItem>
+        <ActionMenuItem onSelect={report.start}>
+          <MenuRowLabel
+            icon={<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528" />}
+          >
+            {tr.reportGroup}
+          </MenuRowLabel>
+        </ActionMenuItem>
         {group.can.leave && (
-          <ActionMenuItem destructive onSelect={flow.ask}>
-            {t.leaveGroup}
-          </ActionMenuItem>
+          <>
+            <ActionMenuSeparator />
+            <ActionMenuItem onSelect={flow.ask}>
+              <MenuRowLabel
+                icon={
+                  <>
+                    {/* Lucide's square-arrow-left-exit */}
+                    <path d="M13 21h6a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-6" />
+                    <path d="m9 16-4-4 4-4" />
+                    <path d="M5 12h12" />
+                  </>
+                }
+              >
+                {t.leaveGroup}
+              </MenuRowLabel>
+            </ActionMenuItem>
+          </>
         )}
-        <ActionMenuItem onSelect={report.start}>{tr.reportGroup}</ActionMenuItem>
       </ActionMenu>
       {flow.error}
       {flow.dialog}
       {report.dialog}
+      {notifications && (
+        <GroupNotificationsDialog
+          groupId={group.id}
+          groupSlug={group.slug}
+          hiddenFromFeed={group.viewerMembership?.hiddenFromFeed ?? false}
+          onClose={() => setNotifications(false)}
+        />
+      )}
     </div>
   );
 }
@@ -734,15 +833,19 @@ function GroupMoreMenu({ group }: { group: Group }) {
  * DEL GRUPPEN — the group page's own address, in a menu like the
  * post's Del (OSO-958: a person-plus that shared an admin's invitation link
  * read as "add a person"): copy it, send it as a message, or the device's
- * share sheet. Every member. Inviting somebody IN is the Inviter button beside
- * it (2026-12-03), which took this menu's "Åbent invitationslink" and "Inviter
- * til Theta med denne gruppe" away. Built as the sidebar's "Del link til
+ * share sheet. Every member. It is also how a member invites somebody: the
+ * Inviter button beside it went (2026-12-12), and whoever the group lets
+ * invite (`can.invite`) finds the open link and its QR code here, under a
+ * line, as "Inviter til gruppen". Built as the sidebar's "Del link til
  * gruppe" builds it.
  */
 function ShareGroupButton({ group }: { group: Group }) {
   const tg = useT(groupMessages);
+  const ti = useT(groupsAdmin2Messages);
+  const [inviting, setInviting] = useState(false);
   const tp = useT(postMessages);
   const ts = useT(shareMessages);
+  const tc = useT(commonMessages);
   const { status, copy } = useCopyToClipboard();
   // On a phone, writing is Ny besked's own page (OSO-1532); a dialog from `sm` up.
   const sending = usePageOrDialog(() => sendAsMessageHref(`/grupper/${group.slug}`));
@@ -759,8 +862,14 @@ function ShareGroupButton({ group }: { group: Group }) {
         triggerTitle={tg.shareGroup}
         header={tg.shareGroup}
         panelClassName="top-full mt-1 w-56"
-        triggerClassName={`${GROUP_ICON_BUTTON} bg-surface text-foreground border-border hover:bg-muted`}
-        triggerContent={<ShareIcon />}
+        triggerClassName={cn(MEMBER_ROW_BUTTON, "lg:pr-4")}
+        // "Del" beside the picture where there is room for it, a computer (OSO-1818).
+        triggerContent={
+          <>
+            <ShareIcon />
+            <span className="max-lg:hidden">{tc.share}</span>
+          </>
+        }
       >
         {/* `keepOpen`: the row is its own receipt ("Link kopieret!"), as on a post. */}
         <ActionMenuItem keepOpen onSelect={() => void copy(url())}>
@@ -780,6 +889,12 @@ function ShareGroupButton({ group }: { group: Group }) {
             <span className="text-xs">{tg.hiddenLinkNote}</span>
           </ActionMenuNote>
         )}
+        {group.can.invite && (
+          <>
+            <ActionMenuSeparator />
+            <ActionMenuItem onSelect={() => setInviting(true)}>{ti.inviteToGroup}</ActionMenuItem>
+          </>
+        )}
       </ActionMenu>
       {/* To anyone you may write to: a group's page opens for anybody, behind its join wall. */}
       {sending.open && (
@@ -793,6 +908,7 @@ function ShareGroupButton({ group }: { group: Group }) {
           }}
         />
       )}
+      {inviting && <GroupInviteDialog group={group} onClose={() => setInviting(false)} />}
       <Notice notice={notice} />
     </div>
   );

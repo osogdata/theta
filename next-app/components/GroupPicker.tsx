@@ -7,6 +7,7 @@ import { ParentGroupChip, ParentGroupSpoken } from "@/components/GroupCard";
 import { Input } from "@/components/ui/Input";
 import { cn } from "@/components/ui/cn";
 import { useDismissable } from "@/lib/hooks/useDismissable";
+import { useFitBelow } from "@/lib/hooks/useFitBelow";
 import { memberCountLabel } from "@/lib/counts";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/cGroupPicker";
@@ -92,6 +93,8 @@ export function GroupPicker({
   const optionId = (i: number) => `${listId}-${i}`;
 
   const containerRef = useDismissable<HTMLDivElement>(listOpen, () => setOpen(false), { returnFocus: inputRef });
+  // No further down than the dialog's footer or the screen allows (16rem at most).
+  const listRef = useFitBelow<HTMLDivElement>(listOpen, 256);
 
   function pick(g: PickerGroup) {
     if (reasonOf(g)) return;
@@ -186,7 +189,7 @@ export function GroupPicker({
         onKeyDown={onKeyDown}
       />
       {listOpen && (
-        <div className="max-h-64 overflow-auto rounded-xl border border-border bg-surface">
+        <div ref={listRef} className="max-h-64 overflow-auto rounded-xl border border-border bg-surface">
           <ul id={listId} role="listbox" aria-label={t.suggestions}>
             {shown.map((g, i) => {
               const reason = reasonOf(g);

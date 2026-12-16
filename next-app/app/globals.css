@@ -222,6 +222,14 @@
      before it went pale, 4.9:1 on white, so the edge still shows. */
   --success-border: #2b7e65;      /* havgroen-600 */
   --success-hover: #afe7d3;       /* havgroen-200: the green fill's hover, ink 7:1 */
+  /* Info (blue): "Navn bekræftet", the confirmed name's blue check. --info is
+     the small icon beside a name, on any page ground (7:1 and more, so it
+     could carry words too); the pill is --info-muted under
+     --info-muted-foreground, edged in --info-border. */
+  --info: #1e40af;                /* blue-800: 7.9:1 on --muted */
+  --info-muted: #eff6ff;          /* blue-50 */
+  --info-muted-foreground: #1e3a8a; /* blue-900: 9.5:1 on blue-50 */
+  --info-border: #2563eb;         /* blue-600: 4.7:1 on --muted */
   /* A document's file-type square (components/DocumentBadge.tsx; Native's
      theme has the same): PDF red, text blue, sheet green, slides orange, the
      letters 7:1 or more on their fill. Any other file is --muted under
@@ -365,6 +373,10 @@
   --success-muted-foreground: #66cbad;
   --success-border: #4ab194;      /* havgroen-400, the fill's own green */
   --success-hover: #66cbad;       /* havgroen-300: lighter, as the violet's hover */
+  --info: #93c5fd;                /* blue-300: 8.1:1 on --muted */
+  --info-muted: #172554;          /* blue-950 */
+  --info-muted-foreground: #bfdbfe; /* blue-200: 10.3:1 on blue-950 */
+  --info-border: #60a5fa;         /* blue-400 */
   /* A dark tint under light letters. */
   --file-pdf: #450a0a;            /* red-950 */
   --file-pdf-foreground: #fecaca; /* red-200 */
@@ -404,7 +416,7 @@
 
    The defaults pass AA (the note below); this goes past AAA. All text
    is the one ink, pure black on light and pure white on dark, grey
-   text included, and the body is 400, not 300 (OSO-1300). A
+   text included, and the body is 500, not 400 (OSO-1300). A
    placeholder alone stays grey (7:1), or it would read as typed text;
    borders
    become a line you can see (3:1 or more); the pale
@@ -445,6 +457,10 @@
   --destructive-muted-foreground: #7f1d1d; /* red-900 */
   --success-muted: #d3f4e8;
   --success-muted-foreground: #014e3d;
+  --info: #1e3a8a;                /* blue-900 */
+  --info-muted: #dbeafe;          /* blue-100 */
+  --info-muted-foreground: #172554; /* blue-950 */
+  --info-border: #1e3a8a;         /* blue-900: the ink's own edge */
   /* The file-type letters a step darker, edged in their own colour (hc-edge). */
   --file-pdf-foreground: #450a0a; /* red-950 */
   --file-text-foreground: #172554; /* blue-950 */
@@ -484,6 +500,10 @@
   --destructive-muted-foreground: #fee2e2; /* red-100 */
   --success-muted: #014e3d;
   --success-muted-foreground: #d3f4e8;
+  --info: #bfdbfe;                /* blue-200 */
+  --info-muted: #1e3a8a;          /* blue-900 */
+  --info-muted-foreground: #dbeafe; /* blue-100 */
+  --info-border: #bfdbfe;         /* blue-200: the ink's own edge */
   /* The file-type letters a step lighter, edged in their own colour. */
   --file-pdf-foreground: #fee2e2; /* red-100 */
   --file-text-foreground: #dbeafe; /* blue-100 */
@@ -499,7 +519,7 @@
 
 /* The body one step heavier (OSO-1300), as Ekstra tydelig tekst's below. */
 .high-contrast body {
-  font-weight: 400;
+  font-weight: 500;
 }
 
 /* A link in a post body (`.prose`, `[data-cooked]`) is underlined in
@@ -574,10 +594,10 @@ mark.search-mark {
   }
 }
 
-.high-contrast :is(.bg-primary-muted, .bg-success-muted, .bg-warning-muted, .bg-destructive-muted, .bg-highlight-muted):not(.border) {
+.high-contrast :is(.bg-primary-muted, .bg-success-muted, .bg-info-muted, .bg-warning-muted, .bg-destructive-muted, .bg-highlight-muted):not(.border) {
   box-shadow: inset 0 0 0 1px currentColor;
 }
-.high-contrast :is(.bg-primary-muted, .bg-success-muted, .bg-warning-muted, .bg-destructive-muted, .bg-highlight-muted).border,
+.high-contrast :is(.bg-primary-muted, .bg-success-muted, .bg-info-muted, .bg-warning-muted, .bg-destructive-muted, .bg-highlight-muted).border,
 .high-contrast .hc-edge {
   border-color: currentColor;
 }
@@ -608,7 +628,7 @@ mark.search-mark {
 
 /* ==================================================================
    EKSTRA TYDELIG TEKST (OSO-1244) — every weight one step heavier:
-   the body's 300 to 400, and Tailwind's weight utilities through the
+   the body's 400 to 500, and Tailwind's weight utilities through the
    theme variables they read (`font-medium` is `var(--font-weight-
    medium)`). 700 stays 700, the heaviest Inter this page loads
    (app/layout.tsx). This page's own rules below name the variables
@@ -623,7 +643,7 @@ mark.search-mark {
   --font-weight-semibold: 700;
 }
 .bold-text body {
-  font-weight: 400;
+  font-weight: 500;
 }
 
 /* ==================================================================
@@ -721,6 +741,12 @@ mark.search-mark {
   --color-success-muted-foreground: var(--success-muted-foreground);
   --color-success-border: var(--success-border);
   --color-success-hover: var(--success-hover);
+
+  /* Info */
+  --color-info: var(--info);
+  --color-info-muted: var(--info-muted);
+  --color-info-muted-foreground: var(--info-muted-foreground);
+  --color-info-border: var(--info-border);
   --color-file-pdf: var(--file-pdf);
   --color-file-pdf-foreground: var(--file-pdf-foreground);
   --color-file-text: var(--file-text);
@@ -774,6 +800,7 @@ mark.search-mark {
 @source inline("{bg,text,border}-{destructive,destructive-solid,destructive-solid-hover,destructive-foreground,destructive-muted,destructive-muted-foreground}");
 @source inline("{bg,text,border}-{success,success-foreground,success-muted,success-muted-foreground}");
 @source inline("border-success-border bg-success-hover");
+@source inline("{bg,text,border}-{info,info-muted,info-muted-foreground,info-border}");
 @source inline("{bg,text}-file-{pdf,text,sheet,slides}");
 @source inline("text-file-{pdf,text,sheet,slides}-foreground");
 @source inline("{bg,text,border}-{warning,warning-foreground,warning-muted,warning-muted-foreground}");
@@ -922,19 +949,20 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-inter), sans-serif;
-  font-weight: 300;
+  font-weight: 400;
 }
 
-/* Page headings are set in the display face — but LAYERED, so a heading that
-   says otherwise can say it (OSO-576). Unlayered, this rule beat every
-   font-family utility in `@layer utilities` no matter how specific, which is
-   how a post title on the detail page kept rendering in Neureal while the same
-   title in a feed rendered in Inter: `PostCard`'s `[font-family:…]` override
-   had been dead since it was written. In `@layer base` the utility wins, and
-   an h1 with no font-family class still gets Neureal exactly as before. */
+/* Page headings are Inter Semi Bold (2026-12-08): they were Neureal, the
+   display face, until a page heading became `PAGE_TITLE`
+   (components/ui/PageHeader.tsx). Neureal stays for the wordmark and the few
+   display headings that ask for it (`font-display`). The weight is here so an
+   h1 with no class of its own is not drawn in the body's Light.
+   LAYERED, so a heading that says otherwise can say it (OSO-576): unlayered,
+   this rule beat every utility in `@layer utilities` however specific. */
 @layer base {
   h1 {
-    font-family: "Neureal", var(--font-inter), sans-serif;
+    font-family: var(--font-inter), sans-serif;
+    font-weight: 600;
   }
 }
 
@@ -1910,4 +1938,18 @@ html[data-native-shell]:has([data-see-through-page]) .animate-fade-in {
 }
 .krea-limstift {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cg transform='rotate(-40 14 14)'%3E%3Crect x='10' y='9' width='8' height='16' rx='2' fill='%23F4C430' stroke='%231F2937' stroke-width='1.5'/%3E%3Crect x='11' y='3' width='6' height='6' rx='1.5' fill='%23A78BEB' stroke='%231F2937' stroke-width='1.5'/%3E%3C/g%3E%3C/svg%3E") 6 6, pointer;
+}
+
+/* ROOM UNDER THE PAGE FOR THE FLOATING FEEDBACK BUTTON (2026-12-09). Below
+   the desktop layout the button floats 24px above the bottom edge and is 40px
+   tall (`FeedbackMenu` in SiteHeader), so a page's last row — a comment field,
+   a post's buttons — could end up under it. The page gets 80px more at its foot
+   (the button, its 24px and 16px of air), plus the iPhone's home bar, so it
+   can always be scrolled clear. Not in the app, where the button is not drawn,
+   and not where a page's own bar sits at the bottom, as the button steps aside
+   there. */
+@media (width < 64rem) {
+  :root:not([data-native-shell]) body:has([data-floating-feedback]):not(:has([data-bottom-bar])) #indhold {
+    padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
 }

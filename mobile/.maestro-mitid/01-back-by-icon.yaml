@@ -1,0 +1,16 @@
+appId: dk.theta.app
+name: MitID tab — left unfinished, back by the icon, start over
+---
+- runFlow: _open-mitid.yaml
+- pressKey: Home
+- launchApp:
+    stopApp: false
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: back-by-icon
+# The tab runs in Theta's task, so the icon cleared it: the attempt is over, and Theta says to start over.
+- extendedWaitUntil:
+    visible: "Start forfra"
+    timeout: 10000
+- assertVisible: ".*MitID-vinduet blev lukket.*"
+- runFlow: _finish.yaml

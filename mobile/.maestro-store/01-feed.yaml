@@ -8,13 +8,8 @@ name: "Store screenshot — the feed"
 - tapOn:
     text: "Open"
     optional: true
-# Close the "Verificér din identitet" banner (its ✕ reads "Luk").
-- tapOn: "Luk"
-- assertNotVisible: ".*Verificér din identitet.*"
-# Niels has no photo in store mode, so "Gør din profil færdig" comes next (✕ "Skjul").
-- tapOn:
-    text: "Skjul"
-    optional: true
+# "Gør din profil færdig" (with the MitID ask inside it) sits on top; its ✕ reads "Skjul påmindelsen om profilen".
+- tapOn: "Skjul påmindelsen om profilen"
 - assertNotVisible: ".*Gør din profil færdig.*"
 - assertVisible: ".*Fælleshaven.*Anna Holm.*Tak til alle.*"
 - waitForAnimationToEnd

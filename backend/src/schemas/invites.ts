@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { entityId, timestamp } from "./common.ts";
+import { confirmedAdultField, entityId, timestamp } from "./common.ts";
 import { GroupSummarySchema, PRIVACY_LEVELS } from "./groups.ts";
 import { AvatarSchema, UserSummarySchema } from "./user.ts";
 import { t } from "../lib/i18n.ts";
@@ -403,6 +403,7 @@ export const GroupInviteLinkRegistrationBodySchema = z
      */
     firstName: z.string().trim().min(1, { error: () => t(authMessages).enterFirstName }).max(255),
     lastName: z.string().trim().min(1, { error: () => t(authMessages).enterLastName }).max(255),
+    confirmedAdult: confirmedAdultField(),
   })
   .meta({ id: "GroupInviteLinkRegistrationBody" });
 
@@ -438,6 +439,8 @@ export const PersonalInviteLinkSchema = z
   .object({
     id: entityId("personalInviteLink"),
     label: z.string().nullable(),
+    /** What the person opening the link reads; null for none. */
+    message: z.string().nullable(),
     groups: z.array(GroupSummarySchema),
     signupCount: z.number().int().nonnegative(),
     /** Whether somebody joining through this link tells the creator (OSO-1271). */
@@ -449,25 +452,39 @@ export const PersonalInviteLinkSchema = z
 /** A bound on the input, not a product rule: more than a newcomer's one screen can show. */
 export const MAX_RECOMMENDED_GROUPS = 20;
 
+/** A few lines above the groups, not a letter. */
+export const MAX_INVITE_MESSAGE = 500;
+const InviteMessageSchema = z.string().trim().max(MAX_INVITE_MESSAGE);
+
 export const CreatePersonalInviteLinkBodySchema = z
   .strictObject({
     /**
      * Zero or more groups the creator is an ACTIVE member of, Skjult ones
-     * included (spec §3.2). Fixed for the link's life. A group they are not in
+     * included (spec §3.2). Changeable later with PATCH. A group they are not in
      * is a `422` naming the field — the same answer for a group that does not
      * exist, so this is not a probe of which groups do.
      */
     groupIds: z.array(entityId("group")).max(MAX_RECOMMENDED_GROUPS).default([]),
     /** The creator's own note, shown to nobody else. */
     label: z.string().trim().max(80).optional(),
+    /** Shown to whoever opens the link. Blank is none. */
+    message: InviteMessageSchema.optional(),
     /** On unless the creator says otherwise; switchable later with PATCH. */
     notifySignups: z.boolean().default(true),
   })
   .meta({ id: "CreatePersonalInviteLinkBody" });
 
-/** The one thing about a link that can change; groups and label are fixed. */
+/**
+ * What can change about a link (2026-12-04: everything but the token). A field
+ * left out stays as it is; a blank `label` or `message` removes it.
+ */
 export const UpdatePersonalInviteLinkBodySchema = z
-  .strictObject({ notifySignups: z.boolean() })
+  .strictObject({
+    label: z.string().trim().max(80).optional(),
+    message: InviteMessageSchema.optional(),
+    groupIds: z.array(entityId("group")).max(MAX_RECOMMENDED_GROUPS).optional(),
+    notifySignups: z.boolean().optional(),
+  })
   .meta({ id: "UpdatePersonalInviteLinkBody" });
 
 /**
@@ -479,6 +496,8 @@ export const UpdatePersonalInviteLinkBodySchema = z
 export const PublicPersonalInviteLinkSchema = z
   .object({
     inviter: InviterSchema,
+    /** The creator's personal message to whoever opens the link; null for none. */
+    message: z.string().nullable(),
     groups: z.array(RecommendedGroupSchema),
   })
   .meta({ id: "PublicPersonalInviteLink" });

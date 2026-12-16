@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 function user(id: number, name: string): UserSummary {
-  return { id: id as UserSummary["id"], name, avatar: { small: "/s.png", medium: "/m.png", large: "/l.png" }, isBot: false };
+  return { id: id as UserSummary["id"], name, avatar: { small: "/s.png", medium: "/m.png", large: "/l.png" }, isBot: false, nameVerified: false };
 }
 
 const conversation = {
