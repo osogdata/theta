@@ -226,7 +226,7 @@ describe("a post or a comment reported as illegal", () => {
       ].sort(),
     );
     expect(Object.keys(byPost[postId].reports[0]).sort()).toEqual(
-      ["category", "createdAt", "handledAt", "id", "note", "outcome", "reportedBy", "status", "text"].sort(),
+      ["category", "createdAt", "handledAt", "id", "note", "outcome", "reply", "reportedBy", "status", "text"].sort(),
     );
     expect(byPost[postId]).toMatchObject({ author: { id: author.id }, state: "open", contentState: "visible" });
     expect(byPost[commentId]).toMatchObject({
