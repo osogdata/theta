@@ -172,7 +172,7 @@ export function useStaff(slug: string, role: "admin" | "moderator") {
 export function useVisibleCards() {
   const focused = useIsFocused();
   const [visible, setVisible] = useState<ReadonlySet<number>>(new Set());
-  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken<CardPost>[] }) =>
+  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken<{ id: number }>[] }) =>
     setVisible(new Set(viewableItems.map((v) => v.item.id))),
   ).current;
   return {
