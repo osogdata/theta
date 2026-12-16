@@ -1085,7 +1085,7 @@ export function moderatesEvent(
  */
 export type SqlAlias =
   | "p" | "pp" | "bp" | "rp" | "up" | "c" | "child" | "pst"
-  | "m" | "m2" | "msg" | "rm" | "am" | "am2";
+  | "m" | "m2" | "msg" | "rm" | "am" | "am2" | "bkr";
 
 /**
  * The raw-SQL twin of `heldPostVisible`, for the string-aliased queries in

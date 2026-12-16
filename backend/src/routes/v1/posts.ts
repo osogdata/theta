@@ -355,16 +355,18 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
     url: "/posts/:id/bookmark",
     unverified: "allowed",
     visibility: AUTHENTICATED,
-    summary: "Gem opslaget.",
+    summary: "Gem opslaget eller kommentaren.",
     description:
-      "Saves a post to the caller's \"Gemte opslag\" (`GET /me/bookmarks`) " +
-      "and sets `isBookmarked` on it. Private: nobody is notified and " +
-      "nothing counts it. Exactly where the card says `can.bookmark`: a " +
-      "root post the caller can see in a group. 404 otherwise: a comment's " +
-      "id, an event's card (not saveable yet), a post inside an event's " +
-      "discussion, a held post (its author and moderators included), and a " +
-      "post its author made public (`isPublic`) in a group the caller is " +
-      "not in. 204, idempotent.",
+      "Saves a post or a comment to the caller's \"Gemte\" (`GET /me/saved`; " +
+      "`GET /me/bookmarks` lists the posts) and sets `isBookmarked` on it. " +
+      "Private: nobody is notified and nothing counts it. Exactly where " +
+      "`can.bookmark` says so: a root post the caller can see in a group, or " +
+      "(OSO-2354) a comment under one, at any depth. 404 otherwise: an " +
+      "event's card (not saveable yet), a post or comment inside an event's " +
+      "discussion, a held or deleted post or comment (its author and " +
+      "moderators included), a comment under a held post, and a post its " +
+      "author made public (`isPublic`) in a group the caller is not in. 204, " +
+      "idempotent.",
     schema: { params: PostIdParams },
     response: { noContent: true },
     handler: async (request) => {
@@ -383,7 +385,7 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
     url: "/posts/:id/bookmark",
     unverified: "allowed",
     visibility: AUTHENTICATED,
-    summary: "Fjern opslaget fra dine gemte.",
+    summary: "Fjern opslaget eller kommentaren fra dine gemte.",
     description:
       "Takes the caller's own save away. Always 204, whatever the id names " +
       "and whether or not it was saved: it touches only the caller's row, so " +
@@ -714,6 +716,8 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
           // OSO-565: and the end of that wait that publishes nothing — a
           // failed transcode moves neither of the two above.
           marks.mediaMark,
+          // OSO-2354: `isBookmarked` on the caller's own saved comments.
+          marks.bookmarkMark,
         );
 
         if (stateHit(request.query.ifChanged, state)) {

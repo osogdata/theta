@@ -1,6 +1,6 @@
-import { and, asc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { followableGroup } from "../db/follow-rule.ts";
-import { alias } from "drizzle-orm/pg-core";
+import { alias, type PgColumn } from "drizzle-orm/pg-core";
 import {
   bookmarks,
   broadcasts,
@@ -47,6 +47,7 @@ import type { UploadHost, UploadScope, UploadStatus } from "./uploads.ts";
 import type { PageParams } from "../http/pagination.ts";
 import type { Block } from "../lib/body-blocks.ts";
 import { matchModerationWords } from "../lib/moderation-words.ts";
+import { escapeLike } from "../modules/discovery/tsquery.ts";
 import type { DataContext } from "./context.ts";
 import { byAnonymousRootAuthorSql, rootPostIdSql } from "./thread.ts";
 
@@ -811,9 +812,9 @@ export async function homeFeedPage(
   };
 }
 
-/* bookmarks ("Gemte opslag") */
+/* bookmarks ("Gemte") */
 
-/** The viewer's own bookmark on a post, switched on or off. Idempotent. */
+/** The viewer's own bookmark on a post or a comment, switched on or off. Idempotent. */
 export async function setBookmarked(ctx: DataContext, postId: number, on: boolean): Promise<void> {
   const viewer = ctx.viewer.id;
   if (viewer == null) return;
@@ -824,36 +825,106 @@ export async function setBookmarked(ctx: DataContext, postId: number, on: boolea
   }
 }
 
-/**
- * MAY THIS VIEWER SAVE THIS POST? One predicate for `PUT /posts/{id}/bookmark`
- * (`isBookmarkable`) and for `can.bookmark` (selected on every card as
- * `viewerMayBookmark`), so the menu item and the route cannot disagree.
- *
- * Signed in; a root post in a group's own feed, not an event's card (not
- * saveable yet) and not inside an event's discussion (`/me/bookmarks` lists
- * feed cards only); and what `reactionsRepo.findVisiblePost` admits: not
- * deleted, not held (for its author and moderators too), published or the
- * viewer's own, and `postReadable` (here `groupVisible`), which has no arm
- * for a post its author made public, so a non-member who opened one by link
- * cannot save it.
- */
-export function bookmarkableSql(ctx: DataContext): SQL<boolean> {
-  const viewer = ctx.viewer;
-  if (viewer.id == null) return sql<boolean>`false`;
-  return sql<boolean>`(${and(
-    isNull(posts.parentId),
-    eq(posts.containerType, "group"),
-    isNull(posts.eventId),
-    isNull(posts.deletedAt),
-    isNull(posts.hiddenAt),
-    publishedRow(posts.publishedAt, posts.authorId, viewer),
-    // `postReadable` reduces to this once `container_type = 'group'` holds, and
-    // skipping its event subplans saves 2-4 ms of planning on every card hydrate.
-    groupVisible(posts.groupId, viewer.id),
-  )})`;
+/** `isBookmarked` on a post or a comment: the viewer's own row, by the (user_id, post_id) key. */
+function bookmarkedSql(viewerId: ViewerId, postId: SQLWrapper): SQL<boolean> {
+  if (viewerId == null) return sql<boolean>`false`;
+  return sql<boolean>`EXISTS (SELECT 1 FROM bookmarks bm
+    WHERE bm.post_id = ${postId} AND bm.user_id = ${viewerId})`;
 }
 
-/** `bookmarkableSql` for one post: the guard of `PUT /posts/{id}/bookmark`. */
+/** The `posts` columns the save rule reads: the drizzle table's, or a raw alias's. */
+interface SaveRuleColumns {
+  id: PgColumn | SQL;
+  parentId: PgColumn | SQL;
+  containerType: PgColumn | SQL;
+  eventId: PgColumn | SQL;
+  deletedAt: PgColumn | SQL;
+  hiddenAt: PgColumn | SQL;
+  publishedAt: PgColumn | SQL;
+  authorId: PgColumn | SQL;
+  groupId: PgColumn | SQL;
+}
+
+function saveRuleColumns(alias?: SqlAlias): SaveRuleColumns {
+  if (alias === undefined) return posts;
+  // nosemgrep: theta-drizzle-sql-raw-dynamic -- `alias` is a SqlAlias, a union of string literals, so tsc refuses any other text
+  const t = sql.raw(alias);
+  return {
+    id: sql`${t}.id`,
+    parentId: sql`${t}.parent_id`,
+    containerType: sql`${t}.container_type`,
+    eventId: sql`${t}.event_id`,
+    deletedAt: sql`${t}.deleted_at`,
+    hiddenAt: sql`${t}.hidden_at`,
+    publishedAt: sql`${t}.published_at`,
+    authorId: sql`${t}.author_id`,
+    groupId: sql`${t}.group_id`,
+  };
+}
+
+/** A root post's half of the save rule; also what a saved comment's root must pass. */
+function savableRootSql(c: SaveRuleColumns, viewer: DataContext["viewer"]): SQL {
+  return sql`(${c.parentId} IS NULL
+    AND ${c.containerType} = 'group'
+    AND ${c.eventId} IS NULL
+    AND ${c.deletedAt} IS NULL
+    AND ${c.hiddenAt} IS NULL
+    AND ${publishedRow(c.publishedAt, c.authorId, viewer)}
+    AND ${groupVisible(c.groupId, viewer.id)})`;
+}
+
+/**
+ * MAY THIS VIEWER SAVE THIS POST OR COMMENT? One predicate for
+ * `PUT /posts/{id}/bookmark` (`isBookmarkable`), for `can.bookmark` on cards
+ * and comments (selected as `viewerMayBookmark`), and for which saved comments
+ * `GET /me/saved` lists, so the menu item, the route and the list cannot
+ * disagree.
+ *
+ * Signed in, and then a ROOT post: in a group's own feed, not an event's card
+ * (not saveable yet) and not inside an event's discussion; and what
+ * `reactionsRepo.findVisiblePost` admits: not deleted, not held (for its
+ * author and moderators too), published or the viewer's own, and
+ * `postReadable` (here `groupVisible`), which has no arm for a post its author
+ * made public, so a non-member who opened one by link cannot save it.
+ *
+ * Or a COMMENT (OSO-2354): itself not deleted, not held, published or the
+ * viewer's own, in a group's container (so never in an event's discussion),
+ * under a ROOT that passes the root half above. The root and not every
+ * ancestor, as the read rule checks (`threadRootWithheld`).
+ *
+ * `rows` is for a reader whose rows are all of one kind: it drops the other
+ * half, which is planning time on every hydrate (the comment half is a subplan
+ * with a recursive walk), and answers as `any` would for a row of that kind.
+ * `rootId` hands the comment half a root the caller already knows instead of
+ * the walk (`rootPostIdSql`).
+ */
+export function bookmarkableSql(
+  ctx: DataContext,
+  opts: { alias?: SqlAlias; rows?: "roots" | "comments" | "any"; rootId?: SQL } = {},
+): SQL<boolean> {
+  const viewer = ctx.viewer;
+  if (viewer.id == null) return sql<boolean>`false`;
+  const c = saveRuleColumns(opts.alias);
+  // `postReadable` reduces to `groupVisible` once `container_type = 'group'`
+  // holds, and skipping its event subplans saves 2-4 ms of planning on every
+  // card hydrate.
+  const root = savableRootSql(c, viewer);
+  const comment = (): SQL => sql`(${c.parentId} IS NOT NULL
+    AND ${c.containerType} = 'group'
+    AND ${c.deletedAt} IS NULL
+    AND ${c.hiddenAt} IS NULL
+    AND ${publishedRow(c.publishedAt, c.authorId, viewer)}
+    AND EXISTS (SELECT 1 FROM posts bkr
+                 WHERE bkr.id = ${opts.rootId ?? rootPostIdSql(c.id)}
+                   AND ${savableRootSql(saveRuleColumns("bkr"), viewer)}))`;
+  const rows = opts.rows ?? "any";
+  if (rows === "roots") return sql<boolean>`${root}`;
+  if (rows === "comments") return sql<boolean>`${comment()}`;
+  // CASE, not OR: the comment half's subplan runs for comments only.
+  return sql<boolean>`(CASE WHEN ${c.parentId} IS NULL THEN ${root} ELSE ${comment()} END)`;
+}
+
+/** `bookmarkableSql` for one post or comment: the guard of `PUT /posts/{id}/bookmark`. */
 export async function isBookmarkable(ctx: DataContext, postId: number): Promise<boolean> {
   const rows = await ctx.tx
     .select({ id: posts.id })
@@ -869,6 +940,18 @@ export interface BookmarkEntry {
   /** The bookmark's `created_at`, as text at microsecond precision: the cursor key. */
   key: string;
   bookmarkId: number;
+}
+
+/**
+ * A saved post `p` the lists show: what `hydrateFeed` admits, and not an
+ * event's card, which cannot be saved (`bookmarkableSql`); an older save of
+ * one stays in the table and off the list.
+ */
+function savedPostListedSql(viewerId: ViewerId): SQL {
+  return sql`(${feedItemPredicateSql("p", viewerId)}
+    AND ${publishedSql("p", viewerId)}
+    AND ${groupVisible(sql`p.group_id`, viewerId)}
+    AND p.event_id IS NULL)`;
 }
 
 /**
@@ -900,12 +983,7 @@ export async function bookmarksPage(
         FROM bookmarks b
         JOIN posts p ON p.id = b.post_id
        WHERE b.user_id = ${viewerId}
-         AND ${feedItemPredicateSql("p", viewerId)}
-         AND ${publishedSql("p", viewerId)}
-         AND ${groupVisible(sql`p.group_id`, viewerId)}
-         -- An event's card cannot be saved (\`bookmarkableSql\`); an older
-         -- save of one stays in the table and off the list.
-         AND p.event_id IS NULL
+         AND ${savedPostListedSql(viewerId)}
          AND ${cursorPredicate}
        ORDER BY b.created_at DESC, b.id DESC
        LIMIT ${opts.limit + 1}
@@ -921,6 +999,138 @@ export async function bookmarksPage(
     entries: page.flatMap((r) => {
       const row = rows.get(r.postId);
       return row ? [{ row, key: r.key, bookmarkId: r.bookmarkId }] : [];
+    }),
+    hasMore,
+    // From the page SQL produced, not from what the hydrate kept: the cursor
+    // has to move past a row even if it were dropped there.
+    last: tail === undefined ? null : { key: tail.key, id: tail.bookmarkId },
+  };
+}
+
+/** One row of "Gemte" (`GET /me/saved`): a saved post's card or a saved comment. */
+export type SavedEntry = {
+  /** The bookmark's `created_at`, as text at microsecond precision: the cursor key. */
+  key: string;
+  bookmarkId: number;
+} & (
+  | { kind: "post"; row: FeedPostRow }
+  | {
+      kind: "comment";
+      /** `parentId` is `null` when the comment answers the root post itself. */
+      row: Omit<ThreadCommentRow, "depth">;
+      groupId: number;
+      groupName: string;
+      /** The thread's root post: where the comment is shown, at `#kommentar-{id}`. */
+      rootId: number;
+      rootBodyHtml: string;
+    }
+);
+
+/**
+ * The viewer's saved posts AND comments, newest saved first (OSO-2354): the
+ * keyset, the `limit + 1` and the filter-before-the-LIMIT of `bookmarksPage`,
+ * whose post arm this is word for word. A saved comment is listed while
+ * `bookmarkableSql` would let the viewer save it now: not deleted, not held,
+ * under a root they can still see and that is not withdrawn. Otherwise it is
+ * skipped and its row stays, to come back with access, as a post's does.
+ *
+ * `q` keeps the entries whose own text, or whose named author's name,
+ * contains it, case-insensitively. Never an anonymous author's name, which
+ * would say who wrote it. ILIKE with no index, deliberately: the scan is the
+ * viewer's own bookmarks (`bookmarks_user_id_created_at_idx`), never the corpus.
+ */
+export async function savedPage(
+  ctx: DataContext,
+  opts: { limit: number; after: { key: string; id: number } | null; q: string | null },
+): Promise<{ entries: SavedEntry[]; hasMore: boolean; last: { key: string; id: number } | null }> {
+  const viewerId = ctx.viewer.id;
+  if (viewerId == null) return { entries: [], hasMore: false, last: null };
+
+  const after = opts.after;
+  const cursorPredicate =
+    after == null ? sql`TRUE` : sql`(b.created_at, b.id) < (${after.key}::timestamptz, ${after.id})`;
+  // `body_raw`, the words as typed: `body_html` would match tag names and
+  // miss `&` (written `&amp;`). escapeLike's backslash is LIKE's default escape.
+  const term = opts.q ? `%${escapeLike(opts.q)}%` : null;
+  const matches =
+    term == null
+      ? sql`TRUE`
+      : sql`(p.body_raw ILIKE ${term}
+            OR (NOT p.is_anonymous AND EXISTS (
+                  SELECT 1 FROM users su WHERE su.id = p.author_id AND su.name ILIKE ${term})))`;
+
+  const raw = [
+    ...(await ctx.tx.execute<{ id: string | number; post_id: string | number; key: string; is_comment: boolean }>(sql`
+      SELECT b.id, b.post_id, b.created_at::text AS key, p.parent_id IS NOT NULL AS is_comment
+        FROM bookmarks b
+        JOIN posts p ON p.id = b.post_id
+       WHERE b.user_id = ${viewerId}
+         AND (CASE WHEN p.parent_id IS NULL THEN ${savedPostListedSql(viewerId)}
+                   ELSE ${bookmarkableSql(ctx, { alias: "p", rows: "comments" })} END)
+         AND ${matches}
+         AND ${cursorPredicate}
+       ORDER BY b.created_at DESC, b.id DESC
+       LIMIT ${opts.limit + 1}
+    `)),
+  ].map((r) => ({
+    bookmarkId: num(r.id),
+    postId: num(r.post_id),
+    key: timestampKey(r.key),
+    isComment: r.is_comment,
+  }));
+
+  const hasMore = raw.length > opts.limit;
+  const page = hasMore ? raw.slice(0, opts.limit) : raw;
+  const commentIds = page.filter((r) => r.isComment).map((r) => r.postId);
+
+  const [cards, comments, roots] = await Promise.all([
+    hydrateFeed(ctx, page.filter((r) => !r.isComment).map((r) => r.postId)),
+    hydrateThreadComments(ctx, commentIds),
+    commentIds.length === 0
+      ? []
+      : ctx.tx.execute<{
+          id: string | number;
+          root_id: string | number;
+          root_body_html: string;
+          group_id: string | number;
+          group_name: string;
+        }>(sql`
+          SELECT c.id, rp.id AS root_id, rp.body_html AS root_body_html,
+                 rp.group_id, g.name AS group_name
+            FROM posts c
+            JOIN posts rp ON rp.id = ${rootPostIdSql(sql`c.id`)}
+            JOIN groups g ON g.id = rp.group_id
+           WHERE c.id IN ${commentIds}
+        `),
+  ]);
+  const cardById = new Map(cards.map((row) => [row.id, row]));
+  const commentById = new Map(comments.map((row) => [row.id, row]));
+  const rootOf = new Map([...roots].map((r) => [num(r.id), r]));
+  const tail = page[page.length - 1];
+
+  return {
+    entries: page.flatMap((r): SavedEntry[] => {
+      if (!r.isComment) {
+        const row = cardById.get(r.postId);
+        return row ? [{ kind: "post", row, key: r.key, bookmarkId: r.bookmarkId }] : [];
+      }
+      const row = commentById.get(r.postId);
+      const root = rootOf.get(r.postId);
+      // Deleted or held since the page was read: as the page would now say.
+      if (!row || !root || row.isDeleted || row.isHidden) return [];
+      const rootId = num(root.root_id);
+      return [
+        {
+          kind: "comment",
+          row: { ...row, rootId, parentId: row.parentId === rootId ? null : row.parentId },
+          groupId: num(root.group_id),
+          groupName: root.group_name,
+          rootId,
+          rootBodyHtml: root.root_body_html,
+          key: r.key,
+          bookmarkId: r.bookmarkId,
+        },
+      ];
     }),
     hasMore,
     // From the page SQL produced, not from what the hydrate kept: the cursor
@@ -2194,12 +2404,9 @@ async function hydrateFeed(
                 WHERE vm.group_id = ${posts.groupId}
                   AND vm.user_id = ${viewerId}
                   AND vm.status = 'active' LIMIT 1)`,
-      viewerBookmarked:
-        viewerId == null
-          ? sql<boolean>`false`
-          : sql<boolean>`EXISTS (SELECT 1 FROM bookmarks bm
-                WHERE bm.post_id = ${posts.id} AND bm.user_id = ${viewerId})`,
-      viewerMayBookmark: bookmarkableSql(ctx),
+      viewerBookmarked: bookmarkedSql(viewerId, posts.id),
+      // A feed renders roots; a comment's card (`allowComment`) takes both halves.
+      viewerMayBookmark: bookmarkableSql(ctx, { rows: opts.allowComment ? "any" : "roots" }),
       viewerMutedNotifications:
         viewerId == null
           ? sql<boolean>`false`
@@ -3978,11 +4185,8 @@ export async function hydrateFlaggedContent(
                 WHERE vm.group_id = ${posts.groupId}
                   AND vm.user_id = ${viewerId}
                   AND vm.status = 'active' LIMIT 1)`,
-      viewerBookmarked:
-        viewerId == null
-          ? sql<boolean>`false`
-          : sql<boolean>`EXISTS (SELECT 1 FROM bookmarks bm
-                WHERE bm.post_id = ${posts.id} AND bm.user_id = ${viewerId})`,
+      viewerBookmarked: bookmarkedSql(viewerId, posts.id),
+      // The queue holds comments as well as roots.
       viewerMayBookmark: bookmarkableSql(ctx),
       viewerMutedNotifications:
         viewerId == null
@@ -4348,6 +4552,10 @@ export interface CommentPreviewRow {
    * reply it shows (OSO-1048), so the card nests the reply as the post page does.
    */
   isDeleted: boolean;
+  /** OSO-2354: the viewer saved this comment (`bookmarks`). */
+  viewerBookmarked: boolean;
+  /** OSO-2354: `bookmarkableSql` for this viewer, i.e. `can.bookmark`. */
+  viewerMayBookmark: boolean;
 }
 
 /**
@@ -4553,6 +4761,8 @@ export async function commentPreviewsFor(
       authorNameVerified: null,
       isAnonymous: raw.is_anonymous,
       byAnonymousPostAuthor: false,
+      viewerBookmarked: false,
+      viewerMayBookmark: false,
       bodyHtml: "",
       bodyBlocks: null,
       dismissedLinkPreviewUrl: null,
@@ -4786,6 +4996,8 @@ export async function commentPreviewsFor(
     edited_at: string | Date | null;
     deleted: boolean;
     hidden_at: string | Date | null;
+    bookmarked: boolean;
+    may_bookmark: boolean;
   }>(sql`
     SELECT p.id, u.name AS author_name,
            u.avatar_upload_id AS author_avatar_upload_id,
@@ -4795,7 +5007,10 @@ export async function commentPreviewsFor(
            ${byAnonymousRootAuthorSql({ isAnonymous: sql`p.is_anonymous`, authorId: sql`p.author_id` }, sql`k.root_id`)}
              AS by_anonymous_post_author,
            p.body_html, p.body_blocks, p.dismissed_link_preview_url, p.edited_at,
-           p.deleted_at IS NOT NULL AS deleted, p.hidden_at
+           p.deleted_at IS NOT NULL AS deleted, p.hidden_at,
+           ${bookmarkedSql(ctx.viewer.id, sql`p.id`)} AS bookmarked,
+           -- OSO-2354: the save rule, handed the root the walk already knows.
+           ${bookmarkableSql(ctx, { alias: "p", rows: "comments", rootId: sql`k.root_id` })} AS may_bookmark
     FROM (VALUES ${sql.join(
       kept.map((c) => sql`(${c.id}::bigint, ${c.rootId}::bigint)`),
       sql`, `,
@@ -4822,6 +5037,8 @@ export async function commentPreviewsFor(
     // Deleted in between: a tombstone now, never un-deleted by this.
     if (raw.deleted) node.isDeleted = true;
     node.isHidden = raw.hidden_at != null;
+    node.viewerBookmarked = raw.bookmarked;
+    node.viewerMayBookmark = raw.may_bookmark;
   }
   // A row that left between the two statements (gone, moved out of reach, or
   // now pruned by `walkable`) is dropped rather than shipped without a body —
@@ -4959,6 +5176,12 @@ export interface ThreadFingerprint {
   publishedCount: number;
   maxPublished: string;
   /**
+   * OSO-2354: `isBookmarked` on a comment, the viewer's own saves in the
+   * thread, as `bookmark_mark` is on a group feed. A save adds a row and an
+   * unsave removes one, so count and id sum together catch a swap.
+   */
+  bookmarkMark: string;
+  /**
    * …and the end of the same wait that publishes nothing (OSO-565). A
    * transcode that FAILED leaves the comment unpublished with every mark above
    * exactly where it was, so without this the author's own comment goes on
@@ -5007,7 +5230,14 @@ export async function threadFingerprint(
          FROM thread mt
          JOIN post_attachments mpa ON mpa.post_id = mt.id
          JOIN uploads mu ON mu.id = mpa.upload_id
-        WHERE mt.published_at IS NULL)                          AS media_mark
+        WHERE mt.published_at IS NULL)                          AS media_mark,
+      ${
+        ctx.viewer.id == null
+          ? sql`''`
+          : sql`(SELECT count(*) || ':' || coalesce(sum(b.id), 0) FROM bookmarks b
+                  WHERE b.user_id = ${ctx.viewer.id}
+                    AND b.post_id IN (SELECT id FROM thread))`
+      }                                                         AS bookmark_mark
       FROM thread t
   `);
 
@@ -5029,6 +5259,7 @@ export async function threadFingerprint(
     publishedCount: count("published_count"),
     maxPublished: text("max_published"),
     mediaMark: text("media_mark"),
+    bookmarkMark: text("bookmark_mark"),
   };
 }
 
@@ -5312,6 +5543,10 @@ async function hydrateThreadComments(
       // OSO-1663. Walked up per row: `rootId` below is only the parent, and
       // `threadPage`'s own root may be a comment (#50).
       byAnonymousPostAuthor: byAnonymousRootAuthorSql(posts, rootPostIdSql(posts.id)),
+      viewerBookmarked: bookmarkedSql(ctx.viewer.id, posts.id),
+      // OSO-2354. The walk to the root again, as above: `threadPage`'s own
+      // root may be a comment.
+      viewerMayBookmark: bookmarkableSql(ctx, { rows: "comments" }),
       // The same counter as `hydrateComments`, and the same rule: filtered on
       // `published_at` beside `deleted_at`/`hidden_at`, because `threadPage`'s
       // walk has already dropped the child from this viewer's page.
@@ -5369,6 +5604,8 @@ async function hydrateThreadComments(
     authorNameVerified: row.authorNameVerified,
     isAnonymous: row.isAnonymous,
     byAnonymousPostAuthor: row.byAnonymousPostAuthor,
+    viewerBookmarked: row.viewerBookmarked,
+    viewerMayBookmark: row.viewerMayBookmark,
     bodyHtml: row.bodyHtml,
     bodyBlocks: row.bodyBlocks,
     dismissedLinkPreviewUrl: row.dismissedLinkPreviewUrl,

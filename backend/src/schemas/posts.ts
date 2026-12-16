@@ -473,10 +473,12 @@ export const PostCapabilitiesSchema = z
     removalNotifiesAuthor: z.boolean(),
     /**
      * "Gem opslag": `PUT /posts/{id}/bookmark` would save it. Signed in, on a
-     * root post in a group the viewer can see; false on a held post (its
-     * author and moderators included), an event's card, a post in an event's
-     * discussion, and a post its author made public in a group the viewer is
-     * not in. "Fjern fra gemte" needs no capability: its DELETE always works.
+     * root post in a group the viewer can see (or, read at its own address,
+     * a comment: see `CommentCapabilities.bookmark`); false on a held post
+     * (its author and moderators included), an event's card, a post in an
+     * event's discussion, and a post its author made public in a group the
+     * viewer is not in. "Fjern fra gemte" needs no capability: its DELETE
+     * always works.
      */
     bookmark: z.boolean(),
   })
@@ -503,6 +505,13 @@ export const CommentCapabilitiesSchema = z
     addToDocuments: z.boolean(),
     /** OSO-672, as on a post: a removal by this viewer tells the author. */
     removalNotifiesAuthor: z.boolean(),
+    /**
+     * OSO-2354, "Gem kommentar": `PUT /posts/{id}/bookmark` would save it.
+     * Signed in, on a comment that is not held (its author and moderators
+     * included) under a post the viewer could save; false in an event's
+     * discussion. Taking it off needs no capability, as on a post.
+     */
+    bookmark: z.boolean(),
   })
   .meta({ id: "CommentCapabilities" });
 
@@ -617,6 +626,8 @@ export const PostCommentSchema = z
      * hidden row for everybody (D11).
      */
     isHidden: z.boolean(),
+    /** OSO-2354: the viewer saved this comment (`GET /me/saved`). Private, as on a post. */
+    isBookmarked: z.boolean(),
     can: CommentCapabilitiesSchema,
     /**
      * `"removed"` is a tombstone, as on `Comment` (OSO-583): a deleted comment

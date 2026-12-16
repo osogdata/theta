@@ -46,7 +46,7 @@ import { userSummary } from "../users/serialize.ts";
 const SEARCH_TITLE_LIMIT = 80;
 
 /** The first 80 characters of a body's text, or null when it has none. */
-function bodyStart(bodyHtml: string | null): string | null {
+export function bodyStart(bodyHtml: string | null): string | null {
   const text = excerptFromHtml(bodyHtml ?? "");
   if (text == null || text === "") return null;
   return text.length <= SEARCH_TITLE_LIMIT
