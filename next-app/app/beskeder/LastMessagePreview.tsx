@@ -9,6 +9,7 @@ import { firstName, personName } from "./participants";
 import { AttachmentKindIcon } from "./AttachmentKind";
 
 type LastMessage = NonNullable<Conversation["lastMessage"]>;
+type LastReaction = NonNullable<Conversation["lastReaction"]>;
 
 /**
  * An inbox line's text: "Du: " when it is yours, in a group the sender's
@@ -17,10 +18,34 @@ type LastMessage = NonNullable<Conversation["lastMessage"]>;
  * (OSO-708), or the line for someone leaving or coming back. The header
  * dropdown and /beskeder both draw it.
  */
-export function LastMessagePreview({ last, isGroup }: { last: LastMessage; isGroup: boolean }) {
+export function LastMessagePreview({
+  last,
+  isGroup,
+  reaction,
+}: {
+  last: LastMessage;
+  isGroup: boolean;
+  /** Newer than `last` when set (drizzle/0214): the line is the reaction instead. */
+  reaction?: LastReaction | null;
+}) {
   const t = useT(m);
   const tb = useT(bubble);
   const locale = useLocale();
+  // "Mette: ❤️ → Eye of Sauron": the reactor named in a 1:1 too, since the
+  // line would otherwise read as the other person's message.
+  if (reaction) {
+    const quoted = reaction.attachmentKind ? (
+      <>
+        <AttachmentKindIcon kind={reaction.attachmentKind} />
+        {reaction.excerpt || t.attachmentKind(reaction.attachmentKind)}
+      </>
+    ) : (
+      reaction.excerpt
+    );
+    const line = quoted ? <>{reaction.emoji} → {quoted}</> : reaction.emoji;
+    if (reaction.isMine) return t.mineExcerpt(line);
+    return <>{firstName(personName(reaction.author, locale))}: {line}</>;
+  }
   // Someone left or came back: the thread's own sentence, with nobody's "Du: "
   // or name in front of it — the name is in the sentence.
   if (last.actionCode) {

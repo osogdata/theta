@@ -5,6 +5,8 @@ import { GroupSummarySchema } from "./groups.ts";
 import { AttachmentSchema, ATTACHMENT_KINDS, attachmentAltText, PostCardSchema } from "./posts.ts";
 import { AvatarSchema, UserSummarySchema } from "./user.ts";
 import { IllegalContentCategorySchema } from "./content-reports.ts";
+import { t } from "../lib/i18n.ts";
+import conversationMessages from "../messages/conversations.ts";
 
 /**
  * Direct messages on the wire — spec §2.10.
@@ -73,10 +75,21 @@ export const ConversationCapabilitiesSchema = z
      * ANY ACCEPTED SEAT, not the creator alone (OSO-1630). Safe because each
      * newcomer is decided by THE ADDER's own prior contact: one without it
      * gets a request from the adder (`addedBy`), so the vouch is never
-     * transitive. False on a group's own chat, a note to yourself, and once
-     * the roster is at `MAX_PARTICIPANTS`, the other ways the route refuses.
+     * transitive. A GROUP CONVERSATION ONLY: false in a 1:1, which never
+     * grows (see `startGroup`). False on a group's own chat, a note to
+     * yourself, and once the roster is at `MAX_PARTICIPANTS`, the other ways
+     * the route refuses.
      */
     addParticipants: z.boolean(),
+    /**
+     * May I start a NEW group conversation with the other person in this
+     * 1:1 ("Start en gruppe")? An accepted seat in a 1:1 whose other seat is
+     * live (not left, not a deleted account). Nothing is added to
+     * the 1:1: the client starts a conversation with the other person and
+     * whoever is picked through `POST /conversations`, which decides each of
+     * them as it always does.
+     */
+    startGroup: z.boolean(),
     /**
      * OSO-1713. May I show, copy, share, make and revoke this conversation's
      * INVITE LINK (and its QR code)? Whoever may add people, in a GROUP
@@ -230,6 +243,25 @@ export const ConversationLastMessageSchema = z
   .meta({ id: "ConversationLastMessage" });
 
 /**
+ * THE INBOX LINE'S REACTION (drizzle/0214): set while a reaction is the
+ * newest thing in the conversation, newer than `lastMessage`, and the line
+ * reads "Mette: ❤️ → Eye of Sauron" instead. `null` otherwise. A custom
+ * emoji is its shortcode here; the thread's pills carry its image.
+ */
+export const ConversationLastReactionSchema = z
+  .object({
+    emoji: z.string(),
+    createdAt: timestamp(),
+    author: UserSummarySchema,
+    isMine: z.boolean(),
+    messageId: entityId("message"),
+    /** The reacted message, as `lastMessage.excerpt` would give it. */
+    excerpt: z.string(),
+    attachmentKind: z.enum(ATTACHMENT_KINDS).nullable(),
+  })
+  .meta({ id: "ConversationLastReaction" });
+
+/**
  * THE VIEWER'S OWN SEAT, at a fixed address (D10b) — the same shape
  * `/membership` and `/rsvp` have.
  *
@@ -378,6 +410,8 @@ export const ConversationSchema = z
     deletedParticipantCount: z.number().int().nonnegative(),
     lastMessageAt: timestamp(),
     lastMessage: ConversationLastMessageSchema.nullable(),
+    /** Optional so clients and fixtures built before it still match. */
+    lastReaction: ConversationLastReactionSchema.nullable().optional(),
     sharedGroups: z.array(TenuredGroupSchema),
     /**
      * WHO THE STRANGER IS (OSO-1341). Set only on the viewer's own pending
@@ -659,6 +693,15 @@ export const MessageReactionsSchema = z
 
 export const MAX_CONVERSATION_NAME_LENGTH = 80;
 
+/**
+ * The longest message, in characters (OSO-2331): every one is rendered and
+ * sealed when it is sent. A fifth of a post's `MAX_POST_BODY`, and still far
+ * beyond any message written by hand.
+ */
+export const MAX_MESSAGE_BODY = 20_000;
+const messageBody = () =>
+  z.string().max(MAX_MESSAGE_BODY, { error: () => t(conversationMessages).bodyTooLong(MAX_MESSAGE_BODY) });
+
 export const CreateConversationBodySchema = z
   .strictObject({
     /**
@@ -672,7 +715,7 @@ export const CreateConversationBodySchema = z
      * and nobody else (both below); then nothing is written and nobody is
      * pushed.
      */
-    bodyMarkdown: z.string().optional(),
+    bodyMarkdown: messageBody().optional(),
     /**
      * OSO-1713: START A GROUP CONVERSATION, called this. It is a group from
      * the start (`isGroup`), whoever is in it, and it is the one shape that
@@ -697,7 +740,7 @@ export const CreateConversationBodySchema = z
 
 export const CreateMessageBodySchema = z
   .strictObject({
-    bodyMarkdown: z.string(),
+    bodyMarkdown: messageBody(),
     /**
      * AN UNRESOLVABLE TARGET IS DROPPED, NOT REJECTED. The message is still a
      * message, and the client already renders a missing parent from
@@ -757,7 +800,7 @@ export const CreateMessageBodySchema = z
  */
 export const UpdateMessageBodySchema = z
   .strictObject({
-    bodyMarkdown: z.string(),
+    bodyMarkdown: messageBody(),
   })
   .meta({ id: "UpdateMessage" });
 

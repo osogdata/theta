@@ -622,6 +622,7 @@ const EVENT_CARD_CAN: PostCard["can"] = Object.freeze({
   addToDocuments: false,
   shareInChat: false,
   removalNotifiesAuthor: false,
+  bookmark: false,
 });
 
 export function serializePostCard(
@@ -768,6 +769,7 @@ export function serializePostCard(
         mayBePublic: row.mayBePublic,
         isPublicStored: row.isPublicStored,
         inChatToShare: extras.inChatToShare,
+        mayBookmark: row.viewerMayBookmark,
         commentsClosed: row.thetaNews?.commentsClosed === true,
         thetaNewsRoot: row.thetaNews != null,
       },
@@ -815,6 +817,7 @@ export function serializePost(
       mayBePublic: row.mayBePublic,
       isPublicStored: row.isPublicStored,
       inChatToShare: extras.inChatToShare,
+      mayBookmark: row.viewerMayBookmark,
       commentsClosed: row.thetaNews?.commentsClosed === true,
       thetaNewsRoot: row.thetaNews != null,
     },

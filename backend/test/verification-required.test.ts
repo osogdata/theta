@@ -61,7 +61,7 @@ function idToken(sub: string): string {
   const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
   const now = Math.floor(Date.now() / 1000);
   const head = b64({ alg: "RS256", typ: "JWT", kid: KID });
-  const body = b64({ iss: `https://${DOMAIN}`, aud: CLIENT_ID, sub, birthdate: "1980-01-01", exp: now + 300, iat: now });
+  const body = b64({ iss: `https://${DOMAIN}`, aud: CLIENT_ID, authenticationtype: "urn:grn:authn:dk:mitid:substantial", sub, birthdate: "1980-01-01", exp: now + 300, iat: now });
   const signer = createSign("RSA-SHA256");
   signer.update(`${head}.${body}`);
   signer.end();
@@ -304,6 +304,8 @@ describe("the write gate", () => {
     "DELETE /api/v1/events/:id/mute",
     "PUT /api/v1/posts/:id/mute",
     "DELETE /api/v1/posts/:id/mute",
+    "PUT /api/v1/posts/:id/bookmark",
+    "DELETE /api/v1/posts/:id/bookmark",
     "PATCH /api/v1/notifications/:id/mute-options",
     // Stepping back: leaving, declining, withdrawing.
     "DELETE /api/v1/groups/:ref/membership",

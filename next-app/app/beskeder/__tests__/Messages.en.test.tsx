@@ -83,6 +83,7 @@ function conversation(overrides: Partial<Conversation> = {}): Conversation {
       markRead: true,
       markUnread: true,
       addParticipants: false,
+      startGroup: false,
       inviteLink: false,
       removeParticipants: false,
       call: false,

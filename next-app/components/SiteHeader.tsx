@@ -28,7 +28,7 @@ import { OrganisationAvatarCorner } from "./OrganisationBadge";
 import { OverlayScrollArea, PANEL_INSET } from "./ui/OverlayScrollArea";
 import { DropdownHeader } from "./ui/DropdownHeader";
 import { HEADER_ICON_BUTTON, HEADER_ICON_NOT_READY_CLASS, HEADER_ICON_PLACEHOLDER, headerAvatarButtonClass, headerAvatarRingClass, headerIconClass } from "./ui/headerIcon";
-import { ADMIN_PATH, BellIcon, BulbIcon, FAQ_GLYPH, INVITE_PATHS, MenuIcon, SearchIcon, MessagesIcon } from "./HeaderIcons";
+import { ADMIN_PATH, BOOKMARK_PATH, BellIcon, BulbIcon, FAQ_GLYPH, INVITE_PATHS, MenuIcon, SearchIcon, MessagesIcon } from "./HeaderIcons";
 import { useShownPathname } from "./NavigationPendingContext";
 import { NOT_READY_CLASS, READY_IN_CLASS, READY_TRANSITION_CLASS } from "./ui/notReady";
 import { NotificationFace } from "./NotificationFace";
@@ -49,6 +49,7 @@ import { Button } from "@/components/ui/Button";
 import feedbackFaqMessages from "@/lib/i18n/messages/feedbackFaq";
 import { FEEDBACK_FAQ_PATH } from "@/lib/feedbackFaq";
 import inviterMessages from "@/lib/i18n/messages/inviter";
+import bookmarkMessages from "@/lib/i18n/messages/bookmarks";
 import { SideMenu } from "@/components/SideMenu";
 import { Loader } from "@/components/ui/Loading";
 import searchMessages from "@/lib/i18n/messages/search";
@@ -350,6 +351,7 @@ export function SiteHeader() {
   const tff = useT(feedbackFaqMessages);
   const tSearch = useT(searchMessages);
   const ti = useT(inviterMessages);
+  const tb = useT(bookmarkMessages);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchDismissed, setSearchDismissed] = useState(false);
   /**
@@ -952,6 +954,10 @@ export function SiteHeader() {
                       <circle cx="12" cy="7" r="4" />
                     </MenuRowIcon>
                     {t.myProfile}
+                  </Link>
+                  <Link href="/gemte" onClick={() => setDropdownOpen(false)} className={MENU_ROW}>
+                    <MenuRowIcon>{BOOKMARK_PATH}</MenuRowIcon>
+                    {tb.title}
                   </Link>
                   {me?.can.invite && (
                     <Link href="/inviter" onClick={() => setDropdownOpen(false)} className={MENU_ROW}>

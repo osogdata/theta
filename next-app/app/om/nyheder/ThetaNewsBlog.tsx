@@ -1,24 +1,28 @@
 "use client";
 
-import type { Page, PostCard as V1PostCard } from "@theta/api-client";
-import { PostCard } from "@/components/PostCard";
+import Link from "next/link";
+import type { Page, PostCard } from "@theta/api-client";
+import { ThetaNewsByline } from "@/components/thetaNews/ThetaNewsByline";
 import { ThetaNewsComposer } from "@/components/thetaNews/ThetaNewsComposer";
 import { ThetaNewsManage } from "@/components/thetaNews/ThetaNewsManage";
 import { ThetaNewsSwitches } from "@/components/thetaNews/ThetaNewsSwitches";
+import { firstPicture } from "@/components/thetaNews/firstPicture";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Loader } from "@/components/ui/Loading";
+import { THETA_NEWS_PATH } from "@/lib/changelogCategories";
 import { useCurrentUser } from "@/lib/hooks/useCurrentUser";
 import { useThetaNewsList } from "@/lib/hooks/useThetaNews";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/thetaNews";
 
 /**
- * The blog below its heading (OSO-2326): the member's switches when signed in
- * (D12), the composer for a site admin (D13), and the posts, newest first,
- * a site admin's scheduled ones among them, marked, with Ret and Slet.
+ * The page below its heading (OSO-2326 v2): the member's two switches when
+ * signed in, the composer for a site admin (D13), then the INDEX: one card
+ * per article, newest first, a site admin's scheduled ones among them,
+ * marked, with their Ret and Slet under the card.
  */
-export function ThetaNewsBlog({ initialPage }: { initialPage: Page<V1PostCard> | null }) {
+export function ThetaNewsBlog({ initialPage }: { initialPage: Page<PostCard> | null }) {
   const t = useT(m);
   const { data: user } = useCurrentUser();
   const list = useThetaNewsList(initialPage);
@@ -38,14 +42,14 @@ export function ThetaNewsBlog({ initialPage }: { initialPage: Page<V1PostCard> |
           {list.isError ? t.loadFailed : t.empty}
         </Card>
       ) : (
-        <div className="space-y-4">
+        <ul className="space-y-4">
           {posts.map((post) => (
-            <article key={post.id} aria-label={post.thetaNews?.headline}>
-              <PostCard post={post} allowAnonymousComments={false} />
+            <li key={post.id}>
+              <ArticleCard post={post} />
               <ThetaNewsManage post={post} />
-            </article>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
       {list.hasNextPage && (
         <div className="flex justify-center">
@@ -55,5 +59,36 @@ export function ThetaNewsBlog({ initialPage }: { initialPage: Page<V1PostCard> |
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * ONE ARTICLE IN THE INDEX: its first picture, the headline as the card's one
+ * link (stretched over the whole card, so a tap anywhere opens it and a
+ * screen reader hears one link, the headline), who and when, and the excerpt.
+ */
+export function ArticleCard({ post }: { post: PostCard }) {
+  const news = post.thetaNews;
+  if (!news) return null;
+  const picture = firstPicture(post.attachments);
+  return (
+    <Card className="relative overflow-hidden has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-primary">
+      {picture && (
+        // eslint-disable-next-line @next/next/no-img-element -- a served upload at its grid size, as the feed draws them
+        <img src={picture.grid} alt={picture.alt} className="aspect-[2/1] w-full object-cover" />
+      )}
+      <div className="space-y-2 p-5">
+        <h2 className="text-lg font-semibold text-foreground">
+          <Link
+            href={`${THETA_NEWS_PATH}/${post.id}`}
+            className="focus-visible:outline-none after:absolute after:inset-0 after:content-[''] hover:text-primary hover:underline"
+          >
+            {news.headline}
+          </Link>
+        </h2>
+        <ThetaNewsByline post={post} />
+        {post.excerpt && <p className="line-clamp-3 text-content leading-relaxed text-muted-foreground">{post.excerpt}</p>}
+      </div>
+    </Card>
   );
 }

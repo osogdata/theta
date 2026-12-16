@@ -523,7 +523,7 @@ function GroupReport({ groupId, onSaving, onThanked }: { groupId: number; onSavi
     queryFn: async () => (await api.group(String(groupId))).data,
     retry: noRetryOn404,
   });
-  const { state, send } = useSend(
+  const { state, send, failed } = useSend(
     async () => {
       try {
         await api.reportGroup(String(groupId), { reason: reason!, text: text.trim() || null });
@@ -583,7 +583,8 @@ function GroupReport({ groupId, onSaving, onThanked }: { groupId: number; onSavi
       <Section>
         <FieldRow label={tr.more} value={text} onChangeText={setText} multiline maxLength={1000} />
       </Section>
-      <Foot error={state === "error" ? tr.failed : null}>
+      {/* The server's words where it has them: the daily cap (OSO-2216). */}
+      <Foot error={failed(tr.failed)}>
         <Button label={state === "sending" ? tr.sending : tr.send} variant="destructive" onPress={() => void send()} disabled={!reason} busy={state === "sending"} />
       </Foot>
     </Page>

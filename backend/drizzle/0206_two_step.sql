@@ -40,6 +40,8 @@
 -- As 0168 does: queue behind a long transaction for 5 s at most, not for ever
 -- with every session lookup queued behind this ALTER.
 SET LOCAL lock_timeout = '5s';--> statement-breakpoint
+-- Again here, for a database that already has 0205 (see 0205).
+LOCK TABLE "sessions", "users", "memberships", "groups", "posts", "notification_preferences" IN ACCESS EXCLUSIVE MODE;--> statement-breakpoint
 
 ALTER TABLE "sessions" ADD COLUMN IF NOT EXISTS "two_step_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "sessions" ADD COLUMN IF NOT EXISTS "app_session" boolean DEFAULT false NOT NULL;--> statement-breakpoint

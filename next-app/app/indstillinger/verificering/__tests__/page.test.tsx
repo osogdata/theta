@@ -181,14 +181,14 @@ describe("/indstillinger/verificering", () => {
   it("offers Bekræftet navn to somebody verified, by MitID with the button and by Theta without, and not to anybody else", async () => {
     state.profile = { id: 7, mitIdVerifiedAt: "2026-05-01T08:00:00Z", thetaVerifiedAt: null };
     const mitid = renderPage();
-    expect(await screen.findByRole("heading", { name: "Vis bekræftet navn" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Vis bekræftet navn" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Verificér dig med navn" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Verificér dig med navn" })).toBeInTheDocument();
     mitid.unmount();
 
     state.profile = { id: 7, mitIdVerifiedAt: null, thetaVerifiedAt: "2027-01-09T23:30:00Z" };
     const theta = renderPage();
     expect(await screen.findByRole("heading", { name: "Bekræftet navn" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Vis bekræftet navn" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Verificér dig med navn" })).toBeNull();
     theta.unmount();
 
     state.profile = { id: 7, mitIdVerifiedAt: null, thetaVerifiedAt: null };

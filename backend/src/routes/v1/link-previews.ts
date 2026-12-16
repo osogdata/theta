@@ -9,8 +9,11 @@ import {
   eventsRepo,
   groupsRepo,
   legacyIdsRepo,
+  thetaNewsRepo,
   usersRepo,
 } from "../../data/index.ts";
+import { appUrl } from "../../modules/mail/templates.ts";
+import thetaNewsMessages from "../../messages/theta-news.ts";
 import { hashToken } from "../../auth/tokens.ts";
 import { expandInviteToken } from "../../modules/auth/tokens.ts";
 import { defineRoute, PUBLIC, SIGNED, VIEWER_SCOPED } from "../../http/define-route.ts";
@@ -242,6 +245,11 @@ export function parseInternalTarget(raw: string): Target | null {
     }
     return null;
   }
+  // /om/nyheder/{id}: an article from Theta (OSO-2326), a post.
+  if (seg[0] === "om" && seg[1] === "nyheder" && seg.length === 3 && /^[1-9][0-9]*$/.test(seg[2]!)) {
+    const id = Number(seg[2]);
+    return Number.isSafeInteger(id) ? { kind: "post", id } : null;
+  }
   // /opslag/{id}
   if (seg[0] === "opslag" && seg[1]) {
     const id = Number(seg[1]);
@@ -304,6 +312,36 @@ function safeDecode(segment: string): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * AN ARTICLE FROM THETA'S CARD (OSO-2326 v2). Its group is hidden and its
+ * page is not a post's, so it is not the post card (group name, Kommenter):
+ * it is the shape every client already draws for a page on the web, filled
+ * from the database, since fetching our own page would be refused by the
+ * fetcher's own SSRF guard. The headline, the opening of the text, "Nyheder
+ * fra Theta", and the article's first picture, else its drawn link-preview
+ * card (`next-app/app/om/nyheder/[id]/opengraph-image.tsx`) at the site's
+ * own address, never the pasted host's.
+ */
+async function articlePreview(
+  ctx: DataContext,
+  article: { postId: number; headline: string; bodyHtml: string },
+  url: string,
+): Promise<LinkPreview> {
+  const image = (await contentRepo.attachmentsFor(ctx, [article.postId]))
+    .get(article.postId)
+    ?.find((a) => a.kind === "image" && a.status === "ready" && a.extension != null && RASTER_EXTENSIONS.has(a.extension));
+  return {
+    kind: "external",
+    url,
+    title: article.headline,
+    description: excerptFromHtml(article.bodyHtml) ?? null,
+    imageUrl: image
+      ? mediaUrlV1(image.uploadId, "grid", await isPublicTier(ctx, image.uploadId))
+      : appUrl(`/om/nyheder/${article.postId}/opengraph-image`),
+    siteName: t(thetaNewsMessages).siteName,
+  };
 }
 
 export async function linkPreviewRoutes(app: FastifyInstance): Promise<void> {
@@ -503,6 +541,8 @@ export async function linkPreviewRoutes(app: FastifyInstance): Promise<void> {
         }
 
         if (target.kind === "post") {
+          const article = await thetaNewsRepo.findThetaNewsArticle(ctx, await currentId(ctx, "posts", target.id));
+          if (article) return await articlePreview(ctx, article, request.query.url);
           const row = await contentRepo.findFeedItem(
             ctx,
             await currentId(ctx, "posts", target.id),

@@ -149,8 +149,13 @@ export const AdminCallsQuerySchema = z.strictObject({
 
 const AdminCallSeatSchema = z
   .object({
-    userId: entityId("user"),
-    name: z.string(),
+    /**
+     * The seat's number within this call, in place of a name or a user id
+     * (OSO-2335). 1 is the caller and nobody else: a call whose caller's
+     * account is gone starts at 2. A number names nobody, but the same pair
+     * keeps the same numbers from call to call.
+     */
+    seat: z.number().int().min(1),
     state: CallParticipantState,
     joinedAt: timestamp().nullable(),
     leftAt: timestamp().nullable(),

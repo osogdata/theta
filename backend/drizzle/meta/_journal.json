@@ -1476,7 +1476,42 @@
       "idx": 210,
       "version": "7",
       "when": 1797086280000,
-      "tag": "0210_organisations",
+      "tag": "0210_delete_feedback_with_account",
+      "breakpoints": true
+    },
+    {
+      "idx": 211,
+      "version": "7",
+      "when": 1797150682692,
+      "tag": "0211_mitid_identity_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 212,
+      "version": "7",
+      "when": 1797151682692,
+      "tag": "0212_bookmarks_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 213,
+      "version": "7",
+      "when": 1797200266359,
+      "tag": "0213_prior_contact_ever_accepted",
+      "breakpoints": true
+    },
+    {
+      "idx": 214,
+      "version": "7",
+      "when": 1797200267359,
+      "tag": "0214_conversation_last_reaction",
+      "breakpoints": true
+    },
+    {
+      "idx": 215,
+      "version": "7",
+      "when": 1797300000000,
+      "tag": "0215_organisations",
       "breakpoints": true
     }
   ]

@@ -52,7 +52,7 @@ import type { UserSummary } from "../../schemas/user.ts";
 
 /**
  * ============================================================================
- * ORGANISATIONSKONTI v1 (drizzle/0210)
+ * ORGANISATIONSKONTI v1 (drizzle/0215)
  * ============================================================================
  *
  * An organisation's account is a `users` row that signs in with its own
