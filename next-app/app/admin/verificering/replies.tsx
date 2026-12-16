@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { newIdempotencyKey } from "@theta/api-client";
 import { AdminCard } from "@/components/AdminSection";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
@@ -79,6 +80,22 @@ export function ReplyButtons({ request, onSent }: { request: AdminVerificationRe
   const templates = useVerificationReplyTemplates();
   const reply = useReplyToVerificationRequest();
   const [template, setTemplate] = useState<VerificationReplyTemplate | null>(null);
+  // One key per text: a retry of the same mail is the same send, a changed one is a new.
+  const attempt = useRef<{ text: string; key: string } | null>(null);
+
+  const send = async (mail: { subject: string; body: string }) => {
+    const text = JSON.stringify(mail);
+    if (attempt.current?.text !== text) attempt.current = { text, key: newIdempotencyKey() };
+    try {
+      // Awaited, not `mutate`'s own `onSuccess`: that is skipped when the refetch has already taken this row away.
+      await reply.mutateAsync({ id: request.id, ...mail, idempotencyKey: attempt.current.key });
+    } catch {
+      return; // `reply.error` says it in the form.
+    }
+    attempt.current = null;
+    setTemplate(null);
+    onSent();
+  };
 
   if (template) {
     return (
@@ -88,17 +105,7 @@ export function ReplyButtons({ request, onSent }: { request: AdminVerificationRe
         submitLabel={reply.isPending ? t.replySending : t.replySend}
         pending={reply.isPending}
         error={reply.error}
-        onSubmit={(mail) =>
-          reply.mutate(
-            { id: request.id, ...mail },
-            {
-              onSuccess: () => {
-                setTemplate(null);
-                onSent();
-              },
-            },
-          )
-        }
+        onSubmit={(mail) => void send(mail)}
         onCancel={() => {
           reply.reset();
           setTemplate(null);

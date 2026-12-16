@@ -136,7 +136,7 @@ export const verificationReplyTemplates = pgTable(
   ],
 );
 
-/** Every reply an admin sent to a request, as it was sent. A reply does not close the request. */
+/** Every reply an admin sent to a request, as it was sent. A reply does not close the request; closing it deletes them. */
 export const verificationRequestReplies = pgTable(
   "verification_request_replies",
   {

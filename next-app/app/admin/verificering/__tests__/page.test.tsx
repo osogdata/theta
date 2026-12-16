@@ -150,7 +150,28 @@ describe("/admin/verificering", () => {
     expect(POST).toHaveBeenCalledWith("/admin/verification-requests/{id}/reply", {
       params: { path: { id: 9 } },
       body: { subject: "Emne foreign", body: "Min egen tekst" },
+      headers: { "Idempotency-Key": expect.any(String) },
     });
+  });
+
+  it("retries a failed reply under the same key, and confirms it when the answered row leaves the list", async () => {
+    POST.mockRejectedValueOnce(new Error("timeout")).mockImplementation(async () => {
+      requests = [{ ...REQUEST, replies: [{ id: 1, subject: "S", body: "B", sentAt: "2027-01-04T09:00:00Z", repliedBy: null }] }];
+      return { data: null };
+    });
+    renderPage();
+    fireEvent.click(await screen.findByLabelText("Skjul dem, der har fået svar"));
+    const buttons = screen.getByRole("group", { name: "Svar Mette Hansen med et standardsvar" });
+    await waitFor(() => expect(within(buttons).getByRole("button", { name: "Andet" })).toBeEnabled());
+    fireEvent.click(within(buttons).getByRole("button", { name: "Andet" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send svar" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Send svar" }));
+    expect(await screen.findByText("Svaret til Mette Hansen er på vej.")).toBeInTheDocument();
+    expect(screen.queryByText("mette@example.dk")).not.toBeInTheDocument();
+    const keys = POST.mock.calls.map(([, args]) => (args as { headers?: Record<string, string> }).headers?.["Idempotency-Key"]);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBe(keys[1]);
   });
 
   it("saves a changed standard reply", async () => {

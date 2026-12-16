@@ -180,18 +180,29 @@ export async function closeOpenRequest(
   reason: "granted" | "verified",
   closedById: number | null,
 ): Promise<void> {
-  await ctx.tx
+  const rows = await ctx.tx
     .update(verificationRequests)
-    .set({ closedAt: new Date(), closedReason: reason, closedById })
-    .where(and(eq(verificationRequests.userId, userId), isNull(verificationRequests.closedAt)));
+    .set({ closedAt: new Date(), closedReason: reason, closedById, tag: null })
+    .where(and(eq(verificationRequests.userId, userId), isNull(verificationRequests.closedAt)))
+    .returning({ id: verificationRequests.id });
+  await deleteRepliesOf(ctx, rows);
+}
+
+/** The tag and the replies are kept until the request is handled, as the privacy policy says. */
+async function deleteRepliesOf(ctx: DataContext, requests: { id: number }[]): Promise<void> {
+  if (requests.length === 0) return;
+  await ctx.tx
+    .delete(verificationRequestReplies)
+    .where(inArray(verificationRequestReplies.requestId, requests.map((r) => r.id)));
 }
 
 export async function dismissRequest(ctx: DataContext, id: number, closedById: number): Promise<boolean> {
   const rows = await ctx.tx
     .update(verificationRequests)
-    .set({ closedAt: new Date(), closedReason: "dismissed", closedById })
+    .set({ closedAt: new Date(), closedReason: "dismissed", closedById, tag: null })
     .where(and(eq(verificationRequests.id, id), isNull(verificationRequests.closedAt)))
     .returning({ id: verificationRequests.id });
+  await deleteRepliesOf(ctx, rows);
   return rows.length > 0;
 }
 

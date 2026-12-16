@@ -181,15 +181,20 @@ export function useTagVerificationRequest() {
   });
 }
 
-/** A mail to the person. The request stays open; the client mints the `Idempotency-Key`. */
+/**
+ * A mail to the person. The request stays open. `idempotencyKey` is the
+ * caller's, held across a retry: a press after an answer that never arrived
+ * must not mail them twice.
+ */
 export function useReplyToVerificationRequest() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, subject, body }: { id: number; subject: string; body: string }) => {
+    mutationFn: async ({ id, subject, body, idempotencyKey }: { id: number; subject: string; body: string; idempotencyKey: string }) => {
       unwrapV1<null>(
         await thetaApi.http.POST("/admin/verification-requests/{id}/reply", {
           params: { path: { id } },
           body: { subject, body },
+          headers: { "Idempotency-Key": idempotencyKey },
         }),
       );
     },

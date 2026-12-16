@@ -966,7 +966,15 @@ describe("the request for a meeting", () => {
     expect(answered.replies).toHaveLength(1);
     expect(answered.replies[0]).toMatchObject({ subject: "Prøv igen", repliedBy: { id: boss.id } });
 
+    // Stored and mailed as written, so never with a CPR number in it.
+    const withCpr = await call("POST", `${path}/reply`, boss.cookie, { subject: "Svar", body: "Dit nummer 010190-1234" });
+    expect(withCpr.statusCode).toBe(422);
+    expect(withCpr.body).not.toContain("1234");
+
     await call("POST", `${path}/dismiss`, boss.cookie);
+    // Handled: what was kept to handle it goes.
+    expect(await admin`SELECT 1 FROM verification_request_replies WHERE request_id = ${id}`).toHaveLength(0);
+    expect((await admin`SELECT tag FROM verification_requests WHERE id = ${id}`)[0]!.tag).toBeNull();
     expect((await send(uniq("reply-key"))).statusCode).toBe(404);
     expect((await call("PUT", `${path}/tag`, boss.cookie, { tag: null })).statusCode).toBe(404);
   });

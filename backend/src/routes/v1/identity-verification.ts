@@ -165,6 +165,14 @@ const AdminUserIdParams = z.object({
   id: z.coerce.number().int().positive().meta({ description: "User id" }),
 });
 
+/** A mail's text is stored as written, so a CPR number in it is refused, as in a note; without repeating it. */
+function refuseCprIn(mail: { subject: string; body: string }): void {
+  const fields = (["subject", "body"] as const)
+    .filter((path) => looksLikeCpr(mail[path]))
+    .map((path) => ({ path, code: "validationFailed" as const, message: t(adminMessages).verificationReplyHasCpr }));
+  if (fields.length > 0) throw new Problem("validationFailed", { fields });
+}
+
 const RequestIdParams = z.object({ id: z.coerce.number().int().positive() });
 
 export async function identityVerificationRoutes(app: FastifyInstance): Promise<void> {
@@ -439,6 +447,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
       const admin = requireAdmin(request);
       const id = request.params.id;
       const { subject, body } = request.body;
+      refuseCprIn(request.body);
       const key = requireIdempotencyKey(request);
       await request.data((ctx) =>
         once(ctx, { userId: admin.id, key, requestHash: requestFingerprint(request), status: 204 }, async () => {
@@ -491,6 +500,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
     response: { data: VerificationReplyTemplateSchema },
     handler: async (request) => {
       const admin = requireAdmin(request);
+      refuseCprIn(request.body);
       const saved = await request.data((ctx) =>
         identityVerificationRepo.saveReplyTemplate(ctx, {
           tag: request.params.tag,
