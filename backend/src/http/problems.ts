@@ -12,6 +12,7 @@ import {
 import { DmKeysUnavailableError } from "../crypto/dm/errors.ts";
 import { HeldBackError } from "../data/identity-verification.ts";
 import { t } from "../lib/i18n.ts";
+import organisationMessages from "../messages/organisations.ts";
 import problemMessages from "../messages/problems.ts";
 import { checkViolationConstraint } from "../lib/pg-errors.ts";
 import { entityId } from "../schemas/common.ts";
@@ -719,6 +720,9 @@ export function fromCheckViolation(constraint: string | null): Problem {
       return new Problem("parentMembershipRequired");
     case "organisation_scope_only":
       return new Problem("organisationScopeOnly");
+    case "organisation_scope_apart":
+      // Somebody ELSE in the conversation is vouched-only: not the caller's verification.
+      return new Problem("forbidden", { message: t(organisationMessages).vouchedApart });
     case "groups_parent_live":
       return new Problem("validationFailed", {
         fields: [{ path: "parentGroupId", code: "notFound", message: defaultMessage("notFound") }],

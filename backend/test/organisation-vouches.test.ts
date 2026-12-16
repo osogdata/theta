@@ -815,6 +815,40 @@ describe("review round 2 (OSO-2344)", () => {
   });
 });
 
+describe("click-through (OSO-2344)", () => {
+  const hi = { bodyMarkdown: "hej" };
+
+  it("a vouched-only account makes no conversation invite link; one into its chat tells a newcomer why", async () => {
+    const org = await organisation();
+    const { token } = await invite(org, `${uniq("bo")}@example.test`);
+    const bo = await signUp(token);
+    const neighbour = await person({ verified: true });
+    const other = await person({ verified: true });
+    await createMembership(neighbour.id, org.groups[0]!.id);
+    await createMembership(other.id, org.groups[0]!.id);
+    // A named group chat: only those have a link.
+    const started = await call("POST", "/conversations", neighbour.cookie, { ...hi, recipientUserIds: [bo.id, other.id] });
+    expect(started.statusCode, started.body).toBe(201);
+    const id = dataOf<{ id: number }>(started).id;
+    expect((await call("POST", `/conversations/${id}/messages`, bo.cookie, hi)).statusCode).toBe(201);
+
+    const own = await call("POST", `/conversations/${id}/invite-link`, bo.cookie);
+    expect(code(own)).toBe("organisationScopeOnly");
+
+    // The neighbour's link: a verified stranger is refused for the vouched person's sake, not their own.
+    const made = await call("POST", `/conversations/${id}/invite-link`, neighbour.cookie);
+    expect(made.statusCode, made.body).toBe(201);
+    const url = dataOf<{ url: string }>(await call("POST", `/conversations/${id}/invite-link/link`, neighbour.cookie)).url;
+    const stranger = await person({ verified: true });
+    const join = await call("POST", `/conversation-invite-links/token/${url.split("/").pop()}/join`, stranger.cookie);
+    expect(join.statusCode, join.body).toBe(403);
+    expect(code(join)).toBe("forbidden");
+    expect(join.json<{ error: { message: string } }>().error.message).toBe(
+      "En i samtalen kan kun skrive med folk, de deler en gruppe med.",
+    );
+  });
+});
+
 describe("review round 3 (OSO-2344)", () => {
   const hi = { bodyMarkdown: "hej" };
   const countNotifications = async (userId: number, type: number) =>
@@ -964,6 +998,7 @@ describe("every write route has a rule for a vouched-only account", () => {
   /** Never on a vouch alone. */
   const REFUSED = [
     "POST /api/v1/conversation-invite-links/token/:token/join",
+    "POST /api/v1/conversations/:id/invite-link",
     "POST /api/v1/group-creation-requests",
     "POST /api/v1/group-creation-requests/preview",
     "POST /api/v1/group-creation-requests/redeem",

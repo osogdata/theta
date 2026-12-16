@@ -130,7 +130,10 @@ function InviteForm({ page }: { page: OrganisationVouching }) {
           />
         ))}
       </fieldset>
-      <Checkbox label={t.adultLabel} checked={adult} onChange={(e) => setAdult(e.target.checked)} />
+      {/* Apart from the groups above, so it does not read as one more group. */}
+      <div className="border-t border-border pt-3">
+        <Checkbox label={t.adultLabel} description={t.adultHelp} checked={adult} onChange={(e) => setAdult(e.target.checked)} />
+      </div>
       {problem && <Notice tone="destructive" role="alert">{problem}</Notice>}
       {sent && <Notice tone="success" role="status">{sent}</Notice>}
       <Button type="submit" variant="primary" disabled={create.isPending}>

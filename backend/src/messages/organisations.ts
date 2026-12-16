@@ -32,6 +32,7 @@ export default defineMessages({
     vouchOtherEmail: "Invitationen er sendt til en anden e-mailadresse. Log ind med den adresse.",
     vouchResendTooSoon: "Invitationen er lige sendt. Vent lidt, før du sender den igen.",
     vouchSelf: "Du kan ikke verificere dig selv.",
+    vouchedApart: "En i samtalen kan kun skrive med folk, de deler en gruppe med.",
   },
   en: {
     erhvervUnverifiable: "The MitID Erhverv login couldn't be confirmed. Try again.",
@@ -60,6 +61,7 @@ export default defineMessages({
     vouchOtherEmail: "The invitation was sent to another email address. Log in with that address.",
     vouchResendTooSoon: "The invitation was just sent. Wait a little before sending it again.",
     vouchSelf: "You can't verify yourself.",
+    vouchedApart: "Someone in the conversation can only write with people they share a group with.",
   },
   // English until translated: no guessed Greenlandic (klPending shows the Danish).
   kl: {
@@ -89,6 +91,7 @@ export default defineMessages({
     vouchOtherEmail: "The invitation was sent to another email address. Log in with that address.",
     vouchResendTooSoon: "The invitation was just sent. Wait a little before sending it again.",
     vouchSelf: "You can't verify yourself.",
+    vouchedApart: "Someone in the conversation can only write with people they share a group with.",
   },
   klPending: [
     "adminOnly",
@@ -109,6 +112,6 @@ export default defineMessages({
     "signatoryOnly",
     "verifiedPersonOnly",
     "voucherMustBeVerified", "notVoucher", "adultRequired", "vouchGroupNotRun", "vouchDailyCap",
-    "vouchSpent", "vouchOtherEmail", "vouchResendTooSoon", "vouchSelf",
+    "vouchSpent", "vouchOtherEmail", "vouchResendTooSoon", "vouchSelf", "vouchedApart",
   ],
 });

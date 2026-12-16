@@ -11,6 +11,7 @@ import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import { Notice } from "@/components/ui/Notice";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { SignupPrivacyNote } from "@/components/SignupPrivacyNote";
 import { acceptVouch, fetchPublicVouch, publicVouchKey, registerWithVouch, type PublicVouch } from "@/lib/api/organisationVouches";
 import { meKey, useMe } from "@/lib/hooks/useConversations";
 import { useTitle } from "@/lib/hooks/useTitle";
@@ -161,6 +162,8 @@ function SignUp({ token, vouch }: { token: string; vouch: PublicVouch }) {
       <Button type="submit" className="w-full" disabled={register.isPending || register.isSuccess}>
         {register.isPending ? t.signingUp : t.signUpSubmit}
       </Button>
+      {/* What every other sign-up says: Privatlivspolitik and Vilkår for brug. */}
+      <SignupPrivacyNote className="text-center" />
     </form>
   );
 }

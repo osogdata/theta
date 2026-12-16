@@ -43,6 +43,7 @@ const en = {
   groupsLegend: "Groups",
   noGroups: "The organisation runs no groups yet. A group admin must ask it in first.",
   adultLabel: "The person is 18 or older",
+  adultHelp: "You confirm it on the organisation's behalf.",
   adultRequired: "Confirm that the person is 18 or older.",
   groupsRequired: "Choose at least one group.",
   inviteSubmit: "Send invitation",
@@ -60,7 +61,7 @@ const en = {
   remove: "Remove",
   removeTitle: (name: string) => `Remove ${name}?`,
   removeBody:
-    "The invitation stops working. If it was accepted, the person leaves the organisation's groups and can only read where the confirmation was what let them write.",
+    "The invitation stops working. If the person accepted it, they leave the organisation's groups and can then only read, not write. If they are also verified with MitID or by Theta, they keep their groups.",
   removeConfirm: "Remove",
   cancel: "Cancel",
   // The landing page
@@ -124,6 +125,7 @@ export default defineMessages({
     groupsLegend: "Grupper",
     noGroups: "Organisationen driver ingen grupper endnu. En gruppeadministrator skal først invitere den ind.",
     adultLabel: "Personen er fyldt 18 år",
+    adultHelp: "Det bekræfter du på organisationens vegne.",
     adultRequired: "Bekræft, at personen er fyldt 18 år.",
     groupsRequired: "Vælg mindst én gruppe.",
     inviteSubmit: "Send invitation",
@@ -141,7 +143,7 @@ export default defineMessages({
     remove: "Fjern",
     removeTitle: (name: string) => `Fjern ${name}?`,
     removeBody:
-      "Invitationen holder op med at virke. Er den taget imod, forlader personen organisationens grupper og kan kun læse dér, hvor bekræftelsen var det, der lod dem skrive.",
+      "Invitationen holder op med at virke. Har personen taget imod den, forlader de organisationens grupper og kan derefter kun læse, ikke skrive. Er de også verificeret med MitID eller af Theta, beholder de grupperne.",
     removeConfirm: "Fjern",
     cancel: "Annullér",
     landingTitle: (organisation: string) => `${organisation} har inviteret dig til Theta`,

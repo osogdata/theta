@@ -457,8 +457,14 @@ BEGIN
                 AND cp.user_id IS NOT NULL
                 AND cp.user_id <> NEW.user_id
                 AND app_vouched_dm_refused(NEW.user_id, cp.user_id)) THEN
-    RAISE EXCEPTION 'a vouched account writes directly only to people it shares a group with'
-      USING ERRCODE = 'check_violation', CONSTRAINT = 'organisation_scope_only';
+    -- The new seat's own vouch is the reason (the way out is their MitID), or
+    -- somebody already in it is (the new person did nothing wrong).
+    IF app_vouched_only(NEW.user_id) THEN
+      RAISE EXCEPTION 'a vouched account writes directly only to people it shares a group with'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'organisation_scope_only';
+    END IF;
+    RAISE EXCEPTION 'somebody in the conversation writes directly only to people they share a group with'
+      USING ERRCODE = 'check_violation', CONSTRAINT = 'organisation_scope_apart';
   END IF;
   RETURN NEW;
 END
