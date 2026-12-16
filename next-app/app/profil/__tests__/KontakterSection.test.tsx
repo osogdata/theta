@@ -151,7 +151,7 @@ describe("Kontakter", () => {
     renderPage();
     expect(await screen.findByText("Du har ingen kontakter endnu.")).toBeTruthy();
     expect(
-      screen.getByText("Dine kontakter kan kun ses af dig. Tilføj nogen med Tilføj som kontakt på deres profil, eller send dem din profil med Del din profil øverst på siden."),
+      screen.getByText("Dine kontakter kan kun ses af dig. Tilføj nogen med Tilføj som kontakt på deres profil, eller send dem din profil med del-knappen øverst på siden."),
     ).toBeTruthy();
     expect(screen.queryByText(/Vil du lave flere links/)).toBeNull();
     expect(screen.queryByRole("searchbox")).toBeNull();

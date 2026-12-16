@@ -541,7 +541,7 @@ function Header({ profile, own, t, onEdit }: { profile: UserProfile; own: boolea
       <View>
       {onEdit && (
         <View style={styles.editCorner}>
-          <ShareProfileButton userId={profile.id} style={styles.cornerButton} />
+          <ShareProfileButton userId={profile.id} name={profile.name} style={styles.cornerButton} />
           <IconButton label={tm.editProfile} onPress={onEdit} style={styles.cornerButton}>
             <Feather name="edit" size={18} color={t.text} />
           </IconButton>

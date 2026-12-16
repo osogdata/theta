@@ -61,7 +61,7 @@ export default defineMessages({
 
     // Nothing yet
     emptyTitle: "Du har ingen kontakter endnu.",
-    emptyBody: "Dine kontakter kan kun ses af dig. Tilføj nogen med Tilføj som kontakt på deres profil, eller send dem din profil med Del din profil øverst på siden.",
+    emptyBody: "Dine kontakter kan kun ses af dig. Tilføj nogen med Tilføj som kontakt på deres profil, eller send dem din profil med del-knappen øverst på siden.",
 
     // A profile's button
     addContact: "Tilføj som kontakt",
@@ -121,7 +121,7 @@ export default defineMessages({
     withdrawn: "The request has been withdrawn.",
 
     emptyTitle: "You have no contacts yet.",
-    emptyBody: "Only you can see your contacts. Add someone with Add as contact on their profile, or send them your profile with Share your profile at the top of the page.",
+    emptyBody: "Only you can see your contacts. Add someone with Add as contact on their profile, or send them your profile with the share button at the top of the page.",
 
     addContact: "Add as contact",
     requestSent: "Request sent",
@@ -178,7 +178,7 @@ export default defineMessages({
     withdrawn: "Qinnuteqaat utertinneqarpoq.",
 
     emptyTitle: "Suli attavigisaqanngilatit.",
-    emptyBody: "Attavigisatit illit kisimi takusinnaavatit. Profiliani Attavigisatut ilanngussiguk atorlugu ilanngussigit, imaluunniit qulaani Profilit siammaruk atorlugu profilit nassiuguk.",
+    emptyBody: "Attavigisatit illit kisimi takusinnaavatit. Profiliani Attavigisatut ilanngussiguk atorlugu ilanngussigit, imaluunniit qulaani siammaanermut attataasaq atorlugu profilit nassiuguk.",
 
     addContact: "Attavigisatut ilanngussiguk",
     requestSent: "Qinnuteqaat nassiunneqarpoq",

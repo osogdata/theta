@@ -22,7 +22,7 @@ import { SYSTEM_SAYS_COPIED, useToast } from "../ui/Toast";
  * Tilføj som kontakt. Nothing is made or written: a read-only account
  * (OSO-1577) shares its profile like anybody.
  */
-export function ShareProfileButton({ userId, style }: { userId: number; style?: StyleProp<ViewStyle> }) {
+export function ShareProfileButton({ userId, name, style }: { userId: number; name: string | null; style?: StyleProp<ViewStyle> }) {
   const t = useTheme();
   const tm = useT(m);
   const tp = useT(profileMessages);
@@ -44,7 +44,7 @@ export function ShareProfileButton({ userId, style }: { userId: number; style?: 
         style={style}
         onPress={() =>
           sheet(tm.profileTitle, [
-            { text: tm.share, icon, onPress: () => void share(url) },
+            { text: tm.share, icon, onPress: () => void share(url, name ? tm.shareTitle(name) : tm.profileTitle) },
             { text: tp.copyLink, icon: "copy-outline", onPress: copy },
             { text: tq.open, icon: "qr-code-outline", onPress: () => setQr(true) },
           ])

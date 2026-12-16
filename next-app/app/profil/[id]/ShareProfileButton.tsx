@@ -5,6 +5,7 @@ import { useState } from "react";
 import { OUTLINE_ICON_BUTTON } from "@/components/GroupNotificationBell";
 import { ShareButton, ShareIcon } from "@/components/ShareButton";
 import { Button } from "@/components/ui/Button";
+import { cn } from "@/components/ui/cn";
 import { Input } from "@/components/ui/Input";
 import { profileHref } from "@/lib/profileHref";
 import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
@@ -38,7 +39,7 @@ export function ShareProfileButton({ userId, name }: { userId: number; name: str
         type="button"
         aria-label={t.shareProfile}
         title={t.shareProfile}
-        className={OUTLINE_ICON_BUTTON}
+        className={cn(OUTLINE_ICON_BUTTON, "size-11 justify-center")}
         onClick={() => setOpen({ url: `${window.location.origin}${path}`, canShare: typeof navigator.share === "function" })}
       >
         <ShareIcon />
@@ -63,9 +64,9 @@ export function ShareProfileButton({ userId, name }: { userId: number; name: str
               {ts.copyFailed}
             </p>
           )}
-          {/* Only with a share sheet: without one, Del would be Kopiér again. */}
+          {/* Only with a share sheet: without one, Del would be Kopiér again. Outline: the dialog's one filled button is Hent PNG. */}
           {open.canShare && (
-            <ShareButton label={t.share} title={name ? t.shareTitle(name) : t.shareProfile} url={open.url} variant="primary" size="md" fullWidth className="flex min-h-11" />
+            <ShareButton label={t.share} title={name ? t.shareTitle(name) : t.shareProfile} url={open.url} variant="outline" size="md" fullWidth className="flex min-h-11" />
           )}
         </QrDialog>
       )}

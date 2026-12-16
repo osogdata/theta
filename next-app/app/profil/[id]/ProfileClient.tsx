@@ -662,7 +662,7 @@ export default function ProfileClient({
             {isOwn && !editing && (
               <div className="mt-20 pointer-events-auto flex gap-2">
                 <ShareProfileButton userId={profile.id} name={profile.name} />
-                <EditButton label={t.editProfile} onClick={() => setEditing(true)} />
+                <EditButton label={t.editProfile} onClick={() => setEditing(true)} className="size-11 justify-center" />
               </div>
             )}
           </div>

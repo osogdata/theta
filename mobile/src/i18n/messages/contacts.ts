@@ -14,11 +14,13 @@ const da = {
   loading: "Indlæser kontakter",
   loadFailed: "Kontakterne kunne ikke indlæses",
   emptyTitle: "Du har ingen kontakter endnu",
-  emptyText: "Dine kontakter kan kun ses af dig. Tilføj nogen med Tilføj som kontakt på deres profil, eller del din profil med del-knappen øverst på siden.",
+  emptyText: "Dine kontakter kan kun ses af dig. Tilføj nogen med Tilføj som kontakt på deres profil, eller send dem din profil med del-knappen øverst på siden.",
   // Del din profil (R8): the share button beside Redigér on your own profile, and its drawer's title.
   // The link to your own profile; whoever opens it can press Tilføj som kontakt.
   profileTitle: "Del din profil",
   share: "Del",
+  /** The share sheet's title and an e-mail's subject, as the web's: "Niels på Theta". */
+  shareTitle: (name: string) => `${name} på Theta`,
   copied: "Linket er kopieret",
   copyFailed: "Linket kunne ikke kopieres.",
   /** The QR code's name for a screen reader and its file, as the web's: "QR-kode til din profil". */
@@ -71,9 +73,10 @@ const en: typeof da = {
   loading: "Loading contacts",
   loadFailed: "Your contacts could not be loaded",
   emptyTitle: "You have no contacts yet",
-  emptyText: "Only you can see your contacts. Add someone with Add as contact on their profile, or share your profile with the share button at the top of the page.",
+  emptyText: "Only you can see your contacts. Add someone with Add as contact on their profile, or send them your profile with the share button at the top of the page.",
   profileTitle: "Share your profile",
   share: "Share",
+  shareTitle: (name) => `${name} on Theta`,
   copied: "Link copied",
   copyFailed: "The link could not be copied.",
   qrName: "your profile",
