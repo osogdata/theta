@@ -5,6 +5,7 @@ import { Avatar } from "./ui/Avatar";
 import type { ThetaEvent } from "@/lib/hooks/useEvents";
 import { attendeeCountLabel, interestedCountLabel } from "@/lib/counts";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { INTL_TAG } from "@/lib/i18n/core";
 import { eventWhen } from "@/lib/dates";
 import m from "@/lib/i18n/messages/cEvents";
 import { RetryImg } from "@/components/ui/RetryImg";
@@ -92,13 +93,15 @@ export function EventCard({
           {softHyphenate(event.title)}
         </Heading>
 
-        {event.location && (
+        {(event.location || event.distanceKm != null) && (
           <p className="text-sm text-muted-foreground mt-1 flex items-center gap-1">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
               <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
               <circle cx="12" cy="10" r="3" />
             </svg>
-            {event.location}
+            <span>
+              <EventDistance event={event} />
+            </span>
           </p>
         )}
 
@@ -148,3 +151,16 @@ export function EventCard({
   );
 }
 
+/**
+ * Where an event is, and, from a place search on Begivenheder (OSO-2357), how
+ * far: "Musikhuset, 3,2 km", or "3,2 km" when the event names no place but
+ * stands on its group's pin.
+ */
+export function EventDistance({ event }: { event: ThetaEvent }) {
+  const locale = useLocale();
+  const km =
+    event.distanceKm == null
+      ? null
+      : new Intl.NumberFormat(INTL_TAG[locale], { style: "unit", unit: "kilometer", maximumFractionDigits: 1 }).format(event.distanceKm);
+  return <>{[event.location, km].filter(Boolean).join(", ")}</>;
+}

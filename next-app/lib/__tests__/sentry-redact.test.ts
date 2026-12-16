@@ -14,6 +14,10 @@ describe("redactQuery", () => {
     expect(redactQuery("/api/v1/places/search?q=Vej+1&limit=3")).toBe("/api/v1/places/search?limit=3");
     expect(redactQuery("/api/v1/groups?q=strik")).toBe("/api/v1/groups?q=strik");
   });
+  it("drops sted only on /begivenheder: it can be an address", () => {
+    expect(redactQuery("https://x.dk/begivenheder?sted=Vej+1&lat=56.1&lng=10.2&km=25")).toBe("https://x.dk/begivenheder?km=25");
+    expect(redactQuery("/grupper?sted=x")).toBe("/grupper?sted=x");
+  });
   it("leaves a url without a query alone", () => {
     expect(redactQuery("/grupper")).toBe("/grupper");
   });

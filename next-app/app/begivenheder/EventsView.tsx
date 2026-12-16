@@ -1,21 +1,44 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { flatEvents, useV1EventWindow, useV1Events } from "@/lib/hooks/useEvents";
+import {
+  EVENT_MAP_CAP,
+  flatEvents,
+  useV1EventMap,
+  useV1EventWindow,
+  useV1Events,
+  type EventPlaceQuery,
+  type EventsPage,
+} from "@/lib/hooks/useEvents";
 import { useCurrentUser } from "@/lib/hooks/useCurrentUser";
 import { useTitle } from "@/lib/hooks/useTitle";
+import { useMyPosition, positionAllowed } from "@/lib/hooks/useMyPosition";
 import { EventCard } from "@/components/EventCard";
+import { EventsMap } from "@/components/EventsMap";
 import { Loader, useLoadGate } from "@/components/ui/Loading";
 import { CalendarView } from "@/components/CalendarView";
 import { NOT_READY_CLASS, READY_TRANSITION_CLASS } from "@/components/ui/notReady";
 import { Card } from "@/components/ui/Card";
-import { useT } from "@/lib/i18n/client";
+import { Button } from "@/components/ui/Button";
+import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/events";
 import { Segmented } from "@/components/ui/Segmented";
-import groupsMessages from "@/lib/i18n/messages/groups";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import { SECTION_PAGE_TITLE } from "@/components/ui/PageHeader";
+import { locationLabel } from "@/lib/locations";
+import {
+  DISTANCES,
+  DEFAULT_STATE,
+  noteBegivenhederUrlWritten,
+  rememberFilters,
+  timeWindow,
+  usableArea,
+  writeBegivenhederUrl,
+  type BegivenhederState,
+  type EventsView as View,
+} from "@/lib/begivenhederUrl";
+import { EventFilters } from "./EventFilters";
 
 /**
  * ONE COLLECTION, FOUR LEGACY LISTINGS (§2.8 #66-68)
@@ -25,13 +48,10 @@ import { SECTION_PAGE_TITLE } from "@/components/ui/PageHeader";
  * `?to=` and `?past=`. The calendar asks for the month it draws — an ISO
  * WINDOW, so a week view would cost nothing — instead of a bespoke mode.
  *
- * THE "MINE / OFFENTLIGE" TOGGLE IS GONE, and it is a deliberate narrowing
- * rather than an oversight — see `blockedOn`. Legacy `/theta/events` was
- * "everything I may see" and `/theta/events/public` was "events not marked
- * private"; v1's `/events` is the first of those and has no filter for the
- * second, so the toggle had one arm left to point at. Anonymous callers are
- * unaffected: a signed-out viewer only ever saw the public slice, and
- * `eventVisible` still gives exactly that.
+ * FINDING EVENTS (OSO-2357): Alle / Mine, a place and a distance, a time and
+ * an order, over Liste, Kort and Kalender alike (`lib/begivenhederUrl.ts`
+ * keeps them). The calendar takes Mine and the place, and its month stands
+ * for the time.
  *
  * The month window is built in LOCAL time and sent as instants, which is what
  * `?year=&month=` meant all along.
@@ -43,78 +63,249 @@ function monthWindow(year: number, month: number): { from: string; to: string } 
   };
 }
 
+/** The server's capped count: "100+" past its cap. */
+function unplacedLabel(page: EventsPage): string {
+  return page.unplacedMore ? `${page.unplacedCount ?? 100}+` : String(page.unplacedCount ?? 0);
+}
+
 /**
  * BEGIVENHEDER. Before it arrives, `EventsLoading` stands in for it: its head,
  * then the loader where the list lands.
+ *
+ * `initial` is where it starts (the address, else what this browser
+ * remembered, else a first visit's); from then on the page owns the filters,
+ * and writes them to the address and the browser's memory once the reader has
+ * changed one (a first visit leaves both alone, so it stays a first visit).
  */
-export function EventsView() {
+export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { initial?: BegivenhederState; firstVisit?: boolean }) {
   const t = useT(m);
-  const tg = useT(groupsMessages);
+  const locale = useLocale();
   useTitle(t.heading);
   const { data: currentUser, isLoading: userLoading } = useCurrentUser();
-  const [showPast, setShowPast] = useState(false);
+  const signedIn = !!currentUser;
+  const [state, setState] = useState(initial);
+  const [touched, setTouched] = useState(false);
+  const [position, locate] = useMyPosition();
+  // "Now" for the time chips, read once: a key that moved every render would refetch forever.
+  const [now] = useState(() => Date.now());
 
-  const [displayMode, setDisplayMode] = useState<"list" | "calendar">("list");
+  const update = (patch: Partial<BegivenhederState>) => {
+    setState((s) => ({ ...s, ...patch }));
+    setTouched(true);
+  };
 
-  const now = new Date();
-  const [calYear, setCalYear] = useState(now.getFullYear());
-  const [calMonth, setCalMonth] = useState(now.getMonth() + 1);
+  // THE ADDRESS AND THE MEMORY FOLLOW THE PAGE, once the reader has chosen.
+  useEffect(() => {
+    if (!touched) return;
+    const next = writeBegivenhederUrl(state);
+    noteBegivenhederUrlWritten(next);
+    if (next !== window.location.search) {
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}${next}`);
+    }
+    rememberFilters(state);
+  }, [state, touched]);
 
-  const isCal = displayMode === "calendar";
+  // NÆR MIG REMEMBERED: the position is asked for again only if the browser
+  // gives it without asking; otherwise the page starts with no place.
+  const wantsPosition = state.place?.kind === "me" && position.status === "idle";
+  useEffect(() => {
+    if (!wantsPosition) return;
+    let live = true;
+    void positionAllowed().then((allowed) => {
+      if (!live) return;
+      if (allowed) locate();
+      else setState((s) => ({ ...s, place: null }));
+    });
+    return () => {
+      live = false;
+    };
+  }, [wantsPosition, locate]);
 
-  const listQuery = useV1Events({ past: showPast }, { enabled: !isCal });
+  // WHAT IS ASKED FOR. A signed-out visitor has no Mine and no area of their own.
+  const place = state.place;
+  const area = place?.kind === "area" ? usableArea(place.token) : null;
+  const placeQuery: EventPlaceQuery | null =
+    place?.kind === "point"
+      ? { lat: place.lat, lng: place.lng }
+      : area
+        ? { lat: area.lat, lng: area.lon }
+        : place?.kind === "profile" && signedIn
+          ? { near: "profile" }
+          : place?.kind === "me" && position.status === "found"
+            ? { lat: position.lat, lng: position.lng }
+            : null;
+  const mine = signedIn && state.whose === "mine";
+  const base = { mine, place: placeQuery, within: state.within };
+  const finding = { ...base, ...timeWindow(state, now), nearest: !!placeQuery && state.sort === "nearest" };
+  const ready = !userLoading && !wantsPosition && position.status !== "locating";
+
+  const view = state.view;
+  const listQuery = useV1Events(finding, { enabled: ready && view === "list" });
+  const mapQuery = useV1EventMap(finding, { enabled: ready && view === "map" });
+  const [cal, setCal] = useState(() => {
+    const d = new Date();
+    return { year: d.getFullYear(), month: d.getMonth() + 1 };
+  });
+  const calQuery = useV1EventWindow({ ...base, ...monthWindow(cal.year, cal.month) }, { enabled: ready && view === "calendar" });
+
+  // WHERE THE SERVER MEASURED FROM. For "Mit område" only it knows; when the
+  // profile has no usable area it answers `origin: null` and the page is all
+  // of Denmark, which is what the button then says.
+  const firstPage: EventsPage | undefined = view === "map" ? mapQuery.data?.first : listQuery.data?.pages[0];
+  const answered = firstPage !== undefined;
+  const origin = firstPage?.origin ?? null;
+  const noArea = place?.kind === "profile" && signedIn && answered && !origin;
+  const placed = !!placeQuery && !noArea;
+  const placeName =
+    place?.kind === "point"
+      ? place.label || t.placeLabel
+      : area
+        ? locationLabel(area, locale)
+        : place?.kind === "profile" && signedIn
+          ? noArea
+            ? null
+            : (origin?.label ?? t.myArea)
+          : place?.kind === "me"
+            ? t.nearMe
+            : null;
+  const originPoint = origin?.point ?? (placeQuery && !("near" in placeQuery) ? placeQuery : null);
+  const unplaced = placed && firstPage && (firstPage.unplacedCount ?? 0) > 0 ? unplacedLabel(firstPage) : null;
+
+  const [showUnplaced, setShowUnplaced] = useState(false);
+  const unplacedNote =
+    view !== "calendar" && unplaced ? (
+      <UnplacedEvents
+        count={unplaced}
+        open={showUnplaced}
+        onToggle={() => setShowUnplaced((o) => !o)}
+        filters={{ mine, ...timeWindow(state, now), unplaced: true }}
+      />
+    ) : null;
+
   const events = flatEvents(listQuery.data);
-  const isLoading = listQuery.isLoading;
-  // The first list comes with its switch: until then, under the page's
-  // title, nothing for a second, then the loader (2026-10-23). Kommende ⇄
-  // Tidligere after that is a new wait, with its own second.
-  const first = useLoadGate(!isLoading || isCal, { once: true });
-  const gate = useLoadGate(!isLoading);
+  const listLoading = !ready || listQuery.isLoading;
+  // The first list comes with its filters: until then, under the page's
+  // title, nothing for a second, then the loader (2026-10-23). A new filter
+  // after that is a new wait, with its own second.
+  const first = useLoadGate(!listLoading || view !== "list", { once: true });
+  const gate = useLoadGate(!listLoading);
 
-  // THE WHOLE MONTH, not its first page — see `useV1EventWindow`. This asked
-  // for `limit: 100` and never walked the cursor, so a month with more than a
-  // hundred events drew empty days at the end of it and looked right.
-  const calQuery = useV1EventWindow(monthWindow(calYear, calMonth), { enabled: isCal });
-  const calEvents = calQuery.data ?? [];
-  const calLoading = calQuery.isLoading;
+  const nextDistance = DISTANCES.find((d) => d > state.within);
+  const empty = (
+    <EmptyEvents
+      heading={
+        placed
+          ? t.noneNearHeading(state.within)
+          : mine && state.time === "upcoming"
+            ? t.noneMineHeading
+            : state.time === "past"
+              ? t.noPastHeading
+              : state.time === "upcoming"
+                ? t.noUpcomingHeading
+                : t.noneInTimeHeading
+      }
+      text={
+        placed
+          ? t.noneNear
+          : mine && state.time === "upcoming"
+            ? t.noneMine
+            : state.time === "past"
+              ? t.noPast
+              : state.time === "upcoming"
+                ? t.noUpcoming
+                : t.noneInTime
+      }
+    >
+      {placed && nextDistance && (
+        <Button variant="outline" size="sm" onClick={() => update({ within: nextDistance })}>
+          {t.widenTo(nextDistance)}
+        </Button>
+      )}
+      {state.time !== "upcoming" && state.time !== "past" && (
+        <Button variant="outline" size="sm" onClick={() => update({ time: "upcoming", from: null, to: null })}>
+          {t.showAllUpcoming}
+        </Button>
+      )}
+      {!placed && mine && state.time === "upcoming" && (
+        <Button variant="outline" size="sm" onClick={() => update({ whose: "all" })}>
+          {t.showAllEvents}
+        </Button>
+      )}
+    </EmptyEvents>
+  );
 
   return (
     <Card className="p-4 sm:p-6">
       <EventsHead
-        displayMode={displayMode}
-        onDisplayMode={setDisplayMode}
+        view={view}
+        onView={(v) => update({ view: v })}
         signedIn={currentUser ? true : userLoading ? undefined : false}
       />
 
-      {displayMode === "calendar" && (
+      <EventFilters
+        state={state}
+        signedIn={signedIn}
+        placeName={placeName}
+        placed={placed}
+        position={position}
+        onChange={(patch) => {
+          setShowUnplaced(false);
+          update(patch);
+        }}
+        onNearMe={(done) =>
+          locate(() => {
+            update({ place: { kind: "me" } });
+            done();
+          })
+        }
+      />
+      {noArea && !firstVisit && (
+        <p className="mb-4 text-sm text-muted-foreground">
+          {t.noProfileArea}{" "}
+          {currentUser && (
+            <Link href={`/profil/${currentUser.id}`} className="font-medium text-primary underline-offset-2 hover:underline">
+              {t.goToProfile}
+            </Link>
+          )}
+        </p>
+      )}
+
+      {view === "calendar" && (
         <CalendarView
-          events={calEvents}
-          year={calYear}
-          month={calMonth}
-          onMonthChange={(y, m) => {
-            setCalYear(y);
-            setCalMonth(m);
-          }}
-          isLoading={calLoading}
+          events={calQuery.data ?? []}
+          year={cal.year}
+          month={cal.month}
+          onMonthChange={(year, month) => setCal({ year, month })}
+          isLoading={!ready || calQuery.isLoading}
         />
       )}
 
-      {displayMode === "list" && !first.show && <Loader />}
+      {view === "map" && (
+        <>
+          {mapQuery.data?.capped && (
+            <p role="status" className="mb-3 text-sm text-muted-foreground">
+              {t.mapCapped(EVENT_MAP_CAP)}
+            </p>
+          )}
+          <div className="h-[min(600px,70vh)] overflow-hidden rounded-card border border-border">
+            <EventsMap
+              events={mapQuery.data?.events ?? []}
+              origin={placed ? originPoint : null}
+              withinKm={placed ? state.within : null}
+              isLoading={!ready || mapQuery.isLoading}
+              isError={mapQuery.isError}
+              onRetry={() => void mapQuery.refetch()}
+            />
+          </div>
+          {mapQuery.data && mapQuery.data.events.length === 0 && <div className="mt-2">{empty}</div>}
+          {unplacedNote}
+        </>
+      )}
 
-      {displayMode === "list" && first.show && (
+      {view === "list" && !first.show && <Loader />}
+
+      {view === "list" && first.show && (
         <div className={first.fade ? "animate-arrive" : undefined}>
-          {/* Which events: the same grey switch as a group's Begivenheder tab. */}
-          <Segmented
-            label={tg.showWhichEvents}
-            value={showPast ? "past" : "upcoming"}
-            onChange={(v) => setShowPast(v === "past")}
-            options={[
-              { value: "upcoming", label: t.upcoming },
-              { value: "past", label: t.past },
-            ]}
-            className="mb-4"
-          />
-
           {!gate.show && <Loader />}
 
           {gate.show && events.length > 0 && (
@@ -141,26 +332,91 @@ export function EventsView() {
             </>
           )}
 
-          {gate.show && events.length === 0 && (
-            <div className="text-center py-12">
-              <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="mx-auto text-subtle-foreground mb-4">
-                <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                <line x1="16" y1="2" x2="16" y2="6" />
-                <line x1="8" y1="2" x2="8" y2="6" />
-                <line x1="3" y1="10" x2="21" y2="10" />
-              </svg>
-              <h2 className="text-lg font-semibold text-foreground mb-1">
-                {showPast ? t.noPastHeading : t.noUpcomingHeading}
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                {showPast ? t.noPast : t.noUpcoming}
-              </p>
-            </div>
+          {gate.show && events.length === 0 && empty}
+          {gate.show && unplacedNote}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** Nothing found, and what to try instead. */
+function EmptyEvents({ heading, text, children }: { heading: string; text: string; children?: ReactNode }) {
+  return (
+    <div role="status" className="text-center py-12">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="mx-auto text-subtle-foreground mb-4">
+        <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+        <line x1="16" y1="2" x2="16" y2="6" />
+        <line x1="8" y1="2" x2="8" y2="6" />
+        <line x1="3" y1="10" x2="21" y2="10" />
+      </svg>
+      <h2 className="text-lg font-semibold text-foreground mb-1">{heading}</h2>
+      <p className="text-sm text-muted-foreground">{text}</p>
+      {children && <div className="mt-4 flex flex-wrap justify-center gap-2">{children}</div>}
+    </div>
+  );
+}
+
+/**
+ * "4 begivenheder uden sted er ikke med. Vis dem" (OSO-2357): a place search
+ * leaves out the events with no place, and says how many; "Vis dem" lists
+ * them under the results.
+ */
+function UnplacedEvents({
+  count,
+  open,
+  onToggle,
+  filters,
+}: {
+  count: string;
+  open: boolean;
+  onToggle: () => void;
+  filters: Parameters<typeof useV1Events>[0];
+}) {
+  const t = useT(m);
+  const query = useV1Events(filters, { enabled: open });
+  const events = flatEvents(query.data);
+  return (
+    <section className="mt-6" aria-label={t.unplacedHeading}>
+      <p className="text-sm text-muted-foreground">
+        {t.unplaced(count)}{" "}
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={onToggle}
+          className="font-medium text-primary underline underline-offset-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {open ? t.hideUnplaced : t.showUnplaced}
+        </button>
+      </p>
+      {open && (
+        <div className="mt-4">
+          {query.isLoading ? (
+            <Loader fill={false} />
+          ) : (
+            <>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {events.map((event) => (
+                  <EventCard key={event.id} event={event} />
+                ))}
+              </div>
+              {query.hasNextPage && (
+                <div className="text-center mt-4">
+                  <button
+                    type="button"
+                    onClick={() => query.fetchNextPage()}
+                    disabled={query.isFetchingNextPage}
+                    className="px-4 py-2 text-sm font-medium text-primary hover:underline disabled:opacity-50"
+                  >
+                    {query.isFetchingNextPage ? t.loading : t.showMoreEvents}
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       )}
-
-    </Card>
+    </section>
   );
 }
 
@@ -174,24 +430,52 @@ export function EventsView() {
 export function EventsLoading() {
   return (
     <Card className="p-4 sm:p-6">
-      <EventsHead displayMode="list" />
+      <EventsHead view="list" />
       <Loader />
     </Card>
   );
 }
 
+const LIST_ICON = (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <line x1="8" y1="6" x2="21" y2="6" />
+    <line x1="8" y1="12" x2="21" y2="12" />
+    <line x1="8" y1="18" x2="21" y2="18" />
+    <line x1="3" y1="6" x2="3.01" y2="6" />
+    <line x1="3" y1="12" x2="3.01" y2="12" />
+    <line x1="3" y1="18" x2="3.01" y2="18" />
+  </svg>
+);
+
+const MAP_ICON = (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z" />
+    <path d="M9 4v14" />
+    <path d="M15 6v14" />
+  </svg>
+);
+
+const CALENDAR_ICON = (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+    <line x1="16" y1="2" x2="16" y2="6" />
+    <line x1="8" y1="2" x2="8" y2="6" />
+    <line x1="3" y1="10" x2="21" y2="10" />
+  </svg>
+);
+
 /**
- * The page's title, its line, the list/calendar switch and "Opret
- * begivenhed". Without `onDisplayMode` they are drawn but not live (`inert`);
+ * The page's title, its line, the Liste / Kort / Kalender switch and "Opret
+ * begivenhed". Without `onView` they are drawn but not live (`inert`);
  * `signedIn` undefined is the session still loading.
  */
 function EventsHead({
-  displayMode,
-  onDisplayMode,
+  view,
+  onView,
   signedIn,
 }: {
-  displayMode: "list" | "calendar";
-  onDisplayMode?: (mode: "list" | "calendar") => void;
+  view: View;
+  onView?: (view: View) => void;
   signedIn?: boolean;
 }) {
   const t = useT(m);
@@ -207,40 +491,17 @@ function EventsHead({
           {t.intro}
         </p>
       </div>
-      <div className="flex items-center gap-2" inert={!onDisplayMode || undefined}>
+      <div className="flex items-center gap-2" inert={!onView || undefined}>
         {/* The same grey switch as every other "how to see this list"
             (`ui/Segmented`), with pictures for names. */}
         <Segmented
           label={t.viewAs}
-          value={displayMode}
-          onChange={onDisplayMode ?? (() => {})}
+          value={view}
+          onChange={onView ?? (() => {})}
           options={[
-            {
-              value: "list",
-              label: t.listView,
-              icon: (
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <line x1="8" y1="6" x2="21" y2="6" />
-                  <line x1="8" y1="12" x2="21" y2="12" />
-                  <line x1="8" y1="18" x2="21" y2="18" />
-                  <line x1="3" y1="6" x2="3.01" y2="6" />
-                  <line x1="3" y1="12" x2="3.01" y2="12" />
-                  <line x1="3" y1="18" x2="3.01" y2="18" />
-                </svg>
-              ),
-            },
-            {
-              value: "calendar",
-              label: t.calendarView,
-              icon: (
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                  <line x1="16" y1="2" x2="16" y2="6" />
-                  <line x1="8" y1="2" x2="8" y2="6" />
-                  <line x1="3" y1="10" x2="21" y2="10" />
-                </svg>
-              ),
-            },
+            { value: "list", label: t.listView, icon: LIST_ICON },
+            { value: "map", label: t.mapView, icon: MAP_ICON },
+            { value: "calendar", label: t.calendarView, icon: CALENDAR_ICON },
           ]}
         />
         {/* Drawn, disabled, while the session loads — see `NOT_READY_CLASS`.

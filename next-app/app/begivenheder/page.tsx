@@ -1,8 +1,17 @@
 "use client";
 
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { EventsLoading, EventsView } from "./EventsView";
+import {
+  FIRST_VISIT_STATE,
+  begivenhederUrlWasWritten,
+  hasFilterParams,
+  readBegivenhederUrl,
+  storedFilters,
+  useStoredFilters,
+  type BegivenhederState,
+} from "@/lib/begivenhederUrl";
 
 /**
  * `useSearchParams()` opts a page out of static prerendering unless it sits
@@ -20,6 +29,22 @@ export default function EventsPage() {
 }
 
 /**
+ * Where the page starts (OSO-2357): the filters in the address, else the ones
+ * this browser remembered, else a first visit's (a member's own area, which
+ * the server ignores for a visitor and for a profile without one). Read as
+ * the page's starting state: from then on the page writes the address, never
+ * the other way round, unless the address changes to one it did not write (a
+ * link to `/begivenheder` followed while on it), which starts it over, as
+ * `/grupper` does.
+ */
+function start(qs: string, stored: string): { initial: BegivenhederState; firstVisit: boolean } {
+  const params = new URLSearchParams(qs);
+  if (hasFilterParams(params)) return { initial: readBegivenhederUrl(params), firstVisit: false };
+  const remembered = storedFilters(stored);
+  return remembered ? { initial: remembered, firstVisit: false } : { initial: FIRST_VISIT_STATE, firstVisit: true };
+}
+
+/**
  * The old way to the composer, `?opret=1` (with a bot's draft or `?gruppe=`),
  * now leads to its page — links already handed out keep working.
  */
@@ -34,6 +59,16 @@ function EventsPageInner() {
     const query = rest.toString();
     router.replace(`/begivenheder/opret${query ? `?${query}` : ""}`);
   }, [opening, search, router]);
-  return <EventsView />;
+  // The browser's memory, read once hydrated (the server has none).
+  const stored = useStoredFilters();
+  if (stored === undefined) return <EventsLoading />;
+  return <EventsStart qs={search.toString() ? `?${search.toString()}` : ""} stored={stored} />;
 }
 
+function EventsStart({ qs, stored }: { qs: string; stored: string }) {
+  const [begun, setBegun] = useState(() => ({ qs, n: 0, ...start(qs, stored) }));
+  if (qs !== begun.qs) {
+    setBegun(begivenhederUrlWasWritten(qs) ? { ...begun, qs } : { qs, n: begun.n + 1, ...start(qs, stored) });
+  }
+  return <EventsView key={begun.n} initial={begun.initial} firstVisit={begun.firstVisit} />;
+}
