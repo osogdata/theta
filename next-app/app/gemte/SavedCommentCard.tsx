@@ -18,8 +18,8 @@ import search from "@/lib/i18n/messages/cSearch";
 type SavedComment = components["schemas"]["SavedComment"];
 
 /**
- * A SAVED COMMENT ON `/gemte` (OSO-2354), out of its thread: who wrote it, in
- * which group and when, its words (as text, four lines at most), and the start
+ * A SAVED COMMENT ON `/gemte` (OSO-2354), out of its thread: who wrote it, the
+ * group and when, its words (as text, four lines at most), and the start
  * of the post it is under, never that post's title. The whole card is one
  * link to the comment in its thread (`permalink`, `#kommentar-N`), so nothing
  * in it may be a link of its own; the ⋮ beside it takes it off the list.
@@ -43,7 +43,7 @@ export function SavedCommentCard({ comment }: { comment: SavedComment }) {
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-foreground truncate">{name}</p>
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
-            <span className="truncate">{ts.commentInGroup(comment.group.name)}</span>
+            <span className="truncate">{comment.group.name}</span>
             <Dot />
             <span className="shrink-0">
               <TimeAgo date={comment.createdAt} />

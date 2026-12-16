@@ -1,8 +1,14 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { PostCapabilities } from "@theta/api-client";
 
-/** What a post's `can` has and a comment's has not, and the other way round. */
-type Kind = "pin" | "reply";
+/**
+ * What tells a post's `can` from a comment's: `pin` only a post has; `reply`
+ * and `bookmark` together only a comment (a conversation's or a feedback
+ * row's `can` has `reply` too).
+ */
+type Kind = readonly string[];
+const POST: Kind = ["pin"];
+const COMMENT: Kind = ["reply", "bookmark"];
 
 /** The tree with every post (or comment) `id` given `patch`; the node itself when nothing in it changed. */
 function splice(node: unknown, id: number, kind: Kind, patch: Record<string, unknown>): unknown {
@@ -17,7 +23,7 @@ function splice(node: unknown, id: number, kind: Kind, patch: Record<string, unk
   }
   if (node === null || typeof node !== "object") return node;
   const record = node as Record<string, unknown>;
-  if (record.id === id && record.can !== null && typeof record.can === "object" && kind in record.can) {
+  if (record.id === id && record.can !== null && typeof record.can === "object" && kind.every((key) => key in (record.can as object))) {
     return { ...record, ...patch };
   }
   let changed = false;
@@ -53,7 +59,7 @@ export function patchPostEverywhere(
   postId: number,
   patch: { can?: PostCapabilities; notificationsMuted?: boolean; isBookmarked?: boolean },
 ): void {
-  patchEverywhere(queryClient, postId, "pin", patch);
+  patchEverywhere(queryClient, postId, POST, patch);
 }
 
 /**
@@ -61,7 +67,7 @@ export function patchPostEverywhere(
  * every copy: the thread, a feed card's preview, a post page's.
  */
 export function patchCommentEverywhere(queryClient: QueryClient, commentId: number, patch: { isBookmarked: boolean }): void {
-  patchEverywhere(queryClient, commentId, "reply", patch);
+  patchEverywhere(queryClient, commentId, COMMENT, patch);
 }
 
 function patchEverywhere(queryClient: QueryClient, id: number, kind: Kind, patch: Record<string, unknown>): void {
