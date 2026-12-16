@@ -93,7 +93,10 @@ export function VouchedByBadges({ vouchedBy }: { vouchedBy?: readonly { id: numb
     <View style={styles.pills}>
       {vouchedBy.map((o) => (
         <View key={o.id} style={[styles.pill, styles.chip, { backgroundColor: t.fill, borderColor: t.border }]}>
-          <BadgeCheckIcon size={13} color={t.muted} />
+          {/* Its full size beside a name that wraps. */}
+          <View style={styles.chipIcon}>
+            <BadgeCheckIcon size={13} color={t.muted} />
+          </View>
           <Text style={{ color: t.muted, fontSize: 13, fontWeight: "500", flexShrink: 1 }}>{tv.vouchedBy(o.name)}</Text>
         </View>
       ))}
@@ -173,6 +176,7 @@ const styles = StyleSheet.create({
   pill: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12, borderWidth: 1 },
   // A long organisation name wraps inside its chip.
   chip: { maxWidth: "100%" },
+  chipIcon: { flexShrink: 0 },
   text: SHEET_TEXT,
   source: { flexDirection: "row", alignItems: "center", gap: 8 },
 });
