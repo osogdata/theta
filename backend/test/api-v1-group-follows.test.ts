@@ -261,11 +261,13 @@ describe("a follow ends when somebody else acts", () => {
     expect(await follows(sub.id)).toBe(0);
   });
 
-  it("when the group is soft-deleted, or deleted outright", async () => {
+  it("when the group is deleted outright, and not while Theta's team has it closed", async () => {
+    // Closed (OSO-1722, `deleted_at`): the follow stays for a reopening, and
+    // every reader of a follow skips a closed group meanwhile.
     const soft = await publicGroup();
     await req("PUT", `/groups/${soft.id}/follow`, follower);
     await admin`UPDATE groups SET deleted_at = now() WHERE id = ${soft.id}`;
-    expect(await follows(soft.id)).toBe(0);
+    expect(await follows(soft.id)).toBe(1);
 
     const hard = await publicGroup();
     await req("PUT", `/groups/${hard.id}/follow`, follower);

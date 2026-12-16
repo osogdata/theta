@@ -14,12 +14,17 @@ import { defineRoute, groupExists, STAFF } from "../../http/define-route.ts";
 import { ok, okPage } from "../../http/envelope.ts";
 import { requireGroupScope } from "../../http/group-scope.ts";
 import { Problem } from "../../http/problems.ts";
+import { requireSiteAdmin } from "../../http/site-admin.ts";
 import { t } from "../../lib/i18n.ts";
 import conversationMessages from "../../messages/conversations.ts";
 import groupMessages from "../../messages/groups.ts";
+import { canAdministerSite } from "../../modules/discovery/capabilities.ts";
+import { mailGroupClosed } from "../../modules/moderation/group-closed-mail.ts";
+import { forgetGroupLocationFacets } from "../../modules/groups/location-facet-cache.ts";
 import { notifyGroupReportResolved } from "../../modules/notifications/producers.ts";
 import {
   AdminGroupReportSchema,
+  CloseReportedGroupBodySchema,
   CreateGroupReportBodySchema,
   GroupReportReceiptSchema,
   ResolveGroupReportBodySchema,
@@ -34,8 +39,13 @@ import {
  * the group's page may file one (`group:exists`, the page rule), member or
  * not. One open report per person per group; once the team has closed it, the
  * same person may report again. The team marks it handled or dismissed with a
- * note on `/admin/reports`, and the reporter then gets a bell row. Acting on
- * the group itself happens by hand, outside the queue, for now.
+ * note on `/admin/reports`, and the reporter then gets a bell row.
+ *
+ * OSO-1722: from a report the team may also CLOSE the group (and reopen it):
+ * gone for everybody, its members and admins included, and kept. What
+ * "closed" is, and why every surface follows it, is drizzle/0223. Both are
+ * keyed on the REPORT, as the queue's other write is: a closed group has no
+ * ref anybody can resolve, the staff included.
  *
  * The staff half is the DM staff queue's (`dm-reports.ts`, OSO-1341): site
  * admins and site moderators (`STAFF`), `pending` not accepted on PATCH, and a
@@ -131,7 +141,7 @@ export async function groupReportRoutes(app: FastifyInstance): Promise<void> {
 
       const result = await request.data(async (ctx) => {
         const page = await groupReportsRepo.listReportsPage(ctx, status, { limit, after });
-        return { page, items: await serialize(ctx, page.rows) };
+        return { page, items: await serialize(ctx, page.rows, isSiteAdmin(request)) };
       });
       return okPage(
         result.items,
@@ -200,7 +210,108 @@ export async function groupReportRoutes(app: FastifyInstance): Promise<void> {
           });
           const updated = await groupReportsRepo.findReport(ctx, existing.id);
           if (!updated) throw new Problem("internalError");
-          const [item] = await serialize(ctx, [updated]);
+          const [item] = await serialize(ctx, [updated], isSiteAdmin(request));
+          if (!item) throw new Problem("internalError");
+          return item;
+        }),
+      );
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/admin/group-reports/:id/close-group",
+    visibility: STAFF,
+    tier: "internal",
+    summary: "Luk den anmeldte gruppe.",
+    description:
+      "Site admins only (OSO-1722). Closes the report's group and its " +
+      "sub-groups: every reader but this queue answers as if they did not " +
+      "exist (drizzle/0223); nothing is deleted. Every pending report of " +
+      "them is closed as handled with the note, and each reporter gets the " +
+      "usual bell row. The group's admins get a mail with the note; members " +
+      "are told nothing. A group already closed is `409 conflict`.",
+    schema: { params: IdParams, body: CloseReportedGroupBodySchema },
+    response: { data: AdminGroupReportSchema },
+    handler: async (request) => {
+      requireSiteAdmin(request);
+      const user = request.optionalUser();
+      if (!user) throw new Problem("unauthenticated");
+      const note = request.body.note;
+
+      return ok(
+        await request.data(async (ctx) => {
+          const existing = await groupReportsRepo.findReport(ctx, request.params.id);
+          if (!existing) throw new Problem("notFound");
+          const state = (await groupReportsRepo.staffGroupStates(ctx, [existing.groupId])).get(existing.groupId);
+          if (!state) throw new Problem("notFound");
+          const already = () => new Problem("conflict", { message: t(groupMessages).groupAlreadyClosed });
+          if (state.closedAt) throw already();
+
+          // Before closing: once closed, nothing names its admins any more.
+          const admins = await groupReportsRepo.groupAdminContacts(ctx, existing.groupId);
+          const closed = await groupReportsRepo.closeGroup(ctx, existing.groupId);
+          // Of two staff closing it at once, the second finds it closed.
+          if (closed.length === 0) throw already();
+          forgetGroupLocationFacets();
+
+          const resolved = await groupReportsRepo.resolvePendingForGroups(ctx, closed, user.id, note);
+          const names = await groupReportsRepo.staffGroupStates(ctx, [...new Set(resolved.map((r) => r.groupId))]);
+          for (const r of resolved) {
+            await notifyGroupReportResolved(ctx, {
+              userId: r.reportedById,
+              groupId: r.groupId,
+              groupName: names.get(r.groupId)?.name ?? null,
+              // A closing is no dismissal: its note is for the group's admins, never the reporter.
+              reply: null,
+            });
+          }
+          await mailGroupClosed(ctx, request.log, {
+            admins,
+            groupName: state.name,
+            note,
+            withSubGroups: closed.length > 1,
+          });
+
+          const updated = await groupReportsRepo.findReport(ctx, existing.id);
+          if (!updated) throw new Problem("internalError");
+          const [item] = await serialize(ctx, [updated], isSiteAdmin(request));
+          if (!item) throw new Problem("internalError");
+          return item;
+        }),
+      );
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/admin/group-reports/:id/reopen-group",
+    visibility: STAFF,
+    tier: "internal",
+    summary: "Genåbn den anmeldte gruppe.",
+    description:
+      "Site admins only (OSO-1722). Undoes `close-group`: the group and the " +
+      "sub-groups and events that were closed with it are back as they " +
+      "were. Nobody is told. The reports stay closed. A group that is not " +
+      "closed, or a sub-group whose parent is still closed, is `409 conflict`.",
+    schema: { params: IdParams },
+    response: { data: AdminGroupReportSchema },
+    handler: async (request) => {
+      requireSiteAdmin(request);
+
+      return ok(
+        await request.data(async (ctx) => {
+          const existing = await groupReportsRepo.findReport(ctx, request.params.id);
+          if (!existing) throw new Problem("notFound");
+          const outcome = await groupReportsRepo.reopenGroup(ctx, existing.groupId);
+          if (outcome === "none") throw new Problem("notFound");
+          if (outcome === "open") throw new Problem("conflict", { message: t(groupMessages).groupNotClosed });
+          if (outcome === "parent_closed") {
+            throw new Problem("conflict", { message: t(groupMessages).groupParentClosed });
+          }
+          forgetGroupLocationFacets();
+
+          const [item] = await serialize(ctx, [existing], true);
           if (!item) throw new Problem("internalError");
           return item;
         }),
@@ -209,24 +320,43 @@ export async function groupReportRoutes(app: FastifyInstance): Promise<void> {
   });
 }
 
-async function serialize(ctx: DataContext, rows: GroupReportRow[]): Promise<AdminGroupReport[]> {
+function isSiteAdmin(request: { optionalUser(): { admin: boolean; moderator: boolean } | null }): boolean {
+  const user = request.optionalUser();
+  return user != null && canAdministerSite(user);
+}
+
+/**
+ * `siteAdmin`: closing and reopening a group stay a site admin's (OSO-1722); a
+ * site moderator works the same queue (drizzle/0218) without those two.
+ */
+async function serialize(ctx: DataContext, rows: GroupReportRow[], siteAdmin: boolean): Promise<AdminGroupReport[]> {
   const users = await usersRepo.userSummariesByIds(
     ctx,
     rows.flatMap((r) => [r.reportedById, r.handledById].filter((id): id is number => id != null)),
   );
   const person = (id: number | null) => (id == null ? null : (users.get(id) ?? null));
-  return rows.map((row) => ({
-    id: row.id,
-    group: row.groupName == null ? null : { id: row.groupId, slug: String(row.groupId), name: row.groupName },
-    reason: row.reason,
-    text: row.body,
-    status: row.status,
-    createdAt: row.createdAt.toISOString(),
-    reportedBy: person(row.reportedById),
-    handledBy: person(row.handledById),
-    handledAt: row.handledAt?.toISOString() ?? null,
-    note: row.note,
-    reply: row.reply,
-    can: { resolve: row.status === "pending" },
-  }));
+  // Through the staff function: the queue's own join cannot name a closed group.
+  const groups = await groupReportsRepo.staffGroupStates(ctx, [...new Set(rows.map((r) => r.groupId))]);
+  return rows.map((row) => {
+    const g = groups.get(row.groupId);
+    return {
+      id: row.id,
+      group: g == null ? null : { id: row.groupId, slug: String(row.groupId), name: g.name },
+      reason: row.reason,
+      text: row.body,
+      status: row.status,
+      createdAt: row.createdAt.toISOString(),
+      reportedBy: person(row.reportedById),
+      handledBy: person(row.handledById),
+      handledAt: row.handledAt?.toISOString() ?? null,
+      note: row.note,
+      reply: row.reply,
+      groupClosedAt: g?.closedAt?.toISOString() ?? null,
+      can: {
+        resolve: row.status === "pending",
+        closeGroup: siteAdmin && g != null && g.closedAt == null,
+        reopenGroup: siteAdmin && g?.closedAt != null && !g.parentClosed,
+      },
+    };
+  });
 }

@@ -1541,6 +1541,13 @@
       "when": 1797425000000,
       "tag": "0219_report_reply",
       "breakpoints": true
+    },
+    {
+      "idx": 223,
+      "version": "7",
+      "when": 1797435000000,
+      "tag": "0223_close_group",
+      "breakpoints": true
     }
   ]
 }

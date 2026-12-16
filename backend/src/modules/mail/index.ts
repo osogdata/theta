@@ -48,6 +48,7 @@ export {
   buildAccountDeletedEmail,
   buildDataExportReadyEmail,
   buildActivationEmail,
+  buildGroupClosedEmail,
   buildOperatorDigestEmail,
   buildFeedbackReplyEmail,
   buildStaffDmReportEmail,

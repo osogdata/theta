@@ -51,3 +51,23 @@ export async function resolveStaffGroupReport(
 export async function getStaffGroupReportCounts(): Promise<Schemas["AdminGroupReportCounts"]> {
   return dataOf<Schemas["AdminGroupReportCounts"]>(await thetaApi.http.GET("/admin/group-reports/counts"));
 }
+
+/**
+ * Close the report's group (OSO-1722): gone for everybody but this queue,
+ * kept, and its admins mailed the note. Site admins only.
+ */
+export async function closeReportedGroup(reportId: number, note: string): Promise<AdminGroupReport> {
+  return dataOf<AdminGroupReport>(
+    await thetaApi.http.POST("/admin/group-reports/{id}/close-group", {
+      params: { path: { id: reportId } },
+      body: { note },
+    }),
+  );
+}
+
+/** Reopen it, with what was closed along with it. */
+export async function reopenReportedGroup(reportId: number): Promise<AdminGroupReport> {
+  return dataOf<AdminGroupReport>(
+    await thetaApi.http.POST("/admin/group-reports/{id}/reopen-group", { params: { path: { id: reportId } } }),
+  );
+}

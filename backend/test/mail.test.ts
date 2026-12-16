@@ -30,6 +30,7 @@ import {
   buildOrganisationVouchEmail,
   buildVerificationAnnouncementEmail,
   buildGroupCreationConfirmEmail,
+  buildGroupClosedEmail,
   buildSignupCodeEmail,
   deliverEmail,
   emailTransport,
@@ -1011,6 +1012,8 @@ describe("templates", () => {
         url: "https://x/v",
         days: 30,
       }),
+      // A reported group closed by Theta's staff (OSO-1722): the notice to its admins.
+      buildGroupClosedEmail({ to: "a@x.test", groupName: "G", note: "Spam.", withSubGroups: true }),
     ];
 
     /**
