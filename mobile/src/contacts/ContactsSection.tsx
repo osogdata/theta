@@ -1,14 +1,13 @@
 import * as Clipboard from "expo-clipboard";
-import { Stack } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
 
 import webQr from "../../../next-app/lib/i18n/messages/cQr";
 import { THETA_URL } from "../config";
 import { useApi } from "../dm/hooks";
 import type { UserSummary } from "../dm/types";
 import { share } from "../group/share";
-import { useOnReturn, useRefresh } from "../group/ui";
+import { useOnReturn } from "../group/ui";
 import { useT } from "../i18n";
 import common from "../i18n/messages/common";
 import m from "../i18n/messages/contacts";
@@ -21,8 +20,8 @@ import { Button } from "../ui/Button";
 import { useConfirm } from "../ui/confirm";
 import { Empty } from "../ui/Empty";
 import { BadgeCheckIcon } from "../ui/icons";
-import { EDGE } from "../ui/layout";
-import { ButtonRow, ListScreen, Section, SectionHeading } from "../ui/List";
+import { CARD_INSET, EDGE } from "../ui/layout";
+import { ButtonRow, Section, SectionHeading } from "../ui/List";
 import { Loader } from "../ui/Loading";
 import { QrSheet } from "../ui/QrSheet";
 import { MoreButton } from "../ui/MoreButton";
@@ -36,30 +35,33 @@ import { useContactWrite, useMyContacts } from "./hooks";
 const SEARCH_FROM = 6;
 
 /**
- * KONTAKTER (OSO-2341, spec 2026-12-13-kontakter-design D11): the web's
- * `/kontakter`, native, opened from your own profile. Top to bottom: Del din
- * profil (Del, Kopiér, QR, R3), the requests waiting on you (Accepter /
- * Afvis), your contacts A-Å (a row opens the profile; its ⋮ has Send besked
- * and Fjern som kontakt), and "Sendt", your own requests, each with Træk
- * tilbage. A contact is only ever made by a request accepted (R1). Nothing at
- * all yet: one line on what contacts are, over Del din profil.
+ * KONTAKTER (OSO-2341, spec 2026-12-13-kontakter-design D11 and R7): the
+ * section under the card of your own profile, where `/kontakter` (a contact
+ * request's notification, an old link) lands (src/shell/routes.ts). Top to
+ * bottom: Del din profil (Del, Kopiér, QR, R3), the requests waiting on you
+ * (Accepter / Afvis), your contacts A-Å (a row opens the profile; its ⋮ has
+ * Send besked and Fjern som kontakt), and "Sendt", your own requests, each
+ * with Træk tilbage. A contact is only ever made by a request accepted (R1).
+ * Nothing at all yet: one line on what contacts are, over Del din profil.
  *
+ * Inside the profile's own scroll view, so rows are mapped, not a virtualized
+ * list; from SEARCH_FROM contacts on, the search keeps a long list short.
  * Only the reader ever sees any of it: every list is `GET /me/contacts`, the
- * reader's own relations.
+ * reader's own relations. `onLayout`: where it starts, for the profile to scroll to.
  */
-export function ContactsScreen() {
+export function ContactsSection({ onLayout }: { onLayout?: (e: LayoutChangeEvent) => void }) {
   const tm = useT(m);
   const tc = useT(common);
+  const t = useTheme();
   const api = useApi();
   const sheet = useActionSheet();
   const { confirm } = useConfirm();
-  const { dockSpace, openPath } = useShell();
+  const { openPath } = useShell();
   const query = useMyContacts();
   const [search, setSearch] = useState("");
   const { busy, run } = useContactWrite();
-  // Read again when the screen comes back to the front (a profile's button pressed meanwhile), and on a pull.
+  // Read again when the profile comes back to the front (a profile's button pressed meanwhile).
   useOnReturn(() => void query.refetch());
-  const refreshControl = useRefresh(() => query.refetch());
 
   const data = query.data;
   const nameOf = (u: UserSummary) => u.name ?? tc.unknown;
@@ -80,8 +82,11 @@ export function ContactsScreen() {
     ]);
 
   return (
-    <ListScreen dockSpace={dockSpace} refreshControl={refreshControl}>
-      <Stack.Screen options={{ title: tm.title }} />
+    // Out to the screen's edge: the sections stand at EDGE as on any list screen, the page already did CARD_INSET.
+    <View onLayout={onLayout} style={styles.whole}>
+      <Text accessibilityRole="header" style={[styles.heading, { color: t.text }]}>
+        {tm.title}
+      </Text>
       {empty && <Empty icon="people-outline" title={tm.emptyTitle} text={tm.emptyText} />}
       <ProfileSection />
 
@@ -156,7 +161,7 @@ export function ContactsScreen() {
           )}
         </>
       )}
-    </ListScreen>
+    </View>
   );
 }
 
@@ -243,6 +248,9 @@ function ProfileSection() {
 }
 
 const styles = StyleSheet.create({
+  whole: { marginHorizontal: -CARD_INSET },
+  // The profile's box titles' size (17, semibold), over the sections' own small headings, at their inset.
+  heading: { fontSize: 17, fontWeight: "600", marginHorizontal: EDGE + 16, marginBottom: 12 },
   url: { paddingHorizontal: 16, paddingVertical: 12, fontSize: 14 },
   search: { marginHorizontal: EDGE, marginBottom: 8 },
   person: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingHorizontal: 16, paddingVertical: 8 },

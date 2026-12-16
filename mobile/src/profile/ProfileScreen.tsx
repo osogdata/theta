@@ -71,8 +71,8 @@ import { profileKey, useProfile, useUpdateMe } from "./hooks";
 import { GroupTile } from "../groups/GroupTile";
 import { useMessagePerson } from "./useMessagePerson";
 import { ContactButton } from "../contacts/ContactButton";
+import { ContactsSection } from "../contacts/ContactsSection";
 import { useContactsChanged } from "../contacts/hooks";
-import contactMessages from "../i18n/messages/contacts";
 import { serverMessage } from "../comments/hooks";
 import { VerifiedBadge, VouchedByBadges } from "./MitidBadge";
 import verifiedNameMessages from "../i18n/messages/verifiedName";
@@ -100,10 +100,13 @@ const MITID_ERRORS: Record<string, "mitidCprTaken" | "mitidNoCpr"> = {
  * Redigér profil and the MitID card; someone else's, Send besked and a "…"
  * with Kopiér link and Bloker.
  *
+ * Your own also has Kontakter under the card (ContactsSection, spec R7).
+ *
  * Arriving by link: `?rediger=1` opens the form, `?welcome=1` shows the
  * welcome, `?mitid=verified|error&reason=` (where the web's MitID flow ends;
  * the app's own runs in src/settings/mitid.ts)
- * says how it went — each read once, then cleared from the route.
+ * says how it went, `?kontakter=1` (`/kontakter`, src/shell/routes.ts
+ * `rootHref`) scrolls to Kontakter — each read once, then cleared from the route.
  */
 export function ProfileScreen({ id }: { id: number }) {
   const t = useTheme();
@@ -114,7 +117,6 @@ export function ProfileScreen({ id }: { id: number }) {
   const ta = useT(authMessages);
   const tc = useT(common);
   const tad = useT(adminMessages);
-  const tcn = useT(contactMessages);
   const locale = useLocale();
   const { confirm } = useConfirm();
   const api = useApi();
@@ -127,9 +129,28 @@ export function ProfileScreen({ id }: { id: number }) {
   const offline = useOffline();
   const profile = query.data;
   const own = profile?.can.edit ?? false;
-  const params = useLocalSearchParams<{ rediger?: string; welcome?: string; mitid?: string; reason?: string }>();
+  const params = useLocalSearchParams<{ rediger?: string; welcome?: string; mitid?: string; reason?: string; kontakter?: string }>();
   const scroll = useRef<ScrollView>(null);
   useScrollToTop(scroll);
+
+  /**
+   * TO KONTAKTER (`?kontakter=1`): once the section has said where it starts
+   * (its `onLayout`, which may come before or after the param), scrolled to it,
+   * once. Its place in the column, so the page's top padding (12) stays above its heading.
+   */
+  const contactsY = useRef<number | null>(null);
+  const toContacts = useRef(false);
+  const scrollToContacts = () => {
+    if (!toContacts.current || contactsY.current === null) return;
+    toContacts.current = false;
+    scroll.current?.scrollTo({ y: contactsY.current, animated: true });
+  };
+  useEffect(() => {
+    if (params.kontakter !== "1") return;
+    toContacts.current = true;
+    scrollToContacts();
+    navigation.setParams({ kontakter: undefined } as never);
+  }, [params.kontakter]);
 
   // Editing happens in the card, as on the web's phone — no page of its own.
   const [editing, setEditing] = useState(false);
@@ -377,11 +398,19 @@ export function ProfileScreen({ id }: { id: number }) {
 
         {!own && <SharedGroups profile={profile} t={t} openPath={openPath} />}
 
+        {/* Kontakter (spec R7): only yours to see, so on your own profile only, under the card. */}
+        {own && (
+          <ContactsSection
+            onLayout={(e) => {
+              contactsY.current = e.nativeEvent.layout.y;
+              scrollToContacts();
+            }}
+          />
+        )}
+
         {/* Under the card, full width, one above the other — as the web's phone profile. */}
         {own && (
           <View style={styles.pageButtons}>
-            {/* Kontakter (OSO-2341): only yours to see, so on your own profile. */}
-            <Button variant="secondary" icon="people-outline" label={tcn.title} onPress={() => openPath("/kontakter")} style={styles.button} />
             <Button variant="secondary" icon="settings-outline" label={tm.settings} onPress={() => openPath("/indstillinger")} style={styles.button} />
             {/* The posts you saved from a card's ⋮: private, so on your own profile only. */}
             <Button variant="secondary" icon="bookmark-outline" label={tb.title} onPress={() => openPath("/gemte")} style={styles.button} />

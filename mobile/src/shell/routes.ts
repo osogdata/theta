@@ -115,8 +115,6 @@ export function nativeRouteFor(webPath: string): string | null {
   if (profile) return withQuery(`/profil/${profile[1]}`);
   // Ofte stillede spørgsmål, from the bulb's drawer (OSO-1989); the rest of /om stays web, but for Nyheder (above).
   if (/^\/om\/greatest-feedback\/?$/.test(path)) return "/om/greatest-feedback";
-  // Kontakter (OSO-2341): from your own profile, and where a contact request's notification leads.
-  if (/^\/kontakter\/?$/.test(path)) return "/kontakter";
   // The newcomer's welcome screen (OSO-974).
   if (/^\/velkommen\/?$/.test(path)) return "/velkommen";
   // Gemte opslag: the posts you saved, from your own profile.
@@ -243,8 +241,8 @@ export function webTabFor(path: string): StackTab {
   if (path.startsWith("/notifikationer")) return "notifikationer";
   if (path.startsWith("/begivenheder")) return "begivenheder";
   if (path.startsWith("/grupper")) return "grupper";
-  // The site administration, Gemte opslag and Kontakter open from your own profile (OSO-961, OSO-2341).
-  if (path.startsWith("/profil") || path.startsWith("/indstillinger") || path.startsWith("/admin") || path.startsWith("/gemte") || path.startsWith("/kontakter")) return "profil";
+  // The site administration and Gemte opslag open from your own profile (OSO-961).
+  if (path.startsWith("/profil") || path.startsWith("/indstillinger") || path.startsWith("/admin") || path.startsWith("/gemte")) return "profil";
   return "feed";
 }
 
@@ -252,10 +250,13 @@ export function webTabFor(path: string): StackTab {
  * The stack tab whose root page `path` is (`/feed`, `/grupper/mine`,
  * `/notifikationer`, and `ownProfile` — the Profil tab's root): that opens as
  * the tab itself, popped to its root, never as a second copy of the screen.
+ * `/kontakter` is the Profil tab's root too: Kontakter is a section of your own
+ * profile (OSO-2341, spec R7), where a contact request's notification and an
+ * old link land, scrolled to it (`rootHref`).
  */
 export function rootPageTab(path: string, ownProfile?: string): StackTab | undefined {
   const p = decode(path.split(/[?#]/)[0]).replace(/(.)\/$/, "$1");
-  if (ownProfile && p === ownProfile) return "profil";
+  if ((ownProfile && p === ownProfile) || p === CONTACTS) return "profil";
   // "Opret begivenhed" (`?opret=1`) is its own screen, not the Begivenheder tab.
   if (p === "/begivenheder" && /[?&]opret=1(?:[&#]|$)/.test(path)) return undefined;
   if (p === FEED_NEWS) return "feed";
@@ -302,12 +303,15 @@ export function targetFor(path: string, o: { ownProfile?: string; tab?: StackTab
 /**
  * A tab's root screen, carrying the query of the root page it was opened as:
  * `/profil/12?mitid=verified` → the Profil root with `mitid=verified`, which
- * the screen reads (and clears) as route params.
+ * the screen reads (and clears) as route params. `/kontakter` → the Profil root
+ * with `kontakter=1`, which scrolls to its Kontakter.
  */
 export function rootHref(tab: StackTab, path?: string): string {
   const [page = "", query] = path?.split("#")[0].split("?") ?? [];
-  const news = tab === "feed" && decode(page).replace(/(.)\/$/, "$1") === FEED_NEWS ? "tab=nyheder" : undefined;
-  const params = [query, news].filter(Boolean).join("&");
+  const p = decode(page).replace(/(.)\/$/, "$1");
+  const news = tab === "feed" && p === FEED_NEWS ? "tab=nyheder" : undefined;
+  const contacts = tab === "profil" && p === CONTACTS ? "kontakter=1" : undefined;
+  const params = [query, news, contacts].filter(Boolean).join("&");
   return stackHref(tab, `/${tab}`) + (params ? `?${params}` : "");
 }
 
@@ -318,6 +322,9 @@ export function rootHref(tab: StackTab, path?: string): string {
  * app's tabs are in the feed's header.
  */
 const FEED_NEWS = "/feed/nyheder";
+
+/** Kontakter's old page: now a section of your own profile (`rootPageTab`). */
+const CONTACTS = "/kontakter";
 
 /**
  * A web path as an href, where there is no shell to ask which tab is in front

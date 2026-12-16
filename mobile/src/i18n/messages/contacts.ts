@@ -1,8 +1,8 @@
 import { defineMessages } from "../core";
 
 /**
- * KONTAKTER (OSO-2341, the app's half of OSO-2338): the Kontakter screen
- * (src/contacts/ContactsScreen.tsx), the profile's contact button and the
+ * KONTAKTER (OSO-2341, the app's half of OSO-2338): Kontakter on your own
+ * profile (src/contacts/ContactsSection.tsx), the profile's contact button and the
  * pickers' "Kontakter". The Danish is the spec's (2026-12-13-kontakter-design).
  * Greenlandic is not reviewed: every key is on `klPending`, `kl` is the
  * English text (check-i18n forbids æøå in `kl`) and shows as Danish.

@@ -377,14 +377,17 @@ assert.strictEqual(r.nativeRouteFor("/invitationer/samtale/a.b-c"), "/beskeder/i
 assert.strictEqual(r.hrefFor("/invitationer/samtale/abc"), "/beskeder/invitation?token=abc");
 assert.strictEqual(r.nativeRouteFor("/invitationer/abc"), null);
 assert.strictEqual(r.nativeRouteFor("/invitationer/personlig/abc"), null);
-// Kontakter (OSO-2341): native, on the Profil tab from anywhere that is not a tab of its own (a contact request's push).
-eq(r.nativeRouteFor("/kontakter"), "/kontakter");
-eq(r.nativeRouteFor("/kontakter/"), "/kontakter");
+// Kontakter (OSO-2341, spec R7): a section of your own profile. /kontakter (a contact request's
+// notification or push, an old link) is the Profil tab's root, scrolled to it; no screen of its own.
+eq(r.rootPageTab("/kontakter"), "profil");
+eq(r.rootPageTab("/kontakter/"), "profil");
+eq(r.rootPageTab("/kontakter/x"), undefined);
 eq(r.nativeRouteFor("/kontakter/x"), null);
-eq(r.hrefFor("/kontakter"), "/(tabs)/(profil)/kontakter");
-eq(r.targetFor("/kontakter", { tab: "notifikationer" }), { kind: "push", tab: "notifikationer", route: "/kontakter" });
-eq(r.stackHref("beskeder", "/kontakter"), "/(tabs)/(profil)/kontakter");
-assert(fs.existsSync("app/(tabs)/(feed,grupper,begivenheder,notifikationer,profil)/kontakter.tsx"), "Kontakter's route file");
+eq(r.targetFor("/kontakter", { tab: "notifikationer", ownProfile: "/profil/12" }), { kind: "root", tab: "profil" });
+eq(r.rootHref("profil", "/kontakter"), "/(tabs)/(profil)/profil?kontakter=1");
+eq(r.rootHref("profil", "/kontakter/"), "/(tabs)/(profil)/profil?kontakter=1");
+eq(r.hrefFor("/kontakter"), "/(tabs)/(profil)/profil?kontakter=1");
+assert(!fs.existsSync("app/(tabs)/(feed,grupper,begivenheder,notifikationer,profil)/kontakter.tsx"), "Kontakter has no route file: it is the profile's");
 
 // The page's link regex (bridge.ts) says yes exactly where the table does.
 const own = "/profil/12";
