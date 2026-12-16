@@ -260,8 +260,8 @@ describe("the organizing group", () => {
     const anonymous = (await app.inject({ method: "GET", url: `/api/v1/events/${id}` })).json().data;
     expect(anonymous.hostGroup.id).toBe(group.id);
     expect(anonymous.editors).toEqual([]);
-    const listed = (await app.inject({ method: "GET", url: `/api/v1/events?group=${group.id}` })).json().data;
-    expect(listed.find((e: { id: number }) => e.id === id).editors).toEqual([]);
+    const listed = (await app.inject({ method: "GET", url: `/api/v1/events?group=${group.id}&limit=100` })).json().data;
+    expect(listed.find((e: { id: number }) => e.id === id)).toMatchObject({ editors: [] });
     expect((await read(id, member)).editors).toEqual([]);
     for (const user of [editor, groupAdmin]) {
       expect((await read(id, user)).editors.map((u: { id: number }) => u.id)).toEqual([editor.id]);
