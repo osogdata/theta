@@ -9,7 +9,7 @@ import bookmarks from "@/lib/i18n/messages/bookmarks";
  * The ⋮ menu on a post: open the post, write to its participants (OSO-1047),
  * edit, hide/show again, pin, share in the group chat (OSO-1634), make public or private (OSO-931), file it in the
  * group's documents (OSO-1255), turn its notifications off or on (OSO-1640),
- * save it to Gemte opslag or take it off, delete, flag. Flagging opens Anmeld
+ * save it to Gemte or take it off, delete, flag. Flagging opens Anmeld
  * (`ContentReport`): a dialog, or on a phone its own page (OSO-1532).
  *
  * EVERY ACTION IS A CAPABILITY, NOT A ROLE. The props were `isAuthor` and
@@ -92,7 +92,7 @@ export function PostActionMenu({
   notificationsMuted?: boolean | null;
   onToggleNotifications?: () => void;
   /**
-   * Gemte opslag: `true` draws "Fjern fra gemte" (the post is saved), `false`
+   * Gemte: `true` draws "Fjern fra gemte" (the post is saved), `false`
    * draws "Gem opslag" (it may be saved: `can.bookmark`), `null` draws neither.
    */
   bookmarked?: boolean | null;
