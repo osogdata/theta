@@ -927,6 +927,76 @@ describe("the request for a meeting", () => {
     expect((await ask(lurker.cookie, { reason: "Jeg har ikke MitID.", consent: true })).statusCode).toBe(201);
   });
 
+  it("is sorted and answered by an admin, once per key, and stays open", async () => {
+    const boss = await person({ admin: true, verified: true });
+    const lurker = await person({ name: "Grace Hopper" });
+    await ask(lurker.cookie, { reason: "Appen <fejler>", consent: true });
+    type Row = { id: number; user: { id: number }; tag: string | null; replies: { subject: string; body: string; repliedBy: { id: number } | null }[] };
+    const mine = async () =>
+      (await call("GET", "/admin/verification-requests", boss.cookie)).json<{ data: Row[] }>().data.find((r) => r.user.id === lurker.id)!;
+    const { id, tag, replies } = await mine();
+    expect({ tag, replies }).toEqual({ tag: null, replies: [] });
+
+    const path = `/admin/verification-requests/${id}`;
+    expect((await call("PUT", `${path}/tag`, boss.cookie, { tag: "technical" })).statusCode).toBe(204);
+    expect((await mine()).tag).toBe("technical");
+    expect((await call("PUT", `${path}/tag`, boss.cookie, { tag: "nonsense" })).statusCode).toBe(422);
+
+    outbox.clear();
+    // Not `call`, which mints a key of its own for every request.
+    const send = (key?: string) =>
+      app.inject({
+        method: "POST",
+        url: `/api/v1${path}/reply`,
+        headers: { cookie: boss.cookie, "x-theta-client": "theta-test/1.0", ...(key ? { "idempotency-key": key } : {}) },
+        payload: { subject: "Prøv igen", body: "Vi har rettet fejl.\n\nVenlig hilsen\nTheta" },
+      });
+    expect((await send()).statusCode).toBe(400);
+    const key = uniq("reply-key");
+    expect((await send(key)).statusCode).toBe(204);
+    expect((await send(key)).statusCode).toBe(204);
+    const mails = outbox.ofKind("verification_reply");
+    expect(mails).toHaveLength(1);
+    expect(mails[0]).toMatchObject({ to: lurker.email, subject: "Prøv igen" });
+    expect(mails[0]!.text).toContain("Hej Grace Hopper");
+    expect(mails[0]!.text).toContain("> Appen <fejler>");
+    expect(mails[0]!.html).not.toContain("<fejler>");
+
+    const answered = await mine();
+    expect(answered.replies).toHaveLength(1);
+    expect(answered.replies[0]).toMatchObject({ subject: "Prøv igen", repliedBy: { id: boss.id } });
+
+    // Stored and mailed as written, so never with a CPR number in it.
+    const withCpr = await call("POST", `${path}/reply`, boss.cookie, { subject: "Svar", body: "Dit nummer 010190-1234" });
+    expect(withCpr.statusCode).toBe(422);
+    expect(withCpr.body).not.toContain("1234");
+
+    await call("POST", `${path}/dismiss`, boss.cookie);
+    // Handled: what was kept to handle it goes.
+    expect(await admin`SELECT 1 FROM verification_request_replies WHERE request_id = ${id}`).toHaveLength(0);
+    expect((await admin`SELECT tag FROM verification_requests WHERE id = ${id}`)[0]!.tag).toBeNull();
+    expect((await send(uniq("reply-key"))).statusCode).toBe(404);
+    expect((await call("PUT", `${path}/tag`, boss.cookie, { tag: null })).statusCode).toBe(404);
+  });
+
+  it("has a standard reply for every tag, which only a site admin reads or changes", async () => {
+    const boss = await person({ admin: true, verified: true });
+    const member = await person({ verified: true });
+    const url = "/admin/verification-reply-templates";
+    const body = { subject: "Nyt emne", body: "Ny tekst" };
+    expect((await call("GET", url, member.cookie)).statusCode).toBe(403);
+    expect((await call("PUT", `${url}/other`, member.cookie, body)).statusCode).toBe(403);
+
+    const read = async () =>
+      (await call("GET", url, boss.cookie)).json<{ data: { tag: string; subject: string; body: string }[] }>().data;
+    // The suite empties the tables the migration seeded: every tag is still there, blank.
+    expect((await read()).map((r) => r.tag).sort()).toEqual(["faroese", "foreign", "other", "technical", "unwilling"]);
+    expect((await call("PUT", `${url}/other`, boss.cookie, body)).statusCode).toBe(200);
+    const again = await call("PUT", `${url}/other`, boss.cookie, { ...body, body: "Rettet" });
+    expect(again.json<{ data: unknown }>().data).toEqual({ tag: "other", subject: "Nyt emne", body: "Rettet" });
+    expect((await read()).find((r) => r.tag === "other")).toEqual({ tag: "other", subject: "Nyt emne", body: "Rettet" });
+  });
+
   it("is listed for the admin, and closes when they grant or dismiss", async () => {
     const boss = await person({ admin: true, verified: true });
     const first = await person({ name: "Første" });

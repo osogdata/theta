@@ -50,6 +50,7 @@ export {
   buildActivationEmail,
   buildOperatorDigestEmail,
   buildFeedbackReplyEmail,
+  buildVerificationReplyEmail,
   buildStaffDmReportEmail,
   buildThetaVerifiedEmail,
   buildContentRemovedEmail,

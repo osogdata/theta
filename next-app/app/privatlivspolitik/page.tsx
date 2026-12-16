@@ -46,9 +46,9 @@ import { PAGE_TITLE } from "@/components/ui/PageHeader";
  * `theta_locale` (lib/i18n), and oidc-provider's three for "Log ind med
  * Theta" (modules/interop/oidc/provider.ts, its default names and `ttl`).
  */
-const UPDATED = "13. december 2026";
+const UPDATED = "16. december 2026";
 /** The same day, in the English text. */
-const UPDATED_EN = "13 December 2026";
+const UPDATED_EN = "16 December 2026";
 
 export async function generateMetadata(): Promise<Metadata> {
   return (await getLocale()) === "en"
@@ -156,7 +156,9 @@ export default async function PrivatlivspolitikPage() {
               basis="samtykke (litra a og databeskyttelseslovens § 11)"
             >
               Har du ikke MitID, kan du bede om at blive verificeret i et
-              videomøde med os. Vi gemmer din anmodning og din begrundelse. I
+              videomøde med os. Vi gemmer din anmodning og din begrundelse,
+              hvilken slags anmodning det er (fx tekniske problemer med MitID),
+              og de svar, vi sender dig. I
               mødet viser du et pas eller kørekort med billede og CPR-nummer. Vi
               optager ikke mødet og gemmer ikke et billede af dit ID. Vi gemmer
               ikke dit CPR-nummer, kun en envejs-kode (hash) af det, så samme
@@ -443,8 +445,8 @@ export default async function PrivatlivspolitikPage() {
               at genkende det samme CPR-nummer, hvis det bliver brugt igen.
             </li>
             <li>
-              <strong>Verificering uden MitID:</strong> anmodningen, til den er
-              behandlet. Koden af dit CPR-nummer, og hvem der verificerede dig,
+              <strong>Verificering uden MitID:</strong> anmodningen og vores
+              svar på den, til den er behandlet. Koden af dit CPR-nummer, og hvem der verificerede dig,
               indtil verificeringen fjernes, eller du sletter din konto.
             </li>
             <li>

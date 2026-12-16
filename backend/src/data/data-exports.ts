@@ -333,7 +333,11 @@ export async function collectDataExportForJob(
           FROM theta_verifications v WHERE v.user_id = ${userId} ORDER BY v.id`),
       verificationRequests: await all(sql`
         SELECT jsonb_build_object('reason', r.reason, 'consentAt', r.consent_at, 'createdAt', r.created_at,
-                                  'closedAt', r.closed_at, 'closedReason', r.closed_reason) AS row
+                                  'closedAt', r.closed_at, 'closedReason', r.closed_reason, 'tag', r.tag,
+                                  'replies', (SELECT coalesce(jsonb_agg(jsonb_build_object(
+                                                'subject', p.subject, 'body', p.body, 'sentAt', p.created_at)
+                                                ORDER BY p.created_at), '[]')
+                                               FROM verification_request_replies p WHERE p.request_id = r.id)) AS row
           FROM verification_requests r WHERE r.user_id = ${userId} ORDER BY r.created_at`),
       notificationPreferences: await one(sql`
         SELECT to_jsonb(n) - 'user_id' AS row FROM notification_preferences n WHERE n.user_id = ${userId}`),

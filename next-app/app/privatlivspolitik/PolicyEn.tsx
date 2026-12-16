@@ -101,7 +101,9 @@ export function PolicyEn({ updated }: { updated: string }) {
               basis="consent (point (a) and section 11 of the Danish Data Protection Act)"
             >
               If you do not have MitID, you can ask to be verified in a video
-              meeting with us. We store your request and your reason. In the
+              meeting with us. We store your request and your reason, what kind
+              of request it is (for example technical problems with MitID), and
+              the replies we send you. In the
               meeting you show a passport or driving licence with your photo and
               CPR number. We do not record the meeting and do not store a
               picture of your ID. We do not store your CPR number, only a
@@ -391,8 +393,8 @@ export function PolicyEn({ updated }: { updated: string }) {
               used only to recognise the same CPR number if it is used again.
             </li>
             <li>
-              <strong>Verification without MitID:</strong> the request, until it
-              has been handled. The code of your CPR number, and who verified
+              <strong>Verification without MitID:</strong> the request and our
+              replies to it, until it has been handled. The code of your CPR number, and who verified
               you, until the verification is removed or you delete your account.
             </li>
             <li>

@@ -27,6 +27,7 @@ import {
   buildContentRemovedEmail,
   buildStaffDmReportEmail,
   buildThetaVerifiedEmail,
+  buildVerificationReplyEmail,
   buildOrganisationVouchEmail,
   buildVerificationAnnouncementEmail,
   buildGroupCreationConfirmEmail,
@@ -998,6 +999,7 @@ describe("templates", () => {
       // Mandatory verification's announcement (OSO-1577); its operator alert is in the morning mail above.
       buildVerificationAnnouncementEmail({ to: "a@x.test", date: "15. januar 2027" }),
       buildThetaVerifiedEmail({ to: "a@x.test", joined: ["G"], requested: [], created: [] }),
+      buildVerificationReplyEmail({ to: "a@x.test", recipientName: "Ada", subject: "Svar", body: "Prøv igen.", original: "Det virker ikke.", replyTo: "hej@x.test" }),
       // A name change, with its "Fortryd" link (drizzle/0200).
       buildNameChangedEmail({ to: "a@x.test", from: "Bo Hansen", name: "Hr Hansen", url: "https://x/n" }),
       // Totrinsbekræftelse's family (OSO-2223), one template for every change.

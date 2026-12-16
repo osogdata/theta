@@ -12,6 +12,7 @@ export type AdminVerificationStatus = Schemas["AdminVerificationStatus"];
 export type AdminVerificationRequest = Schemas["AdminVerificationRequest"];
 export type AdminUserVerification = Schemas["AdminUserVerification"];
 export type AdminUserLookup = Schemas["AdminUserLookup"];
+export type VerificationReplyTemplate = Schemas["VerificationReplyTemplate"];
 
 /**
  * `/admin/verificering` (OSO-1577): site admins only, as the routes are.
@@ -19,6 +20,7 @@ export type AdminUserLookup = Schemas["AdminUserLookup"];
  */
 const statusKey = ["v1", "admin", "verification"] as const;
 const requestsKey = ["v1", "admin", "verification-requests"] as const;
+const templatesKey = ["v1", "admin", "verification-reply-templates"] as const;
 /** The same key as the experiments page's lookup: one cache entry for one request. */
 const lookupKey = ["v1", "admin", "user-lookup"] as const;
 
@@ -163,6 +165,65 @@ export function useDismissVerificationRequest() {
       );
     },
     onSuccess: () => refresh(queryClient),
+  });
+}
+
+/** How a request is sorted; `null` takes the tag off. */
+export function useTagVerificationRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, tag }: { id: number; tag: AdminVerificationRequest["tag"] }) => {
+      unwrapV1<null>(
+        await thetaApi.http.PUT("/admin/verification-requests/{id}/tag", { params: { path: { id } }, body: { tag } }),
+      );
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: requestsKey }),
+  });
+}
+
+/**
+ * A mail to the person. The request stays open. `idempotencyKey` is the
+ * caller's, held across a retry: a press after an answer that never arrived
+ * must not mail them twice.
+ */
+export function useReplyToVerificationRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, subject, body, idempotencyKey }: { id: number; subject: string; body: string; idempotencyKey: string }) => {
+      unwrapV1<null>(
+        await thetaApi.http.POST("/admin/verification-requests/{id}/reply", {
+          params: { path: { id } },
+          body: { subject, body },
+          headers: { "Idempotency-Key": idempotencyKey },
+        }),
+      );
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: requestsKey }),
+  });
+}
+
+/** The standard replies, one per tag. */
+export function useVerificationReplyTemplates() {
+  return useQuery({
+    queryKey: templatesKey,
+    queryFn: async () =>
+      dataOf<VerificationReplyTemplate[]>(await thetaApi.http.GET("/admin/verification-reply-templates", {})),
+    enabled: useIsAdmin(),
+    retry: retryUnlessRefused,
+  });
+}
+
+export function useSaveVerificationReplyTemplate() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ tag, subject, body }: VerificationReplyTemplate) =>
+      dataOf<VerificationReplyTemplate>(
+        await thetaApi.http.PUT("/admin/verification-reply-templates/{tag}", {
+          params: { path: { tag } },
+          body: { subject, body },
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: templatesKey }),
   });
 }
 

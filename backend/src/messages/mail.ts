@@ -303,6 +303,8 @@ export default defineMessages({
     replyHeading: "Svar på din feedback",
     /** "Hej der": the greeting when the submitter gave no name. */
     replyNoName: "der",
+    verificationReplyHeading: "Svar på din anmodning om verificering",
+    verificationReplyGreeting: (recipient: string) => `Hej ${recipient}`,
 
     // OSO-2344 (drizzle/0217): an organisation vouches for an adult.
     vouchSubject: (organisation: string) => `${organisation} har inviteret dig til Theta`,
@@ -579,6 +581,8 @@ export default defineMessages({
     replyOriginal: "Your original message:",
     replyHeading: "Reply to your feedback",
     replyNoName: "there",
+    verificationReplyHeading: "Reply to your verification request",
+    verificationReplyGreeting: (recipient) => `Hi ${recipient}`,
 
     vouchSubject: (organisation) => `${organisation} has invited you to Theta`,
     vouchHeading: "You're invited to Theta",
@@ -683,6 +687,9 @@ export default defineMessages({
     replyOriginal: "Oqariartuutit siulleq:",
     replyHeading: "Isummersuutinnut akissut",
     replyNoName: "illit",
+    // English until translated: no guessed Greenlandic (klPending shows the Danish).
+    verificationReplyHeading: "Reply to your verification request",
+    verificationReplyGreeting: (recipient) => `Hi ${recipient}`,
     loginSubject: "Theta-mut iserit",
     loginHeading: "Theta-mut iserit",
     // Unreviewed Greenlandic (2026-12-01, code-only login mail): built from the sign-up mail's lines.
@@ -880,6 +887,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
+    "verificationReplyGreeting", "verificationReplyHeading",
     "conversationLinkActivationBody", "conversationLinkActivationSubject",
     "contentRemovedBody", "contentRemovedCategory", "contentRemovedCta", "contentRemovedExcerpt", "contentRemovedHeading", "contentRemovedNote", "contentRemovedReply", "contentRemovedSubject",
     "conversationLinkExistingBody", "conversationLinkExistingCta", "conversationLinkExistingFine",

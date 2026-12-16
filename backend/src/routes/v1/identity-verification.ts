@@ -9,11 +9,12 @@ import { ok } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
 import { requireSiteAdmin } from "../../http/site-admin.ts";
 import { recordStaffAction, requireFreshTwoStep } from "../../modules/two-step/service.ts";
-import { t } from "../../lib/i18n.ts";
+import { t, withLocale } from "../../lib/i18n.ts";
 import adminMessages from "../../messages/admin.ts";
 import userMessages from "../../messages/users.ts";
 import authMessages from "../../messages/auth.ts";
-import { emailsEnabled } from "../../modules/mail/index.ts";
+import { buildVerificationReplyEmail, emailsEnabled, sendEmailInTx } from "../../modules/mail/index.ts";
+import { once, requestFingerprint, requireIdempotencyKey } from "../../http/idempotency.ts";
 import { groupSummary } from "../../modules/groups/serialize.ts";
 import { enqueue, QUEUES } from "../../modules/notifications/queue.ts";
 import { displayName } from "../../modules/users/display-name.ts";
@@ -27,10 +28,14 @@ import {
   CreateVerificationRequestBodySchema,
   GrantThetaVerificationBodySchema,
   MyIdentityVerificationSchema,
+  SetVerificationRequestTagBodySchema,
   SupportActionBodySchema,
   VerificationAnnouncementSchema,
   VerificationCompletedSchema,
+  VerificationReplyBodySchema,
+  VerificationReplyTemplateSchema,
   VerificationRequestSchema,
+  VerificationRequestTagSchema,
 } from "../../schemas/identity-verification.ts";
 import { AdminVerifiedNameBodySchema } from "../../schemas/verified-names.ts";
 import { reportError } from "../../sentry.ts";
@@ -159,6 +164,16 @@ export async function adminUserVerification(
 const AdminUserIdParams = z.object({
   id: z.coerce.number().int().positive().meta({ description: "User id" }),
 });
+
+/** A mail's text is stored as written, so a CPR number in it is refused, as in a note; without repeating it. */
+function refuseCprIn(mail: { subject: string; body: string }): void {
+  const fields = (["subject", "body"] as const)
+    .filter((path) => looksLikeCpr(mail[path]))
+    .map((path) => ({ path, code: "validationFailed" as const, message: t(adminMessages).verificationReplyHasCpr }));
+  if (fields.length > 0) throw new Problem("validationFailed", { fields });
+}
+
+const RequestIdParams = z.object({ id: z.coerce.number().int().positive() });
 
 export async function identityVerificationRoutes(app: FastifyInstance): Promise<void> {
   /* the person's own side */
@@ -359,12 +374,18 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
     description:
       "Site admins only (OSO-1577). Every open request, oldest first, with " +
       "who asks, their address (the meeting is arranged by e-mail) and their " +
-      "reason. A request closes when the person is granted, verifies with " +
+      "reason, how it is sorted (`tag`) and what has been answered " +
+      "(`replies`). A request closes when the person is granted, verifies with " +
       "MitID, or the request is dismissed.",
     response: { data: z.array(AdminVerificationRequestSchema) },
     handler: async (request) => {
       requireAdmin(request);
-      const rows = await request.data((ctx) => identityVerificationRepo.listOpenRequests(ctx));
+      const { rows, replies } = await request.data(async (ctx) => ({
+        rows: await identityVerificationRepo.listOpenRequests(ctx),
+        replies: await identityVerificationRepo.listRepliesToOpenRequests(ctx),
+      }));
+      const repliesOf = new Map<number, typeof replies>();
+      for (const r of replies) repliesOf.set(r.requestId, [...(repliesOf.get(r.requestId) ?? []), r]);
       return ok(
         rows.map((r) => ({
           id: r.id,
@@ -372,8 +393,122 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
           reason: r.reason,
           consentAt: r.consentAt.toISOString(),
           createdAt: r.createdAt.toISOString(),
+          tag: r.tag,
+          replies: (repliesOf.get(r.id) ?? []).map((reply) => ({
+            id: reply.id,
+            subject: reply.subject,
+            body: reply.body,
+            sentAt: reply.createdAt.toISOString(),
+            repliedBy:
+              reply.byId == null ? null : { id: reply.byId, name: displayName({ id: reply.byId, name: reply.byName }) },
+          })),
         })),
       );
+    },
+  });
+
+  defineRoute(app, {
+    method: "PUT",
+    url: "/admin/verification-requests/:id/tag",
+    visibility: STAFF,
+    tier: "internal",
+    summary: "Sortér en anmodning om et verificeringsmøde.",
+    description:
+      "Site admins only. What stands in the way of MitID for this person, or " +
+      "`null` to take the tag off. The person is not told. 404 for an unknown " +
+      "or closed request.",
+    schema: { params: RequestIdParams, body: SetVerificationRequestTagBodySchema },
+    response: { noContent: true },
+    handler: async (request) => {
+      requireAdmin(request);
+      const found = await request.data((ctx) =>
+        identityVerificationRepo.setRequestTag(ctx, request.params.id, request.body.tag),
+      );
+      if (!found) throw new Problem("notFound");
+    },
+  });
+
+  defineRoute(app, {
+    method: "POST",
+    url: "/admin/verification-requests/:id/reply",
+    visibility: STAFF,
+    tier: "internal",
+    summary: "Svar på en anmodning om et verificeringsmøde.",
+    description:
+      "Site admins only. Mails `subject` and `body` to the person, quoting " +
+      "their reason, and keeps the reply on the request. The request STAYS " +
+      "OPEN: a reply verifies nobody. Their answer goes to Theta's shared " +
+      "inbox, not to the admin. Queued in the same transaction, so a kept " +
+      "reply is a mail on its way. `Idempotency-Key` is required. 404 for an " +
+      "unknown or closed request, `422 emailDisabled` while mail is off.",
+    schema: { params: RequestIdParams, body: VerificationReplyBodySchema },
+    response: { noContent: true },
+    handler: async (request) => {
+      const admin = requireAdmin(request);
+      const id = request.params.id;
+      const { subject, body } = request.body;
+      refuseCprIn(request.body);
+      const key = requireIdempotencyKey(request);
+      await request.data((ctx) =>
+        once(ctx, { userId: admin.id, key, requestHash: requestFingerprint(request), status: 204 }, async () => {
+          const to = await identityVerificationRepo.findOpenRequestForReply(ctx, id);
+          if (!to) throw new Problem("notFound");
+          if (!emailsEnabled()) throw new Problem("emailDisabled");
+          await sendEmailInTx(
+            ctx,
+            withLocale(to.locale, () =>
+              buildVerificationReplyEmail({
+                to: to.email,
+                recipientName: to.name?.trim() || null,
+                subject,
+                body,
+                original: to.reason,
+                replyTo: config().THETA_EMAIL_REPLY_TO,
+              }),
+            ),
+            request.log,
+          );
+          await identityVerificationRepo.addRequestReply(ctx, { requestId: id, subject, body, repliedById: admin.id });
+          return null;
+        }),
+      );
+    },
+  });
+
+  defineRoute(app, {
+    method: "GET",
+    url: "/admin/verification-reply-templates",
+    visibility: STAFF,
+    tier: "internal",
+    summary: "Standardsvarene på anmodninger om et verificeringsmøde.",
+    description: "Site admins only. One standard reply per tag.",
+    response: { data: z.array(VerificationReplyTemplateSchema) },
+    handler: async (request) => {
+      requireAdmin(request);
+      return ok(await request.data((ctx) => identityVerificationRepo.listReplyTemplates(ctx)));
+    },
+  });
+
+  defineRoute(app, {
+    method: "PUT",
+    url: "/admin/verification-reply-templates/:tag",
+    visibility: STAFF,
+    tier: "internal",
+    summary: "Ret et standardsvar.",
+    description: "Site admins only. The new text is what every admin starts from; replies already sent keep theirs.",
+    schema: { params: z.object({ tag: VerificationRequestTagSchema }), body: VerificationReplyBodySchema },
+    response: { data: VerificationReplyTemplateSchema },
+    handler: async (request) => {
+      const admin = requireAdmin(request);
+      refuseCprIn(request.body);
+      const saved = await request.data((ctx) =>
+        identityVerificationRepo.saveReplyTemplate(ctx, {
+          tag: request.params.tag,
+          ...request.body,
+          updatedById: admin.id,
+        }),
+      );
+      return ok(saved);
     },
   });
 
@@ -388,7 +523,7 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
       "Site admins only (OSO-1577). Closes the request without verifying " +
       "anybody: the person never came, or it was not a real request. They " +
       "may ask again. 404 for an unknown or already closed request.",
-    schema: { params: z.object({ id: z.coerce.number().int().positive() }) },
+    schema: { params: RequestIdParams },
     response: { noContent: true },
     handler: async (request) => {
       const admin = requireAdmin(request);

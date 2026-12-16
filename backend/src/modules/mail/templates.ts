@@ -1875,6 +1875,66 @@ export function settingsFooterText(settingsUrl: string): string {
   return t(mailMessages).changeEmailSettingsText(settingsUrl);
 }
 
+/** What an admin typed, in the text colour: escaped, a blank line starting a paragraph. */
+function typedProse(body: string): string {
+  return body
+    .split(/\n{2,}/)
+    .map((para) => `<p dir="auto" style="margin:0 0 16px;font-size:15px;line-height:1.65;color:${BRAND.text};">${escapeHtml(para).replace(/\n/g, "<br>")}</p>`)
+    .join("");
+}
+
+/** The recipient's own words, quoted back: a rule down the left, not only a paler colour. */
+function quoteBlock(label: string, original: string): string {
+  return (
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;">` +
+    `<tr><td style="border-left:3px solid ${BRAND.border};padding:2px 0 2px 14px;">` +
+    `<p style="margin:0 0 4px;font-size:13px;line-height:1.6;color:${BRAND.textFine};">${escapeHtml(label)}</p>` +
+    // Line breaks survive, as in the reply itself: a multi-line report otherwise reads as one block.
+    `<p style="margin:0;font-size:14px;line-height:1.6;color:${BRAND.textSecondary};">${escapeHtml(original).replace(/\n/g, "<br>")}</p>` +
+    "</td></tr></table>"
+  );
+}
+
+/**
+ * Theta's answer to a request for a verification meeting. From Theta, not from
+ * the admin who pressed send: most are the standard reply to that tag, and the
+ * answers belong in the shared inbox. A service mail, like the two above it.
+ */
+export function buildVerificationReplyEmail(args: {
+  to: string;
+  recipientName: string | null;
+  subject: string;
+  body: string;
+  /** What they wrote when they asked. */
+  original: string;
+  /** The shared inbox, named in the last line. `transport.ts` sets the header. */
+  replyTo: string;
+}): ComposedEmail {
+  const m = t(mailMessages);
+  const greeting = m.verificationReplyGreeting(args.recipientName || m.replyNoName);
+  const note = m.replyNote(args.replyTo);
+  return {
+    kind: "verification_reply",
+    to: args.to,
+    subject: args.subject,
+    text: [
+      m.verificationReplyHeading,
+      greeting,
+      args.body,
+      `${m.replyOriginal}\n${args.original.replace(/^/gm, "> ")}`,
+      note,
+    ].join("\n\n"),
+    html: layout(
+      heading(m.verificationReplyHeading) +
+        typedProse(greeting) +
+        typedProse(args.body) +
+        quoteBlock(m.replyOriginal, args.original) +
+        fineprint(note),
+      { settingsFooter: false },
+    ),
+  };
+}
+
 /**
  * An admin's personal answer to a piece of feedback.
  *
@@ -1929,29 +1989,9 @@ export function buildFeedbackReplyEmail(args: {
     "</tr></table>" +
     // The admin typed prose into a textarea, not markup: escaped, with
     // blank lines becoming paragraphs so it reads the way they wrote it.
-    args.body
-      .split(/\n{2,}/)
-      .map((para) => `<p dir="auto" style="margin:0 0 16px;font-size:15px;line-height:1.65;color:${BRAND.text};">${escapeHtml(para).replace(/\n/g, "<br>")}</p>`)
-      .join("") +
+    typedProse(args.body) +
     "</td></tr></table>";
-  /**
-   * The quote is INDENTED rather than merely greyed. It used to be two spans
-   * of `--subtle-foreground` inside an ordinary paragraph, which made it look
-   * like the admin's reply had simply faded out; a rule down the left says
-   * "this is the thing you wrote" without asking the colour to carry the
-   * whole distinction.
-   */
-  const quotedHtml = args.original
-    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;">` +
-      `<tr><td style="border-left:3px solid ${BRAND.border};padding:2px 0 2px 14px;">` +
-      `<p style="margin:0 0 4px;font-size:13px;line-height:1.6;color:${BRAND.textFine};">${escapeHtml(m.replyOriginal)}</p>` +
-      // Line breaks survive, the same way they do in the admin's own reply
-      // below. A voice-memo transcript or a multi-line report otherwise reads
-      // as one run-on block in the HTML while keeping its breaks in the text
-      // part — the same message, two shapes.
-      `<p style="margin:0;font-size:14px;line-height:1.6;color:${BRAND.textSecondary};">${escapeHtml(args.original).replace(/\n/g, "<br>")}</p>` +
-      "</td></tr></table>"
-    : "";
+  const quotedHtml = args.original ? quoteBlock(m.replyOriginal, args.original) : "";
 
   return {
     kind: "feedback_reply",
