@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogBody, DialogHeader, DialogTitle } from "@/components/ui/Dialog";
 import { useT } from "@/lib/i18n/client";
@@ -25,6 +25,7 @@ export function QrDialog({
   name,
   title,
   help,
+  children,
   onClose,
 }: {
   url: string;
@@ -32,6 +33,8 @@ export function QrDialog({
   /** In place of "QR-kode til linket" and its poster help, for a link that is no invitation (your profile). */
   title?: string;
   help?: string;
+  /** Drawn above the code: Del din profil's link, Kopiér and Del. */
+  children?: ReactNode;
   onClose: () => void;
 }) {
   const t = useT(m);
@@ -54,6 +57,7 @@ export function QrDialog({
         <DialogTitle>{title ?? t.title}</DialogTitle>
       </DialogHeader>
       <DialogBody className="space-y-3">
+        {children}
         <p className="text-sm text-muted-foreground">{help ?? t.help}</p>
         <svg
           role="img"

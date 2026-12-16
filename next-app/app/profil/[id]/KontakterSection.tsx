@@ -1,12 +1,10 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { isThetaError } from "@theta/api-client";
 import { personNameIn } from "@/app/beskeder/participants";
-import { ShareButton } from "@/components/ShareButton";
 import { Notice, useNotice } from "@/components/Notice";
 import { ActionMenu, ActionMenuItem } from "@/components/ui/ActionMenu";
 import { Avatar } from "@/components/ui/Avatar";
@@ -28,15 +26,9 @@ import {
 } from "@/lib/hooks/useContacts";
 import { useSubmitLock } from "@/lib/hooks/useSubmitLock";
 import { errorText } from "@/lib/errors";
-import { profileHref } from "@/lib/profileHref";
-import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/contacts";
 import share from "@/lib/i18n/messages/groupShare";
-import qr from "@/lib/i18n/messages/cQr";
-
-// Loaded on the first press: the QR encoder is not worth carrying on every visit (OSO-1543).
-const QrDialog = dynamic(() => import("@/components/QrDialog").then((mod) => mod.QrDialog), { ssr: false });
 
 /** A refusal the person needs no sentence for: gone already (the list is read again), or the verification sheet says it. */
 const quiet = (error: unknown) => isThetaError(error, "notFound") || isThetaError(error, "identityVerificationRequired");
@@ -61,15 +53,14 @@ function neighbour(keys: string[], key: string): string | null {
 }
 
 /**
- * KONTAKTER (OSO-2340, spec D11, R3 and R7), on your own profile under its
- * card, and only there: `/kontakter` redirects here. Top to bottom: the link
- * to your profile, the requests waiting on you, your contacts A-Å with a
- * search, and "Sendt", the requests of yours not yet answered. Only you see
- * any of it. The profile has the page's h1; this is an h2, its parts h3.
+ * KONTAKTER (OSO-2340, spec D11, R7 and R8), on your own profile under its
+ * card, and only there: `/kontakter` redirects here. Top to bottom: the
+ * requests waiting on you, your contacts A-Å with a search, and "Sendt", the
+ * requests of yours not yet answered. Only you see any of it. Del din profil
+ * is the button beside Redigér (`ShareProfileButton`). The profile has the
+ * page's h1; this is an h2, its parts h3.
  */
-export function KontakterSection({ userId, name: ownName, hidden = false }: {
-  userId: number;
-  name: string | null;
+export function KontakterSection({ hidden = false }: {
   /**
    * While the profile is edited: hidden, not unmounted, as `#kontakter` is
    * still in the address and a section mounted again would jump to itself.
@@ -178,8 +169,6 @@ export function KontakterSection({ userId, name: ownName, hidden = false }: {
         {t.title}
       </h2>
       <div className="flex flex-col gap-8">
-        <ShareProfile userId={userId} name={ownName} />
-
         {!page.show ? (
           <Loader />
         ) : !data ? (
@@ -405,66 +394,5 @@ function PersonRow({
         {children}
       </div>
     </li>
-  );
-}
-
-const noSubscription = () => () => {};
-
-/**
- * DEL DIN PROFIL (R3): a contact is made only by a request, so what you send
- * people is your profile, where they press Tilføj som kontakt. Kopiér, Del and
- * the QR code. The origin is the browser's: the server render has no URL yet.
- */
-function ShareProfile({ userId, name }: { userId: number; name: string | null }) {
-  const t = useT(m);
-  const ts = useT(share);
-  const tq = useT(qr);
-  const { statusOf, copy } = useCopyToClipboard();
-  const [showingQr, setShowingQr] = useState(false);
-  const ids = useId();
-  const origin = useSyncExternalStore(noSubscription, () => window.location.origin, () => "");
-  const path = profileHref(userId);
-  const url = origin && path ? `${origin}${path}` : null;
-  const status = statusOf(url);
-
-  return (
-    <section aria-labelledby={`${ids}-title`} className="flex flex-col gap-3">
-      <h3 id={`${ids}-title`} className={SECTION_TITLE}>
-        {t.shareProfile}
-      </h3>
-      <p className="text-sm text-muted-foreground">{t.shareProfileIntro}</p>
-      <div className="flex gap-2">
-        <Input
-          readOnly
-          aria-label={t.profileLinkLabel}
-          value={url ?? ""}
-          onFocus={(e) => e.currentTarget.select()}
-          className="h-11 min-w-0 flex-1 font-mono text-sm"
-        />
-        <Button type="button" variant="outline" className="min-h-11 shrink-0" disabled={!url} onClick={() => url && void copy(url, url)}>
-          <span aria-live="polite">{status === "copied" ? ts.copied : ts.copy}</span>
-        </Button>
-      </div>
-      {status === "failed" && (
-        <p role="alert" className="text-sm text-destructive">
-          {ts.copyFailed}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        {url ? (
-          <ShareButton label={t.share} title={name ? t.shareTitle(name) : t.shareProfile} url={url} variant="primary" size="md" className={cn("flex", TAP)} />
-        ) : (
-          <Button type="button" className={TAP} disabled>
-            {t.share}
-          </Button>
-        )}
-        <Button type="button" variant="outline" className={TAP} disabled={!url} onClick={() => setShowingQr(true)}>
-          {tq.open}
-        </Button>
-      </div>
-      {url && showingQr && (
-        <QrDialog url={url} name={t.qrName} title={t.qrTitle} help={t.qrHelp} onClose={() => setShowingQr(false)} />
-      )}
-    </section>
   );
 }

@@ -200,9 +200,14 @@ describe("ProfileClient", () => {
 
     expect(await screen.findByRole("button", { name: "Redigér profil" })).toBeDefined();
     expect(screen.getByText("Skift coverbillede")).toBeDefined();
+    // Beside Redigér, your own profile only (R8).
+    expect(screen.getByRole("button", { name: "Del din profil" })).toBeDefined();
     // Not a profile affordance any more: the password is changed under
     // Indstillinger → Konto, and only there (OSO-757).
     expect(screen.queryByText("Skift adgangskode")).toBeNull();
+    // Hidden while editing, as Redigér is.
+    fireEvent.click(screen.getByRole("button", { name: "Redigér profil" }));
+    expect(screen.queryByRole("button", { name: "Del din profil" })).toBeNull();
   });
 
   /**
@@ -684,6 +689,7 @@ describe("ProfileClient", () => {
 
     expect(await screen.findByText("Rigtig Bruger")).toBeDefined();
     expect(screen.queryByRole("button", { name: "Redigér profil" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Del din profil" })).toBeNull();
     expect(screen.queryByText("Skift coverbillede")).toBeNull();
   });
 

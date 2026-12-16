@@ -49,6 +49,7 @@ import { NOTICE_MS } from "@/lib/notice";
 import { CoverButton } from "@/components/CoverButton";
 import { ContactButton } from "@/components/ContactButton";
 import { KontakterSection } from "./KontakterSection";
+import { ShareProfileButton } from "./ShareProfileButton";
 
 /**
  * THE PROFILE PAGE, ON /api/v1 AND ADDRESSED BY ID
@@ -659,7 +660,8 @@ export default function ProfileClient({
               )}
             </div>
             {isOwn && !editing && (
-              <div className="mt-20 pointer-events-auto">
+              <div className="mt-20 pointer-events-auto flex gap-2">
+                <ShareProfileButton userId={profile.id} name={profile.name} />
                 <EditButton label={t.editProfile} onClick={() => setEditing(true)} />
               </div>
             )}
@@ -946,7 +948,7 @@ export default function ProfileClient({
       {/* KONTAKTER (R7): yours, under your own card, on every width; never on
           anybody else's. `/kontakter` and the contact notifications land here.
           Not while editing, as the buttons below. */}
-      {isOwn && <KontakterSection userId={profile.id} name={profile.name} hidden={editing} />}
+      {isOwn && <KontakterSection hidden={editing} />}
 
       {/* Under the card on a phone, full width, one above the other; on a
           computer they are in the header's menu. Log ud is red and asks first. */}

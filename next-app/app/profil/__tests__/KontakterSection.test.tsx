@@ -7,17 +7,12 @@ import { KontakterSection } from "../[id]/KontakterSection";
 import { setVerificationRule, verificationSheetView } from "@/lib/verificationSheet";
 
 /**
- * KONTAKTER (OSO-2340, spec D11, R3 and R7), the section on your own profile:
- * Del din profil, the requests waiting on you, your contacts A-Å with a search
- * and ⋯, and "Sendt". The hooks and the client are real; only the network is
+ * KONTAKTER (OSO-2340, spec D11, R7 and R8), the section on your own profile:
+ * the requests waiting on you, your contacts A-Å with a search and ⋯, and
+ * "Sendt". Del din profil is `ShareProfileButton.test.tsx`'s. The hooks and the client are real; only the network is
  * stubbed. Which profile shows it is `ProfileClient.test.tsx`'s.
  */
 
-// The QR dialog drawn at once, not on the first press's import.
-vi.mock("next/dynamic", async () => {
-  const { QrDialog } = await import("@/components/QrDialog");
-  return { default: () => QrDialog };
-});
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, replace: vi.fn(), back: vi.fn() }),
@@ -84,7 +79,7 @@ function renderPage() {
     qc,
     ...render(
       <QueryClientProvider client={qc}>
-        <KontakterSection userId={1} name="Ida" />
+        <KontakterSection />
       </QueryClientProvider>,
     ),
   };
@@ -109,7 +104,6 @@ describe("Kontakter", () => {
     expect(title.textContent).toBe("Kontakter");
     expect(title.id).toBe("kontakter");
     expect(within(section).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
-      "Del din profil",
       "Anmodninger",
       "Dine kontakter",
       "Sendt",
@@ -152,56 +146,24 @@ describe("Kontakter", () => {
     }
   });
 
-  it("Del din profil: the link to your own profile, with Kopiér, Del and QR-kode, and nothing asked for it (R3)", async () => {
-    Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
-    mine = { contacts: [], incoming: [], outgoing: [] };
-    renderPage();
-    const url = `${window.location.origin}/profil/1`;
-    const section = screen.getByRole("region", { name: "Del din profil" });
-    expect(within(section).getByText(/kan de trykke Tilføj som kontakt/)).toBeTruthy();
-    expect((within(section).getByRole("textbox", { name: "Linket til din profil" }) as HTMLInputElement).value).toBe(url);
-    // The share sheet's title is a mail's subject or a chat's preview: who, not an instruction.
-    const shareSheet = vi.fn().mockResolvedValue(undefined);
-    Object.assign(navigator, { share: shareSheet });
-    fireEvent.click(within(section).getByRole("button", { name: "Del" }));
-    await waitFor(() => expect(shareSheet).toHaveBeenCalledWith({ title: "Ida på Theta", url }));
-    Reflect.deleteProperty(navigator, "share");
-    fireEvent.click(within(section).getByRole("button", { name: "Kopiér" }));
-    expect(await within(section).findByRole("button", { name: "Kopieret!" })).toBeTruthy();
-    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(url);
-    expect(within(section).queryByRole("button", { name: "Udskift linket" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Inviter en ven" })).toBeNull();
-    await screen.findByText("Du har ingen kontakter endnu.");
-    expect(calls).toEqual([]);
-  });
-
-  it("QR-kode opens the code for your profile, under its own title (R3)", async () => {
-    mine = { contacts: [], incoming: [], outgoing: [] };
-    renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "QR-kode" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("heading", { name: "QR-kode til din profil" })).toBeTruthy();
-    expect(within(dialog).getByText("Den, der scanner koden, kommer til din profil.")).toBeTruthy();
-    expect(within(dialog).getByRole("img", { name: "QR-kode til din profil" })).toBeTruthy();
-  });
-
-  it("explains contacts when there are none: only by Tilføj som kontakt, or your profile shared", async () => {
+  it("explains contacts when there are none: only by Tilføj som kontakt, or your profile sent with Del din profil (R8)", async () => {
     mine = { contacts: [], incoming: [], outgoing: [] };
     renderPage();
     expect(await screen.findByText("Du har ingen kontakter endnu.")).toBeTruthy();
     expect(
-      screen.getByText("Dine kontakter kan kun ses af dig. Tilføj nogen med Tilføj som kontakt på deres profil, eller del din profil."),
+      screen.getByText("Dine kontakter kan kun ses af dig. Tilføj nogen med Tilføj som kontakt på deres profil, eller send dem din profil med Del din profil øverst på siden."),
     ).toBeTruthy();
     expect(screen.queryByText(/Vil du lave flere links/)).toBeNull();
     expect(screen.queryByRole("searchbox")).toBeNull();
   });
 
-  it("shows Del din profil while read-only too, and opens no verification sheet", async () => {
+  it("no longer holds Del din profil, and opens no verification sheet while read-only (R8)", async () => {
     setVerificationRule({ isVerified: false, method: null, requiredFrom: "2026-12-01", enforced: true });
     mine = { contacts: [], incoming: [], outgoing: [] };
     renderPage();
     await screen.findByText("Du har ingen kontakter endnu.");
-    expect(screen.getByRole("region", { name: "Del din profil" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Del din profil" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Linket til din profil" })).toBeNull();
     expect(verificationSheetView()).toBeNull();
   });
 

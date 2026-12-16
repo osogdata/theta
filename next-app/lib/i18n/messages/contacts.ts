@@ -1,9 +1,9 @@
 import { defineMessages } from "../core";
 
 /**
- * KONTAKTER (OSO-2340): the section on your own profile, the button on a
- * profile and the pickers' "Kontakt" mark. Kopiér and the link's states are
- * `groupShare`'s words; the QR-kode button is `cQr`'s.
+ * KONTAKTER (OSO-2340): the section on your own profile, Del din profil
+ * beside Redigér there, the button on a profile and the pickers' "Kontakt"
+ * mark. Kopiér and the link's states are `groupShare`'s words.
  */
 export default defineMessages({
   da: {
@@ -14,7 +14,7 @@ export default defineMessages({
     signInToSeeWhat: "dine kontakter",
     actionFailed: "Det lykkedes ikke. Prøv igen.",
 
-    // Del din profil (R3): the link to your own profile
+    // Del din profil (R3, R8): the button beside Redigér, and its dialog
     shareProfile: "Del din profil",
     /** What the share sheet sends with the link: a mail's subject, a chat's preview. */
     shareTitle: (name: string) => `${name} på Theta`,
@@ -23,7 +23,6 @@ export default defineMessages({
     share: "Del",
     /** The QR code's name for a screen reader and its files: "QR-kode til din profil". */
     qrName: "din profil",
-    qrTitle: "QR-kode til din profil",
     qrHelp: "Den, der scanner koden, kommer til din profil.",
 
     // Requests waiting on you
@@ -62,7 +61,7 @@ export default defineMessages({
 
     // Nothing yet
     emptyTitle: "Du har ingen kontakter endnu.",
-    emptyBody: "Dine kontakter kan kun ses af dig. Tilføj nogen med Tilføj som kontakt på deres profil, eller del din profil.",
+    emptyBody: "Dine kontakter kan kun ses af dig. Tilføj nogen med Tilføj som kontakt på deres profil, eller send dem din profil med Del din profil øverst på siden.",
 
     // A profile's button
     addContact: "Tilføj som kontakt",
@@ -91,7 +90,6 @@ export default defineMessages({
     profileLinkLabel: "The link to your profile",
     share: "Share",
     qrName: "your profile",
-    qrTitle: "QR code for your profile",
     qrHelp: "Whoever scans the code comes to your profile.",
 
     requests: "Requests",
@@ -123,7 +121,7 @@ export default defineMessages({
     withdrawn: "The request has been withdrawn.",
 
     emptyTitle: "You have no contacts yet.",
-    emptyBody: "Only you can see your contacts. Add someone with Add as contact on their profile, or share your profile.",
+    emptyBody: "Only you can see your contacts. Add someone with Add as contact on their profile, or send them your profile with Share your profile at the top of the page.",
 
     addContact: "Add as contact",
     requestSent: "Request sent",
@@ -149,7 +147,6 @@ export default defineMessages({
     profileLinkLabel: "Profilinnut linki",
     share: "Siammaruk",
     qrName: "profilit",
-    qrTitle: "Profilinnut QR-kodi",
     qrHelp: "Kodimik scannerisoq profilinnut pissaaq.",
 
     requests: "Qinnuteqaatit",
@@ -181,7 +178,7 @@ export default defineMessages({
     withdrawn: "Qinnuteqaat utertinneqarpoq.",
 
     emptyTitle: "Suli attavigisaqanngilatit.",
-    emptyBody: "Attavigisatit illit kisimi takusinnaavatit. Profiliani Attavigisatut ilanngussiguk atorlugu ilanngussigit, imaluunniit profilit siammaruk.",
+    emptyBody: "Attavigisatit illit kisimi takusinnaavatit. Profiliani Attavigisatut ilanngussiguk atorlugu ilanngussigit, imaluunniit qulaani Profilit siammaruk atorlugu profilit nassiuguk.",
 
     addContact: "Attavigisatut ilanngussiguk",
     requestSent: "Qinnuteqaat nassiunneqarpoq",
@@ -196,7 +193,7 @@ export default defineMessages({
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646). Kontakter (OSO-2340).
   klPending: [
     "title", "intro", "loadFailed", "signInToSeeWhat", "actionFailed",
-    "shareProfile", "shareTitle", "shareProfileIntro", "profileLinkLabel", "share", "qrName", "qrTitle", "qrHelp",
+    "shareProfile", "shareTitle", "shareProfileIntro", "profileLinkLabel", "share", "qrName", "qrHelp",
     "requests", "wantsToBeContact", "accept", "decline", "acceptFrom", "declineFrom", "accepted", "declined", "requestGone",
     "yourContacts", "search", "noMatch", "showAll", "contactActions", "sendMessage", "removeContact", "removeTitle", "removeBody",
     "remove", "removing", "removed",
