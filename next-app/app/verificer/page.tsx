@@ -40,6 +40,20 @@ type Status = "loading" | "success" | "error";
 /** "Verificér med navn" (`?navn=ja`), kept through the MitID redirect as `returnTo` is. */
 const WITH_NAME_KEY = "mitid_with_name";
 
+/**
+ * This tab's sessionStorage, or none: Firefox with site storage turned off
+ * has `sessionStorage === null` (Sentry THETA-APP-9Y). Without it the page
+ * still verifies; it only forgets the purpose and `returnTo` over the trip
+ * to MitID.
+ */
+function tabStorage(): Storage | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
 export default function VerificerPage() {
   const t = useT(m);
   useTitle(t.title);
@@ -94,11 +108,11 @@ function VerificationFlow() {
     if (typeof window === "undefined") return false;
     const params = new URLSearchParams(window.location.search);
     if (params.has("code") || params.has("error") || params.has("state")) {
-      return sessionStorage.getItem(NAME_PURPOSE_KEY) === NAME_PURPOSE;
+      return tabStorage()?.getItem(NAME_PURPOSE_KEY) === NAME_PURPOSE;
     }
     const wanted = params.get("formaal") === NAME_PURPOSE;
-    if (wanted) sessionStorage.setItem(NAME_PURPOSE_KEY, NAME_PURPOSE);
-    else sessionStorage.removeItem(NAME_PURPOSE_KEY);
+    if (wanted) tabStorage()?.setItem(NAME_PURPOSE_KEY, NAME_PURPOSE);
+    else tabStorage()?.removeItem(NAME_PURPOSE_KEY);
     return wanted;
   });
   /**
@@ -111,11 +125,11 @@ function VerificationFlow() {
     if (typeof window === "undefined") return false;
     const params = new URLSearchParams(window.location.search);
     if (params.has("code") || params.has("error") || params.has("state")) {
-      return sessionStorage.getItem(WITH_NAME_KEY) === "ja";
+      return tabStorage()?.getItem(WITH_NAME_KEY) === "ja";
     }
     const wanted = params.get("navn") === "ja";
-    if (wanted) sessionStorage.setItem(WITH_NAME_KEY, "ja");
-    else sessionStorage.removeItem(WITH_NAME_KEY);
+    if (wanted) tabStorage()?.setItem(WITH_NAME_KEY, "ja");
+    else tabStorage()?.removeItem(WITH_NAME_KEY);
     return wanted;
   });
   const [nameOffer, setNameOffer] = useState<VerifiedNameOffer | null>(null);
@@ -157,17 +171,17 @@ function VerificationFlow() {
     const fromSearch = new URLSearchParams(window.location.search).get("return");
     if (fromSearch) {
       const safe = safeRedirect(fromSearch);
-      sessionStorage.setItem("mitid_return", safe);
+      tabStorage()?.setItem("mitid_return", safe);
       return safe;
     }
-    return safeRedirect(sessionStorage.getItem("mitid_return"));
+    return safeRedirect(tabStorage()?.getItem("mitid_return") ?? null);
   });
 
   function onVerified(verified: Awaited<ReturnType<typeof verifyIdentity>>) {
     // OSO-1577: what being verified just ran, the joins and the launch page's community that were kept.
     setCompleted(verified.completed ?? null);
-    sessionStorage.removeItem("mitid_return");
-    sessionStorage.removeItem(WITH_NAME_KEY);
+    tabStorage()?.removeItem("mitid_return");
+    tabStorage()?.removeItem(WITH_NAME_KEY);
     setNameOffer(verified.nameOffer ?? null);
     setNameMissing(withName && !verified.nameOffer);
     /**
@@ -212,7 +226,7 @@ function VerificationFlow() {
 
   useEffect(() => {
     if (!result) return;
-    if (forName) sessionStorage.removeItem(NAME_PURPOSE_KEY);
+    if (forName) tabStorage()?.removeItem(NAME_PURPOSE_KEY);
 
     if (!("id_token" in result)) {
       // A MitID abort arrives as `access_denied` with the reason in the
@@ -242,7 +256,7 @@ function VerificationFlow() {
       /** A full session now: what was read as pending is read again, and a kept redeem is pressed again by hand. */
       const signedIn = (kind: "reset" | "alreadyOff") => {
         markMitidReset(false);
-        sessionStorage.removeItem("mitid_return");
+        tabStorage()?.removeItem("mitid_return");
         forgetResume();
         void queryClient.invalidateQueries({ queryKey: meKey });
         setResetOutcome({ kind });
@@ -272,7 +286,7 @@ function VerificationFlow() {
       fetchNameOffer(result.id_token)
         .then((offer) => {
           storeNameOffer(offer);
-          sessionStorage.removeItem("mitid_return");
+          tabStorage()?.removeItem("mitid_return");
           goToNamePicker();
         })
         .catch((err: unknown) => {

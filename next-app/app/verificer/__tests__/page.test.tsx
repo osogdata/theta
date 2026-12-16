@@ -334,3 +334,18 @@ describe("/verificer, verifying with the name", () => {
     expect(screen.queryByText(/vi kunne ikke hente dit navn/)).toBeNull();
   });
 });
+
+/** Sentry THETA-APP-9Y: Firefox with site storage turned off has `sessionStorage === null`. */
+describe("/verificer, with site storage turned off", () => {
+  it("still verifies, and goes on to the feed", async () => {
+    vi.stubGlobal("sessionStorage", null);
+    try {
+      result = { id_token: "tok" };
+      verifyIdentity.mockResolvedValue({ verifiedAt: "2027-01-16T10:00:00Z", completed: { joins: [], createdGroups: [] } });
+      renderPage();
+      expect((await screen.findByRole("link", { name: "Fortsæt" })).getAttribute("href")).toBe("/feed?mitid=verified");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
