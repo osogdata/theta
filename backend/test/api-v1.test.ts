@@ -435,6 +435,7 @@ describe("GET /api/v1/openapi.json", () => {
       "/groups/{ref}/audience-preview",
       "/groups/{ref}/banned-words",
       "/groups/{ref}/banned-words/{id}",
+      "/groups/{ref}/bob",
       "/groups/{ref}/bot",
       "/groups/{ref}/bot/disable",
       "/groups/{ref}/bot/enable",
