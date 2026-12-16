@@ -71,7 +71,8 @@ import {
  *     blocker F-6: the old endpoint accepted any integer from 8 to 4096 as a
  *     size and RENDERED AND STORED it, unauthenticated, which is ~4,000
  *     objects per image reachable by a `for` loop.
- *  2. A VALID SIGNATURE serves the object, at exactly the rendition it names.
+ *  2. A VALID SIGNATURE serves the object, at exactly the rendition it names,
+ *     unless the post, message or document it was on has been deleted.
  *  3. Otherwise the object must be PUBLIC TIER — the anonymous verdict from
  *     `src/data/media.ts`, the one canonical predicate — and is then served
  *     unsigned and `immutable`.
@@ -213,7 +214,7 @@ export async function mediaRoutes(app: FastifyInstance): Promise<void> {
       const { exp, sig } = request.query;
       const download = request.query.download === "1";
       if (exp != null && sig != null && verifyMediaSignature(id, rendition, exp, sig)) {
-        const row = await request.data((ctx) => uploadsRepo.findById(ctx, id));
+        const row = await request.data((ctx) => uploadsRepo.findForSignedUrl(ctx, id));
         if (!row) throw new Problem("notFound");
 
         /**
