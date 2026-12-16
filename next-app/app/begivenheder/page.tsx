@@ -7,6 +7,7 @@ import {
   FIRST_VISIT_STATE,
   begivenhederUrlWasWritten,
   hasFilterParams,
+  noteBegivenhederUrlWritten,
   readBegivenhederUrl,
   storedFilters,
   useStoredFilters,
@@ -68,7 +69,13 @@ function EventsPageInner() {
 function EventsStart({ qs, stored }: { qs: string; stored: string }) {
   const [begun, setBegun] = useState(() => ({ qs, n: 0, ...start(qs, stored) }));
   if (qs !== begun.qs) {
-    setBegun(begivenhederUrlWasWritten(qs) ? { ...begun, qs } : { qs, n: begun.n + 1, ...start(qs, stored) });
+    if (begivenhederUrlWasWritten(qs)) setBegun({ ...begun, qs });
+    else {
+      // Started over from this address: it is the page's now, and an older
+      // write must not pass for it if a link leads back there.
+      noteBegivenhederUrlWritten(qs);
+      setBegun({ qs, n: begun.n + 1, ...start(qs, stored) });
+    }
   }
   return <EventsView key={begun.n} initial={begun.initial} firstVisit={begun.firstVisit} />;
 }

@@ -50,7 +50,16 @@ describe("begivenhederUrl: the address", () => {
 
   it("an address hit carries its point and its label", () => {
     const qs = writeBegivenhederUrl({ ...DEFAULT_STATE, place: { kind: "point", lat: 56.15674, lng: 10.21076, label: "Rådhuspladsen 2, 8000 Aarhus C" } });
-    expect(read(qs.slice(1)).place).toEqual({ kind: "point", lat: 56.15674, lng: 10.21076, label: "Rådhuspladsen 2, 8000 Aarhus C" });
+    // To about 100 m, no closer.
+    expect(qs).toContain("lat=56.157&lng=10.211");
+    expect(read(qs.slice(1)).place).toEqual({ kind: "point", lat: 56.157, lng: 10.211, label: "Rådhuspladsen 2, 8000 Aarhus C" });
+  });
+
+  it("reads only real coordinates and dates", () => {
+    expect(read("lat=&lng=").place).toBeNull();
+    expect(read("lat=56.1&lng=abc").place).toBeNull();
+    expect(read("lat=56.1&lng=1e3").place).toBeNull();
+    expect(read("tid=datoer&fra=2026-02-31&til=2026-02-28")).toMatchObject({ from: null, to: "2026-02-28" });
   });
 
   it("profile and Nær mig are named, never a position", () => {
@@ -169,7 +178,7 @@ describe("begivenhederUrl: time windows in Copenhagen", () => {
     expect(window({ time: "month" }, "2026-12-16T13:00:00Z").to).toBe("2027-01-15T13:00:00.000Z");
   });
 
-  it("Vælg datoer runs midnight to the midnight after, either side open, either order", () => {
+  it("Vælg datoer runs midnight to the midnight after, from now without Fra, either order", () => {
     // 29 March 2026 is the spring clock change.
     expect(window({ time: "dates", from: "2026-03-29", to: "2026-03-29" }, "2026-12-16T13:00:00Z")).toEqual({
       from: "2026-03-28T23:00:00.000Z",
@@ -180,6 +189,11 @@ describe("begivenhederUrl: time windows in Copenhagen", () => {
       to: "2026-12-24T23:00:00.000Z",
     });
     expect(window({ time: "dates", from: "2026-12-20", to: null }, "2026-12-16T13:00:00Z")).toEqual({ from: "2026-12-19T23:00:00.000Z" });
-    expect(window({ time: "dates", from: null, to: null }, "2026-12-16T13:00:00Z")).toEqual({});
+    // No Fra is from now, not all of history.
+    expect(window({ time: "dates", from: null, to: "2026-12-24" }, "2026-12-16T13:00:00Z")).toEqual({
+      from: "2026-12-16T13:00:00.000Z",
+      to: "2026-12-24T23:00:00.000Z",
+    });
+    expect(window({ time: "dates", from: null, to: null }, "2026-12-16T13:00:00Z")).toEqual({ from: "2026-12-16T13:00:00.000Z" });
   });
 });

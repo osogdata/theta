@@ -1,4 +1,4 @@
-import type { Breadcrumb } from "@sentry/nextjs";
+import type { Breadcrumb, Event } from "@sentry/nextjs";
 import { redactQuery } from "./redactQuery";
 
 const URL_KEYS = ["url", "from", "to", "previous"] as const;
@@ -34,4 +34,35 @@ export function redactReplayEvent<T>(event: T): T {
     next.data = d;
   }
   return { ...e, data: { ...e.data, payload: next } } as unknown as T;
+}
+
+/**
+ * An error's own record of the page (`request.url`, its `Referer`) and a
+ * replay's list of pages (`urls`) carry the page's address too: Begivenheder's
+ * place is in it (OSO-2357). The same rule, for every event the browser sends.
+ */
+export function redactEvent<T extends Event>(event: T): T {
+  const request = event.request;
+  const urls = (event as { urls?: unknown }).urls;
+  if (!request && !Array.isArray(urls)) return event;
+  const next: T = { ...event };
+  if (request) {
+    const headers = request.headers ? { ...request.headers } : undefined;
+    for (const key of ["Referer", "referer"]) {
+      if (headers && typeof headers[key] === "string") headers[key] = redactQuery(headers[key]);
+    }
+    // The server's record keeps the query apart too (`query_string`): the same rule, read against the page's path.
+    const path = (request.url ?? "").split(/[?#]/, 1)[0]!;
+    const qs = typeof request.query_string === "string" ? redactQuery(`${path}?${request.query_string}`).split("?")[1] ?? "" : undefined;
+    next.request = {
+      ...request,
+      ...(request.url ? { url: redactQuery(request.url) } : {}),
+      ...(headers ? { headers } : {}),
+      ...(qs !== undefined ? { query_string: qs } : {}),
+    };
+  }
+  if (Array.isArray(urls)) {
+    (next as { urls?: unknown[] }).urls = urls.map((u) => (typeof u === "string" ? redactQuery(u) : u));
+  }
+  return next;
 }

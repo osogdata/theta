@@ -1,19 +1,19 @@
 "use client";
 
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { isThetaError } from "@theta/api-client";
 import { Input } from "@/components/ui/Input";
 import { Segmented } from "@/components/ui/Segmented";
 import { cn } from "@/components/ui/cn";
 import { CHOSEN_FILL } from "@/components/ui/forcedColors";
-import { useDismissable } from "@/lib/hooks/useDismissable";
 import { useDebounced } from "@/lib/hooks/useDebounced";
 import { usePlaceSearch } from "@/lib/hooks/usePlaces";
 import type { MyPosition } from "@/lib/hooks/useMyPosition";
 import { locationLabel, searchLocations, type DkLocation } from "@/lib/locations";
-import { DISTANCES, type Distance, type EventPlace } from "@/lib/begivenhederUrl";
+import { DISTANCES, roundPoint, type Distance, type EventPlace } from "@/lib/begivenhederUrl";
 import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/events";
+import { FilterMenu } from "./FilterMenu";
 
 type Option = { kind: "area"; area: DkLocation } | { kind: "address"; label: string; lat: number; lng: number };
 
@@ -27,11 +27,6 @@ export const PIN_ICON = (
   </svg>
 );
 
-const CHEVRON = (
-  <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-muted-foreground">
-    <path d="M6 8l4 4 4-4" />
-  </svg>
-);
 
 /**
  * STED (OSO-2357): a button that names the place and the distance ("Aarhus C,
@@ -67,100 +62,95 @@ export function PlacePicker({
   onNearMe: (done: () => void) => void;
 }) {
   const t = useT(m);
-  const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const ids = useId();
-  const panel = useDismissable<HTMLDivElement>(open, () => setOpen(false), { returnFocus: button, ignore: button });
   const current = label ? t.placeWithin(label, within) : t.wholeDenmark;
-
-  const choose = (next: EventPlace) => {
-    onPlace(next);
-    setOpen(false);
-    button.current?.focus();
-  };
-
   return (
-    <div className="relative min-w-0">
-      <button
-        ref={button}
-        type="button"
-        aria-expanded={open}
-        aria-controls={open ? `${ids}-panel` : undefined}
-        aria-label={t.placeButton(current)}
-        onClick={() => setOpen((o) => !o)}
-        className={cn(
-          "inline-flex max-w-full min-h-9 items-center gap-1.5 rounded-control border bg-surface px-3 py-1.5 text-sm text-foreground transition-colors hover:bg-surface-2",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          // A place chosen: the button says so in its edge and weight, not its fill alone.
-          label ? "border-primary font-medium" : "border-border",
-        )}
-      >
-        <span className={label ? "text-primary" : "text-muted-foreground"}>{PIN_ICON}</span>
-        <span className="truncate">{current}</span>
-        {CHEVRON}
-      </button>
-      {open && (
-        <div
-          ref={panel}
-          id={`${ids}-panel`}
-          role="dialog"
-          aria-label={t.placeLabel}
-          className="animate-arrive absolute left-0 top-full z-30 mt-1.5 w-[min(22rem,calc(100vw-2.5rem))] rounded-card border border-border bg-surface p-3 shadow-lg"
-        >
-          <PlaceSearch onPick={choose} />
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                onNearMe(() => {
-                  setOpen(false);
-                  button.current?.focus();
-                })
-              }
-              disabled={position.status === "locating"}
-              aria-pressed={place?.kind === "me"}
-              className={chipButton(place?.kind === "me")}
-            >
-              {PIN_ICON}
-              {position.status === "locating" ? t.locating : t.nearMe}
-            </button>
-            {signedIn && (
-              <button
-                type="button"
-                onClick={() => choose({ kind: "profile" })}
-                aria-pressed={place?.kind === "profile"}
-                className={chipButton(place?.kind === "profile")}
-              >
-                {t.myArea}
-              </button>
-            )}
-          </div>
-          <PositionMessage position={position} />
-          <div className="mt-3">
-            {/* Seen; the switch says it to a screen reader itself. */}
-            <div aria-hidden="true" className="mb-1 text-xs font-medium text-muted-foreground">
-              {t.distance}
-            </div>
-            <Segmented
-              label={t.distance}
-              value={String(within)}
-              onChange={(v) => onWithin(Number(v) as Distance)}
-              options={DISTANCES.map((km) => ({ value: String(km), label: t.km(km) }))}
-              fill
-            />
-          </div>
-          {place && (
-            <button
-              type="button"
-              onClick={() => choose(null)}
-              className="mt-3 text-sm font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
-            >
-              {t.showWholeDenmark}
-            </button>
-          )}
-        </div>
+    <FilterMenu text={current} label={t.placeButton(current)} panelLabel={t.placeLabel} icon={PIN_ICON} active={!!label}>
+      {(close) => (
+        <PlacePanel
+          place={place}
+          within={within}
+          signedIn={signedIn}
+          position={position}
+          onWithin={onWithin}
+          choose={(next) => {
+            onPlace(next);
+            close();
+          }}
+          onNearMe={() => onNearMe(close)}
+        />
       )}
-    </div>
+    </FilterMenu>
+  );
+}
+
+/** The panel's search, Nær mig and Mit område, distance and the way back to all of Denmark. */
+function PlacePanel({
+  place,
+  within,
+  signedIn,
+  position,
+  onWithin,
+  choose,
+  onNearMe,
+}: {
+  place: EventPlace;
+  within: Distance;
+  signedIn: boolean;
+  position: MyPosition;
+  onWithin: (within: Distance) => void;
+  choose: (place: EventPlace) => void;
+  onNearMe: () => void;
+}) {
+  const t = useT(m);
+  return (
+    <>
+      <PlaceSearch onPick={choose} />
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={onNearMe}
+          disabled={position.status === "locating"}
+          aria-pressed={place?.kind === "me"}
+          className={chipButton(place?.kind === "me")}
+        >
+          {PIN_ICON}
+          {position.status === "locating" ? t.locating : t.nearMe}
+        </button>
+        {signedIn && (
+          <button
+            type="button"
+            onClick={() => choose({ kind: "profile" })}
+            aria-pressed={place?.kind === "profile"}
+            className={chipButton(place?.kind === "profile")}
+          >
+            {t.myArea}
+          </button>
+        )}
+      </div>
+      <PositionMessage position={position} />
+      <div className="mt-3">
+        {/* Seen; the switch says it to a screen reader itself. */}
+        <div aria-hidden="true" className="mb-1 text-xs font-medium text-muted-foreground">
+          {t.distance}
+        </div>
+        <Segmented
+          label={t.distance}
+          value={String(within)}
+          onChange={(v) => onWithin(Number(v) as Distance)}
+          options={DISTANCES.map((km) => ({ value: String(km), label: t.km(km) }))}
+          fill
+        />
+      </div>
+      {place && (
+        <button
+          type="button"
+          onClick={() => choose(null)}
+          className="mt-3 text-sm font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+        >
+          {t.showWholeDenmark}
+        </button>
+      )}
+    </>
   );
 }
 
@@ -220,7 +210,7 @@ function PlaceSearch({ onPick }: { onPick: (place: EventPlace) => void }) {
   const at = Math.min(highlight, Math.max(0, options.length - 1));
 
   const pick = (o: Option) =>
-    onPick(o.kind === "area" ? { kind: "area", token: o.area.token } : { kind: "point", lat: o.lat, lng: o.lng, label: o.label });
+    onPick(o.kind === "area" ? { kind: "area", token: o.area.token } : { kind: "point", lat: roundPoint(o.lat), lng: roundPoint(o.lng), label: o.label });
 
   return (
     <div>
@@ -268,7 +258,11 @@ function PlaceSearch({ onPick }: { onPick: (place: EventPlace) => void }) {
                 tabIndex={-1}
                 onMouseEnter={() => setHighlight(i)}
                 onClick={() => pick(o)}
-                className={cn("w-full px-3 py-1.5 text-left text-sm text-foreground", i === at && `bg-muted ${CHOSEN_FILL}`)}
+                // The active one: a bar at its start and its weight, not its fill alone.
+                className={cn(
+                  "w-full border-l-[3px] px-3 py-1.5 text-left text-sm text-foreground",
+                  i === at ? `border-primary bg-muted font-medium ${CHOSEN_FILL}` : "border-transparent",
+                )}
               >
                 {o.kind === "area" ? locationLabel(o.area, locale) : o.label}
               </button>

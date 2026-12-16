@@ -3,6 +3,7 @@
 import { patchThreadPosts } from "./useConversation";
 import {
   useInfiniteQuery,
+  keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
@@ -237,6 +238,8 @@ export function useV1EventMap(filters: EventFilters, options: { enabled?: boolea
         cursor = page.nextCursor;
       }
     },
+    // A new filter keeps the map drawn, and the reader's pan and zoom, while it loads.
+    placeholderData: keepPreviousData,
     enabled: options.enabled ?? true,
     retry: retryUnlessRefused,
   });

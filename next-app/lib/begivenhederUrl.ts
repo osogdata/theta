@@ -23,10 +23,13 @@ import { THETA_TIME_ZONE, zonedDate } from "@/lib/dates";
  *  - Nær mig (`sted=mig`): the browser's position, held in memory only. The
  *    address and the memory keep that it was chosen, never where it was.
  *
- * `lat`/`lng` are dropped from every logged URL (`redactQuery`), and so is
- * `sted` on this page, since an address hit's label can be somebody's home.
- * For the same reason an address is not remembered in the browser: it stays in
- * the address bar's history, as any link does, and nowhere else.
+ * AN ADDRESS CAN BE SOMEBODY'S HOME. Its point is written to three decimals
+ * (about 100 m), and `sted` on this page and `lat`/`lng` anywhere are dropped
+ * from what the browser reports to Sentry: breadcrumbs, the replay, and an
+ * error's own URL and Referer (`lib/sentry-redact.ts`). The page's request
+ * itself still reaches the web server with its query, as any link's does, so
+ * an access log can hold it. It is not remembered in the browser: it stays in
+ * the address bar's history and nowhere else.
  */
 
 export type EventsView = "list" | "map" | "calendar";
@@ -93,16 +96,26 @@ const VIEW_PARAM: Record<EventsView, string> = { list: "", map: "map", calendar:
 const PARAMS = ["view", "mine", "sted", "lat", "lng", "km", "tid", "fra", "til", "sort"];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** A calendar date that exists: `2026-02-31` is not one, though `Date.parse` rolls it over. */
 function readDate(raw: string | null): string | null {
-  return raw && DATE.test(raw) && !Number.isNaN(Date.parse(`${raw}T00:00:00Z`)) ? raw : null;
+  if (!raw || !DATE.test(raw)) return null;
+  const ms = Date.parse(`${raw}T00:00:00Z`);
+  return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === raw ? raw : null;
+}
+
+const COORD = /^-?\d{1,3}(\.\d+)?$/;
+
+/** A point to about 100 m: all a "within 5 km" needs, and no closer to anybody's door. */
+export function roundPoint(n: number): number {
+  return Math.round(n * 1000) / 1000;
 }
 
 function readPlace(params: URLSearchParams): EventPlace {
-  const lat = Number(params.get("lat"));
-  const lng = Number(params.get("lng"));
+  const rawLat = params.get("lat")?.trim() ?? "";
+  const rawLng = params.get("lng")?.trim() ?? "";
   const sted = params.get("sted");
-  if (params.has("lat") && params.has("lng") && Number.isFinite(lat) && Number.isFinite(lng)) {
-    return { kind: "point", lat, lng, label: sted ?? "" };
+  if (COORD.test(rawLat) && COORD.test(rawLng)) {
+    return { kind: "point", lat: roundPoint(Number(rawLat)), lng: roundPoint(Number(rawLng)), label: sted ?? "" };
   }
   if (sted === "profil") return { kind: "profile" };
   if (sted === "mig") return { kind: "me" };
@@ -150,8 +163,8 @@ export function writeBegivenhederUrl(input: BegivenhederState): string {
   if (state.whose === "mine") out.set("mine", "1");
   const place = state.place;
   if (place?.kind === "point") {
-    out.set("lat", place.lat.toFixed(5));
-    out.set("lng", place.lng.toFixed(5));
+    out.set("lat", roundPoint(place.lat).toFixed(3));
+    out.set("lng", roundPoint(place.lng).toFixed(3));
     if (place.label) out.set("sted", place.label);
   } else if (place) {
     out.set("sted", place.kind === "area" ? place.token : place.kind === "profile" ? "profil" : "mig");
@@ -216,6 +229,17 @@ export function rememberFilters(state: BegivenhederState): void {
   for (const listener of listeners) listener();
 }
 
+/** Forget them: signing out, or a deleted account (`clearLocalState`). Mine and Nær mig were that person's. */
+export function forgetFilters(): void {
+  memory = null;
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    // Nothing kept to forget.
+  }
+  for (const listener of listeners) listener();
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => {
@@ -270,8 +294,8 @@ function midnightFromDate(date: string, plusDays = 0): number {
  * I dag ends at the coming midnight; I weekenden is Saturday 00:00 to Monday
  * 00:00, from now when the weekend has begun; the next 7 and 30 days count
  * from now. Vælg datoer runs from the first date's midnight to the midnight
- * after the last, either side open when left empty, and in whichever order
- * they were typed.
+ * after the last, in whichever order they were typed; an empty Fra is now,
+ * an empty Til leaves the end open.
  */
 export function timeWindow(
   state: Pick<BegivenhederState, "time" | "from" | "to">,
@@ -300,8 +324,9 @@ export function timeWindow(
       return { from: iso(now), to: iso(now + 30 * DAY_MS) };
     case "dates": {
       const [first, last] = state.from && state.to && state.from > state.to ? [state.to, state.from] : [state.from, state.to];
+      // No Fra is from now, as Kommende: not every event there ever was.
       return {
-        ...(first ? { from: iso(midnightFromDate(first)) } : {}),
+        from: iso(first ? midnightFromDate(first) : now),
         ...(last ? { to: iso(midnightFromDate(last, 1)) } : {}),
       };
     }

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { __resetBegivenhederUrl } from "@/lib/begivenhederUrl";
 
 /**
@@ -215,6 +215,53 @@ describe("Begivenheder: the filters", () => {
     render(<EventsPage />);
     expect(screen.queryByRole("group", { name: "Tidsrum" })).toBeNull();
     expect(calls.cal.at(-1)).toMatchObject({ mine: true, within: 10 });
+  });
+
+  it("Kalender says so when the profile has no usable area", () => {
+    Object.assign(session, { data: { id: 7 }, isLoading: false });
+    nav.query = "view=calendar&sted=profil";
+    render(<EventsPage />);
+    expect(calls.list.at(-1)).toMatchObject({ place: { near: "profile" }, limit: 1 });
+    expect(screen.getByText(/Din profil har ikke et postnummer eller en kommune/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Sted: Hele Danmark/ })).toBeTruthy();
+  });
+
+  it("on a phone, Tid is one button whose panel holds the chips", () => {
+    render(<EventsPage />);
+    const tid = screen.getByRole("button", { name: "Tidsrum: Alle kommende. Vælg tidsrum" });
+    fireEvent.click(tid);
+    const panel = screen.getByRole("dialog", { name: "Tidsrum" });
+    fireEvent.click(within(panel).getByRole("button", { name: "I weekenden" }));
+    expect(screen.queryByRole("dialog", { name: "Tidsrum" })).toBeNull();
+    expect(lastList().from).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tidsrum: I weekenden. Vælg tidsrum" })).toBeTruthy();
+  });
+
+  it("says what was found to a screen reader once it is in", () => {
+    const { unmount } = render(<EventsPage />);
+    const said = () => screen.getAllByRole("status").map((s) => s.textContent).join("|");
+    expect(said()).toMatch(/Ingen kommende begivenheder/);
+    unmount();
+    page.value = { ...page.value, items: [{ id: 1 }, { id: 2 }] };
+    render(<EventsPage />);
+    expect(said()).toMatch(/2 begivenheder/);
+    page.value = { ...page.value, items: [] };
+  });
+
+  it("a remembered Nær mig that cannot be found falls back to all of Denmark, and says so", async () => {
+    localStorage.setItem("theta.events.filters", "sted=mig&v=1");
+    Object.defineProperty(navigator, "permissions", { value: { query: async () => ({ state: "granted" }) }, configurable: true });
+    const getCurrentPosition = vi.fn((_ok: PositionCallback, fail: PositionErrorCallback) => fail({ code: 2 } as GeolocationPositionError));
+    Object.defineProperty(navigator, "geolocation", { value: { getCurrentPosition }, configurable: true });
+    render(<EventsPage />);
+    expect(await screen.findByText("Vi kunne ikke finde din placering, så du ser hele Danmark.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Sted: Hele Danmark/ })).toBeTruthy();
+    expect(lastList()).toMatchObject({ place: null });
+  });
+
+  it("a signed-out visitor is told what they see", () => {
+    render(<EventsPage />);
+    expect(screen.getByText("Åbne begivenheder fra hele Theta. Find dem nær et sted og i et tidsrum.")).toBeTruthy();
   });
 
   it("Kort reads the same filters", () => {

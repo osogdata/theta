@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/nextjs";
 
 import { isClientAbort } from "./lib/client-abort";
+import { redactEvent } from "./lib/sentry-redact";
 import { sharedOptions } from "./lib/sentry-shared";
 
 /**
@@ -26,6 +27,8 @@ export function register(): void {
     ...sharedOptions,
     initialScope: { tags: { runtime: process.env.NEXT_RUNTIME ?? "nodejs" } },
   });
+  // A page's address can hold a place (Begivenheder's `sted`, `lat`/`lng`): no event keeps it (OSO-2357).
+  Sentry.getGlobalScope().addEventProcessor(redactEvent);
 }
 
 /**

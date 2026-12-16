@@ -28,4 +28,21 @@ describe("axe: Begivenheder's filters", () => {
     expect(screen.getAllByRole("option").length).toBeGreaterThan(0);
     expect(await axeViolations(container)).toEqual([]);
   });
+
+  it("finds nothing with the phone's Tid panel open, Vælg datoer chosen", async () => {
+    const { container } = render(
+      <EventFilters
+        state={{ ...DEFAULT_STATE, time: "dates", from: null, to: "2026-12-24" }}
+        signedIn={false}
+        placeName={null}
+        placed={false}
+        position={{ status: "idle" }}
+        onChange={() => {}}
+        onNearMe={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Tidsrum:/ }));
+    expect(screen.getByRole("dialog", { name: "Tidsrum" })).toBeTruthy();
+    expect(await axeViolations(container)).toEqual([]);
+  });
 });

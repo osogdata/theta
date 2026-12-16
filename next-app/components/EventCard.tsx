@@ -25,7 +25,10 @@ import { EventInviteOnlyBadge } from "./EventInviteOnlyBadge";
 const MAX_GOING_AVATARS = 5;
 
 /**
- * `moreDates`: a list that shows a series by its next date says how many follow (OSO-1283).
+ * A series shown by its next date says how many follow (OSO-1283): on a
+ * group's tab `moreDates` asks for it (`series.laterCount`); elsewhere the
+ * server says so itself, in `series.laterOnList`, set only where the list
+ * folded the series to that date (Begivenheder, OSO-2357).
  * `headingLevel`: h2 straight under a page's h1 (/begivenheder); h3 under a
  * group tab's own h2 (WCAG 1.3.1).
  */
@@ -39,6 +42,7 @@ export function EventCard({
   headingLevel?: 2 | 3;
 }) {
   const locale = useLocale();
+  const later = (moreDates ? event.series?.laterCount : event.series?.laterOnList) ?? 0;
   const t = useT(m);
   const start = new Date(event.startsAt);
   const month = t.monthShort(start.getMonth());
@@ -85,9 +89,7 @@ export function EventCard({
         <p className="text-xs font-medium text-primary uppercase">
           {eventWhen(event.startsAt, event.endsAt, locale)}
         </p>
-        {moreDates && (event.series?.laterCount ?? 0) > 0 && (
-          <p className="text-xs text-muted-foreground mt-0.5">{t.moreDates(event.series!.laterCount)}</p>
-        )}
+        {later > 0 && <p className="text-xs text-muted-foreground mt-0.5">{t.moreDates(later)}</p>}
 
         <Heading aria-label={event.title} className={`font-bold text-foreground mt-1 text-lg leading-tight ${HYPHENATE_CLASS}`}>
           {softHyphenate(event.title)}
@@ -153,14 +155,18 @@ export function EventCard({
 
 /**
  * Where an event is, and, from a place search on Begivenheder (OSO-2357), how
- * far: "Musikhuset, 3,2 km", or "3,2 km" when the event names no place but
- * stands on its group's pin.
+ * far: "Musikhuset, 3,2 km". An event placed by its host group's pin is
+ * measured to the group, not the event, so it says "ca.", and with no place
+ * text of its own it names the group: "Strikkeklubben, ca. 1,8 km".
  */
 export function EventDistance({ event }: { event: ThetaEvent }) {
   const locale = useLocale();
+  const t = useT(m);
+  const byGroup = event.mapPoint?.source === "group";
   const km =
     event.distanceKm == null
       ? null
       : new Intl.NumberFormat(INTL_TAG[locale], { style: "unit", unit: "kilometer", maximumFractionDigits: 1 }).format(event.distanceKm);
-  return <>{[event.location, km].filter(Boolean).join(", ")}</>;
+  const where = event.location || (km && byGroup ? (event.groups[0]?.name ?? null) : null);
+  return <>{[where, km && (byGroup ? t.aboutDistance(km) : km)].filter(Boolean).join(", ")}</>;
 }

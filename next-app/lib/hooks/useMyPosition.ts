@@ -6,6 +6,8 @@ export type MyPosition =
   | { status: "idle" | "locating" | "denied" | "failed" | "unsupported" }
   | { status: "found"; lat: number; lng: number };
 
+type Fix = { lat: number; lng: number };
+
 /**
  * NÆR MIG (OSO-2357): the browser's position, asked for when the reader
  * presses the button, and held in this page's memory only: never in the
@@ -13,10 +15,12 @@ export type MyPosition =
  * to about 100 m, which is all a "within 5 km" needs.
  *
  * `locate(then)` calls `then` once the position is in, so a refusal leaves the
- * place that was chosen before.
+ * place that was chosen before. The third value is the last position found,
+ * kept while it is asked for again, so the results it found stay on screen.
  */
-export function useMyPosition(): [MyPosition, (then?: () => void) => void] {
+export function useMyPosition(): [MyPosition, (then?: () => void) => void, Fix | null] {
   const [position, setPosition] = useState<MyPosition>({ status: "idle" });
+  const [fix, setFix] = useState<Fix | null>(null);
   const locate = useCallback((then?: () => void) => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       setPosition({ status: "unsupported" });
@@ -25,11 +29,12 @@ export function useMyPosition(): [MyPosition, (then?: () => void) => void] {
     setPosition({ status: "locating" });
     navigator.geolocation.getCurrentPosition(
       (p) => {
-        setPosition({
-          status: "found",
+        const found = {
           lat: Math.round(p.coords.latitude * 1000) / 1000,
           lng: Math.round(p.coords.longitude * 1000) / 1000,
-        });
+        };
+        setPosition({ status: "found", ...found });
+        setFix(found);
         then?.();
       },
       // 1 is PERMISSION_DENIED; the rest (unavailable, timeout) are a failure to find.
@@ -37,7 +42,7 @@ export function useMyPosition(): [MyPosition, (then?: () => void) => void] {
       { enableHighAccuracy: false, timeout: 15_000, maximumAge: 5 * 60_000 },
     );
   }, []);
-  return [position, locate];
+  return [position, locate, fix];
 }
 
 /**

@@ -10,6 +10,7 @@ import type { MyPosition } from "@/lib/hooks/useMyPosition";
 import { TIME_CHIPS, type BegivenhederState, type EventSort, type TimeChip, type Whose } from "@/lib/begivenhederUrl";
 import { useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/events";
+import { FilterMenu } from "./FilterMenu";
 import { PlacePicker } from "./PlacePicker";
 
 const TICK = (
@@ -24,10 +25,16 @@ const TICK = (
  *     [Alle | Mine]  [⌖ Aarhus C, 10 km]  Sortér [Tidligst]
  *     (I dag) (I weekenden) (Næste 7 dage) (Næste 30 dage) (✓ Alle kommende) (Tidligere) (Vælg datoer)
  *
+ * On a phone the chips are one button that opens them, as Sted does, and
+ * Sted and Sortér share a row, so the filters take two rows, not six:
+ *
+ *     [Alle | Mine]  [Alle kommende ▾]
+ *     [⌖ Aarhus C, 10 km ▾]  Sortér [Tidligst]
+ *
  * Alle / Mine for a member only; the order only once there is a place to be
- * near; the time chips not in Kalender, whose month is its time. A chosen
- * chip carries a tick and an edge as well as its fill, and Windows high
- * contrast's selection colours (`CHOSEN_FILL`).
+ * near; the time not in Kalender, whose month is its time. A chosen chip
+ * carries a tick and an edge as well as its fill, and Windows high contrast's
+ * selection colours (`CHOSEN_FILL`).
  */
 export function EventFilters({
   state,
@@ -51,6 +58,8 @@ export function EventFilters({
   const t = useT(m);
   const ids = useId();
   const calendar = state.view === "calendar";
+  const chooseTime = (time: TimeChip) => onChange({ time, ...(time === "dates" ? {} : { from: null, to: null }) });
+  const timeText = t.timeChip(state.time);
   return (
     <div className="mb-5 flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -65,48 +74,84 @@ export function EventFilters({
             ]}
           />
         )}
-        <PlacePicker
-          place={state.place}
-          label={placeName}
-          within={state.within}
-          signedIn={signedIn}
-          position={position}
-          onPlace={(place) => onChange({ place, ...(place ? {} : { sort: "soonest" }) })}
-          onWithin={(within) => onChange({ within })}
-          onNearMe={onNearMe}
-        />
-        {placed && !calendar && (
-          <div className="flex items-center gap-2">
-            <label htmlFor={`${ids}-sort`} className="text-sm text-muted-foreground">
-              {t.sortLabel}
-            </label>
-            <div className="w-32">
-              <Select id={`${ids}-sort`} value={state.sort} onChange={(e) => onChange({ sort: e.target.value as EventSort })}>
-                <option value="soonest">{t.sortSoonest}</option>
-                <option value="nearest">{t.sortNearest}</option>
-              </Select>
-            </div>
-          </div>
+        {!calendar && (
+          <FilterMenu
+            className="sm:hidden"
+            align={signedIn ? "end" : "start"}
+            text={timeText}
+            label={t.timeButton(timeText)}
+            panelLabel={t.timeLabel}
+            active={state.time !== "upcoming"}
+          >
+            {(close) => (
+              <div className="flex flex-col gap-3">
+                <TimeChips
+                  chosen={state.time}
+                  onChoose={(time) => {
+                    chooseTime(time);
+                    if (time !== "dates") close();
+                  }}
+                />
+                {state.time === "dates" && <DateFields state={state} onChange={onChange} />}
+              </div>
+            )}
+          </FilterMenu>
         )}
+        {/* A row of its own on a phone: Sted gives way to Sortér, its text cut short. */}
+        <div className="flex min-w-0 basis-full items-center gap-2 sm:basis-auto">
+          <PlacePicker
+            place={state.place}
+            label={placeName}
+            within={state.within}
+            signedIn={signedIn}
+            position={position}
+            onPlace={(place) => onChange({ place, ...(place ? {} : { sort: "soonest" }) })}
+            onWithin={(within) => onChange({ within })}
+            onNearMe={onNearMe}
+          />
+          {placed && !calendar && (
+            <div className="flex shrink-0 items-center gap-2">
+              {/* On a phone the select says the order itself ("Nærmest"), and Sted keeps the room. */}
+              <label htmlFor={`${ids}-sort`} className="sr-only text-sm text-muted-foreground sm:not-sr-only">
+                {t.sortLabel}
+              </label>
+              <div className="w-32">
+                <Select id={`${ids}-sort`} value={state.sort} onChange={(e) => onChange({ sort: e.target.value as EventSort })}>
+                  <option value="soonest">{t.sortSoonest}</option>
+                  <option value="nearest">{t.sortNearest}</option>
+                </Select>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
       {!calendar && (
-        <div role="group" aria-label={t.timeLabel} className="flex flex-wrap gap-2">
-          {TIME_CHIPS.map((chip) => (
-            <TimeChipButton
-              key={chip}
-              chip={chip}
-              chosen={state.time === chip}
-              onClick={() => onChange({ time: chip, ...(chip === "dates" ? {} : { from: null, to: null }) })}
-            />
-          ))}
+        <div className="hidden flex-col gap-3 sm:flex">
+          <TimeChips chosen={state.time} onChoose={chooseTime} />
+          {state.time === "dates" && <DateFields state={state} onChange={onChange} />}
         </div>
       )}
-      {!calendar && state.time === "dates" && (
-        <div className="flex flex-wrap items-end gap-3">
-          <DateField label={t.fromDate} value={state.from} onChange={(from) => onChange({ from })} />
-          <DateField label={t.toDate} value={state.to} onChange={(to) => onChange({ to })} />
-        </div>
-      )}
+    </div>
+  );
+}
+
+function TimeChips({ chosen, onChoose }: { chosen: TimeChip; onChoose: (time: TimeChip) => void }) {
+  const t = useT(m);
+  return (
+    <div role="group" aria-label={t.timeLabel} className="flex flex-wrap gap-2">
+      {TIME_CHIPS.map((chip) => (
+        <TimeChipButton key={chip} chip={chip} chosen={chosen === chip} onClick={() => onChoose(chip)} />
+      ))}
+    </div>
+  );
+}
+
+function DateFields({ state, onChange }: { state: BegivenhederState; onChange: (patch: Partial<BegivenhederState>) => void }) {
+  const t = useT(m);
+  return (
+    <div className="flex flex-wrap items-end gap-3">
+      <DateField label={t.fromDate} value={state.from} onChange={(from) => onChange({ from })} />
+      <DateField label={t.toDate} value={state.to} onChange={(to) => onChange({ to })} />
     </div>
   );
 }

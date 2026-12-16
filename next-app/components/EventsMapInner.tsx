@@ -4,7 +4,7 @@ import "leaflet/dist/leaflet.css";
 import "leaflet.markercluster/dist/MarkerCluster.css";
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Circle, CircleMarker, MapContainer, TileLayer, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet.markercluster";
@@ -31,14 +31,15 @@ const escapeHtml = (s: string) =>
  * AN EVENT ON THE MAP IS A DATE LEAF: its day large, its month small, the way
  * the list's cards wear their date, so the map answers when as well as where.
  * 44 px to hit (WCAG 2.5.5). Its name for a screen reader is the event's
- * title and time; Leaflet makes it a focusable button, and Enter opens it.
+ * title and time; Leaflet makes it a focusable button, and Enter or Space
+ * opens it (`Markers`).
  */
 function leafIcon(event: ThetaEvent, locale: Locale): L.DivIcon {
   const { day } = zonedDate(event.startsAt, THETA_TIME_ZONE);
   const month = new Intl.DateTimeFormat(INTL_TAG[locale], { month: "short", timeZone: THETA_TIME_ZONE }).format(new Date(event.startsAt));
   const spoken = `${event.title}, ${eventWhen(event.startsAt, event.endsAt, locale)}`;
   return L.divIcon({
-    html: `<span class="em-leaf" aria-hidden="true"><span class="em-day">${day}</span><span class="em-month">${escapeHtml(month)}</span></span><span class="sr-only">${escapeHtml(spoken)}</span>`,
+    html: `<span class="em-leaf shadow-md" aria-hidden="true"><span class="em-day">${day}</span><span class="em-month">${escapeHtml(month)}</span></span><span class="sr-only">${escapeHtml(spoken)}</span>`,
     className: "em-icon",
     iconSize: L.point(44, 48),
   });
@@ -52,7 +53,8 @@ function clusterIcon(count: number, spoken: string): L.DivIcon {
   });
 }
 
-type Selected = { event: ThetaEvent; latlng: L.LatLng; click: number };
+/** `leaf`: opened from the keyboard, the leaf the focus goes back to on Escape. */
+type Selected = { event: ThetaEvent; latlng: L.LatLng; click: number; leaf?: HTMLElement };
 let clicks = 0;
 
 function Markers({ events, onSelect }: { events: ThetaEvent[]; onSelect: (s: Selected | null) => void }) {
@@ -74,6 +76,13 @@ function Markers({ events, onSelect }: { events: ThetaEvent[]; onSelect: (s: Sel
       const latlng = L.latLng(event.mapPoint.lat, event.mapPoint.lng);
       const marker = L.marker(latlng, { icon: leafIcon(event, locale), title: "" });
       marker.on("click", () => onSelect({ event, latlng, click: ++clicks }));
+      // A focused leaf is a div Leaflet calls a button: no browser turns a key into its click.
+      marker.on("keydown", (e: L.LeafletKeyboardEvent) => {
+        const key = e.originalEvent.key;
+        if (key !== "Enter" && key !== " ") return;
+        e.originalEvent.preventDefault();
+        onSelect({ event, latlng, click: ++clicks, leaf: marker.getElement() });
+      });
       cluster.addLayer(marker);
     }
     map.addLayer(cluster);
@@ -85,13 +94,28 @@ function Markers({ events, onSelect }: { events: ThetaEvent[]; onSelect: (s: Sel
 }
 
 /**
- * WHAT THE MAP FRAMES, each time the answer changes: the chosen place's circle
- * when there is one, else every event on it, else Denmark. Slides there,
- * unless the reader asked for less motion.
+ * WHAT THE MAP FRAMES, once the first answer is in and again when the place
+ * or the distance changes: the chosen place's circle when there is one, else
+ * every event on it, else Denmark. A new time or Mine keeps where the reader
+ * panned and zoomed to. Slides there, unless the reader asked for less motion.
  */
-function Framer({ points, origin, withinKm }: { points: L.LatLng[]; origin: Point | null; withinKm: number | null }) {
+function Framer({
+  points,
+  origin,
+  withinKm,
+  settled,
+}: {
+  points: L.LatLng[];
+  origin: Point | null;
+  withinKm: number | null;
+  settled: boolean;
+}) {
   const map = useMap();
+  const framed = useRef<string | null>(null);
+  const place = origin && withinKm ? `${origin.lat},${origin.lng},${withinKm}` : "";
   useEffect(() => {
+    if (!settled || framed.current === place) return;
+    framed.current = place;
     const animate = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const bounds =
       origin && withinKm
@@ -101,7 +125,7 @@ function Framer({ points, origin, withinKm }: { points: L.LatLng[]; origin: Poin
           : null;
     if (bounds) map.fitBounds(bounds, { padding: [24, 24], maxZoom: 14, animate });
     else map.setView(DENMARK_CENTER, 7, { animate });
-  }, [map, points, origin, withinKm]);
+  }, [map, points, origin, withinKm, settled, place]);
   return null;
 }
 
@@ -120,15 +144,28 @@ export default function EventsMapInner({
   events,
   origin,
   withinKm,
+  settled = true,
 }: {
   events: ThetaEvent[];
   origin: Point | null;
   withinKm: number | null;
+  /** The answer is in: `Framer` frames only then. */
+  settled?: boolean;
 }) {
   const t = useT(m);
   const [map, setMap] = useState<L.Map | null>(null);
   const [selected, setSelected] = useState<Selected | null>(null);
   const close = useCallback(() => setSelected(null), []);
+  // A card opened from the keyboard: Escape closes it and puts the focus back on its leaf.
+  const leaf = selected?.leaf;
+  useEffect(() => {
+    if (!leaf) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && leaf.isConnected) leaf.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [leaf]);
   const points = useMemo(
     () => events.flatMap((e) => (e.mapPoint ? [L.latLng(e.mapPoint.lat, e.mapPoint.lng)] : [])),
     [events],
@@ -156,7 +193,7 @@ export default function EventsMapInner({
           display: flex; flex-direction: column; align-items: center; justify-content: center;
           width: 40px; height: 44px; box-sizing: border-box; border-radius: 8px;
           background: var(--surface); color: var(--foreground);
-          border: 2px solid var(--primary); box-shadow: 0 1px 4px rgba(0,0,0,.3);
+          border: 2px solid var(--primary);
           line-height: 1; transition: transform 150ms ease;
         }
         .em-icon:hover .em-leaf, .em-icon:focus-visible .em-leaf { transform: translateY(-2px); }
@@ -199,13 +236,12 @@ export default function EventsMapInner({
           </>
         )}
         <Markers events={events} onSelect={setSelected} />
-        <Framer points={points} origin={origin} withinKm={withinKm} />
+        <Framer points={points} origin={origin} withinKm={withinKm} settled={settled} />
         <SizeFollower />
       </MapContainer>
-      {origin && <span className="sr-only">{t.chosenPlace}</span>}
       {map && selected && (
         <MapPopover key={selected.click} map={map} latlng={selected.latlng} label={selected.event.title} onClose={close}>
-          <EventMapCard event={selected.event} />
+          <EventMapCard event={selected.event} focus={!!selected.leaf} />
         </MapPopover>
       )}
       {points.length === 0 && events.length > 0 && (
@@ -218,9 +254,14 @@ export default function EventsMapInner({
 }
 
 /** What a date leaf opens: when, what, where, and the way to the event. */
-function EventMapCard({ event }: { event: ThetaEvent }) {
+function EventMapCard({ event, focus }: { event: ThetaEvent; focus: boolean }) {
   const t = useT(m);
   const locale = useLocale();
+  // Opened from the keyboard: the focus goes to its link, so Tab does not have to find it.
+  const link = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (focus) link.current?.focus({ preventScroll: true });
+  }, [focus]);
   return (
     <div className="w-[260px] max-w-[calc(100vw-4rem)] p-3">
       <p className="text-xs font-medium text-primary">{eventWhen(event.startsAt, event.endsAt, locale)}</p>
@@ -231,6 +272,7 @@ function EventMapCard({ event }: { event: ThetaEvent }) {
         </p>
       )}
       <Link
+        ref={link}
         href={`/begivenheder/${event.id}`}
         className={`mt-2.5 inline-flex min-h-9 items-center rounded-control border border-border bg-surface px-3 text-sm font-medium text-foreground no-underline transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${BUTTON_EDGE}`}
       >

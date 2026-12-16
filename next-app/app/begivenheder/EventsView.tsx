@@ -29,6 +29,7 @@ import { isThetaError } from "@theta/api-client";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import { SECTION_PAGE_TITLE } from "@/components/ui/PageHeader";
 import { locationLabel } from "@/lib/locations";
+import { THETA_TIME_ZONE, zonedDate } from "@/lib/dates";
 import {
   DISTANCES,
   DEFAULT_STATE,
@@ -65,6 +66,12 @@ function monthWindow(year: number, month: number): { from: string; to: string } 
   };
 }
 
+/** The day it is in Copenhagen, for "has the date changed". */
+function copenhagenDay(ms: number): string {
+  const { year, month, day } = zonedDate(new Date(ms).toISOString(), THETA_TIME_ZONE);
+  return `${year}-${month}-${day}`;
+}
+
 /** The server's capped count: "100+" past its cap. */
 function unplacedLabel(page: EventsPage): string {
   return page.unplacedMore ? `${page.unplacedCount ?? 100}+` : String(page.unplacedCount ?? 0);
@@ -87,16 +94,29 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
   const signedIn = !!currentUser;
   const [state, setState] = useState(initial);
   const [touched, setTouched] = useState(false);
-  const [position, locate] = useMyPosition();
-  // "Now" for the time chips, read once: a key that moved every render would refetch forever.
-  const [now] = useState(() => Date.now());
+  const [position, locate, fix] = useMyPosition();
+  // "Now" for the time chips: read when a time is chosen, and again when the
+  // page comes back on a later day, never per render (the key would move and
+  // refetch forever).
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const onShow = () => {
+      if (document.visibilityState === "visible") setNow((was) => (copenhagenDay(Date.now()) === copenhagenDay(was) ? was : Date.now()));
+    };
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, []);
+  // Nær mig remembered, and the position could not be had: said once, over all of Denmark.
+  const [lostPosition, setLostPosition] = useState(false);
 
   // A first visit's "Mit område" is the page's guess, not the reader's choice.
   const [guessedArea, setGuessedArea] = useState(firstVisit);
   const update = (patch: Partial<BegivenhederState>) => {
     setState((s) => ({ ...s, ...patch }));
     setTouched(true);
+    setLostPosition(false);
     if ("place" in patch) setGuessedArea(false);
+    if ("time" in patch || "from" in patch || "to" in patch) setNow(() => Date.now());
   };
 
   // THE ADDRESS AND THE MEMORY FOLLOW THE PAGE, once the reader has chosen.
@@ -119,12 +139,21 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
     void positionAllowed().then((allowed) => {
       if (!live) return;
       if (allowed) locate();
-      else setState((s) => ({ ...s, place: null }));
+      else {
+        setState((s) => ({ ...s, place: null }));
+        setLostPosition(true);
+      }
     });
     return () => {
       live = false;
     };
   }, [wantsPosition, locate]);
+
+  // ...and if the browser gave it but could not find it, the same.
+  if (state.place?.kind === "me" && !fix && (position.status === "failed" || position.status === "denied" || position.status === "unsupported")) {
+    setState((s) => ({ ...s, place: null }));
+    setLostPosition(true);
+  }
 
   // WHAT IS ASKED FOR. A signed-out visitor has no Mine and no area of their own.
   const place = state.place;
@@ -136,17 +165,24 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
         ? { lat: area.lat, lng: area.lon }
         : place?.kind === "profile" && signedIn
           ? { near: "profile" }
-          : place?.kind === "me" && position.status === "found"
-            ? { lat: position.lat, lng: position.lng }
+          : place?.kind === "me" && fix
+            ? { lat: fix.lat, lng: fix.lng }
             : null;
   const mine = signedIn && state.whose === "mine";
   const base = { mine, place: placeQuery, within: state.within };
   const finding = { ...base, ...timeWindow(state, now), nearest: !!placeQuery && state.sort === "nearest" };
-  const ready = !userLoading && !wantsPosition && position.status !== "locating";
+  // Nær mig asked for again keeps what the last position found on screen.
+  const ready = !userLoading && !wantsPosition && !(place?.kind === "me" && !fix);
 
   const view = state.view;
   const listQuery = useV1Events(finding, { enabled: ready && view === "list" });
   const mapQuery = useV1EventMap(finding, { enabled: ready && view === "map" });
+  // The calendar reads whole months and no `meta`: one event's page says
+  // whether the profile's area was usable.
+  const probeQuery = useV1Events(
+    { ...base, limit: 1 },
+    { enabled: ready && view === "calendar" && place?.kind === "profile" && signedIn },
+  );
   const [cal, setCal] = useState(() => {
     const d = new Date();
     return { year: d.getFullYear(), month: d.getMonth() + 1 };
@@ -156,7 +192,8 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
   // WHERE THE SERVER MEASURED FROM. For "Mit område" only it knows; when the
   // profile has no usable area it answers `origin: null` and the page is all
   // of Denmark, which is what the button then says.
-  const firstPage: EventsPage | undefined = view === "map" ? mapQuery.data?.first : listQuery.data?.pages[0];
+  const firstPage: EventsPage | undefined =
+    view === "map" ? mapQuery.data?.first : view === "calendar" ? probeQuery.data?.pages[0] : listQuery.data?.pages[0];
   const answered = firstPage !== undefined;
   const origin = firstPage?.origin ?? null;
   const noArea = place?.kind === "profile" && signedIn && answered && !origin;
@@ -204,19 +241,31 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
   const gate = useLoadGate(!listLoading);
 
   const nextDistance = DISTANCES.find((d) => d > state.within);
+  // Tidligere by Nærmest: the server reaches back a year, and the page says so.
+  const pastYear = placed && state.time === "past" && state.sort === "nearest";
+  const emptyHeading = placed
+    ? t.noneNearHeading(state.within)
+    : mine && state.time === "upcoming"
+      ? t.noneMineHeading
+      : state.time === "past"
+        ? t.noPastHeading
+        : state.time === "upcoming"
+          ? t.noUpcomingHeading
+          : t.noneInTimeHeading;
+  // WHAT A NEW FILTER FOUND, said to a screen reader once it is in (WCAG
+  // 4.1.3): one region, always there, whose words change.
+  const settled =
+    view === "list"
+      ? ready && !listQuery.isFetching && !listQuery.isError && listQuery.data !== undefined
+      : view === "map"
+        ? ready && !mapQuery.isFetching && !mapQuery.isError && mapQuery.data !== undefined
+        : false;
+  const found = view === "map" ? (mapQuery.data?.events.length ?? 0) : events.length;
+  const more = view === "map" ? !!mapQuery.data?.capped : !!listQuery.hasNextPage;
+  const announcement = settled ? (found > 0 ? t.resultCount(found, more) : emptyHeading) : "";
   const empty = (
     <EmptyEvents
-      heading={
-        placed
-          ? t.noneNearHeading(state.within)
-          : mine && state.time === "upcoming"
-            ? t.noneMineHeading
-            : state.time === "past"
-              ? t.noPastHeading
-              : state.time === "upcoming"
-                ? t.noUpcomingHeading
-                : t.noneInTimeHeading
-      }
+      heading={emptyHeading}
       text={
         placed
           ? t.noneNear
@@ -272,6 +321,16 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
           })
         }
       />
+      {/* Always there, so a screen reader hears it change (`announcement`). */}
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
+      {position.status === "locating" && (
+        <p role="status" className="mb-4 text-sm text-muted-foreground">
+          {t.locating}
+        </p>
+      )}
+      {lostPosition && <p className="mb-4 text-sm text-muted-foreground">{t.nearMeLost}</p>}
       {noArea && (
         <p className="mb-4 text-sm text-muted-foreground">
           {t.noProfileArea}{" "}
@@ -308,11 +367,12 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
                 events={mapQuery.data?.events ?? []}
                 origin={placed ? originPoint : null}
                 withinKm={placed ? state.within : null}
-                isLoading={!ready || mapQuery.isLoading}
+                busy={!ready || mapQuery.isFetching}
               />
             </div>
           )}
           {mapQuery.data && mapQuery.data.events.length === 0 && <div className="mt-2">{empty}</div>}
+          {pastYear && <p className="mt-3 text-sm text-muted-foreground">{t.pastYear}</p>}
           {unplacedNote}
         </>
       )}
@@ -351,6 +411,7 @@ export function EventsView({ initial = DEFAULT_STATE, firstVisit = false }: { in
             <LoadFailed error={listQuery.error} onRetry={() => void listQuery.refetch()} onWholeDenmark={() => update({ place: null })} />
           )}
           {gate.show && !listQuery.isError && events.length === 0 && empty}
+          {gate.show && pastYear && <p className="mt-4 text-sm text-muted-foreground">{t.pastYear}</p>}
           {gate.show && unplacedNote}
         </div>
       )}
@@ -382,7 +443,8 @@ function LoadFailed({ error, onRetry, onWholeDenmark }: { error: unknown; onRetr
 /** Nothing found, and what to try instead. */
 function EmptyEvents({ heading, text, children }: { heading: string; text: string; children?: ReactNode }) {
   return (
-    <div role="status" className="text-center py-12">
+    // Not a live region: the page's one (`announcement`) says the heading.
+    <div className="text-center py-12">
       <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="mx-auto text-subtle-foreground mb-4">
         <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
         <line x1="16" y1="2" x2="16" y2="6" />
@@ -527,7 +589,7 @@ function EventsHead({
           {t.heading}
         </h1>
         <p className="text-sm text-muted-foreground mt-0.5">
-          {t.intro}
+          {signedIn === false ? t.introAnon : t.intro}
         </p>
       </div>
       <div className="flex items-center gap-2" inert={!onView || undefined}>
