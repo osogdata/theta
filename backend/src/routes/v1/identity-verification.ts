@@ -191,7 +191,8 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
         ]);
         return {
           isVerified: method !== null,
-          method: method === "bot" ? null : method,
+          // A bot's, and an organisation's vouch (drizzle/0217): verified, no person badge.
+          method: method === "mitid" || method === "theta" ? method : null,
           ...verificationPolicy(),
           mitIdVerifiedAt: iso(mitIdVerifiedAt),
           thetaVerifiedAt: iso(grant?.grantedAt ?? null),
@@ -229,7 +230,9 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
     handler: async (request) => {
       const viewer = request.requireUser();
       const created = await request.data(async (ctx) => {
-        if ((await identityVerificationRepo.methodOf(ctx, viewer.id)) !== null) {
+        // An organisation's vouch (drizzle/0217) is no reason not to meet Theta.
+        const method = await identityVerificationRepo.methodOf(ctx, viewer.id);
+        if (method !== null && method !== "organisation") {
           throw new Problem("conflict", { message: t(authMessages).alreadyVerified });
         }
         /**
@@ -260,6 +263,8 @@ export async function identityVerificationRoutes(app: FastifyInstance): Promise<
     method: "POST",
     url: "/me/verification/complete-held",
     visibility: AUTHENTICATED,
+    // Their own; what runs for a vouch is its groups' joins only (`completeHeld`).
+    vouched: "anywhere",
     summary: "Gennemfør det, der ventede på din verificering.",
     description:
       "OSO-1577. Being verified runs the kept joins and group creations at " +

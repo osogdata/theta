@@ -15,7 +15,7 @@ import { Avatar } from "./ui/Avatar";
 import { cn } from "./ui/cn";
 import { AffiliationChip } from "./AffiliationChip";
 import { BotBadge } from "./BotBadge";
-import { OrganisationFactsBlock } from "./OrganisationBadge";
+import { OrganisationFactsBlock, VouchedByBadges } from "./OrganisationBadge";
 import { VerifiedBadge } from "./MitidBadge";
 import { NameConfirmedPill } from "./NameBadge";
 import { SignInToSee } from "./SignInToSee";
@@ -409,6 +409,8 @@ export function ProfileHoverCardPanel({
               </h3>
               {/* An organisation: what was checked, under the name it chose itself. */}
               {profile.organisation && <OrganisationFactsBlock facts={profile.organisation} className="mt-1.5" />}
+              {/* Vouched for by an organisation (drizzle/0217): "Verificeret af". */}
+              <VouchedByBadges vouchedBy={profile.vouchedBy} className="mt-1.5" />
               {(profile.mitIdVerifiedAt || profile.thetaVerifiedAt || profile.verifiedName || roleBadge) && (
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   {roleBadge && (

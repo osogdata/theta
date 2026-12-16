@@ -60,6 +60,7 @@ export {
   buildGroupLinkActivationEmail,
   buildGroupLinkExistingUserEmail,
   buildInviteEmail,
+  buildOrganisationVouchEmail,
   buildPasswordResetEmail,
   buildLoginCodeEmail,
   buildSignupCodeEmail,

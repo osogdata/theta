@@ -218,6 +218,9 @@ describe("the write gate", () => {
    * means adding it to this list as well as declaring `unverified: "allowed"`.
    */
   const OPEN_TO_UNVERIFIED = [
+    // An organisation's invitation (drizzle/0217): what makes them count, in its groups.
+    "POST /api/v1/organisation-vouches/token/:token/accept",
+    "POST /api/v1/organisation-vouches/token/:token/registrations",
     // Getting verified, and signing in or out.
     "POST /api/v1/me/identity-verification",
     "POST /api/v1/me/identity-verification/app-flow",

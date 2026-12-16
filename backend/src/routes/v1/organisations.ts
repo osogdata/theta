@@ -6,6 +6,7 @@ import {
   ANONYMOUS,
   authRepo,
   organisationsRepo,
+  organisationVouchesRepo,
   sessionsRepo,
   twoStepRepo,
   userFeaturesRepo,
@@ -763,6 +764,8 @@ export async function organisationRoutes(app: FastifyInstance): Promise<void> {
               ...(body.sharedCvrAllowed === undefined ? {} : { sharedCvrAllowed: body.sharedCvrAllowed }),
               ...(body.closed === undefined ? {} : { closed: body.closed }),
             });
+            // Its vouches count only while it is open (drizzle/0217).
+            if (body.closed !== undefined) await organisationVouchesRepo.forgetVouchedSessions(ctx, row.id);
           } catch (error) {
             if (isUniqueViolation(error, "organisations_live_cvr_key")) {
               throw new Problem("conflict", { message: t(messages).cvrTaken });

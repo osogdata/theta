@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { AuthUser } from "../../auth/session.ts";
 import type { DataContext } from "../../data/context.ts";
 import type { VerificationMethod } from "../../data/identity-verification.ts";
-import { authRepo, dmsRepo, groupsRepo, identityVerificationRepo, notificationsRepo, organisationsRepo, personalInvitesRepo, twoStepRepo, userFeaturesRepo, usersRepo, verifiedNamesRepo } from "../../data/index.ts";
+import { authRepo, dmsRepo, groupsRepo, identityVerificationRepo, notificationsRepo, organisationsRepo, organisationVouchesRepo, personalInvitesRepo, twoStepRepo, userFeaturesRepo, usersRepo, verifiedNamesRepo } from "../../data/index.ts";
 import { AUTHENTICATED, defineRoute, VIEWER_SCOPED } from "../../http/define-route.ts";
 import { ok, unchanged } from "../../http/envelope.ts";
 import { Problem } from "../../http/problems.ts";
@@ -196,7 +196,7 @@ export async function buildMe(
    */
   verification?: VerificationMethod | null,
 ): Promise<Me> {
-  const [unreadNotifications, dm, grants, invitation, groupActivity, hasPassword, dmSharedGroupsOnly, verified, nameChangesLeft, verifiedName, offer] =
+  const [unreadNotifications, dm, grants, invitation, groupActivity, hasPassword, dmSharedGroupsOnly, verified, nameChangesLeft, verifiedName, offer, vouchedBy, vouching, vouchingOffers] =
     await Promise.all([
       notificationsRepo.unreadNotificationCount(ctx, user.id),
       dmsRepo.unreadSummary(ctx),
@@ -209,6 +209,10 @@ export async function buildMe(
       authRepo.nameChangesLeftOf(ctx, user.id),
       verifiedNamesRepo.verifiedNameOf(ctx, user.id),
       twoStepRepo.offerState(ctx, user.id),
+      // OSO-2344 (drizzle/0217): who vouches for them, and for whom they may vouch.
+      organisationVouchesRepo.vouchedByForUsers(ctx, [user.id]),
+      organisationVouchesRepo.vouchingFor(ctx, user.id),
+      organisationVouchesRepo.vouchingFor(ctx, user.id, { offered: true }),
     ]);
 
   return {
@@ -240,7 +244,8 @@ export async function buildMe(
     can: {
       // `POST /theta/groups` requires a session and nothing else — the
       // capability is computed from the same fact the route checks (D11).
-      createGroup: true,
+      // Not on an organisation's vouch alone (drizzle/0217): `POST /groups` refuses it.
+      createGroup: verified !== "organisation",
       /**
        * THE SAME PREDICATE `/admin/*` ENFORCES, imported rather than restated.
        * It used to be `user.admin || user.moderator` while every `/admin/*`
@@ -265,12 +270,17 @@ export async function buildMe(
     groupActivity,
     verification: {
       isVerified: verified !== null,
-      method: verified === "bot" ? null : verified,
+      // A bot's, and an organisation's vouch (drizzle/0217, OSO-2344): verified
+      // with no method, so an app that predates the vouch treats it as verified.
+      method: verified === "mitid" || verified === "theta" ? verified : null,
       ...verificationPolicy(),
     },
     staffLocked: user.staffLocked,
     twoStepOffer: twoStepOffered(offer, verified),
     organisation: user.isOrganisation ? await meOrganisation(ctx, user.id) : null,
+    vouchedBy: vouchedBy.get(user.id) ?? [],
+    vouching,
+    vouchingOffers,
   };
 }
 

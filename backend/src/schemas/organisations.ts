@@ -1,5 +1,7 @@
 import { z } from "zod";
-import { entityId, timestamp } from "./common.ts";
+import { t } from "../lib/i18n.ts";
+import authMessages from "../messages/auth.ts";
+import { entityId, passwordField, timestamp } from "./common.ts";
 import { GroupSummarySchema } from "./groups.ts";
 import { OrganisationMethodSchema, UserSummarySchema } from "./user.ts";
 
@@ -122,3 +124,107 @@ export const CreateOrganisationGroupInviteBodySchema = z
 export const InviteIdParams = z.object({ id: pathId("organisationGroupInvite") });
 
 export const OrganisationSearchQuery = z.strictObject({ q: z.string().trim().min(2).max(80) });
+
+/* --- organisation vouches (drizzle/0217, OSO-2344) ------------------------- */
+
+/** A person with "Kan verificere" for an organisation. */
+export const OrganisationVoucherSchema = z
+  .object({
+    user: UserSummarySchema,
+    /** `offered` until the person accepts it. */
+    status: z.enum(["offered", "active"]),
+    grantedBy: UserSummarySchema.nullable(),
+    grantedAt: timestamp(),
+    acceptedAt: timestamp().nullable(),
+  })
+  .meta({ id: "OrganisationVoucher" });
+
+export const GrantVoucherBodySchema = z
+  .strictObject({ userId: entityId("user") })
+  .meta({ id: "GrantVoucherBody" });
+
+export const VoucherParams = z.object({ id: pathId("organisation"), userId: pathId("user") });
+
+export const VouchStatusSchema = z
+  .enum(["invited", "accepted", "expired", "removed"])
+  .meta({ id: "VouchStatus" });
+
+/** One vouch, as the organisation's role holders and staff see it: the audit row. */
+export const OrganisationVouchSchema = z
+  .object({
+    id: entityId("organisationVouch"),
+    /** The name the role holder gave. */
+    name: z.string(),
+    email: z.string(),
+    groups: z.array(GroupSummarySchema),
+    status: VouchStatusSchema,
+    /** The account that took it up, once it did. */
+    user: UserSummarySchema.nullable(),
+    vouchedBy: UserSummarySchema.nullable(),
+    /** When the role holder confirmed "Personen er fyldt 18 år". */
+    adultConfirmedAt: timestamp(),
+    createdAt: timestamp(),
+    expiresAt: timestamp(),
+    acceptedAt: timestamp().nullable(),
+    revokedAt: timestamp().nullable(),
+  })
+  .meta({ id: "OrganisationVouch" });
+
+/** The organisation's page: who may verify for it, the groups it runs, and ALL its vouches newest first. */
+export const OrganisationVouchingSchema = z
+  .object({
+    organisation: z.object({ id: entityId("organisation"), name: z.string() }),
+    groups: z.array(GroupSummarySchema),
+    vouchers: z.array(OrganisationVoucherSchema),
+    vouches: z.array(OrganisationVouchSchema),
+    can: z.object({
+      /** A live holder of the role: invite, send again. */
+      vouch: z.boolean(),
+      /** Offer and remove the role (owner, holder, staff). */
+      manageVouchers: z.boolean(),
+    }),
+  })
+  .meta({ id: "OrganisationVouching" });
+
+export const CreateVouchBodySchema = z
+  .strictObject({
+    name: z.string().trim().min(2).max(200),
+    email: z.string().trim().toLowerCase().email().max(254),
+    /** Groups the organisation runs; the person becomes a member of each. */
+    groupIds: z.array(entityId("group")).min(1).max(50),
+    /** "Personen er fyldt 18 år": must be true. */
+    adult: z.boolean(),
+  })
+  .meta({ id: "CreateVouchBody" });
+
+export const VouchParams = z.object({ id: pathId("organisation"), vouchId: pathId("organisationVouch") });
+
+/** The invitation's page before anybody signs in: who vouches, for whom, into which groups. */
+export const PublicVouchSchema = z
+  .object({
+    organisation: z.object({ name: z.string() }),
+    /** The name the organisation gave the person: the sign-up form's suggestion. */
+    name: z.string(),
+    /** The address it was sent to; the account is made for it. */
+    email: z.string(),
+    groups: z.array(GroupSummarySchema),
+    invitedBy: z.object({ name: z.string() }).nullable(),
+    /** The address already has an account: sign in and accept, rather than sign up. */
+    isExistingUser: z.boolean(),
+    expiresAt: timestamp(),
+  })
+  .meta({ id: "PublicVouch" });
+
+export const VouchAcceptedSchema = z
+  .object({ groups: z.array(GroupSummarySchema) })
+  .meta({ id: "VouchAccepted" });
+
+export const VouchRegistrationBodySchema = z
+  .strictObject({
+    firstName: z.string().trim().min(1, { error: () => t(authMessages).enterFirstName }).max(255),
+    lastName: z.string().trim().min(1, { error: () => t(authMessages).enterLastName }).max(255),
+    password: passwordField(),
+  })
+  .meta({ id: "VouchRegistrationBody" });
+
+export const VouchTokenParams = z.object({ token: z.string().min(1).max(512) });

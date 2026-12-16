@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
-import { thetaVerifiedAtOf, USERS_ID, verificationMethodOf as verificationMethodOfSql, type VerificationMethod } from "../db/verified.ts";
+import { dmRefusedSql, thetaVerifiedAtOf, USERS_ID, verificationMethodOf as verificationMethodOfSql, vouchedOnlySql, type VerificationMethod } from "../db/verified.ts";
 import { forgetSessionsOf } from "../auth/session-cache.ts";
 import { ancestorIds } from "../db/tree.ts";
 import type { PgColumn } from "drizzle-orm/pg-core";
@@ -544,6 +544,12 @@ export interface MessagingFacts {
   viewerStrangersRevoked: boolean;
   /** The viewer or the subject is an organisation's account (drizzle/0216). */
   eitherIsOrganisation: boolean;
+  /**
+   * Either side's only verification is an organisation's vouch and the two
+   * share no group a vouching organisation runs (`app_vouched_dm_refused`,
+   * drizzle/0217): no direct message, either way.
+   */
+  vouchedApart: boolean;
 }
 
 /**
@@ -564,6 +570,7 @@ export async function messagingFactsFor(
       reviewAccount: users.reviewAccount,
       dmStrangersRevoked: users.dmStrangersRevoked,
       dmSharedGroupsOnly: userProfiles.dmSharedGroupsOnly,
+      vouchedApart: dmRefusedSql(sql`${viewerId}::bigint`, sql`${users.id}`),
     })
     .from(users)
     .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
@@ -583,6 +590,7 @@ export async function messagingFactsFor(
           viewerStrangersRevoked: viewer?.dmStrangersRevoked === true,
           // Organisations take part in no direct conversation (drizzle/0216).
           eitherIsOrganisation: viewer?.isOrganisation === true || subject?.isOrganisation === true,
+          vouchedApart: subject?.vouchedApart === true,
         },
       ];
     }),
@@ -821,6 +829,9 @@ export function writableStranger(ctx: DataContext, userIdColumn: PgColumn | SQL)
     NOT ${users.isBot}
     AND NOT ${users.isOrganisation}
     AND NOT ${users.reviewAccount}
+    -- A vouched-only account is nobody's stranger, but staff's (drizzle/0217).
+    AND (NOT ${vouchedOnlySql(sql`${userIdColumn}`)} OR (SELECT app_vouched_dm_exempt(${viewer}::bigint)))
+    AND (NOT (SELECT app_vouched_only(${viewer}::bigint)) OR ${users.admin})
     AND NOT EXISTS (
       SELECT 1 FROM users msg_viewer
        WHERE msg_viewer.id = ${viewer}
@@ -920,6 +931,8 @@ export async function searchUsersPage(
     const reachable = strangers ? or(sharesGroup, writableStranger(ctx, users.id))! : sharesGroup;
     // Organisations take part in no direct conversation, either side (drizzle/0216).
     conditions.push(sql`NOT ${users.isOrganisation}`);
+    // An organisation's vouch: only people in a group it runs, either side (drizzle/0217).
+    conditions.push(sql`NOT ${dmRefusedSql(sql`${viewer}::bigint`, sql`${users.id}`)}`);
     conditions.push(
       opts.includeSelf
         // Yourself whether or not you are in any group: the rule protects a

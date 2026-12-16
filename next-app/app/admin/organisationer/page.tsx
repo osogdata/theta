@@ -17,6 +17,10 @@ import { useTitle } from "@/lib/hooks/useTitle";
 import { useT } from "@/lib/i18n/client";
 import admin from "@/lib/i18n/messages/admin";
 import m from "@/lib/i18n/messages/organisations";
+import vm from "@/lib/i18n/messages/organisationVouches";
+import { ButtonLink } from "@/components/ui/ButtonLink";
+import { VouchersSection } from "@/components/organisations/VouchersSection";
+import { fetchVouching, vouchingKey, vouchingPath } from "@/lib/api/organisationVouches";
 import {
   ADMIN_ORGANISATIONS_KEY,
   adminCreateOrganisation,
@@ -75,6 +79,8 @@ function List() {
 
 function Row({ org }: { org: OwnedOrganisation }) {
   const t = useT(m);
+  const tv = useT(vm);
+  const [showVouchers, setShowVouchers] = useState(false);
   const queryClient = useQueryClient();
   const update = useMutation({
     mutationFn: (body: Parameters<typeof adminUpdateOrganisation>[1]) => adminUpdateOrganisation(org.id, body),
@@ -110,8 +116,31 @@ function Row({ org }: { org: OwnedOrganisation }) {
         <Button variant="secondary" size="sm" disabled={update.isPending} onClick={() => update.mutate({ closed: !org.closedAt })}>
           {org.closedAt ? t.adminReopen : t.adminClose}
         </Button>
+        {!org.closedAt && (
+          <Button variant="secondary" size="sm" aria-expanded={showVouchers} onClick={() => setShowVouchers((v) => !v)}>
+            {tv.manageVouchers}
+          </Button>
+        )}
       </div>
+      {showVouchers && !org.closedAt && <AdminVouchers org={org} />}
     </li>
+  );
+}
+
+/** "Kan verificere" (drizzle/0217): staff offer and remove the role here; the organisation's page has the rest. */
+function AdminVouchers({ org }: { org: OwnedOrganisation }) {
+  const tv = useT(vm);
+  const page = useQuery({ queryKey: vouchingKey(org.id), queryFn: () => fetchVouching(org.id) });
+  if (page.isLoading) return <Loader />;
+  if (page.isError) return <Notice tone="destructive">{tv.loadFailed}</Notice>;
+  if (!page.data) return null;
+  return (
+    <div className="space-y-2 pt-2">
+      <VouchersSection organisationId={org.id} vouchers={page.data.vouchers} />
+      <ButtonLink href={vouchingPath(org.id)} variant="secondary">
+        {tv.open}
+      </ButtonLink>
+    </div>
   );
 }
 

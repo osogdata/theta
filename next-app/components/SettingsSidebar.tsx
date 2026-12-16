@@ -128,7 +128,10 @@ function useNavItems(): NavItem[] {
   const hasOrganisations =
     !!me?.organisation ||
     (me?.experiments ?? []).includes("organisations") ||
-    (organisations.data?.organisations.length ?? 0) > 0;
+    (organisations.data?.organisations.length ?? 0) > 0 ||
+    // "Kan verificere" held or offered (drizzle/0217).
+    (me?.vouching?.length ?? 0) > 0 ||
+    (me?.vouchingOffers?.length ?? 0) > 0;
   // An organisation has no MitID of its own: nothing to verify.
   const isOrganisation = !!me?.organisation;
   /**

@@ -58,6 +58,12 @@ const PUBLIC_PATHS = [
   /** A Messenger name's claim link (OSO-1021): sent to people who are not on Theta yet. */
   "/invitationer/messenger",
   /**
+   * An organisation's invitation (backend drizzle/0217, OSO-2344): mailed to
+   * people who are mostly not on Theta yet; the page signs them up. Outside
+   * `/invitationer` because the shipped app claims that path.
+   */
+  "/organisationsinvitation",
+  /**
    * Group pages (OSO-698, on OSO-695's visibility model). The privacy policy
    * says a public group's posts "kan læses af alle, også uden login", and the
    * backend already serves them to an anonymous viewer — this redirect was the

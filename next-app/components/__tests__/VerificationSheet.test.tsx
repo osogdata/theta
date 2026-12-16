@@ -210,6 +210,14 @@ describe("VerificationSheetHost", () => {
     expect(await screen.findByRole("dialog", { name: "Dit ønske om at blive medlem er gemt" })).toBeInTheDocument();
   });
 
+  it("says why, and that MitID is the way on, when an organisation's vouch does not reach here", async () => {
+    GET.mockResolvedValue(status());
+    wrap(<VerificationSheetHost />);
+    act(() => openVerificationSheet("scope"));
+    expect(await screen.findByRole("dialog", { name: "Her skal du bruge MitID" })).toBeInTheDocument();
+    expect(screen.getByText(/i de grupper, den driver\. Her skal du verificere dig med MitID\./)).toBeInTheDocument();
+  });
+
   it("closes on Luk", async () => {
     GET.mockResolvedValue(status());
     wrap(<VerificationSheetHost />);

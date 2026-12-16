@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { OrganisationFactsBlock } from "../OrganisationBadge";
+import { OrganisationFactsBlock, VouchedByBadges } from "../OrganisationBadge";
 import { RunByLine } from "../RunByLine";
 
 /**
@@ -48,6 +48,20 @@ describe("RunByLine", () => {
     expect(screen.getByText("Drevet af", { exact: false })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Foreningen" }).getAttribute("href")).toBe("/profil/7");
     rerender(<RunByLine runBy={[]} />);
+    expect(container.textContent).toBe("");
+  });
+});
+
+describe("VouchedByBadges", () => {
+  it("says Verificeret af for each organisation, and nothing without one", () => {
+    const { container, rerender } = render(
+      <VouchedByBadges vouchedBy={[{ id: 7 as never, name: "Foreningen" }, { id: 8 as never, name: "Klubben" }]} />,
+    );
+    expect(screen.getByText("Verificeret af Foreningen")).toBeTruthy();
+    expect(screen.getByText("Verificeret af Klubben")).toBeTruthy();
+    rerender(<VouchedByBadges vouchedBy={[]} />);
+    expect(container.textContent).toBe("");
+    rerender(<VouchedByBadges vouchedBy={undefined} />);
     expect(container.textContent).toBe("");
   });
 });

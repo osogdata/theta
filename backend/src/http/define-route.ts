@@ -17,6 +17,9 @@ import {
   type Enveloped,
 } from "./envelope.ts";
 import { enforceGroupScope } from "./group-scope.ts";
+import { groupsRepo, organisationVouchesRepo } from "../data/index.ts";
+import type { ScopeSubject } from "../data/organisation-vouches.ts";
+import { parseGroupRef } from "../modules/groups/ref.ts";
 import { verificationPolicy } from "../modules/verification/policy.ts";
 import { Problem } from "./problems.ts";
 
@@ -156,6 +159,11 @@ declare module "fastify" {
      * no gate runs; the same test holds each such route to an explicit list.
      */
     thetaWriteGate?: "gated" | "open";
+    /**
+     * Set by `defineRoute` on every WRITE from `vouched` and its default.
+     * Read by `test/organisation-vouches.test.ts`, which lists every write.
+     */
+    thetaVouched?: VouchedRule;
     /** Set by `defineRoute` from `freshSession`. Read by `resolveSession`. */
     thetaFreshSession?: true;
     /** Set by `defineRoute` from `twoStepPending`. Read by the auth plugin's pending gate. */
@@ -220,6 +228,35 @@ interface CommonDefinition<
    * Meaningless on a GET, and refused there at registration.
    */
   unverified?: "allowed";
+  /**
+   * ORGANISATION VOUCHES (drizzle/0217, OSO-2344): what this write is for an
+   * account whose ONLY verification is an organisation's vouch
+   * (`request.authVerification === "organisation"`). Such an account counts as
+   * verified inside the groups a vouching organisation runs and is read-only
+   * everywhere else, like an unverified one. Deny by default, as `unverified`:
+   *
+   *   "subject"   (the default for a gated write) the thing the URL names
+   *               decides: `/groups/:ref`, `/posts/:id`, `/events/:id`,
+   *               `/conversations/:id`, `/messages/:id`, `/calls/:id`,
+   *               `/documents/:id`, `/flags/:id`, `/invites/:id`,
+   *               `/invite-links/:id`, `/messenger-imports/:id`
+   *               (`vouchedSubjectOf`). It must belong to a group in scope, or
+   *               be a direct conversation with people who share one
+   *               (`app_vouched_may_write`). A URL naming none of these is
+   *               REFUSED: creating a group, a personal invitation link, …
+   *   "organiser" an event's organisers' write (editing it, calling it off,
+   *               its editors, its list): EVERY group of the event in scope,
+   *               where "subject" asks for any one (answering it, its
+   *               discussion).
+   *   "anywhere"  (the default for `unverified: "allowed"`) the person's own
+   *               state, stepping back, reporting: as for anybody signed in.
+   *   "handler"   the handler confines it itself (a token's group, a body's).
+   *   "refused"   never, whatever it names.
+   *
+   * Refused is `403 organisationScopeOnly`. `test/organisation-vouches.test.ts`
+   * lists every write route with its rule, so a new one is a line there too.
+   */
+  vouched?: VouchedRule;
   /**
    * §1.10. Set on the nine pollable reads, and only there. It declares the
    * `{data: null, meta: {unchanged: true}}` arm in the response schema — which
@@ -536,7 +573,23 @@ export function defineRoute<
     );
   }
   const gate = isWrite && !definition.unverified ? verificationGate : null;
-  const preHandler = [guard, gate].filter((h) => h !== null);
+  const vouched: VouchedRule | null = isWrite
+    ? (definition.vouched ?? (definition.unverified ? "anywhere" : "subject"))
+    : null;
+  if (definition.vouched && !isWrite) {
+    throw new Error(`${String(definition.method)} ${definition.url} declares \`vouched\`, which only a write can`);
+  }
+  const subject = vouched === "subject" || vouched === "organiser" ? vouchedSubjectOf(definition.url) : null;
+  if (vouched === "organiser" && subject?.kind !== "event") {
+    throw new Error(`${String(definition.method)} ${definition.url}: \`vouched: "organiser"\` is for /events/:id writes`);
+  }
+  const scopeGate =
+    vouched === "subject" || vouched === "organiser" || vouched === "refused"
+      ? organisationScopeGate(
+          subject && vouched === "organiser" ? { kind: "event_organiser", param: subject.param } : subject,
+        )
+      : null;
+  const preHandler = [guard, gate, scopeGate].filter((h) => h !== null);
 
   app.route({
     method: definition.method,
@@ -546,6 +599,7 @@ export function defineRoute<
       thetaTier: tier,
       ...(definition.unverified ? { thetaUnverified: definition.unverified } : {}),
       ...(isWrite ? { thetaWriteGate: gate ? ("gated" as const) : ("open" as const) } : {}),
+      ...(vouched ? { thetaVouched: vouched } : {}),
       ...(definition.freshSession ? { thetaFreshSession: true as const } : {}),
       ...(definition.twoStepPending ? { thetaTwoStepPending: definition.twoStepPending } : {}),
     },
@@ -839,6 +893,63 @@ async function verificationGate(request: FastifyRequest): Promise<void> {
   if (!request.authUser || request.authVerification !== null) return;
   if (!verificationPolicy().enforced) return;
   throw new Problem("identityVerificationRequired");
+}
+
+/** See `vouched` on the route definition. */
+export type VouchedRule = "subject" | "organiser" | "anywhere" | "handler" | "refused";
+
+const VOUCHED_SUBJECTS: Readonly<Record<string, ScopeSubject>> = {
+  groups: "group",
+  posts: "post",
+  events: "event",
+  conversations: "conversation",
+  messages: "message",
+  calls: "call",
+  documents: "document",
+  flags: "flag",
+  invites: "invite",
+  "invite-links": "invite_link",
+  "messenger-imports": "messenger_import",
+};
+
+/** The thing a write's URL names first (`/posts/:id/…` → a post), or null. */
+export function vouchedSubjectOf(url: string): { kind: ScopeSubject; param: string } | null {
+  const match = /^\/([a-z-]+)\/:([A-Za-z]+)(?:\/|$)/.exec(url);
+  const kind = match ? VOUCHED_SUBJECTS[match[1]!] : undefined;
+  return match && kind ? { kind, param: match[2]! } : null;
+}
+
+/** The refusal, for the handlers that confine a write themselves (`vouched: "handler"`). */
+export function organisationScopeRefusal(): Problem {
+  return new Problem("organisationScopeOnly");
+}
+
+/**
+ * THE SCOPE GATE (drizzle/0217, OSO-2344). Runs after the verification gate,
+ * and only for an account whose one verification is a vouch: everybody else
+ * passes without a query. `subject` null refuses outright.
+ */
+function organisationScopeGate(subject: { kind: ScopeSubject; param: string } | null) {
+  return async (request: FastifyRequest): Promise<void> => {
+    if (request.authVerification !== "organisation") return;
+    if (subject) {
+      const raw = (request.params as Record<string, unknown> | undefined)?.[subject.param];
+      let id: number | null = null;
+      if (subject.kind === "group") {
+        const ref = typeof raw === "string" ? parseGroupRef(raw) : null;
+        id =
+          request.groupScope?.access.groupId ??
+          (ref ? ((await request.data((ctx) => groupsRepo.loadGroupAccessByRef(ctx, ref)))?.groupId ?? null) : null);
+      } else {
+        const n = Number(raw);
+        id = Number.isSafeInteger(n) && n > 0 ? n : null;
+      }
+      if (id != null && (await request.data((ctx) => organisationVouchesRepo.viewerMayWrite(ctx, subject.kind, id)))) {
+        return;
+      }
+    }
+    throw organisationScopeRefusal();
+  };
 }
 
 /**

@@ -645,21 +645,23 @@ export async function listUnverifiedRecipientsForJob(
  */
 export async function listReleasedWithHeldRowsForJob(ctx: DataContext): Promise<number[]> {
   // The rule is off (the date was cleared or moved forward): nobody is held
-  // back, so everything kept is run, verified or not.
-  const released = verificationPolicy().enforced
-    ? sql`${verificationMethodOf(sql`h.user_id`)} IS NOT NULL`
-    : sql`true`;
+  // back, so everything kept is run, verified or not. Verified only by an
+  // organisation's vouch (drizzle/0217): a join into a group it runs, and
+  // nothing else (`completeHeld` runs no more than that).
+  const released = sql`CASE WHEN app_vouched_only(h.user_id)
+    THEN h.group_id IS NOT NULL AND h.kind <> 'link_signup' AND app_vouched_scope_has(h.user_id, h.group_id)
+    ELSE ${verificationPolicy().enforced ? sql`${verificationMethodOf(sql`h.user_id`)} IS NOT NULL` : sql`true`} END`;
   // ACTIVE accounts only: a conversation link's signup (OSO-1713) and an
   // invitation's signup through a copied link (OSO-2228) keep their row from
   // the moment the form is sent, before the address is proven, and with the
   // rule off that account would otherwise be run here.
   const rows = (await ctx.tx.execute(sql`
-    SELECT h.user_id
-      FROM (SELECT user_id FROM held_joins WHERE attempts < ${HELD_MAX_ATTEMPTS}
-            UNION
-            SELECT user_id FROM held_group_creations WHERE attempts < ${HELD_MAX_ATTEMPTS}
-            UNION
-            SELECT user_id FROM held_conversation_joins WHERE attempts < ${HELD_MAX_ATTEMPTS}) h
+    SELECT DISTINCT h.user_id
+      FROM (SELECT user_id, group_id, kind FROM held_joins WHERE attempts < ${HELD_MAX_ATTEMPTS}
+            UNION ALL
+            SELECT user_id, NULL::bigint, NULL::text FROM held_group_creations WHERE attempts < ${HELD_MAX_ATTEMPTS}
+            UNION ALL
+            SELECT user_id, NULL::bigint, NULL::text FROM held_conversation_joins WHERE attempts < ${HELD_MAX_ATTEMPTS}) h
       JOIN users hu ON hu.id = h.user_id AND hu.active
      WHERE ${released}
      ORDER BY h.user_id`)) as unknown as { user_id: string | number }[];

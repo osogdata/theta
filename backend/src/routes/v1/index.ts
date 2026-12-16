@@ -45,6 +45,7 @@ import { sessionsRoutes } from "./sessions.ts";
 import { twoStepRoutes } from "./two-step.ts";
 import { userRoutes } from "./users.ts";
 import { organisationRoutes } from "./organisations.ts";
+import { organisationVouchRoutes } from "./organisation-vouches.ts";
 import { dataExportRoutes } from "./data-exports.ts";
 import { uploadRoutes } from "./uploads.ts";
 import { uploadTusRoutes } from "./uploads-tus.ts";
@@ -187,6 +188,7 @@ export async function apiV1Routes(app: FastifyInstance): Promise<void> {
    */
   await app.register(userRoutes);
   await app.register(organisationRoutes);
+  await app.register(organisationVouchRoutes);
   await app.register(dataExportRoutes);
   /**
    * Direct messages (§2.10).

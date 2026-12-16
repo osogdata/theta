@@ -270,6 +270,11 @@ export const TextSizeSchema = z.enum(TEXT_SIZES).meta({ id: "TextSize" });
 /** An experiment a site admin can grant to one person (`data/user-features.ts`). */
 export const UserFeatureSchema = z.enum(USER_FEATURES).meta({ id: "UserFeature" });
 
+/** "Verificeret af <organisation>" (drizzle/0217): `id` is the organisation's account, for its profile. */
+export const VouchedBySchema = z
+  .object({ id: entityId("user"), name: z.string() })
+  .meta({ id: "VouchedBy" });
+
 /**
  * O-21: `username` IS NOT ON `Me` EITHER. It was the one place a client could
  * still have learned its own handle, and a field that exists on exactly one
@@ -412,6 +417,22 @@ export const MeSchema = z
         ownerActive: z.boolean(),
       })
       .nullable()
+      .optional(),
+    /**
+     * OSO-2344 (drizzle/0217): the organisations that vouch for this person.
+     * With no MitID or Theta verification, `verification` reads verified with
+     * no method, and the vouch counts only in the groups these organisations
+     * run; everywhere else a write is `403 organisationScopeOnly`. OPTIONAL
+     * on the wire, as every field after `organisation`.
+     */
+    vouchedBy: z.array(VouchedBySchema).optional(),
+    /** The organisations this person may vouch for ("Kan verificere"): the way to its page. */
+    vouching: z
+      .array(z.object({ organisationId: entityId("organisation"), name: z.string() }))
+      .optional(),
+    /** Organisations that offered this person "Kan verificere", waiting for their answer. */
+    vouchingOffers: z
+      .array(z.object({ organisationId: entityId("organisation"), name: z.string() }))
       .optional(),
   })
   .meta({ id: "Me" });
@@ -662,6 +683,11 @@ export const UserProfileSchema = z
      * person. OPTIONAL on the wire so fixtures that predate it still match.
      */
     organisation: OrganisationFactsSchema.nullable().optional(),
+    /**
+     * The organisations that vouch for this person (drizzle/0217, OSO-2344):
+     * "Verificeret af <organisation>". OPTIONAL on the wire.
+     */
+    vouchedBy: z.array(VouchedBySchema).optional(),
   })
   .meta({ id: "UserProfile" });
 
