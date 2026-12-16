@@ -44,7 +44,8 @@ import {
 } from "../../modules/events/serialize.ts";
 import { renderEventDescription } from "../../modules/events/description.ts";
 import { renderEventFaq } from "../../modules/events/faq.ts";
-import { areasAt, roundPoint, type Point } from "../../modules/places/areas.ts";
+import { areaCentre, areasAt, roundPoint, type Point } from "../../modules/places/areas.ts";
+import { areaIsNarrow, areaLabel, labelAt } from "../../modules/places/area-label.ts";
 import { syncAnnouncements } from "../../modules/events/announcement.ts";
 import { localDay, MAX_SERIES_DAYS, seriesOffsets, shiftDays } from "../../modules/events/series.ts";
 import { extractMentionUserIds } from "../../lib/markdown.ts";
@@ -80,6 +81,7 @@ import { GroupSummarySchema } from "../../schemas/groups.ts";
 import { t } from "../../lib/i18n.ts";
 import eventMessages from "../../messages/events.ts";
 import sharedMessages from "../../messages/shared.ts";
+import groupMessages from "../../messages/groups.ts";
 import { suspendedProblem } from "../../modules/groups/suspension.ts";
 
 /**
@@ -144,6 +146,18 @@ const EventPostParams = z.object({
   postId: z.coerce.number().int().positive(),
 });
 
+/** A coordinate inside the box `PointSchema` holds; "" is absent, as on `GET /groups/near`. */
+function coordinate(min: number, max: number) {
+  const outside = { error: () => t(eventMessages).placeOutsideDenmark };
+  return z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z.coerce.number().min(min, outside).max(max, outside).optional(),
+  );
+}
+
+/** OSO-2357: km around a place when `within` is not given. */
+const DEFAULT_WITHIN_KM = 10;
+
 /**
  * `?past=` AND `?from=/?to=` COMPOSE. THEY DO NOT OVERRIDE EACH OTHER.
  *
@@ -179,6 +193,25 @@ const ListQuery = z.strictObject({
    * page rather than a 401: the filter is true of nobody's events.
    */
   attending: z.literal("me").optional(),
+  /**
+   * OSO-2357 `?whose=mine` (decision 1): events hosted by a group the caller
+   * is a member of, or that they answered going or interested to, created,
+   * organize or are invited to. Anonymous: an empty page, as `attending=me`.
+   */
+  whose: z.literal("mine").optional(),
+  /** OSO-2357: a place to search around, both or neither; never stored. */
+  lat: coordinate(54.4, 57.9),
+  lng: coordinate(7.9, 15.3),
+  /** OSO-2357: around the centre of the caller's profile area, when it is a postnummer or a kommune. */
+  near: z.literal("profile").optional(),
+  /** OSO-2357: km around the place, default 10. */
+  within: z
+    .enum(["5", "10", "25", "50"])
+    .transform((v) => Number(v))
+    .optional(),
+  sort: z.enum(["soonest", "nearest"]).optional(),
+  /** OSO-2357 "Vis dem": only the events with no map point. */
+  placed: z.literal("false").optional(),
   ...paginationFields,
 });
 
@@ -211,7 +244,13 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
       "`?year=&month=`, so a week view is free; `?past=true` walks backwards " +
       "in time; `?attending=me` keeps only the events the caller answered " +
       "going or interested to, or created and has not declined. Cursor-paginated (§1.3), never a `total`. A PRIVATE event " +
-      "inside a public group is not listed to a non-member (E3).",
+      "inside a public group is not listed to a non-member (E3). " +
+      "OSO-2357: `?whose=mine` keeps the events of the caller's groups and the ones they answered, created, " +
+      "organize or are invited to. `?lat=&lng=` (never stored) or `?near=profile` (the centre of the caller's " +
+      "postnummer or kommune; none, and the list is not narrowed) with `?within=5|10|25|50` km (default 10) keeps " +
+      "the events whose `mapPoint` is that close; then `meta.origin` says where from, every event carries " +
+      "`distanceKm`, `?sort=nearest` orders by distance, then time, and the first page's `meta.unplacedCount` " +
+      "counts, to 100, the events left out for having no `mapPoint`, which `?placed=false` lists.",
     schema: { querystring: ListQuery },
     response: { collection: EventSchema },
     handler: async (request) => {
@@ -220,15 +259,20 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
       const limit = limitOf(query);
 
       if (query.from && query.to && query.from.getTime() >= query.to.getTime()) {
-        throw new Problem("validationFailed", {
-          fields: [
-            {
-              path: "to",
-              code: "validationFailed",
-              message: t(eventMessages).toAfterFrom,
-            },
-          ],
-        });
+        throw fieldProblem("to", t(eventMessages).toAfterFrom);
+      }
+      // OSO-2357: the place, its distance, the sort and `placed=false`.
+      if ((query.lat === undefined) !== (query.lng === undefined)) {
+        throw fieldProblem(query.lat === undefined ? "lat" : "lng", t(groupMessages).latLngTogether);
+      }
+      const coords = query.lat !== undefined && query.lng !== undefined ? { lat: query.lat, lng: query.lng } : null;
+      if (coords && query.near) throw fieldProblem("near", t(eventMessages).placeTwice);
+      const placeAsked = coords != null || query.near === "profile";
+      if (query.placed === "false" && placeAsked) {
+        throw fieldProblem("placed", t(eventMessages).unplacedWithPlace);
+      }
+      if (query.sort === "nearest" && !placeAsked) {
+        throw fieldProblem("sort", t(eventMessages).nearestNeedsPlace);
       }
 
       /**
@@ -255,6 +299,23 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
       }
 
       /**
+       * OSO-2357: the place is resolved BEFORE the fingerprint, so a cursor
+       * names the origin it was measured from: a profile area changed
+       * mid-scroll is a `cursorMismatch`, never a page measured from elsewhere.
+       */
+      const origin = coords
+        ? { point: roundPoint(coords)!, label: labelAt(coords), approximate: false }
+        : query.near === "profile"
+          ? await request.data(profileOrigin)
+          : null;
+      const withinKm = query.within ?? DEFAULT_WITHIN_KM;
+      // `near=profile` with no usable area is a list with no place: no 422 on
+      // `nearest`, which the client could not have known to leave out.
+      const sort = origin && query.sort === "nearest" ? "nearest" : "soonest";
+      const mine = query.whose === "mine";
+      const unplacedOnly = query.placed === "false";
+
+      /**
        * §1.3: the fingerprint covers the sort AND EVERY FILTER. The DIRECTION
        * is in it too — a cursor minted under `past=true` fed into a forward
        * query would name a `starts_at` the predicate walks the other way from,
@@ -267,22 +328,35 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
         query.to?.toISOString() ?? "",
         String(past),
         query.attending ?? "",
+        query.whose ?? "",
+        origin ? `${origin.point.lat},${origin.point.lng},${withinKm}` : "",
+        sort,
+        query.placed ?? "",
       );
       const after = query.cursor
         ? decodeCursor(query.cursor, fingerprint)
         : null;
 
       const result = await request.data(async (ctx) => {
-        const page = await eventsRepo.listEventsPage(ctx, {
+        const filters = {
           ...(query.from ? { from: query.from } : {}),
           ...(query.to ? { to: query.to } : {}),
           past,
           ...(groupId == null ? {} : { groupId }),
           ...(query.attending === "me" ? { attendingOnly: true } : {}),
+          ...(mine ? { mine } : {}),
+        };
+        const page = await eventsRepo.listEventsPage(ctx, {
+          ...filters,
+          ...(origin ? { place: { origin: origin.point, withinKm } } : {}),
+          ...(unplacedOnly ? { unplacedOnly } : {}),
+          sort,
           limit,
           after: after ? { key: after.key, id: after.id } : null,
         });
-        return { page, events: await assembleEvents(ctx, page.rows) };
+        // The note under the first page only: a later page has it already.
+        const unplaced = origin && !after ? await eventsRepo.countUnplacedEvents(ctx, filters) : null;
+        return { page, unplaced, events: await assembleEvents(ctx, page.rows) };
       });
 
       return okPage(
@@ -295,6 +369,15 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
             ? { unpinned: true, key: result.page.last.key, id: result.page.last.id }
             : null,
         }),
+        {
+          ...(placeAsked ? { origin } : {}),
+          ...(result.unplaced == null
+            ? {}
+            : {
+                unplacedCount: Math.min(result.unplaced, eventsRepo.UNPLACED_COUNT_CAP),
+                unplacedMore: result.unplaced > eventsRepo.UNPLACED_COUNT_CAP,
+              }),
+        },
       );
     },
   });
@@ -1934,6 +2017,20 @@ async function resolveCover(
     : groupIds.some((groupId) => scopeAdmits(upload, { scope: "cover", target: groupId }));
   if (!admitted) return refuse();
   return upload.id;
+}
+
+/**
+ * OSO-2357 `near=profile`: the centre of the caller's profile area, when it is
+ * narrow enough to search around (a postnummer or a kommune; a region or the
+ * whole country is treated as no area). Null signed out and without one.
+ */
+async function profileOrigin(
+  ctx: DataContext,
+): Promise<{ point: Point; label: string | null; approximate: true } | null> {
+  const token = await groupsRepo.findViewerBaseLocation(ctx);
+  const centre = token && areaIsNarrow(token) ? areaCentre(token) : null;
+  if (!token || !centre) return null;
+  return { point: centre, label: areaLabel(token), approximate: true };
 }
 
 /** A 422 naming one field. */

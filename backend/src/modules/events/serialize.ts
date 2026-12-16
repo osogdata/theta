@@ -117,6 +117,14 @@ export function serializeViewerRequest(
   };
 }
 
+/** OSO-2357 (decision 4): the event's own pin, else the host group's the row carries. */
+function mapPoint(row: EventRow<"discussionPage">): Event["mapPoint"] {
+  if (row.locationLat != null && row.locationLng != null) {
+    return { lat: row.locationLat, lng: row.locationLng, source: "event" };
+  }
+  return row.groupPin ? { ...row.groupPin, source: "group" } : null;
+}
+
 export function serializeEvent(
   row: EventRow<"discussionPage">,
   extras: EventExtras,
@@ -141,6 +149,8 @@ export function serializeEvent(
     locationUrl: row.locationUrl,
     point: row.locationLat != null && row.locationLng != null ? { lat: row.locationLat, lng: row.locationLng } : null,
     address: row.locationAddress,
+    mapPoint: mapPoint(row),
+    distanceKm: row.distanceKm ?? null,
     startsAt: row.startsAt.toISOString(),
     endsAt: row.endsAt ? row.endsAt.toISOString() : null,
     isPrivate: row.isPrivate,
