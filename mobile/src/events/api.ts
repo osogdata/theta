@@ -16,16 +16,12 @@ export type AttendanceRequestStatus = AttendanceRequest["status"];
 export type SeriesScope = "one" | "following";
 
 /**
- * A page of the Begivenheder list's `meta` with a place given: the point the
- * distances are measured from (`null`: no usable profile area, so no place),
- * and the events matching the rest with no place, counted to 100
- * (`unplacedMore`: more than that).
+ * A page of the Begivenheder list's `meta` with a place given (OSO-2357): the
+ * point the distances are measured from (`null`: no usable profile area, so
+ * no place), and on the first page the events matching the rest with no
+ * place, counted to 100 (`unplacedMore`: more than that).
  */
-export type EventsMeta = {
-  origin?: { point: { lat: number; lng: number }; label: string | null; approximate: boolean } | null;
-  unplacedCount?: number;
-  unplacedMore?: boolean;
-};
+export type EventsMeta = Pick<S["ResponseMeta"], "origin" | "unplacedCount" | "unplacedMore">;
 
 /** An event as the event page draws it; `descriptionBlocks` (OSO-838) is rendered like a post body. */
 export type EventDoc = ThetaEvent;
