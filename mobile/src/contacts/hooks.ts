@@ -10,8 +10,6 @@ import { useToast } from "../ui/Toast";
 
 /** `GET /me/contacts`: the Kontakter screen's lists. */
 export const contactsKey = ["contacts", "list"] as const;
-/** `POST /me/contact-link`: the link Kontakter shows. */
-export const contactLinkKey = ["contacts", "link"] as const;
 
 export function useMyContacts() {
   const api = useApi();

@@ -117,7 +117,7 @@ const all: Notification[] = [
   row({ type: "membership_approved", text: "Du er blevet godkendt i Cykelværkstedet", href: "/grupper/cykelvaerkstedet", min: 60 * 40, group: CYKEL }),
   row({ type: "invite_received", text: "Karen Dahl har inviteret dig til Cykelværkstedet", href: "/invitationer/fixture-token", min: 60 * 44, actor: KAREN, group: CYKEL }),
   row({ type: "invite_accepted", text: "Peter Vang har accepteret din invitation", href: "/grupper/faelleshaven", min: 60 * 48, actor: PETER, group: HAVE }),
-  row({ type: "invitee_joined", text: "Peter Vang er nu din kontakt", href: `/profil/${PETER.id}`, min: 60 * 49, actor: PETER, params: { contact: true } }),
+  row({ type: "invitee_joined", text: "Peter Vang kom på Theta via dit link", href: `/profil/${PETER.id}`, min: 60 * 49, actor: PETER }),
   // Kontakter (OSO-2339): a request opens Kontakter, where it is answered; an acceptance the accepter's profile.
   row({ type: "contact_request", text: "Karen Dahl vil gerne være din kontakt", href: "/kontakter", min: 60 * 49 + 10, actor: KAREN, unread: true, params: { contactRequestId: 41 } }),
   row({ type: "contact_accepted", text: "Jonas Friis har accepteret din kontaktanmodning", href: `/profil/${JONAS.id}`, min: 60 * 49 + 20, actor: JONAS }),

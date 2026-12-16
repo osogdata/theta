@@ -1,13 +1,11 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import { Stack } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import webQr from "../../../next-app/lib/i18n/messages/cQr";
-import { serverMessage } from "../comments/hooks";
+import { THETA_URL } from "../config";
 import { useApi } from "../dm/hooks";
-import { ApiError } from "../dm/transport";
 import type { UserSummary } from "../dm/types";
 import { share } from "../group/share";
 import { useOnReturn, useRefresh } from "../group/ui";
@@ -15,8 +13,6 @@ import { useT } from "../i18n";
 import common from "../i18n/messages/common";
 import m from "../i18n/messages/contacts";
 import verifiedName from "../i18n/messages/verifiedName";
-import verification from "../i18n/messages/verification";
-import { isReadOnly, openVerificationSheet } from "../verification/gate";
 import { useMessagePerson } from "../profile/useMessagePerson";
 import { useShell } from "../shell/Shell";
 import { useActionSheet } from "../ui/ActionSheet";
@@ -34,19 +30,19 @@ import { SearchField } from "../ui/SearchField";
 import { Text } from "../ui/Text";
 import { useTheme } from "../ui/theme";
 import { SYSTEM_SAYS_COPIED, useToast } from "../ui/Toast";
-import { contactLinkKey, useContactWrite, useMyContacts } from "./hooks";
+import { useContactWrite, useMyContacts } from "./hooks";
 
 /** From this many contacts on, the list has a search over it; fewer are read at a glance. */
 const SEARCH_FROM = 6;
 
 /**
  * KONTAKTER (OSO-2341, spec 2026-12-13-kontakter-design D11): the web's
- * `/kontakter`, native, opened from your own profile. Top to bottom: your
- * link (Del, Kopiér, QR, and a quiet "Udskift linket"), the requests waiting
- * on you (Accepter / Afvis), your contacts A-Å (a row opens the profile; its
- * ⋮ has Send besked and Fjern som kontakt), and "Sendt", your own requests,
- * each with Træk tilbage. Nothing at all yet: one line on what contacts are,
- * over the link.
+ * `/kontakter`, native, opened from your own profile. Top to bottom: Del din
+ * profil (Del, Kopiér, QR, R3), the requests waiting on you (Accepter /
+ * Afvis), your contacts A-Å (a row opens the profile; its ⋮ has Send besked
+ * and Fjern som kontakt), and "Sendt", your own requests, each with Træk
+ * tilbage. A contact is only ever made by a request accepted (R1). Nothing at
+ * all yet: one line on what contacts are, over Del din profil.
  *
  * Only the reader ever sees any of it: every list is `GET /me/contacts`, the
  * reader's own relations.
@@ -87,7 +83,7 @@ export function ContactsScreen() {
     <ListScreen dockSpace={dockSpace} refreshControl={refreshControl}>
       <Stack.Screen options={{ title: tm.title }} />
       {empty && <Empty icon="people-outline" title={tm.emptyTitle} text={tm.emptyText} />}
-      <LinkSection />
+      <ProfileSection />
 
       {!data ? (
         query.isError ? (
@@ -209,100 +205,42 @@ function PersonLine({ user, text, onOpen, children }: { user: UserSummary; text?
 }
 
 /**
- * DIT LINK (D3): the newest of your personal links, made if you have none —
- * whoever opens it becomes your contact. Del (the share sheet), Kopiér, the
- * QR code in its sheet, and "Udskift linket" quiet under them, behind a
- * confirm: the old one stops for everybody who has it.
+ * DEL DIN PROFIL (R3, spec revision 2026-12-16): the link to your own profile,
+ * where whoever opens it can press Tilføj som kontakt. Del (the share sheet),
+ * Kopiér, and the QR code in its sheet. Nothing is made or written: a
+ * read-only account (OSO-1577) shares its profile like anybody.
  */
-function LinkSection() {
+function ProfileSection() {
   const t = useTheme();
   const tm = useT(m);
-  const tc = useT(common);
   const tq = useT(webQr);
-  const tv = useT(verification);
-  const api = useApi();
-  const qc = useQueryClient();
   const toast = useToast();
-  const { confirm } = useConfirm();
   const { me } = useShell();
-  // Making the link is a write: a read-only account (OSO-1577) is not asked to make one by looking,
-  // which would bring the verification sheet up unasked; it gets the way to verify instead.
-  const readOnly = isReadOnly(me?.verification);
-  const link = useQuery({
-    queryKey: contactLinkKey,
-    queryFn: async () => (await api.contactLink()).data,
-    enabled: !readOnly,
-    // A refusal (a 403 that may not invite) says the same again: only a transport failure is retried.
-    retry: (n, e) => !(e instanceof ApiError && e.status >= 400 && e.status < 500) && n < 2,
-  });
   const [qr, setQr] = useState(false);
-  const [replacing, setReplacing] = useState(false);
-  const url = link.data?.url ?? null;
-
-  const replace = async () => {
-    setReplacing(true);
-    try {
-      qc.setQueryData(contactLinkKey, (await api.replaceContactLink()).data);
-      toast(tm.replaced);
-    } catch (e) {
-      toast(serverMessage(e, tm.replaceFailed));
-    }
-    setReplacing(false);
-  };
+  if (!me) return null;
+  const url = `${THETA_URL}/profil/${me.id}`;
   const copy = () =>
-    void Clipboard.setStringAsync(url!).then(
+    void Clipboard.setStringAsync(url).then(
       () => SYSTEM_SAYS_COPIED || toast(tm.copied),
       () => toast(tm.copyFailed),
     );
-
-  if (readOnly) {
-    return (
-      <Section title={tm.linkTitle} footer={tm.linkHelp}>
-        <ButtonRow icon="shield-checkmark-outline" label={tv.verifyWithMitid} onPress={() => openVerificationSheet()} />
-      </Section>
-    );
-  }
-  if (!url) {
-    // A refusal is the server's answer, and asking again would not change it: no "Prøv igen" for a 4xx.
-    const refused = link.error instanceof ApiError && link.error.status >= 400 && link.error.status < 500;
-    return (
-      <Section title={tm.linkTitle} footer={link.isError ? serverMessage(link.error, tm.linkFailed) : tm.linkHelp}>
-        {link.isError ? (refused ? null : <ButtonRow label={tc.tryAgain} busy={link.isFetching} onPress={() => void link.refetch()} />) : <Loader fill={false} />}
-      </Section>
-    );
-  }
   return (
     <>
-      <Section title={tm.linkTitle} footer={tm.linkHelp}>
+      <Section title={tm.profileTitle} footer={tm.profileHelp}>
         <Text selectable style={[styles.url, { color: t.text }]}>
           {url}
         </Text>
-        <ButtonRow icon="share-outline" label={tm.share} accessibilityHint={tm.shareHint} onPress={() => void share(url, tm.shareTitle)} />
+        <ButtonRow icon="share-outline" label={tm.share} accessibilityHint={tm.shareHint} onPress={() => void share(url)} />
         <ButtonRow icon="copy-outline" label={tm.copy} accessibilityHint={tm.copyHint} onPress={copy} />
         <ButtonRow icon="qr-code-outline" label={tq.open} onPress={() => setQr(true)} />
       </Section>
-      {/* Seldom needed, so a quiet line out of the way. */}
-      <Pressable
-        onPress={() => confirm(tm.replaceTitle, tm.replaceBody, tm.replace, () => void replace())}
-        disabled={replacing}
-        accessibilityRole="button"
-        // Always named: Android keeps a stale "busy" description once the state clears.
-        accessibilityLabel={tm.replace}
-        accessibilityState={{ disabled: replacing, busy: replacing }}
-        style={({ pressed }) => [styles.replace, (pressed || replacing) && { opacity: 0.5 }]}
-      >
-        <Text style={[styles.replaceText, { color: t.muted }]}>{tm.replace}</Text>
-      </Pressable>
-      <QrSheet url={qr ? url : null} onClose={() => setQr(false)} />
+      <QrSheet url={qr ? url : null} name={me.name} title={tm.qrTitle} help={tm.qrHelp} onClose={() => setQr(false)} />
     </>
   );
 }
 
 const styles = StyleSheet.create({
   url: { paddingHorizontal: 16, paddingVertical: 12, fontSize: 14 },
-  // A finger's 48 tall in its own box (no hitSlop to fall outside it), in the place the 32 one had.
-  replace: { alignSelf: "center", minHeight: 48, justifyContent: "center", marginTop: -20, marginBottom: 12 },
-  replaceText: { fontSize: 13, textDecorationLine: "underline" },
   search: { marginHorizontal: EDGE, marginBottom: 8 },
   person: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingHorizontal: 16, paddingVertical: 8 },
   words: { flex: 1, flexDirection: "row", alignItems: "center", gap: 4 },
