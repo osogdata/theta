@@ -180,16 +180,15 @@ function SavedCommentRow({ comment: c, selfId }: { comment: SavedComment; selfId
   const name = c.byAnonymousPostAuthor ? `${label.name}, ${ta.postAuthor}` : label.name;
   const text = commentText(c).trim();
   const excerpt = c.post.excerpt?.replace(/\s+/g, " ").trim();
-  // The web's words for the same two lines (its search rows', cSearch).
+  // The web's words for which post (its search rows', cSearch); the group under it by name alone.
   const on = excerpt ? ts.commentOn(excerpt) : tm.commentOnAPost;
-  const where = ts.commentInGroup(c.group.name);
   const more = menu.open(c);
   return (
     <View style={[styles.card, { backgroundColor: t.card, borderColor: t.cardBorder }]}>
       <Pressable
         onPress={() => openPath(c.permalink)}
         accessibilityRole="button"
-        accessibilityLabel={[tm.commentBy(name), separatorLabel(c.createdAt, locale), text, on, where].filter(Boolean).join(", ")}
+        accessibilityLabel={[tm.commentBy(name), separatorLabel(c.createdAt, locale), text, on, c.group.name].filter(Boolean).join(", ")}
         style={({ pressed }) => [styles.comment, pressed && { backgroundColor: t.surface }]}
       >
         <AuthorAvatar anon={label.anon} user={c.author} size={32} t={t} app={label.app} />
@@ -213,7 +212,7 @@ function SavedCommentRow({ comment: c, selfId }: { comment: SavedComment; selfId
           <View style={styles.context}>
             <Ionicons name="people-outline" size={14} color={t.muted} style={styles.contextIcon} />
             <Text numberOfLines={1} style={[styles.contextText, { color: t.muted }]}>
-              {where}
+              {c.group.name}
             </Text>
           </View>
         </View>
