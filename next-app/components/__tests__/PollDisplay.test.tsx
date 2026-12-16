@@ -27,6 +27,7 @@ function profileFor(id: number): UserProfile {
     createdAt: "2024-03-01T00:00:00.000Z",
     mitIdVerifiedAt: null,
     thetaVerifiedAt: null,
+    verifiedName: null,
     postCount: 1,
     commentCount: 2,
     groups: [],

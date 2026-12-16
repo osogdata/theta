@@ -165,6 +165,8 @@ export const groupReports = pgTable(
     handledById: fk().references(() => users.id, { onDelete: "set null" }),
     handledAt: ts(),
     note: text(),
+    /** Sent to the reporter with a dismissal (drizzle/0219); the note never is. */
+    reply: text(),
     ...timestamps,
   },
   (t) => [
@@ -240,6 +242,8 @@ export const contentReports = pgTable(
     handledById: fk().references(() => users.id, { onDelete: "set null" }),
     handledAt: ts(),
     note: text(),
+    /** Sent to the reporter with a dismissal (drizzle/0219); the note never is. */
+    reply: text(),
     /**
      * A COPY OF WHAT WAS REPORTED (OSO-1595, drizzle/0182), taken when the
      * report is filed, as a flag's. It outlives the author's edit, delete and

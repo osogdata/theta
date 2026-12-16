@@ -20,6 +20,7 @@ vi.mock("@/components/PlaceField", () => ({ PlaceField: ({ error }: { error?: st
 vi.mock("@/components/RichTextInput", () => ({ RichTextInput: () => null }));
 vi.mock("@/components/GroupRulesEditor", () => ({ GroupRulesEditor: () => null }));
 vi.mock("@/components/GroupAdminFrame", () => ({ AdminPageTitle: () => null }));
+vi.mock("@/components/TwoStepNudgeCard", () => ({ TwoStepNudgeCard: () => null }));
 vi.mock("../AudienceSetting", () => ({ AudienceSetting: () => <div data-testid="who" /> }));
 vi.mock("../MoveSection", () => ({ MoveSection: () => null }));
 

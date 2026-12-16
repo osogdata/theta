@@ -361,6 +361,16 @@ export async function rejoinConversation(id: number): Promise<Conversation> {
   );
 }
 
+/**
+ * Join a group's own chat from its preview (group chat opt-in): seated,
+ * accepted and caught up, silently. Answers the seated conversation.
+ */
+export async function joinGroupChat(id: number): Promise<Conversation> {
+  return dataOf<Conversation>(
+    await thetaApi.http.POST("/conversations/{id}/join", { params: { path: { id } } }),
+  );
+}
+
 /** Accept. Idempotent; answers the conversation with `can` recomputed. */
 export async function acceptRequest(id: number): Promise<Conversation> {
   return dataOf<Conversation>(

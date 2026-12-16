@@ -221,11 +221,57 @@ describe("Afvis", () => {
   });
 });
 
+describe("a reply to the reporters", () => {
+  it("goes to each of them with a dismissal, in place of the advice, and the note does not", async () => {
+    const { postId, reportId } = await reported();
+    expect((await req("POST", `/posts/${postId}/reports`, reporterB, { category: "threats" })).statusCode).toBe(201);
+    const res = await req("POST", `/admin/content-reports/${reportId}/dismiss`, staff, {
+      note: "Kun internt",
+      reply: "Det er en vits, ikke en trussel.",
+    });
+    expect(res.statusCode).toBe(200);
+    expect(dataOf(res)).toMatchObject({ note: "Kun internt", reply: "Det er en vits, ikke en trussel." });
+    for (const who of [reporterA, reporterB]) {
+      const bell = await req("GET", "/notifications", who);
+      const texts = dataOf(bell).map((n: { text: string }) => n.text);
+      expect(texts).toContain(
+        `Theta har set på din anmeldelse af et opslag i ${group.name} og fjerner det ikke. Svar fra Theta: Det er en vits, ikke en trussel.`,
+      );
+      expect(bell.body).not.toContain("Kun internt");
+    }
+  });
+
+  it("is refused with a removal, and over 300 characters", async () => {
+    const { reportId } = await reported();
+    const hide = await req("POST", `/admin/content-reports/${reportId}/hide`, staff, { reply: "Tak" });
+    expect([400, 422]).toContain(hide.statusCode);
+    const long = await req("POST", `/admin/content-reports/${reportId}/dismiss`, staff, { reply: "a".repeat(301) });
+    expect(long.statusCode).toBe(422);
+  });
+});
+
 describe("who may", () => {
   it("is the staff's alone", async () => {
     const { reportId } = await reported();
     for (const who of [groupAdmin, author, reporterA]) {
       expect((await req("POST", `/admin/content-reports/${reportId}/hide`, who, {})).statusCode).toBe(403);
     }
+  });
+
+  it("includes a site moderator with no seat in the group, for every verdict (drizzle/0218)", async () => {
+    const siteModerator = await createUser({ name: "Site Moderator" });
+    await admin`UPDATE users SET moderator = true WHERE id = ${siteModerator.id}`;
+    cookies[siteModerator.id] = await signIn(siteModerator.id);
+    const act = async (id: number, action: string) =>
+      (await req("POST", `/admin/content-reports/${id}/${action}`, siteModerator, {})).statusCode;
+
+    const first = await reported();
+    const list = await req("GET", "/admin/content-reports", siteModerator);
+    expect(dataOf(list).some((i: { postId: number; contentState: string }) => i.postId === first.postId && i.contentState === "visible")).toBe(true);
+    expect(await act(first.reportId, "hide")).toBe(200);
+    expect((await notificationsOf(groupAdmin, "group_content_removed_by_theta")).length).toBeGreaterThan(0);
+    expect(await act(first.reportId, "unhide")).toBe(200);
+    expect(await act((await reported()).reportId, "delete")).toBe(200);
+    expect(await act((await reported()).reportId, "dismiss")).toBe(200);
   });
 });

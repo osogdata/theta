@@ -184,9 +184,8 @@ describe("an email invitation", () => {
     renderPage();
 
     expect(await screen.findByText("Gruppen kræver du er verificeret")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Bekræft, at du er dig, med MitID" }).getAttribute("href")).toBe(
-      "/verificer?return=%2Finvitationer%2Ftok",
-    );
+    // MitID's way in opens the choice ("med navn" or "uden navn"), the verification sheet.
+    expect(screen.getByRole("button", { name: "Bekræft, at du er dig, med MitID" })).toBeTruthy();
     // Accepting still works: the join is kept until they are verified.
     expect((screen.getByRole("button", { name: "Accepter invitation" }) as HTMLButtonElement).disabled).toBe(false);
   });

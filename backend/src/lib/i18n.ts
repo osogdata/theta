@@ -40,6 +40,20 @@ export function isLocale(value: unknown): value is Locale {
  */
 export const INTL_TAG: Record<Locale, string> = { da: "da-DK", en: "en-GB", kl: "da-DK" };
 
+/** A moment, in the current locale, as Denmark's clock has it: "8. januar 2027 kl. 14.00". */
+export function formatWhen(at: Date): string {
+  // The time too: a wait ends at a moment, and "from 8 January" read at 09:00
+  // on the 8th, by someone refused until 14:00, would be wrong.
+  return new Intl.DateTimeFormat(INTL_TAG[currentLocale()], {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Europe/Copenhagen",
+  }).format(at);
+}
+
 /**
  * A Greenlandic case ending on a name, hyphenated, with the vowel class
  * decided once (a copy of the web's `klCase`; y, æ, ø, å count as vowels):

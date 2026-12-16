@@ -150,7 +150,7 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
   const auth = useAuthMaybe();
   const me = auth?.state.status === "signedIn" ? auth.state.me : null;
   const self: UserSummary | null =
-    me && !group && !within ? { id: me.id as UserSummary["id"], name: me.name, avatar: me.avatar as UserSummary["avatar"], isBot: false } : null;
+    me && !group && !within ? { id: me.id as UserSummary["id"], name: me.name, avatar: me.avatar as UserSummary["avatar"], isBot: false, nameVerified: !!me.verifiedName } : null;
   const { debounced, results, isFetching, failed } = useRecipientSearch(query, among, !!self);
   const tp = useT(peopleSearch);
   const members = useGroupRecipients(among)?.items;
@@ -192,7 +192,7 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
   // Preselected from the web's "Send besked".
   useEffect(() => {
     if (!toUserId) return;
-    api.user(toUserId).then((r) => setPicked((p) => (p.some((u) => u.id === r.data.id) ? p : [...p, r.data]))).catch(() => {});
+    api.user(toUserId).then((r) => setPicked((p) => (p.some((u) => u.id === r.data.id) ? p : [...p, { ...r.data, nameVerified: !!r.data.verifiedName }]))).catch(() => {});
   }, [toUserId, api]);
 
   // Preselected from "Opret ny gruppechat i stedet": all at once, in their order,
@@ -203,7 +203,7 @@ export function NewConversationScreen({ toUserId, toUserIds, group, within, post
     let live = true;
     // No more than one conversation holds — `pick`'s own cap — however long the link.
     const ids = toUserIdsKey.split(",").slice(0, MAX_OTHERS);
-    Promise.all(ids.map((uid) => api.user(Number(uid)).then((r) => r.data, () => null))).then((users) => {
+    Promise.all(ids.map((uid) => api.user(Number(uid)).then((r) => ({ ...r.data, nameVerified: !!r.data.verifiedName }), () => null))).then((users) => {
       if (!live) return;
       const found = users.filter((u): u is NonNullable<typeof u> => u != null);
       setPicked((p) => [...found, ...p.filter((x) => !found.some((u) => u.id === x.id))].slice(0, MAX_OTHERS));

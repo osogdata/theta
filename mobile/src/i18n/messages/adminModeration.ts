@@ -38,6 +38,9 @@ export default defineMessages({
     nothingPending: "Ingen indhold afventer gennemgang",
     noResults: "Ingen resultater",
     noteOptional: "Skriv en note til afgørelsen",
+    noteToAuthor: "Forfatteren får noten.",
+    noteModeratorsOnly: "Kun gruppens administratorer og moderatorer kan se noten.",
+    noteInternal: "Intern note: kun dem, der behandler anmeldelserne her, kan se den.",
     actionFailed: "Handlingen kunne ikke gennemføres. Prøv igen.",
     alreadyHandled: "Anmeldelsen er allerede behandlet af en anden moderator.",
     /** Follows the reporter on the card's meta line, hence the leading " · ". */
@@ -134,6 +137,9 @@ export default defineMessages({
     nothingPending: "Nothing is waiting for review",
     noResults: "No results",
     noteOptional: "Write a note for the decision",
+    noteToAuthor: "The author gets the note.",
+    noteModeratorsOnly: "Only the group's admins and moderators can see the note.",
+    noteInternal: "Internal note: only those who handle the reports here can see it.",
     actionFailed: "Couldn't complete the action. Please try again.",
     alreadyHandled: "Another moderator has already handled this report.",
     ruleRef: (position, title) => ` · rule ${position}: ${title}`,
@@ -225,6 +231,9 @@ export default defineMessages({
     nothingPending: "Misissugassaqanngilaq",
     noResults: "Nassaartoqanngilaq",
     noteOptional: "Allagaq (piumagaanni)",
+    noteToAuthor: "Allattup allagaq tigussavaa.",
+    noteModeratorsOnly: "Allagaq eqimattap aqutsisuinit nakkutilliisuinillu kisimi takuneqarsinnaavoq.",
+    noteInternal: "Allagaq maani nalunaarutiginninnernik suliaqartuinnarnit takuneqarsinnaavoq.",
     actionFailed: "Iliuuseq naammassineqarsinnaanngilaq. Misileeqqigit.",
     alreadyHandled: "Nalunaarutiginninneq nakkutilliisumit allamit suliarineqareerpoq.",
     ruleRef: (position, title) => ` · malittarisassaq ${position}: ${title}`,
@@ -276,7 +285,7 @@ export default defineMessages({
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
     "actOn", "authorActions", "dismissReportOf", "flaggedHeading", "hiddenBy", "hiddenByUnknown",
-    "hiddenLoadFailed", "markHandledOf", "modeHelp", "noHidden", "noteOptional", "removedGone",
+    "hiddenLoadFailed", "markHandledOf", "modeHelp", "noHidden", "noteInternal", "noteModeratorsOnly", "noteOptional", "noteToAuthor", "removedGone",
     "showAgainOn", "showFlagged", "showReports",
   ],
 });

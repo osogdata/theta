@@ -1,4 +1,5 @@
 import { apiFetch, uploadFile } from "../auth/http";
+import { isStepUpRequired, isTwoStepRequired } from "../auth/twoStep";
 import { copyFromLibrary, isLibraryAsset, toSdrIfHdr } from "../../modules/theta-video";
 import { deleteQuietly, fileSize, sha1OfFile, tusUpload, type TusTicket } from "./video";
 
@@ -72,25 +73,37 @@ export function withQuery(path: string, query?: ApiRequest["query"]): string {
 }
 
 /**
+ * What the transport tells the app about two-step (OSO-2226): `required`, the
+ * session is pending (the owner turned two-step on elsewhere): the two-step
+ * card, not the login. `stepUp`, the act needs a fresh second factor: true once
+ * the sheet has passed one, and the request goes once more.
+ */
+export type TwoStepHooks = { required: () => void; stepUp: () => Promise<boolean> };
+
+/**
  * The real transport. `getToken` reads the current session; `onUnauthorized`
  * is told about a 401 so the app can return to the login screen.
  */
-export function createNativeTransport(getToken: () => string | null, onUnauthorized: () => void): Transport {
+export function createNativeTransport(getToken: () => string | null, onUnauthorized: () => void, twoStep?: TwoStepHooks): Transport {
   const check = (r: ApiResponse) => {
     if (r.status === 401) onUnauthorized();
+    else if (twoStep && isTwoStepRequired(r.status, r.body)) twoStep.required();
     return r;
   };
   return {
     async request({ method, path, query, body, idempotencyKey, signal }) {
-      return check(
-        await apiFetch(withQuery(path, query), {
+      const send = () =>
+        apiFetch(withQuery(path, query), {
           method,
           body,
           signal,
           token: getToken(),
           headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
-        }),
-      );
+        });
+      let res = await send();
+      // Refused before it acted, so the same request (and key) goes once more after the step-up.
+      if (twoStep && isStepUpRequired(res.status, res.body) && (await twoStep.stepUp())) res = await send();
+      return check(res);
     },
     async upload(file, scope, onProgress, signal, fields) {
       const post = async (f: LocalFile, progress?: OnProgress) =>

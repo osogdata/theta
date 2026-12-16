@@ -29,7 +29,8 @@ import { ANONYMOUS_DISPLAY_NAME } from "../../lib/anonymous.ts";
  *    through the thread rule, so the reports on those comments close with it.
  *    A comment is only itself.
  *  · EVERY PENDING REPORT IT COVERS CLOSES, and each reporter hears the outcome
- *    (never the note).
+ *    (never the note). A dismissal's note is told to nobody: it stays in the
+ *    queue. Its `reply` is the words meant for the reporters, and goes to each.
  *  · THE AUTHOR IS TOLD FIRST, before the removal, so the excerpt is the text
  *    acted on: a bell row (the decision page reads it) and an email of its
  *    own, sent at once whatever their settings say. Never who reported.
@@ -37,7 +38,7 @@ import { ANONYMOUS_DISPLAY_NAME } from "../../lib/anonymous.ts";
  *    group: the author's name, the category and the note, never the content.
  *
  * Every write past RLS goes through a SECURITY DEFINER function that checks
- * `app_is_platform_admin()`; the routes check `requireSiteAdmin` first.
+ * `app_is_staff()` (drizzle/0218); the routes are `STAFF`.
  */
 
 export type StaffVerdict = "hidden" | "deleted";
@@ -140,14 +141,14 @@ export async function removeReportedContent(
 /** Leave the content as it is and close the reports of it. */
 export async function dismissReport(
   ctx: DataContext,
-  input: { reportId: number; note: string | null },
+  input: { reportId: number; note: string | null; reply: string | null },
 ): Promise<void> {
   const report = await reportOr404(ctx, input.reportId);
   if (report.status !== "pending") throw new Problem("conflict", { message: "Anmeldelsen er allerede lukket." });
   const closed = await contentReportsRepo.closePendingReports(
     ctx,
     { postId: report.postId },
-    { status: "dismissed", outcome: null, note: input.note },
+    { status: "dismissed", outcome: null, note: input.note, reply: input.reply },
   );
   await tellReporters(ctx, closed, false);
 }
@@ -170,6 +171,7 @@ async function tellReporters(ctx: DataContext, closed: ContentReportRow[], remov
       groupName: row.groupName || null,
       isComment: row.kind === "comment",
       removed,
+      reply: row.reply,
     });
   }
 }

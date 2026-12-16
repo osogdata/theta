@@ -148,12 +148,34 @@ export default defineMessages({
     emailChangeFine:
       "Har du ikke bedt om det, kan du roligt ignorere denne e-mail. Intet ændres uden koden.",
 
-    mitidMovedSubject: "Din MitID-verificering på Theta er flyttet",
-    mitidMovedHeading: "Din verificering er flyttet",
-    mitidMovedBody:
-      "MitID-verificeringen på denne Theta-konto er flyttet til en anden konto. Det er sket med det " +
-      "samme MitID, som kontoen blev verificeret med. Denne konto er derfor ikke længere verificeret.",
-    mitidMovedNotYou: "Var det ikke dig, der flyttede verificeringen, så skriv til support@theta.dk.",
+    // Totrinsbekræftelse (OSO-2223, D9): one mail per change, sent at once.
+    twoStepEnabledSubject: "Totrinsbekræftelse er slået til på din Theta-konto",
+    twoStepEnabledBody:
+      "Fra nu af beder Theta om et ekstra trin, når du logger ind. Gem dine reservekoder et sikkert sted.",
+    twoStepDisabledSubject: "Totrinsbekræftelse er slået fra på din Theta-konto",
+    twoStepDisabledBody: "Theta beder ikke længere om et ekstra trin, når du logger ind.",
+    twoStepFactorAddedSubject: "Ny måde at bekræfte, at det er dig, på Theta",
+    twoStepFactorAddedBody: (name) => `${name} kan nu bruges til totrinsbekræftelse på din Theta-konto.`,
+    twoStepFactorRemovedSubject: "En måde at bekræfte, at det er dig, er fjernet på Theta",
+    twoStepFactorRemovedBody: (name) =>
+      `${name} kan ikke længere bruges til totrinsbekræftelse på din Theta-konto.`,
+    twoStepRecoveryCodeUsedSubject: "En reservekode er brugt på din Theta-konto",
+    twoStepRecoveryCodeUsedBody: (left) =>
+      `Der er lige brugt en af dine reservekoder på din Theta-konto. Du har ${left} tilbage.`,
+    twoStepNotYou: "Var det ikke dig, så skriv til support@theta.dk.",
+    twoStepResetMitidSubject: "Totrinsbekræftelse er nulstillet med MitID på din Theta-konto",
+    twoStepResetMitidBody:
+      "Din godkendelsesapp og dine reservekoder er fjernet, og du er logget ud alle andre steder. " +
+      "Du kan slå totrinsbekræftelse til igen under Indstillinger.",
+    twoStepResetAdminSubject: "Theta har nulstillet totrinsbekræftelse på din Theta-konto",
+    twoStepResetAdminBody:
+      "Din godkendelsesapp og dine reservekoder er fjernet, og du er logget ud alle steder. " +
+      "Log ind igen, og slå totrinsbekræftelse til igen under Indstillinger.",
+    twoStepStaffResetSubject: (name: string) => `Totrinsbekræftelse er nulstillet for ${name}`,
+    twoStepStaffResetBody: (name: string, byAdmin: boolean) =>
+      `${name} er personale på Theta. Totrinsbekræftelse på kontoen er lige nulstillet ${byAdmin ? "af en administrator" : "med MitID"}. ` +
+      "Kontoen kan ikke bruge personaleværktøjerne, før den er slået til igen.",
+    twoStepStaffResetFine: "Ser det forkert ud, så se kontoens sikkerhedslog under Administration.",
     contentRemovedSubject: (isComment: boolean): string =>
       isComment ? "Theta har fjernet din kommentar" : "Theta har fjernet dit opslag",
     contentRemovedHeading: (isComment: boolean, removal: string) =>
@@ -175,6 +197,17 @@ export default defineMessages({
       "Din Theta-konto bruger ikke længere denne e-mailadresse. Mails fra Theta går nu " +
       "til den nye adresse.",
     emailChangedNotYou: "Var det ikke dig, der skiftede adressen, så skriv til support@theta.dk.",
+
+    /** A name change's mail, with its "Fortryd" link (drizzle/0200). Names arrive rendered. */
+    nameChangedSubject: "Dit navn på Theta er ændret",
+    nameChangedHeading: "Dit navn er ændret",
+    nameChangedBody: (from: string, to: string) => `Dit navn på Theta er ændret fra ${from} til ${to}.`,
+    nameChangedVerifiedOffBody: (to: string) => `Bekræftet navn er slået fra, og dit navn er nu ${to}.`,
+    nameChangedNotYou:
+      "Var det ikke dig? Så kan du fortryde ændringen. Så får du også dit navneskift tilbage.",
+    nameChangedNotYouOff: "Var det ikke dig? Så kan du fortryde ændringen.",
+    nameChangedCta: "Fortryd ændringen",
+    nameChangedFine: "Linket virker i 30 dage, eller indtil du skifter navn igen.",
 
     staffDmReportSubject: "Ny anmeldelse af en besked til Theta",
     staffDmReportHeading: "En anmeldelse venter",
@@ -279,6 +312,19 @@ export default defineMessages({
     replyHeading: "Svar på din feedback",
     /** "Hej der": the greeting when the submitter gave no name. */
     replyNoName: "der",
+
+    // OSO-2344 (drizzle/0217): an organisation vouches for an adult.
+    vouchSubject: (organisation: string) => `${organisation} har inviteret dig til Theta`,
+    vouchHeading: "Du er inviteret til Theta",
+    vouchBody: (organisation: string, voucher: string | null) =>
+      voucher
+        ? `${voucher} fra ${organisation} har inviteret dig og bekræfter, hvem du er.`
+        : `${organisation} har inviteret dig og bekræfter, hvem du er.`,
+    vouchGroups: (groups: readonly string[]) => `Du bliver medlem af ${listIn("og")(groups)}.`,
+    vouchScope:
+      "Bekræftelsen gælder i de grupper, organisationen driver. Vil du skrive andre steder på Theta, kan du verificere dig med MitID.",
+    vouchCta: "Se invitationen",
+    vouchFine: (days: number) => `Linket virker i ${days} dage og kun én gang.`,
   },
   en: {
     htmlLang: "en",
@@ -394,12 +440,33 @@ export default defineMessages({
     emailChangeFine:
       "If you didn't ask for this, you can safely ignore this email. Nothing changes without the code.",
 
-    mitidMovedSubject: "Your MitID verification on Theta has been moved",
-    mitidMovedHeading: "Your verification has been moved",
-    mitidMovedBody:
-      "The MitID verification on this Theta account has been moved to another account. It was done with " +
-      "the same MitID the account was verified with. This account is therefore no longer verified.",
-    mitidMovedNotYou: "If you didn't move the verification, write to support@theta.dk.",
+    twoStepEnabledSubject: "Two-step verification is on for your Theta account",
+    twoStepEnabledBody:
+      "From now on Theta asks for an extra step when you sign in. Keep your recovery codes somewhere safe.",
+    twoStepDisabledSubject: "Two-step verification is off for your Theta account",
+    twoStepDisabledBody: "Theta no longer asks for an extra step when you sign in.",
+    twoStepFactorAddedSubject: "A new way to confirm it's you on Theta",
+    twoStepFactorAddedBody: (name) => `${name} can now be used for two-step verification on your Theta account.`,
+    twoStepFactorRemovedSubject: "A way to confirm it's you was removed on Theta",
+    twoStepFactorRemovedBody: (name) =>
+      `${name} can no longer be used for two-step verification on your Theta account.`,
+    twoStepRecoveryCodeUsedSubject: "A recovery code was used on your Theta account",
+    twoStepRecoveryCodeUsedBody: (left) =>
+      `One of your recovery codes was just used on your Theta account. You have ${left} left.`,
+    twoStepNotYou: "If this wasn't you, write to support@theta.dk.",
+    twoStepResetMitidSubject: "Two-step verification was reset with MitID on your Theta account",
+    twoStepResetMitidBody:
+      "Your authenticator app and your recovery codes have been removed, and you have been signed out everywhere else. " +
+      "You can turn two-step verification on again in Settings.",
+    twoStepResetAdminSubject: "Theta has reset two-step verification on your Theta account",
+    twoStepResetAdminBody:
+      "Your authenticator app and your recovery codes have been removed, and you have been signed out everywhere. " +
+      "Sign in again, and turn two-step verification on again in Settings.",
+    twoStepStaffResetSubject: (name) => `Two-step verification was reset for ${name}`,
+    twoStepStaffResetBody: (name, byAdmin) =>
+      `${name} is Theta staff. Two-step verification on the account was just reset ${byAdmin ? "by an admin" : "with MitID"}. ` +
+      "The account cannot use the staff tools until it is turned on again.",
+    twoStepStaffResetFine: "If this looks wrong, see the account's security log under Administration.",
     contentRemovedSubject: (isComment) => (isComment ? "Theta has removed your comment" : "Theta has removed your post"),
     contentRemovedHeading: (isComment, removal) =>
       `${isComment ? "Your comment" : "Your post"} has been ${removal === "deleted" ? "deleted" : "hidden"}`,
@@ -419,6 +486,16 @@ export default defineMessages({
       "Your Theta account no longer uses this email address. Email from Theta now goes " +
       "to the new address.",
     emailChangedNotYou: "If you didn't change the address, write to support@theta.dk.",
+
+    nameChangedSubject: "Your name on Theta has changed",
+    nameChangedHeading: "Your name has changed",
+    nameChangedBody: (from, to) => `Your name on Theta has been changed from ${from} to ${to}.`,
+    nameChangedVerifiedOffBody: (to) => `Confirmed name has been turned off, and your name is now ${to}.`,
+    nameChangedNotYou:
+      "Wasn't it you? Then you can undo the change. You also get your name change back.",
+    nameChangedNotYouOff: "Wasn't it you? Then you can undo the change.",
+    nameChangedCta: "Undo the change",
+    nameChangedFine: "The link works for 30 days, or until you change your name again.",
 
     staffDmReportSubject: "New message report to Theta",
     staffDmReportHeading: "A report is waiting",
@@ -520,6 +597,18 @@ export default defineMessages({
     replyOriginal: "Your original message:",
     replyHeading: "Reply to your feedback",
     replyNoName: "there",
+
+    vouchSubject: (organisation) => `${organisation} has invited you to Theta`,
+    vouchHeading: "You're invited to Theta",
+    vouchBody: (organisation, voucher) =>
+      voucher
+        ? `${voucher} from ${organisation} has invited you and confirms who you are.`
+        : `${organisation} has invited you and confirms who you are.`,
+    vouchGroups: (groups) => `You will become a member of ${listIn("and")(groups)}.`,
+    vouchScope:
+      "The confirmation counts in the groups the organisation runs. To write elsewhere on Theta, you can verify with MitID.",
+    vouchCta: "See the invitation",
+    vouchFine: (days) => `The link works for ${days} days, and only once.`,
   },
   kl: {
     htmlLang: "kl",
@@ -666,12 +755,34 @@ export default defineMessages({
     emailChangeFine:
       "Qinnuteqarsimanngikkuit e-mail una soqutiginnginnarsinnaavat. Kodi atorneqanngippat allannguuteqassanngilaq.",
 
-    mitidMovedSubject: "Theta-mi MitID-ikkut uppernarsaanerit nuunneqarpoq",
-    mitidMovedHeading: "Uppernarsaanerit nuunneqarpoq",
-    mitidMovedBody:
-      "Theta-mi kontomi uani MitID-ikkut uppernarsaaneq kontomut allamut nuunneqarpoq. MitID kontop uppernarsarneqarnerani " +
-      "atorneqartoq taannarpiaq atorlugu nuunneqarpoq. Taamaattumik konto una uppernarsagaajunnaarpoq.",
-    mitidMovedNotYou: "Uppernarsaaneq illit nuussimanngikkukku uunga allagit: support@theta.dk.",
+    // English until translated: no guessed Greenlandic (klPending shows the Danish).
+    twoStepEnabledSubject: "Two-step verification is on for your Theta account",
+    twoStepEnabledBody:
+      "From now on Theta asks for an extra step when you sign in. Keep your recovery codes somewhere safe.",
+    twoStepDisabledSubject: "Two-step verification is off for your Theta account",
+    twoStepDisabledBody: "Theta no longer asks for an extra step when you sign in.",
+    twoStepFactorAddedSubject: "A new way to confirm it's you on Theta",
+    twoStepFactorAddedBody: (name) => `${name} can now be used for two-step verification on your Theta account.`,
+    twoStepFactorRemovedSubject: "A way to confirm it's you was removed on Theta",
+    twoStepFactorRemovedBody: (name) =>
+      `${name} can no longer be used for two-step verification on your Theta account.`,
+    twoStepRecoveryCodeUsedSubject: "A recovery code was used on your Theta account",
+    twoStepRecoveryCodeUsedBody: (left) =>
+      `One of your recovery codes was just used on your Theta account. You have ${left} left.`,
+    twoStepNotYou: "If this wasn't you, write to support@theta.dk.",
+    twoStepResetMitidSubject: "Two-step verification was reset with MitID on your Theta account",
+    twoStepResetMitidBody:
+      "Your authenticator app and your recovery codes have been removed, and you have been signed out everywhere else. " +
+      "You can turn two-step verification on again in Settings.",
+    twoStepResetAdminSubject: "Theta has reset two-step verification on your Theta account",
+    twoStepResetAdminBody:
+      "Your authenticator app and your recovery codes have been removed, and you have been signed out everywhere. " +
+      "Sign in again, and turn two-step verification on again in Settings.",
+    twoStepStaffResetSubject: (name) => `Two-step verification was reset for ${name}`,
+    twoStepStaffResetBody: (name, byAdmin) =>
+      `${name} is Theta staff. Two-step verification on the account was just reset ${byAdmin ? "by an admin" : "with MitID"}. ` +
+      "The account cannot use the staff tools until it is turned on again.",
+    twoStepStaffResetFine: "If this looks wrong, see the account's security log under Administration.",
     contentRemovedSubject: (isComment) => (isComment ? "Theta-p oqaaseqaatit peerpaa" : "Theta-p allagarsiussat peerpaa"),
     contentRemovedHeading: (isComment, removal) =>
       `${isComment ? "Oqaaseqaatit" : "Allagarsiussat"} ${removal === "deleted" ? "peerneqarpoq" : "isertorneqarpoq"}`,
@@ -691,6 +802,17 @@ export default defineMessages({
       "Thetami kontoppit emaili una atorunnaarpaa. Thetamit e-mailisiat " +
       "e-mailinnut nutaamut nassiunneqassapput.",
     emailChangedNotYou: "E-mailit illit allanngortissimanngikkukku support@theta.dk-mut allagit.",
+
+    // Danish until the translator has a draft (klPending).
+    nameChangedSubject: "Dit navn på Theta er ændret",
+    nameChangedHeading: "Dit navn er ændret",
+    nameChangedBody: (from, to) => `Dit navn på Theta er ændret fra ${from} til ${to}.`,
+    nameChangedVerifiedOffBody: (to) => `Bekræftet navn er slået fra, og dit navn er nu ${to}.`,
+    nameChangedNotYou:
+      "Var det ikke dig? Så kan du fortryde ændringen. Så får du også dit navneskift tilbage.",
+    nameChangedNotYouOff: "Var det ikke dig? Så kan du fortryde ændringen.",
+    nameChangedCta: "Fortryd ændringen",
+    nameChangedFine: "Linket virker i 30 dage, eller indtil du skifter navn igen.",
 
     staffDmReportSubject: "Theta-mut oqariartuummik nalunaarutiginninneq nutaaq",
     staffDmReportHeading: "Nalunaarutiginninneq utaqqivoq",
@@ -770,6 +892,18 @@ export default defineMessages({
       `Kodi ${klNum(minutes, "-mi", "-imi")} minuttinik atuuttarpoq ataasiaannarlunilu atortagaalluni.`,
     accountCodeFine:
       "Nammineq kodimik qinnuteqarsimanngikkuit e-mail una soqutiginngiinnarsinnaavat.",
+    // English until translated: no guessed Greenlandic (klPending shows the Danish).
+    vouchSubject: (organisation) => `${organisation} has invited you to Theta`,
+    vouchHeading: "You're invited to Theta",
+    vouchBody: (organisation, voucher) =>
+      voucher
+        ? `${voucher} from ${organisation} has invited you and confirms who you are.`
+        : `${organisation} has invited you and confirms who you are.`,
+    vouchGroups: (groups) => `You will become a member of ${listIn("and")(groups)}.`,
+    vouchScope:
+      "The confirmation counts in the groups the organisation runs. To write elsewhere on Theta, you can verify with MitID.",
+    vouchCta: "See the invitation",
+    vouchFine: (days) => `The link works for ${days} days, and only once.`,
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
@@ -778,8 +912,13 @@ export default defineMessages({
     "conversationLinkExistingBody", "conversationLinkExistingCta", "conversationLinkExistingFine",
     "groupClosedBody", "groupClosedFine", "groupClosedHeading", "groupClosedNote", "groupClosedReply",
     "groupClosedSubGroups", "groupClosedSubject",
-    "conversationLinkExistingSubject", "loginBody", "loginFine", "mitidMovedBody",
-    "mitidMovedHeading", "mitidMovedNotYou", "mitidMovedSubject",
+    "conversationLinkExistingSubject", "loginBody", "loginFine",
+    "twoStepDisabledBody", "twoStepDisabledSubject", "twoStepEnabledBody", "twoStepEnabledSubject",
+    "twoStepFactorAddedBody", "twoStepFactorAddedSubject", "twoStepFactorRemovedBody",
+    "twoStepFactorRemovedSubject", "twoStepNotYou", "twoStepRecoveryCodeUsedBody",
+    "twoStepRecoveryCodeUsedSubject", "twoStepResetAdminBody", "twoStepResetAdminSubject",
+    "twoStepResetMitidBody", "twoStepResetMitidSubject", "twoStepStaffResetBody", "twoStepStaffResetFine",
+    "twoStepStaffResetSubject",
     "verificationAnnouncementPassedAdmins", "verificationAnnouncementPassedBody",
     "verificationAnnouncementPassedHeading", "verificationAnnouncementPassedSubject",
     "staffDmReportBody",
@@ -791,5 +930,8 @@ export default defineMessages({
     "signupCodeNoReply",
     "signupCodeBody",
     "signupCodeSubject", "signupCodeTrouble", "signupCodeHelp",
+    "nameChangedSubject", "nameChangedHeading", "nameChangedBody", "nameChangedVerifiedOffBody",
+    "nameChangedNotYou", "nameChangedNotYouOff", "nameChangedCta", "nameChangedFine",
+    "vouchSubject", "vouchHeading", "vouchBody", "vouchGroups", "vouchScope", "vouchCta", "vouchFine",
   ],
 });

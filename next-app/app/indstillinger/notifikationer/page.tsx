@@ -31,6 +31,8 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import m from "@/lib/i18n/messages/settingsNotifications";
 import mc from "@/lib/i18n/messages/common";
 import { SettingsPage } from "@/components/SettingsSidebar";
+import { ThetaNewsSwitches } from "@/components/thetaNews/ThetaNewsSwitches";
+import mn from "@/lib/i18n/messages/thetaNews";
 import { BUTTON_EDGE, DOT_FILL } from "@/components/ui/forcedColors";
 
 type T = (typeof m)["da"];
@@ -302,6 +304,7 @@ function GroupOverrideModal({
 
 export default function NotifikationerPage() {
   const t = useT(m);
+  const tn = useT(mn);
   const quietId = useId();
   const newsHintId = useId();
   const locale = useLocale();
@@ -735,6 +738,15 @@ export default function NotifikationerPage() {
               : ""}
           </p>
         </div>
+      </div>
+
+      {/* OSO-2326 (D12): the blog's two switches, the same stored value as at
+          the top of /om/nyheder. Push here follows this device's like the rows above. */}
+      <div className="bg-surface rounded-2xl border border-border p-6 shadow-sm">
+        <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-2">
+          {tn.title}
+        </h3>
+        <ThetaNewsSwitches />
       </div>
 
       <div className="bg-surface rounded-2xl border border-border p-6 shadow-sm">

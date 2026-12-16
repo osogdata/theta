@@ -52,7 +52,7 @@ export function PinPage({ start, group = false, token = null }: { start: Point |
       ) : (
         <PinPicker value={place.point} onChange={pickPoint} />
       )}
-      <div className="fixed inset-x-0 bottom-0 border-t border-border bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div data-bottom-bar className="fixed inset-x-0 bottom-0 border-t border-border bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {!mounted ? null : inApp ? (
           <Button type="button" className="w-full" onClick={use}>
             {t.use}

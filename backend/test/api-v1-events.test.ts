@@ -687,6 +687,30 @@ describe("GET /api/v1/events/{id}", () => {
 // #70 — POST /events
 
 describe("POST /api/v1/events", () => {
+  /** OSO-2331: rendered when written, so capped where written, as a post's body is. */
+  it("caps the description and the discussion's posts at 100,000 characters", async () => {
+    const long = "a".repeat(100_001);
+    const base = { title: "Lang", startsAt: "2031-09-01T17:00:00Z", groupIds: [publicG.id] };
+    const ev = await seedEvent({ authorId: creator.id, groupIds: [publicG.id] });
+    const field = (res: Awaited<ReturnType<typeof send>>) => res.json().error.fields[0];
+    for (const res of [
+      await send("POST", "/api/v1/events", creator, { ...base, description: long }),
+      await send("PATCH", `/api/v1/events/${ev.id}`, creator, { description: long }),
+    ]) {
+      expect(res.statusCode).toBe(422);
+      expect(field(res)).toMatchObject({
+        path: "description",
+        message: "Beskrivelsen kan højst være 100.000 tegn.",
+      });
+    }
+    const post = await send("POST", `/api/v1/events/${ev.id}/posts`, member, { bodyMarkdown: long });
+    expect(post.statusCode).toBe(422);
+    expect(field(post)).toMatchObject({ path: "bodyMarkdown", message: "Teksten kan højst være 100.000 tegn." });
+    expect(
+      (await send("PATCH", `/api/v1/events/${ev.id}`, creator, { description: "a".repeat(100_000) })).statusCode,
+    ).toBe(200);
+  });
+
   it("makes a bare host in Link til sted a web address, and refuses any other scheme", async () => {
     const base = { title: "Albumklub", startsAt: "2031-09-01T17:00:00Z", groupIds: [publicG.id] };
     // A bare host in an `href` was a path on Theta: /begivenheder/albumklubben.dk.
@@ -2425,7 +2449,7 @@ describe("POST /api/v1/events/{id}/posts", () => {
      * while `eventVisible` stayed open to members, because its membership arm
      * reads `effective_memberships`, which still carried their row. That
      * asymmetry is gone. `deleted_at` means "closed by Theta's staff" now, and
-     * drizzle/0198 drops a closed group's rows from `effective_memberships`,
+     * drizzle/0223 drops a closed group's rows from `effective_memberships`,
      * so the membership arm agrees with every other arm: the event is gone
      * with its group, for its members too, exactly as a missing one. (A real
      * close also soft-deletes the event; this sets the column alone, to show

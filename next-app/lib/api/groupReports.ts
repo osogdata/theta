@@ -41,7 +41,7 @@ export async function getStaffGroupReports(
 
 export async function resolveStaffGroupReport(
   reportId: number,
-  body: Schemas["ResolveDmReportInput"],
+  body: Schemas["ResolveGroupReportInput"],
 ): Promise<AdminGroupReport> {
   return dataOf<AdminGroupReport>(
     await thetaApi.http.PATCH("/admin/group-reports/{id}", { params: { path: { id: reportId } }, body }),

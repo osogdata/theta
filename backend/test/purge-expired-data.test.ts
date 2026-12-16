@@ -36,6 +36,7 @@ beforeEach(async () => {
   await admin`DELETE FROM dm_reports`;
   await admin`DELETE FROM content_reports`;
   await admin`DELETE FROM processed_events`;
+  await admin`DELETE FROM banned_identities`;
 });
 
 async function session(
@@ -147,6 +148,11 @@ describe("expired data purge", () => {
       eventInvitees: 0,
       botTraces: 0,
       emailBatches: 0,
+      securityEvents: 0,
+      mitidBindings: 0,
+      carriedBans: 0,
+      suspensionBans: 0,
+      twoStepChallenges: 0,
     });
     expect(await remaining("sessions")).toEqual([live]);
     expect(await remaining("email_tokens")).toEqual([]);
@@ -409,6 +415,65 @@ describe("expired data purge", () => {
     const left = await admin<{ id: number }[]>`
       SELECT id FROM notification_email_batches WHERE user_id = ${user.id}`;
     expect(left.map((r) => Number(r.id))).toEqual([recent]);
+  });
+
+  // OSO-2223 (D10): the security log is kept a year.
+  it("deletes security events older than a year, and nothing newer", async () => {
+    const user = await createUser();
+    const event = async (age: string) =>
+      Number((await admin<{ id: number }[]>`
+        INSERT INTO security_events (user_id, actor_id, kind, created_at)
+        VALUES (${user.id}, ${user.id}, 'two_step_enabled', now() - ${age}::interval)
+        RETURNING id`)[0]!.id);
+    await event("366 days");
+    await event("400 days");
+    const recent = await event("364 days");
+
+    const result = await runPurgeExpiredDataJob(new Date(), 1);
+
+    expect(result.securityEvents).toBe(2);
+    const left = await admin<{ id: number }[]>`
+      SELECT id FROM security_events WHERE user_id = ${user.id}`;
+    expect(left.map((r) => Number(r.id))).toEqual([recent]);
+  });
+
+  // drizzle/0187, 0211: a suspension's barred identities go once it has ended by
+  // time; a live one, one "until lifted" and a deletion's stay.
+  it("deletes a suspension's barred identities once it has ended, and nothing else", async () => {
+    const [ended, live, untilLifted, deleted] = [uniq("ended"), uniq("live"), uniq("lifted"), uniq("deleted")];
+    await admin`
+      INSERT INTO banned_identities (kind, hash, until, action) VALUES
+        ('mitid', ${ended}, now() - interval '1 minute', 'suspended'),
+        ('cpr', ${live}, now() + interval '6 days', 'suspended'),
+        ('mitid', ${untilLifted}, NULL, 'suspended'),
+        ('mitid', ${deleted}, NULL, 'deleted')`;
+
+    const result = await runPurgeExpiredDataJob(new Date(), 1);
+
+    expect(result.suspensionBans).toBe(1);
+    const left = await admin<{ hash: string }[]>`SELECT hash FROM banned_identities`;
+    expect(left.map((r) => r.hash).sort()).toEqual([live, untilLifted, deleted].sort());
+  });
+
+  // OSO-2224: a WebAuthn challenge nobody answered in its five minutes.
+  it("deletes expired WebAuthn challenges, and nothing live", async () => {
+    await admin`DELETE FROM two_step_challenges`;
+    await admin`
+      INSERT INTO two_step_challenges (challenge, purpose, expires_at)
+      VALUES (${"old-" + Date.now()}, 'sign-in', now() - interval '1 minute'),
+             (${"live-" + Date.now()}, 'sign-in', now() + interval '4 minutes')`;
+    // One bound to an account (and its session), which RLS hides from anyone else.
+    const user = await createUser();
+    const sessionId = await session(user.id, { expires: "30 days" });
+    await admin`
+      INSERT INTO two_step_challenges (challenge, purpose, user_id, session_id, expires_at)
+      VALUES (${"old-bound-" + Date.now()}, 'register-proven', ${user.id}, ${sessionId}, now() - interval '1 minute')`;
+
+    const result = await runPurgeExpiredDataJob(new Date(), 1);
+
+    expect(result.twoStepChallenges).toBe(2);
+    const left = await admin<{ challenge: string }[]>`SELECT challenge FROM two_step_challenges`;
+    expect(left.map((r) => r.challenge.split("-")[0])).toEqual(["live"]);
   });
 
   it("deletes launch-page requests past their expiry, confirmed or not, and nothing live (OSO-1499)", async () => {

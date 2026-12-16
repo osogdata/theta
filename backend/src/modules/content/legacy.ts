@@ -43,11 +43,47 @@ export interface ParsedAttachment {
 }
 
 /**
- * Markdown links and embeds. Mirrors `next-app/lib/postRaw.ts#TOKEN_RE`
- * exactly, because the two have to agree about what counts as an attachment or
- * an edit round-trip silently moves text into the gallery (or back).
+ * Markdown links and embeds: `[alt](url)` and `![alt](url)`, the alt running
+ * to the first `]` and the url being anything but whitespace and parentheses.
+ * The same tokens the regex `/(!)?\[([^\]]*)\]\(([^()\s]+)\)/g` finds (the
+ * one the web composer used to share with this file), in the same places.
+ *
+ * A SCANNER, NOT THAT REGEX. The regex restarts at every `[`, and from each
+ * one it reads ahead to the next `]`, so a body with many `[` and no `]` took
+ * time quadratic in its length. Every `[` before a given `]` shares that `]`
+ * and therefore the same outcome, so the scanner decides once per `]` and
+ * reads the body once. `test/content-legacy.test.ts` pins the timing.
  */
-const TOKEN_RE = /(!)?\[([^\]]*)\]\(([^()\s]+)\)/g;
+function replaceLinkTokens(
+  raw: string,
+  replace: (match: string, embed: boolean, alt: string, url: string) => string,
+): string {
+  let out = "";
+  let copied = 0;
+  let from = 0;
+  for (;;) {
+    const open = raw.indexOf("[", from);
+    if (open < 0) break;
+    const close = raw.indexOf("]", open + 1);
+    if (close < 0) break;
+    let end = close + 2;
+    if (raw[close + 1] === "(") {
+      while (end < raw.length && !URL_STOP.test(raw[end]!)) end++;
+    }
+    if (end === close + 2 || raw[end] !== ")") {
+      from = close + 1;
+      continue;
+    }
+    const embed = open - 1 >= copied && raw[open - 1] === "!";
+    const start = embed ? open - 1 : open;
+    out +=
+      raw.slice(copied, start) +
+      replace(raw.slice(start, end + 1), embed, raw.slice(open + 1, close), raw.slice(close + 2, end));
+    copied = from = end + 1;
+  }
+  return out + raw.slice(copied);
+}
+const URL_STOP = /[()\s]/;
 const VIDEO_ALT = /\|\s*video\b/i;
 const ATTACHMENT_ALT = /\|\s*attachment\b/i;
 const AUDIO_EXT = /\.(mp3|wav|ogg|m4a|flac|aac)$/i;
@@ -68,8 +104,8 @@ export function splitAttachments(raw: string): {
   attachments: ParsedAttachment[];
 } {
   const attachments: ParsedAttachment[] = [];
-  const text = raw.replace(TOKEN_RE, (match, bang, alt: string, url: string) => {
-    const kind = kindOf(Boolean(bang), alt, url);
+  const text = replaceLinkTokens(raw, (match, embed, alt, url) => {
+    const kind = kindOf(embed, alt, url);
     if (!kind) return match;
     attachments.push({ kind, url, name: (alt.split("|")[0] ?? "").trim() || url });
     return "";
@@ -79,11 +115,36 @@ export function splitAttachments(raw: string): {
 
 /** Collapse the whitespace the removed tokens left behind. */
 function tidy(text: string): string {
-  return text
-    .replace(/[ \t]+$/gm, "")
+  return trimLineEnds(text)
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
+
+/**
+ * Spaces and tabs off the end of every line: what `/[ \t]+$/gm` does, by hand.
+ * That regex restarts at every space of a run that does not end its line, so
+ * a long run of spaces followed by a letter took quadratic time. Line breaks
+ * are the four characters `$` stops before under the `m` flag.
+ */
+function trimLineEnds(text: string): string {
+  let out = "";
+  let copied = 0;
+  let blank = -1; // where the current run of spaces and tabs began
+  for (let i = 0; i <= text.length; i++) {
+    const c = text.charCodeAt(i); // NaN past the end
+    if (c === 0x20 || c === 0x09) {
+      if (blank < 0) blank = i;
+      continue;
+    }
+    if (blank >= 0 && (i === text.length || LINE_END.has(c))) {
+      out += text.slice(copied, blank);
+      copied = i;
+    }
+    blank = -1;
+  }
+  return out + text.slice(copied);
+}
+const LINE_END = new Set([0x0a, 0x0d, 0x2028, 0x2029]);
 
 /**
  * The inverse: rebuild the markdown blob `PostEditor` round-trips through
@@ -137,7 +198,7 @@ export { shortUrlToSha1 } from "../../lib/short-url.ts";
 
 /* ------------------------------------------------------------- anonymity */
 
-const ANON_MARKER = /\n*<!--\s*theta:anonymous\s*-->\s*$/;
+const ANON_MARKER = /^<!--\s*theta:anonymous\s*-->$/;
 
 /**
  * The composer appends `<!-- theta:anonymous -->` to the body because the old
@@ -149,8 +210,15 @@ export function extractAnonymousMarker(raw: string): {
   raw: string;
   anonymous: boolean;
 } {
-  if (!ANON_MARKER.test(raw)) return { raw, anonymous: false };
-  return { raw: raw.replace(ANON_MARKER, "").trimEnd(), anonymous: true };
+  /**
+   * The marker is the LAST `<!--` of the body, followed only by whitespace.
+   * Found by position rather than by an unanchored `\n*<!--…-->\s*$`, which
+   * restarted at every newline of a long run of them (quadratic time).
+   */
+  const body = raw.trimEnd();
+  const at = body.lastIndexOf("<!--");
+  if (at < 0 || !ANON_MARKER.test(body.slice(at))) return { raw, anonymous: false };
+  return { raw: body.slice(0, at).trimEnd(), anonymous: true };
 }
 
 /* ----------------------------------------------------------------- title */
@@ -182,7 +250,49 @@ export interface ParsedPoll {
   options: string[];
 }
 
-const POLL_BLOCK = /\[poll([^\]]*)\]\s*\n([\s\S]*?)\n?\[\/poll\]/gi;
+/**
+ * Every `[poll …]` block, `[/poll]` closing it: the blocks the regex
+ * `/\[poll([^\]]*)\]\s*\n([\s\S]*?)\n?\[\/poll\]/gi` finds, with the same
+ * `attrs` and `body`. A scanner for the reason `replaceLinkTokens` is one:
+ * that regex restarted at every `[poll` and read ahead to the end of the body
+ * looking for a `]` or a `[/poll]` that was not there, so many unclosed blocks
+ * took quadratic time. Here every search starts where the last one stopped.
+ */
+function replacePollBlocks(raw: string, replace: (attrs: string, body: string) => string): string {
+  const openTag = /\[poll/gi;
+  const closeTag = /\[\/poll\]/gi;
+  let out = "";
+  let copied = 0;
+  let from = 0;
+  for (;;) {
+    openTag.lastIndex = from;
+    const open = openTag.exec(raw);
+    if (!open) break;
+    const attrsEnd = raw.indexOf("]", open.index + 5);
+    if (attrsEnd < 0) break;
+    // `\s*\n`: the body starts after the LAST line break in the blank run.
+    let bodyStart = -1;
+    for (let i = attrsEnd + 1; i < raw.length && BLANK.test(raw[i]!); i++) {
+      if (raw[i] === "\n") bodyStart = i + 1;
+    }
+    if (bodyStart < 0) {
+      // Every `[poll` before this `]` would end its attributes here too.
+      from = attrsEnd + 1;
+      continue;
+    }
+    closeTag.lastIndex = bodyStart;
+    const close = closeTag.exec(raw);
+    if (!close) break;
+    const bodyEnd =
+      close.index > bodyStart && raw[close.index - 1] === "\n" ? close.index - 1 : close.index;
+    out +=
+      raw.slice(copied, open.index) +
+      replace(raw.slice(open.index + 5, attrsEnd), raw.slice(bodyStart, bodyEnd));
+    copied = from = close.index + close[0].length;
+  }
+  return out + raw.slice(copied);
+}
+const BLANK = /\s/;
 
 /**
  * Pull `[poll name="…" type="multiple" public="true"] * a * b [/poll]` out of a
@@ -193,7 +303,7 @@ const POLL_BLOCK = /\[poll([^\]]*)\]\s*\n([\s\S]*?)\n?\[\/poll\]/gi;
  */
 export function extractPolls(raw: string): { raw: string; polls: ParsedPoll[] } {
   const found: ParsedPoll[] = [];
-  const stripped = raw.replace(POLL_BLOCK, (_match, attrs: string, body: string) => {
+  const stripped = replacePollBlocks(raw, (attrs, body) => {
     const options = body
       .split("\n")
       .map((line) => line.replace(/^\s*[*-]\s+/, "").trim())

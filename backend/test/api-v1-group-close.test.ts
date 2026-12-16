@@ -12,6 +12,7 @@ import {
   createMembership,
   createPost,
   createUser,
+  joinAs,
   type SeededGroup,
   type SeededUser,
 } from "./factories.ts";
@@ -22,7 +23,7 @@ import { installMailOutbox, restoreMailOutbox, type MailOutbox } from "./mail-he
  * LUK GRUPPEN — OSO-1722. Theta's staff close a reported group from the
  * queue: for everybody else it is a group that does not exist, its own
  * members and admins included, and nothing is deleted; reopening brings it
- * back as it was. drizzle/0198 says why one column does that.
+ * back as it was. drizzle/0223 says why one column does that.
  *
  * Every name and body here carries a `zq` canary, so "the closed group does
  * not show" is asserted as "no canary in the response", on every read.
@@ -75,6 +76,9 @@ beforeAll(async () => {
   expect(chat.statusCode).toBeLessThan(300);
   const [c] = await admin<{ id: number }[]>`SELECT id FROM conversations WHERE group_id = ${group.id}`;
   chatId = Number(c!.id);
+  // The chat is opt-in since drizzle/0193: the two members take their seats.
+  await joinAs(member, chatId);
+  await joinAs(subMember, chatId);
   const sent = await api(app, {
     method: "POST",
     url: `/api/v1/conversations/${chatId}/messages`,
@@ -295,6 +299,15 @@ describe("closing and reopening", () => {
     expect(named.every((r) => r.groupClosedAt != null && r.can.reopenGroup)).toBe(true);
     const subRow = rows.find((r) => r.group?.name === "zqlukketunder");
     expect(subRow?.can.reopenGroup).toBe(false);
+  });
+
+  it("shows it named and closed to a site moderator too, who may neither close nor reopen (drizzle/0218)", async () => {
+    const res = await call("GET", "/admin/group-reports?status=handled", siteModerator);
+    expect(res.statusCode).toBe(200);
+    const rows = dataOf(res) as { group: { name: string } | null; groupClosedAt: string | null; can: { reopenGroup: boolean; closeGroup: boolean } }[];
+    const named = rows.filter((r) => r.group?.name === "zqlukketgruppe");
+    expect(named.length).toBeGreaterThan(0);
+    expect(named.every((r) => r.groupClosedAt != null && !r.can.reopenGroup && !r.can.closeGroup)).toBe(true);
   });
 
   it("refuses closing it twice, and reopening the sub-group before its parent", async () => {

@@ -12,6 +12,7 @@ import {
   createMembership,
   createPost,
   createUser,
+  joinAs,
   type Privacy,
 } from "./factories.ts";
 
@@ -403,11 +404,18 @@ describe("the cascade (D8)", () => {
     await createMembership(cAdmin.id, t.a.id);
     await createMembership(cAdmin.id, t.c.id, { role: "admin" });
     const [chat] = await asViewer(cAdmin.id, (tx) => tx<{ id: string }[]>`SELECT app_create_group_chat(${t.c.id}) AS id`);
-    const seated = await admin`SELECT 1 FROM conversation_participants WHERE conversation_id = ${chat!.id} AND user_id = ${u.id}`;
-    expect(seated).toHaveLength(1);
+    const seatOf = () =>
+      admin`SELECT 1 FROM conversation_participants WHERE conversation_id = ${chat!.id} AND user_id = ${u.id}`;
+    // Seats are opt-in (drizzle/0193): the creation seats its creator only.
+    expect(await seatOf()).toHaveLength(0);
+    await joinAs(u, Number(chat!.id));
+    expect(await seatOf()).toHaveLength(1);
     await admin`DELETE FROM memberships WHERE user_id = ${u.id} AND group_id = ${t.a.id}`;
-    const gone = await admin`SELECT 1 FROM conversation_participants WHERE conversation_id = ${chat!.id} AND user_id = ${u.id}`;
-    expect(gone).toHaveLength(0);
+    expect(await seatOf()).toHaveLength(0);
+    // Back in, but not back in the chat: that is theirs to choose again.
+    await createMembership(u.id, t.a.id);
+    await createMembership(u.id, t.c.id);
+    expect(await seatOf()).toHaveLength(0);
   });
 });
 

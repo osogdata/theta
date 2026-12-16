@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { GROUP_REPORT_REASONS } from "../data/group-reports.ts";
 import { entityId, timestamp } from "./common.ts";
+import { REPORT_REPLY_MAX } from "./content-reports.ts";
+import { ResolveDmReportBodySchema } from "./dms.ts";
 import { GroupSummarySchema } from "./groups.ts";
 import { UserSummarySchema } from "./user.ts";
 
@@ -26,6 +28,16 @@ export const GroupReportReceiptSchema = z
   })
   .meta({ id: "GroupReportReceipt" });
 
+/** Close one: the note stays with the staff, the optional `reply` is sent to the reporter of a dismissed one. */
+export const ResolveGroupReportBodySchema = ResolveDmReportBodySchema.extend({
+  reply: z.string().max(REPORT_REPLY_MAX).nullish(),
+})
+  .refine((body) => body.status === "dismissed" || !body.reply?.trim(), {
+    path: ["reply"],
+    message: "Et svar kan kun sendes, når anmeldelsen afvises.",
+  })
+  .meta({ id: "ResolveGroupReport" });
+
 /** A report in Theta's staff queue (`/admin/reports`). */
 export const AdminGroupReportSchema = z
   .object({
@@ -40,6 +52,8 @@ export const AdminGroupReportSchema = z
     handledBy: UserSummarySchema.nullable(),
     handledAt: timestamp().nullable(),
     note: z.string().nullable(),
+    /** What the reporter was sent with a dismissal. */
+    reply: z.string().nullable(),
     /** OSO-1722: set while Theta's staff have the group closed. */
     groupClosedAt: timestamp().nullable(),
     can: z.object({

@@ -668,9 +668,9 @@ describe.each(["reset", "change"] as const)("a password %s spends every mailed c
 
   // An account with a password cannot be mailed an account-proof code, so
   // that one is pinned on the rows.
-  it("leaves no unspent token of any scope, the account-proof code included", async () => {
+  it("leaves no unspent token of any scope, the account-proof code and a name change's undo included", async () => {
     const user = await seedOwner();
-    for (const scope of ["signup", "password_reset", "email_change", "login", "account_proof"] as const) {
+    for (const scope of ["signup", "password_reset", "email_change", "login", "account_proof", "name_undo"] as const) {
       await createEmailToken({ userId: user.id, email: user.email, scope });
     }
     const other = await seedOwner();

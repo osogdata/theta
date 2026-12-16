@@ -19,6 +19,7 @@ import { INTL_TAG } from "@/lib/i18n/core";
 import m from "@/lib/i18n/messages/groupsAdmin2";
 import { AdminPage } from "@/components/GroupAdminFrame";
 import { InvitePerson, OpenInviteLink } from "@/components/GroupInvite";
+import { OrganisationAdmins } from "@/components/OrganisationAdmins";
 import { Badge } from "@/components/ui/Badge";
 import { Notice } from "@/components/ui/Notice";
 
@@ -72,8 +73,9 @@ import { Notice } from "@/components/ui/Notice";
  *
  * THREE CARDS SINCE 2026-12-03: the open link, inviting a person with the
  * invitations sent under it, and — for a private or hidden group — who may
- * invite. The first two are `components/GroupInvite.tsx`, shared with the
- * group page's "Inviter" dialog, which everybody the group lets invite opens.
+ * invite. The first two are `components/GroupInvite.tsx`; the open link is
+ * also Del gruppen's "Inviter til gruppen" dialog, for everybody the group
+ * lets invite.
  *
  * "SLET" AND NOT "TILBAGEKALD". The dialog's own cancel button says
  * "Annullér", so a confirm button reading "Annullér" would be two buttons
@@ -116,6 +118,7 @@ export function InvitationsBody({ slug }: { slug: string }) {
       <InvitePerson group={group}>
         <SentInvitations slug={slug} query={invitesQuery} />
       </InvitePerson>
+      <OrganisationAdmins group={group} />
       {/* A public group lets every member invite: there is nothing to choose. */}
       {/* Not a members-only sub-group: only its admins invite there, whatever it says. */}
       {group.privacyLevel !== "public_group" && group.audience !== "members_only" && <WhoCanInvite group={group} />}

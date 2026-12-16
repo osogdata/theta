@@ -273,7 +273,7 @@ function FlagCard({ slug, reports, rules, onVerdict }: { slug: string; reports: 
   const after = useAfterAction(slug);
   const body = flagBody(flag, tm);
 
-  const verdict = (v: Pick<Verdict, "title" | "description" | "confirm" | "destructive" | "rules">, write: (note: string | null, ruleId: number | null) => Promise<unknown>) =>
+  const verdict = (v: Pick<Verdict, "title" | "description" | "confirm" | "destructive" | "rules" | "noteHint">, write: (note: string | null, ruleId: number | null) => Promise<unknown>) =>
     onVerdict({
       ...v,
       placeholder: tm.noteOptional,
@@ -329,7 +329,7 @@ function FlagCard({ slug, reports, rules, onVerdict }: { slug: string; reports: 
             <Button
               label={tm.keep}
               accessibilityLabel={on(tm.keep)}
-              onPress={() => verdict({ title: tm.keepTitle, confirm: tm.keepConfirm }, (note) => api.dismissFlag(flag.id, note))}
+              onPress={() => verdict({ title: tm.keepTitle, confirm: tm.keepConfirm, noteHint: tm.noteModeratorsOnly }, (note) => api.dismissFlag(flag.id, note))}
             />
           )}
           {flag.can.hidePost && (
@@ -338,7 +338,7 @@ function FlagCard({ slug, reports, rules, onVerdict }: { slug: string; reports: 
               accessibilityLabel={on(tm.hide)}
               onPress={() =>
                 verdict(
-                  { title: tm.hideTitle, description: tm.hideBody, confirm: tm.hideConfirm, rules },
+                  { title: tm.hideTitle, description: tm.hideBody, confirm: tm.hideConfirm, rules, noteHint: tm.noteToAuthor },
                   (note, ruleId) => api.hideFlagged(flag.id, note, ruleId),
                 )
               }
@@ -351,7 +351,7 @@ function FlagCard({ slug, reports, rules, onVerdict }: { slug: string; reports: 
               variant="destructive"
               onPress={() =>
                 verdict(
-                  { title: tm.deleteTitle, description: tm.deleteBody, confirm: tm.deleteConfirm, destructive: true, rules },
+                  { title: tm.deleteTitle, description: tm.deleteBody, confirm: tm.deleteConfirm, destructive: true, rules, noteHint: tm.noteToAuthor },
                   (note, ruleId) => api.deleteFlagged(flag.id, note, ruleId),
                 )
               }

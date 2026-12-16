@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { getStaffDmReports, resolveStaffDmReport, type AdminDmReport } from "@/lib/api/dmReports";
 import { useSetDmStrangersRevoked } from "@/lib/hooks/useAdminUserInvites";
+import { canHandleReports } from "@/lib/api/session";
 import { useMe } from "@/lib/hooks/useCurrentUser";
 import {
   STAFF_CONTENT_REPORTS_KEY,
@@ -50,7 +51,7 @@ import { PHONE_HIDDEN_TITLE } from "@/components/SectionPageTitle";
  *
  * Under them, the groups reported to Theta's team (OSO-1527): the same tabs
  * and the same "Markér som behandlet" / "Afvis" with a note, and "Luk gruppen"
- * / "Genåbn gruppen" (OSO-1722, `GroupCloseControls`).
+ * / "Genåbn gruppen" (OSO-1722, `GroupCloseControls`) for a site admin.
  *
  * First, the posts and comments reported as illegal content (OSO-1594): one
  * card per post or comment with every report on it, its pictures and Theta's
@@ -70,7 +71,7 @@ export default function AdminReportsPage() {
   const queryClient = useQueryClient();
 
   if (isLoading) return <AdminReportsLoading />;
-  if (!me?.can.administerSite) {
+  if (!canHandleReports(me)) {
     return (
       <div className="min-h-screen bg-ground flex items-center justify-center">
         <p className="text-muted-foreground">{t.noAccess}</p>
@@ -99,7 +100,8 @@ export default function AdminReportsPage() {
               resolve: resolveStaffDmReport,
               onResolved: () => void queryClient.invalidateQueries({ queryKey: [...STAFF_DM_REPORTS_KEY, "counts"] }),
               pendingTotal: pending,
-              actions: (report) => <StrangersSwitch report={report} />,
+              // The switch answers with the whole admin lookup, so it is a site admin's.
+              actions: me?.can.administerSite ? (report) => <StrangersSwitch report={report} /> : undefined,
             }}
             label={(report) =>
               // `?? null`: a server from before the field (a rolling deploy).
@@ -130,7 +132,9 @@ export default function AdminReportsPage() {
               resolve: resolveStaffGroupReport,
               onResolved: () => void queryClient.invalidateQueries({ queryKey: [...STAFF_GROUP_REPORTS_KEY, "counts"] }),
               pendingTotal: groupsPending,
-              actions: (report) => <GroupCloseControls report={report} />,
+              replyOnDismiss: true,
+              // Closing and reopening a group stay a site admin's (OSO-1722), as the switch above.
+              actions: me?.can.administerSite ? (report) => <GroupCloseControls report={report} /> : undefined,
             }}
           />
         </Card>

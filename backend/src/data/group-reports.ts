@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { groupReports, groups, memberships, users, GROUP_REPORT_REASONS } from "../db/schema/index.ts";
 import type { Locale } from "../lib/i18n.ts";
 
@@ -10,7 +10,7 @@ import type { DataContext } from "./context.ts";
  * GROUP REPORTS TO THETA'S OWN TEAM (OSO-1527, drizzle/0152).
  *
  * The reporter files and the site admins read and close; RLS keeps every row
- * to those two (the reporter's own, or `app_is_platform_admin()`), so nothing
+ * to those two (the reporter's own, or `app_is_staff()`), so nothing
  * here can hand one to a group's admins. The routes still check the site
  * admin first (`requireSiteAdmin`), for a 403 with a message.
  */
@@ -30,6 +30,8 @@ export interface GroupReportRow {
   handledById: number | null;
   handledAt: Date | null;
   note: string | null;
+  /** Sent to the reporter with a dismissal. */
+  reply: string | null;
   createdAt: Date;
 }
 
@@ -44,6 +46,7 @@ const columns = {
   handledById: groupReports.handledById,
   handledAt: groupReports.handledAt,
   note: groupReports.note,
+  reply: groupReports.reply,
   createdAt: groupReports.createdAt,
 };
 
@@ -83,6 +86,15 @@ export async function createReport(
   return rows[0]?.id ?? null;
 }
 
+/** How many reports one person has filed since `since`, for the daily cap (OSO-2216). */
+export async function countCreatedSince(ctx: DataContext, userId: number, since: Date): Promise<number> {
+  const rows = await ctx.tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(groupReports)
+    .where(and(eq(groupReports.reportedById, userId), gte(groupReports.createdAt, since)));
+  return rows[0]?.n ?? 0;
+}
+
 export async function findReport(ctx: DataContext, reportId: number): Promise<GroupReportRow | null> {
   const rows = await select(ctx).where(eq(groupReports.id, reportId)).limit(1);
   return (rows[0] as GroupReportRow | undefined) ?? null;
@@ -108,10 +120,11 @@ export async function resolveReport(
   reviewerId: number,
   status: "handled" | "dismissed",
   note: string | null,
+  reply: string | null,
 ): Promise<boolean> {
   const rows = await ctx.tx
     .update(groupReports)
-    .set({ status, handledById: reviewerId, handledAt: new Date(), note })
+    .set({ status, handledById: reviewerId, handledAt: new Date(), note, reply })
     .where(and(eq(groupReports.id, reportId), eq(groupReports.status, "pending")))
     .returning({ id: groupReports.id });
   return rows.length > 0;
@@ -152,7 +165,7 @@ export async function listReportsPage(
   };
 }
 
-/* Closing a group (OSO-1722, drizzle/0198) */
+/* Closing a group (OSO-1722, drizzle/0223) */
 
 const idArray = (ids: readonly number[]) => sql`${`{${ids.map((id) => Math.trunc(id)).join(",")}}`}::bigint[]`;
 

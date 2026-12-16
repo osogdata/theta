@@ -133,34 +133,6 @@ describe("POST /api/v1/me/identity-verification without IDURA_*", () => {
 });
 
 /**
- * OSO-566 — the operation that has to work when the broker does not.
- *
- * This is the exact situation the removal endpoint was asked for: MitID down
- * in production, and nobody able to reset themselves to retry. If DELETE ever
- * grows a `requireMitidConfig` call it will 422 here, and the one thing it
- * exists to do becomes impossible precisely when it is needed.
- */
-describe("DELETE /api/v1/me/identity-verification without IDURA_*", () => {
-  it("still answers 204 — removing a binding needs no broker", async () => {
-    const user = await createUser({
-      passwordAlgorithm: "argon2id",
-      passwordHash: await hashPassword("hemmeligt-og-langt-123"),
-      active: true,
-      name: "Vil af med sin verificering",
-    });
-
-    const res = await app.inject({
-      method: "DELETE",
-      url: "/api/v1/me/identity-verification",
-      headers: { cookie: await signIn(user.id), "x-theta-client": "theta-test/1.0" },
-    });
-
-    expect(res.statusCode).toBe(204);
-    expect(reported).not.toHaveBeenCalled();
-  });
-});
-
-/**
  * THE WAIVER — `MITID_OPTIONAL`
  *
  * Stage re-fired the boot alarm on every redeploy (THETA-APP-9), because it

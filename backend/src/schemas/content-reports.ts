@@ -59,6 +59,8 @@ export const AdminContentReportSchema = z
     outcome: z.enum(["hidden", "deleted"]).nullable(),
     /** The staff's note with the verdict. */
     note: z.string().nullable(),
+    /** What the reporter was sent with a dismissal. */
+    reply: z.string().nullable(),
     handledAt: timestamp().nullable(),
     /**
      * The content as it is now: `visible`, `hidden` (by the group),
@@ -90,6 +92,7 @@ export const AdminContentReportEntrySchema = AdminContentReportSchema.pick({
   status: true,
   outcome: true,
   note: true,
+  reply: true,
   handledAt: true,
 }).meta({ id: "AdminContentReportEntry" });
 
@@ -126,5 +129,13 @@ export const StaffVerdictBodySchema = z
     note: z.string().max(1000).nullish(),
   })
   .meta({ id: "StaffContentReportVerdict" });
+
+/** Longest reply: it is read in the notification list. */
+export const REPORT_REPLY_MAX = 300;
+
+/** A dismissal: the note stays with the staff, the optional `reply` is sent to each reporter. */
+export const StaffDismissalBodySchema = StaffVerdictBodySchema.extend({
+  reply: z.string().max(REPORT_REPLY_MAX).nullish(),
+}).meta({ id: "StaffContentReportDismissal" });
 
 export type AdminContentReport = z.infer<typeof AdminContentReportSchema>;

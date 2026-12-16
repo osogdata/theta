@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import type { Page } from "@theta/api-client";
+import { ThetaError, type Page } from "@theta/api-client";
 import type { Message } from "@/lib/api/messages";
 
 /**
@@ -189,6 +189,19 @@ describe("the thread poll is anchored", () => {
     expect(ids(result.current.messages)).toEqual([40, 41, 42, 43, 44, 45, 46, 47]);
   });
 
+});
+
+describe("a conversation that is gone", () => {
+  it("stops the poll on a 404: asked again, it stays the answer", async () => {
+    await openThread();
+    const query = queryClient.getQueryCache().find({ queryKey: conversationMessagesKey(1) })!;
+    // The observer's options, as the hook passed them: the interval is a function of the query.
+    const { refetchInterval: interval } = query.options as unknown as { refetchInterval: (q: typeof query) => number | false };
+    expect(interval(query)).toBe(1000);
+    getMessagesMock.mockRejectedValueOnce(new ThetaError({ code: "notFound", message: "x", status: 404 }));
+    await tick();
+    expect(interval(query)).toBe(false);
+  });
 });
 
 describe("older pages stay live", () => {

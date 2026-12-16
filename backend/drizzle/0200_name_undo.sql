@@ -1,0 +1,20 @@
+-- ===========================================================================
+-- "FORTRYD": A NAME CHANGE CAN BE UNDONE FROM THE MAIL IT SENDS (2026-12-10)
+-- ===========================================================================
+--
+-- A name change is limited (0201: one free change per account), so somebody
+-- at an open, signed-in browser could rename a person as a prank and spend
+-- their change. Every real change (a shown name renamed, other words of a
+-- confirmed name picked, the confirmed name turned off) now mails the account
+-- a "Fortryd" link. Pressing it puts the previous name back, gives the change
+-- back (0201's `prev_name_changes_left`), and signs every session out.
+--
+-- The link is an `email_tokens` row of the new scope 'name_undo', hashed like
+-- every other one, alive 30 days. Its `first_name`/`last_name` hold the
+-- PREVIOUS shown name. No legal name is ever written here: it is kept only
+-- while the confirmed name is on (0199).
+--
+-- Additive only: the previous build never sees a row of this scope, and the
+-- value is not USED in this migration, so `ADD VALUE` runs inside the
+-- migrator's transaction (as 0070's 'login' and 0105's 'account_proof').
+ALTER TYPE email_token_scope ADD VALUE IF NOT EXISTS 'name_undo';

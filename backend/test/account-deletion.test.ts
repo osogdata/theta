@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { notificationsRepo, uploadsRepo } from "../src/data/index.ts";
 import { setJobQueue } from "../src/modules/notifications/queue.ts";
 import { buildServer } from "../src/server.ts";
 import {
@@ -49,6 +50,7 @@ beforeEach(() => outbox.clear());
 afterAll(async () => {
   restoreMailOutbox();
   await app.close();
+  await notificationsRepo.closeSystemData();
   await closeFactories();
 });
 
@@ -193,6 +195,54 @@ describe("DELETE /api/v1/me", () => {
     expect(file!.reap_after).not.toBeNull();
 
     expect(outbox.ofKind("account_deleted").map((m) => m.to)).toEqual([leaver.email]);
+  });
+
+  it("deletes their feedback and frees its files for the reaper, and keeps other people's (OSO-2334)", async () => {
+    const leaver = await createSignedInUser({ name: "Feedbackgiver" });
+    const other = await createUser({ name: "Anden" });
+    const session = await signIn(app, leaver.email);
+
+    const seedFeedback = async (userId: number, message: string) => {
+      const voice = await createUpload(userId);
+      const picture = await createUpload(userId);
+      const [row] = await admin<{ id: number }[]>`
+        INSERT INTO feedbacks (user_id, message, voice_upload_id, transcript)
+        VALUES (${userId}, ${message}, ${voice}, 'udskrift')
+        RETURNING id`;
+      const id = Number(row!.id);
+      await admin`INSERT INTO feedback_uploads (feedback_id, upload_id) VALUES (${id}, ${picture})`;
+      await admin`
+        INSERT INTO feedback_replies (feedback_id, subject, body)
+        VALUES (${id}, 'Tak', 'Vi kigger på det')`;
+      return { id, uploads: [voice, picture] };
+    };
+    const theirs = await seedFeedback(leaver.id, "min feedback");
+    const kept = await seedFeedback(other.id, "andens feedback");
+
+    expect((await deleteMe(session)).statusCode).toBe(204);
+
+    expect(await admin`SELECT 1 FROM feedbacks WHERE id = ${theirs.id}`).toHaveLength(0);
+    expect(await admin`SELECT 1 FROM feedback_uploads WHERE feedback_id = ${theirs.id}`).toHaveLength(0);
+    expect(await admin`SELECT 1 FROM feedback_replies WHERE feedback_id = ${theirs.id}`).toHaveLength(0);
+
+    // The reaper's own statement takes their files the next night, and only theirs.
+    const reap = (id: number) =>
+      notificationsRepo.withSystemData((ctx) => uploadsRepo.deleteIfUnreferencedForJob(ctx, id));
+    for (const id of theirs.uploads) {
+      const [file] = await admin<{ reap_after: Date | null }[]>`
+        SELECT reap_after FROM uploads WHERE id = ${id}`;
+      expect(file!.reap_after).not.toBeNull();
+      expect(await reap(id)).toBe(true);
+    }
+
+    const [othersFeedback] = await admin<{ message: string; voice_upload_id: string }[]>`
+      SELECT message, voice_upload_id FROM feedbacks WHERE id = ${kept.id}`;
+    expect(othersFeedback).toEqual({ message: "andens feedback", voice_upload_id: String(kept.uploads[0]) });
+    expect(await admin`SELECT 1 FROM feedback_uploads WHERE feedback_id = ${kept.id}`).toHaveLength(1);
+    expect(await admin`SELECT 1 FROM feedback_replies WHERE feedback_id = ${kept.id}`).toHaveLength(1);
+    // Due as far as the reaper's clock goes, yet still referenced: kept.
+    await admin`UPDATE uploads SET reap_after = now() WHERE id IN ${admin(kept.uploads)}`;
+    for (const id of kept.uploads) expect(await reap(id)).toBe(false);
   });
 
   it("leaves an event a group organizes to the group, creatorless (OSO-1228)", async () => {

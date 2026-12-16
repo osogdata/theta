@@ -9,13 +9,17 @@ import { THETA_TIME_ZONE } from "@/lib/dates";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { INTL_TAG, type Locale } from "@/lib/i18n/core";
 import m from "@/lib/i18n/messages/verificationGate";
+import settingsVerification from "@/lib/i18n/messages/settingsVerification";
+import orgMessages from "@/lib/i18n/messages/organisations";
+import vouchMessages from "@/lib/i18n/messages/organisationVouches";
+import { useMe } from "@/lib/hooks/useCurrentUser";
 import {
   closeVerificationSheet,
   openVerificationSheet,
   subscribeToVerificationSheet,
   verificationSheetView,
 } from "@/lib/verificationSheet";
-import { MitidButton } from "./MitidButton";
+import { MitidChoice } from "./MitidChoice";
 import { Button } from "./ui/Button";
 import { Checkbox } from "./ui/Checkbox";
 import { cn } from "./ui/cn";
@@ -178,12 +182,56 @@ export function VerificationSheetHost() {
   const pathname = usePathname();
   useEffect(() => closeVerificationSheet, [pathname]);
   useKeptJoinsSync();
+  const { data: me } = useMe();
+  if (!view) return null;
+  // An organisation's account is verified by two-step and its owner, never MitID (drizzle/0216).
+  if (me?.organisation) return <OrganisationSheet ownerActive={me.organisation.ownerActive} />;
   // A component of its own, so the "Har du ikke MitID?" step starts over each time the sheet opens.
-  return view ? <Sheet held={view === "held"} /> : null;
+  return <Sheet held={view === "held"} vouchedBy={view === "scope" ? (me?.vouchedBy ?? []) : null} />;
 }
 
-function Sheet({ held }: { held: boolean }) {
+/** Why Theta verifies, at the foot of the settings page. */
+const WHY_HREF = "/indstillinger/verificering#hvorfor";
+/** On the settings page itself the address does not change, so close and move the view by hand. */
+const toWhy = () => {
+  closeVerificationSheet();
+  document.getElementById("hvorfor")?.scrollIntoView();
+};
+/** The sheet for an organisation's own account: what makes it able to write, and the way to two-step. */
+function OrganisationSheet({ ownerActive }: { ownerActive: boolean }) {
+  const t = useT(orgMessages);
+  return (
+    <Dialog open onClose={closeVerificationSheet} className="max-w-md">
+      <DialogHeader onClose={closeVerificationSheet}>
+        <DialogTitle>{t.setUpTwoStep}</DialogTitle>
+      </DialogHeader>
+      <DialogBody className="space-y-6">
+        <DialogDescription as="div" className="space-y-2">
+          <p>{t.gateBody}</p>
+          {!ownerActive && <p>{t.ownerInactive}</p>}
+        </DialogDescription>
+        <Button asChild>
+          <Link href={TWO_STEP_SETTINGS} onClick={closeVerificationSheet}>
+            {t.setUpTwoStep}
+          </Link>
+        </Button>
+      </DialogBody>
+    </Dialog>
+  );
+}
+
+/** Where two-step is turned on (the two-step stack's settings page). */
+export const TWO_STEP_SETTINGS = "/indstillinger/konto/totrinsbekraeftelse";
+
+/**
+ * `vouchedBy` (not null): refused outside the groups of the organisations
+ * that vouch for the reader (`organisationScopeOnly`, drizzle/0217). The
+ * same sheet, with MitID as the way on, and the reason named.
+ */
+function Sheet({ held, vouchedBy }: { held: boolean; vouchedBy: readonly { name: string }[] | null }) {
   const t = useT(m);
+  const tv = useT(vouchMessages);
+  const scopeNames = vouchedBy?.map((o) => o.name).join(", ") ?? "";
   const [asking, setAsking] = useState(false);
   /**
    * A step swapped under the reader: focus goes to the new step's heading, or
@@ -196,12 +244,13 @@ function Sheet({ held }: { held: boolean }) {
     requestAnimationFrame(() => document.getElementById(titleId)?.focus());
   };
   const locale = useLocale();
+  const ts = useT(settingsVerification);
   const { verification: rule } = useVerificationGate();
   // Asked for as the sheet opens, so "Har du ikke MitID?" knows about a request already sent.
   useMyVerification();
 
   return (
-    <Dialog open onClose={closeVerificationSheet} className="max-w-md">
+    <Dialog open onClose={closeVerificationSheet} className="max-w-lg">
       {/* The top carries MitID's mark, its title the content's heading; on
           "Har du ikke MitID?" the ‹ back, the title stepping down under it
           (ui/Dialog, Figma 2026-12-03). */}
@@ -217,43 +266,38 @@ function Sheet({ held }: { held: boolean }) {
           />
         )}
       </DialogHeader>
-      <DialogBody className="space-y-6">
+      <DialogBody className="space-y-4">
         {!asking && (
-          <DialogTitle id={titleId} tabIndex={-1} className="-mb-4 text-xl leading-7 text-foreground outline-none">
-            {held ? t.heldTitle : t.sheetTitle}
+          <DialogTitle id={titleId} tabIndex={-1} className="mb-2 text-xl leading-7 text-foreground outline-none">
+            {vouchedBy ? tv.scopeTitle : held ? t.heldTitle : t.sheetTitle}
           </DialogTitle>
         )}
         {asking ? (
           <VerificationRequestForm />
         ) : (
           <>
-            <DialogDescription as="div" className="space-y-2">
+            {/* The settings page's words (Figma "Arket · desktop", PR #203). */}
+            <DialogDescription as="div" className="space-y-2 text-muted-foreground">
               {held && <p>{t.heldBody}</p>}
+              {vouchedBy && <p>{scopeNames ? tv.scopeBody(scopeNames) : tv.scopeBodyNoName}</p>}
               {/* Opened from the nudge before the date: nothing is blocked yet, so it says from when. */}
+              {rule?.requiredFrom && !rule.enforced && <p>{t.sheetWhyAnnounced(formatRuleDate(rule.requiredFrom, locale))}</p>}
               <p>
-                {rule?.requiredFrom && !rule.enforced
-                  ? t.sheetWhyAnnounced(formatRuleDate(rule.requiredFrom, locale))
-                  : t.sheetWhy}
+                {ts.intro}{" "}
+                <Link href={WHY_HREF} onClick={toWhy} className="text-primary hover:underline">
+                  {ts.introMore}
+                </Link>
               </p>
-              <p>{t.sheetMitidHint}</p>
-              <p>{t.mitidPromise}</p>
             </DialogDescription>
             {/* In the app's WebViews this link never loads: the shell takes `/verificer`
                 over and runs MitID itself, then reloads the page (mobile Shell.tsx, OSO-846). */}
-            <MitidButton />
-            <div className="flex flex-col items-center">
-              <Button variant="ghost" onClick={() => go(true)}>
+            <MitidChoice compact />
+            <div className="flex flex-col">
+              <Button variant="ghost" className="w-full" onClick={() => go(true)}>
                 {t.noMitid}
               </Button>
-              <Button asChild variant="ghost">
-                {/* On the settings page itself the address does not change, so close and move the view by hand. */}
-                <Link
-                  href="/indstillinger/verificering#hvorfor"
-                  onClick={() => {
-                    closeVerificationSheet();
-                    document.getElementById("hvorfor")?.scrollIntoView();
-                  }}
-                >
+              <Button asChild variant="ghost" className="w-full">
+                <Link href={WHY_HREF} onClick={toWhy}>
                   {t.whyLink}
                 </Link>
               </Button>

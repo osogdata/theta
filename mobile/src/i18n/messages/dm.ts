@@ -12,7 +12,12 @@ export default defineMessages({
     cardSharedBy: (name: string) => `${name} delte et opslag`,
     cardNewEvent: "Ny begivenhed i gruppen",
     /** The member's own switch on a group chat's page: the push for a new post's card. */
-    postCardPush: "Notifikationer om nye opslag",
+    /** A group's own chat: the mute as a switch, on = not muted; off is until turned back on. */
+    chatNotifications: "Notifikationer fra chatten",
+    /** OSO-1610: only the push of a post's card; "Notifikationer fra chatten" is the chat's own. */
+    postCardPush: "Notifikationer om opslag delt i chatten",
+    /** Under the post-card switch while the chat is muted: a muted seat gets no card pushes. */
+    postCardPushNotInEffect: "Gælder, når notifikationer fra chatten er slået til.",
     messages: "Beskeder",
     newMessage: "Ny besked",
     /** A message's ⋮ (OSO-1339): the menu a hold opens. */
@@ -76,6 +81,11 @@ export default defineMessages({
     leaveFailed: "Samtalen kunne ikke forlades",
     leaveConversation: "Forlad samtale",
     leaveTheConversation: "Forlad samtalen",
+    /** A group's own chat (group chat opt-in): read along, then join; left in one press. The web's words (dms). */
+    leaveGroupChat: "Forlad chatten",
+    joinGroupChat: "Deltag i chatten",
+    joinGroupChatIntro: "Du kan læse med. Deltag for at skrive med og få besked, når der kommer nyt.",
+    joinGroupChatFailed: "Du kunne ikke komme med i chatten. Prøv igen.",
     unmuteShort: "Lyd til",
     /** "Slå lyd fra"'s choices (OSO-1640): the row's menu, its swipe and Om samtalen. */
     muteFor: (hours: number) => (hours === 1 ? "I 1 time" : `I ${hours} timer`),
@@ -183,7 +193,7 @@ export default defineMessages({
     /** Om samtalen's "Omdøb" button, read with the name it changes (WCAG 2.5.3: starts with its visible word). */
     renameConversationNamed: (name: string) => `Omdøb samtalen ${name}`,
     groupConversation: (n: number) => `Gruppesamtale · ${n === 1 ? "1 person" : `${n} personer`}`,
-    groupChatFor: (group: string) => `Gruppechat for alle medlemmer af ${group}`,
+    groupChatFor: (group: string) => `Gruppechat for medlemmerne af ${group}`,
     bothInGroup: (name: string) => `I er begge med i ${name}`,
     bothInGroups: (n: number) => `I er begge med i ${n} grupper`,
     rename: "Omdøb",
@@ -254,6 +264,12 @@ export default defineMessages({
     noEmojiMatch: (q: string) => `Ingen emoji matcher «${q}»`,
     // Adding people (the web's dmsMenu wording).
     addParticipants: "Tilføj deltagere",
+    /** A 1:1's "Tilføj deltagere": a 1:1 never grows, so it starts a new group conversation. */
+    startGroup: "Start en gruppe",
+    /** Over the search in a 1:1's "Start en gruppe": what the people picked are for. */
+    startGroupIntro: (name: string) => `Vælg, hvem der skal med i en ny gruppesamtale med dig og ${name}.`,
+    /** The header button of "Start en gruppe": on to Ny besked with them. */
+    startGroupNext: "Næste",
     adding: "Tilføjer…",
     addFailed: "Deltagerne kunne ikke tilføjes. Prøv igen.",
     selectAllFrom: (group: string) => `Vælg alle fra ${group}`,
@@ -319,7 +335,9 @@ export default defineMessages({
     cardNewPost: "New post in the group",
     cardSharedBy: (name) => `${name} shared a post`,
     cardNewEvent: "New event in the group",
-    postCardPush: "Notifications about new posts",
+    chatNotifications: "Notifications from the chat",
+    postCardPush: "Notifications about posts shared in the chat",
+    postCardPushNotInEffect: "Applies when notifications from the chat are on.",
     messages: "Messages",
     newMessage: "New message",
     messageActions: "Actions for this message",
@@ -369,6 +387,10 @@ export default defineMessages({
     leaveFailed: "Couldn't leave the conversation",
     leaveConversation: "Leave conversation",
     leaveTheConversation: "Leave the conversation",
+    leaveGroupChat: "Leave the chat",
+    joinGroupChat: "Join the chat",
+    joinGroupChatIntro: "You can read along. Join to write too and to hear when there is something new.",
+    joinGroupChatFailed: "Couldn't join the chat. Please try again.",
     unmuteShort: "Unmute",
     muteFor: (hours) => (hours === 1 ? "For 1 hour" : `For ${hours} hours`),
     muteUntilTurnedOn: "Until I turn it back on",
@@ -456,7 +478,7 @@ export default defineMessages({
     renameConversation: "Rename the conversation",
     renameConversationNamed: (name) => `Rename the conversation ${name}`,
     groupConversation: (n) => `Group conversation · ${n === 1 ? "1 person" : `${n} people`}`,
-    groupChatFor: (group) => `Group chat for every member of ${group}`,
+    groupChatFor: (group) => `Group chat for the members of ${group}`,
     bothInGroup: (name) => `You're both in ${name}`,
     bothInGroups: (n) => `You're both in ${n} groups`,
     rename: "Rename",
@@ -517,6 +539,9 @@ export default defineMessages({
     searchEmoji: "Search emoji, e.g. heart, coffee, sun",
     noEmojiMatch: (q) => `No emoji match “${q}”`,
     addParticipants: "Add participants",
+    startGroup: "Start a group",
+    startGroupIntro: (name) => `Pick who joins you and ${name} in a new group conversation.`,
+    startGroupNext: "Next",
     adding: "Adding…",
     addFailed: "Couldn't add the participants. Please try again.",
     selectAllFrom: (group) => `Select everyone from ${group}`,
@@ -573,7 +598,10 @@ export default defineMessages({
     cardSharedBy: (name) => `${name} allagarsiussamik siammarterivoq`,
     // Unreviewed.
     cardNewEvent: "Eqimattami pisussaq nutaaq",
-    postCardPush: "Allagarsiussat nutaat pillugit nalunaarutit",
+    // Unreviewed drafts (klPending).
+    chatNotifications: "Oqaloqatigiinnermit nalunaarutit",
+    postCardPush: "Oqaloqatigiinnermi allagarsiussat siammarterneqartut pillugit nalunaarutit",
+    postCardPushNotInEffect: "Oqaloqatigiinnermit nalunaarutit ikkunneqarsimappata atuuppoq.",
     messages: "Oqariartuutit",
     newMessage: "Oqariartuut nutaaq",
     messageActions: "Oqariartuummut iliuutsit",
@@ -625,6 +653,10 @@ export default defineMessages({
     leaveFailed: "Oqaloqatigiinneq qimanneqarsinnaanngilaq",
     leaveConversation: "Oqaloqatigiinneq qimaguk",
     leaveTheConversation: "Oqaloqatigiinneq qimaguk",
+    leaveGroupChat: "Oqaloqatigiinneq qimaguk",
+    joinGroupChat: "Oqaloqatigiinnermut peqataagit",
+    joinGroupChatIntro: "Atuarsinnaavutit. Allassaguit oqariartuutinillu nutaanik ilisimatinneqassaguit peqataagit.",
+    joinGroupChatFailed: "Oqaloqatigiinnermut peqataasinnaanngilatit. Misileeqqigit.",
     unmuteShort: "Nippaguk",
     muteFor: (hours) => (hours === 1 ? "Nal.ak. ataatsimi" : `Nal.ak. ${klNum(hours, "-ni", "-ini")}`),
     muteUntilTurnedOn: "Nammineerlunga ikinnissaata tungaanut",
@@ -714,7 +746,7 @@ export default defineMessages({
     renameConversation: "Oqaloqatigiinnerup taaguutaa allanngortiguk",
     renameConversationNamed: (name) => `${klCase(name, "-mi", "-imi")} oqaloqatigiinneq nutaamik atseruk`,
     groupConversation: (n) => `Eqimattami oqaloqatigiinneq · ${n === 1 ? "inuk 1" : `inuit ${n}`}`,
-    groupChatFor: (group) => `Eqimattatut oqaloqatigiinneq ${klCase(group, "-p", "-ip")} ilaasortaanut tamanut`,
+    groupChatFor: (group) => `Eqimattatut oqaloqatigiinneq ${klCase(group, "-p", "-ip")} ilaasortaanut`,
     bothInGroup: (name) => `${name}: marluullusi ilaasortaavusi`,
     bothInGroups: (n) => `Eqimattat ${n} marluullusi ilaasortaaffigaasi`,
     rename: "Nutaamik atseruk",
@@ -779,6 +811,10 @@ export default defineMessages({
     searchEmoji: "Emojimik ujarlerit, soorlu uummat, kaffi, seqineq",
     noEmojiMatch: (q) => `«${q}»-mut emoji naapertuuttoqanngilaq`,
     addParticipants: "Peqataasunik ilanngussigit",
+    // Unreviewed drafts (Start en gruppe); klPending.
+    startGroup: "Eqimattamik aallartitsigit",
+    startGroupIntro: (name) => `Kikkut ${name} peqatigalugu eqimattami oqaloqatigiinnermi nutaami peqataassanersut toqqakkit.`,
+    startGroupNext: "Tullia",
     adding: "Ilanngunneqarpoq…",
     addFailed: "Peqataasut ilanngunneqarsinnaanngillat. Misileeqqigit.",
     selectAllFrom: (group) => `${klCase(group, "-mi", "-imi")} ilaasortat tamaasa toqqakkit`,
@@ -832,7 +868,8 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "searchNameHint", "searchHint", "messageGone", "messageHits", "searchPeople", "searchFailed",
+    "startGroup", "startGroupIntro", "startGroupNext",
+    "groupChatFor", "searchNameHint", "searchHint", "messageGone", "messageHits", "searchPeople", "searchFailed",
     "searchFurther", "searchingMessages", "searchMessages", "searchOffline", "repliedYouTo",
     "repliedToYou", "repliedTo", "repliedYouSelf", "repliedSelf", "repliedGoneYou", "repliedGone",
     "quoteGone", "quoteNoWords", "quoteLabel", "quoteLabelYou", "shareALink", "inviteLinkHelp",
@@ -846,5 +883,7 @@ export default defineMessages({
     "disableLink", "disableLinkTitle", "disableLinkBody", "linkDisabled", "disableLinkFailed",
     "reportIntroStaff",
     "requestNotice",
+    "joinGroupChat", "joinGroupChatFailed", "joinGroupChatIntro", "leaveGroupChat",
+    "chatNotifications", "postCardPush", "postCardPushNotInEffect",
   ],
 });
