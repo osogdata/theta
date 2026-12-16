@@ -36,13 +36,15 @@ const da = {
   declineFor: (name: string) => `Afvis anmodningen fra ${name}`,
   nowContact: (name: string) => `${name} er nu din kontakt`,
   declined: "Afvist",
+  /** Under the first 3 requests: the rest, and how many there are in all. */
+  showAllRequests: (n: number) => `Vis alle anmodninger (${n})`,
   // The answer in a "vil gerne være din kontakt" notification's row.
   nowContacts: "I er nu kontakter",
   // Your contacts.
   yourContacts: "Dine kontakter",
   search: "Søg i dine kontakter",
   noMatch: (q: string) => `Ingen af dine kontakter hedder “${q}”`,
-  /** Under the first 20 contacts: the rest, and how many there are in all. */
+  /** Under the first 5 contacts: the rest, and how many there are in all. */
   showAll: (n: number) => `Vis alle (${n})`,
   moreFor: (name: string) => `Handlinger for ${name}`,
   sendMessage: "Send besked",
@@ -51,7 +53,9 @@ const da = {
   removeBody: "I bliver fjernet fra hinandens kontakter. Ingen af jer får besked om det.",
   removed: "Fjernet som kontakt",
   // Your own requests.
-  sent: "Sendt",
+  /** Sendt folded into one row that opens it; to a screen reader with its count spelled out. */
+  sentCount: (n: number) => `Sendt (${n})`,
+  sentLabel: (n: number) => (n === 1 ? "Sendt, 1 anmodning" : `Sendt, ${n} anmodninger`),
   withdraw: "Træk tilbage",
   withdrawFor: (name: string) => `Træk anmodningen til ${name} tilbage`,
   withdrawn: "Anmodningen er trukket tilbage",
@@ -90,6 +94,7 @@ const en: typeof da = {
   declineFor: (name) => `Decline the request from ${name}`,
   nowContact: (name) => `${name} is now your contact`,
   declined: "Declined",
+  showAllRequests: (n) => `Show all requests (${n})`,
   nowContacts: "You are now contacts",
   yourContacts: "Your contacts",
   search: "Search your contacts",
@@ -101,7 +106,8 @@ const en: typeof da = {
   removeTitle: (name) => `Remove ${name} as a contact?`,
   removeBody: "You are removed from each other's contacts. Neither of you is told.",
   removed: "Removed as contact",
-  sent: "Sent",
+  sentCount: (n) => `Sent (${n})`,
+  sentLabel: (n) => (n === 1 ? "Sent, 1 request" : `Sent, ${n} requests`),
   withdraw: "Withdraw",
   withdrawFor: (name) => `Withdraw the request to ${name}`,
   withdrawn: "The request has been withdrawn",

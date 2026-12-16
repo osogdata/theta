@@ -16,7 +16,7 @@ import { Avatar } from "../ui/Avatar";
 import { Button } from "../ui/Button";
 import { useConfirm } from "../ui/confirm";
 import { Empty } from "../ui/Empty";
-import { BadgeCheckIcon } from "../ui/icons";
+import { BadgeCheckIcon, Ionicons } from "../ui/icons";
 import { CARD_INSET, EDGE } from "../ui/layout";
 import { ButtonRow, Section, SectionHeading } from "../ui/List";
 import { Loader } from "../ui/Loading";
@@ -28,8 +28,13 @@ import { useContactWrite, useMyContacts } from "./hooks";
 
 /** From this many contacts on, the list has a search over it; fewer are read at a glance. */
 const SEARCH_FROM = 6;
-/** Contacts drawn before "Vis alle": a profile is not a list page. A search looks through all of them (the web's FIRST). */
-const FIRST = 20;
+/**
+ * Short, so the own profile's menu under it (Indstillinger … Log ud) stays in reach (spec R9): the
+ * contacts drawn before "Vis alle" (a search looks through all of them), the requests before "Vis alle
+ * anmodninger". Sendt starts folded into one row.
+ */
+const FIRST = 5;
+const FIRST_REQUESTS = 3;
 
 /**
  * KONTAKTER (OSO-2341, spec 2026-12-13-kontakter-design D11 and R7): the
@@ -37,7 +42,8 @@ const FIRST = 20;
  * request's notification, an old link) lands (src/shell/routes.ts). Top to
  * bottom: the requests waiting on you (Accepter / Afvis), your contacts A-Å
  * (a row opens the profile; its ⋮ has Send besked and Fjern som kontakt), and
- * "Sendt", your own requests, each with Træk tilbage. A contact is only ever
+ * "Sendt", your own requests, each with Træk tilbage, folded into one row
+ * until it is opened (R9: 3 requests and 5 contacts first). A contact is only ever
  * made by a request accepted (R1). Del din profil is the card's share button,
  * beside Redigér (R8, ShareProfileButton). Nothing at all yet: one line on
  * what contacts are, pointing to that button.
@@ -60,7 +66,9 @@ export function ContactsSection({ onReady, headingRef }: { onReady?: (y: number)
   const query = useMyContacts();
   const [search, setSearch] = useState("");
   const [showAll, setShowAll] = useState(false);
-  // Left, it starts over: no search, the first 20. Not for a screen pushed on top (a contact's
+  const [allRequests, setAllRequests] = useState(false);
+  const [sentOpen, setSentOpen] = useState(false);
+  // Left, it starts over: no search, the first rows, Sendt folded. Not for a screen pushed on top (a contact's
   // profile): back from it, the search and "Vis alle" are as they were, as the profile's editor does.
   const navigation = useNavigation();
   useFocusEffect(
@@ -74,6 +82,8 @@ export function ContactsSection({ onReady, headingRef }: { onReady?: (y: number)
         if (topKey() !== mine) return;
         setSearch("");
         setShowAll(false);
+        setAllRequests(false);
+        setSentOpen(false);
       };
     }, [navigation]),
   );
@@ -88,21 +98,11 @@ export function ContactsSection({ onReady, headingRef }: { onReady?: (y: number)
   const term = search.trim().toLocaleLowerCase();
   const matching = data ? (term ? data.contacts.filter((c) => nameOf(c.user).toLocaleLowerCase().includes(term)) : data.contacts) : [];
   const shown = term || showAll ? matching : matching.slice(0, FIRST);
+  const incoming = data ? (allRequests ? data.incoming : data.incoming.slice(0, FIRST_REQUESTS)) : [];
   const loaded = !!data || query.isError;
 
-  /**
-   * "Vis alle" goes as it is pressed: the screen reader's focus to the first row it showed, the 21st.
-   * A moment after, as useReturnFocus: TalkBack drops a focus set in the same frame as the rows are drawn.
-   */
-  const revealed = useRef<View>(null);
-  useEffect(() => {
-    if (!showAll) return;
-    const timer = setTimeout(() => {
-      const node = findNodeHandle(revealed.current);
-      if (node != null) AccessibilityInfo.setAccessibilityFocus(node);
-    }, 150);
-    return () => clearTimeout(timer);
-  }, [showAll]);
+  const revealed = useRevealFocus(showAll);
+  const revealedRequest = useRevealFocus(allRequests);
 
   const contactMenu = (u: UserSummary, message: () => void) =>
     sheet(nameOf(u), [
@@ -135,8 +135,14 @@ export function ContactsSection({ onReady, headingRef }: { onReady?: (y: number)
         <>
           {data.incoming.length > 0 && (
             <Section title={tm.requests}>
-              {data.incoming.map((r) => (
-                <PersonLine key={r.id} user={r.user} text={tm.wantsYou(nameOf(r.user))} onOpen={() => openProfile(r.user)}>
+              {incoming.map((r, i) => (
+                <PersonLine
+                  key={r.id}
+                  user={r.user}
+                  text={tm.wantsYou(nameOf(r.user))}
+                  onOpen={() => openProfile(r.user)}
+                  pressRef={allRequests && i === FIRST_REQUESTS ? revealedRequest : undefined}
+                >
                   <View style={styles.buttons}>
                     <Button
                       label={tm.accept}
@@ -158,6 +164,7 @@ export function ContactsSection({ onReady, headingRef }: { onReady?: (y: number)
                   </View>
                 </PersonLine>
               ))}
+              {incoming.length < data.incoming.length && <ButtonRow label={tm.showAllRequests(data.incoming.length)} onPress={() => setAllRequests(true)} />}
             </Section>
           )}
 
@@ -182,8 +189,18 @@ export function ContactsSection({ onReady, headingRef }: { onReady?: (y: number)
           )}
 
           {data.outgoing.length > 0 && (
-            <Section title={tm.sent}>
-              {data.outgoing.map((r) => (
+            <Section>
+              <Pressable
+                onPress={() => setSentOpen(!sentOpen)}
+                accessibilityRole="button"
+                accessibilityLabel={tm.sentLabel(data.outgoing.length)}
+                accessibilityState={{ expanded: sentOpen }}
+                style={({ pressed }) => [styles.fold, pressed && { backgroundColor: t.surface2 }]}
+              >
+                <Text style={[styles.name, styles.foldLabel, { color: t.text }]}>{tm.sentCount(data.outgoing.length)}</Text>
+                <Ionicons name={sentOpen ? "chevron-up" : "chevron-down"} size={20} color={t.muted} />
+              </Pressable>
+              {sentOpen && data.outgoing.map((r) => (
                 <PersonLine key={r.id} user={r.user} onOpen={() => openProfile(r.user)}>
                   <View style={styles.buttons}>
                     <Button
@@ -204,6 +221,23 @@ export function ContactsSection({ onReady, headingRef }: { onReady?: (y: number)
       )}
     </View>
   );
+}
+
+/**
+ * "Vis alle" goes as it is pressed: the screen reader's focus to the first row it showed (`on`).
+ * A moment after, as useReturnFocus: TalkBack drops a focus set in the same frame as the rows are drawn.
+ */
+function useRevealFocus(on: boolean) {
+  const revealed = useRef<View>(null);
+  useEffect(() => {
+    if (!on) return;
+    const timer = setTimeout(() => {
+      const node = findNodeHandle(revealed.current);
+      if (node != null) AccessibilityInfo.setAccessibilityFocus(node);
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [on]);
+  return revealed;
 }
 
 /** A contact's row: the person, and the ⋮ with Send besked (`useMessagePerson`, asked on the press) and Fjern som kontakt. */
@@ -294,4 +328,7 @@ const styles = StyleSheet.create({
   row: { paddingRight: 48 },
   menuSlot: { position: "absolute", right: 0, top: 0, bottom: 0, width: 48, justifyContent: "center" },
   menu: { width: 48, minHeight: 48, flex: 1 },
+  // Sendt's fold: a list row's height and inset (List's ButtonRow), the chevron at its end.
+  fold: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, paddingHorizontal: 16, paddingVertical: 10 },
+  foldLabel: { flex: 1 },
 });
