@@ -171,7 +171,7 @@ export async function personalInviteLinkRoutes(app: FastifyInstance): Promise<vo
     method: "PATCH",
     url: "/me/invite-links/:id",
     visibility: AUTHENTICATED,
-    // On an organisation's vouch: only turning notifications off or on, below (drizzle/0216).
+    // On an organisation's vouch: only turning notifications off or on, below (drizzle/0217).
     vouched: "handler",
     summary: "Ret et link.",
     description:
@@ -199,7 +199,7 @@ export async function personalInviteLinkRoutes(app: FastifyInstance): Promise<vo
       if (Object.keys(changes).length === 0) {
         throw new Problem("validationFailed", { message: t(documentMessages).nothingToChange });
       }
-      // A link from before a vouch may be quietened, not widened or reworded (drizzle/0216).
+      // A link from before a vouch may be quietened, not widened or reworded (drizzle/0217).
       if (Object.keys(changes).some((k) => k !== "notifySignups")) refuseVouchedOnly(request);
       const link = await request.data(async (ctx) => {
         // The 404 before the 403 and the 422: a link that is not yours says nothing more.
@@ -226,7 +226,7 @@ export async function personalInviteLinkRoutes(app: FastifyInstance): Promise<vo
     method: "DELETE",
     url: "/me/invite-links/:id",
     visibility: AUTHENTICATED,
-    // Taking a link back, whatever the account's verification (drizzle/0216).
+    // Taking a link back, whatever the account's verification (drizzle/0217).
     vouched: "anywhere",
     summary: "Deaktivér linket.",
     description:

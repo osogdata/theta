@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
-/** "Kan verificere" (backend drizzle/0216): who holds it, who is offered it, and stepping down. */
+/** "Kan verificere" (backend drizzle/0217): who holds it, who is offered it, and stepping down. */
 
 vi.mock("@/lib/hooks/useCurrentUser", () => ({ useMe: () => ({ data: { id: 1 } }) }));
 const offerVoucher = vi.fn(() => Promise.resolve());

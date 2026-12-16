@@ -547,7 +547,7 @@ export interface MessagingFacts {
   /**
    * Either side's only verification is an organisation's vouch and the two
    * share no group a vouching organisation runs (`app_vouched_dm_refused`,
-   * drizzle/0216): no direct message, either way.
+   * drizzle/0217): no direct message, either way.
    */
   vouchedApart: boolean;
 }
@@ -829,7 +829,7 @@ export function writableStranger(ctx: DataContext, userIdColumn: PgColumn | SQL)
     NOT ${users.isBot}
     AND NOT ${users.isOrganisation}
     AND NOT ${users.reviewAccount}
-    -- A vouched-only account is nobody's stranger, but staff's (drizzle/0216).
+    -- A vouched-only account is nobody's stranger, but staff's (drizzle/0217).
     AND (NOT ${vouchedOnlySql(sql`${userIdColumn}`)} OR (SELECT app_vouched_dm_exempt(${viewer}::bigint)))
     AND (NOT (SELECT app_vouched_only(${viewer}::bigint)) OR ${users.admin})
     AND NOT EXISTS (
@@ -931,7 +931,7 @@ export async function searchUsersPage(
     const reachable = strangers ? or(sharesGroup, writableStranger(ctx, users.id))! : sharesGroup;
     // Organisations take part in no direct conversation, either side (drizzle/0215).
     conditions.push(sql`NOT ${users.isOrganisation}`);
-    // An organisation's vouch: only people in a group it runs, either side (drizzle/0216).
+    // An organisation's vouch: only people in a group it runs, either side (drizzle/0217).
     conditions.push(sql`NOT ${dmRefusedSql(sql`${viewer}::bigint`, sql`${users.id}`)}`);
     conditions.push(
       opts.includeSelf

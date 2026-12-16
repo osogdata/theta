@@ -791,7 +791,7 @@ export default function ProfileClient({
               <VerificationBadges person={profile} className="mt-1.5" />
               {/* An organisation: what was checked, under the name it chose itself. */}
               {profile.organisation && <OrganisationFactsBlock facts={profile.organisation} className="mt-1.5" />}
-              {/* Vouched for by an organisation (drizzle/0216): "Verificeret af". */}
+              {/* Vouched for by an organisation (drizzle/0217): "Verificeret af". */}
               <VouchedByBadges vouchedBy={profile.vouchedBy} className="mt-1.5" />
               {/* Contracts §6: memberships confirmed by an organisation. */}
               {profile.verificationBadges && profile.verificationBadges.length > 0 && (

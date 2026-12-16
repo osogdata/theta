@@ -355,7 +355,7 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
     method: "POST",
     url: "/events",
     visibility: AUTHENTICATED,
-    // Its groups are in the body: checked below (drizzle/0216).
+    // Its groups are in the body: checked below (drizzle/0217).
     vouched: "handler",
     status: 201,
     summary: "Opret en begivenhed i én eller flere grupper.",
@@ -387,7 +387,7 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
             else if (!body.groupIds?.length) throw fieldProblem("groupIds", t(eventMessages).groupsRequired);
             else if (body.listed === true) throw fieldProblem("listed", t(eventMessages).listedNeedsGroupless);
             const groupIds = groupless ? [] : await assertGroupsWritable(ctx, body.groupIds ?? []);
-            // Vouched for by an organisation: only in the groups it runs (drizzle/0216).
+            // Vouched for by an organisation: only in the groups it runs (drizzle/0217).
             await refuseOutsideVouchScope(request, ctx, "group", groupIds);
             await refuseSuspendedHosts(ctx, groupIds);
             // Strangers sign up for a public event, and join its group.
@@ -499,7 +499,7 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
   defineRoute(app, {
     method: "PATCH",
     url: "/events/:id",
-    // An organisers' write: every group of the event in the vouch (drizzle/0216).
+    // An organisers' write: every group of the event in the vouch (drizzle/0217).
     vouched: "organiser",
     visibility: AUTHENTICATED,
     summary: "Ret en begivenhed.",
@@ -598,7 +598,7 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
               throw new Problem("forbidden", { message: t(eventMessages).cannotChangeGroups });
             }
             groupIds = await assertGroupsWritable(ctx, asked);
-            // Vouched for by an organisation: only into the groups it runs (drizzle/0216).
+            // Vouched for by an organisation: only into the groups it runs (drizzle/0217).
             await refuseOutsideVouchScope(request, ctx, "group", groupIds);
           }
         }
@@ -827,7 +827,7 @@ export async function eventRoutes(app: FastifyInstance): Promise<void> {
   defineRoute(app, {
     method: "DELETE",
     url: "/events/:id",
-    // An organisers' write: every group of the event in the vouch (drizzle/0216).
+    // An organisers' write: every group of the event in the vouch (drizzle/0217).
     vouched: "organiser",
     visibility: AUTHENTICATED,
     summary: "Aflys begivenheden.",
@@ -1950,7 +1950,7 @@ function fieldProblem(path: string, message: string): Problem {
  */
 function requireVerifiedAccount(request: FastifyRequest): void {
   if (request.authVerification === null) throw new Problem("identityVerificationRequired");
-  // An organisation's vouch counts in its groups only (drizzle/0216), and this is in none.
+  // An organisation's vouch counts in its groups only (drizzle/0217), and this is in none.
   refuseVouchedOnly(request);
 }
 

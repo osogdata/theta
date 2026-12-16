@@ -119,7 +119,7 @@ export function eventCapabilities(
   const canRsvp =
     signedIn &&
     !facts.isRemoved &&
-    // On a vouch alone: an event of a group it reaches (drizzle/0216).
+    // On a vouch alone: an event of a group it reaches (drizzle/0217).
     facts.vouchReaches &&
     (canEdit ||
       (subject.viewerRequest !== "declined" &&

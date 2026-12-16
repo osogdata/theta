@@ -229,7 +229,7 @@ interface CommonDefinition<
    */
   unverified?: "allowed";
   /**
-   * ORGANISATION VOUCHES (drizzle/0216, OSO-2344): what this write is for an
+   * ORGANISATION VOUCHES (drizzle/0217, OSO-2344): what this write is for an
    * account whose ONLY verification is an organisation's vouch
    * (`request.authVerification === "organisation"`). Such an account counts as
    * verified inside the groups a vouching organisation runs and is read-only
@@ -925,7 +925,7 @@ export function organisationScopeRefusal(): Problem {
 }
 
 /**
- * THE SCOPE GATE (drizzle/0216, OSO-2344). Runs after the verification gate,
+ * THE SCOPE GATE (drizzle/0217, OSO-2344). Runs after the verification gate,
  * and only for an account whose one verification is a vouch: everybody else
  * passes without a query. `subject` null refuses outright.
  */

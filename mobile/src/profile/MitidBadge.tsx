@@ -79,7 +79,7 @@ export function NameBadge({ size = 14 }: { size?: number }) {
 }
 
 /**
- * "VERIFICERET AF <ORGANISATION>" (backend drizzle/0216): the organisations
+ * "VERIFICERET AF <ORGANISATION>" (backend drizzle/0217): the organisations
  * that vouch for the person, a grey chip each, beside the green and blue
  * pills. The web's chip (OrganisationBadge.tsx) in the app. Not a button: it
  * says all it has to say. Nothing when nobody vouches (and from an older

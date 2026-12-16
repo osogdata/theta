@@ -125,7 +125,7 @@ export const InviteIdParams = z.object({ id: pathId("organisationGroupInvite") }
 
 export const OrganisationSearchQuery = z.strictObject({ q: z.string().trim().min(2).max(80) });
 
-/* --- organisation vouches (drizzle/0216, OSO-2344) ------------------------- */
+/* --- organisation vouches (drizzle/0217, OSO-2344) ------------------------- */
 
 /** A person with "Kan verificere" for an organisation. */
 export const OrganisationVoucherSchema = z

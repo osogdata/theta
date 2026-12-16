@@ -691,7 +691,7 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
     method: "POST",
     url: "/conversations",
     visibility: AUTHENTICATED,
-    // The recipients decide: `messagingVerdict` and drizzle/0216's participant check.
+    // The recipients decide: `messagingVerdict` and drizzle/0217's participant check.
     vouched: "handler",
     status: 201,
     summary: "Start en samtale med en eller flere personer.",
@@ -941,7 +941,7 @@ export async function conversationRoutes(app: FastifyInstance): Promise<void> {
             const seat = await requireSeat(ctx, conversationId);
             await refuseSuspendedInGroupChat(ctx, conversationId);
             /**
-             * A DIRECT CONVERSATION FROM BEFORE A VOUCH (drizzle/0216): somebody
+             * A DIRECT CONVERSATION FROM BEFORE A VOUCH (drizzle/0217): somebody
              * whose only verification is an organisation's vouch writes, and is
              * written to one-to-one, only with people in a group it runs. Their
              * own send is refused by the write gate first; this is mainly the

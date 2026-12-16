@@ -71,7 +71,7 @@ export interface UserRelationship {
   viewerStrangersRevoked: boolean;
   /** The viewer or the subject is an organisation's account (drizzle/0215). */
   eitherIsOrganisation: boolean;
-  /** Vouched for by an organisation and in no group it runs together (drizzle/0216). */
+  /** Vouched for by an organisation and in no group it runs together (drizzle/0217). */
   vouchedApart: boolean;
 }
 
@@ -132,7 +132,7 @@ export function messagingVerdict(rel: UserRelationship): MessagingVerdict {
   // who answered. Groups and their chats are where it speaks.
   if (rel.eitherIsOrganisation) return { canMessage: false, reason: "no_shared_group" };
   // An account an organisation vouches for writes, and is written to, only
-  // inside the groups it runs (drizzle/0216, OSO-2344): a shared group outside
+  // inside the groups it runs (drizzle/0217, OSO-2344): a shared group outside
   // them, or none, is not enough.
   if (rel.vouchedApart) return { canMessage: false, reason: "no_shared_group" };
   // A shared group: always, as before OSO-1341.

@@ -95,7 +95,7 @@ export async function serializeUserProfile(
   const organisation = profile.isOrganisation
     ? ((await organisationsRepo.factsByUserIds(ctx, [profile.id])).get(profile.id) ?? null)
     : null;
-  // "Verificeret af <organisation>" (drizzle/0216, OSO-2344).
+  // "Verificeret af <organisation>" (drizzle/0217, OSO-2344).
   const vouchedBy = profile.isOrganisation
     ? []
     : ((await organisationVouchesRepo.vouchedByForUsers(ctx, [profile.id])).get(profile.id) ?? []);

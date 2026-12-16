@@ -225,7 +225,7 @@ export const TWO_STEP_SETTINGS = "/indstillinger/konto/totrinsbekraeftelse";
 
 /**
  * `vouchedBy` (not null): refused outside the groups of the organisations
- * that vouch for the reader (`organisationScopeOnly`, drizzle/0216). The
+ * that vouch for the reader (`organisationScopeOnly`, drizzle/0217). The
  * same sheet, with MitID as the way on, and the reason named.
  */
 function Sheet({ held, vouchedBy }: { held: boolean; vouchedBy: readonly { name: string }[] | null }) {

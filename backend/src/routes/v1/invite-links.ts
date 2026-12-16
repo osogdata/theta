@@ -343,7 +343,7 @@ export async function inviteLinkRoutes(app: FastifyInstance): Promise<void> {
     method: "POST",
     url: "/invite-links/token/:token/join",
     unverified: "allowed",
-    // The link's group decides, below (drizzle/0216).
+    // The link's group decides, below (drizzle/0217).
     vouched: "handler",
     visibility: AUTHENTICATED,
     summary: "Bliv medlem via invitationslinket.",
@@ -369,7 +369,7 @@ export async function inviteLinkRoutes(app: FastifyInstance): Promise<void> {
        * path, which answers them as it does.
        */
       const held = await request.data(async (ctx) => {
-        // An account an organisation vouches for joins only the groups it runs (drizzle/0216).
+        // An account an organisation vouches for joins only the groups it runs (drizzle/0217).
         if (request.authVerification === "organisation") {
           const target = await authRepo.findGroupInviteLinkByTokenHash(ctx, tokenHash);
           if (target) await refuseOutsideVouchScope(request, ctx, "group", [target.groupId]);

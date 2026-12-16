@@ -80,7 +80,7 @@ export async function confirmEventSignup(
         event.signupGroupId === named &&
         ((await eventsRepo.signupState(ctx, event.id))?.groupIds.includes(named) ?? false);
       // On an organisation's vouch alone, the group only if the organisation runs it
-      // (drizzle/0216): the sign-up still counts, as an unverified one does.
+      // (drizzle/0217): the sign-up still counts, as an unverified one does.
       const joinGroupId =
         stillOffered &&
         !facts?.isMember &&

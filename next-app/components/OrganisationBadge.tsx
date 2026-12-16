@@ -97,7 +97,7 @@ export function OrganisationFactsBlock({ facts, className }: { facts: Organisati
 }
 
 /**
- * "VERIFICERET AF <ORGANISATION>" (backend drizzle/0216, OSO-2344): the
+ * "VERIFICERET AF <ORGANISATION>" (backend drizzle/0217, OSO-2344): the
  * organisations that vouch for a person. A plain chip per organisation, under
  * the name on the profile and the hover card. It says nothing about MitID:
  * the person's own badge does that.

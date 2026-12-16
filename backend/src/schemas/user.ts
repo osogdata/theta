@@ -270,7 +270,7 @@ export const TextSizeSchema = z.enum(TEXT_SIZES).meta({ id: "TextSize" });
 /** An experiment a site admin can grant to one person (`data/user-features.ts`). */
 export const UserFeatureSchema = z.enum(USER_FEATURES).meta({ id: "UserFeature" });
 
-/** "Verificeret af <organisation>" (drizzle/0216): `id` is the organisation's account, for its profile. */
+/** "Verificeret af <organisation>" (drizzle/0217): `id` is the organisation's account, for its profile. */
 export const VouchedBySchema = z
   .object({ id: entityId("user"), name: z.string() })
   .meta({ id: "VouchedBy" });
@@ -419,7 +419,7 @@ export const MeSchema = z
       .nullable()
       .optional(),
     /**
-     * OSO-2344 (drizzle/0216): the organisations that vouch for this person.
+     * OSO-2344 (drizzle/0217): the organisations that vouch for this person.
      * With no MitID or Theta verification, `verification` reads verified with
      * no method, and the vouch counts only in the groups these organisations
      * run; everywhere else a write is `403 organisationScopeOnly`. OPTIONAL
@@ -684,7 +684,7 @@ export const UserProfileSchema = z
      */
     organisation: OrganisationFactsSchema.nullable().optional(),
     /**
-     * The organisations that vouch for this person (drizzle/0216, OSO-2344):
+     * The organisations that vouch for this person (drizzle/0217, OSO-2344):
      * "Verificeret af <organisation>". OPTIONAL on the wire.
      */
     vouchedBy: z.array(VouchedBySchema).optional(),

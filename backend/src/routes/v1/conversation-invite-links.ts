@@ -110,7 +110,7 @@ export async function conversationInviteLinkRoutes(app: FastifyInstance): Promis
   defineRoute(app, {
     method: "POST",
     url: "/conversations/:id/invite-link",
-    // Not on an organisation's vouch (drizzle/0216): it would let in people
+    // Not on an organisation's vouch (drizzle/0217): it would let in people
     // the vouched person shares no group with, as the join below says.
     vouched: "refused",
     visibility: AUTHENTICATED,
@@ -269,7 +269,7 @@ export async function conversationInviteLinkRoutes(app: FastifyInstance): Promis
     method: "POST",
     url: "/conversation-invite-links/token/:token/join",
     unverified: "allowed",
-    // Not on an organisation's vouch (drizzle/0216): a link's conversation is in no group.
+    // Not on an organisation's vouch (drizzle/0217): a link's conversation is in no group.
     vouched: "refused",
     visibility: AUTHENTICATED,
     summary: "Gå med i samtalen via invitationslinket.",

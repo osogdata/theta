@@ -22,7 +22,7 @@ export default defineMessages({
     notAnOrganisation: "Kontoen er ikke en verificeret organisation.",
     ownerMustBeVerified: "Den nye ejer skal være en verificeret person på Theta.",
     alreadyActivated: "Kontoen er allerede aktiveret.",
-    // Organisation vouches (drizzle/0216, OSO-2344).
+    // Organisation vouches (drizzle/0217, OSO-2344).
     voucherMustBeVerified: "Kun en person, der selv er verificeret med MitID eller af Theta, kan verificere for en organisation.",
     notVoucher: "Du kan ikke verificere for denne organisation.",
     adultRequired: "Bekræft, at personen er fyldt 18 år.",

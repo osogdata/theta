@@ -198,7 +198,7 @@ describe("findSessionUser, raw, against the drizzle query it replaced", () => {
     await admin`UPDATE users SET review_account = true WHERE id = ${reviewer.id}`;
     await expectMethod(reviewer.id, "bot");
 
-    // Vouched for by an open, verified organisation (drizzle/0216):
+    // Vouched for by an open, verified organisation (drizzle/0217):
     // `'organisation'`, under MitID; closed or unverified, nothing.
     const orgAccount = await createUser();
     await admin`UPDATE users SET is_organisation = true WHERE id = ${orgAccount.id}`;

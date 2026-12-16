@@ -5,7 +5,7 @@ import type { ScopeSubject } from "../../data/organisation-vouches.ts";
 import { Problem } from "../../http/problems.ts";
 
 /**
- * THE HANDLERS' HALF OF THE SCOPE GATE (drizzle/0216, OSO-2344), for a write
+ * THE HANDLERS' HALF OF THE SCOPE GATE (drizzle/0217, OSO-2344), for a write
  * whose group is not in its URL: a token's invitation, a body's groups. A
  * route that calls this declares `vouched: "handler"` (src/http/define-route.ts).
  * Nobody but an account whose ONLY verification is an organisation's vouch

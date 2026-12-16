@@ -125,7 +125,7 @@ export async function applyVerificationRules(
    * Theta"), the rules join them nowhere; taking a membership away still
    * runs. `completeHeld` calls this again once they are verified.
    */
-  // An organisation's vouch (drizzle/0216) is no verification for a provider's rules either.
+  // An organisation's vouch (drizzle/0217) is no verification for a provider's rules either.
   const heldBack = (await isHeldBack(ctx, userId)) || (await organisationVouchesRepo.isVouchedOnly(ctx, userId));
   const joined: number[] = [];
   const left: number[] = [];

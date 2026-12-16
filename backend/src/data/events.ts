@@ -1862,7 +1862,7 @@ export interface EventViewerFacts {
   /** OSO-1643 (D8): the organizers took the viewer off this event. */
   isRemoved: boolean;
   /**
-   * On an organisation's vouch alone (drizzle/0216): may the viewer answer it
+   * On an organisation's vouch alone (drizzle/0217): may the viewer answer it
    * and write in its discussion (any of its groups in the vouch)? True for
    * everybody else. Organising it needs every group, and is folded into
    * `canEdit`, `canDelete`, `canManageEditors` and `isOrganizer`.
@@ -2010,7 +2010,7 @@ export async function eventViewerFactsFor(
                 AND dsu.user_id = ${viewer}
                 AND ${suspensionInForce(sql`dsu.status`, sql`dsu.suspended_until`)})`;
 
-  // The viewer's own vouch, once (drizzle/0216): nearly always false, and then nothing more is asked.
+  // The viewer's own vouch, once (drizzle/0217): nearly always false, and then nothing more is asked.
   const vouchOnly = viewer == null ? sql`false` : sql`(SELECT ${vouchedOnlySql(sql`${viewer}::bigint`)})`;
 
   const rows = await ctx.tx.execute<{
@@ -2076,7 +2076,7 @@ export async function eventViewerFactsFor(
     // A group's event is its admins' alone; an admin of a group the event is
     // merely shared in is an editor of it, or could take it over by adding a
     // group of their own.
-    // NAMED FOR WHAT THEY REFUSE: true is "outside the vouch" (drizzle/0216).
+    // NAMED FOR WHAT THEY REFUSE: true is "outside the vouch" (drizzle/0217).
     const outsideVouch = Boolean(row.vouch_any);
     const notOrganising = Boolean(row.vouch_every);
     const organizes =

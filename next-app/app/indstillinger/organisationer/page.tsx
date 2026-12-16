@@ -330,7 +330,7 @@ function OrganisationCard({ organisation: org }: { organisation: OwnedOrganisati
 }
 
 /**
- * "KAN VERIFICERE" (backend drizzle/0216): the organisations this person
+ * "KAN VERIFICERE" (backend drizzle/0217): the organisations this person
  * verifies for (each a link to its page), and the ones asking them to.
  */
 function Vouching({ me }: { me: Me }) {

@@ -696,7 +696,7 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
     method: "POST",
     url: "/invites/token/:token/accept",
     unverified: "allowed",
-    // The invitation's group decides, below (drizzle/0216).
+    // The invitation's group decides, below (drizzle/0217).
     vouched: "handler",
     /**
      * AUTHENTICATED, so signing out gives `401` — explicitly, per §2.5. The
@@ -726,7 +726,7 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
        * which answers them as it does.
        */
       const held = await request.data(async (ctx) => {
-        // An account an organisation vouches for joins only the groups it runs (drizzle/0216).
+        // An account an organisation vouches for joins only the groups it runs (drizzle/0217).
         if (request.authVerification === "organisation") {
           const invite = await authRepo.findPendingInviteByTokenHash(ctx, tokenHash);
           if (invite) await refuseOutsideVouchScope(request, ctx, "group", [invite.groupId]);

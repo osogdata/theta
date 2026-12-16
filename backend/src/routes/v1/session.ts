@@ -209,7 +209,7 @@ export async function buildMe(
       authRepo.nameChangesLeftOf(ctx, user.id),
       verifiedNamesRepo.verifiedNameOf(ctx, user.id),
       twoStepRepo.offerState(ctx, user.id),
-      // OSO-2344 (drizzle/0216): who vouches for them, and for whom they may vouch.
+      // OSO-2344 (drizzle/0217): who vouches for them, and for whom they may vouch.
       organisationVouchesRepo.vouchedByForUsers(ctx, [user.id]),
       organisationVouchesRepo.vouchingFor(ctx, user.id),
       organisationVouchesRepo.vouchingFor(ctx, user.id, { offered: true }),
@@ -244,7 +244,7 @@ export async function buildMe(
     can: {
       // `POST /theta/groups` requires a session and nothing else — the
       // capability is computed from the same fact the route checks (D11).
-      // Not on an organisation's vouch alone (drizzle/0216): `POST /groups` refuses it.
+      // Not on an organisation's vouch alone (drizzle/0217): `POST /groups` refuses it.
       createGroup: verified !== "organisation",
       /**
        * THE SAME PREDICATE `/admin/*` ENFORCES, imported rather than restated.
@@ -270,7 +270,7 @@ export async function buildMe(
     groupActivity,
     verification: {
       isVerified: verified !== null,
-      // A bot's, and an organisation's vouch (drizzle/0216, OSO-2344): verified
+      // A bot's, and an organisation's vouch (drizzle/0217, OSO-2344): verified
       // with no method, so an app that predates the vouch treats it as verified.
       method: verified === "mitid" || verified === "theta" ? verified : null,
       ...verificationPolicy(),

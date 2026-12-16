@@ -127,7 +127,7 @@ function Row({ org }: { org: OwnedOrganisation }) {
   );
 }
 
-/** "Kan verificere" (drizzle/0216): staff offer and remove the role here; the organisation's page has the rest. */
+/** "Kan verificere" (drizzle/0217): staff offer and remove the role here; the organisation's page has the rest. */
 function AdminVouchers({ org }: { org: OwnedOrganisation }) {
   const tv = useT(vm);
   const page = useQuery({ queryKey: vouchingKey(org.id), queryFn: () => fetchVouching(org.id) });

@@ -122,7 +122,7 @@ const CATALOGUE = {
   /** OSO-1577: the same for a group asked for on the launch page: created once verified. */
   groupCreationHeld: 403,
   /**
-   * OSO-2344 (drizzle/0216): the caller's only verification is an
+   * OSO-2344 (drizzle/0217): the caller's only verification is an
    * organisation's vouch, which counts in the groups a vouching organisation
    * runs and nowhere else. Everywhere else the account is read-only, as an
    * unverified one is; the way out is MitID. Answered by `defineRoute`'s

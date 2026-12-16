@@ -6,7 +6,7 @@ import type { DataContext } from "./context.ts";
 
 /**
  * ============================================================================
- * ORGANISATION VOUCHES, phase 1 (drizzle/0216, OSO-2344)
+ * ORGANISATION VOUCHES, phase 1 (drizzle/0217, OSO-2344)
  * ============================================================================
  *
  * "Kan verificere" (`organisation_vouchers`) and the vouches its holders make
@@ -32,7 +32,7 @@ export type ScopeSubject =
   | "group"
   | "post"
   | "event"
-  /** An event's organisers' write: every one of its groups in scope (drizzle/0216). */
+  /** An event's organisers' write: every one of its groups in scope (drizzle/0217). */
   | "event_organiser"
   | "conversation"
   | "message"
@@ -67,7 +67,7 @@ export async function scopeHas(ctx: DataContext, userId: number, groupId: number
 
 /**
  * A direct (non-group) conversation that `userId` may not write in
- * (drizzle/0216), however it began: a vouch made after it does not open it.
+ * (drizzle/0217), however it began: a vouch made after it does not open it.
  *
  *  - The sender is the vouched-only one, and a LIVE seat (not left or
  *    declined) shares no group in their scope.

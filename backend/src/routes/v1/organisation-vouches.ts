@@ -49,7 +49,7 @@ import { completeHeld } from "./verification-completion.ts";
 
 /**
  * ============================================================================
- * ORGANISATION VOUCHES, phase 1 (drizzle/0216, OSO-2344)
+ * ORGANISATION VOUCHES, phase 1 (drizzle/0217, OSO-2344)
  * ============================================================================
  *
  * Staff give a verified person "Kan verificere" for an organisation. That
@@ -57,7 +57,7 @@ import { completeHeld } from "./verification-completion.ts";
  * the organisation runs, ticking "Personen er fyldt 18 år". The invitee takes
  * it up (signing up first when new) and counts as verified in the groups the
  * organisation runs, and only there (src/db/verified.ts, `vouched` on
- * `defineRoute`, drizzle/0216's triggers).
+ * `defineRoute`, drizzle/0217's triggers).
  *
  *   staff            grant and revoke the role
  *   the role holder  the page: invite, send again, remove
@@ -225,7 +225,7 @@ async function liveVouch(ctx: DataContext, token: string) {
 /**
  * Take the invitation up and join its groups, in ONE transaction: the vouch
  * first, so every membership below is written by somebody who already counts
- * as verified there (`refuseHeldBack`, drizzle/0216's membership check). A
+ * as verified there (`refuseHeldBack`, drizzle/0217's membership check). A
  * group the organisation no longer runs is skipped, as is one the person was
  * banned or expelled from. False when the invitation was taken in between.
  */

@@ -105,7 +105,7 @@ export const organisationGroupInvites = pgTable(
 );
 
 /**
- * "KAN VERIFICERE" (drizzle/0216, OSO-2344): a named, verified PERSON may
+ * "KAN VERIFICERE" (drizzle/0217, OSO-2344): a named, verified PERSON may
  * vouch for adults on behalf of one organisation. The organisation's owner,
  * anybody already holding the role, and Theta's staff offer it; the person
  * ACCEPTS it (`accepted_at`) before it is live. Being a group's admin gives
@@ -144,7 +144,7 @@ export const organisationVouchers = pgTable(
 );
 
 /**
- * AN ORGANISATION VOUCHES FOR AN ADULT (drizzle/0216, OSO-2344).
+ * AN ORGANISATION VOUCHES FOR AN ADULT (drizzle/0217, OSO-2344).
  *
  * A role holder names the person, their address and the groups the
  * organisation runs that they join, and confirms "Personen er fyldt 18 år"

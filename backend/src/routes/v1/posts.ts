@@ -1271,7 +1271,7 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
         if (subject.authorId !== user.id && (await isHeldBack(ctx, user.id))) {
           throw new Problem("identityVerificationRequired");
         }
-        // Moderating on an organisation's vouch: in its groups only (drizzle/0216).
+        // Moderating on an organisation's vouch: in its groups only (drizzle/0217).
         if (subject.authorId !== user.id) await refuseOutsideVouchScope(request, ctx, "post", [subject.id]);
 
         /**
