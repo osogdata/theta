@@ -167,7 +167,7 @@ export async function withReplicaData<T>(
 /** Why a replica transaction must be re-run on the primary, or null if it must not. */
 function replicaFallbackReason(
   err: unknown,
-): "behind" | "write" | "conflict" | "unavailable" | null {
+): "behind" | "write" | "conflict" | "deadlock" | "unavailable" | null {
   if (err instanceof ReplicaBehindError) return "behind";
   for (let e: unknown = err, depth = 0; e != null && depth < 4; depth++) {
     const code = (e as { code?: unknown }).code;
@@ -177,11 +177,13 @@ function replicaFallbackReason(
     // nothing it did was kept; on the primary it may succeed.
     if (code === "TRANSACTION_ROLLED_BACK") return "write";
     // 40001: "canceling statement due to conflict with recovery" on a standby.
+    if (code === "40001") return "conflict";
     // 40P01: a deadlock with the standby's WAL replay. Replay takes a
     // migration's ACCESS EXCLUSIVE locks one table at a time; a read holding
     // a later one and waiting for an earlier one closes the cycle (Sentry
-    // THETA-APP-9H).
-    if (code === "40001" || code === "40P01") return "conflict";
+    // THETA-APP-9H). Its own outcome, so a deadlock of any other kind on the
+    // read pool still shows in the metric rather than as a recovery conflict.
+    if (code === "40P01") return "deadlock";
     if (
       code === "57P01" || code === "57P02" || code === "57P03" ||
       code === "ECONNREFUSED" || code === "ENOTFOUND" || code === "ECONNRESET" ||
