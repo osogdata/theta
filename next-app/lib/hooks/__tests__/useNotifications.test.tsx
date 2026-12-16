@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  bellUnreadKey,
   notificationsKey,
   notificationsOf,
   useDeleteNotification,
@@ -174,7 +175,11 @@ describe("useNotifications: the long-poll (backend THETA_NOTIFICATIONS_LONG_POLL
    * holds requests. A server with the flag off, or a build whose strict
    * querystring does not know `wait`, must keep getting today's request.
    */
-  async function secondRequest(longPollHeader: boolean): Promise<URLSearchParams> {
+  async function secondRequest(
+    longPollHeader: boolean,
+    options: Parameters<typeof useNotifications>[0] = {},
+    qc = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  ): Promise<URLSearchParams> {
     const asked: URLSearchParams[] = [];
     server.use(
       http.get("/api/v1/notifications", ({ request }) => {
@@ -197,7 +202,11 @@ describe("useNotifications: the long-poll (backend THETA_NOTIFICATIONS_LONG_POLL
         );
       }),
     );
-    const { result } = renderHook(() => useNotifications(), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useNotifications(options), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+      ),
+    });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     await act(async () => {
       await result.current.refetch();
@@ -218,6 +227,29 @@ describe("useNotifications: the long-poll (backend THETA_NOTIFICATIONS_LONG_POLL
     const params = await secondRequest(false);
     expect(params.get("ifChanged")).toBe("st_1");
     expect(params.has("wait")).toBe(false);
+  });
+
+  it("never waits on the bell dropdown's snapshot read (#284), header or not", async () => {
+    const params = await secondRequest(true, {
+      queryKey: bellUnreadKey,
+      snapshot: true,
+      unreadOnly: true,
+    });
+    expect(params.get("ifChanged")).toBe("st_1");
+    expect(params.has("wait")).toBe(false);
+  });
+
+  it("counts the loaded pages under the caller's queryKey, not the default list's", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // The default Ulæste list holds two pages: counted there, it would not wait.
+    const page: Page<Notification> = { items: [], nextCursor: null, prevCursor: null, hasMore: false };
+    qc.setQueryData([...notificationsKey, "unread"], { pages: [page, page], pageParams: [null, "c2"] });
+    const params = await secondRequest(
+      true,
+      { queryKey: [...notificationsKey, "unread", "elsewhere"], unreadOnly: true },
+      qc,
+    );
+    expect(params.get("wait")).toBe("25");
   });
 });
 
