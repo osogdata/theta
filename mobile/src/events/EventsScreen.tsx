@@ -61,30 +61,34 @@ export function EventsScreen() {
   const profile = useProfile(me?.id ?? 0);
   const token = profile.data?.baseLocation;
   const areaKnown = profile.data !== undefined || profile.isError || !me;
-  const areaToken = usableArea(token) ? token : null;
-  const areaInfo = lookupLocation(areaToken);
-  const area = areaToken ? (areaInfo ? locationLabel(areaInfo, locale) : null) : null;
-  const place = filters.place?.kind === "profile" && !areaToken ? null : filters.place;
+  // An area this app knows by name too, so the chip can say which.
+  const areaToken = usableArea(token) && lookupLocation(token) ? token : null;
+  const area = areaToken ? locationLabel(lookupLocation(areaToken)!, locale) : null;
+  // Around the profile area, not yet known: the chip stays as it was chosen and the list waits.
+  const waiting = filters.place?.kind === "profile" && !areaKnown;
+  const place = filters.place?.kind === "profile" && !areaToken && !waiting ? null : filters.place;
   const around = isAround(place);
 
   const query = useInfiniteQuery({
-    queryKey: [...eventsKey, "tab", { ...filters, place }],
-    // Around the profile area: not before it is known whether there is one.
-    enabled: filters.place?.kind !== "profile" || areaKnown,
+    // The area in the key: a changed profile area is another list, not the old area's rows.
+    queryKey: [...eventsKey, "tab", { ...filters, place }, place?.kind === "profile" ? areaToken : null],
+    enabled: !waiting,
     // The window is measured as the first page is read, and every later page asks for the same
     // one (a cursor is minted for one window): a refetch, pulled or on return, measures it again.
     initialPageParam: null as { cursor: string; params: EventsParams } | null,
-    queryFn: async ({ pageParam }): Promise<EventPage & { params: EventsParams }> => {
-      const params = pageParam?.params ?? eventsParams({ ...filters, place }, Date.now());
+    queryFn: async ({ pageParam }): Promise<EventPage & { params: EventsParams; measuredAt: number }> => {
+      const measuredAt = Date.now();
+      const params = pageParam?.params ?? eventsParams({ ...filters, place }, measuredAt);
       const res = await api.filteredEvents({ ...params, cursor: pageParam?.cursor });
-      return { rows: res.data ?? [], next: res.page?.nextCursor ?? null, meta: res.meta, params };
+      return { rows: res.data ?? [], next: res.page?.nextCursor ?? null, meta: res.meta, params, measuredAt };
     },
     getNextPageParam: (last) => (last.next ? { cursor: last.next, params: last.params } : undefined),
   });
   const meta = query.data?.pages[0]?.meta;
 
   // Back in the app after a while, or on another day: a window measured from "now" is out of date.
-  const readAt = query.dataUpdatedAt;
+  // Its clock is the first page's, when the window was measured (a later page does not move it).
+  const readAt = query.data?.pages[0]?.measuredAt ?? 0;
   const refetch = query.refetch;
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
@@ -128,6 +132,7 @@ export function EventsScreen() {
         <EventList
           filtered={{
             query,
+            waiting,
             distances: around ? { fromArea: place?.kind === "profile" } : null,
             empty,
             end: unplaced ? <UnplacedNote count={unplaced} onShow={() => setFilters({ ...filters, place: { kind: "unplaced" } })} /> : null,

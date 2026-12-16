@@ -46,6 +46,8 @@ export type EventPage = { rows: EventDoc[]; next: string | null; meta?: EventsMe
  */
 export type FilteredList = {
   query: UseInfiniteQueryResult<InfiniteData<EventPage>>;
+  /** Not asked yet (the profile area is still being read): the loader, not the empty list. */
+  waiting: boolean;
   /** A distance on each card; "ca." when measured from the profile area or to a group's pin. */
   distances: { fromArea: boolean } | null;
   empty: ReactElement;
@@ -104,13 +106,18 @@ export function EventList({
   const query = filtered?.query ?? own;
   const distances = filtered?.distances ?? null;
   const tf = useT(filterMessages);
-  const distanceText = (e: EventDoc, fromArea: boolean) =>
-    e.distanceKm! < 0.1 ? tf.veryNear : formatDistance(e.distanceKm! * 1000, fromArea || e.mapPoint?.source === "group", locale);
+  const distanceText = (e: EventDoc, fromArea: boolean) => {
+    const approximate = fromArea || e.mapPoint?.source === "group";
+    // Rounds to nothing: "under 100 m" from a pin to a pin, "ca. 100 m" when either end is an area's or a group's.
+    if (e.distanceKm! < 0.1) return approximate ? formatDistance(100, true, locale) : tf.veryNear;
+    return formatDistance(e.distanceKm! * 1000, approximate, locale);
+  };
   const rows = query.data?.pages.flatMap((p) => p.rows) ?? [];
   useOnReturn(() => void query.refetch());
   const refreshControl = useRefresh(query.refetch, ...(refreshGroup ? [refreshGroup] : []));
   // Nothing for a second, then the loader; the rows fade in when they come.
-  const gate = useLoadGate(!query.isLoading);
+  // The filtered list may be held back (`waiting`): a query not yet allowed to run is pending, not loading.
+  const gate = useLoadGate(filtered ? !filtered.waiting && !query.isPending : !query.isLoading);
 
   return (
     <TabList
