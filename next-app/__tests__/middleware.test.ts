@@ -434,15 +434,15 @@ describe("middleware: the MitID hand-off to the app", () => {
     expect(html).toContain("\\u003c/script>");
   });
 
-  it("speaks the reader's language from the locale cookie, and says Danish while Greenlandic is pending", async () => {
+  it("speaks the reader's language from the locale cookie, Greenlandic included", async () => {
     const page = (locale: string) =>
       middleware(request(`/verificer${CODE}`, "GET", { ...BROWSER, "user-agent": GECKO_ANDROID, cookie: `theta_locale=${locale}` }));
     const en = await (await page("en")).text();
     expect(en).toContain("Open Theta");
     expect(en).toContain('<html lang="en">');
     const kl = await (await page("kl")).text();
-    expect(kl).toContain("Åbn Theta");
-    expect(kl).toContain('<html lang="da">');
+    expect(kl).toContain("Theta ammaruk");
+    expect(kl).toContain('<html lang="kl">');
   });
 
   it("leaves the website's own callback to the page", async () => {
