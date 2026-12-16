@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import {
   effectiveMemberships,
   eventEditors,
@@ -2862,16 +2862,33 @@ function listPlan(
   }
 
   if (opts.place) {
-    // A box around the circle first: plain comparisons the planner runs before
-    // the haversine and the visibility probes. Widened by the latitude of its
-    // far edge, where a degree of longitude is shortest.
+    // A box around the circle, widened by the latitude of its far edge, where
+    // a degree of longitude is shortest.
     const { origin, withinKm } = opts.place;
     const dLat = (withinKm / KM_PER_DEG_LAT) * 1.01;
     const farLat = Math.min(89, Math.abs(origin.lat) + dLat);
     const dLng = (withinKm / (KM_PER_DEG_LAT * Math.cos((farLat * Math.PI) / 180))) * 1.01;
+    const box = (lat: SQLWrapper, lng: SQLWrapper) => sql`(${lat} BETWEEN ${origin.lat - dLat}::float8 AND ${origin.lat + dLat}::float8
+      AND ${lng} BETWEEN ${origin.lng - dLng}::float8 AND ${origin.lng + dLng}::float8)`;
+    /**
+     * FIRST A SUPERSET, ON THE EVENT ROW ALONE: its own pin in the box, or no
+     * pin and SOME pinned group of its in the box (those groups are one probe
+     * of `groups_point_idx`, read once). It reads only `events`, so it is a
+     * scan filter the planner runs before the visibility probes and the pin
+     * join; without it every upcoming event in the country paid for both.
+     * Measured with 20,000 upcoming events: 11 s a page, signed out.
+     * The exact test is the next three arms, on the map point itself.
+     */
+    conditions.push(sql`(${box(events.locationLat, events.locationLng)}
+      OR (${events.locationLat} IS NULL AND ${events.id} IN (
+        SELECT bxe.event_id FROM event_groups bxe
+         WHERE bxe.group_id = ANY (ARRAY(
+           SELECT bxg.id FROM groups bxg
+            WHERE ${box(sql`bxg.location_lat`, sql`bxg.location_lng`)}
+              AND bxg.location_lat IS NOT NULL
+              AND bxg.deleted_at IS NULL)))))`);
     conditions.push(
-      sql`${MAP_LAT} BETWEEN ${origin.lat - dLat}::float8 AND ${origin.lat + dLat}::float8`,
-      sql`${MAP_LNG} BETWEEN ${origin.lng - dLng}::float8 AND ${origin.lng + dLng}::float8`,
+      box(MAP_LAT, MAP_LNG),
       sql`${distanceKmSql(origin)} <= ${withinKm}::float8`,
     );
   } else if (opts.unplacedOnly) {

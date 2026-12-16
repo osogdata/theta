@@ -204,6 +204,21 @@ describe("the map point", () => {
     expect(ids(await list(`${w.q}&${AT}&within=5`, staff))).not.toContain(viaSecret.id);
   });
 
+  it("stands at the organizing group's pin, not at a nearer co-host's", async () => {
+    const w = window();
+    const owner = await user("Arrangoer");
+    const farHost = await pinnedGroup("public_group", north(40));
+    const nearCoHost = await pinnedGroup("public_group", north(1));
+    await createMembership(owner.id, farHost.id, { role: "admin" });
+    await createMembership(owner.id, nearCoHost.id);
+    const e = await seedEvent({ authorId: owner.id, groupIds: [farHost.id, nearCoHost.id], startsAt: w.at(1) });
+    await admin`UPDATE events SET host_group_id = ${farHost.id} WHERE id = ${e.id}`;
+
+    expect(ids(await list(`${w.q}&${AT}&within=5`, owner))).toEqual([]);
+    const wide = await list(`${w.q}&${AT}&within=50`, owner);
+    expect(wide.data.map((x) => x.mapPoint)).toEqual([{ ...north(40), source: "group" }]);
+  });
+
   it("never hands platform staff a Skjult group's event through a place search", async () => {
     const w = window();
     const owner = await user("Skjult");
