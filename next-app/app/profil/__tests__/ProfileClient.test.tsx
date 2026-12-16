@@ -39,11 +39,19 @@ const patch = vi.fn<(path: string, init: { body: unknown }) => Promise<unknown>>
     response: { ok: true, status: 200 },
   }),
 );
+/** `GET /me/contacts`, the only read your own profile's Kontakter makes (R7). */
+const contactsRead = vi.fn<(path: string) => Promise<unknown>>(async () => ({
+  data: { data: { contacts: [], incoming: [], outgoing: [] } },
+  response: { ok: true, status: 200 },
+}));
 vi.mock("@/lib/api/theta", () => ({
   thetaApi: {
     user: (id: number) => user(id),
     userMessaging: (id: number) => userMessaging(id),
-    http: { PATCH: (path: string, init: { body: unknown }) => patch(path, init) },
+    http: {
+      PATCH: (path: string, init: { body: unknown }) => patch(path, init),
+      GET: (path: string) => contactsRead(path),
+    },
   },
   dataOf: (result: { data: { data: unknown } }) => result.data.data,
   // Reached through `useTitle`, which every screen calls and which now puts the
@@ -192,9 +200,14 @@ describe("ProfileClient", () => {
 
     expect(await screen.findByRole("button", { name: "Redigér profil" })).toBeDefined();
     expect(screen.getByText("Skift coverbillede")).toBeDefined();
+    // Beside Redigér, your own profile only (R8).
+    expect(screen.getByRole("button", { name: "Del din profil" })).toBeDefined();
     // Not a profile affordance any more: the password is changed under
     // Indstillinger → Konto, and only there (OSO-757).
     expect(screen.queryByText("Skift adgangskode")).toBeNull();
+    // Hidden while editing, as Redigér is.
+    fireEvent.click(screen.getByRole("button", { name: "Redigér profil" }));
+    expect(screen.queryByRole("button", { name: "Del din profil" })).toBeNull();
   });
 
   /**
@@ -574,14 +587,14 @@ describe("ProfileClient", () => {
     expect(signOut.parentElement!.className).toContain("lg:hidden");
   });
 
-  it("puts Inviter en ven above Indstillinger on a phone, for a member who may invite (OSO-1015)", async () => {
+  it("has no Inviter en ven on your own profile, even for a member who may invite (R7)", async () => {
     meCan.invite = true;
     user.mockResolvedValue(makeProfile({ can: { edit: true, message: false, block: false, unblock: false } }));
     renderProfile(179);
 
-    const invite = await screen.findByRole("link", { name: "Inviter en ven" });
-    expect(invite.getAttribute("href")).toBe("/inviter");
-    expect(invite.nextElementSibling).toBe(screen.getByRole("link", { name: "Indstillinger" }));
+    await screen.findByRole("link", { name: "Indstillinger" });
+    expect(screen.queryByRole("link", { name: "Inviter en ven" })).toBeNull();
+    expect(document.querySelector('a[href="/inviter"]')).toBeNull();
   });
 
   it("puts Admin after Indstillinger on a phone, for a site admin only (OSO-1014)", async () => {
@@ -676,6 +689,7 @@ describe("ProfileClient", () => {
 
     expect(await screen.findByText("Rigtig Bruger")).toBeDefined();
     expect(screen.queryByRole("button", { name: "Redigér profil" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Del din profil" })).toBeNull();
     expect(screen.queryByText("Skift coverbillede")).toBeNull();
   });
 
@@ -934,5 +948,91 @@ describe("ProfileClient", () => {
     await screen.findByText("Profilen findes ikke");
     expect(screen.queryByRole("button", { name: "Prøv igen" })).toBeNull();
     expect(screen.queryByText("Profilen kunne ikke indlæses")).toBeNull();
+  });
+});
+
+describe("ProfileClient — Kontakter (OSO-2340, D12)", () => {
+  afterEach(() => {
+    user.mockReset();
+  });
+
+  it.each([
+    ["none", "Tilføj som kontakt"],
+    ["outgoing", "Anmodning sendt"],
+    ["incoming", "Accepter anmodning"],
+    ["contact", "Kontakt, I er kontakter"],
+  ] as const)("shows the %s state on somebody else's profile", async (state, label) => {
+    user.mockResolvedValue(makeProfile({ contactState: state, contactRequestId: state === "outgoing" || state === "incoming" ? 5 : null } as Partial<UserProfile>));
+    renderProfile(181);
+    expect(await screen.findByRole("button", { name: label })).toBeTruthy();
+  });
+
+  it("is not on your own profile", async () => {
+    user.mockResolvedValue(makeProfile({ id: 179 as UserProfile["id"], contactState: "none", can: { edit: true, message: false, block: false, unblock: false } } as Partial<UserProfile>));
+    renderProfile(179);
+    await screen.findByText("Rigtig Bruger");
+    expect(screen.queryByRole("button", { name: "Tilføj som kontakt" })).toBeNull();
+  });
+
+  it("your own profile has the Kontakter section under the card, on every width, and no Kontakter button (R7)", async () => {
+    user.mockResolvedValue(makeProfile({ can: { edit: true, message: false, block: false, unblock: false } }));
+    renderProfile(179);
+    const section = await screen.findByRole("region", { name: "Kontakter" });
+    expect(within(section).getByRole("heading", { level: 2 }).id).toBe("kontakter");
+    expect(await within(section).findByText("Du har ingen kontakter endnu.")).toBeTruthy();
+    expect(contactsRead).toHaveBeenCalledWith("/me/contacts");
+    // Right under the card (the h1's), above the phone's list; hidden on no width.
+    const card = screen.getByRole("heading", { level: 1 }).closest(".rounded-2xl")!;
+    expect(card.nextElementSibling).toBe(section);
+    expect(section.className).not.toMatch(/(^|\s)(lg:)?hidden/);
+    expect(screen.queryByRole("link", { name: "Kontakter" })).toBeNull();
+    expect(document.querySelector('a[href="/kontakter"]')).toBeNull();
+  });
+
+  it("hides the Kontakter section while the profile is edited, as the buttons under the card", async () => {
+    user.mockResolvedValue(makeProfile({ can: { edit: true, message: false, block: false, unblock: false } }));
+    renderProfile(179);
+    await screen.findByRole("region", { name: "Kontakter" });
+    fireEvent.click(screen.getByRole("button", { name: "Redigér profil" }));
+    expect(screen.queryByRole("region", { name: "Kontakter" })).toBeNull();
+    expect(document.getElementById("kontakter")?.closest("section")?.hidden).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Annullér" }));
+    expect(screen.getByRole("region", { name: "Kontakter" })).toBeTruthy();
+  });
+
+  it("somebody else's profile has no Kontakter section, and reads nobody's contacts", async () => {
+    contactsRead.mockClear();
+    user.mockResolvedValue(makeProfile({ contactState: "none" } as Partial<UserProfile>));
+    renderProfile(181);
+    await screen.findByRole("button", { name: "Tilføj som kontakt" });
+    expect(screen.queryByRole("region", { name: "Kontakter" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Kontakter" })).toBeNull();
+    expect(contactsRead).not.toHaveBeenCalled();
+  });
+
+  it("is not where the server says no: an organisation's account, a vouch", async () => {
+    user.mockResolvedValue(makeProfile({ contactState: "none", can: { edit: false, message: false, block: true, unblock: false, contact: false } } as Partial<UserProfile>));
+    renderProfile(181);
+    await screen.findByText("Rigtig Bruger");
+    expect(screen.queryByRole("button", { name: "Tilføj som kontakt" })).toBeNull();
+  });
+
+  it("where the server says no, keeps a contact from before to remove, and a request from before to decline", async () => {
+    const can = { edit: false, message: false, block: true, unblock: false, contact: false };
+    user.mockResolvedValue(makeProfile({ contactState: "contact", can } as Partial<UserProfile>));
+    const { unmount } = renderProfile(181);
+    expect(await screen.findByRole("button", { name: "Kontakt, I er kontakter" })).toBeTruthy();
+    unmount();
+    user.mockResolvedValue(makeProfile({ contactState: "incoming", contactRequestId: 5, can } as Partial<UserProfile>));
+    renderProfile(181);
+    expect(await screen.findByRole("button", { name: "Afvis" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Accepter anmodning" })).toBeNull();
+  });
+
+  it("is not on somebody you have blocked", async () => {
+    user.mockResolvedValue(makeProfile({ contactState: "none", can: { edit: false, message: false, block: false, unblock: true } } as Partial<UserProfile>));
+    renderProfile(181);
+    await screen.findByText("Rigtig Bruger");
+    expect(screen.queryByRole("button", { name: "Tilføj som kontakt" })).toBeNull();
   });
 });

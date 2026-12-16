@@ -102,6 +102,26 @@ describe("/login — start", () => {
     }
   });
 
+  it("Opret konto carries ?redirect along, a safe one only, and an invitation's own sign-up stays its own (R4)", () => {
+    params = new URLSearchParams("redirect=/profil/5");
+    const { unmount } = renderPage();
+    for (const link of screen.getAllByRole("link", { name: "Ny på Theta? Opret konto" })) {
+      expect(link).toHaveAttribute("href", "/login/opret-konto?redirect=%2Fprofil%2F5");
+    }
+    unmount();
+    params = new URLSearchParams("redirect=https://evil.example/x");
+    const second = renderPage();
+    for (const link of screen.getAllByRole("link", { name: "Ny på Theta? Opret konto" })) {
+      expect(link).toHaveAttribute("href", "/login/opret-konto");
+    }
+    second.unmount();
+    params = new URLSearchParams("redirect=/invitationer/personlig/t0ken");
+    renderPage();
+    for (const link of screen.getAllByRole("link", { name: "Ny på Theta? Opret konto" })) {
+      expect(link).toHaveAttribute("href", "/login/opret-konto?personlig=t0ken");
+    }
+  });
+
   it("Enter signs in with the password and follows ?redirect", async () => {
     params = new URLSearchParams("redirect=/grupper/haven");
     renderPage();

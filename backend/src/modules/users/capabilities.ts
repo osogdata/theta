@@ -73,6 +73,8 @@ export interface UserRelationship {
   eitherIsOrganisation: boolean;
   /** Vouched for by an organisation and in no group it runs together (drizzle/0217). */
   vouchedApart: boolean;
+  /** Either side's only verification is an organisation's vouch (drizzle/0217). */
+  eitherVouchedOnly: boolean;
 }
 
 export type MessagingRefusal = "no_shared_group" | "recipient_setting";
@@ -151,6 +153,18 @@ export function messagingVerdict(rel: UserRelationship): MessagingVerdict {
   return { canMessage: true, reason: null };
 }
 
+/**
+ * KONTAKTER (OSO-2339): may these two be contacts at all? Not yourself, not a
+ * bot or an account nobody can write to, and never an organisation's account
+ * or one verified only by an organisation's vouch, on either side: the one
+ * takes part in no direct conversation, the other may write only inside the
+ * vouching organisation's groups, so could neither send nor accept a request.
+ * All of it public on the profile, so it reveals nothing.
+ */
+export function mayBeContacts(rel: UserRelationship): boolean {
+  return rel.viewerId !== rel.subjectId && rel.subjectWritable && !rel.eitherIsOrganisation && !rel.eitherVouchedOnly;
+}
+
 /** `PATCH /me` is the only profile write, and it is addressed at `/me`. */
 export function canEditProfile(rel: UserRelationship): boolean {
   return rel.viewerId === rel.subjectId;
@@ -179,5 +193,7 @@ export function userCapabilities(rel: UserRelationship): UserProfileCapabilities
     block: permitted && !rel.isBlockedByViewer,
     // "there is a block to remove".
     unblock: permitted && rel.isBlockedByViewer,
+    // "Tilføj som kontakt" to draw: not past the viewer's own block, which ends contact (D7).
+    contact: mayBeContacts(rel) && !rel.isBlockedByViewer,
   };
 }

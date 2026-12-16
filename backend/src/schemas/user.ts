@@ -139,8 +139,8 @@ export const SHARED_GROUPS_NAMED = 2;
  * above asks for, in the one operation that pays for it.
  *
  * `sharedGroups` is `null` outside `?messageableBy=me` (a mention or member
- * search does not compute it) and for the viewer themself. Inside it, every
- * other row shares at least one group, because that is the scope's rule.
+ * search does not compute it), for the viewer themself, and for anybody who
+ * shares no group with the viewer (a stranger found by name, a contact).
  */
 export const UserSearchResultSchema = UserSummarySchema.extend({
   sharedGroups: z
@@ -156,6 +156,8 @@ export const UserSearchResultSchema = UserSummarySchema.extend({
       total: z.number().int().positive(),
     })
     .nullable(),
+  /** One of the VIEWER's contacts (OSO-2339): their own relation, so it says nothing about anybody else's. */
+  isContact: z.boolean(),
 }).meta({ id: "UserSearchResult" });
 
 /** `usersRepo.sharedGroupsPreview` on the wire — also an "Anmodninger" row's (OSO-1340). */
@@ -569,6 +571,14 @@ export const UserProfileCapabilitiesSchema = z
     block: z.boolean(),
     /** `DELETE /me/blocks/{userId}`: signed in, not yourself, currently blocked. */
     unblock: z.boolean(),
+    /**
+     * Kontakter (OSO-2339): draw "Tilføj som kontakt". Not yourself, a bot,
+     * somebody the viewer blocked, nor when either side is an organisation's
+     * account or verified only by an organisation's vouch (`POST
+     * /me/contact-requests` answers `404` for such a person). OPTIONAL on
+     * the wire so a profile an older app build kept on disk still matches.
+     */
+    contact: z.boolean().optional(),
   })
   .meta({ id: "UserProfileCapabilities" });
 
@@ -589,6 +599,15 @@ export const ProfileLinkSchema = z
     label: z.string().nullable(),
   })
   .meta({ id: "ProfileLink" });
+
+/**
+ * The caller and one person (Kontakter, OSO-2339, D12): `contact`, a request
+ * of the caller's `outgoing` (a silently declined one too: it still reads
+ * "Anmodning sendt"), a pending one from the person `incoming`, or `none`.
+ */
+export const ContactStateSchema = z
+  .enum(["none", "outgoing", "incoming", "contact"])
+  .meta({ id: "ContactState" });
 
 export const OrganisationMethodSchema = z.enum(["mitidErhverv", "theta"]).meta({ id: "OrganisationMethod" });
 
@@ -684,6 +703,14 @@ export const UserProfileSchema = z
     can: UserProfileCapabilitiesSchema,
     /** A group's bot, not a person — `users.is_bot`. Drives the AI badge here too (see `UserSummarySchema`). */
     isBot: z.boolean(),
+    /**
+     * Kontakter (OSO-2339): the VIEWER's own relation to this person, never
+     * anybody else's. `none` on your own profile. Always sent; optional on the
+     * wire so a profile an older app build kept on disk still matches.
+     */
+    contactState: ContactStateSchema.optional(),
+    /** The request `outgoing`/`incoming` is about, to withdraw, accept or decline; `null` otherwise. */
+    contactRequestId: entityId("contactRequest").nullable().optional(),
     /**
      * The organisation behind the account (drizzle/0216), or null for a
      * person. OPTIONAL on the wire so fixtures that predate it still match.

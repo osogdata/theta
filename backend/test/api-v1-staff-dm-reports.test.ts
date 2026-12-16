@@ -472,6 +472,7 @@ describe("messagingVerdict with the switch on", () => {
     viewerStrangersRevoked: true,
     eitherIsOrganisation: false,
     vouchedApart: false,
+    eitherVouchedOnly: false,
     ...over,
   });
 

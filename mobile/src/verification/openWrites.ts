@@ -67,6 +67,10 @@ export const OPEN_TO_UNVERIFIED: readonly string[] = [
   "PUT /me/group-order",
   "PUT /me/blocks/:userId",
   "DELETE /me/blocks/:userId",
+  // Kontakter (OSO-2339): saying no, taking back and removing; never adding.
+  "POST /me/contact-requests/:id/decline",
+  "DELETE /me/contact-requests/:id",
+  "DELETE /me/contacts/:userId",
   "DELETE /me/verifications/:slug",
   // A confirmed name turned off: taking your own back, as the server's list.
   "DELETE /me/verified-name",

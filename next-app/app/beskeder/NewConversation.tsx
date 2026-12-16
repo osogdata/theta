@@ -385,6 +385,7 @@ export function NewConversation({ search }: { search: string }) {
           autoFocus={!params.has("til-id") && !severalPrefilled && opslag == null}
           inGroup={group?.slug}
           self={self}
+          browse="everyone"
         />
         {opslag != null && fromPost.isError ? (
           // Nobody to write to, or not allowed to: the server's sentence.

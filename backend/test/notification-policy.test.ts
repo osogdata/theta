@@ -94,6 +94,9 @@ describe("the type registry", () => {
       thetaMessage: 1038,
       groupChatOptIn: 1039,
       thetaNews: 1040,
+      contactRequest: 1041,
+      contactAccepted: 1042,
+      eventInvitation: 1043,
     });
   });
 

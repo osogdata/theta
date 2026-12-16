@@ -22,7 +22,8 @@ export function loginHref(redirectTo: string): string {
  * link, one that joins the link's group (`?link=`) or group conversation
  * (`?samtale=`, OSO-1713). On a member's personal link it is the open
  * sign-up with the link along (`?personlig=`), which records who invited and
- * tells them. Anywhere else, the ordinary open sign-up.
+ * tells them. Anywhere else, the ordinary open sign-up, and back to the page
+ * once the account is made (`?redirect=`, R4), as "Log ind" does.
  */
 export function signUpHref(pathname: string): string {
   const personal = /^\/invitationer\/personlig\/([^/]+)\/?$/.exec(pathname);
@@ -33,5 +34,9 @@ export function signUpHref(pathname: string): string {
   if (chat) return `/login/opret-konto?samtale=${chat[1]}`;
   const invite = /^\/invitationer\/(?!personlig\/|messenger\/|link\/?$|samtale\/?$)([^/]+)\/?$/.exec(pathname);
   if (invite) return `/login/opret-konto?invite=${invite[1]}`;
-  return "/login/opret-konto";
+  // Nowhere to go back to: no page, the feed (where a new account goes anyway), the login, or an invitation of another kind.
+  if (!pathname.startsWith("/") || pathname.startsWith("//") || pathname === "/" || /^\/(feed|login|invitationer)(\/|$|\?)/.test(pathname)) {
+    return "/login/opret-konto";
+  }
+  return `/login/opret-konto?redirect=${encodeURIComponent(pathname)}`;
 }

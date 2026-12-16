@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -187,5 +187,175 @@ describe("Opret link (2026-12-03)", () => {
     expect(await screen.findByRole("button", { name: "Kopieret!" })).toBeTruthy();
     expect(screen.getAllByRole("status").some((el) => el.textContent === "Kopieret!")).toBe(true);
     expect(await screen.findByDisplayValue("https://theta.test/invitationer/link/x")).toBeTruthy();
+  });
+});
+
+/**
+ * PICKING A CONTACT SENDS ONE INVITATION (OSO-2340, B1). A double Enter sent
+ * two, and the second one's refusal said "serverfejl" over an invitation that
+ * had worked; the list opened again over the answer, too.
+ */
+describe("inviting a contact from the empty field", () => {
+  const anna = {
+    id: 6,
+    name: "Anna Andersen",
+    avatar: { small: null, medium: null, large: null },
+    nameVerified: false,
+    isContact: true,
+    sharedGroups: null,
+  };
+
+  function contactRoutes(posts: unknown[], searches: URLSearchParams[] = []) {
+    // Ahead of `routes`' own invitation answer: the first that matches answers.
+    return [
+      http.get("*/api/v1/users", ({ request }) => {
+        const query = new URL(request.url).searchParams;
+        searches.push(query);
+        // As the server does with `notInGroup` (OSO-2343): the group's own members left out.
+        const bo = { ...anna, id: 7, name: "Bo Berg" };
+        const rows = query.get("notInGroup") === "13" ? [anna] : [anna, bo];
+        return HttpResponse.json({ data: rows, page: { nextCursor: null, prevCursor: null, hasMore: false }, meta });
+      }),
+      http.post("*/api/v1/groups/alfa/invites", async ({ request }) => {
+        posts.push(await request.json());
+        if (posts.length > 1) {
+          return HttpResponse.json({ error: { code: "internalError", message: "Der opstod en serverfejl.", fields: null, retryAfter: null }, meta }, { status: 500 });
+        }
+        return HttpResponse.json(
+          {
+            data: { id: 2, groupId: 13, email: null, user: anna, invitedBy: null, createdAt: "2026-12-14T10:00:00Z", lastSentAt: "2026-12-14T10:00:00Z", alsoJoins: [] },
+            meta,
+          },
+          { status: 201 },
+        );
+      }),
+      ...routes([]),
+    ];
+  }
+
+  it("sends one invitation for a double Enter, and the answer stays in view", async () => {
+    const posts: unknown[] = [];
+    server.use(...contactRoutes(posts));
+    renderBody();
+    const box = await screen.findByPlaceholderText("Navn eller e-mailadresse…");
+    fireEvent.click(box);
+    await screen.findByRole("option", { name: /Anna Andersen/ });
+    // In one act: nothing is drawn between the two, as with a real double press.
+    act(() => {
+      fireEvent.keyDown(box, { key: "Enter" });
+      fireEvent.keyDown(box, { key: "Enter" });
+    });
+    expect(await screen.findByText(/^Invitation sendt til Anna Andersen\./)).toBeTruthy();
+    expect(posts).toEqual([{ userId: 6 }]);
+    // Shut, so the answer under the field is not covered by the list.
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.queryByText("Der opstod en serverfejl.")).toBeNull();
+  });
+
+  it("leaves the group's own members out, with nothing typed and by name (OSO-2343)", async () => {
+    const searches: URLSearchParams[] = [];
+    server.use(...contactRoutes([], searches));
+    renderBody();
+    const box = await screen.findByPlaceholderText("Navn eller e-mailadresse…");
+    fireEvent.click(box);
+    expect(await screen.findByRole("option", { name: /Anna Andersen/ })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: /Bo Berg/ })).toBeNull();
+    fireEvent.change(box, { target: { value: "b" } });
+    await waitFor(() => expect(searches.some((q) => q.get("q") === "b")).toBe(true));
+    expect(searches.map((q) => q.get("notInGroup"))).toEqual(searches.map(() => "13"));
+    expect(searches.every((q) => q.get("sharedGroupsOnly") === "true")).toBe(true);
+  });
+
+  it("sends both when a second person is picked while the first is on its way, and says both", async () => {
+    const bo = { ...anna, id: 7, name: "Bo Berg" };
+    const posts: unknown[] = [];
+    const answer: Array<() => void> = [];
+    server.use(
+      http.get("*/api/v1/users", () =>
+        HttpResponse.json({ data: [anna, bo], page: { nextCursor: null, prevCursor: null, hasMore: false }, meta }),
+      ),
+      http.post("*/api/v1/groups/alfa/invites", async ({ request }) => {
+        const body = (await request.json()) as { userId: number };
+        posts.push(body);
+        // Held until the test lets it go, so both are on their way at once.
+        await new Promise<void>((go) => answer.push(go));
+        const user = body.userId === 6 ? anna : bo;
+        return HttpResponse.json(
+          {
+            data: { id: body.userId, groupId: 13, email: null, user, invitedBy: null, createdAt: "2026-12-14T10:00:00Z", lastSentAt: "2026-12-14T10:00:00Z", alsoJoins: [] },
+            meta,
+          },
+          { status: 201 },
+        );
+      }),
+      ...routes([]),
+    );
+    renderBody();
+    const box = await screen.findByPlaceholderText("Navn eller e-mailadresse…");
+    fireEvent.click(box);
+    fireEvent.click(await screen.findByRole("option", { name: /Anna Andersen/ }));
+    // Anna is out of the list at once, so she cannot be picked twice; Bo still can.
+    fireEvent.click(box);
+    expect(screen.queryByRole("option", { name: /Anna Andersen/ })).toBeNull();
+    fireEvent.click(await screen.findByRole("option", { name: /Bo Berg/ }));
+    await waitFor(() => expect(posts).toEqual([{ userId: 6 }, { userId: 7 }]));
+    act(() => answer.splice(0).forEach((go) => go()));
+    expect(await screen.findByText(/^Invitation sendt til Anna Andersen\./)).toBeTruthy();
+    expect(await screen.findByText(/^Invitation sendt til Bo Berg\./)).toBeTruthy();
+  });
+
+  /** Anna and Bo in the picker; each invitation answered at once, or refused for whoever is in `refuse`. */
+  function answeringRoutes(posts: unknown[], refuse: number[] = []) {
+    const bo = { ...anna, id: 7, name: "Bo Berg" };
+    return [
+      http.get("*/api/v1/users", () =>
+        HttpResponse.json({ data: [anna, bo], page: { nextCursor: null, prevCursor: null, hasMore: false }, meta }),
+      ),
+      http.post("*/api/v1/groups/alfa/invites", async ({ request }) => {
+        const body = (await request.json()) as { userId: number };
+        posts.push(body);
+        if (refuse.includes(body.userId)) {
+          return HttpResponse.json(
+            { error: { code: "validationFailed", message: "Anna Andersen er allerede inviteret.", fields: null, retryAfter: null }, meta },
+            { status: 422 },
+          );
+        }
+        const user = body.userId === 6 ? anna : bo;
+        return HttpResponse.json(
+          {
+            data: { id: body.userId, groupId: 13, email: null, user, invitedBy: null, createdAt: "2026-12-14T10:00:00Z", lastSentAt: "2026-12-14T10:00:00Z", alsoJoins: [] },
+            meta,
+          },
+          { status: 201 },
+        );
+      }),
+      ...routes([]),
+    ];
+  }
+
+  it("puts a refused person back in the list, and says why", async () => {
+    server.use(...answeringRoutes([], [6]));
+    renderBody();
+    const box = await screen.findByPlaceholderText("Navn eller e-mailadresse…");
+    fireEvent.click(box);
+    fireEvent.click(await screen.findByRole("option", { name: /Anna Andersen/ }));
+    expect(await screen.findByText("Anna Andersen er allerede inviteret.")).toBeTruthy();
+    fireEvent.click(box);
+    expect(await screen.findByRole("option", { name: /Anna Andersen/ })).toBeTruthy();
+  });
+
+  it("one invitation after another: the new answer replaces the last, it does not pile up", async () => {
+    const posts: unknown[] = [];
+    server.use(...answeringRoutes(posts));
+    renderBody();
+    const box = await screen.findByPlaceholderText("Navn eller e-mailadresse…");
+    fireEvent.click(box);
+    fireEvent.click(await screen.findByRole("option", { name: /Anna Andersen/ }));
+    expect(await screen.findByText(/^Invitation sendt til Anna Andersen\./)).toBeTruthy();
+    fireEvent.click(box);
+    fireEvent.click(await screen.findByRole("option", { name: /Bo Berg/ }));
+    expect(await screen.findByText(/^Invitation sendt til Bo Berg\./)).toBeTruthy();
+    expect(screen.queryByText(/^Invitation sendt til Anna Andersen\./)).toBeNull();
+    expect(posts).toEqual([{ userId: 6 }, { userId: 7 }]);
   });
 });

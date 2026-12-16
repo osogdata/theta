@@ -31,6 +31,7 @@ import { CARD_INSET, GUTTER } from "../ui/layout";
 import { Feather, Ionicons } from "../ui/icons";
 import { LoadFailed } from "../ui/LoadFailed";
 import { ROW_MENU_ROOM, RowMenu } from "../ui/RowMenu";
+import { RequestAnswer } from "../contacts/RequestAnswer";
 
 /** Notification settings — native (src/settings/NotificationSettings.tsx), pushed on this tab. */
 const SETTINGS_PATH = "/indstillinger/notifikationer";
@@ -232,6 +233,8 @@ const NotificationRow = memo(function NotificationRow({ n, t, now, onOpen, onMar
   const canToggle = unread ? n.can.markRead : true;
   // Anything in the menu: read ↔ unread, Vis mig mindre som dette (OSO-1640), delete.
   const hasMenu = canToggle || n.can.delete || !!n.can.muteOptions;
+  // "{navn} vil gerne være din kontakt": answered here, Accepter / Afvis under the sentence (D6).
+  const requestId = n.notificationType === "contact_request" ? n.template.params.contactRequestId : undefined;
 
   const toggle = (fullSwipe = false) => {
     if (!fullSwipe) {
@@ -328,6 +331,14 @@ const NotificationRow = memo(function NotificationRow({ n, t, now, onOpen, onMar
             <RowMenu label={`${tc.moreActions}: ${n.text}`} onPress={() => onMenu(n, row.current)} />
           )}
           </View>
+          {typeof requestId === "number" && n.actor && (
+            <RequestAnswer
+              requestId={requestId}
+              userId={n.actor.id}
+              name={n.actor.name ?? tc.unknown}
+              style={[styles.answer, { backgroundColor: unread ? t.unreadRow : t.card }, t.contrast && { borderLeftWidth: 4, borderLeftColor: unread ? t.primary : "transparent" }]}
+            />
+          )}
         </ReanimatedSwipeable>
       </View>
     </GestureDetector>
@@ -388,6 +399,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: GUTTER, paddingRight: ROW_MENU_ROOM, paddingVertical: 10, minHeight: 72 },
   box: { marginHorizontal: CARD_INSET, marginBottom: 8, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   rowText: { flex: 1, gap: 3 },
+  // Under the sentence, lined up with it (the face and the gap).
+  answer: { paddingLeft: GUTTER + FACE + 12, paddingRight: ROW_MENU_ROOM, paddingBottom: 10 },
   sentence: { fontSize: 15, lineHeight: 20 },
   meta: { flexDirection: "row", alignItems: "baseline", gap: 8 },
   time: { fontSize: 13 },

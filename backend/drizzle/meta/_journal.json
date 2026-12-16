@@ -1541,6 +1541,20 @@
       "when": 1797425000000,
       "tag": "0219_report_reply",
       "breakpoints": true
+    },
+    {
+      "idx": 220,
+      "version": "7",
+      "when": 1797425600000,
+      "tag": "0220_contacts",
+      "breakpoints": true
+    },
+    {
+      "idx": 221,
+      "version": "7",
+      "when": 1797426200000,
+      "tag": "0221_event_invitees_by_name",
+      "breakpoints": true
     }
   ]
 }

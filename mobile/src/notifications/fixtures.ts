@@ -106,6 +106,8 @@ const all: Notification[] = [
   row({ type: "event_cancelled", text: "«Cykeltur til Amager» er blevet aflyst", href: "/begivenheder/502", min: 60 * 32 }),
   row({ type: "event_rsvp", text: "Peter Vang deltager i «Arbejdsdag i haven»", href: "/begivenheder/501", min: 60 * 34, actor: PETER }),
   row({ type: "event_editor_added", text: "Maja Lund har gjort dig til redaktør af «Arbejdsdag i haven»", href: "/begivenheder/501", min: 60 * 35, actor: MAJA }),
+  // OSO-2342: an organizer invited you by name; opens the event.
+  row({ type: "event_invitation", text: "Maja Lund har inviteret dig til «Arbejdsdag i haven»", href: "/begivenheder/501", min: 60 * 35 + 5, actor: MAJA, unread: true }),
   // Invite-only events (spec 2026-10-30). A request opens the event: deciding is the web's (the requests tab).
   row({ type: "event_attendance_requested", text: "Karen Dahl og Jonas Friis anmoder om at deltage i «Arbejdsdag i haven»", href: "/begivenheder/501", min: 60 * 35 + 10, actor: KAREN, others: [JONAS], count: 2 }),
   // From "the organisers", never an editor by name: no actor.
@@ -116,6 +118,9 @@ const all: Notification[] = [
   row({ type: "invite_received", text: "Karen Dahl har inviteret dig til Cykelværkstedet", href: "/invitationer/fixture-token", min: 60 * 44, actor: KAREN, group: CYKEL }),
   row({ type: "invite_accepted", text: "Peter Vang har accepteret din invitation", href: "/grupper/faelleshaven", min: 60 * 48, actor: PETER, group: HAVE }),
   row({ type: "invitee_joined", text: "Peter Vang kom på Theta via dit link", href: `/profil/${PETER.id}`, min: 60 * 49, actor: PETER }),
+  // Kontakter (OSO-2339): a request opens Kontakter, where it is answered; an acceptance the accepter's profile.
+  row({ type: "contact_request", text: "Karen Dahl vil gerne være din kontakt", href: "/kontakter", min: 60 * 49 + 10, actor: KAREN, unread: true, params: { contactRequestId: 41 } }),
+  row({ type: "contact_accepted", text: "Jonas Friis har accepteret din kontaktanmodning", href: `/profil/${JONAS.id}`, min: 60 * 49 + 20, actor: JONAS }),
   // OSO-1495: to a parent group's admins, when a sub-group's invitation brought somebody in.
   row({ type: "joined_via_sub_group", text: "Jonas Friis kom ind i Fælleshaven via Køkkenhaven", href: "/grupper/faelleshaven/admin/medlemmer", min: 60 * 50, actor: JONAS, group: HAVE }),
   // drizzle/0193: once, to whoever's group chat seat the opt-in cleanup took. No actor: the group's face.

@@ -5,6 +5,7 @@ import { AppState } from "react-native";
 import { isFeedPrompt, isNewestFeed, isGroup, isInbox, isPostDetail, isProfile, isThread, kept, trimForDisk, type Key } from "./cachePolicy";
 import { forgetDrafts } from "./comments/drafts";
 import { FIXTURES } from "./config";
+import { forgetRequestAnswers } from "./contacts/answers";
 import { forgetInboxPaging } from "./dm/inbox";
 import { forgetImageRatios } from "./post/blocks";
 import { forgetReadMarks } from "./post/hooks";
@@ -227,6 +228,7 @@ export function forgetEverything() {
   forgetImageRatios();
   forgetInboxPaging();
   forgetFiledReports();
+  forgetRequestAnswers();
   restoredFor = null;
   removeStored(CACHE);
   removeStored("drafts");

@@ -35,12 +35,11 @@ import m from "@/lib/i18n/messages/profile";
 import orgMessages from "@/lib/i18n/messages/organisations";
 import common from "@/lib/i18n/messages/common";
 import strangerMessages from "@/lib/i18n/messages/strangerDms";
-import inviterMessages from "@/lib/i18n/messages/inviter";
 import bookmarkMessages from "@/lib/i18n/messages/bookmarks";
 import headerMessages from "@/lib/i18n/messages/cSiteHeader";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EditButton } from "@/components/EditButton";
-import { AdminIcon, BookmarkIcon, InviteIcon } from "@/components/HeaderIcons";
+import { AdminIcon, BookmarkIcon } from "@/components/HeaderIcons";
 import { BUTTON_EDGE } from "@/components/ui/forcedColors";
 import { ProfileLinkList, ProfileLinksEditor } from "@/components/ProfileLinks";
 import { GroupInitial } from "@/components/GroupInitial";
@@ -48,6 +47,9 @@ import roleMessages from "@/lib/i18n/messages/cProfile";
 import { linkDrafts, linkProblem, linksBody, linksDiffer, type ProfileLinkDraft } from "@/lib/profileLinks";
 import { NOTICE_MS } from "@/lib/notice";
 import { CoverButton } from "@/components/CoverButton";
+import { ContactButton } from "@/components/ContactButton";
+import { KontakterSection } from "./KontakterSection";
+import { ShareProfileButton } from "./ShareProfileButton";
 
 /**
  * THE PROFILE PAGE, ON /api/v1 AND ADDRESSED BY ID
@@ -105,7 +107,6 @@ export default function ProfileClient({
 }) {
   const locale = useLocale();
   const tc = useT(common);
-  const ti = useT(inviterMessages);
   const tb = useT(bookmarkMessages);
   const th = useT(headerMessages);
   const { data: me } = useMe();
@@ -181,6 +182,20 @@ export default function ProfileClient({
     !!profile && !isOwn && !canSendMessage,
   );
   const refusedBySetting = !canSendMessage && messagingRefusal?.reason === "recipient_setting";
+  /**
+   * KONTAKTER (OSO-2340): on somebody else's profile (`GET /users/{id}` is
+   * signed-in only, so not waiting on `me`, which the server render lacks).
+   * Not on a group's bot, which cannot be a contact (the server's `404`), nor
+   * on somebody the viewer has blocked (`can.unblock`): a block ends contact.
+   * Where the server says no (`can.contact`: an organisation's account, or a
+   * vouch that keeps the two apart, on either side) there is nothing to add or
+   * accept, but a contact or a request from before stays, to remove or answer.
+   */
+  const mayContact = profile?.can.contact !== false;
+  const contactState =
+    profile && !isOwn && !profile.isBot && !profile.can.unblock && (mayContact || profile.contactState !== "none")
+      ? (profile.contactState ?? null)
+      : null;
 
   // Editing state
   const [editing, setEditing] = useState(false);
@@ -645,8 +660,9 @@ export default function ProfileClient({
               )}
             </div>
             {isOwn && !editing && (
-              <div className="mt-20 pointer-events-auto">
-                <EditButton label={t.editProfile} onClick={() => setEditing(true)} />
+              <div className="mt-20 pointer-events-auto flex gap-2">
+                <ShareProfileButton userId={profile.id} name={profile.name} />
+                <EditButton label={t.editProfile} onClick={() => setEditing(true)} className="size-11 justify-center" />
               </div>
             )}
           </div>
@@ -831,16 +847,28 @@ export default function ProfileClient({
           {/* Send a direct message (other people's profiles only) — see
               useSendMessageById for where the button goes; `can.message` is
               why it is drawn at all. */}
-          {canSendMessage && (
+          {(canSendMessage || contactState) && (
             <div className="flex flex-wrap gap-2 mt-4">
-              <button
-                onClick={handleSendMessage}
-                disabled={dmBusy}
-                className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-muted rounded-xl hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
-              >
-                <MessagesIcon size={14} />
-                {dmIsRequest ? t.replyToRequest : t.sendMessage}
-              </button>
+              {canSendMessage && (
+                <button
+                  onClick={handleSendMessage}
+                  disabled={dmBusy}
+                  className={`flex min-h-11 items-center gap-1.5 px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-muted ${BUTTON_EDGE} rounded-xl hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors disabled:opacity-50`}
+                >
+                  <MessagesIcon size={14} />
+                  {dmIsRequest ? t.replyToRequest : t.sendMessage}
+                </button>
+              )}
+              {/* Kontakter (OSO-2340, D12): the viewer's own relation to this person. */}
+              {contactState && (
+                <ContactButton
+                  userId={profile.id}
+                  name={profile.name ?? ""}
+                  state={contactState}
+                  requestId={profile.contactRequestId ?? null}
+                  canAccept={mayContact}
+                />
+              )}
               {dmError && (
                 <p className="w-full text-xs text-destructive">
                   {dmError}
@@ -917,6 +945,11 @@ export default function ProfileClient({
         </section>
       )}
 
+      {/* KONTAKTER (R7): yours, under your own card, on every width; never on
+          anybody else's. `/kontakter` and the contact notifications land here.
+          Not while editing, as the buttons below. */}
+      {isOwn && <KontakterSection hidden={editing} />}
+
       {/* Under the card on a phone, full width, one above the other; on a
           computer they are in the header's menu. Log ud is red and asks first. */}
       {isOwn && !editing && (
@@ -925,12 +958,6 @@ export default function ProfileClient({
             <BookmarkIcon size={18} />
             {tb.title}
           </Link>
-          {me?.can.invite && (
-            <Link href="/inviter" className={`${PAGE_BUTTON} text-foreground hover:bg-muted`}>
-              <InviteIcon size={18} />
-              {ti.title}
-            </Link>
-          )}
           <Link href="/indstillinger/konto" className={`${PAGE_BUTTON} text-foreground hover:bg-muted`}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="3" />

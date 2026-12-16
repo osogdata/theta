@@ -377,6 +377,16 @@ assert.strictEqual(r.nativeRouteFor("/invitationer/samtale/a.b-c"), "/beskeder/i
 assert.strictEqual(r.hrefFor("/invitationer/samtale/abc"), "/beskeder/invitation?token=abc");
 assert.strictEqual(r.nativeRouteFor("/invitationer/abc"), null);
 assert.strictEqual(r.nativeRouteFor("/invitationer/personlig/abc"), null);
+// Kontakter (OSO-2341, spec R10): a sheet over the tabs, as Anmeld, from your own profile's row,
+// a contact request's notification or push and an old link alike.
+eq(r.nativeRouteFor("/kontakter"), "/kontakter");
+eq(r.nativeRouteFor("/kontakter/"), "/kontakter");
+eq(r.nativeRouteFor("/kontakter/x"), null);
+eq(r.rootPageTab("/kontakter"), undefined);
+eq(r.targetFor("/kontakter", { tab: "notifikationer", ownProfile: "/profil/12" }), { kind: "modal", href: "/kontakter" });
+eq(r.hrefFor("/kontakter"), "/kontakter");
+assert(fs.existsSync("app/kontakter.tsx"), "Kontakter's route file, beside the composer's");
+assert(!fs.existsSync("app/(tabs)/(feed,grupper,begivenheder,notifikationer,profil)/kontakter.tsx"), "Kontakter is a sheet over the tabs, not a tab's page");
 
 // The page's link regex (bridge.ts) says yes exactly where the table does.
 const own = "/profil/12";
@@ -398,6 +408,7 @@ const samples = [
   "/indstillinger/notifikationer", "/indstillinger/privatliv", "/indstillinger/udseende", "/indstillinger/verificering",
   "/indstillinger/eksperimentelt", "/indstillinger/konto/totrinsbekraeftelse", "/indstillinger/konto/sessioner", "/indstillinger/konto/x", "/indstillinger/totrinsbekraeftelse/opsaet", "/indstillinger/totrinsbekraeftelse", "/profil", "/profil/x", "/grupper/opret/medlemmer", "/grupper/mine/admin",
   "/velkommen", "/velkommen/", "/velkommen/x", "/gemte", "/gemte/", "/gemte/x", "/om", "/om/greatest-feedback", "/om/greatest-feedback/", "/om/nyheder", "/om/nyheder/", "/om/nyheder/12", "/om/nyheder/changelog", "/om/nyheder/12/x", "/inviter", "/inviter/", "/inviter/x", "/inviter/nyt-link",
+  "/kontakter", "/kontakter/", "/kontakter/x",
   "/begivenheder/opret", "/begivenheder/opret/", "/begivenheder/opret/x", "/begivenheder/4/rediger",
   "/afgoerelser/12", "/afgoerelser/12/", "/begivenheder/4/opslag/9", "/begivenheder/4/opslag/9/", "/begivenheder/4/opslag", "/begivenheder/4/opslag/x", "/afgoerelser", "/afgoerelser/x",
 ];

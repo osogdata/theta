@@ -1335,6 +1335,36 @@ export async function notifyInviteeJoined(
   });
 }
 
+/** "Tilføj som kontakt" (OSO-2339, D6): the recipient hears who asked. */
+export async function notifyContactRequest(
+  ctx: DataContext,
+  input: { fromId: number; toId: number; requestId: number },
+): Promise<void> {
+  const sender = await producersRepo.actorRef(ctx, input.fromId);
+  if (!sender) return;
+  await notify(ctx, {
+    userId: input.toId,
+    actorId: sender.id,
+    notificationType: NOTIFICATION_TYPES.contactRequest,
+    data: { display_name: display(sender), user_id: sender.id, contact_request_id: input.requestId },
+  });
+}
+
+/** The request was accepted: its sender hears who accepted it (D6). */
+export async function notifyContactAccepted(
+  ctx: DataContext,
+  input: { requesterId: number; accepterId: number },
+): Promise<void> {
+  const accepter = await producersRepo.actorRef(ctx, input.accepterId);
+  if (!accepter) return;
+  await notify(ctx, {
+    userId: input.requesterId,
+    actorId: accepter.id,
+    notificationType: NOTIFICATION_TYPES.contactAccepted,
+    data: { display_name: display(accepter), user_id: accepter.id },
+  });
+}
+
 /**
  * An invitation reached somebody who ALREADY HAS AN ACCOUNT — spec §2.5.
  *
@@ -1836,6 +1866,35 @@ export async function notifyEventEditorAdded(
     ...(event.groupId == null ? {} : { groupId: event.groupId }),
     data: { display_name: display(actor), ...eventPayload(event) },
   });
+}
+
+/**
+ * INVITED BY NAME (OSO-2342, D10): "{navn} har inviteret dig til «…»". The
+ * caller passes only the people NEW on the list, so nobody hears it twice.
+ * A block either way drops the pair, silently: the organizer's answer does
+ * not change, only who is told. Never mailed.
+ */
+export async function notifyEventInvitation(
+  ctx: DataContext,
+  input: { eventId: number; actorId: number; userIds: number[] },
+): Promise<void> {
+  if (input.userIds.length === 0) return;
+  const event = await producersRepo.eventNotificationContext(ctx, input.eventId);
+  if (!event) return;
+  const actor = await producersRepo.actorRef(ctx, input.actorId);
+  if (!actor) return;
+  const blocked = await producersRepo.blockedEitherWayAmong(ctx, actor.id, input.userIds);
+  await notifyMany(
+    ctx,
+    input.userIds.filter((id) => !blocked.has(id)),
+    {
+      actorId: actor.id,
+      notificationType: NOTIFICATION_TYPES.eventInvitation,
+      ...(event.groupId == null ? {} : { groupId: event.groupId }),
+      pushOnly: true,
+      data: { display_name: display(actor), ...eventPayload(event) },
+    },
+  );
 }
 
 /**

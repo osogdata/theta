@@ -4,6 +4,7 @@ import { forgetSessionsOf } from "../auth/session-cache.ts";
 import { ancestorIds } from "../db/tree.ts";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import {
+  contacts,
   conversationParticipants,
   conversations,
   dmBlocks,
@@ -26,6 +27,7 @@ import { displayName } from "../modules/users/display-name.ts";
 import type { UserSummary } from "../schemas/user.ts";
 import type { DataContext } from "./context.ts";
 import { revokeAllSessions } from "./sessions.ts";
+import { severOnBlock } from "./contacts.ts";
 import type { Locale } from "../lib/i18n.ts";
 import type { Appearance } from "../lib/theme.ts";
 
@@ -550,6 +552,12 @@ export interface MessagingFacts {
    * drizzle/0217): no direct message, either way.
    */
   vouchedApart: boolean;
+  /**
+   * The viewer or the subject is verified ONLY by an organisation's vouch
+   * (`app_vouched_only`): their writes outside its groups are refused, so
+   * neither can send or accept a contact request (Kontakter, OSO-2339).
+   */
+  eitherVouchedOnly: boolean;
 }
 
 /**
@@ -571,6 +579,7 @@ export async function messagingFactsFor(
       dmStrangersRevoked: users.dmStrangersRevoked,
       dmSharedGroupsOnly: userProfiles.dmSharedGroupsOnly,
       vouchedApart: dmRefusedSql(sql`${viewerId}::bigint`, sql`${users.id}`),
+      vouchedOnly: vouchedOnlySql(sql`${users.id}`),
     })
     .from(users)
     .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
@@ -591,6 +600,7 @@ export async function messagingFactsFor(
           // Organisations take part in no direct conversation (drizzle/0216).
           eitherIsOrganisation: viewer?.isOrganisation === true || subject?.isOrganisation === true,
           vouchedApart: subject?.vouchedApart === true,
+          eitherVouchedOnly: viewer?.vouchedOnly === true || subject?.vouchedOnly === true,
         },
       ];
     }),
@@ -690,6 +700,23 @@ export function sharesActiveGroupWith(
 }
 
 /**
+ * `sharesActiveGroupWith`'s rule as a SET: everybody with an active
+ * membership in a live group the viewer is an active member of. The same
+ * WHERE, uncorrelated, so a search can hash it instead of probing per row.
+ */
+function sharedGroupPeerIds(viewer: number): SQL {
+  return sql`SELECT shared_peer.user_id
+      FROM memberships shared_mine
+      JOIN memberships shared_peer
+        ON shared_peer.group_id = shared_mine.group_id AND shared_peer.status = 'active'
+      JOIN groups shared_g ON shared_g.id = shared_mine.group_id
+     WHERE shared_mine.user_id = ${viewer}
+       AND shared_mine.status = 'active'
+       AND shared_g.deleted_at IS NULL
+       AND ${groupVisible(sql`shared_g.id`, viewer)}`;
+}
+
+/**
  * THE GROUPS THE VIEWER SHARES WITH EACH OF `userIds` — the first `named` of
  * them and how many there are in all, for the recipient picker's "Fælles: …"
  * line (OSO-1232). Absent from the map: shares none (or is the viewer).
@@ -776,7 +803,7 @@ export async function sharedGroupsPreview(
 }
 
 export interface UserSearchPage {
-  rows: UserSummary[];
+  rows: (UserSummary & { isContact: boolean })[];
   hasMore: boolean;
   last: CursorPosition | null;
 }
@@ -786,6 +813,11 @@ export interface UserSearchOptions {
   q?: string | undefined;
   /** Restrict to one group's ACTIVE members. The caller has already applied the content rule. */
   groupId?: number | undefined;
+  /**
+   * Leave out one group's memberships in these states (OSO-2343). The caller
+   * has already applied the content rule and chosen the states.
+   */
+  notInGroup?: { groupId: number; statuses: readonly string[] } | undefined;
   /**
    * Restrict to people the viewer may DM, not the viewer — `messagingVerdict`'s
    * rule (OSO-1576): those the viewer shares an active group with, and, once
@@ -862,6 +894,26 @@ export async function searchUsersPage(
   const sharesGroup = sharesActiveGroupWith(ctx, users.id);
 
   /**
+   * THE VIEWER'S CONTACTS (OSO-2339, D9), as a JOIN on their own handful of
+   * rows (`contacts_pkey` / `contacts_user_b_id_idx`), not a probe per
+   * scanned user: the planner hashes the small side. Their own relation, so
+   * `isContact` on each row tells nobody anything about anybody else.
+   */
+  const mine =
+    viewer == null
+      ? null
+      : ctx.tx
+          .select({
+            contactId: sql<number>`CASE WHEN ${contacts.userAId} = ${viewer} THEN ${contacts.userBId} ELSE ${contacts.userAId} END`.as(
+              "contact_id",
+            ),
+          })
+          .from(contacts)
+          .where(or(eq(contacts.userAId, viewer), eq(contacts.userBId, viewer)))
+          .as("my_contacts");
+  const isContact: SQL<boolean> = mine ? sql<boolean>`(${mine.contactId} IS NOT NULL)` : sql<boolean>`false`;
+
+  /**
    * The relevance tier, from `search_controller.rb:98-101` minus its handle
    * arm (O-22). With no `?q=` every row is tier 0 and the sort collapses to
    * `lower(name), id`, which is the roster order the mention preload wants.
@@ -889,9 +941,16 @@ export async function searchUsersPage(
    * 0/1 shared, 2/3 not. One integer, so the keyset's first component (and
    * `packKey`'s) is unchanged in shape.
    */
-  const rankExpr: SQL<number> = strangers
-    ? sql<number>`((CASE WHEN ${users.id} = ${viewer} OR ${sharesGroup} THEN 0 ELSE 2 END) + ${nameRankExpr})`
-    : nameRankExpr;
+  /**
+   * CONTACTS FIRST, in every people picker (OSO-2339, D9): 0/1 contacts, then
+   * 2/3 shared groups (and the viewer), then 4/5 the rest. Without strangers
+   * everybody who is not a contact shares a group, so the probe is skipped.
+   */
+  const rankExpr: SQL<number> = !opts.messageableByViewer
+    ? nameRankExpr
+    : strangers
+      ? sql<number>`((CASE WHEN ${isContact} THEN 0 WHEN ${users.id} = ${viewer} OR ${sharesGroup} THEN 2 ELSE 4 END) + ${nameRankExpr})`
+      : sql<number>`((CASE WHEN ${isContact} THEN 0 ELSE 2 END) + ${nameRankExpr})`;
 
   const conditions: SQL[] = [
     isNull(users.deletedAt)!,
@@ -919,6 +978,16 @@ export async function searchUsersPage(
     )`);
   }
 
+  if (opts.notInGroup !== undefined && opts.notInGroup.statuses.length > 0) {
+    const states = sql.join(opts.notInGroup.statuses.map((st) => sql`${st}`), sql`, `);
+    conditions.push(sql`NOT EXISTS (
+      SELECT 1 FROM memberships m
+      WHERE m.user_id = ${users.id}
+        AND m.group_id = ${opts.notInGroup.groupId}
+        AND m.status::text IN (${states})
+    )`);
+  }
+
   if (opts.messageableByViewer) {
     // Anonymous can message nobody, so the scope is empty rather than
     // unfiltered — the alternative silently widens the picker to everybody.
@@ -928,7 +997,28 @@ export async function searchUsersPage(
     // ONE PREDICATE, not a second copy of it: see the note on
     // `sharesActiveGroupWith` for what the second copy got wrong — and
     // `writableStranger` for the rest of `messagingVerdict` (OSO-1576).
-    const reachable = strangers ? or(sharesGroup, writableStranger(ctx, users.id))! : sharesGroup;
+    /**
+     * OSO-2339 (D9): contacts too. The group invitation takes any contact; a
+     * message only one it may be written to, `messagingVerdict`'s stranger
+     * arm. Without a term the scope is ONE uncorrelated set, contacts plus
+     * shared-group peers, which the planner hashes once: an `OR` of the two
+     * per-row probes cost 3-4x at 100k accounts.
+     */
+    const candidates = sql`${users.id} IN (
+      SELECT CASE WHEN c.user_a_id = ${viewer} THEN c.user_b_id ELSE c.user_a_id END
+        FROM contacts c WHERE c.user_a_id = ${viewer} OR c.user_b_id = ${viewer}
+      UNION
+      ${sharedGroupPeerIds(viewer)})`;
+    // The OR's ORDER MATTERS: Postgres tries its arms left to right. A
+    // non-contact is in `candidates` only as a group peer, so `NOT isContact`
+    // settles it; a contact tries `writableStranger` next, and `sharesGroup`
+    // last, which would otherwise build a second hashed copy of the peers
+    // `candidates` already has (~8 ms, its RLS check run again).
+    const reachable = strangers
+      ? or(sharesGroup, writableStranger(ctx, users.id))!
+      : opts.sharedGroupsOnly
+        ? candidates
+        : and(candidates, or(sql`NOT ${isContact}`, writableStranger(ctx, users.id), sharesGroup))!;
     // Organisations take part in no direct conversation, either side (drizzle/0216).
     conditions.push(sql`NOT ${users.isOrganisation}`);
     // An organisation's vouch: only people in a group it runs, either side (drizzle/0217).
@@ -951,15 +1041,18 @@ export async function searchUsersPage(
 
   // `limit + 1` is how `hasMore` is answered without a second COUNT (§1.3).
   const fetch = opts.limit + 1;
-  const rows = await ctx.tx
+  const query = ctx.tx
     .select({
       ...summaryColumns,
+      isContact,
       rank: rankExpr.as("theta_rank"),
       // The keyset's second component. `coalesce` because `users.name` is
       // nullable and a NULL sort key cannot be compared or packed (O-22).
       nameLower: sql<string>`lower(coalesce(${users.name}, ''))`,
     })
     .from(users)
+    .$dynamic();
+  const rows = await (mine ? query.leftJoin(mine, eq(mine.contactId, users.id)) : query)
     .where(and(...conditions))
     .orderBy(rankExpr, sql`lower(coalesce(${users.name}, ''))`, asc(users.id))
     .limit(fetch);
@@ -969,7 +1062,7 @@ export async function searchUsersPage(
   const lastRow = page[page.length - 1];
 
   return {
-    rows: page.map(toUserSummary),
+    rows: page.map((row) => ({ ...toUserSummary(row), isContact: row.isContact === true })),
     hasMore,
     last:
       lastRow == null
@@ -1129,6 +1222,8 @@ export async function putBlock(
     .values({ userId, blockedUserId })
     .onConflictDoNothing({ target: [dmBlocks.userId, dmBlocks.blockedUserId] })
     .returning({ blockId: dmBlocks.id, createdAt: dmBlocks.createdAt });
+  // Kontakter (OSO-2339, D7): a block ends the contact and the requests, silently.
+  await severOnBlock(ctx, userId, blockedUserId);
 
   const fresh = inserted[0];
   if (fresh) return { created: true, ...fresh };

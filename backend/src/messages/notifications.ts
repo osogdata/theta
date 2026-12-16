@@ -144,6 +144,9 @@ export default defineMessages({
     inviteeJoined: (actor: string) => `${actor} kom på Theta via dit link`,
     // Past tense, right for one name and for a collapsed list (OSO-1271).
     inviteeJoinedGrouped: (actors: string) => `${actors} kom på Theta via dine invitationer`,
+    /** OSO-2339 (D6): "Tilføj som kontakt", and its answer to the sender. */
+    contactRequest: (actor: string) => `${actor} vil gerne være din kontakt`,
+    contactAccepted: (actor: string) => `${actor} har accepteret din kontaktanmodning`,
     /** OSO-1495: a parent group's admins; the sub-group's invitation brought them in. */
     joinedViaSubGroup: (actor: string, group: string | null, sub: string | null) =>
       `${actor} kom ind i ${group ?? "gruppen"} via ${sub ?? "en undergruppe"}`,
@@ -243,6 +246,8 @@ export default defineMessages({
     eventRsvp: (actor: string, title: string) => `${actor} deltager i «${title}»`,
     eventFull: (title: string) => `«${title}» er nu fuldt booket`,
     eventEditorAdded: (actor: string, title: string) => `${actor} har gjort dig til redaktør af «${title}»`,
+    /** OSO-2342: an organizer invited you by name. */
+    eventInvitation: (actor: string, title: string) => `${actor} har inviteret dig til «${title}»`,
     /** Invite-only events. `actors` is one name or a collapsed list, as for `eventRsvp`. */
     eventAttendanceRequested: (actors: string, title: string) => `${actors} anmoder om at deltage i «${title}»`,
     /** From the organisers, never a named editor. */
@@ -340,6 +345,8 @@ export default defineMessages({
     inviteAccepted: (actor) => `${actor} has accepted your invitation`,
     inviteeJoined: (actor) => `${actor} joined Theta through your link`,
     inviteeJoinedGrouped: (actors) => `${actors} joined Theta through your invitations`,
+    contactRequest: (actor) => `${actor} would like to be your contact`,
+    contactAccepted: (actor) => `${actor} accepted your contact request`,
     joinedViaSubGroup: (actor, group, sub) =>
       `${actor} joined ${group ?? "the group"} through ${sub ?? "a sub-group"}`,
     joinedViaSubGroupGrouped: (actors, group) => `${actors} joined ${group ?? "the group"} through sub-groups`,
@@ -405,6 +412,7 @@ export default defineMessages({
     eventRsvp: (actors, title) => `${actors} signed up for “${title}”`,
     eventFull: (title) => `“${title}” is now fully booked`,
     eventEditorAdded: (actor, title) => `${actor} made you an editor of “${title}”`,
+    eventInvitation: (actor, title) => `${actor} invited you to “${title}”`,
     // Past tense: right for one name and for a list, as `eventRsvp`.
     eventAttendanceRequested: (actors, title) => `${actors} requested to attend “${title}”`,
     eventAttendanceApproved: (title) => `Your request to attend “${title}” was approved`,
@@ -517,6 +525,9 @@ export default defineMessages({
     inviteeJoined: (actor) => `${actor} linkitigut Theta-mut iserpoq`,
     inviteeJoinedGrouped: (actors) =>
       `${actors} Thetamut ${klVerb(actors, "pivoq", "pipput")} qaaqqusinitit aqqutigalugit`,
+    // OSO-2339: unreviewed drafts, shown in Danish (klPending) until a speaker has read them.
+    contactRequest: (actor) => `${actor} attaveqarfiginiarpaatit`,
+    contactAccepted: (actor) => `${klOf(actor)} attaveqarfiginissamut qinnuteqaatit akuerivaa`,
     joinedViaSubGroup: (actor, group, sub) =>
       `${actor} ${group ? klTo(group) : "eqimattamut"} iserpoq ${sub ?? "eqimattap ataaniittoq"} aqqutigalugu`,
     joinedViaSubGroupGrouped: (actors, group) =>
@@ -622,6 +633,8 @@ export default defineMessages({
     eventRsvp: (actors, title) => `${actors} ${klVerb(actors, "peqataassaaq", "peqataassapput")} ${klTitle(title, "-mi", "-imi")}`,
     eventFull: (title) => `${klTitle(title, "-mi", "-imi")} inissat tamakkerput`,
     eventEditorAdded: (actor, title) => `${klOf(actor)} ${klTitle(title, "-mi", "-imi")} aaqqissuisunngortippaatit`,
+    // OSO-2342: unreviewed draft, shown in Danish (klPending).
+    eventInvitation: (actor, title) => `${klOf(actor)} ${klTitle(title, "-mut", "-imut")} qaaqquaatit`,
     // Unreviewed Greenlandic (2026-10-30): glossary *peqataasoq* (deltager),
     // *qinnuteqaat* (anmodning), *akuerineqarpoq* / *itigartinneqarpoq*
     // (godkendt / afvist).
@@ -656,5 +669,7 @@ export default defineMessages({
     "postShared",
     "contentRemovedByTheta", "contentReportDismissed", "contentReportRemoved", "groupContentRemovedByTheta", "illegalCategory",
     "groupChatOptIn", "replyFromTheta",
+    "contactRequest", "contactAccepted",
+    "eventInvitation",
   ],
 });

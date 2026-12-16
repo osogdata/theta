@@ -1189,6 +1189,36 @@ export async function markNotificationsRead(
 }
 
 /**
+ * AN ANSWERED CONTACT REQUEST IS A READ ONE (OSO-2340). Accepting or declining
+ * the request from `fromUserId` — on Kontakter, a profile, the bell, or by
+ * adding them back — reads the viewer's `contactRequest` rows from them, so
+ * the bell does not keep counting a question already answered. Only the
+ * viewer's own rows; read state is theirs alone, so it tells the sender
+ * nothing.
+ */
+export async function markContactRequestNotificationsRead(
+  ctx: DataContext,
+  fromUserId: number,
+): Promise<number[]> {
+  const viewerId = ctx.viewer.id;
+  if (viewerId == null) return [];
+  await lockActor(ctx, LockScope.notificationReads, viewerId);
+  const updated = await ctx.tx
+    .update(notifications)
+    .set({ read: true })
+    .where(
+      and(
+        eq(notifications.userId, viewerId),
+        eq(notifications.read, false),
+        eq(notifications.notificationType, NOTIFICATION_TYPES.contactRequest),
+        eq(notifications.actorId, fromUserId),
+      ),
+    )
+    .returning({ id: notifications.id });
+  return updated.map((row) => row.id);
+}
+
+/**
  * OPENING A POST READS EVERYTHING ABOUT IT — OSO-1051.
  *
  * A post: every unread row whose root post it is, whatever its type, so "3
@@ -4137,8 +4167,10 @@ export async function deleteExpiredEventInviteesForJob(
       SELECT ei.ctid
         FROM event_invitees ei
         JOIN events e ON e.id = ei.event_id
-       WHERE e.deleted_at IS NOT NULL
-          OR coalesce(e.ends_at, e.starts_at) < ${cutoff.toISOString()}::timestamptz
+       WHERE (e.deleted_at IS NOT NULL
+              OR coalesce(e.ends_at, e.starts_at) < ${cutoff.toISOString()}::timestamptz)
+         -- A day's invites by name stay for the 30-a-day cap that counts them (OSO-2342).
+         AND (ei.user_id IS NULL OR ei.created_at < now() - interval '1 day')
        LIMIT ${limit}
     )
     RETURNING 1
