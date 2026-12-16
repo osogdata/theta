@@ -896,11 +896,21 @@ function savableRootSql(c: SaveRuleColumns, viewer: DataContext["viewer"]): SQL 
  * half, which is planning time on every hydrate (the comment half is a subplan
  * with a recursive walk), and answers as `any` would for a row of that kind.
  * `rootId` hands the comment half a root the caller already knows instead of
- * the walk (`rootPostIdSql`).
+ * the walk (`rootPostIdSql`); an uncorrelated one (a thread page's, whose
+ * rows share it) plans as an InitPlan, run once per statement.
+ * `rootSavable` goes further for a reader whose rows span many roots: the
+ * root half already evaluated ONCE PER ROOT by the caller, as
+ * `bookmarkableSql(ctx, { alias, rows: "roots" })` over that root's row
+ * (`commentPreviewsFor`). Either way the predicate is this function's.
  */
 export function bookmarkableSql(
   ctx: DataContext,
-  opts: { alias?: SqlAlias; rows?: "roots" | "comments" | "any"; rootId?: SQL } = {},
+  opts: {
+    alias?: SqlAlias;
+    rows?: "roots" | "comments" | "any";
+    rootId?: SQL;
+    rootSavable?: SQL;
+  } = {},
 ): SQL<boolean> {
   const viewer = ctx.viewer;
   if (viewer.id == null) return sql<boolean>`false`;
@@ -914,9 +924,12 @@ export function bookmarkableSql(
     AND ${c.deletedAt} IS NULL
     AND ${c.hiddenAt} IS NULL
     AND ${publishedRow(c.publishedAt, c.authorId, viewer)}
-    AND EXISTS (SELECT 1 FROM posts bkr
-                 WHERE bkr.id = ${opts.rootId ?? rootPostIdSql(c.id)}
-                   AND ${savableRootSql(saveRuleColumns("bkr"), viewer)}))`;
+    AND ${
+      opts.rootSavable ??
+      sql`EXISTS (SELECT 1 FROM posts bkr
+                   WHERE bkr.id = ${opts.rootId ?? rootPostIdSql(c.id)}
+                     AND ${savableRootSql(saveRuleColumns("bkr"), viewer)})`
+    })`;
   const rows = opts.rows ?? "any";
   if (rows === "roots") return sql<boolean>`${root}`;
   if (rows === "comments") return sql<boolean>`${comment()}`;
@@ -4999,6 +5012,14 @@ export async function commentPreviewsFor(
     bookmarked: boolean;
     may_bookmark: boolean;
   }>(sql`
+    -- OSO-2354: the save rule's root half, once per root rather than once per
+    -- comment. MATERIALIZED, or the planner pulls the subquery up and runs
+    -- \`savable\` again for every row that reads it.
+    WITH kr AS MATERIALIZED (
+      SELECT bkr.id, ${bookmarkableSql(ctx, { alias: "bkr", rows: "roots" })} AS savable
+        FROM posts bkr
+       WHERE bkr.id IN ${[...new Set(kept.map((c) => c.rootId))]}
+    )
     SELECT p.id, u.name AS author_name,
            u.avatar_upload_id AS author_avatar_upload_id,
            u.is_bot AS author_is_bot,
@@ -5009,14 +5030,18 @@ export async function commentPreviewsFor(
            p.body_html, p.body_blocks, p.dismissed_link_preview_url, p.edited_at,
            p.deleted_at IS NOT NULL AS deleted, p.hidden_at,
            ${bookmarkedSql(ctx.viewer.id, sql`p.id`)} AS bookmarked,
-           -- OSO-2354: the save rule, handed the root the walk already knows.
-           ${bookmarkableSql(ctx, { alias: "p", rows: "comments", rootId: sql`k.root_id` })} AS may_bookmark
+           ${bookmarkableSql(ctx, {
+             alias: "p",
+             rows: "comments",
+             rootSavable: sql`COALESCE(kr.savable, false)`,
+           })} AS may_bookmark
     FROM (VALUES ${sql.join(
       kept.map((c) => sql`(${c.id}::bigint, ${c.rootId}::bigint)`),
       sql`, `,
     )}) AS k(id, root_id)
     JOIN posts p ON p.id = k.id
     LEFT JOIN users u ON u.id = p.author_id
+    LEFT JOIN kr ON kr.id = k.root_id
     WHERE ${walkable}
   `);
   const hydrated = new Set<number>();
@@ -5182,6 +5207,13 @@ export interface ThreadFingerprint {
    */
   bookmarkMark: string;
   /**
+   * OSO-2354: the thread's ROOT held, deleted or published, which the walk
+   * below does not see. `can.bookmark` on every comment follows the root's
+   * state, and the root's author and the group's moderators can still read
+   * the thread once it is held, so their token has to move with it.
+   */
+  rootMark: string;
+  /**
    * …and the end of the same wait that publishes nothing (OSO-565). A
    * transcode that FAILED leaves the comment unpublished with every mark above
    * exactly where it was, so without this the author's own comment goes on
@@ -5237,7 +5269,10 @@ export async function threadFingerprint(
           : sql`(SELECT count(*) || ':' || coalesce(sum(b.id), 0) FROM bookmarks b
                   WHERE b.user_id = ${ctx.viewer.id}
                     AND b.post_id IN (SELECT id FROM thread))`
-      }                                                         AS bookmark_mark
+      }                                                         AS bookmark_mark,
+      (SELECT coalesce(r.hidden_at::text, '') || ':' || coalesce(r.deleted_at::text, '')
+              || ':' || coalesce(r.published_at::text, '')
+         FROM posts r WHERE r.id = ${rootPostIdSql(rootPostId)}) AS root_mark
       FROM thread t
   `);
 
@@ -5260,6 +5295,7 @@ export async function threadFingerprint(
     maxPublished: text("max_published"),
     mediaMark: text("media_mark"),
     bookmarkMark: text("bookmark_mark"),
+    rootMark: text("root_mark"),
   };
 }
 
@@ -5409,7 +5445,9 @@ export async function threadPage(
   if (page.length === 0) return { rows: [], hasMore: false, last: null };
 
   const ids = page.map((r) => num(r.id));
-  const hydrated = await hydrateThreadComments(ctx, ids);
+  // Every row is under `rootPostId`, whose own root (it may be a comment, #50)
+  // is theirs: the save rule's root check runs once for the page.
+  const hydrated = await hydrateThreadComments(ctx, ids, { rootId: rootPostId });
   const byId = new Map(hydrated.map((row) => [row.id, row]));
 
   const ordered: ThreadCommentRow[] = [];
@@ -5514,17 +5552,13 @@ export async function findThreadComment(
 }
 
 /**
- * The thread's rows, with the two columns `hydrateComments` does not carry:
- * `edited_at` (the preview shape has it; `CommentRow` predates it) and
- * `hidden_at`, which a moderator's thread renders rather than omits.
+ * The statement behind `hydrateThreadComments`, exported so its plan can be
+ * measured (`test/feed-plan.test.ts`). `rootId` is the thread's root when the
+ * caller knows every row shares one (`threadPage`): the save rule's root check
+ * is then uncorrelated and runs once per statement, not once per row.
  */
-async function hydrateThreadComments(
-  ctx: DataContext,
-  ids: number[],
-): Promise<Omit<ThreadCommentRow, "depth">[]> {
-  if (ids.length === 0) return [];
-
-  const rows = await ctx.tx
+export function threadCommentsQuery(ctx: DataContext, ids: number[], opts: { rootId?: number } = {}) {
+  return ctx.tx
     .select({
       id: posts.id,
       rootId: posts.parentId,
@@ -5544,9 +5578,12 @@ async function hydrateThreadComments(
       // `threadPage`'s own root may be a comment (#50).
       byAnonymousPostAuthor: byAnonymousRootAuthorSql(posts, rootPostIdSql(posts.id)),
       viewerBookmarked: bookmarkedSql(ctx.viewer.id, posts.id),
-      // OSO-2354. The walk to the root again, as above: `threadPage`'s own
-      // root may be a comment.
-      viewerMayBookmark: bookmarkableSql(ctx, { rows: "comments" }),
+      // OSO-2354. Per row, the walk to the root as above, unless the caller
+      // knows the root: `threadPage`'s rows share one, so it is checked once.
+      viewerMayBookmark: bookmarkableSql(ctx, {
+        rows: "comments",
+        ...(opts.rootId === undefined ? {} : { rootId: rootPostIdSql(opts.rootId) }),
+      }),
       // The same counter as `hydrateComments`, and the same rule: filtered on
       // `published_at` beside `deleted_at`/`hidden_at`, because `threadPage`'s
       // walk has already dropped the child from this viewer's page.
@@ -5592,6 +5629,21 @@ async function hydrateThreadComments(
         publishedRow(posts.publishedAt, posts.authorId, ctx.viewer),
       ),
     );
+}
+
+/**
+ * The thread's rows, with the two columns `hydrateComments` does not carry:
+ * `edited_at` (the preview shape has it; `CommentRow` predates it) and
+ * `hidden_at`, which a moderator's thread renders rather than omits.
+ */
+async function hydrateThreadComments(
+  ctx: DataContext,
+  ids: number[],
+  opts: { rootId?: number } = {},
+): Promise<Omit<ThreadCommentRow, "depth">[]> {
+  if (ids.length === 0) return [];
+
+  const rows = await threadCommentsQuery(ctx, ids, opts);
 
   return rows.map((row) => ({
     id: row.id,

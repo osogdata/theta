@@ -440,9 +440,32 @@ describe("saving a comment (OSO-2354)", () => {
       can: { bookmark: true },
     });
 
-    // And off again.
+    // And off again, which moves the token too.
+    const saved = await token();
     expect((await call("DELETE", `/posts/${comment}/bookmark`, saver)).statusCode).toBe(204);
     expect((await rowsFor(saver, comment))[0]!.n).toBe(0);
+    expect(await unchanged(saved)).toBe(false);
+  });
+
+  it("moves the thread's token when its post is held, for whoever still reads the thread", async () => {
+    const post = await createPost({ groupId: group.id, authorId: author.id, bodyRaw: "Holdes snart" });
+    const comment = await createPost({ groupId: group.id, authorId: reader.id, bodyRaw: "svar", parentId: post });
+    const read = async (state?: string) => {
+      const res = await call(
+        "GET",
+        `/posts/${post}/comments${state ? `?ifChanged=${encodeURIComponent(state)}` : ""}`,
+        author,
+      );
+      expect(res.statusCode, res.body).toBe(200);
+      return res.json() as { data: ThreadComment[] | null; meta: { state: string; unchanged?: boolean } };
+    };
+    const before = await read();
+    expect(before.data?.find((c) => c.id === comment)?.can.bookmark).toBe(true);
+
+    await admin`UPDATE posts SET hidden_at = now() WHERE id = ${post}`;
+    const after = await read(before.meta.state);
+    expect(after.meta.unchanged).not.toBe(true);
+    expect(after.data?.find((c) => c.id === comment)?.can.bookmark).toBe(false);
   });
 
   it("404s a comment in an event's discussion, a held or deleted comment, and one under a held post", async () => {
@@ -571,6 +594,12 @@ describe("GET /me/saved", () => {
     // Blank is no filter.
     expect(await savedAll(saver, { q: "   " })).toEqual([root, underscore, percent, anonymous, postByName, byName, byText]);
     expect(await savedAll(saver, { q: "ingenting som dette" })).toEqual([]);
+
+    // Listed all the same, and naming nobody.
+    const rows = (await savedPageOf(saver, "limit=100")).data;
+    const hidden = rows.find((r) => r.kind === "comment" && r.comment!.id === anonymous)!;
+    expect(hidden.comment!.author).toBeNull();
+    expect(rows.find((r) => r.kind === "comment" && r.comment!.id === byName)!.comment!.author?.id).toBe(named.id);
   });
 
   it("pages with and without q, and refuses a cursor from another q", async () => {
