@@ -32,7 +32,7 @@ export type Me = {
   /** `unreadMessageCount` moves with every new message, also in a conversation already unread (optional: older servers omit it). */
   badges: { unreadNotificationCount: number; unreadConversationCount: number; unreadMessageCount?: number };
   /** `invite`: may make personal invitation links (OSO-454; optional: older servers omit it). */
-  can: { administerSite: boolean; invite?: boolean };
+  can: { administerSite: boolean; handleReports?: boolean; invite?: boolean };
   /** The UI language the person chose (Udseende, in the app or on the web); null until they choose (optional: older servers omit it). */
   locale?: string | null;
   /** The colour theme the person chose (Udseende, in the app or on the web); null until they choose (optional: older servers omit it). */

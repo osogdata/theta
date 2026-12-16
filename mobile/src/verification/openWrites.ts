@@ -50,6 +50,8 @@ export const OPEN_TO_UNVERIFIED: readonly string[] = [
   "POST /conversation-invite-links/token/:token/registrations",
   "POST /personal-invite-links/token/:token/registrations",
   "POST /messenger-claims/:token/registrations",
+  "POST /organisation-vouches/token/:token/registrations",
+  "POST /organisation-vouches/token/:token/accept",
   "PATCH /me",
   "DELETE /me",
   "PUT /me/experiments/:feature",

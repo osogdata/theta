@@ -228,4 +228,21 @@ describe("who may", () => {
       expect((await req("POST", `/admin/content-reports/${reportId}/hide`, who, {})).statusCode).toBe(403);
     }
   });
+
+  it("includes a site moderator with no seat in the group, for every verdict (drizzle/0218)", async () => {
+    const siteModerator = await createUser({ name: "Site Moderator" });
+    await admin`UPDATE users SET moderator = true WHERE id = ${siteModerator.id}`;
+    cookies[siteModerator.id] = await signIn(siteModerator.id);
+    const act = async (id: number, action: string) =>
+      (await req("POST", `/admin/content-reports/${id}/${action}`, siteModerator, {})).statusCode;
+
+    const first = await reported();
+    const list = await req("GET", "/admin/content-reports", siteModerator);
+    expect(dataOf(list).some((i: { postId: number; contentState: string }) => i.postId === first.postId && i.contentState === "visible")).toBe(true);
+    expect(await act(first.reportId, "hide")).toBe(200);
+    expect((await notificationsOf(groupAdmin, "group_content_removed_by_theta")).length).toBeGreaterThan(0);
+    expect(await act(first.reportId, "unhide")).toBe(200);
+    expect(await act((await reported()).reportId, "delete")).toBe(200);
+    expect(await act((await reported()).reportId, "dismiss")).toBe(200);
+  });
 });

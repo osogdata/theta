@@ -147,7 +147,7 @@ describe("GET /api/v1/me", () => {
       unreadMessageCount: 0,
       hasUnseenDmActivity: false,
     });
-    expect(data.can).toEqual({ createGroup: true, administerSite: false, invite: true });
+    expect(data.can).toEqual({ createGroup: true, administerSite: false, handleReports: false, invite: true });
     expect(meta.pollAfterMs).toBeGreaterThan(0);
   });
 
@@ -177,12 +177,16 @@ describe("GET /api/v1/me", () => {
       "locale",
       "name",
       "nameChangesLeft",
+      "organisation",
       "staffLocked",
       "textSize",
       "theme",
       "twoStepOffer",
       "verification",
       "verifiedName",
+      "vouchedBy",
+      "vouching",
+      "vouchingOffers",
       "welcome",
     ]);
   });
@@ -338,6 +342,8 @@ describe("GET /api/v1/openapi.json", () => {
       "/admin/group-reports/{id}",
       "/admin/groups/{ref}/features",
       "/admin/groups/{ref}/features/{feature}",
+      "/admin/organisations",
+      "/admin/organisations/{id}",
       "/admin/stats",
       "/admin/users/lookup",
       "/admin/users/{id}",
@@ -464,6 +470,8 @@ describe("GET /api/v1/openapi.json", () => {
       "/groups/{ref}/move",
       "/groups/{ref}/move-preview",
       "/groups/{ref}/move-targets",
+      "/groups/{ref}/organisation-invites",
+      "/groups/{ref}/organisation-invites/{id}",
       "/groups/{ref}/posts",
       "/groups/{ref}/reports",
       "/groups/{ref}/rules",
@@ -519,6 +527,10 @@ describe("GET /api/v1/openapi.json", () => {
       "/me/notification-preferences",
       "/me/notification-preferences/groups/{ref}",
       "/me/notification-preferences/unsubscribe",
+      "/me/organisation-invites",
+      "/me/organisation-invites/{id}",
+      "/me/organisation-invites/{id}/accept",
+      "/me/organisations",
       "/me/password",
       "/me/push-subscriptions",
       "/me/push-subscriptions/{id}",
@@ -575,6 +587,23 @@ describe("GET /api/v1/openapi.json", () => {
       "/notifications/unread",
       "/notifications/{id}",
       "/notifications/{id}/mute-options",
+      "/organisation-vouches/token/{token}",
+      "/organisation-vouches/token/{token}/accept",
+      "/organisation-vouches/token/{token}/registrations",
+      "/organisations",
+      "/organisations/erhverv",
+      "/organisations/{id}/activation-mail",
+      "/organisations/{id}/owner-offer",
+      "/organisations/{id}/owner-offer/accept",
+      "/organisations/{id}/takeover",
+      "/organisations/{id}/two-step-reset",
+      "/organisations/{id}/vouchers",
+      "/organisations/{id}/vouchers/accept",
+      "/organisations/{id}/vouchers/{userId}",
+      "/organisations/{id}/vouches",
+      "/organisations/{id}/vouches/{vouchId}",
+      "/organisations/{id}/vouches/{vouchId}/resend",
+      "/organisations/{id}/vouching",
       "/password-resets",
       "/password-resets/redeem",
       "/personal-invite-links/token/{token}",
@@ -701,6 +730,7 @@ describe("visibility is required, and enforced", () => {
       boldText: null,
       highContrast: null,
       staffLocked: null,
+      isOrganisation: false,
     };
     local.decorateRequest("optionalUser", function () {
       return this.headers["x-test-user"] ? stubUser : null;

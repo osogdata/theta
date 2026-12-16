@@ -32,6 +32,7 @@ import type { CardPost } from "../post/types";
 import { postPath } from "../screens/useCardActions";
 import { THETA_URL } from "../config";
 import { SYSTEM_SAYS_COPIED, useToast } from "../ui/Toast";
+import { scrollToIndexIfThere } from "../ui/scrollToIndex";
 import { ReactionSheet } from "./ReactionSheet";
 import { useOpenReport } from "../report/openReport";
 import { QUICK_REACTIONS, useTheme, type Theme } from "../ui/theme";
@@ -298,7 +299,7 @@ export function ThreadScreen({
     const index = itemsRef.current.findIndex((it) => it.kind === "message" && it.message.id === messageId);
     if (index < 0) return;
     jumpTries.current = 0;
-    list.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
+    scrollToIndexIfThere(list.current, { index, animated: true, viewPosition: 0.5 });
     setHighlight(messageId);
     setTimeout(() => setHighlight(null), 900);
   }, []);
@@ -355,7 +356,7 @@ export function ThreadScreen({
         const index = at(find.messageId);
         if (index < 0) return setPlaced(true);
         indexFailed.current = false;
-        list.current?.scrollToIndex({ index, animated: false, viewPosition: 0.5 });
+        scrollToIndexIfThere(list.current, { index, animated: false, viewPosition: 0.5 });
         setTimeout(() => {
           const settled = tries >= 3;
           if ((indexFailed.current || !settled) && ++tries < 10) go();
@@ -702,7 +703,7 @@ export function ThreadScreen({
                   indexFailed.current = true;
                   list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
                   // A quote's jump (the found message's has its own tries, under the cover).
-                  if (placed && jumpTries.current++ < 3) setTimeout(() => list.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.5 }), 100);
+                  if (placed && jumpTries.current++ < 3) setTimeout(() => scrollToIndexIfThere(list.current, { index: info.index, animated: true, viewPosition: 0.5 }), 100);
                 }}
                 ListFooterComponent={
                   thread.olderFailed && !thread.loadingOlder ? (

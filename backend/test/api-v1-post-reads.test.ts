@@ -2,6 +2,8 @@ import type { FastifyInstance } from "fastify";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer } from "../src/server.ts";
+import { withData } from "../src/data/context.ts";
+import { postReadsRepo } from "../src/data/index.ts";
 import {
   admin,
   closeFactories,
@@ -223,6 +225,16 @@ describe("POST /posts/read", () => {
       seenAt: "2026-09-01T09:00:00Z",
     }));
     expect((await markRead(ada, oversized)).status).toBe(422);
+  });
+
+  it("marks nothing, and does not fail, for an account deleted while its flush was in flight", async () => {
+    // Sentry THETA-APP-A3: the session was resolved, then the account went.
+    const gone = await createUser({ name: "Slettet Sofie" });
+    await admin`DELETE FROM users WHERE id = ${gone.id}`;
+    const { marked } = await withData({ id: gone.id, isStaff: false }, (ctx) =>
+      postReadsRepo.markPostsSeen(ctx, [{ id: rootPost, seenAt: new Date("2026-09-01T09:00:00Z") }]),
+    );
+    expect([...marked]).toEqual([]);
   });
 });
 

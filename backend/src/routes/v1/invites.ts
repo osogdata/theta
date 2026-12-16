@@ -40,6 +40,7 @@ import {
 } from "../../modules/auth/tokens.ts";
 import { inviteByEmail } from "../../modules/groups/invite.ts";
 import { canAdminister, canInvite } from "../../modules/groups/access.ts";
+import { refuseOutsideVouchScope } from "../../modules/organisations/vouch-scope.ts";
 import { refuseReviewAccount } from "../../modules/users/review-account.ts";
 import { isHeldBack } from "../../modules/verification/policy.ts";
 import { loadRelationship } from "../../modules/users/serialize.ts";
@@ -696,6 +697,8 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
     method: "POST",
     url: "/invites/token/:token/accept",
     unverified: "allowed",
+    // The invitation's group decides, below (drizzle/0217).
+    vouched: "handler",
     /**
      * AUTHENTICATED, so signing out gives `401` — explicitly, per §2.5. The
      * legacy route answered 403 (the `/theta/*` shape's own rule) and
@@ -724,6 +727,11 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
        * which answers them as it does.
        */
       const held = await request.data(async (ctx) => {
+        // An account an organisation vouches for joins only the groups it runs (drizzle/0217).
+        if (request.authVerification === "organisation") {
+          const invite = await authRepo.findPendingInviteByTokenHash(ctx, tokenHash);
+          if (invite) await refuseOutsideVouchScope(request, ctx, "group", [invite.groupId]);
+        }
         if (!(await isHeldBack(ctx, viewer.id))) return false;
         const invite = await authRepo.findPendingInviteByTokenHash(ctx, tokenHash);
         if (!invite || viewer.email.trim().toLowerCase() !== invite.email.trim().toLowerCase()) return false;

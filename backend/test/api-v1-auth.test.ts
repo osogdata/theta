@@ -2745,7 +2745,9 @@ describe("a suspended account", () => {
 describe("can.administerSite", () => {
   async function meFor(userId: number): Promise<{
     administerSite: boolean;
+    handleReports: boolean;
     status: number;
+    reports: number;
   }> {
     const cookie = await signIn(userId);
     const me = await call({ method: "GET", url: "/api/v1/me", headers: { cookie } });
@@ -2755,9 +2757,12 @@ describe("can.administerSite", () => {
       url: "/api/v1/admin/stats",
       headers: { cookie },
     });
+    const reports = await call({ method: "GET", url: "/api/v1/admin/content-reports", headers: { cookie } });
+    const { can } = me.json<{ data: { can: { administerSite: boolean; handleReports: boolean } } }>().data;
     return {
-      administerSite: me.json<{ data: { can: { administerSite: boolean } } }>().data.can
-        .administerSite,
+      administerSite: can.administerSite,
+      handleReports: can.handleReports,
+      reports: reports.statusCode,
       status: stats.statusCode,
     };
   }
@@ -2768,12 +2773,14 @@ describe("can.administerSite", () => {
     await admin`UPDATE users SET moderator = true WHERE id = ${moderator.id}`;
     const plain = await seedAccount();
 
-    for (const [user, expected] of [
-      [siteAdmin, true],
-      [moderator, false],
-      [plain, false],
+    for (const [user, expected, handles] of [
+      [siteAdmin, true, true],
+      [moderator, false, true],
+      [plain, false, false],
     ] as const) {
       const seen = await meFor(user.id);
+      expect(seen.handleReports, `handleReports for user ${user.id}`).toBe(handles);
+      expect(seen.reports, `GET /admin/content-reports for user ${user.id}`).toBe(handles ? 200 : 403);
       expect(seen.administerSite, `administerSite for user ${user.id}`).toBe(expected);
       expect(seen.status, `GET /admin/stats for user ${user.id}`).toBe(
         expected ? 200 : 403,

@@ -1,6 +1,6 @@
 import type { DataContext } from "../../data/context.ts";
 import { profileBadgesFor } from "../interop/verification/badges.ts";
-import { authRepo, contactsRepo, dmsRepo, usersRepo } from "../../data/index.ts";
+import { authRepo, contactsRepo, dmsRepo, organisationsRepo, organisationVouchesRepo, usersRepo } from "../../data/index.ts";
 import { Problem } from "../../http/problems.ts";
 import { avatarObject } from "../../http/serialize.ts";
 import { mediaUrlV1VariantOrNull } from "../media/sign-url.ts";
@@ -94,6 +94,13 @@ export async function serializeUserProfile(
     // Kontakter (OSO-2339): the viewer's own relation, never anybody else's.
     contactsRepo.stateWith(ctx, rel.viewerId, profile.id),
   ]);
+  const organisation = profile.isOrganisation
+    ? ((await organisationsRepo.factsByUserIds(ctx, [profile.id])).get(profile.id) ?? null)
+    : null;
+  // "Verificeret af <organisation>" (drizzle/0217, OSO-2344).
+  const vouchedBy = profile.isOrganisation
+    ? []
+    : ((await organisationVouchesRepo.vouchedByForUsers(ctx, [profile.id])).get(profile.id) ?? []);
 
   const hasMoreGroups = groups.length > PROFILE_GROUP_LIMIT;
   const shown = hasMoreGroups ? groups.slice(0, PROFILE_GROUP_LIMIT) : groups;
@@ -168,6 +175,15 @@ export async function serializeUserProfile(
     isBot: profile.isBot,
     contactState: contact.state,
     contactRequestId: contact.requestId,
+    organisation: organisation
+      ? {
+          officialName: organisation.officialName,
+          cvr: organisation.cvr,
+          verifiedBy: organisation.method === "mitid_erhverv" ? "mitidErhverv" : "theta",
+          verified: organisation.verified,
+        }
+      : null,
+    vouchedBy,
   };
 }
 
@@ -303,12 +319,15 @@ export function userSummary(row: {
    * whose name is confirmed. Every row that names a person selects it.
    */
   nameVerified: boolean;
+  /** `users.is_organisation` where the row carries it (drizzle/0216); left off the wire otherwise. */
+  isOrganisation?: boolean | null | undefined;
 }): {
   id: number;
   name: string;
   avatar: { small: string; medium: string; large: string };
   isBot: boolean;
   nameVerified: boolean;
+  isOrganisation?: boolean;
 } {
   const label = displayName(row);
   return {
@@ -317,5 +336,7 @@ export function userSummary(row: {
     avatar: avatarObject({ name: label, avatarUploadId: row.avatarUploadId }),
     isBot: row.isBot,
     nameVerified: row.nameVerified,
+    // Only when it is one, as `toUserSummary` (src/data/users.ts) does.
+    ...(row.isOrganisation ? { isOrganisation: true } : {}),
   };
 }

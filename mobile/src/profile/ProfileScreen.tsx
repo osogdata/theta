@@ -74,7 +74,7 @@ import { ContactButton } from "../contacts/ContactButton";
 import { useContactsChanged } from "../contacts/hooks";
 import contactMessages from "../i18n/messages/contacts";
 import { serverMessage } from "../comments/hooks";
-import { VerifiedBadge } from "./MitidBadge";
+import { VerifiedBadge, VouchedByBadges } from "./MitidBadge";
 import verifiedNameMessages from "../i18n/messages/verifiedName";
 import { MitidAsk } from "../screens/ProfileCards";
 import { CARD_INSET, GUTTER } from "../ui/layout";
@@ -344,6 +344,7 @@ export function ProfileScreen({ id }: { id: number }) {
                 {profile.name}
               </Text>
               <VerifiedBadge mitIdVerifiedAt={profile.mitIdVerifiedAt} thetaVerifiedAt={profile.thetaVerifiedAt} verifiedName={profile.verifiedName} />
+              <VouchedByBadges vouchedBy={profile.vouchedBy} />
               {profile.bioText ? <Text style={{ color: t.muted, fontSize: 15, lineHeight: 21 }}>{profile.bioText}</Text> : null}
               {loc && (
                 <View style={styles.place}>
@@ -385,7 +386,8 @@ export function ProfileScreen({ id }: { id: number }) {
             {/* The posts you saved from a card's ⋮: private, so on your own profile only. */}
             <Button variant="secondary" icon="bookmark-outline" label={tb.title} onPress={() => openPath("/gemte")} style={styles.button} />
             {/* The site administration (the web header's shield), here rather than in the dock (OSO-961). */}
-            {me?.can.administerSite && <Button variant="secondary" icon="shield-outline" label={tm.admin} onPress={() => openPath("/admin")} style={styles.button} />}
+            {/* A site moderator has the report queues and no dashboard. */}
+            {(me?.can.administerSite || me?.can.handleReports) && <Button variant="secondary" icon="shield-outline" label={tm.admin} onPress={() => openPath(me.can.administerSite ? "/admin" : "/admin/reports")} style={styles.button} />}
             {/* Besides the feed's bulb, the one other way in (OSO-1085): the bulb's own drawer. */}
             <Button variant="secondary" icon={<FeedbackIcon size={17} color={t.text} />} label={tq.menu} onPress={feedbackMenu} style={styles.button} />
             <Button variant="secondary" icon="information-circle-outline" label={tm.aboutTheta} onPress={() => openPath("/om")} style={styles.button} />

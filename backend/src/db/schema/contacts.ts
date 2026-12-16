@@ -4,7 +4,7 @@ import { fk, nowDefault, publicPk, ts } from "./_shared.ts";
 import { users } from "./users.ts";
 
 /**
- * KONTAKTER (OSO-2339, drizzle/0216): a private, mutual contact list.
+ * KONTAKTER (OSO-2339, drizzle/0219): a private, mutual contact list.
  *
  * ONE ROW PER PAIR, in canonical order (`user_a_id < user_b_id`), so "are
  * these two contacts" is one primary-key probe and removing it removes it for

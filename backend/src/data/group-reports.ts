@@ -9,7 +9,7 @@ import type { DataContext } from "./context.ts";
  * GROUP REPORTS TO THETA'S OWN TEAM (OSO-1527, drizzle/0152).
  *
  * The reporter files and the site admins read and close; RLS keeps every row
- * to those two (the reporter's own, or `app_is_platform_admin()`), so nothing
+ * to those two (the reporter's own, or `app_is_staff()`), so nothing
  * here can hand one to a group's admins. The routes still check the site
  * admin first (`requireSiteAdmin`), for a 403 with a message.
  */

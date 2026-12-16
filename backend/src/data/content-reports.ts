@@ -9,7 +9,7 @@ export { ILLEGAL_CONTENT_CATEGORIES };
 /**
  * POSTS AND COMMENTS REPORTED TO THETA AS ILLEGAL (OSO-1594, drizzle/0155).
  *
- * RLS keeps every row to its reporter and the site admins, so nothing here
+ * RLS keeps every row to its reporter and Theta's staff, so nothing here
  * can hand one to a group's admins or moderators. The queue reads neither
  * `posts` nor `groups`: a site admin holds no seat in a private group, and the
  * report outlives both (a deleted group takes its posts with it), so what it
