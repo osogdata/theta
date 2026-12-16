@@ -6,8 +6,8 @@ import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import * as Updates from "expo-updates";
 import { useFocusEffect, useLocalSearchParams, useNavigation, useScrollToTop } from "expo-router";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from "react";
+import { AccessibilityInfo, ActivityIndicator, Alert, findNodeHandle, Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { PROFILE_COVER_ASPECT } from "../../../next-app/lib/coverAspect";
 import { locationLabel, lookupLocation } from "../../../next-app/lib/locations";
@@ -135,15 +135,20 @@ export function ProfileScreen({ id }: { id: number }) {
 
   /**
    * TO KONTAKTER (`?kontakter=1`): once the section has said where it starts
-   * (its `onLayout`, which may come before or after the param), scrolled to it,
-   * once. Its place in the column, so the page's top padding (12) stays above its heading.
+   * with its lists drawn (`onReady`, which may come before or after the param;
+   * before them the page is too short to bring its heading to the top),
+   * scrolled to it, once, and the screen reader's focus on its heading. Its
+   * place in the column, so the page's top padding (12) stays above its heading.
    */
   const contactsY = useRef<number | null>(null);
+  const contactsHeading = useRef<ComponentRef<typeof Text>>(null);
   const toContacts = useRef(false);
   const scrollToContacts = () => {
     if (!toContacts.current || contactsY.current === null) return;
     toContacts.current = false;
     scroll.current?.scrollTo({ y: contactsY.current, animated: true });
+    const node = findNodeHandle(contactsHeading.current);
+    if (node != null) AccessibilityInfo.setAccessibilityFocus(node);
   };
   useEffect(() => {
     if (params.kontakter !== "1") return;
@@ -155,12 +160,15 @@ export function ProfileScreen({ id }: { id: number }) {
   // Editing happens in the card, as on the web's phone — no page of its own.
   const [editing, setEditing] = useState(false);
   const openEdit = () => setEditing(true);
+  /** Counts the times the profile was left (below): Kontakter's key. */
+  const [visit, setVisit] = useState(0);
   /**
    * LEAVING THE PROFILE IS "ANNULLÉR". The Profil tab stays mounted under the
    * others, so an editor left open (the feed card's "Rediger profil" opens it)
    * was still open, with its unsaved words, on the way back. A blur closes it
-   * unsaved, as Annullér does, unless the blur is a screen pushed on top of
-   * this one: the editor's own place search (`profil/placering`).
+   * unsaved, as Annullér does, and starts Kontakter over (its search, "Vis
+   * alle"), unless the blur is a screen pushed on top of this one: the
+   * editor's own place search (`profil/placering`), a contact's profile.
    */
   useFocusEffect(
     useCallback(() => {
@@ -170,7 +178,9 @@ export function ProfileScreen({ id }: { id: number }) {
       };
       const mine = topKey();
       return () => {
-        if (topKey() === mine) setEditing(false);
+        if (topKey() !== mine) return;
+        setEditing(false);
+        setVisit((v) => v + 1);
       };
     }, [navigation]),
   );
@@ -399,10 +409,13 @@ export function ProfileScreen({ id }: { id: number }) {
         {!own && <SharedGroups profile={profile} t={t} openPath={openPath} />}
 
         {/* Kontakter (spec R7): only yours to see, so on your own profile only, under the card. */}
-        {own && (
+        {/* Not while editing, as the MitID box. Mounted again for each visit, so its search and "Vis alle" start over. */}
+        {own && !editing && (
           <ContactsSection
-            onLayout={(e) => {
-              contactsY.current = e.nativeEvent.layout.y;
+            key={visit}
+            headingRef={contactsHeading}
+            onReady={(y) => {
+              contactsY.current = y;
               scrollToContacts();
             }}
           />

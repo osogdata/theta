@@ -51,6 +51,8 @@ const SENT = "kontakter-sendt";
 const BUSY = "aria-disabled:opacity-50";
 /** A finger's 44px on every button here (as on /inviter). */
 const TAP = "min-h-11";
+/** Contacts drawn before "Vis alle": a profile is not a list page. A search looks through all of them. */
+const FIRST = 20;
 
 /** The row after this one, or the one before when it was the last: where focus goes once it is gone. */
 function neighbour(keys: string[], key: string): string | null {
@@ -65,7 +67,15 @@ function neighbour(keys: string[], key: string): string | null {
  * search, and "Sendt", the requests of yours not yet answered. Only you see
  * any of it. The profile has the page's h1; this is an h2, its parts h3.
  */
-export function KontakterSection({ userId, name: ownName }: { userId: number; name: string | null }) {
+export function KontakterSection({ userId, name: ownName, hidden = false }: {
+  userId: number;
+  name: string | null;
+  /**
+   * While the profile is edited: hidden, not unmounted, as `#kontakter` is
+   * still in the address and a section mounted again would jump to itself.
+   */
+  hidden?: boolean;
+}) {
   const t = useT(m);
   const ts = useT(share);
   const router = useRouter();
@@ -84,14 +94,32 @@ export function KontakterSection({ userId, name: ownName }: { userId: number; na
   const [failed, setFailed] = useState<string | null>(null);
   const [notice, setNotice] = useNotice();
   const [term, setTerm] = useState("");
+  const [showAll, setShowAll] = useState(false);
   const searchId = useId();
   const page = useLoadGate(!contacts.isPending, { once: true });
 
   // Arrived by `#kontakter` (`/kontakter`, a notification): the browser's own
-  // jump missed a section drawn after the profile landed, so jump once it is.
+  // jump missed a section drawn after the profile landed. So jump once its
+  // contacts are drawn (or their failure), when the page is long enough for
+  // the heading to reach the top, and take focus there for a keyboard or a
+  // screen reader. Once per arrival.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const landed = useRef(false);
   useEffect(() => {
-    if (window.location.hash === `#${KONTAKTER_ID}`) document.getElementById(KONTAKTER_ID)?.scrollIntoView();
-  }, []);
+    if (!page.show || landed.current) return;
+    landed.current = true;
+    if (window.location.hash !== `#${KONTAKTER_ID}`) return;
+    heading.current?.scrollIntoView();
+    heading.current?.focus({ preventScroll: true });
+  }, [page.show]);
+
+  /** "Vis alle" goes as it is pressed: focus to the first row it showed, the 21st. */
+  const revealed = useRef<number | null>(null);
+  useEffect(() => {
+    const id = revealed.current;
+    revealed.current = null;
+    if (id !== null) document.querySelector(`[data-row="c${id}"]`)?.closest("li")?.querySelector("a")?.focus();
+  }, [showAll]);
 
   /**
    * WHERE FOCUS GOES WHEN ITS ROW LEAVES. A row answered (accepted, declined,
@@ -136,15 +164,16 @@ export function KontakterSection({ userId, name: ownName }: { userId: number; na
 
   const data = contacts.data;
   const needle = term.trim().toLocaleLowerCase(locale);
-  const shown = data?.contacts.filter((c) => !needle || name(c.user).toLocaleLowerCase(locale).includes(needle)) ?? [];
+  const matching = data?.contacts.filter((c) => !needle || name(c.user).toLocaleLowerCase(locale).includes(needle)) ?? [];
+  const shown = needle || showAll ? matching : matching.slice(0, FIRST);
   const nothingYet = !!data && data.contacts.length === 0;
   const incomingKeys = data?.incoming.map((r) => `r${r.id}`) ?? [];
   const outgoingKeys = data?.outgoing.map((r) => `s${r.id}`) ?? [];
   const contactKeys = shown.map((c) => `c${c.user.id}`);
 
   return (
-    <section aria-labelledby={KONTAKTER_ID} className="bg-surface rounded-2xl border border-border p-5 shadow-sm">
-      <h2 id={KONTAKTER_ID} className="scroll-mt-20 mb-5 font-semibold text-foreground">
+    <section aria-labelledby={KONTAKTER_ID} hidden={hidden} className="bg-surface rounded-2xl border border-border p-5 shadow-sm">
+      <h2 ref={heading} id={KONTAKTER_ID} tabIndex={-1} className="scroll-mt-20 mb-5 font-semibold text-foreground outline-none">
         {t.title}
       </h2>
       <div className="flex flex-col gap-8">
@@ -258,6 +287,19 @@ export function KontakterSection({ userId, name: ownName }: { userId: number; na
                         </PersonRow>
                       ))}
                     </ul>
+                  )}
+                  {shown.length < matching.length && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className={cn(TAP, "mt-3 w-full")}
+                      onClick={() => {
+                        revealed.current = matching[shown.length].user.id;
+                        setShowAll(true);
+                      }}
+                    >
+                      {t.showAll(matching.length)}
+                    </Button>
                   )}
                 </>
               )}

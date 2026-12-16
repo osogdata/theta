@@ -116,16 +116,38 @@ describe("Kontakter", () => {
     ]);
   });
 
-  it("arrived by #kontakter, scrolls itself into view once it is drawn", () => {
-    mine = { contacts: [], incoming: [], outgoing: [] };
+  it("arrived by #kontakter, scrolls to its heading and focuses it once the contacts are drawn, not before", async () => {
+    mine = FULL();
     const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
     window.history.replaceState(null, "", "#kontakter");
     try {
-      renderPage();
+      const { qc } = renderPage();
+      // Still loading: the page is too short for the heading to reach the top.
+      expect(scroll).not.toHaveBeenCalled();
+      await screen.findByRole("region", { name: "Dine kontakter" });
+      const title = screen.getByRole("heading", { level: 2, name: "Kontakter" });
+      // The gate's own timer drew it, outside act: its effects follow a moment later.
+      await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+      expect(scroll.mock.contexts[0]).toBe(title);
+      expect(document.activeElement).toBe(title);
+      // A later read of the list jumps nowhere.
+      await act(() => qc.invalidateQueries());
       expect(scroll).toHaveBeenCalledTimes(1);
-      expect(scroll.mock.contexts[0]).toBe(screen.getByRole("heading", { name: "Kontakter" }));
     } finally {
       window.history.replaceState(null, "", window.location.pathname);
+      scroll.mockRestore();
+    }
+  });
+
+  it("does not jump or take focus when arrived without #kontakter", async () => {
+    mine = FULL();
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    try {
+      renderPage();
+      await screen.findByRole("region", { name: "Dine kontakter" });
+      expect(scroll).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(document.body);
+    } finally {
       scroll.mockRestore();
     }
   });
@@ -231,6 +253,36 @@ describe("Kontakter", () => {
     expect(within(contacts).getAllByRole("link").map((a) => a.textContent)).toEqual(["Bo Berg"]);
     fireEvent.change(screen.getByRole("searchbox", { name: "Søg i dine kontakter" }), { target: { value: "zz" } });
     expect(screen.getByText("Ingen kontakter passer på søgningen.")).toBeTruthy();
+  });
+
+  describe("more than 20 contacts", () => {
+    const names = Array.from({ length: 25 }, (_, i) => `Person ${String(i + 1).padStart(2, "0")}`);
+    const MANY = () => ({ contacts: names.map((n, i) => ({ user: person(100 + i, n), since: "2026-12-01T10:00:00Z" })), incoming: [], outgoing: [] });
+
+    it("draws the first 20, in order, and Vis alle (25) shows the rest and takes focus to the 21st", async () => {
+      mine = MANY();
+      renderPage();
+      const contacts = await screen.findByRole("region", { name: "Dine kontakter" });
+      expect(within(contacts).getAllByRole("link").map((a) => a.textContent)).toEqual(names.slice(0, 20));
+      const more = within(contacts).getByRole("button", { name: "Vis alle (25)" });
+      expect(more.className).toContain("min-h-11");
+      fireEvent.click(more);
+      expect(within(contacts).getAllByRole("link").map((a) => a.textContent)).toEqual(names);
+      expect(within(contacts).queryByRole("button", { name: /Vis alle/ })).toBeNull();
+      expect(document.activeElement).toBe(within(contacts).getByRole("link", { name: "Person 21" }));
+    });
+
+    it("searches all of them, not only the 20 drawn", async () => {
+      mine = MANY();
+      renderPage();
+      fireEvent.change(await screen.findByRole("searchbox", { name: "Søg i dine kontakter" }), { target: { value: "person 2" } });
+      const contacts = screen.getByRole("region", { name: "Dine kontakter" });
+      expect(within(contacts).getAllByRole("link").map((a) => a.textContent)).toEqual(names.filter((n) => n.startsWith("Person 2")));
+      expect(within(contacts).queryByRole("button", { name: /Vis alle/ })).toBeNull();
+      // Cleared, the first 20 again.
+      fireEvent.change(screen.getByRole("searchbox", { name: "Søg i dine kontakter" }), { target: { value: "" } });
+      expect(within(contacts).getAllByRole("link")).toHaveLength(20);
+    });
   });
 
   it("⋯ sends a message, or removes the contact after asking", async () => {

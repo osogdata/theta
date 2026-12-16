@@ -42,6 +42,8 @@ const da = {
   yourContacts: "Dine kontakter",
   search: "Søg i dine kontakter",
   noMatch: (q: string) => `Ingen af dine kontakter hedder “${q}”`,
+  /** Under the first 20 contacts: the rest, and how many there are in all. */
+  showAll: (n: number) => `Vis alle (${n})`,
   moreFor: (name: string) => `Handlinger for ${name}`,
   sendMessage: "Send besked",
   remove: "Fjern som kontakt",
@@ -95,6 +97,7 @@ const en: typeof da = {
   yourContacts: "Your contacts",
   search: "Search your contacts",
   noMatch: (q) => `None of your contacts is called “${q}”`,
+  showAll: (n) => `Show all (${n})`,
   moreFor: (name) => `Actions for ${name}`,
   sendMessage: "Send message",
   remove: "Remove as contact",

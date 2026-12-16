@@ -983,6 +983,17 @@ describe("ProfileClient — Kontakter (OSO-2340, D12)", () => {
     expect(document.querySelector('a[href="/kontakter"]')).toBeNull();
   });
 
+  it("hides the Kontakter section while the profile is edited, as the buttons under the card", async () => {
+    user.mockResolvedValue(makeProfile({ can: { edit: true, message: false, block: false, unblock: false } }));
+    renderProfile(179);
+    await screen.findByRole("region", { name: "Kontakter" });
+    fireEvent.click(screen.getByRole("button", { name: "Redigér profil" }));
+    expect(screen.queryByRole("region", { name: "Kontakter" })).toBeNull();
+    expect(document.getElementById("kontakter")?.closest("section")?.hidden).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Annullér" }));
+    expect(screen.getByRole("region", { name: "Kontakter" })).toBeTruthy();
+  });
+
   it("somebody else's profile has no Kontakter section, and reads nobody's contacts", async () => {
     contactsRead.mockClear();
     user.mockResolvedValue(makeProfile({ contactState: "none" } as Partial<UserProfile>));

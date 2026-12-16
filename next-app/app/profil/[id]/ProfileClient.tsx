@@ -944,8 +944,9 @@ export default function ProfileClient({
       )}
 
       {/* KONTAKTER (R7): yours, under your own card, on every width; never on
-          anybody else's. `/kontakter` and the contact notifications land here. */}
-      {isOwn && <KontakterSection userId={profile.id} name={profile.name} />}
+          anybody else's. `/kontakter` and the contact notifications land here.
+          Not while editing, as the buttons below. */}
+      {isOwn && <KontakterSection userId={profile.id} name={profile.name} hidden={editing} />}
 
       {/* Under the card on a phone, full width, one above the other; on a
           computer they are in the header's menu. Log ud is red and asks first. */}

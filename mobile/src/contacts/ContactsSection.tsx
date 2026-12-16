@@ -1,6 +1,6 @@
 import * as Clipboard from "expo-clipboard";
-import { useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from "react";
+import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, View } from "react-native";
 
 import webQr from "../../../next-app/lib/i18n/messages/cQr";
 import { THETA_URL } from "../config";
@@ -33,6 +33,8 @@ import { useContactWrite, useMyContacts } from "./hooks";
 
 /** From this many contacts on, the list has a search over it; fewer are read at a glance. */
 const SEARCH_FROM = 6;
+/** Contacts drawn before "Vis alle": a profile is not a list page. A search looks through all of them (the web's FIRST). */
+const FIRST = 20;
 
 /**
  * KONTAKTER (OSO-2341, spec 2026-12-13-kontakter-design D11 and R7): the
@@ -47,9 +49,11 @@ const SEARCH_FROM = 6;
  * Inside the profile's own scroll view, so rows are mapped, not a virtualized
  * list; from SEARCH_FROM contacts on, the search keeps a long list short.
  * Only the reader ever sees any of it: every list is `GET /me/contacts`, the
- * reader's own relations. `onLayout`: where it starts, for the profile to scroll to.
+ * reader's own relations. `onReady`: where it starts, once its lists (or
+ * their failure) are drawn and the page below it is as long as it will be,
+ * for the profile to scroll to; `headingRef`, for the screen reader's focus there.
  */
-export function ContactsSection({ onLayout }: { onLayout?: (e: LayoutChangeEvent) => void }) {
+export function ContactsSection({ onReady, headingRef }: { onReady?: (y: number) => void; headingRef?: Ref<ComponentRef<typeof Text>> }) {
   const tm = useT(m);
   const tc = useT(common);
   const t = useTheme();
@@ -59,6 +63,7 @@ export function ContactsSection({ onLayout }: { onLayout?: (e: LayoutChangeEvent
   const { openPath } = useShell();
   const query = useMyContacts();
   const [search, setSearch] = useState("");
+  const [showAll, setShowAll] = useState(false);
   const { busy, run } = useContactWrite();
   // Read again when the profile comes back to the front (a profile's button pressed meanwhile).
   useOnReturn(() => void query.refetch());
@@ -68,7 +73,16 @@ export function ContactsSection({ onLayout }: { onLayout?: (e: LayoutChangeEvent
   const openProfile = (u: UserSummary) => openPath(`/profil/${u.id}`);
   const empty = !!data && data.contacts.length === 0 && data.incoming.length === 0 && data.outgoing.length === 0;
   const term = search.trim().toLocaleLowerCase();
-  const shown = data ? (term ? data.contacts.filter((c) => nameOf(c.user).toLocaleLowerCase().includes(term)) : data.contacts) : [];
+  const matching = data ? (term ? data.contacts.filter((c) => nameOf(c.user).toLocaleLowerCase().includes(term)) : data.contacts) : [];
+  const shown = term || showAll ? matching : matching.slice(0, FIRST);
+  const loaded = !!data || query.isError;
+
+  /** "Vis alle" goes as it is pressed: the screen reader's focus to the first row it showed, the 21st. */
+  const revealed = useRef<View>(null);
+  useEffect(() => {
+    const node = showAll ? findNodeHandle(revealed.current) : null;
+    if (node != null) AccessibilityInfo.setAccessibilityFocus(node);
+  }, [showAll]);
 
   const contactMenu = (u: UserSummary, message: () => void) =>
     sheet(nameOf(u), [
@@ -83,8 +97,8 @@ export function ContactsSection({ onLayout }: { onLayout?: (e: LayoutChangeEvent
 
   return (
     // Out to the screen's edge: the sections stand at EDGE as on any list screen, the page already did CARD_INSET.
-    <View onLayout={onLayout} style={styles.whole}>
-      <Text accessibilityRole="header" style={[styles.heading, { color: t.text }]}>
+    <View onLayout={(e) => loaded && onReady?.(e.nativeEvent.layout.y)} style={styles.whole}>
+      <Text ref={headingRef} accessibilityRole="header" style={[styles.heading, { color: t.text }]}>
         {tm.title}
       </Text>
       {empty && <Empty icon="people-outline" title={tm.emptyTitle} text={tm.emptyText} />}
@@ -133,9 +147,17 @@ export function ContactsSection({ onLayout }: { onLayout?: (e: LayoutChangeEvent
               <SectionHeading title={tm.yourContacts} />
               {data.contacts.length >= SEARCH_FROM && <SearchField value={search} onChangeText={setSearch} placeholder={tm.search} style={styles.search} />}
               <Section footer={term && shown.length === 0 ? tm.noMatch(search.trim()) : undefined}>
-                {shown.map((c) => (
-                  <ContactRow key={c.user.id} user={c.user} name={nameOf(c.user)} onOpen={() => openProfile(c.user)} onMenu={contactMenu} />
+                {shown.map((c, i) => (
+                  <ContactRow
+                    key={c.user.id}
+                    personRef={showAll && i === FIRST ? revealed : undefined}
+                    user={c.user}
+                    name={nameOf(c.user)}
+                    onOpen={() => openProfile(c.user)}
+                    onMenu={contactMenu}
+                  />
                 ))}
+                {shown.length < matching.length && <ButtonRow label={tm.showAll(matching.length)} onPress={() => setShowAll(true)} />}
               </Section>
             </>
           )}
@@ -166,12 +188,24 @@ export function ContactsSection({ onLayout }: { onLayout?: (e: LayoutChangeEvent
 }
 
 /** A contact's row: the person, and the ⋮ with Send besked (`useMessagePerson`, asked on the press) and Fjern som kontakt. */
-function ContactRow({ user, name, onOpen, onMenu }: { user: UserSummary; name: string; onOpen: () => void; onMenu: (u: UserSummary, message: () => void) => void }) {
+function ContactRow({
+  user,
+  name,
+  onOpen,
+  onMenu,
+  personRef,
+}: {
+  user: UserSummary;
+  name: string;
+  onOpen: () => void;
+  onMenu: (u: UserSummary, message: () => void) => void;
+  personRef?: Ref<View>;
+}) {
   const tm = useT(m);
   const { go } = useMessagePerson(user.id, name, false);
   return (
     <View style={styles.row}>
-      <PersonLine user={user} onOpen={onOpen} />
+      <PersonLine user={user} onOpen={onOpen} pressRef={personRef} />
       {/* RowMenu's ⋮, at a finger's 48 rather than its 44. */}
       <View style={styles.menuSlot} pointerEvents="box-none">
         <MoreButton label={tm.moreFor(name)} onPress={() => onMenu(user, () => void go())} style={styles.menu} />
@@ -185,7 +219,19 @@ function ContactRow({ user, name, onOpen, onMenu }: { user: UserSummary; name: s
  * naming them), which open the profile; `children` (the row's buttons) under
  * the words, beside the press rather than in it.
  */
-function PersonLine({ user, text, onOpen, children }: { user: UserSummary; text?: string; onOpen: () => void; children?: ReactNode }) {
+function PersonLine({
+  user,
+  text,
+  onOpen,
+  pressRef,
+  children,
+}: {
+  user: UserSummary;
+  text?: string;
+  onOpen: () => void;
+  pressRef?: Ref<View>;
+  children?: ReactNode;
+}) {
   const t = useTheme();
   const tc = useT(common);
   const tn = useT(verifiedName);
@@ -195,6 +241,7 @@ function PersonLine({ user, text, onOpen, children }: { user: UserSummary; text?
   return (
     <View>
       <Pressable
+        ref={pressRef}
         onPress={onOpen}
         accessibilityRole="link"
         accessibilityLabel={said}
