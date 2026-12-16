@@ -1,8 +1,21 @@
-import type { ReactNode } from "react";
-import { defineMessages } from "../core";
+import { isValidElement, type ReactNode } from "react";
+import { defineMessages, klCase } from "../core";
 
 /** A link the page draws around the words a message hands it. */
 type LinkFn = (text: string) => ReactNode;
+
+/** The text of a value the page hands over already wrapped (`<strong>anna@eksempel.dk</strong>`). */
+function textOf(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join("");
+  return isValidElement<{ children?: ReactNode }>(node) ? textOf(node.props.children) : "";
+}
+
+/** `klCase`'s ending alone, for such a wrapped value: the ending goes after the element. */
+function klEnding(value: ReactNode, afterVowel: string, afterConsonant: string): string {
+  const text = textOf(value);
+  return klCase(text, afterVowel, afterConsonant).slice(text.length);
+}
 
 /**
  * Signing in, signing up, password reset and account activation:
@@ -383,7 +396,7 @@ export default defineMessages({
     signedInAsOtherHeading: "Allatut ilisarnaateqarlutit isersimavutit",
     signedInAsOther: (invited, name) => (
       <>
-        Qaaqqusissut uunga tunngavoq: {invited}. Illilli ima isersimavutit: {name}. Qaaqqusissummut kontomik pilersitsiniaruit anigit.
+        Qaaqqusissut {invited}{klEnding(invited, "-mukartuuvoq", "-imukartuuvoq")} illillu iserputit {name}{klEnding(name, "-tut", "-itut")}. Aneriarlutit qaaqqusissummut kontomik pilersitsissaatit.
       </>
     ),
     logOutAndSignUp: "Anigit kontomillu pilersitsillutit",
@@ -401,8 +414,12 @@ export default defineMessages({
     lastNames: "Naggat (naggatit)",
     realNameHint: "Atit ilumoortoq atoqqullugu kajumissaarpatsigit",
     openSignupIntro: "Peqataaniaruit kontomik pilersitsigit. Eqimattat sorliit peqataaffigerusunnerlugit nammineq aalajangissavat.",
-    signupCodeSent: (email) => <>E-mailimik kodimik kisitsisinik arfinilinnik imalimmik uunga nassiussaqarpugut: {email}. Kontot naammassiniarlugu kodi maani allaguk.</>,
-    signupCodeInvalid: "Kodi kukkuvoq imaluunniit atorunnaarpoq. E-mailit arlallit tigusimagukkit kodi nutaanerpaami allassimasoq atoruk. Taamaanngippat kodimik nutaamik qinnuteqarit.",
+    signupCodeSent: (email) => (
+      <>
+        {email}{klEnding(email, "-mut", "-imut")} mailimik nassitsivugut kodimik arfinilimmik kisitsisitalimmik. Maana allaguk kontot naammassillugu suliarineqarniassammat.
+      </>
+    ),
+    signupCodeInvalid: "Kodi kukkuvoq imaluunniit atorunnaarsimavoq. Mailinik arlalinnik tigusaqarsimaguit kodi nutaanerpaaq atussavat. Aamma kodimik nutaamik piniarsinnaavutit.",
     // Unreviewed Greenlandic drafts (2026-12-08): klPending, so readers get the Danish.
     signupCodeWrong: "Kodi naleqqutinngilaq. Kisitsisit 6-it misissukkit misileeqqillutillu.",
     signupCodeExpired: "Kodi atorsinnaajunnaarpoq. Nutaamik pissarsiniaruit 'Nassiuteqqiguk' tooruk.",
@@ -414,9 +431,9 @@ export default defineMessages({
     creatingAccount: "Konto pilersinneqarpoq…",
     privacyNote: (policy, terms) => (
       <>
-        Kontomik pilersitsiguit {terms("atuinermut piumasaqaativut")} akuerissavatit,
-        paasissutissatillu {policy("paasissutissat namminermut tunngasut")}
-        {" "}pillugit politikkitsinni allaqqasut malillugit suliarissavavut.
+        Kontomik pilersitsiguit {terms("atugassaritaasut uagut aalajangersakkagut")} akuerissavatit,
+        taava {policy("paasissutissat namminermut tunngasut")}
+        {" "}pillugit politikkitsinni allassimasut malillugit ilinnut tunngasut suliarissavagut.
       </>
     ),
     haveAccount: "Kontoqareerpit?",
@@ -462,7 +479,7 @@ export default defineMessages({
     newPassword: "Isissutissaq nutaaq",
     confirmPassword: "Isissutissaq uppernarsaruk",
     resetting: "Nutaanngortinneqarpoq…",
-    codeInvalid: "Kodi kukkuvoq imaluunniit atorunnaarpoq. Kodimik nutaamik qinnuteqarit.",
+    codeInvalid: "Kodi kukkuvoq imaluunniit atorunnaarsimalluni. Kodimik nutaamik qinnuteqarit.",
     sentAgain: "E-mailimik nutaamik nassiussaqarpugut.",
     // Unreviewed Greenlandic (2026-11-27, the login redesign): built from the
     // glossary (kodi, Nangiguk, Uterit, Kontomik pilersitsigit, eqimattat,
@@ -470,15 +487,19 @@ export default defineMessages({
     signInHeading: "Theta-mut iserit",
     sendCode: "Kodimik ataasiaannartakkamik nassitigit",
     askCodeHeading: "Kodimik e-mailikkut nassiussititsigit",
-    askCodeIntro: "E-mailit allaguk, taava kodimik isernermut atorsinnaasannik nassitsissaagut.",
+    askCodeIntro: "E-mailit nalunaarutigiuk, taava kodimik isissutissannik nassissavatsigit.",
     sendCodeButton: "Kodimik ataasiaannartakkamik nassiussigit",
     newHere: "Theta-mi nutaajuvit? Kontomik pilersitsigit",
-    codeSent: (email) => <>Najugaq taanna kontoqarfiuppat e-mailimik kodimik kisitsisinik arfinilinnik imalimmik uunga nassiussaqarpugut: {email}.</>,
+    codeSent: (email) => (
+      <>
+        Kontomut tassunga nassitsisinnaagutta e-mailimut {email}{klEnding(email, "-mut", "-imut")} kodimik arfinilinnik kisitsisitalimmik nassitsivugut.
+      </>
+    ),
     enterCode: "Kodi allaguk",
     continueWithCode: "Nangiguk",
     noMail: (again) => <>E-mail tigusimanngiliuk? {again("Nassiuteqqiguk")}</>,
     back: "Uterit",
-    pitchHeadline: (br) => <>Tamat pigisaat,{br}inuit attaveqatigiittarfiisa atuuttut saniatigut periarfissat iluanaarniutaanngitsut</>,
+    pitchHeadline: (br) => <>Inuit attaveqatigiittarfiisa atuuttut saniatigut periarfissaq{" "}{br}tamat pigisaat iluanaarniutaanngitsorlu</>,
     pitchIntro: "Oqartussaaqataanerup digitalimi atuunnissaa atuutilerseqqitsigu",
     pitchOwned: "Theta piginneqatigiinnit Os & Data-mit sananeqarpoq. DTU Computerome-mit ingerlanneqartarpoq, danskit aningaasaateqarfiinit aningaasalersorneqarpoq piginnittuuppullu oqartussaaqataallutik danskit innuttaasut kattuffii.",
     pitchFeatures:
@@ -486,15 +507,12 @@ export default defineMessages({
     pitchFeedback: "Theta suli ineriartortipparput iluarissaqaarpullu suut atorsinnaaneri suullu atorsinnaannginneri oqaluttuarisinnaasuugukkit.",
     // Unreviewed Greenlandic (2026-12-01, an old login mail's link).
     linkRetiredTitle: "Linki atorsinnaajunnaarpoq",
-    linkRetiredIntro: "Taarsiullugu e-mailimit kodi atorlugu iserit.",
+    linkRetiredIntro: "E-mailimiittoq kodi atorlugu iserit.",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "codeInvalid", "codeSent", "linkRetiredIntro", "linkRetiredTitle",
-    "pitchHeadline", "privacyNote", "signedInAsOther", "signupCodeSent",
+    "signupCodeWrong", "signupCodeExpired", "signupCodeTooManyTries", "signupNewCodeSent",
+    "signupPasswordAgain", "signupCodeHelp",
     "askCodeIntro",
-    "signupCodeInvalid",
-    "signupCodeWrong", "signupCodeExpired", "signupCodeTooManyTries",
-    "signupNewCodeSent", "signupPasswordAgain", "signupCodeHelp",
   ],
 });

@@ -89,8 +89,4 @@ export default defineMessages({
     imageNumber: (n) => `Asseq ${n}`,
     videoNumber: (n) => `Video ${n}`,
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "describeMedia",
-  ],
 });

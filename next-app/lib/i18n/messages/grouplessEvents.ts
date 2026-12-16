@@ -86,9 +86,9 @@ export default defineMessages({
     removeBody: "Inuk nalunaaqqissinnaanngilaq oqallinnermilu peqataasinnaanani. Peerneqartut ataanni peqqissimisinnaavutit.",
     removing: "Peerneqarpoq...",
     removedTab: "Peerneqartut",
-    noneRemoved: "Peerneqartoqanngilaq.",
+    noneRemoved: "Piigaqanngilatit.",
     undo: "Peqqissimigit",
-    undoNamed: (name) => `Peqqissimigit: ${klCase(name, "-p", "-ip")} peerneqarnera`,
+    undoNamed: (name) => `Peqqissimigit: ${klCase(name, "-p", "-ip")} peernera`,
     failed: "Iluatsinngilaq. Misileeqqigit.",
     youWereRemoved: "Aaqqissuussisut pisussamit peerpaatsit, taamaattumik nalunaarsinnaanngilatit.",
     findAttendee: "Peqataasumik ujarlerit",
@@ -97,9 +97,6 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish.
   klPending: [
-    "eventType", "eventTypeInfo", "failed", "findAttendee", "groupEvent", "groupEventExplained", "groupSearch",
-    "linkOnly", "moveNote", "noneRemoved", "personal", "personalExplained", "removeBody", "removeFromEvent", "removeNamed",
-    "removeTitle", "removedTab", "removing", "showOnTheta", "undo", "undoNamed", "visibility",
-    "visibilityNote", "youWereRemoved",
+    "moveNote",
   ],
 });

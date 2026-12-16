@@ -622,22 +622,23 @@ export default defineMessages({
     linkExistingBody: (group) =>
       `Arlaata e-mailit atorlugu Theta-mi kontomik pilersitsiniarsimavoq, kontoqareerputilli. Iserlutit linki ataaniittoq maliguk ${klCase(group, "-milu", "-imilu")} ilaasortanngorlutit.`,
     linkExistingCta: "Ilaasortanngorit",
-    linkExistingFine: "Illiunngiuguit iliuuseqartariaqanngilatit. Kontot allannguuteqanngilaq.",
+    linkExistingFine: "Illiunngikkuit iliuuseqartariaqanngilatit. Kontot allannguuteqanngilaq.",
 
-    // Unreviewed Greenlandic drafts (OSO-1713, round 4): klPending, so readers get the Danish.
-    // The name stays uninflected: the body receives it wrapped in <strong>.
+    // OSO-1713. Reviewed by Naja, round 4 (2026-12).
+    // The body receives the name wrapped in <strong>: klCase puts the ending after the closing tag.
     conversationLinkActivationSubject: (name) =>
-      `Isissutissamik toqqaagit peqataalerlutillu: ${name ?? "eqimattami oqaloqatigiinneq"}`,
+      `Isissutissamik toqqaagit ${name === null ? "eqimattamilu oqaloqatigiinnermut" : klCase(name, "-mullu", "-imullu")} peqataalerlutit`,
     conversationLinkActivationBody: (name) =>
-      `Theta-mi ${name === null ? "eqimattami oqaloqatigiinnermut qaaqqusaavutit" : `oqaloqatigiinnermut uunga qaaqqusaavutit: ${name}`}. Kontot pilersinniarlugu isissutissamik toqqaagit.`,
-    conversationLinkExistingSubject: (name) => `Peqataalerit: ${name ?? "eqimattami oqaloqatigiinneq"}`,
+      `Theta-mi ${name === null ? "eqimattami oqaloqatigiinnermut" : `oqaloqatigiinnermut ${klCase(name, "-mut", "-imut")}`} qaaqqusaavutit. Kontot pilersinniarlugu isissutissamik toqqaagit.`,
+    conversationLinkExistingSubject: (name) =>
+      name === null ? "Eqimattami oqaloqatigiinnermut peqataagit" : `${name} peqataaffigiuk`,
     conversationLinkExistingBody: (name) =>
-      `Arlaata e-mailit atorlugu Theta-mi kontomik pilersitsiniarsimavoq, kontoqareerputilli. Iserlutit linki ataaniittoq maliguk ${name === null ? "eqimattami oqaloqatigiinnermut peqataalerniarlutit" : `oqaloqatigiinnermut uunga peqataalerniarlutit: ${name}`}.`,
+      `Arlaat e-mailit atorlugu Theta-mi kontomik pilersitsiniarsimavoq, kontoqareerputilli. Iserlutit linki ataaniittoq maliguk ${name === null ? "eqimattamilu oqaloqatigiinnermut" : `oqaloqatigiinnermullu ${klCase(name, "-mut", "-imut")}`} peqataalerlutit.`,
     conversationLinkExistingCta: "Oqaloqatigiinnermut peqataagit",
-    conversationLinkExistingFine: "Illiunngiuguit iliuuseqartariaqanngilatit. Kontot allannguuteqanngilaq.",
+    conversationLinkExistingFine: "Illiunngikkuit iliuuseqartariaqanngilatit. Kontot allannguuteqanngilaq.",
 
-    // The name goes into a case ending only in the subject: the body receives
-    // it wrapped in <strong>, where `klCase` would read the tag, not the name.
+    // These bodies leave the name out; the subject names the inviter. (A name
+    // wrapped in <strong> could take an ending: `klCase` skips a closing tag.)
     personalLinkActivationSubject: (inviter) => `${klCase(inviter, "-p", "-ip")} Theta-mut qaaqquvaatit`,
     personalLinkActivationBody: () => "Theta-mut qaaqqusaavutit. Isissutissamik toqqaagit, taava isissaatit.",
     personalLinkExistingSubject: (inviter) => `${klCase(inviter, "-p", "-ip")} Theta-mut qaaqquvaatit`,
@@ -721,7 +722,7 @@ export default defineMessages({
     groupCreationSubject: (group) => `${klCase(group, "-mik", "-imik")} eqimattamik nutaamik pilersitsinerit uppernarsaruk`,
     groupCreationHeading: "Eqimattat nutaaq uppernarsaruk",
     groupCreationBody: (group) =>
-      `Thetami eqimattamik uuminnga pilersitsiniarlutit kodi quppernermi allaguk: ${group}. Isissaatit kontoqanngikkuillu ilutigisaanik pilersitsissutissavatsigit.`,
+      `Thetami eqimattamik ${klCase(group, "-mik", "-imik")} pilersitsiniarlutit kodi quppernermi allaguk. Isertitaassaatit kontoqanngikkuillu ilutigisaanik pilersitsissaagut.`,
     groupCreationCodeLifetime: (minutes) => `Kodi ${klNum(minutes, "-mi", "-imi")} minuttini atuuttarpoq.`,
     groupCreationOrLink: "Attaveqaat alla atorpiuk? Taava taarsiullugu attataasaq tooruk.",
     groupCreationOrLinkText: "Attaveqaat alla atorpiuk? Taava taarsiullugu linki tooruk:",
@@ -776,7 +777,7 @@ export default defineMessages({
     contentRemovedNote: (note) => `Theta-p oqaaseqaataa: ${note}`,
     contentRemovedExcerpt: "Peerneqartoq:",
     contentRemovedCta: "Aalajangiineq takuuk",
-    contentRemovedReply: "Kukkunerusimappat e-mail una akiuk. Kia nalunaarutiginnissimanersoq oqaatigisanngisaannarparput.",
+    contentRemovedReply: "Kukkuneruppat e-maili una akiuk. Kina nalunaarutiginnissimanersoq oqaatigisinnaanngisaannarparput.",
 
     emailChangedSubject: "E-mailit Thetap allanngortippaa.",
     emailChangedHeading: "E-mailit taarserneqarpoq.",
@@ -798,7 +799,7 @@ export default defineMessages({
 
     staffDmReportSubject: "Theta-mut oqariartuummik nalunaarutiginninneq nutaaq",
     staffDmReportHeading: "Nalunaarutiginninneq utaqqivoq",
-    staffDmReportBody: "Ilaasortamit nalunaarutigineqarpoq oqariartuut, inummit eqimattami peqatiginngisaanit nassiunneqarsimasoq. Nalunaarutiginninnerit taamaattut Thetamukartarput eqimattap aqutsisui taarserlugit.",
+    staffDmReportBody: "Ilaasortamit nalunaarutigineqarpoq oqariartuut, inummit eqimattami peqatiginngisamit nassiunneqarsimasoq. Nalunaarutiginninnerit taamaattut Thetamukartarput, eqimattap aqutsisui nukaratik.",
     staffDmReportCta: "Nalunaarutiginninnerit ammakkit",
     staffDmReportFine: "E-mail una pivat Theta-mi aqutsisuugavit.",
 
@@ -809,15 +810,15 @@ export default defineMessages({
     verificationAnnouncementBody: (date) =>
       `${klCase(date, "-mit", "-imit")} Thetami kinaaneri uppernarsarsimasussaapput tamarmik ilanngussamik, ` +
       "oqaaseqaammik, qisuariaammik oqariartuummillu allassagunik eqimattamilu ilaasortanngorlutik. Uppernarsarneqanngikkaluarlutit suli atuarsinnaavutit.",
-    // Placeholders for the translator (OSO-1577): klPending, so readers get the Danish.
+    // OSO-1577. Reviewed by Naja, round 4 (2026-12); the Fallback, Hash and Data lines are still on klPending (readers get the Danish).
     verificationAnnouncementPassedSubject: "Theta-mi peqataaniaruit maanna uppernarsarneqarsimasariaqarputit",
     verificationAnnouncementPassedHeading: "Uppernarsaaneq maanna piumasaqaataavoq",
     verificationAnnouncementPassedBody: (date) =>
       `Ulloq ${date} aallarnerfigalugu Theta-mi kikkut tamarmik allagarsiussanik allanniarunik, oqaaseqarniarunik, ` +
       "qisuariarniarunik, oqariartuutinik nassiussiniarunik eqimattanulluunniit ilaasortanngorniarunik kinaassutsiminnik uppernarsaasimasariaqarput. Suli atuarsinnaavutit.",
     verificationAnnouncementPassedAdmins:
-      "Eqimattamik aqutsisuuvit? Uppernarsarneqarnissavit tungaanut ilaasortanik akuersisinnaanngilatit, " +
-      "imarisat peersinnaanngilatit eqimattallu inissiiffiinik allanngortitsisinnaanngilatit.",
+      "Eqimattamik aqutsisuuit? Uppernarsarneqarnissavit tungaanut ilaasortanik akuersisinnaanngilatit, " +
+      "imarisaanik peersinnaanngilatit eqimattallu inissiiffiinik allanngortitsisinnaanak.",
     verificationAnnouncementHow: "MitID atorlugu minutti ataallugu sivisussuseqarpoq.",
     verificationAnnouncementCta: "Kinaassutsit MitID atorlugu uppernarsaruk",
     verificationAnnouncementFallback:
@@ -880,27 +881,15 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "conversationLinkActivationBody", "conversationLinkActivationSubject",
-    "contentRemovedBody", "contentRemovedCategory", "contentRemovedCta", "contentRemovedExcerpt", "contentRemovedHeading", "contentRemovedNote", "contentRemovedReply", "contentRemovedSubject",
-    "conversationLinkExistingBody", "conversationLinkExistingCta", "conversationLinkExistingFine",
-    "conversationLinkExistingSubject", "loginBody", "loginFine",
-    "twoStepDisabledBody", "twoStepDisabledSubject", "twoStepEnabledBody", "twoStepEnabledSubject",
+    "twoStepDisabledBody",
+    "twoStepDisabledSubject", "twoStepEnabledBody", "twoStepEnabledSubject",
     "twoStepFactorAddedBody", "twoStepFactorAddedSubject", "twoStepFactorRemovedBody",
     "twoStepFactorRemovedSubject", "twoStepNotYou", "twoStepRecoveryCodeUsedBody",
     "twoStepRecoveryCodeUsedSubject", "twoStepResetAdminBody", "twoStepResetAdminSubject",
-    "twoStepResetMitidBody", "twoStepResetMitidSubject", "twoStepStaffResetBody", "twoStepStaffResetFine",
-    "twoStepStaffResetSubject",
-    "verificationAnnouncementPassedAdmins", "verificationAnnouncementPassedBody",
-    "verificationAnnouncementPassedHeading", "verificationAnnouncementPassedSubject",
-    "staffDmReportBody",
-    "verificationAnnouncementHash",
-    "verificationAnnouncementData",
-    "verificationAnnouncementFallback",
-    "groupCreationSubject",
-    "groupCreationBody",
-    "signupCodeNoReply",
-    "signupCodeBody",
-    "signupCodeSubject", "signupCodeTrouble", "signupCodeHelp",
+    "twoStepResetMitidBody", "twoStepResetMitidSubject", "twoStepStaffResetBody",
+    "twoStepStaffResetFine", "twoStepStaffResetSubject", "verificationAnnouncementHash",
+    "verificationAnnouncementData", "verificationAnnouncementFallback",
+    "signupCodeNoReply", "signupCodeSubject", "signupCodeTrouble", "signupCodeHelp",
     "nameChangedSubject", "nameChangedHeading", "nameChangedBody", "nameChangedVerifiedOffBody",
     "nameChangedNotYou", "nameChangedNotYouOff", "nameChangedCta", "nameChangedFine",
     "vouchSubject", "vouchHeading", "vouchBody", "vouchGroups", "vouchScope", "vouchCta", "vouchFine",

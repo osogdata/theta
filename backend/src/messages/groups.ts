@@ -1,4 +1,4 @@
-import { defineMessages, klCase } from "../lib/i18n.ts";
+import { defineMessages, klCase, klNum } from "../lib/i18n.ts";
 
 /** Groups, memberships, invitations, rules, bots and broadcasts. */
 export default defineMessages({
@@ -252,7 +252,7 @@ export default defineMessages({
     noRightToInvite: "Eqimattamut uunga qaaqqusisinnaanngilatit.",
     userExpelled: "Inuk una eqimattamit peersinneqarsimavoq. Aqutsisup kisimi qaaqqoqqissinnaavaa.",
     tooManyInvitations: (max: number) =>
-      `Nalunaaquttap akunneranut annerpaamik qaaqqusissutit ${max} nassiussinnaavatit. Killiliineq pissuteqarpoq Theta spam-inik nassiussinermut atorneqaqqunagu. Nalunaaquttap akunnera ataaseq qaangiuppat misileeqqigit.`,
+      `Nal. ak.-nut annerpaamik ${max === 1 ? "qaaqqusissut 1 nassiussinnaavat" : `qaaqqusissutit ${klNum(max, "-t", "-it")} nassiussinnaavatit`}. Killiliinermut pissutaavoq Thetap spam-inik nassiussuinermut atorneqannginnissaa. Nal. ak. ataaseq qaangiuppat misileeqqikkina.`,
     emailOrPerson: "E-mail imaluunniit inuk taaguk.",
     userBanned: "Atuisoq una eqimattamit anisitaanikuuvoq.",
     userAlreadyMember: "Atuisoq una eqimattani ilaasortaareerpoq.",
@@ -282,8 +282,7 @@ export default defineMessages({
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
   klPending: [
-    "ancestorOrParent", "groupChatInCall", "hiddenGroupsPerDay", "latLngTogether",
-    "listedGroupsPerDay", "memberListsPerDay", "noRightToInvite", "onlyAdminsDeleteGroupChat", "tooManyInvitations",
-    "userExpelled",
+    "memberListsPerDay",
+    "ancestorOrParent",
   ],
 });

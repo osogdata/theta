@@ -130,8 +130,4 @@ export default defineMessages({
     showMedia: (n, videos) =>
       videos ? `Assit videollu ${n} takutikkit` : n === 1 ? "Asseq takutiguk" : `Assit ${n} takutikkit`,
   },
-  // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: [
-    "systemJoinedViaLink", "systemRemovedBy",
-  ],
 });

@@ -233,5 +233,7 @@ export default defineMessages({
     dmVerify: "Uppernarsartigit",
   },
   // Greenlandic not yet reviewed: shown in Danish (OSO-1646).
-  klPending: ["consentLabel", "mitidPromise"],
+  klPending: [
+    "mitidPromise", "consentLabel",
+  ],
 });
